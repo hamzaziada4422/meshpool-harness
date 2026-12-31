@@ -251,6 +251,54 @@ def test_a_dividend_every_fourth_quarter_comes_every_fourth_quarter(tmp_path):
     assert [f.get(("M", f"{x}3")) for x in "JKLM"] == [None, None, None, "=-SUM(J2:M2)*0.1"] and f["M", "M4"] == "=L4+M2+M3"
 
 
+def faded(inputs: list, count: str = "Inputs!$B$3", check: bool = True, n: int = 4):
+    """Growth goes from one figure to another over the periods, and a second sheet without headings adds the forecast up again."""
+    c = [L(k + 2) for k in range(n)]
+    m = [["USD m", *[f"{2027 + k}E" for k in range(n)]], ["Number", *[f"=COLUMNS($B$1:{x}$1)" for x in c]], ["Growth", *[f"=Inputs!$B$1+(Inputs!$B$2-Inputs!$B$1)*({x}2-1)/({count}-1)" for x in c]],
+         ["Sales", "=100*(1+B3)", *[f"={a}4*(1+{b}3)" for a, b in zip(c, c[1:])]]]
+    e = c[-1]
+    s = [["Number", *["=COLUMN()-COLUMN($A$1)"] * n], ["Growth", *[f"=Inputs!$B$1+(Inputs!$B$2-Inputs!$B$1)*({x}1-1)/(MAX($B$1:${e}$1)-1)" for x in c]], ["Sales", "=100*(1+B2)", *[f"={a}3*(1+{b}2)" for a, b in zip(c, c[1:])]]]
+    return AB.book(Inputs=inputs, M=m, Shadow=s, S=[("Sales, all years", f"=SUM(M!B4:{e}4)"), *([("Shadow", f"=SUM(Shadow!B3:{e}3)"), ("Check", '=IF(ABS(B1-B2)<0.001,"OK","ERROR")')] if check else [])])
+
+
+FADE = [("Growth, first year", .08), ("Growth, last year", .02)]
+
+
+def test_a_sheet_that_numbers_the_periods_and_a_typed_count_go_along_when_a_check_proves_it(tmp_path):
+    p = saved(tmp_path, faded([*FADE, ("Forecast years", 4)]))
+    msg = edit(p, {**ROLL, "periods": 2})
+    f, total, level = formulas(p), 0, 100
+    for k in range(6):
+        level *= 1 + .08 + (.02 - .08) * k / 5
+        total += level
+    assert f["Inputs", "B3"] == 6 and f["Shadow", "G1"] == "=COLUMN()-COLUMN($A$1)" and f["Shadow", "G3"] == "=F3*(1+G2)" and f["S", "B2"] == "=SUM(Shadow!B3:G3)"
+    assert near(shown(p, "S", "B1"), total) and near(shown(p, "S", "B2"), total) and shown(p, "S", "B3") == "OK" and names_cell(msg, "Inputs", "B3")
+
+
+def test_a_typed_count_that_no_check_proves_is_asked_about_and_left(tmp_path):
+    p = saved(tmp_path, faded([*FADE, ("Forecast years", 4)], check=False))
+    msg = edit(p, ROLL)
+    assert formulas(p)["Inputs", "B3"] == 4 and names_cell(msg, "Inputs", "B3") and "make it 5 if it counts the periods" in msg
+
+
+@pytest.mark.parametrize("name,v", [("Years the growth takes to settle", 9), ("Useful life, years", 4), ("Workers", 4)])
+def test_a_typed_figure_that_counts_something_else_is_not_mentioned(tmp_path, name, v):
+    wb = faded([*FADE, (name, v)], count="COUNT($B$2:$E$2)")
+    wb["M"].append(["Spend", *[f"={x}4/Inputs!$B$3" for x in "BCDE"]])
+    p = saved(tmp_path, wb)
+    msg = edit(p, ROLL)
+    assert formulas(p)["Inputs", "B3"] == v and not names_cell(msg, "Inputs", "B3") and formulas(p)["M", "F3"].endswith("COUNT($B$2:$F$2)-1)")
+
+
+@pytest.mark.parametrize("row", [["Case", 1, 2, 3, 4], ["Tranche", "=B9+1", "=B1+1", "=C1+1"], ["Step", "=COLUMN()-1", "=COLUMN()-1", "=COLUMN()-1", "=COLUMN()-1", "=COLUMN()-1"]])
+def test_a_table_that_numbers_something_else_stays_as_it_is(tmp_path, row):
+    wb = faded([*FADE, ("Forecast years", 4)], count="COUNT($B$2:$E$2)", check=False)
+    wb.create_sheet("T").append(row)
+    p = saved(tmp_path, wb)
+    edit(p, ROLL)
+    assert [c.value for c in openpyxl.load_workbook(p)["T"][1]] == row
+
+
 # ---------------------------------------------------------------- what stands beside the timeline
 def test_a_what_if_grid_under_the_periods_is_left_whole(tmp_path):
     wb = small([("Exit", "=M!D2")])
@@ -343,6 +391,28 @@ def test_a_step_that_makes_no_sense_changes_nothing(tmp_path, case):
     wb = actual_book()
     wb.create_sheet("S")["A1"] = "Notes"
     refused(saved(tmp_path, wb), {**ROLL, **BAD[case]})
+
+
+@pytest.mark.parametrize("heads,new", [(["Jan-Jun 2026", "Jul-Dec 2026"], "Jan-Jun 2027"), (["Apr-Jun 2026", "Jul-Sep 2026", "Oct-Dec 2026"], "Jan-Mar 2027"), (["Apr 25 - Mar 26", "Apr 26 - Mar 27"], "Apr 27 - Mar 28"),
+                                       (["janv.-juin 2026", "juil.-déc. 2026"], "janv.-juin 2027")])
+def test_a_heading_from_one_month_to_another_goes_on(tmp_path, heads, new):
+    p = saved(tmp_path, small([], len(heads), heads))
+    edit(p, ROLL)
+    assert formulas(p)["M", f"{L(len(heads) + 2)}1"] == new
+
+
+@pytest.mark.parametrize("heads", [["Oct", "Nov", "Dec"], ["Apr-Jun", "Jul-Sep", "Oct-Dec"], ["Q1", "Q2", "Q3", "Q4"]])
+def test_headings_that_would_start_again_without_a_year_are_refused(tmp_path, heads):
+    msg = refused(saved(tmp_path, small([], len(heads), heads)), ROLL)
+    assert "year" in msg
+
+
+def test_the_pattern_of_the_periods_before_wins_over_one_odd_cell(tmp_path):
+    m = [["USD m", 2025, 2026, 2027, 2028], ["Rate", .2, .21, .22, .23], ["Sales", 100, 110, 121, 133], ["Tax", "=-B3*B2", "=-C3*C2", "=-D3*D2", "=-E3*C2"], ["Cost", "=-B3/2", "=-C3/2", "=-D3/2", "=-SUM(B3:E3)/2"]]
+    p = saved(tmp_path, AB.book(M=m))
+    msg = edit(p, ROLL)
+    f = formulas(p)
+    assert f["M", "F4"] == "=-F3*F2" and f["M", "E4"] == "=-E3*C2" and names_cell(msg, "M", "E4")
 
 
 def test_actuals_that_would_bring_an_error_are_refused(tmp_path):

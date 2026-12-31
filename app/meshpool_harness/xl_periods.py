@@ -35,6 +35,11 @@ _HALF = re.compile(r"[hs]([12])(?:\d\d)?|([12])[hs](?:\d\d)?")
 _DAY = re.compile(r"(\d{1,4})([/.\-])(\d{1,2})\2(\d{1,4})")
 
 
+def _months_in(text: str) -> list:
+    """[(where it stands, the month)] of the month names in a text."""
+    return [(m, W._MONTHS[w]) for m in re.finditer(r"[^\W\d_]+\.?", str(text)) for w in [W.norm(m[0]).strip(" .")] if w in W._MONTHS]
+
+
 def when(period, text: str = "", dated: bool = False) -> When | None:
     """What `words.period` read, as the months it covers. text: the heading, which tells a half year from a June."""
     if not period:
@@ -45,10 +50,23 @@ def when(period, text: str = "", dated: bool = False) -> When | None:
     if unit == "D":
         return When("day", 1, n)
     if unit == "Y":
+        two, years = [] if dated else _months_in(text), re.findall(r"\d+", text)
+        if len(two) == 2 and len(years) == 2 and n >= 1900:       # Apr 26 - Mar 27, read as the year it begins in
+            first, last = (min((k for k in range(n - 1, n + 3) if k % 100 == int(y) % 100), default=None) for y in years)
+            if first and last and 0 <= last - first <= 1:
+                a, z = first * 12 + two[0][1], last * 12 + two[1][1]
+                if 0 < z - a < 12:
+                    return When("cal", z - a + 1, z)
         return When("Y", 1, n) if n < 1900 else When("cal", 6, n * 12 + 6 * half) if half else When("cal", 12, n * 12 + 12)
     if unit == "Q":
         return When("Q", 1, n) if 4 < n < 7000 else When("cal", 3, (n - 1) // 4 * 12 + 3 * ((n - 1) % 4 + 1))
     if unit == "M":
+        two = [] if dated else _months_in(text)
+        if len(two) == 2 and two[1][1] == (n - 1) % 12 + 1:       # Apr-Jun 2026, Jul-Dec, Apr 26 - Mar 27
+            years = [int(y) % 100 for y in re.findall(r"\d+", text)]
+            if len(years) == 2 and years[1] - years[0] == 1 and years[0] == (n - 1) // 12 % 100:
+                n += 12
+            return When("cal", (two[1][1] - two[0][1]) % 12 + 1, n)
         named = dated or "/" in text or _DAY.search(text) or any(w.strip(".") in W._MONTHS or W._cut(w)[0] in W._MONTHS for w in words)
         return When("cal", 1, n) if named else When("cal", 6, n) if half else When("M", 1, n) if n <= 600 else When("cal", 1, n)
     return When(unit, 1, n)
@@ -132,6 +150,30 @@ def _last(year: int, month: int) -> int:
     return calendar.monthrange(year, month)[1]
 
 
+def _both(text: str, two: list, a: When, b: When, around) -> str | None:
+    """A heading from one month to another, so far on; each year goes with the month it follows, a single one with the last."""
+    step, out, at = b.end - a.end, [], 0
+    ends = [a.end - a.span + 1, a.end]
+    years = list(re.finditer(r"\d{4}|\d{2}", text))
+    for (m, month), end in zip(two, ends):
+        new = _month(m[0], month, (end + step - 1) % 12 + 1, around)
+        if not new or (end - 1) % 12 + 1 != month:
+            return None
+        out.append((m, new))
+    for y, end in zip(years, ends if len(years) == 2 else ends[1:]):
+        year = (end - 1) // 12
+        if int(y[0]) not in (year, year % 100):
+            return None
+        out.append((y, _digits((end + step - 1) // 12 % (100 if len(y[0]) == 2 else 10000), y[0])))
+    if len(years) > 2:
+        return None
+    done = []
+    for m, new in sorted(out, key=lambda x: x[0].start()):
+        done += [text[at:m.start()], new]
+        at = m.end()
+    return "".join(done) + text[at:]
+
+
 def text_on(text: str, a: When, b: When, around=()) -> str | None:
     """The heading `text` of period a, for period b. None when it isn't clear how it goes on."""
     if a.kind != b.kind or a.span != b.span:
@@ -153,6 +195,9 @@ def text_on(text: str, a: When, b: When, around=()) -> str | None:
         new[k[2]], new[k[1]] = (to - 1) // 12 % (100 if year < 100 else 10000), (to - 1) % 12 + 1
         new[k[0]] = _last((to - 1) // 12, (to - 1) % 12 + 1) if day == _last(full, mon) else min(day, _last((to - 1) // 12, (to - 1) % 12 + 1))
         return text[:m.start()] + m[2].join(_digits(n, w) for n, w in zip(new, m.group(1, 3, 4))) + text[m.end():]
+    two = _months_in(text)
+    if len(two) == 2 and a.span > 1:                               # Apr-Jun 2026, Apr 26 - Mar 27
+        return _both(text, two, a, b, around)
     long = any(len(r) == 4 and int(r) == y0 for r in re.findall(r"\d+", text))
     done_year = done_part = False
     part0, part1 = (a.month - 1) // a.span + 1, (b.month - 1) // b.span + 1

@@ -269,7 +269,7 @@ def timelines(b: Book) -> list[Line]:
                 for run in _runs(items):
                     cols = [Col(pos, w, w.end, x) for pos, w, x in run]
                     _aligned(cols)
-                    _join(out, Line(b.wb[sh], axis, [line], cols, yearless=bare and run[-1][1].end <= 12))
+                    _join(out, Line(b.wb[sh], axis, [line], cols, yearless=bare))
     for ln in out:
         ln.steps = _steps(ln)
         ln.offs = _block(b, ln)
@@ -448,7 +448,41 @@ def choose(b: Book, lines: list, sheet: str | None, to) -> tuple[list, list]:
     if _gap(main):
         raise Refused(f"the periods on {main.title} have a gap: {_gap(main)}. Put in what is missing first")
     group = [ln for ln in lines if ln.kind == main.kind and ln.end == main.end and (not sheet or ln.title == sheet) and not _gap(ln)]
+    if not sheet:
+        group += _numbered(b, group)
     return group, [ln for ln in lines if ln not in group]
+
+
+def _count(xs: dict, spots) -> int:
+    """n where the cells at these places are formulas that show 1, 2 ... n, otherwise 0."""
+    vs = [xs[p].v if p in xs and xs[p].f else None for p in spots]
+    return len(vs) if len(vs) >= 3 and all(isinstance(v, (int, float)) and not isinstance(v, bool) and v == k for k, v in enumerate(vs, 1)) else 0
+
+
+def _numbered(b: Book, group: list) -> list:
+    """Sheets without headings that number the same periods by formula, 1 to n, as a row of the timeline does: a shadow of the forecast goes on with it."""
+    counts = {}
+    for ln in group:
+        rows = _across(b, ln.title, ln.axis)
+        same = [c for c in ln.of(ln.last.key)]
+        for k in ln.lines:
+            for i in range(len(same) - 2):
+                if _count(rows.get(k, {}), [c.pos for c in same[i:]]):
+                    counts.setdefault(len(same) - i, same[i:])
+    out = []
+    for sh in b.sheets if counts else ():
+        if any(ln.title == sh for ln in group):
+            continue
+        for line, xs in sorted(_across(b, sh, "col").items()):
+            at = sorted(p for p, x in xs.items() if isinstance(x.v, (int, float)) and not isinstance(x.v, bool))
+            n = _count(xs, at)
+            if n in counts and at[-1] - at[0] == n - 1:
+                new = Line(b.wb[sh], "col", [line], [Col(p, c.at, c.end, xs[p]) for p, c in zip(at, counts[n], strict=True)])
+                new.steps = _steps(new)
+                _own(b, new)
+                out.append(new)
+                break
+    return out
 
 
 def _unit(group: list) -> int:
@@ -496,7 +530,9 @@ def _plan(b: Book, ln: Line, goal: int) -> None:
         old = ln.of(key)[-1]
         if step and old.end + step > ln.end and old.end + step <= goal:
             ln.plan[key] = Col(0, old.at._replace(end=old.at.end + step), old.end + step)
-    if ln.plan and ln.yearless and any(c.at.end > 12 for c in ln.plan.values()):
+    heads = [getattr(ln.cell(ln.heads[0], c.pos), "value", None) for c in ln.cols]
+    if ln.yearless and len(set(map(str, heads))) == len(heads) and any((c.at.end - 1) // 12 > (ln.of(k)[-1].at.end - 1) // 12 or P.text_on(str(ln.cell(ln.heads[0], ln.of(k)[-1].pos).value), ln.of(k)[-1].at, c.at, heads) in heads
+                                                                       for k, c in ln.plan.items()):
         raise Refused(f"the headings on {ln.title} don't say which year they are in, so what comes after {ln.shown(ln.last)} can't be written. Put the year in them first")
 
 
@@ -612,12 +648,18 @@ def reader(ps: list, texts: list, group: list) -> tuple[dict, bool, int]:
             if in_chain[run[-1]] == "on":
                 in_chain.update(dict.fromkeys(run, "on"))
             n = len(run)
-    moved = set()
+    moved, listed = set(), {}
+    for i, ln in ln_of.items():                       # =AND(B22=0.5,C22=1.5,D22=2.5): each period by hand, none stands for the end
+        along = ps[i].ends(ln.axis)
+        if len(along) == 1:
+            listed.setdefault((id(ln), str(ps[i].ends("row" if ln.axis == "col" else "col"))), set()).add(along[0][1])
     for i, ln in ln_of.items():
         along = ps[i].ends(ln.axis)
         a, z = along[0][1], along[-1][1]
         if i in in_chain:
             act = in_chain[i]
+        elif len(along) == 1 and ln.is_last(a) and len(listed[id(ln), str(ps[i].ends("row" if ln.axis == "col" else "col"))]) >= 3:
+            act, stays = "", True
         elif a == z:
             act = "on" if ln.is_last(a) else ""
         else:
@@ -1343,15 +1385,22 @@ class Roll:
             o = same[k - 3] if k >= 3 else None
             first = _raw(getattr(ln.cell(line, o.pos + d), "value", None)) if o is not None else None
             before = pieces(first, ln.title) if R._is_formula(first) else None
-            if before is None or paired(before, ws_):
-                went = self._forward(ln, before, ws_, o, p, s)
-                there = text_of(went)
-                if there != text and (self._ahead(went, new) or not good and before is not None and len(text) > len(there) and _inside(there, text)):
-                    _put(src, there)                  # the last one was written as the end: the pattern goes on, and the end moves
-                    self.reads[id(ln.make(line, new.pos + d))] = (ln.make(line, new.pos + d), self.label(src))
-                    ws_, good = None, False
-                elif not good and before is not None:
-                    self.told.append(f"{self.say(src, self.label(src))} isn't built like the periods before it, and the new one goes on from it: check that it should")
+            went = self._forward(ln, before if paired(before, ws_) else None, ws_, o, p, s)
+            there, to = text_of(went), ln.make(line, new.pos + d)
+            signs = self._signs(ln, line, same[:-1], d)
+            if there != text and paired(before, ws_) and (self._ahead(went, new) or not good and len(text) > len(there) and _inside(there, text)):
+                _put(src, there)                      # the last one was written as the end: the pattern goes on, and the end moves
+                self.reads[id(to)] = (to, self.label(src))
+                good = False
+            elif there == text or before is None:
+                pass
+            elif signs[-1] in signs[:-1]:             # built like others: it is the one before it that isn't
+                good = False
+            elif good and signs[-2] in signs[:-2]:    # the last one reads something else than all the others
+                self.told.append(f"{self.say(src, self.label(src))} doesn't read what the periods before it read, and the new one goes on from those: check which is right")
+                ps, s, good = ws_, p, False
+            elif not good:
+                self.told.append(f"{self.say(src, self.label(src))} isn't built like the periods before it, and the new one goes on from it: check that it should")
         new_text = text_of(self._forward(ln, ws_ if good else None, ps, p, s, new, src))
         if isinstance(v, str):
             return new_text
@@ -1483,10 +1532,10 @@ def _raise_counts(text: str, counts: set, only_power: bool) -> str:
 class _More:
     """The parts of a Roll that come after the new periods are in."""
 
-    def powers(self, n: int) -> None:
+    def powers(self, n: int) -> bool:
         """A yearly growth over all the periods, =(B9/B10)^(1/5)-1, is over one more now that what it reads has moved to the end."""
         from openpyxl.worksheet.formula import ArrayFormula
-        seen, todo = set(), [self._key(c) for c, _ in self.reads.values()]
+        seen, todo, done = set(), [self._key(c) for c, _ in self.reads.values()], False
         after = {*todo, *self.b.after([k for k in todo if k in self.b.cells])} if todo else set()
         for key in after:
             key = getattr(key, "key", key)
@@ -1501,7 +1550,8 @@ class _More:
                     cell.value.text = new
                 else:
                     cell.value = new
-                self.counts[id(cell)] = cell
+                self.counts[id(cell)], done = cell, True
+        return done
 
     @staticmethod
     def _key(cell):
@@ -1519,13 +1569,46 @@ class _More:
                 new = _raise_counts(text, only - {1, 0}, False)
                 if new == text or isinstance(cell.value, str) is False:
                     continue
+                was_so = self.values, self.unknown, self.b
                 cell.value = new
                 self.refresh()
                 if _verdicts(self.b, self.values).get(key):
                     self.counts[key] = cell
                     break
                 cell.value = text
-                self.refresh()
+                self.values, self.unknown, self.b = was_so
+        broken = [k for k, was in held.items() if was and _verdicts(self.b, self.values).get(k) is False]
+        for cell, by in self._typed_counts(n):        # "Forecast years: 5", an input the periods read
+            if not broken:
+                self.told.append(f"{self.say(cell, self.label(cell))} is typed as {cell.value}, the number of periods before this one, and {self.say(by)} reads it with the number of its own period: "
+                                 f"make it {cell.value + 1} if it counts the periods")
+                continue
+            was_so = self.values, self.unknown, self.b
+            cell.value += 1
+            self.refresh()
+            now = _verdicts(self.b, self.values)
+            if all(now.get(k) for k in broken) and not any(was and now.get(k) is False for k, was in held.items()):
+                self.counts[id(cell)] = cell
+                broken = []
+            else:
+                cell.value -= 1
+                self.values, self.unknown, self.b = was_so
+
+    def _typed_counts(self, n: int) -> list:
+        """[(cell, a formula of the new period)]: typed cells away from the periods that hold how many there were, read by a formula that reads the number of its own period, too."""
+        out = {}
+        for ln in self.group:
+            c = ln.last
+            for line in ln.lines:
+                x = self.b.cells.get((ln.title, line, c.pos) if ln.axis == "col" else (ln.title, c.pos, line))
+                if x is None or not x.f:
+                    continue
+                reads = [y for y in self.b.reads(x) if isinstance(y.v, (int, float)) and not isinstance(y.v, bool)]
+                own = [y for y in reads if y.sheet == ln.title and (y.c if ln.axis == "col" else y.r) == c.pos and y.f]
+                for y in reads:
+                    if not y.f and y.v >= 3 and y.v in (n, n - 1) and not any(g.title == y.sheet and (y.r if g.axis == "col" else y.c) in g.lines for g in self.group) and any(z.v == y.v + 1 for z in own):
+                        out.setdefault(y.key, (self.wb[y.sheet]._cells[y.r, y.c], self.wb[x.sheet]._cells[x.r, x.c]))
+        return [v for v in out.values() if type(v[0].value) is int]
 
     def origin(self, cell):
         while id(cell) not in self.first and id(cell) in self.twin:
@@ -1541,12 +1624,15 @@ class _More:
                 if not is_error(self.first.get(self.origin(cell))):
                     bad.append((cell, v))
         if bad:
-            cell, v = min(bad, key=lambda x: (len(self.b.reads(self.b.cells[self._key(x[0])])) if self._key(x[0]) in self.b.cells else 0, x[0].coordinate))
-            raise Refused(f"rolled forward, {self.say(cell, self.label(cell))} would show {v}" + (f", and {len(bad) - 1} more cells with it" if len(bad) > 1 else "")
+            errors = {self._key(c) for c, _ in bad}     # the first one: what it reads is no error
+            first = [x for x in bad if self._key(x[0]) not in self.b.cells or not any(y.key in errors for y in self.b.reads(self.b.cells[self._key(x[0])]))]
+            cell, v = (first or bad)[0]
+            raise Refused(f"rolled forward, {self.say(cell, self.label(cell))} would show {v}" + (f", and {len(bad) - 1} more with it" if len(bad) > 1 else "")
                           + f". Its formula there is {str(_raw(cell.value))[:120]}")
         now = _verdicts(self.b, self.values)
-        for key, was in held.items():
-            if was and now.get(key) is False:
+        broken = {self._key(self.cells[key]): key for key, was in held.items() if was and now.get(key) is False}
+        for at, key in broken.items():                # the check itself, not the line that sums the checks up
+            if not any(y.key in broken and y.key != at for y in self.b.reads(self.b.cells[at])):
                 cell = self.cells[key]
                 raise Refused(f"the check {self.say(cell, self.label(cell))} holds now and wouldn't after the roll. Its formula is {str(_raw(cell.value))[:120]}: "
                               "see whether it counts the periods with a typed number, or a typed figure has to change with them")
@@ -1917,6 +2003,8 @@ class _Run(_More, Roll):
         for ln in self.lines:
             _own(self.b, ln)
         self.group = [ln for ln in self.lines if self._sign(ln) & keys]
+        if not step.get("sheet"):
+            self.group += _numbered(self.b, self.group)
         return []
 
     def _sign(self, ln: Line) -> set:
@@ -1952,8 +2040,8 @@ def roll(wb, step: dict) -> list[str]:
         main = max(run.group, key=lambda ln: len(ln.cols), default=main)
         if not run.group or max(ln.end for ln in run.group) != end:
             raise Refused(f"the headings of {main.title} don't read as one timeline any more with the new period in it, so nothing was changed")
-        run.powers(n)
-        run.refresh()
+        if run.powers(n):
+            run.refresh()
         run.mend(held, n)
     run.gate(held)
     rolled = {ln.title: ln.shown(ln.last) for ln in run.group if any(id(ln.cell(ln.heads[0], c.pos)) in run.twin for c in ln.cols)}
