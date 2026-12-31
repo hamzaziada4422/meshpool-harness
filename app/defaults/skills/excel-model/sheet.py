@@ -56,6 +56,7 @@ AR = {"Source": "المصدر", "File": "الملف", "Page": "الصفحة", "C
       "Where the figures come from": "من أين جاءت الأرقام", BESIDE: "يفتح الملف بنقرة ما دام في مكانه بجانب هذا المصنف.", STAYS: "يفتح الملف بنقرة ما دام هو وهذا المصنف في مكانيهما.",
       "Where two sources disagree": "حيث يختلف مصدران", "Figure": "الرقم", "Used": "المستخدم", "Other figure": "الرقم الآخر", "Other source": "المصدر الآخر", "Why the first is used": "لماذا استُخدم الأول",
       "Input": "المدخل", "Value": "القيمة", "Check": "الفحص", "Found": "الموجود", "Should be": "المطلوب", "Difference": "الفرق", "Result": "النتيجة", "All checks": "كل الفحوص", "ok": "مطابق", "check": "غير مطابق",
+      "step": "الخطوة", "down": "رأسيًا", "across": "أفقيًا", "the middle is the result of today": "الوسط هو نتيجة اليوم",
       "another source differs": "مصدر آخر يختلف", "for information": "للعلم", "closing is the first opening and every move": "الرصيد الأخير هو أول رصيد وكل الحركات"}
 MONTHS = "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر".split()
 WIDEST, LONG = 60, 22          # a column of words is at most this wide and then wraps; from here on it can give way
@@ -122,7 +123,7 @@ def _words(cell, text):
 class Book:
     def __init__(self, colors=None, font="Calibri", rtl=False):
         self.when, self.units, self.cites, self.typed, self.later, self.rolls, self.tests, self.files = [], False, [], [], [], [], [], []
-        self.reds = set()
+        self.reds, self.grids = set(), []
         self.wb, self.rtl, self.font, self.sheets, self.faults, self.sizes = Workbook(), rtl, font, [], [], {}
         self.wb.remove(self.wb.active)
         self.main = str((colors or {}).get("main", "1F6F68")).lstrip("#").upper()
@@ -223,6 +224,19 @@ class Book:
                             (a[0].casefold(), 5) == (s, a[2]) and a[1] <= z and a[3] >= y for a in _areas(c.value, ws.title) for s, y, z in at):
                         c.value = re.sub(r'(?i)(<>|=)(\s*)"(ok|check)"|(COUNTIF\([^()]*,\s*)"(ok|check)"(?=\s*\))|"(ok|check)"(?=\s*(?:=|<>))',
                                          lambda m: (m[1] or "") + (m[2] or "") + (m[4] or "") + f'"{self._t((m[3] or m[5] or m[6]).lower())}"', c.value)
+
+    def _still(self):
+        """A grid whose formula reads something that hangs on an axis itself: that part stays at the value of today, and only the middle is right."""
+        for s, title, formula, *axes in self.grids:
+            reads = [a for a in _areas(formula, s.ws.title)]
+            for name, cell in axes:
+                goal = next(_areas(cell, s.ws.title))
+                if any(a[0].casefold() == goal[0].casefold() and a[1] <= goal[1] <= a[3] and a[2] <= goal[2] <= a[4] for a in reads):
+                    continue                                                   # it is turned from today's value to that of the axis
+                for sh, r1, c1, r2, c2 in reads:
+                    if (at := _hangs(self.wb, (sh, r1, c1, r2, c2), goal)):
+                        self.faults.append(f'{s.ws.title}: the grid "{title}" reads {at}, which hangs on {name} too, so that part stays at the value of today: work it out in the formula with [{name}]')
+                        break
 
     def _red(self):
         """The word of a check that fails is red: in the tables, and in every cell that only shows a check from elsewhere."""
@@ -336,6 +350,7 @@ class Book:
         self._asks()
         self._match()
         self._ask()
+        self._still()
         self._red()
         self._sources(Path(path).resolve().parent)
         for s in self.sheets:
@@ -374,6 +389,9 @@ class Table:
         if hit is None:
             raise KeyError(f"no row {name!r} in this table; its rows are {[self.sheet.ws.cell(r, 1).value for r in rows][:12]}")
         return hit
+
+    def _cell(self, row, col):
+        return _ref(self.sheet.ws, f"${letter(col + 1)}${self.first + row}")
 
     def at(self, column, row=None):
         """The column, or one cell of it, as a formula on any sheet writes it. row: the first cell's text, or its number from 0."""
@@ -544,6 +562,46 @@ class Sheet:
             self.ws.conditional_formatting.add(f"E{t.first}:E{t.last}", _rule(word, color))
         self.book.tests.append(t)
         return t.at("Result", 0)
+
+    def grid(self, title, formula, down, across, format="", result=None, steps=2):
+        """Outcomes over two inputs that follow them: down and across are (name, the cell of the input, the step). The middle is today's value, the others
+        a step more or less; "[name]" in the formula is the value of that axis. result: the cell of the result, which the middle is checked against.
+        Every cell is an ordinary formula that works the result out anew. Returns the cell in the middle."""
+        (n1, c1, s1), (n2, c2, s2), size, t_ = down, across, 2 * steps + 1, self.book._t
+        for n in (n1, n2):
+            if f"[{n}]" not in formula:
+                raise ValueError(f"{title}: the formula has no [{n}], so the grid would show one value along it")
+        if odd := set(re.findall(r"\[([^\[\]]+)\]", formula)) - {n1, n2}:
+            raise KeyError(f"{title}: [{odd.pop()}] is no axis of this grid; its axes are {[n1, n2]}")
+        c1, c2 = c1.lstrip("="), c2.lstrip("=")
+        top = self.row + bool(title)
+        k1, k2 = top + size + 1, top + size + 2                                # the steps stand under the grid, to be changed
+        rows = [[None] * (size + 1) for _ in range(size)] + [[_label(f"{n1}, {t_('step')}"), s1], [_label(f"{n2}, {t_('step')}"), s2]]
+        for i in range(size):
+            for k in range(size):
+                rows[i][k + 1] = re.sub(r"\[([^\[\]]+)\]", lambda m: f"$A{top + 1 + i}" if m[1] == n1 else f"{letter(k + 2)}${top}", formula)
+        t = self.table([f"{n1} {t_('down')}, {n2} {t_('across')}", *(" " * (k + 1) for k in range(size))], rows, title=title)
+        shape = _excel(format) if format else result and self.book._like("=" + result.lstrip("=")) or _format([], "number")
+        for cells, cell, fmt, step in (([self.ws.cell(top + 1 + i, 1) for i in range(size)], c1, self.book._like("=" + c1) or "General", f"$B${k1}"),
+                                       ([self.ws.cell(top, k + 2) for k in range(size)], c2, self.book._like("=" + c2) or "General", f"$B${k2}")):
+            for i, c in enumerate(cells):
+                near = cells[i + (1 if i < steps else -1)].coordinate
+                c.value = f"={cell}" if i == steps else f"={near}{'-' if i < steps else '+'}{step}"
+                c.number_format, c.font = fmt, self._font(bold=True, color=self.book.main)
+                c.alignment = Alignment(horizontal="right", vertical="top" if c.column == 1 else "center")
+        for r, cell in ((k1, c1), (k2, c2)):
+            v, c = (s1, s2)[r == k2], self.ws.cell(r, 2)
+            c.number_format = _whole(v, self.book._like("=" + cell) or "General")
+        for i in range(size):
+            for k in range(size):
+                self.ws.cell(top + 1 + i, k + 2).number_format = shape
+        self.ws.cell(top + 1 + steps, steps + 2).font = self._font(bold=True)
+        self.wide[0] = min(self.wide[0], max(24, *(len(str(x)) + 2.5 for x in (rows[-2][0], rows[-1][0]))))       # the corner can take two lines
+        middle = t._cell(steps, steps + 1)
+        self.book.grids.append((self, title, formula, (n1, c1), (n2, c2)))
+        if result:
+            self.book.rolls.append((f"{title}: {t_('the middle is the result of today')}", "=" + middle, "=" + result.lstrip("=")))
+        return middle
 
     def table(self, header, rows, title="", total="", formats=None, mark=(), typed=True, bad=()):
         """header: the column names. rows: values and formulas. total: the name of a last row of sums, such as "Total": amounts are added, and dates,
@@ -1222,6 +1280,29 @@ def _gives(wb, sheet, v, steps=20):
             return "date" if days == 1 else "number", ""
         return "number", ""
     return one(v[1:])
+
+
+def _hangs(wb, area, goal):
+    """The first cell of this area behind which the goal stands, or ""."""
+    def cells(a):
+        if a[0] in wb.sheetnames:
+            ws = wb[a[0]]
+            for r in range(a[1], min(a[3], ws.max_row) + 1):
+                for c in range(a[2], min(a[4], ws.max_column) + 1):
+                    if (x := ws._cells.get((r, c))) is not None and x.data_type == "f" and isinstance(x.value, str):
+                        yield x
+    for first in cells(area):
+        todo, seen = [first], set()
+        while todo:
+            x = todo.pop()
+            if (key := (x.parent.title, x.row, x.column)) in seen:
+                continue
+            seen.add(key)
+            for a in _areas(x.value, x.parent.title):
+                if a[0].casefold() == goal[0].casefold() and a[1] <= goal[1] <= a[3] and a[2] <= goal[2] <= a[4]:
+                    return f"{first.parent.title}!{first.coordinate}"
+                todo += cells(a)
+    return ""
 
 
 def _size(wb, sheet, x, known, steps=200):
