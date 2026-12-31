@@ -52,6 +52,10 @@ def _turn(tmp_path, monkeypatch, rounds, request=BUILD, reply="The model is in m
         if not msg:
             break
         sent.append(msg)
+        if len(sent) < len(rounds):                        # the repair that the next look finds; a file nobody touched is not looked at again
+            wb = A.small()
+            wb.properties.title = f"repair {len(sent)}"
+            wb.save(work / "model.xlsx")
     else:
         raise AssertionError(f"the turn never ended: {len(sent)} messages")
     return sent, g.note
