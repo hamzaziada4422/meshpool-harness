@@ -224,7 +224,7 @@ class Places:
                 if isinstance(s.get(k), str) and "!" in s[k]:
                     name = here = s[k].rsplit("!", 1)[0].strip().strip("'")
             here = here is None and ws is self.wb.active or name == ws.title
-            if here and op in ("add_row", "insert_rows"):
+            if here and op in ("add_row", "insert_rows", "insert_columns", "delete_columns"):
                 break
             for r, c, v, wipe in self._writes(s, op, view) if here else ():
                 if view.row(r) == r:
