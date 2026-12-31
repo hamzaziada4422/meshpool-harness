@@ -288,3 +288,54 @@ def test_a_figure_of_a_call_that_failed_was_not_written(tmp_path, written, value
     assert "".join(left(tmp_path, ask, failed)).endswith(written[-5:])
     assert left(tmp_path, ask, failed, (*edit, "Changed Preise.xlsx.")) == []
     assert left(tmp_path, ask, ("bash", {"command": f"python set.py Preise.xlsx {value}"}, "ERROR: exit code 1")) == []
+
+
+# ----------------------------------------------------------------------------------- new figures, the same categories
+
+def redrawn(categories, fmt=None, given=None, kind=XL_CHART_TYPE.LINE, series=None):
+    """A chart before and after new figures: what stands in its category axis, and the message."""
+    deck = Presentation()
+    data = CategoryChartData()
+    if isinstance(categories, dict):
+        for group, parts in categories.items():
+            top = data.add_category(group)
+            for part in parts:
+                top.add_sub_category(part)
+    else:
+        data.categories = categories
+    if fmt:
+        data.categories.number_format = fmt
+    n = data.categories.leaf_count
+    data.add_series("A", range(1, n + 1))
+    chart = deck.slides.add_slide(deck.slide_layouts[6]).shapes.add_chart(kind, 0, 0, Inches(5), Inches(3), data).chart
+
+    def axis():
+        cat = next(chart._chartSpace.iter(qn("c:cat")))
+        book = openpyxl.load_workbook(io.BytesIO(chart.part.chart_workbook.xlsx_part.blob)).active
+        return ([(e.tag.rpartition("}")[2], e.get("idx"), e.text if len(e) == 0 else None) for e in cat.iter() if e.tag != qn("c:f")],
+                [[c.value for c in r[:len(next(iter(categories.items())))]] if isinstance(categories, dict) else r[0].value for r in book.iter_rows()])
+    before = axis()
+    step = {"slide": 1, "series": series or {"A": [7] * n}, **({"categories": given} if given else {})}
+    said = SO._set_chart_data(deck, step, {})
+    assert list(chart.plots[0].series[0].values)[:n] == [7] * n
+    return before, axis(), said
+
+
+@pytest.mark.parametrize("categories, fmt", [
+    ([datetime.date(2026, 1, 1), datetime.date(2026, 2, 1)], None), ([datetime.date(2026, 1, 1), datetime.date(2026, 2, 1)], "mmm yy"),
+    ([2024, 2025, 2026], None), ([0.5, 1, 1.5], "0.0"), (["Jan", "Feb"], None), (["2024", "2025"], None),
+    ({"2025": ["Q1", "Q2"], "2026": ["Q1", "Q2"]}, None), ({"Shop": ["Q1"], "Web": ["Q1", "Q2"]}, None)])
+def test_new_figures_leave_the_categories_as_they_were(categories, fmt):
+    def numbers(axis):
+        return [(t, i, float(x) if t == "v" and x and x.replace(".", "").isdigit() else x) for t, i, x in axis[0]], axis[1]
+    before, after, _ = redrawn(categories, fmt)
+    assert numbers(after) == numbers(before)
+
+
+def test_dates_given_back_as_they_were_read_stay_dates_and_new_names_are_used():
+    dates = [datetime.date(2026, 1, 1), datetime.date(2026, 2, 1)]
+    for given in (["46023.0", "46054.0"], ["2026-01-01", "2026-02-01"]):
+        before, after, _ = redrawn(dates, given=given)
+        assert [t for t, *_ in after[0]] == [t for t, *_ in before[0]]
+    _, after, _ = redrawn(dates, given=["Mar", "Apr"])
+    assert [x for t, _i, x in after[0] if t == "v"] == ["Mar", "Apr"]

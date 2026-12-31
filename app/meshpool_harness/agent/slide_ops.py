@@ -439,6 +439,50 @@ def _describe(frame, slide, gone: list, cats: list, rows: list) -> str:
     return "; the description for people who can't see the chart has the new figures"
 
 
+def _number_categories(chart):
+    """The cache of a category axis that holds dates or numbers, with their format; None for words."""
+    cat = next(chart._chartSpace.iter(qn("c:cat")), None)
+    return next((e for e in cat.iter(qn("c:numCache"), qn("c:numLit"))), None) if cat is not None else None
+
+
+def _category_names(chart, raw: list) -> list:
+    """The categories as a person reads them: a date for 46023.0, 2024 for 2024.0."""
+    from openpyxl.styles.numbers import is_date_format
+    from openpyxl.utils.datetime import CALENDAR_MAC_1904, CALENDAR_WINDOWS_1900, from_excel
+    cache = _number_categories(chart)
+    if cache is None:
+        return raw
+    code = cache.findtext(qn("c:formatCode")) or "General"
+    epoch = CALENDAR_MAC_1904 if chart._chartSpace.date_1904 else CALENDAR_WINDOWS_1900
+    try:
+        return [str(from_excel(float(c), epoch)).removesuffix(" 00:00:00") if is_date_format(code) else f"{float(c):.10g}" for c in raw]
+    except (ValueError, OverflowError):
+        return raw
+
+
+def _same_categories(chart, data, raw: list) -> None:
+    """The chart's own categories again: dates and numbers stay that, in their format, and groups keep their parts."""
+    cache, levels = _number_categories(chart), chart.plots[0].categories.levels
+    data.categories = raw
+    if cache is not None:
+        try:
+            values = [float(c) for c in raw]
+        except ValueError:
+            return
+        data.categories = [int(v) if v.is_integer() else v for v in values]
+        data.categories.number_format = cache.findtext(qn("c:formatCode")) or "General"
+    elif len(levels) > 1:
+        data.categories, made = [], {}
+        for leaf in levels[0]:
+            node, path = data.categories, ()
+            for level in reversed(levels):                 # from the group down to the part
+                here = [c for c in level if c.idx <= leaf.idx] or list(level)[:1]
+                path += (here[-1].idx,)
+                if path not in made:
+                    made[path] = (node.add_sub_category if len(path) > 1 else node.add_category)(here[-1].label)
+                node = made[path]
+
+
 def _set_chart_data(prs, o, ctx):
     slide, n = _slide(prs, o)
     frame = _named(slide, n, o.get("shape"), lambda s: s.has_chart, "chart")
@@ -449,8 +493,11 @@ def _set_chart_data(prs, o, ctx):
     fmt = next((e.text for e in chart._chartSpace.iter(qn("c:formatCode")) if e.text), "General")
     kind = chart.chart_type.name
     xy = kind.startswith(("XY", "BUBBLE"))
-    cats = [] if xy else list(chart.plots[0].categories)
-    had, cats = [str(c) for c in cats], [] if xy else o.get("categories") or cats
+    raw = [] if xy else [str(c) for c in chart.plots[0].categories]
+    had = [] if xy else _category_names(chart, raw)
+    cats = [] if xy else o.get("categories") or had
+    kept = [str(c) for c in cats] in (raw, had)
+    cats = had if kept else cats
     series = {str(k): v if xy or v is None else [None if x is None else float(x) for x in v] for k, v in series.items()}
     if not xy and any(v is not None and len(v) != len(cats) for v in series.values()):
         raise NotDone(f"each series needs {len(cats)} figures, one per category")
@@ -488,7 +535,9 @@ def _set_chart_data(prs, o, ctx):
     rows += [(k, fmt, series[k]) for k in given if not pairs or k not in place.values()]
     pairs = pairs or [(s, row[2]) for s, row in zip(every, rows)]
     data = (BubbleChartData if kind.startswith("BUBBLE") else XyChartData if xy else CategoryChartData)(number_format=fmt)
-    if not xy:
+    if kept and not xy:
+        _same_categories(chart, data, raw)
+    elif not xy:
         data.categories = cats
     for name, own, values in rows:
         if not xy:
