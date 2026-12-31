@@ -17,6 +17,7 @@ import time
 from copy import copy
 from dataclasses import dataclass, field
 from functools import lru_cache
+from itertools import product
 from pathlib import Path
 
 from engines.sheets import effect
@@ -28,11 +29,13 @@ MARK = "meshpool_cases"                           # the hidden name of the sheet
 MOVERS, ALONE = 8, 5
 STEPS = (0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0, 9.0)
 
-AR = {"Cases": "الحالات", "Low": "منخفض", "Now": "الآن", "High": "مرتفع", "Reason": "السبب", "Input": "المدخل", "Cell": "الخلية", "Moved to": "يتحرك إلى", "Moves the result by": "يحرك النتيجة بمقدار",
+AR = {"Cases": "الحالات", "Now": "الآن", "Reason": "السبب", "Input": "المدخل", "Cell": "الخلية", "Moved to": "يتحرك إلى", "Moves the result by": "يحرك النتيجة بمقدار",
       "Has to be": "يجب أن يكون", "Low and high case": "الحالة المنخفضة والحالة المرتفعة", "What it depends on most, one input moved at a time": "أكثر ما تعتمد عليه، مدخل واحد في كل مرة",
       "These figures fit the workbook as it is now.": "هذه الأرقام توافق المصنف كما هو الآن.", "The workbook has changed since these figures were worked out: run again.": "تغيّر المصنف منذ حساب هذه الأرقام: أعد التشغيل (run again).",
       "What it takes to reach {0}, one input alone": "ما يلزم للوصول إلى {0}، مدخل واحد وحده", "{0}: {1} today, {2} in the low case and {3} in the high case": "{0}: {1} اليوم، {2} في الحالة المنخفضة و{3} في الحالة المرتفعة",
-      "In the low case every input below has its low value, in the high case its high one. All else is as in the workbook.": "في الحالة المنخفضة يأخذ كل مدخل أدناه قيمته المنخفضة، وفي المرتفعة قيمته المرتفعة. وما عدا ذلك كما في المصنف.",
+      "The low case is the lowest result that the values below give together, the high case the highest. All else is as in the workbook.": "الحالة المنخفضة هي أدنى نتيجة تعطيها القيم أدناه معا، والمرتفعة أعلى نتيجة. وما عدا ذلك كما في المصنف.",
+      "The values below give the lower result in the low case and the higher one in the high case. All else is as in the workbook.": "القيم أدناه تعطي النتيجة الأدنى في الحالة المنخفضة والأعلى في الحالة المرتفعة. وما عدا ذلك كما في المصنف.",
+      "Low case": "الحالة المنخفضة", "High case": "الحالة المرتفعة",
       "Notes": "ملاحظات"}
 
 
@@ -62,13 +65,14 @@ class Study:
     x: Cell
     label: str
     limit: float
-    cases: list
+    cases: list                                   # low and high: the value that each input has in the low and in the high case
     base: float
     low: float | None = None
     high: float | None = None
     movers: list = field(default_factory=list)    # [effect.Driver]
     turns: list = field(default_factory=list)
     notes: list = field(default_factory=list)
+    ends: bool = True                             # whether the two cases are known to be the lowest and the highest that the values give
 
 
 def _num(v) -> bool:
@@ -120,6 +124,15 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         return float(got[x.key])
 
     unsure, m.end = m.why, time.monotonic() + SECONDS
+    given = {c.x: (c.low, c.high) for c in cases}
+    try:
+        picks = _ends(cases, f) if not m.why else None
+    except (_Dark, TimeoutError):
+        picks = None                                                           # an error under one of the mixes: all low against all high
+    s.ends = picks is not None or len(cases) == 1
+    for c, lo, hi in zip(cases, *picks) if picks else ():
+        c.low, c.high = given[c.x][lo], given[c.x][hi]
+    m.end = time.monotonic() + SECONDS
     for side in ("low", "high"):
         moved = {c.x: getattr(c, side) for c in cases}
         try:
@@ -134,6 +147,10 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         if not _num(whole):
             s.notes.append(f"The {side} case has no figure: {'the result shows ' + str(whole) if whole is not None else unsure or 'the workbook could not be recalculated with it'}.")
         setattr(s, side, float(whole) if _num(whole) else None)
+    if _num(s.low) and _num(s.high) and s.low > s.high:                        # two costs: the high values give the low result
+        s.low, s.high = s.high, s.low
+        for c in cases:
+            c.low, c.high = c.high, c.low
     D = effect.Drivers() if unsure else effect.drivers(b, m, SECONDS, answer=x)
     names = effect.name_them(b, D, tuple(c.x for c in cases))                  # one name for one input, whichever table it stands in
     for c in cases:
@@ -141,8 +158,16 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
     if s.low == s.high == s.base:
         s.notes.append(f"None of these inputs moves {s.label} ({place(*x.key)}). Is it the right result, or are they not linked to it?")
     for c in cases:
-        if not min(c.low, c.high) <= c.x.v <= max(c.low, c.high):
-            s.notes.append(f"{c.label} is {figure(c.x.v, c.x.fmt)} today, which lies outside its {figure(c.low, c.x.fmt)} to {figure(c.high, c.x.fmt)}. Is that meant?")
+        a, z = given[c.x]
+        if not min(a, z) <= c.x.v <= max(a, z):
+            s.notes.append(f"{c.label} is {figure(c.x.v, c.x.fmt)} today, which lies outside its {figure(a, c.x.fmt)} to {figure(z, c.x.fmt)}. Is that meant?")
+        if c.low == c.high and a != z:
+            s.notes.append(f"{c.label} has the value {figure(c.low, c.x.fmt)} in both cases: with it the others give the lowest and the highest result.")
+        elif c.low > c.high and s.low != s.high:
+            s.notes.append(f"{c.label} works the other way: its higher value, {figure(c.low, c.x.fmt)}, stands in the low case, because it takes the result down there.")
+    s.ends = s.ends and (not unsure or len(cases) == 1)
+    if not s.ends:
+        s.notes.append("Whether another mix of these values gives a lower or a higher result can't be followed here.")
     if unsure:
         s.notes.append(f"What each input does by itself is not known here, because the result can't be followed: {unsure}. That holds for {', '.join(f'{c.label} ({place(*c.x.key)})' for c in cases)} too.")
         return s
@@ -168,7 +193,6 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         m.end = time.monotonic() + max(0.0, end - time.monotonic()) / (len(asked) - k)      # one that never gets there leaves time for the others
         value_, why = _turn(lambda v, y=y: f({y: v}), float(y.v), s.base, s.limit, "%" in str(y.fmt or "") or effect.is_share(b, m, y), lambda v, y=y: figure(v, y.fmt))
         s.turns.append(Turn(y, names.get(y.key) or effect._label(b, y), value_, why))
-    _against(s, f)
     return s
 
 
@@ -213,20 +237,36 @@ class _Shown(_Dark):
         return f"the result shows {self.args[0]}"
 
 
-def _against(s: Study, f) -> None:
-    """A low cost lifts the profit that a low price takes down: the low case is then not the weakest one."""
-    if s.low is None or s.high is None or len(s.cases) < 2 or s.low == s.high:
-        return
-    odd = []
-    for c in s.cases:
-        try:
-            d = f({c.x: c.high}) - f({c.x: c.low})
-        except (_Dark, TimeoutError):
-            continue
-        if d and (d > 0) != (s.high > s.low):
-            odd.append(c.label)
-    if odd:
-        s.notes.append(f"{', '.join(odd)}: the low value moves the result the other way than the rest of the low case, so this is not the widest range. Turn its low and high round for that.")
+MIXES = 6                                         # inputs of which every mix of low and high is worked out
+
+
+def _ends(cases: list, f) -> tuple:
+    """(which value each input has where the result is lowest, the same where it is highest): 0 its low one, 1 its high one. A low cost lifts the
+    profit that a low price takes down, so all the low values together need not give the low result. Where inputs tie, each keeps its own side."""
+    had: dict = {}
+
+    def at(mix: tuple) -> float:
+        if mix not in had:
+            had[mix] = f({c.x: (c.low, c.high)[k] for c, k in zip(cases, mix)})
+        return had[mix]
+
+    def best(sign: int) -> tuple:
+        """The best mix from all low (or all high) on, one input turned at a time until none helps."""
+        now, turned = (0 if sign < 0 else 1,) * len(cases), True
+        while turned:
+            turned = False
+            for k in range(len(cases)):
+                new = (*now[:k], 1 - now[k], *now[k + 1:])
+                if sign * (at(new) - at(now)) > 1e-9 * max(1.0, abs(at(now))):
+                    now, turned = new, True
+        return now
+    if len(cases) > MIXES:
+        return best(-1), best(1)
+    for mix in product((0, 1), repeat=len(cases)):
+        at(mix)
+    lo, hi = min(had.values()), max(had.values())
+    near = lambda v, end: math.isclose(v, end, rel_tol=1e-9, abs_tol=1e-9)
+    return min((x for x, v in had.items() if near(v, lo)), key=sum), max((x for x, v in had.items() if near(v, hi)), key=sum)
 
 
 def _turn(f, now: float, base: float, limit: float, share: bool, said) -> tuple:
@@ -306,6 +346,8 @@ def _close(f, a, fa, b, fb, limit, near) -> tuple:
 def words(s: Study) -> str:
     show = lambda v: "not known" if v is None else figure(v, s.x.fmt)
     out = [f"{s.label} ({place(*s.x.key)}) is {show(s.base)} today, {show(s.low)} in the low case and {show(s.high)} in the high case."]
+    if len(s.cases) > 1:
+        out += [f"{word} case: " + ", ".join(f"{c.label} {figure(getattr(c, word.lower()), c.x.fmt)}" for c in s.cases) + "." for word in ("Low", "High")]
     if s.movers:
         out.append("It depends most on: " + "; ".join(f"{d.label} ({place(*d.cells[0].key)}), {_step(d)} gives {show(d.then) if _num(d.then) else d.then}" for d in s.movers[:4]) + ".")
     if s.turns:
@@ -433,7 +475,8 @@ def write(wb, s: Study, kept: list | None = None) -> str:
     for p in kept[:at]:
         _again(K, sh, p)
     sh.begin(t("{0}: {1} today, {2} in the low case and {3} in the high case").format(s.label, *(show(v) for v in (s.base, s.low, s.high))),
-                    t("In the low case every input below has its low value, in the high case its high one. All else is as in the workbook."))
+                    t("The low case is the lowest result that the values below give together, the high case the highest. All else is as in the workbook." if s.ends else
+                      "The values below give the lower result in the low case and the higher one in the high case. All else is as in the workbook."))
     ws = sh.ws
     sh.row -= 1
     status = sh.row
@@ -451,7 +494,7 @@ def write(wb, s: Study, kept: list | None = None) -> str:
                     sh.wide[c] = max(sh.wide[c], len(K._shown(r[c], fmt)) + 2.5)
         return tb
     body = [([c.label, c.x, c.low, c.x.v, c.high, c.reason], dict.fromkeys((2, 3, 4), form(c.x, c.low, c.x.v, c.high))) for c in s.cases]
-    tb = rows(["Input", "Cell", "Low", "Now", "High", "Reason"], [*body, ([s.label, s.x, s.low, s.base, s.high, ""], dict.fromkeys((2, 3, 4), out))], t("Low and high case"), mark=[s.label])
+    tb = rows(["Input", "Cell", "Low case", "Now", "High case", "Reason"], [*body, ([s.label, s.x, s.low, s.base, s.high, ""], dict.fromkeys((2, 3, 4), out))], t("Low and high case"), mark=[s.label])
     # figures of a day, and the live cells that they have to fit
     pairs = [(f"D{tb.first + i}", place(*x.key)) for i, x in enumerate([*(c.x for c in s.cases), s.x])]
     fit = ",".join(f"ABS({a}-{live})<=0.000001*MAX(1,ABS({a}))" for a, live in pairs)

@@ -139,7 +139,7 @@ def test_a_figure_worked_out_of_typed_ones_keeps_its_source_and_can_be_a_case(tm
     text, bad = D.office("excel_trace", tmp_path, path="new.xlsx", cell=profit)
     assert not bad and "=1200+100" in text and "Addendum of 3 March, page 2" in text and "EGP 1,200" not in text, text
     text, bad = D.office("excel_cases", tmp_path, path="new.xlsx", result=profit, cases=[{"input": rent, "low": 1000, "high": 1500, "reason": "the two offers"}], output="cases.xlsx")
-    assert not bad and "is 27,600 today, 31,200 in the low case and 25,200 in the high case" in text and "not known" not in text, text
+    assert not bad and "is 27,600 today, 25,200 in the low case and 31,200 in the high case" in text and "not known" not in text, text
     assert load_workbook(tmp_path / "cases.xlsx")["Inputs"][rent.partition("!")[2]].value == "=1200+100"
 
 

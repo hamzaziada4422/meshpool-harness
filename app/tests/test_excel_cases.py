@@ -2,7 +2,7 @@
 result left alone).
 
 Door: the office tool excel_cases(path, cases, result=None, output=None, limit=0). cases: [{"input": "Inputs!B2", "low": 9, "high": 12,
-"reason": "..."}]: in the low case every input has its low value, in the high case its high one. limit: the value of the result that the turning
+"reason": "..."}]: the low case is the lowest result that these values give together, the high case the highest. limit: the value of the result that the turning
 points are for, nothing when it is left out. The answer is a copy with one sheet more; the person's own file is not touched."""
 import datetime as dt
 import re
@@ -173,11 +173,32 @@ def test_dates_and_shares_are_taken_as_a_person_writes_them(tmp_path):
     assert not bad and "128 in the low case and 288 in the high case" in text, text
 
 
-def test_an_input_that_works_against_the_others_is_told(tmp_path):
-    text, _ = _run_one(tmp_path, _one("=$B1-$B2", ["Income", 500], ["Rent", 300]), [_case("B1", 400, 600), _case("B2", 250, 330)])
-    assert re.search(r"Rent: the low value moves the result the other way", text), text
-    text, _ = _run_one(tmp_path, _one("=$B1-$B2", ["Income", 500], ["Rent", 300]), [_case("B1", 400, 600), _case("B2", 330, 250)])
-    assert "other way" not in text and "70 in the low case and 350 in the high case" in text, text
+@pytest.mark.parametrize("rent", [(250, 330), (330, 250)])
+def test_the_low_case_is_the_low_result_when_a_cost_and_a_price_move_together(rent, tmp_path):
+    """The low case had the low rent, which helps, and only a note at the foot said so."""
+    text, _ = _run_one(tmp_path, _one("=$B1-$B2", ["Income", 500], ["Rent", 300]), [_case("B1", 400, 600), _case("B2", *rent)])
+    assert "70 in the low case and 350 in the high case" in text, text
+    assert "Low case: Income 400, Rent 330." in text and "High case: Income 600, Rent 250." in text, text
+    assert "Rent works the other way: its higher value, 330, stands in the low case" in text and "Income works" not in text, text
+
+
+def test_costs_alone_do_not_turn_the_two_names_round(tmp_path):
+    text, _ = _run_one(tmp_path, _one("=1000-$B1-$B2", ["Wages", 500], ["Rent", 300]), [_case("B1", 400, 600), _case("B2", 250, 330)])
+    assert "is 200 today, 70 in the low case and 350 in the high case" in text, text
+
+
+def test_the_ends_are_found_where_inputs_work_on_each_other(tmp_path):
+    """Price less cost times units: with a loss on each unit more units make it worse, with a gain better."""
+    text, _ = _run_one(tmp_path, _one("=($B1-$B2)*$B3", ["Price", 10], ["Cost", 9], ["Units", 100]), [_case("B1", 8, 12), _case("B2", 9, 11), _case("B3", 90, 120)])
+    assert "-360 in the low case and 360 in the high case" in text, text
+    assert "Units has the value 120 in both cases" in text, text
+
+
+def test_many_inputs_find_their_ends_too(tmp_path):
+    rows = [[f"Line {k}", 10] for k in range(1, 9)]
+    f = "=" + "".join(f"{'+' if k % 2 else '-'}$B{k}" for k in range(1, 9))
+    text, _ = _run_one(tmp_path, _one(f, *rows), [_case(f"B{k}", 9, 12) for k in range(1, 9)])
+    assert "-12 in the low case and 12 in the high case" in text, text
 
 
 def test_a_second_run_takes_the_place_of_the_first(tmp_path):
@@ -197,7 +218,7 @@ def test_a_sheet_that_reads_from_the_right_gets_its_words_in_arabic(tmp_path):
     wb = _one("=$B1-$B2", ["المبيعات", 500], ["الإيجار", 300], rtl=True)
     _run_one(tmp_path, wb, [_case("B1", 400, 600, "أضعف سنة وأقواها")])
     ws = load_workbook(tmp_path / "c.xlsx")["الحالات"]
-    assert ws.sheet_view.rightToLeft and "أكثر ما تعتمد عليه" in D.words_of(ws) and "What it depends" not in D.words_of(ws)
+    assert ws.sheet_view.rightToLeft and "أكثر ما تعتمد عليه" in D.words_of(ws) and "What it depends" not in D.words_of(ws) and "Low case" not in D.words_of(ws) and "lowest" not in D.words_of(ws)
 
 
 def test_a_reason_from_a_document_is_never_a_formula(tmp_path):
