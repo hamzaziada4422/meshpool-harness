@@ -402,3 +402,19 @@ def test_the_cell_that_holds_the_figure_is_named_and_not_one_that_rounds_to_it(h
     book = {"p.xlsx": K.Book({"Headcount": [["Function", "Dec 2024", "Dec 2025"], ["Support", 163, 180], ["Sales", 221, 198]], "Plan": [["Function", "Dec 2025 plan"], ["Support", 175], ["Sales", 230]]})}
     t = _trace(book, ("words", ["Support has 180 people"]))
     assert [x.fact.place for x in t.traced] == ["Headcount!C2"], [(x.state, x.fact) for x in t.found]
+
+
+@pytest.mark.parametrize("say,state", [
+    ("The operating loss was GBP 1.2m in 2024", "traced"), ("The operating loss was GBP 2.1m in 2024", "wrong"), ("The operating loss was GBP 2.2m lower in 2024", "untraced"), ("The operating loss fell by GBP 2.2m in 2024", "untraced"),
+])
+def test_the_loss_of_a_company_and_by_how_much_it_fell(here, say, state):
+    t = _trace({"ls.csv": "GBP m,2023,2024\nRevenue,18.2,21.0\nOperating result,-3.4,-1.2\n"}, ("words", [say]))
+    assert [x.state for x in t.found] == [state], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+def test_a_figure_that_agrees_with_its_line_is_not_told_as_another_one(here):
+    """2,301 in EUR k and a cell of 2,301,200 in a sheet that never says "sales"."""
+    book = {"w.xlsx": K.Book({"Site by month": [["Site", "Jan", "Feb"], ["Harbour", 2301200, 2411300], ["Hill", 2010100, 2099800]]})}
+    t = _trace(book, ("bars", "Harbour: sales by month, €k", ["Jan", "Feb"], {"Sales": [2301, 2114]}))
+    said = {x.item.shown: x.why for x in t.found}
+    assert not t.wrong and "has this figure" in said["2,301"] and "2,411,300" in said["2,114"] and "has this figure" not in said["2,114"], said

@@ -7152,7 +7152,8 @@ def _the_very_cell(out, known):
             t.fact = better[0]
 
 
-_LOST_IT = re.compile(r"(?i)(?<!\w)(?P<verb>lost|loses|is losing|verlor|verliert|a perdu|perd|خسرت?|يخسر|تخسر)\s*(?:about |around |some |rund |etwa |environ |حوالي )?$|(?<!\w)loss(?:es)? of\s*(?:about |around |some )?$|(?<!\w)verlust von\s*$|خسارة(?: قدرها| بلغت)?\s*$")
+_LOST_IT = re.compile(r"(?i)(?<!\w)(?P<verb>lost|loses|is losing|verlor|verliert|a perdu|perd|خسرت?|يخسر|تخسر)\s*(?:about |around |some |rund |etwa |environ |حوالي )?$|(?<!\w)loss(?:es)? (?:of|was|is|were|came to|reached)\s*(?:about |around |some )?$|(?<!\w)verlust von\s*$|خسارة(?: قدرها| بلغت)?\s*$")
+_LESS_THAN_BEFORE = re.compile(r"(?i)^\W*(?:lower|higher|smaller|larger|bigger|less|more|better|worse|below|above|narrower|wider)(?!\w)")
 _RESULT_WORDS = frozenset(map(_stem, "result results profit loss losses earnings ebit ebitda income operating net ergebnis gewinn verlust betriebsergebnis résultat bénéfice perte ربح أرباح خسارة خسائر نتيجة نتائج صافي تشغيلي تشغيلية".split())) | {"result"}
 
 
@@ -7162,10 +7163,12 @@ def _lost_money(out, known):
         x = t.item
         if t.state != "untraced" or not x.cur or x.unit or _in_a_table(x) or x.end:
             continue
-        ahead = _level(x.label).partition(_level(x.shown))[0]
-        m = _LOST_IT.search(ahead)
+        ahead, _, after = _level(x.label).partition(_level(x.shown))
+        m = _LOST_IT.search(ahead) if not _LESS_THAN_BEFORE.search(after) else None
         whom = _words_in(ahead[:m.start()]) - _FILL - _VERBS_LONG - _RESULT_WORDS if m else frozenset()
         first = next(iter(whom & known.by_word.keys()), None) if whom <= known.by_word.keys() else None
+        if m and not whom and x.period:                          # "the operating loss was 1.2 in 2024": the loss of the whole company
+            first = next(iter(sorted((_words_in(ahead[:m.end()]) & _RESULT_WORDS - {"loss", "losse"}) & known.by_word.keys())), None)
         cells = [(f, v) for f, theirs, v in known.by_word.get(first, ()) if whom <= theirs | f.more and f.words & _RESULT_WORDS and not theirs - whom - _RESULT_WORDS - f.more - _FILL
                  and f.cur and _curs_agree(f.cur, x.cur) and not f.unit and f.raw < 0 and _when(x.period, f.period) > 1 and not _PLANS.search(" ".join(f.words | f.more))] if first else []
         newest = max((f.period for f, _ in cells), default="")
@@ -7208,6 +7211,8 @@ def _nearest_by_name(out, known):
             if len({b[4].place for b in best if b[:2] == top[:2]}) == 1:
                 f = top[4]
                 t.should, t.why = f.shown, f'{_file_said(f.file)} has {_worth_said(f)} under that name: {f.place}, "{f.quote[:120]}"'
+                if _near(abs(x.value), abs(f.value), x.step, f.step) in ("same", "close"):          # the figure is right, and only its name is short
+                    t.why = f'{_file_said(f.file)} has this figure, but does not say in full what it is: {f.place}, "{f.quote[:120]}". Name it as the source does'
 
 
 def _is_the_only_one(x, f, along, known):
