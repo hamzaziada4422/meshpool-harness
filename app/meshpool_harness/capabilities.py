@@ -307,6 +307,14 @@ _LEAD = re.compile(r"^\W*(?:(?:please|just|a),? )*(?:(?:one|two|three|four|five|
                    r"page (?:reports?|memos?|letters?|documents?|briefs?|proposals?))|slides? one|(?:one )?(?:presentation|power ?point|word document|spreadsheet)(?= about))"
                    r" (?:\w+ )?(?:with|on|about|for|showing|that shows?|in|avec|mit|con|من|فيه?ا?)(?!\w)"
                    r"(?!.*(?:\?|؟|\b(?:is|are|was|were|has|have|had|does|do|did|can|not|\w+n't|\w*crash\w*|fail\w*|look\w*|est|sont|ist|sind|es|son|ne|nicht|no|مش|لا)\b))", re.I)
+# ... nor when the slides are those of a web page ("3 slides in the carousel with autoplay"): that is code
+_WEB = re.compile(r"\b(?:[ck]ar+[ou]+ss?el+s?|swiper|sliders?|hero (?:section|banner|image)|react|vue|svelte|angular|next\.?js|jsx|css|html|dom|div|tailwind|"
+                  r"javascript|typescript|lazy[- ]?load\w*|auto[- ]?play\w*|login form|buttons?|navbar|breakpoints?|pagination|viewport|swipe|on (?:mobile|desktop)(?=\W*(?:$|[\n,.;]))|"
+                  r"in (?:the|our|my) (?:\w+ )?(?:page|website|site|component|section|banner|modal|gallery))\b|سلايدر|كاروسيل", re.I)
+
+
+def _lead(t: str) -> bool:
+    return bool(_LEAD.search(t)) and not _WEB.search(t)
 
 
 def needs(text: str) -> list[str]:
@@ -314,7 +322,7 @@ def needs(text: str) -> list[str]:
     ("summarize this pdf", "it's the PDF in this folder") unless it also asks to make one."""
     t = str(text or "").split(SEP)[0]
     said, same = _needs(t), _english(t)
-    if (_MAKE.search(same) or _LEAD.search(same)) and not _CODE_TO_WRITE.search(same):    # another language: a file type alone
+    if (_MAKE.search(same) or _lead(same)) and not _CODE_TO_WRITE.search(same):    # another language: a file type alone
         said = [c for c in CAPS if c in said or c in _needs(same)]                        # is no request ("mon Excel ...")
     return said
 
@@ -322,7 +330,7 @@ def needs(text: str) -> list[str]:
 def _needs(t: str) -> list[str]:
     if not t.strip() or _edits(t) or _no_file(t):
         return []
-    make = bool(_MAKE.search(t) or _LEAD.search(t))
+    make = bool(_MAKE.search(t)) or _lead(t)
     derived = [_EXT_CAP[m.group(1).lower()] for m in _DERIVED.finditer(t)] if make else []
     t = _INPUT_TYPE.sub(" ", _INPUT_NAMED.sub(" ", t)) if make else _strip_named(t)
     t = _SENT.sub(" ", t)
