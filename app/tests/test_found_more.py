@@ -318,3 +318,26 @@ def test_a_dash_between_words_still_goes():
     for text in ("Sales rose — costs did not.", "| Smouha | up — a lot | 940 |"):
         d = DeltaDashes()
         assert re.search(r"(rose|up), (costs|a)", dashless(text)) and re.search(r"(rose|up), (costs|a)", d.feed(text) + d.flush())
+
+
+# ---------- the run record -------------------------------------------------------------------------------------------------------
+def test_a_picture_as_hex_in_a_command_does_not_hold_the_run_record_up():
+    import time
+
+    from meshpool_harness.core import runtrace as R
+    text = "python3 -c 'open(1).write(bytes.fromhex(\"" + "89504e470d0a1a0a" * 6000 + "\"))' # for hana@example.com"
+    t = time.monotonic()
+    out = R.scrub(text)
+    assert time.monotonic() - t < 5, "96,000 letters took half a minute"
+    assert out == text.replace("hana@example.com", "[email]")
+
+
+def test_the_run_record_hides_the_addresses_it_hid():
+    import random
+    import re
+
+    from meshpool_harness.core import runtrace as R
+    old, r = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), random.Random(7)
+    for _ in range(20000):
+        s = "".join(r.choice(["a", "b1", ".", "@", "-", "_", " ", "com", "x@y.co", "é", "+", "ن"]) for _ in range(r.randint(1, 12)))
+        assert R._EMAIL.sub(lambda m: "[email]" if m[1] else m[0], s) == old.sub("[email]", s), s

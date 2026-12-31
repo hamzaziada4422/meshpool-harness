@@ -52,7 +52,8 @@ LOG_NAME = "log.md"
 BLOBS = "blobs"
 _LOCK = threading.Lock()
 _ST_LOCK = threading.RLock()
-_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# a run of such letters is taken whole, with an address's end or without one: tried again from each of its letters, 100 KB of hex took 30 s
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+(@[A-Za-z0-9.-]+\.[A-Za-z]{2,})?")
 _HOME = re.compile(r"(/Users/|/home/|C:\\Users\\)[^/\\\s\"']+")
 _SKIP = {".git", "node_modules", "__pycache__", ".venv", ".meshpool"}
 _VERDICT = re.compile(r"^(check_|review_)")
@@ -69,7 +70,7 @@ def scrub(text) -> str:
     """text with keys, e-mail addresses and the user name in home-folder paths hidden."""
     from meshpool_harness.redact import redact
     s = redact(str(text if text is not None else ""))
-    s = _EMAIL.sub("[email]", s)
+    s = _EMAIL.sub(lambda m: "[email]" if m.group(1) else m.group(0), s)
     return _HOME.sub(lambda m: m.group(1) + "[user]", s)
 
 
