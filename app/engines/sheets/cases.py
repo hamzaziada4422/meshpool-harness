@@ -2,7 +2,8 @@
 
     study(book, machine, given, result, limit, full) -> Study      given: [{"input", "low", "high", "reason"}]; full(changes, cell): the result after a
                                                                    recalculation of the whole workbook, which has the last word on the two cases
-    write(wb, study) -> str                                        one sheet more, with a line that says when the workbook has changed since
+    clear(wb) -> [parts] or None                                   takes the sheet of earlier runs away; write() gets its parts back
+    write(wb, study, parts) -> str                                 one sheet for all results, each with a line that says when the workbook has changed since
     words(study) -> str                                            the same for the reply
 
 Figures come from the evaluator of shake.py. What it can't follow is named and never given a figure."""
@@ -13,6 +14,7 @@ import importlib.util
 import math
 import re
 import time
+from copy import copy
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -320,20 +322,89 @@ def _kit():
     return kit
 
 
-def clear(wb) -> bool:
-    """Takes the sheet of an earlier run away."""
+@dataclass
+class Part:
+    """What an earlier run wrote for one result, taken off the sheet to be put on it again."""
+    result: tuple | None                          # (sheet, cell)
+    rows: list = field(default_factory=list)      # [[(column, value, looks, where a click leads)]] from its title on
+
+
+def clear(wb) -> list | None:
+    """Takes the sheet of an earlier run away and gives back its parts, one for each result; None when there was no such sheet."""
     name = wb.defined_names.get(MARK)
     if name is None:
-        return False
+        return None
     del wb.defined_names[MARK]
     sheet = str(name.attr_text).rpartition("!")[0].strip("'").replace("''", "'")
-    if sheet in wb.sheetnames and len(wb.sheetnames) > 1:
-        del wb[sheet]
-    return True
+    if sheet not in wb.sheetnames or len(wb.sheetnames) < 2:
+        return []
+    parts = _parts(wb[sheet])
+    del wb[sheet]
+    return parts
 
 
-def write(wb, s: Study) -> str:
-    """The sheet in this workbook, last. Its name."""
+_PAIR = re.compile(r"ABS\([A-Z]+\d+-(.+?)\)<=")          # a figure of the sheet against the live cell it has to fit; the last pair is the result's
+
+
+def _parts(ws) -> list:
+    """Each part begins two rows over the formula that says whether its figures still fit."""
+    states = [(r, _PAIR.findall(v)) for r in range(3, ws.max_row + 1) if isinstance(v := ws.cell(r, 1).value, str) and v.startswith("=") and _PAIR.search(v)]
+    out = []
+    for (r, pairs), end in zip(states, [r - 2 for r, _ in states[1:]] + [ws.max_row + 1]):
+        p = Part(key_of(pairs[-1], ws.parent.sheetnames))
+        for q in range(r - 2, end):
+            p.rows.append([(c.column, c.value, (copy(c.font), copy(c.alignment), copy(c.border), copy(c.fill), c.number_format, c.quotePrefix), c.hyperlink.location if c.hyperlink else None)
+                           for c in ws[q] if c.value is not None or c.has_style])
+        while p.rows and not any(v is not None for _, v, *_ in p.rows[-1]):
+            p.rows.pop()
+        out.append(p)
+    return out
+
+
+def _again(K, sh, p: Part) -> None:
+    """The part on the sheet from its next row on. What it says of itself, by the names of its own cells, moves with it."""
+    ws, top, own = sh.ws, sh.row, 3                                           # the formula that says whether it fits stands in its third row
+    was = next((int(m[1]) for _, v, *_ in p.rows[own - 1] if isinstance(v, str) and (m := re.search(r"ABS\([A-Z]+(\d+)-", v))), 0)
+    first = next((k for k, row in enumerate(p.rows) if k >= own and sum(v is not None for _, v, *_ in row) > 1), 0) + 1     # its first table: the heading, then these cells
+    by, table = top + first - was, []
+    for k, row in enumerate(p.rows):
+        full = [v for _, v, *_ in row if v is not None]
+        for c, v, looks, to in row:
+            x = ws.cell(top + k, c)
+            x.font, x.alignment, x.border, x.fill, x.number_format = looks[:5]
+            if v is None:
+                continue
+            if isinstance(v, str) and v.startswith("=") and not looks[5]:
+                x.value = _shift(K, v, by)
+            elif isinstance(v, str):
+                K._words(x, v)
+            else:
+                x.value = v
+            if to:
+                K._link(x, sh.book, location=to)
+        if len(full) > 1:
+            table.append(top + k)
+        elif len(full) == 1 and isinstance(full[0], str) and not full[0].startswith("=") or full and k < 2:
+            x = ws.cell(top + k, 1)                                            # a title or a note: it breaks where the sheet ends now
+            x.alignment = sh._side()
+            sh.long.append(x)
+        if table and (len(full) < 2 or k == len(p.rows) - 1):
+            head = [str(ws.cell(table[0], c).value or "") for c in range(1, max(c for r in table for c in range(1, 8) if ws.cell(r, c).value is not None) + 1)]
+            sh.tables.append(K.Table(sh, head, table[0] + 1, table[-1], ""))
+            table = []
+    sh.row = top + len(p.rows) + 1
+
+
+def _shift(K, formula: str, by: int) -> str:
+    """The formula with the cells of its own sheet so many rows further on. Those of other sheets stay."""
+    def one(m):
+        return m[0] if m[1] or m[2] else re.sub(r"\d+", lambda n: str(int(n[0]) + by), m[0])
+    return "".join(t if k % 2 else K._CELLS.sub(one, t) for k, t in enumerate(re.split(r'("[^"]*")', formula)))
+
+
+def write(wb, s: Study, kept: list | None = None) -> str:
+    """The sheet in this workbook, last. Its name. kept: the parts that clear() gave back. The one for this result makes room for the new one, the
+    others stand on the sheet again, each in its place."""
     from openpyxl.workbook.defined_name import DefinedName
     K, home = _kit(), wb[s.x.sheet]
     rtl = bool(home.sheet_view.rightToLeft)
@@ -345,7 +416,12 @@ def write(wb, s: Study) -> str:
     if len({K._shown(v, out) for v in main}) < len(set(main)):               # two that differ don't read the same
         out = max((K._whole(float(f"{v:.6g}"), out) for v in main), key=len)
     show = lambda v: "-" if v is None else K._shown(v, out)
-    sh = book.sheet(t("Cases"), t("{0}: {1} today, {2} in the low case and {3} in the high case").format(s.label, *(show(v) for v in (s.base, s.low, s.high))),
+    kept, own = kept or [], (s.x.sheet, place(*s.x.key).rpartition("!")[2])
+    at = next((k for k, p in enumerate(kept) if p.result == own), len(kept))
+    sh = K.Sheet(book, wb.create_sheet(t("Cases")))
+    for p in kept[:at]:
+        _again(K, sh, p)
+    sh.begin(t("{0}: {1} today, {2} in the low case and {3} in the high case").format(s.label, *(show(v) for v in (s.base, s.low, s.high))),
                     t("In the low case every input below has its low value, in the high case its high one. All else is as in the workbook."))
     ws = sh.ws
     sh.row -= 1
@@ -355,7 +431,7 @@ def write(wb, s: Study) -> str:
 
     def rows(head, body, title, mark=()):
         """body: [(the row, {column: format})]"""
-        tb = sh.table([t(h) for h in head], [[K._said(v) for v in (r[0], f"{r[1].sheet}, {r[1].at}", *r[2:])] for r, _ in body], title=title, mark=mark)
+        tb = sh.table([t(h) for h in head], [[K._said(v) for v in (r[0], f"{r[1].sheet}, {r[1].at}", *r[2:])] for r, _ in body], title=title, mark=mark, typed=False)
         for i, (r, fmts) in enumerate(body):
             K._link(ws.cell(tb.first + i, 2), book, location=place(*r[1].key))                 # one click to the cell
             for c, fmt in fmts.items():
@@ -387,6 +463,8 @@ def write(wb, s: Study) -> str:
         sh.wide[3] = max(sh.wide[3], 13)
     if s.notes:
         sh.note(*s.notes, head=t("Notes"))
+    for p in kept[at + 1:]:
+        _again(K, sh, p)
     sh._finish()
     wb.defined_names[MARK] = DefinedName(MARK, attr_text=K._ref(ws, "$A$1"), hidden=True)
     return ws.title

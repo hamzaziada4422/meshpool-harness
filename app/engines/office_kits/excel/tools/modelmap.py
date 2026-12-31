@@ -1097,7 +1097,8 @@ def cmd_cases(a):
     from engines.sheets import cases as CA
     path, script, macros = a.model, recalc_script(a.recalc), a.model.lower().endswith(".xlsm")
     wb = opened(path, keep_vba=macros)
-    if CA.clear(wb):                                                   # the sheet of an earlier run is no part of the model
+    kept = CA.clear(wb)
+    if kept is not None:                                               # the sheet of an earlier run is no part of the model
         path = os.path.join(_scratch("ca-"), "model_" + os.path.basename(a.model))
         wb.save(path)
     B = Book(path, script)
@@ -1126,7 +1127,7 @@ def cmd_cases(a):
         S = CA.study(B.graph, Machine(B.graph, seconds=60), json.loads(a.cases), a.result or "", a.limit, full, typed_value)
     except CA.Refused as e:
         sys.exit(f"Nothing was written. {e}")
-    name = CA.write(wb, S)
+    name = CA.write(wb, S, kept)
     wb.save(a.o)
     print(CA.words(S) + f"\nAll of it stands on the sheet {name}, with the reasons.")
 

@@ -124,12 +124,12 @@ SHIPPED = {"excel-model": "db6e7b01e0e9a87942f015edbac80a186a24e9496b838ed2692a5
            "finance-work": "2719ceb1cb3a0a92af3f0c18a9b990ac433880913e9c95d596983ada750e1e3c"}
 
 
-@pytest.mark.parametrize("name", SHIPPED)
-def test_an_install_with_the_old_guide_gets_the_new_one(name):
+@pytest.mark.parametrize("name, print_", [*SHIPPED.items(), ("excel-model", "e351918a2b2da0df73bf55b3c8d516906e6dd26e9f917649ec98cee22bfcd146")])
+def test_an_install_with_the_old_guide_gets_the_new_one(name, print_):
     """The text as it was before this part: when the guide changes, its old print is on the list, or an install keeps the old one."""
     from meshpool_harness import skills as SK
     now = hashlib.sha256((SKILLS / name / "SKILL.md").read_bytes()).hexdigest()
-    assert now == SHIPPED[name] or SHIPPED[name] in SK.REFRESHED_DEFAULTS[name]
+    assert now == print_ or print_ in SK.REFRESHED_DEFAULTS[name]
 
 
 # ------------------------------------------------------------------------------------ what a script does beside the plain way
