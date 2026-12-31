@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -39,6 +40,8 @@ class PageInfo:
     height: float = 0.0
     spread: bool = False                  # two printed pages side by side: read as a left and a right half
     hint: str = ""                        # a statement its text layer names although its numbers are pictures
+    back: tuple = ()                      # the picture that covers the page (which one it is, not where it is)
+    over: bool = False                    # words a person sees stand over that picture
 
     @property
     def needs_reading(self) -> bool:
@@ -124,6 +127,8 @@ def _page_info_of(page, i: int) -> PageInfo:
                     px = PL.image_px(obj)
                 except Exception:  # noqa: BLE001
                     px = (1000, 1000)
+                if area >= SCAN_COVER:
+                    pi.back = _which(obj, px)
                 if px[0] >= 300 and px[1] >= 100:
                     pi.images.append((max(0.0, l / w), max(0.0, 1 - t / h), min(1.0, r / w), min(1.0, 1 - b / h)))
         except Exception:  # noqa: BLE001
@@ -141,6 +146,7 @@ def _page_info_of(page, i: int) -> PageInfo:
             except Exception:  # noqa: BLE001
                 continue
     pi.cover = round(best, 3)
+    pi.over = inside >= 2 and not invisible
     bad = layer_problem(pi.text)
     if best >= SCAN_COVER and ((pi.chars < 200 and (invisible or inside < 2)) or (invisible and not visible)):
         pi.kind = "scan"
@@ -156,6 +162,33 @@ def _page_info_of(page, i: int) -> PageInfo:
     return pi
 
 
+def _which(obj, px) -> tuple:
+    """Tells one picture of a file from another: its size and a checksum of its stored bytes."""
+    import ctypes
+    import zlib
+
+    import pypdfium2.raw as raw
+    n = raw.FPDFImageObj_GetImageDataRaw(obj.raw, None, 0)
+    if not n:
+        return ()
+    buf = (ctypes.c_ubyte * n)()
+    raw.FPDFImageObj_GetImageDataRaw(obj.raw, buf, n)
+    return (*px, n, zlib.crc32(buf))
+
+
+def _without_template(infos: list[PageInfo]) -> list[PageInfo]:
+    """The picture behind a deck's slides is no table to read, and a slide with two words on it is no scan: each slide of an ordinary
+    deck was sent to the model as "a scanned page". It is the template when the same picture lies on several pages and behind words a
+    person sees on one of them; a scanned page that is in the file twice has no such words."""
+    n = Counter(i.back for i in infos if i.back)
+    template = {i.back for i in infos if i.back and i.over and n[i.back] > 1}
+    for i in infos:
+        if i.back in template and i.kind != "badlayer":
+            i.images = [b for b in i.images if (b[2] - b[0]) * (b[3] - b[1]) < SCAN_COVER]
+            i.kind, i.reason = ("text" if i.chars or i.images else "blank"), ""
+    return infos
+
+
 def classify(path: str | Path, pages: list[int] | None = None) -> list[PageInfo]:
     with PL.document(path) as doc:                  # one open document, under the app-wide PDFium lock
         idx = pages if pages is not None else range(len(doc))
@@ -165,7 +198,7 @@ def classify(path: str | Path, pages: list[int] | None = None) -> list[PageInfo]
                 out.append(_page_info(doc, i))
             except Exception:  # noqa: BLE001 - one bad page does not stop the rest
                 out.append(PageInfo(index=i, kind="scan", reason="the page could not be opened as text"))
-        return out
+        return _without_template(out)
 
 
 def summary_line(infos: list[PageInfo]) -> str:

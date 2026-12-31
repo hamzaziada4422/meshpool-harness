@@ -239,3 +239,41 @@ def test_undo_is_promised_only_where_it_works(tmp_path, monkeypatch):
     there = str(O.edit_office_file(str(kept / "book.xlsx"), step, in_place=True))
     assert "Undo in meshpool takes this change back" in here
     assert "Changed" in there and "Undo does not cover it" in there and "takes this change back" not in there
+
+
+# ---------------------------------------------------------------- the picture behind a deck's slides
+def _with_picture(p, pages, same=True):
+    """A PDF whose pages each lie on a full-page picture: pages = the lines of text written over it."""
+    import io
+
+    from PIL import Image, ImageDraw
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(p), pagesize=(960, 540))
+    for i, lines in enumerate(pages):
+        im = Image.new("RGB", (1280, 720), "#eef3f8")
+        ImageDraw.Draw(im).text((90, 90), "Template" if same else f"Balance sheet {i}: 412 380 118", fill="#224466")
+        im.save(raw := io.BytesIO(), "PNG")
+        c.drawImage(ImageReader(raw), 0, 0, 960, 540)
+        for k, line in enumerate(lines):
+            c.drawString(90, 400 - 40 * k, line)
+        c.showPage()
+    c.save()
+    return p
+
+
+SLIDE = ["Revenue grew 18% to EGP 412m", "Three branches opened in Cairo", "Costs grew slower than sales"]
+
+
+def test_the_picture_behind_the_slides_is_no_page_to_be_read_as_a_scan(tmp_path):
+    from meshpool_harness import pdfpages as PP
+    infos = PP.classify(_with_picture(tmp_path / "deck.pdf", [SLIDE, SLIDE[::-1], ["Thank you"], []]))
+    assert [i.kind for i in infos] == ["text", "text", "text", "blank"] and not any(i.has_pictures for i in infos)
+
+
+def test_a_scan_stays_a_scan_also_twice_in_one_file_or_beside_slides(tmp_path):
+    from meshpool_harness import pdfpages as PP
+    assert [i.kind for i in PP.classify(_with_picture(tmp_path / "twice.pdf", [[], []]))] == ["scan", "scan"]
+    assert [i.kind for i in PP.classify(_with_picture(tmp_path / "scan.pdf", [[], ["Page 2"]], same=False))] == ["scan", "scan"]
+    one = PP.classify(_with_picture(tmp_path / "own.pdf", [SLIDE, SLIDE], same=False))
+    assert all(i.has_pictures for i in one), "a picture of one page may hold a table: it is still looked at"
