@@ -181,7 +181,7 @@ def test_a_closed_sign_in_page_can_be_opened_again_or_given_up(flow):
 
 
 @pytest.mark.parametrize("answer,words", [("access_denied", "cancelled"), ("not_invited", "not been invited"),
-                                          ("server_error", "did not finish")])
+                                          ("server_error", "problem on its side")])
 def test_a_refusal_is_said_in_plain_words_and_can_be_tried_again(flow, answer, words):
     sv, p, opened, front = flow
     sv.answer = answer
@@ -195,7 +195,7 @@ def test_a_refusal_is_said_in_plain_words_and_can_be_tried_again(flow, answer, w
 
 def test_a_settings_file_that_cannot_be_written_ends_the_wait(flow, monkeypatch):
     sv, p, opened, _ = flow
-    monkeypatch.setattr(MS, "_save", lambda tok: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+    monkeypatch.setattr(C, "write", lambda *_: (_ for _ in ()).throw(OSError(28, "No space left on device")))
     p.click("#oMpSign")
     _wait(p, 1, opened)
     _continue(p, opened[0])

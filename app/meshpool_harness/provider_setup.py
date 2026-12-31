@@ -175,7 +175,13 @@ def _get(url: str, headers: dict, timeout: float = 15.0, body: dict | None = Non
             status = r.status
             _note_spend(getattr(r, "headers", None))
     except urllib.error.HTTPError as e:
-        raw, status = e.read(200_000), e.code
+        raw, status = b"", e.code
+        try:
+            raw = e.read(200_000)
+        except (http.client.HTTPException, OSError) as cut:                  # of a fault the status says enough
+            swallowed(cut, "provider_setup._get")
+            if status < 500:
+                return 0, None, "not_http"
     except (socket.timeout, TimeoutError):
         return 0, None, "timeout"
     except http.client.HTTPException:

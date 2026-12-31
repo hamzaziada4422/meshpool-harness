@@ -39,6 +39,7 @@ def quota(spent):
 @pytest.fixture
 def account(tmp_path, monkeypatch):
     monkeypatch.setattr(SV, "_SPEND", {"t": 0.0, "v": None})
+    monkeypatch.setattr(SV, "_DAILY", {})                         # a read the test before left running holds no other back
     pair = [f"https://{tmp_path.name}.meshpool.ai/v1", KEY, "settings"]
     monkeypatch.setattr(PV, "endpoint_pair", lambda: tuple(pair))
     return pair

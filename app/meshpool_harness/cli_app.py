@@ -533,6 +533,8 @@ def login_signin(rest, open_browser=None, say=print, sleep=None) -> int | None:
             r = MS.device_wait(dev, **kw)
     except MS.SigninError as e:
         say(str(e))
+        if str(e) == MS.NOT_SET_UP:
+            say("You can also use an API key: meshpool login --key")
         return 1
     except KeyboardInterrupt:
         MS.cancel()

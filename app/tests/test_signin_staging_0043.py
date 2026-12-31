@@ -50,18 +50,23 @@ def test_settings_still_win_and_a_test_gateway_has_no_default(staging, monkeypat
 
 
 def test_a_signed_in_key_is_checked_and_saved_on_production_with_a_model_it_serves(staging, monkeypatch):
+    import io
+    import urllib.response
+    from meshpool_harness import provider_setup as PS
+    from meshpool_harness.core import endpoint as EP
     seen = []
 
-    def check(vals, fresh=False):
-        seen.append(dict(vals))
-        if vals.get("MH_MODEL") == "meshpool-balanced":
-            return {"ok": True, "wire": "openai"}
-        return {"ok": False, "status": 404, "missing_model": True, "detail": "no such model"}
-    monkeypatch.setattr(S, "test_connection", check)
-    monkeypatch.setattr(S, "_served_default", lambda base, key: "meshpool-balanced")
+    def probe(base, key, model, *_a):
+        seen.append(base)
+        if model == "meshpool-balanced":
+            return 200, {"choices": [{"message": {"content": "pong"}}]}, ""
+        return 404, {"error": {"message": f"The model `{model}` does not exist"}}, ""
+    monkeypatch.setattr(PS, "probe_chat", probe)
+    monkeypatch.setattr(EP, "urlopen", lambda req, *_a, **_k: urllib.response.addinfourl(
+        io.BytesIO(b'{"data": [{"id": "meshpool-balanced"}]}'), {}, req.full_url, 200))
     r = S.onboard({"provider": "meshpool", "key": "sk-mp-" + "a" * 40})
     assert r["ok"] and "llm.meshpool.ai" in r["base_url"]
-    assert all("llm.meshpool.ai" in v["MESHPOOL_BASE_URL"] for v in seen)   # 0.0.49: never the staging gateway
+    assert seen and all("llm.meshpool.ai" in base for base in seen)   # 0.0.49: never the staging gateway
     saved = C.read()
     assert STG not in str(saved.get("MESHPOOL_BASE_URL") or "") and saved["MH_MODEL"] == "meshpool-balanced"
 

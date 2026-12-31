@@ -1666,6 +1666,10 @@ def _shrink_args(messages: list, keep: int = 200) -> None:
             f["arguments"] = json.dumps(a, ensure_ascii=False)
 
 
+# Tools that share the workspace limit. Tools with their own output limits do not take a share.
+_SIZED = {"read_file", "grep", "glob", "bash", "bash_start", "bash_output", "shell", "run_tests", "trace"}
+
+
 def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images: int = 0) -> None:
     """Make the conversation fit: elide older tool outputs, keeping fewer recent ones verbatim until it is under
     `limit`, then shorten long tool-call arguments. hard (the endpoint said the request is over the model's context):
@@ -6218,6 +6222,16 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 step_out = []
                 edit_failed: list = []                   # the files whose edit failed in this step
                 held = False
+                from meshpool_harness.core import context as CTX
+                try:
+                    win = self._ctx_window()
+                except Interrupted:
+                    raise
+                except Exception as _swx:  # noqa: BLE001 - use the existing limit if the window is unavailable
+                    swallowed(_swx, "agent.core._turn")
+                else:
+                    count = sum((name := c["function"]["name"]) in _SIZED or name.startswith("mcp__") for c in calls)
+                    self.ws.max_tool_chars = CTX.agent_tool_chars(win, count)
                 for batch in _batches(calls):
                     self._check_stop()
                     # an edit in this step failed: a check, a commit or a deck may be built on it, so those wait. A look, or
