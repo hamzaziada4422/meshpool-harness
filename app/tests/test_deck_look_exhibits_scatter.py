@@ -5,7 +5,7 @@ import re
 import pytest
 from pptx.oxml.ns import qn
 
-from deck_look import (IDS, NUMBER, SIDES, Colours, cells, charts, circles, crossing, drawn_right, faint, items, named, off_the_page, opened, pinned,
+from deck_look import (IDS, NUMBER, SIDES, Colours, cells, charts, circles, crossing, drawn_right, explained, faint, items, named, off_the_page, opened, pinned,
                        plain, right, save, series_name, series_xml, shapes, tables, val, words_over_words)
 import deck as D
 from deck import Deck
@@ -29,7 +29,7 @@ def _scatter(tmp_path, points=SITES, numbered=False, look=None, figures=None, wi
     p.scatter(a, points, title="Saving by ease", x=X, y=Y, **more)
     if b:
         p.bullets(b, *WHY, head="What it means")
-    p.numbered = numbered
+    explained(p, numbered)
     faults, remarks = save(d, tmp_path / "s.pptx")
     slide = opened(tmp_path / "s.pptx").slides[0]
     slide.made = p.made
@@ -92,7 +92,7 @@ def test_marked_points_have_the_accent_and_the_rest_is_grey(tmp_path):
     assert circles(slide) == {} and not any(NUMBER.fullmatch(series_name(s)) for s in series_xml(charts(slide)[0]))
 
 
-def test_marks_of_a_scatter_get_the_numbers_of_the_panel(tmp_path):
+def test_marks_of_a_scatter_that_a_panel_names_get_its_numbers(tmp_path):
     without = items(_prs(_scatter(tmp_path)[0]))
     slide, faults, _ = _scatter(tmp_path, numbered=True, mark=["York", "Hull"])
     numbers = {**{int(series_name(s)): 1 for s in series_xml(charts(slide)[0]) if NUMBER.fullmatch(series_name(s))}, **{n: len(v) for n, v in circles(slide).items()}}

@@ -1,7 +1,7 @@
 """Tables so wide that a word or a figure would break in the middle: told, or drawn in one piece, and right ones that raise nothing."""
 import pytest
 
-from deck_look import off_the_page, opened, save, tables
+from deck_look import explained, off_the_page, opened, save, tables
 from test_deck_look_exhibits_scatter import _broken, _full
 from deck import Deck
 
@@ -37,8 +37,8 @@ def test_a_narrow_column_takes_room_from_the_wide_ones(tmp_path):
 def test_numbers_of_marked_rows_take_room_and_nothing_breaks(tmp_path):
     d = Deck()
     p = d.page("Leeds costs less than the other two in every month", source="Accounts, 2026")
-    p.table(p.body, [["Site", *[f"M{i}" for i in range(14)]], *[[n, *["14,005"] * 14] for n in ("Leeds", "Hull", "York")]], title="Cost by month, EUR", mark=["Hull"])
-    p.numbered = True
+    p.table(p.body, [["Site", *[f"M{i}" for i in range(14)]], *[[n, *["14,005"] * 14] for n in ("Leeds", "Hull", "York")]], title="Cost by month, EUR", mark=["Leeds", "Hull"])
+    explained(p)
     faults, _ = save(d, tmp_path / "m.pptx")
     prs = opened(tmp_path / "m.pptx")
     assert _full(faults) == [] and _broken(tables(prs.slides[0])[0]) == [] and off_the_page(prs) == []

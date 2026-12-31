@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from deck_look import IDS, SIDES, cells, charts, circles, crossing, drawn_right, items, mark_points, marked_columns, named, off_the_page, opened, plain, save, tables, workbook
+from deck_look import IDS, SIDES, cells, charts, circles, crossing, drawn_right, explained, items, mark_points, marked_columns, named, off_the_page, opened, plain, save, tables, workbook
 import deck as D
 from deck import Deck
 
@@ -18,7 +18,7 @@ def _page(tmp_path, draw, numbered=True, look=None):
     a, b = p.body.cols(3, 2)
     draw(p, a)
     p.bullets(b, *WHY, head="Why")
-    p.numbered = numbered
+    explained(p, numbered)
     faults, remarks = save(d, tmp_path / "m.pptx")
     return opened(tmp_path / "m.pptx"), [f for f in faults if "is empty" not in f], remarks
 
@@ -42,14 +42,16 @@ def test_a_mark_that_means_nothing_is_one_fault_and_the_page_is_still_made(tmp_p
 
 @pytest.mark.parametrize("mark,at", [(["leeds "], 0), (["**Leeds**"], 0), ("Hull", 1), (1, 1), (["Triage"], 2)], ids=["typed in a hurry", "bold", "no list", "its place", "its first line"])
 def test_a_mark_that_is_clear_is_taken(tmp_path, mark, at):
-    prs, faults, _ = _page(tmp_path, lambda p, a: p.bars(a, ["Leeds", "Hull", "Triage\n12% last year"], {"Loss": [3, 4, 5]}, title="Loss, EUR m", mark=mark))
-    assert faults == [] and mark_points(charts(prs.slides[0])[0]) == {1: [at]}
+    d = Deck()
+    p = d.page("Leeds lost more in each of the last four years", source="Accounts 2026")
+    p.bars(p.body, ["Leeds", "Hull", "Triage\n12% last year"], {"Loss": [3, 4, 5]}, title="Loss, EUR m", mark=mark)
+    assert [m[3] for m in p.marks] == [(at, None)] and save(d, tmp_path / "m.pptx") == ([], [])
 
 
 def test_the_same_mark_twice_is_one_mark_and_a_pair_goes_both_ways(tmp_path):
     prs, faults, _ = _page(tmp_path, lambda p, a: p.bars(a, YEARS, {"Rent": [1, 2, 3, 4], "Staff": [2, 2, 3, 3]}, title="Cost, EUR m", stacked=True,
                                                          mark=[("2024", "Rent"), ("Rent", "2024"), ("Staff", "2023")]))
-    assert faults == [] and marked_columns(prs.slides[0]) == {1: [2], 2: [1]}
+    assert faults == [] and marked_columns(prs.slides[0]) == {1: [1], 2: [2]}
 
 
 # ------------------------------------------------------------------------------------------------------------------ gaps
@@ -72,9 +74,9 @@ def test_a_mark_beside_a_gap_and_on_a_zero_is_right(tmp_path):
 @pytest.mark.parametrize("draw", [
     lambda p, a: p.bars(a, YEARS, {"Result": [-2.0, -3.5, -1.0, -6.0]}, title="Result, EUR m", mark=["2025", "2022"]),
     lambda p, a: p.bars(a, YEARS, {"Rent": [3, 4, 5, 6], "Staff": [5, 5, 6, 6]}, title="Cost, EUR m", stacked=True, mark=[("2025", "Rent"), ("2025", "Staff"), "2022"]),
-    lambda p, a: p.bars(a, YEARS, {"Loss": [2, 3, 4, 5], "Limit": [9] * 4}, title="Loss, EUR m", mark=["2025"]),
+    lambda p, a: p.bars(a, YEARS, {"Loss": [2, 3, 4, 5], "Limit": [9] * 4}, title="Loss, EUR m", mark=["2024", "2025"]),
     lambda p, a: p.line(a, YEARS, {"Hull": [1, 9, 1, 9], "York": [9, 1, 9, 1]}, title="Loss, EUR m", mark=[("Hull", "2023"), ("York", "2023")]),
-    lambda p, a: p.line(a, YEARS, {"Hull": [-4, -9, -3, -1]}, title="Result, EUR m", mark=["2023"])],
+    lambda p, a: p.line(a, YEARS, {"Hull": [-4, -9, -3, -1]}, title="Result, EUR m", mark=["2023", "2024"])],
     ids=["all below zero", "two in one column", "a limit above the bars", "steep lines", "a line below zero"])
 @pytest.mark.parametrize("look", SIDES, ids=IDS)
 def test_numbers_have_room_on_the_axis_and_none_lies_on_another(tmp_path, draw, look):
@@ -122,9 +124,9 @@ def test_a_marked_row_that_breaks_over_two_lines_still_fits(tmp_path, look):
 @pytest.mark.parametrize("more", [{"widths": [3, 1]}, {"total": True}], ids=["shares given", "a total"])
 def test_a_table_with_marks_keeps_its_widths_and_its_total(tmp_path, more):
     rows = [["Site", "Cost"], ["Leeds", "4"], ["Hull", "5"], ["Total", "9"]]
-    prs, faults, _ = _page(tmp_path, lambda p, a: p.table(a, rows, title="Cost, EUR m", mark=["Hull"], **more))
+    prs, faults, _ = _page(tmp_path, lambda p, a: p.table(a, rows, title="Cost, EUR m", mark=["Leeds", "Hull"], **more))
     table = tables(prs.slides[0])[0]
-    assert faults == [] and [r[0] for r in cells(table)] == ["", "", "1", ""]
+    assert faults == [] and [r[0] for r in cells(table)] == ["", "1", "2", ""]
     if "widths" in more:
         assert 2.9 < table.columns[1].width / table.columns[2].width < 3.1
 
@@ -163,19 +165,19 @@ def test_the_house_colours_go_through_every_exhibit(tmp_path, colors):
         else:
             p.line(a, YEARS, {"York": [5, 5, 5, 5.5], "Hull": [2, 3, 4, 5]}, title="Volume, k t", mark=[("Hull", "2025")])
         p.bullets(b, *WHY, head="Why")
-        p.numbered = True
+        explained(p)
     faults, _ = save(d, tmp_path / "h.pptx")
     assert faults == [] and off_the_page(opened(tmp_path / "h.pptx")) == []
     drawn_right(tmp_path, "h.pptx")
 
 
-def test_highlight_of_an_old_script_takes_no_number_from_the_marks(tmp_path):
+def test_highlight_of_an_old_script_is_brought_out_and_has_no_number(tmp_path):
     def draw(p, a):
         left, low = a.rows(1, 1)
         p.bars(left, YEARS, {"Loss": [2, 3, 5, 9]}, title="Loss, EUR m", highlight=["2024"])
-        p.bars(low, YEARS, {"Cost": [4, 5, 6, 7]}, title="Cost, EUR m", mark=["2025"])
+        p.bars(low, YEARS, {"Cost": [4, 5, 6, 7]}, title="Cost, EUR m", mark=["2024", "2025"])
     prs, faults, _ = _page(tmp_path, draw)
-    assert faults == [] and [mark_points(c) for c in charts(prs.slides[0])] == [{}, {1: [3]}]
+    assert faults == [] and [mark_points(c) for c in charts(prs.slides[0])] == [{}, {1: [2], 2: [3]}]
 
 
 def test_a_limit_near_the_tops_does_not_run_through_a_figure(tmp_path):

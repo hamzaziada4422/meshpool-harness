@@ -12,13 +12,13 @@ YEARS = ["2022", "2023", "2024", "2025"]
 WHY = ["The lease was renewed at twice the price", "Two customers left because delivery took longer"]
 
 
-def _page(tmp_path, draw, panel=True, **kw):
+def _page(tmp_path, draw, panel=True, points=(), **kw):
     d = Deck(**kw)
     p = d.page("Leeds costs more than it earns", source="June accounts")
     a, b = p.body.cols(3, 2) if panel else (p.body, None)
     draw(p, a)
     if panel:
-        p.panel(b, *WHY)
+        p.panel(b, *(points or WHY))
     faults, remarks = save(d, tmp_path / "h.pptx")
     return opened(tmp_path / "h.pptx"), faults, remarks
 
@@ -101,7 +101,7 @@ def test_a_minus_stays_before_its_figure_from_right_to_left(tmp_path):
 
 # ------------------------------------------------------------------------------------------------------------- the trace
 def test_the_number_of_a_mark_in_split_panes_is_no_figure(tmp_path):
-    prs, _, _ = _page(tmp_path, lambda p, a: p.bars(a, YEARS, {"Rent": [4, 5, 6, 7], "Pay": [21, 22, 23, 24], "Fuel": [11, 12, 13, 14]}, title="Cost, EUR m", split=True, mark=["2025"]))
+    prs, _, _ = _page(tmp_path, lambda p, a: p.bars(a, YEARS, {"Rent": [4, 5, 6, 7], "Pay": [21, 22, 23, 24], "Fuel": [11, 12, 13, 14]}, title="Cost, EUR m", split=True, mark=["Rent", "Pay"]), points=[{"Rent": "It doubled", "Pay": "The wage deal"}])
     assert circles(prs.slides[0]) and "1" not in [f for _, f in items(prs)], items(prs)
 
 
@@ -134,7 +134,7 @@ def test_a_strip_that_adds_up_is_left_alone(tmp_path, a, by, b, end):
 def test_marks_stay_off_the_names_as_drawn(tmp_path, name):
     """Bars that lie down, a loss among them, and one long name: the page as LibreOffice draws it."""
     fitz = pytest.importorskip("fitz")
-    prs, _, _ = _page(tmp_path, lambda p, a: p.bars(a, ["Leeds", "Hull", "York", name], {"Saving": [4.1, -1.2, .6, 9.3]}, title="Saving, EUR m", across=True, mark=["Hull", "York"]))
+    prs, _, _ = _page(tmp_path, lambda p, a: p.bars(a, ["Leeds", "Hull", "York", name], {"Saving": [4.1, -1.2, .6, 9.3]}, title="Saving, EUR m", across=True, mark=["Hull", "York"]), points=[{"Hull": "It took over the work", "York": "It moved in spring"}])
     subprocess.run(["soffice", f"-env:UserInstallation=file://{tmp_path}/office", "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path), str(tmp_path / "h.pptx")],
                    check=True, capture_output=True, timeout=180)
     words = [(w[4], *(v / 72 for v in w[:4])) for w in fitz.open(tmp_path / "h.pdf")[0].get_text("words")]

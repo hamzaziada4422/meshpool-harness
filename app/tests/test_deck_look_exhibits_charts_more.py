@@ -5,7 +5,7 @@ import re
 import pytest
 from pptx.oxml.ns import qn
 
-from deck_look import (IDS, SIDES, Colours, charts, crossing, drawn_right, faint, items, named, off_the_page, opened, pinned, plain, point_fill,
+from deck_look import (IDS, SIDES, Colours, charts, crossing, drawn_right, explained, faint, items, named, off_the_page, opened, pinned, plain, point_fill,
                        real_series, save, series_name, series_xml, shapes, val, words_over_words, workbook)
 import deck as D
 from deck import Deck, _slide_items
@@ -135,7 +135,7 @@ def test_names_beside_a_stack_and_numbers_over_it_do_not_meet(tmp_path):
     a, b = p.body.cols(2, 1)
     p.bars(a, YEARS, MIX, title="Cost, EUR m", stacked=True, mark=["Rent", ("2023", "Energy")])
     p.bullets(b, "Two leases were renewed at a higher price", "The contract for power was signed in spring", head="Why")
-    p.numbered = True
+    explained(p)
     assert save(d, tmp_path / "x.pptx") == ([], [])
     slide = opened(tmp_path / "x.pptx").slides[0]
     got = _beside(slide)
@@ -187,7 +187,7 @@ def test_all_names_at_the_ends_and_the_axis_grow_together(tmp_path):
     a, b = p.body.cols(2, 1)
     p.line(a, YEARS, {"Hull": [3.0, 3.1, 3.3, 3.2], "York": [3, 3.6, 3.5, 3.4], "Leeds": [2.1, 3.4, 5.2, 9.9]}, title="Result, EUR m", mark=["Leeds", ("2023", "York")])
     p.bullets(b, "Leeds took over the work of two sites", "York moved in 2023", "Hull stays as it is until 2027", "The three of them share one office", "Two more sites open next year", head="Why")
-    p.numbered = True
+    explained(p)
     assert save(d, tmp_path / "x.pptx") == ([], [])
     assert set(_named(charts(opened(tmp_path / "x.pptx").slides[0])[0])) == {"Hull", "York", "Leeds"}
     drawn_right(tmp_path, "x.pptx")
@@ -252,7 +252,7 @@ def test_what_is_marked_in_small_charts_speaks_and_has_a_number_beside_the_name(
         a, b = p.body.cols(3, 1)
         getattr(p, part)(a, YEARS, _many(4), title="Cost, EUR m", split=True, mark=["Leeds", ("2025", "Hull")])
         p.bullets(b, "Leeds gave up two of its halls", "Hull took over their work in 2025", "York and Genk pay more for power", "The new contract runs until 2029", head="Why")
-        p.numbered = True
+        explained(p)
         faults, _ = save(d, tmp_path / "x.pptx")
         slide = opened(tmp_path / "x.pptx").slides[0]
         heads = {s.text: s for s in named(slide, "Heading") if s.text in _many(4)}
@@ -360,7 +360,7 @@ def test_a_marked_range_and_a_marked_line_have_their_numbers(tmp_path, make):
     a, b = p.body.cols(2, 1)
     p.bars(a, ROWS, PAIRS, title="Value of the company, EUR m", mark=["Past deals", "Offer"])
     p.bullets(b, "Past deals start above the offer", "It leaves room up to what listed peers cost", "Cash flow alone would allow more", "The board meets in July", head="Why")
-    p.numbered = True
+    explained(p)
     faults, _ = save(d, tmp_path / "x.pptx")
     prs = opened(tmp_path / "x.pptx")
     slide, colours = prs.slides[0], Colours(prs)
@@ -436,7 +436,7 @@ def test_the_parts_of_a_chart_stand_once_and_in_the_order_powerpoint_wants(tmp_p
     a, b = p.body.rows(3, 1)                                                                                       # laid out more than once
     getattr(p, part)(a, names, series, title="Value, EUR m", **more)
     p.bullets(b, "Past deals start above the offer", "It leaves room up to what listed peers cost", "Cash flow alone would allow more", head="Why")
-    p.numbered = True
+    explained(p)
     save(d, tmp_path / "x.pptx")
     for chart in charts(opened(tmp_path / "x.pptx").slides[0]):
         for el in chart._chartSpace.iter():

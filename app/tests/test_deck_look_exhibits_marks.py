@@ -1,12 +1,12 @@
-"""What matters in an exhibit is brought out, the rest is grey, and with a panel on the page it has a number: on a bar, a part of
-a stack, a point of a line and a row of a table. The numbers of columns and lines live in the chart, so they move when somebody edits it;
+"""What matters in an exhibit is brought out and the rest is grey. Two marks and more that a panel explains by name have a number: on a bar, a part
+of a stack, a point of a line and a row of a table. The numbers of columns and lines live in the chart, so they move when somebody edits it;
 those of a part of a stack and of a lying bar are circles laid over it."""
 import inspect
 
 import pytest
 from pptx.oxml.ns import qn
 
-from deck_look import (IDS, NUMBER, SIDES, Colours, cells, charts, circles, contrast, crossing, drawn_right, faint, items, mark_points, marked_columns, named,
+from deck_look import (IDS, NUMBER, SIDES, Colours, cells, charts, circles, contrast, crossing, drawn_right, explained, faint, items, mark_points, marked_columns, named,
                        off_the_page, opened, outlined, pinned, plain, point_fill, real_series, right, save, series_name, series_xml, shapes, tables,
                        val, workbook)
 import deck as D
@@ -35,7 +35,7 @@ def _bars(tmp_path, series=LOSS, names=YEARS, numbered=False, look=None, **more)
     a, b = p.body.cols(3, 2)
     p.bars(a, names, series, title="Loss of Leeds, EUR m", **more)
     p.bullets(b, *WHY, head="Why")
-    p.numbered = numbered
+    explained(p, numbered)
     faults, remarks = save(d, tmp_path / "b.pptx")
     return opened(tmp_path / "b.pptx").slides[0], faults, remarks
 
@@ -46,7 +46,7 @@ def _line(tmp_path, series, numbered=False, names=YEARS, **more):
     a, b = p.body.cols(3, 2)
     p.line(a, names, series, title="Loss of the sites, EUR m", **more)
     p.bullets(b, *WHY, head="Why")
-    p.numbered = numbered
+    explained(p, numbered)
     faults, remarks = save(d, tmp_path / "l.pptx")
     return opened(tmp_path / "l.pptx").slides[0], faults, remarks
 
@@ -57,7 +57,7 @@ def _table(tmp_path, rows=SITES, numbered=False, look=None, **more):
     a, b = p.body.cols(3, 2)
     p.table(a, rows, title="Cost, EUR m", **more)
     p.bullets(b, *WHY, head="Why")
-    p.numbered = numbered
+    explained(p, numbered)
     faults, remarks = save(d, tmp_path / "t.pptx")
     return opened(tmp_path / "t.pptx").slides[0], faults, remarks
 
@@ -79,23 +79,33 @@ def test_the_old_name_and_its_place_still_bring_a_bar_out(tmp_path):
     assert list(inspect.signature(Page.line).parameters)[-2:] == ["mark", "split"]
 
 
-def test_a_part_of_a_stack_gets_an_outline_and_keeps_its_colour(tmp_path):
-    plain_, _, _ = _bars(tmp_path, MIX, stacked=True)
-    before = [_fills(_prs(plain_), charts(plain_)[0], i) for i in range(3)]
+def _grey(color):
+    return max(int(color[i:i + 2], 16) for i in (0, 2, 4)) - min(int(color[i:i + 2], 16) for i in (0, 2, 4)) < 40
+
+
+def _no_outline(chart):
+    return not any(outlined(s) or any(outlined(s, j) for j in range(4)) for s in series_xml(chart))
+
+
+def test_a_marked_part_of_a_stack_has_the_accent_and_the_others_step_back_to_grey(tmp_path):
+    """It had an outline of ink in a stack of full colours: two more things to look at instead of one."""
     slide, faults, _ = _bars(tmp_path, MIX, stacked=True, mark=[("2022", "Energy"), ("2025", "Rent")])
-    chart = charts(slide)[0]
-    assert faults == [] and [_fills(_prs(slide), chart, i) for i in range(3)] == before
-    by = {plain(series_name(s)): s for s in series_xml(chart)}
-    assert [j for j in range(4) if outlined(by["Energy"], j)] == [0] and [j for j in range(4) if outlined(by["Rent"], j)] == [3]
-    assert not any(outlined(by["Staff"], j) for j in range(4))
-    line = next(p for p in by["Energy"].findall(qn("c:dPt")) if val(p, "c:idx") == "0").find(qn("c:spPr") + "/" + qn("a:ln"))
-    assert int(line.get("w")) >= 19050
+    chart, main = charts(slide)[0], D.COLORS["main"]
+    fills = {n: _fills(_prs(slide), chart, i) for i, n in enumerate(MIX)}
+    assert faults == [] and [(n, j) for n, row in fills.items() for j, c in enumerate(row) if c == main] == [("Rent", 3), ("Energy", 0)]
+    assert all(_grey(c) for row in fills.values() for c in row if c != main) and len({row[1] for row in fills.values()}) == 3
+    assert _no_outline(chart)
 
 
 def test_one_bar_of_a_group_is_brought_out_alone(tmp_path):
-    slide, faults, _ = _bars(tmp_path, {"Budget": [2, 3, 4, 5], "Actual": [2, 4, 5, 9]}, mark=[("2025", "Actual")])
-    by = {plain(series_name(s)): s for s in series_xml(charts(slide)[0])}
-    assert faults == [] and [j for j in range(4) if outlined(by["Actual"], j)] == [3] and not any(outlined(by["Budget"], j) for j in range(4))
+    pair = {"Budget": [2, 3, 4, 5], "Actual": [2, 4, 5, 9]}
+    slide, faults, _ = _bars(tmp_path, pair, mark=[("2025", "Actual")])
+    chart, main = charts(slide)[0], D.COLORS["main"]
+    budget, actual = (_fills(_prs(slide), chart, i) for i in (0, 1))
+    assert faults == [] and actual[3] == main and all(_grey(c) for c in budget + actual[:3]) and budget[0] != actual[0] and _no_outline(chart)
+    slide, faults, _ = _bars(tmp_path, pair, mark=["2025"])                                        # the whole group: both of its bars, still told apart
+    budget, actual = (_fills(_prs(slide), charts(slide)[0], i) for i in (0, 1))
+    assert faults == [] and actual[3] == main != budget[3] and not _grey(budget[3]) and all(_grey(c) for c in budget[:3] + actual[:3]) and _no_outline(charts(slide)[0])
 
 
 def test_a_marked_point_of_a_line_is_a_filled_dot(tmp_path):
@@ -124,7 +134,7 @@ def test_a_marked_row_has_the_tint_and_bold_words(tmp_path):
 def test_the_numbers_of_parts_are_circles_at_those_parts(tmp_path, stacked):
     """A point of the chart can only stand over the middle of a whole column, where it says something about the total."""
     slide, faults, _ = _bars(tmp_path, MIX, numbered=True, mark=[("2025", "Rent"), ("2023", "Staff")], stacked=stacked)
-    assert faults == [] and mark_points(charts(slide)[0]) == {} and marked_columns(slide) == {1: [3], 2: [1]}
+    assert faults == [] and mark_points(charts(slide)[0]) == {} and marked_columns(slide) == {1: [1], 2: [3]}
     assert not any(i.where.startswith("the headline") for i in D._slide_items(_prs(slide)))          # and none of them is a figure
 
 
@@ -135,7 +145,7 @@ def test_the_numbers_of_a_chart_live_in_the_chart(tmp_path, kind):
     else:
         slide, faults, _ = _bars(tmp_path, numbered=True, mark=["2025", "2023"])
     chart = charts(slide)[0]
-    assert faults == [] and mark_points(chart) == {1: [3], 2: [1]}                                    # in the order in which they are asked for
+    assert faults == [] and mark_points(chart) == {1: [1], 2: [3]}                                    # from left to right, in whatever order they are asked for
     assert circles(slide) == {}
     sheet = workbook(chart)
     assert {"1", "2"} <= {str(c) for c in sheet[0]}, "Edit data would lose the numbers"
@@ -162,7 +172,7 @@ def test_a_number_stands_over_the_figure_of_its_bar(tmp_path):
     slide, _, _ = _bars(tmp_path, numbered=True, mark=["2025", "2022"])
     chart = charts(slide)[0]
     at = {int(series_name(s)): float(next(s.iterfind(qn("c:val") + "//" + qn("c:v"))).text) for s in series_xml(chart) if NUMBER.fullmatch(series_name(s))}
-    assert 9.1 * 1.05 < at[1] < 9.1 * 1.35 and 2.1 + 9.1 * 0.05 < at[2] < 2.1 + 9.1 * 0.3
+    assert 9.1 * 1.05 < at[2] < 9.1 * 1.35 and 2.1 + 9.1 * 0.05 < at[1] < 2.1 + 9.1 * 0.3
 
 
 @pytest.mark.parametrize("look", SIDES, ids=IDS)
@@ -175,12 +185,12 @@ def test_the_numbers_beside_bars_that_lie_down(tmp_path, look):
     assert faults == [] and sorted(got) == [1, 2] and all(len(v) == 1 for v in got.values())
     x, y, w, h = pinned(chart)
     assert 0 <= x < x + w <= 1.001 and 0 <= y < y + h <= 1.001
-    for n, j in ((1, 2), (2, 0)):                                                       # the first name stands on top
+    for n, j in ((1, 0), (2, 2)):                                                       # the first name stands on top
         assert got[n][0].my == pytest.approx(frame.y + frame.h * (y + h * (j + 0.5) / 4), abs=0.12)
         assert frame.x - 0.02 <= got[n][0].x and got[n][0].r <= frame.r + 0.02
     if not look.get("rtl"):
         top = float(chart.value_axis.maximum_scale)
-        for n, v in ((1, 5.5), (2, 9.1)):
+        for n, v in ((1, 9.1), (2, 5.5)):
             assert got[n][0].x > frame.x + frame.w * (x + w * v / top) + 0.2             # past the bar and its figure
     assert any(sh.shape_type == 6 and sh.name == "Marks" for sh in slide.shapes)        # so that they can be moved as one
 
@@ -190,7 +200,7 @@ def test_the_numbers_beside_bars_that_lie_down(tmp_path, look):
 def test_the_numbers_of_a_table_stand_in_a_narrow_first_column(tmp_path, mark, rtl):
     slide, faults, _ = _table(tmp_path, numbered=True, look={"rtl": rtl}, mark=mark)
     table, = tables(slide)
-    assert faults == [] and [r[0] for r in cells(table)] == ["", "2", "", "1"] and [r[1:] for r in cells(table)] == SITES
+    assert faults == [] and [r[0] for r in cells(table)] == ["", "1", "", "2"] and [r[1:] for r in cells(table)] == SITES
     assert table.columns[0].width / 914400 < 0.6
     assert circles(slide) == {}
 
@@ -199,9 +209,9 @@ def test_the_numbers_of_a_table_stand_in_a_narrow_first_column(tmp_path, mark, r
 def test_the_figures_are_read_as_without_marks(tmp_path, kind):
     def read(**more):
         if kind == "table":
-            slide = _table(tmp_path, **({"mark": ["Hull"], **more} if more else {}))[0]
+            slide = _table(tmp_path, **({"mark": ["Hull", "York"], **more} if more else {}))[0]
         elif kind == "line":
-            slide = _line(tmp_path, LOSS, **({"mark": ["2024"], **more} if more else {}))[0]
+            slide = _line(tmp_path, LOSS, **({"mark": ["2024", "2025"], **more} if more else {}))[0]
         else:
             mark = [("2024", "Rent"), ("2022", "Energy")] if kind == "stack" else ["2024", "2022"]
             slide = _bars(tmp_path, MIX if kind == "stack" else LOSS, stacked=kind == "stack", across=kind == "across", **({"mark": mark, **more} if more else {}))[0]
@@ -210,7 +220,13 @@ def test_the_figures_are_read_as_without_marks(tmp_path, kind):
     assert without and read(numbered=True) == without and read(numbered=False) == without
 
 
-def test_marks_without_a_panel_have_no_number(tmp_path):
+def test_one_mark_alone_has_no_number(tmp_path):
+    """A single "1" has to be decoded and tells nothing that the colour does not."""
+    for slide in (_bars(tmp_path, numbered=True, mark=["2025"])[0], _line(tmp_path, LOSS, numbered=True, mark=["2024"])[0], _table(tmp_path, numbered=True, mark=["Hull"])[0]):
+        assert circles(slide) == {} and all(mark_points(c) == {} for c in charts(slide)) and all(cells(t) == SITES for t in tables(slide))
+
+
+def test_marks_that_no_panel_names_have_no_number(tmp_path):
     for slide in (_bars(tmp_path, mark=["2025"])[0], _bars(tmp_path, mark=["2025"], across=True)[0], _line(tmp_path, LOSS, mark=["2024"])[0], _table(tmp_path, mark=["Hull"])[0]):
         assert circles(slide) == {} and all(mark_points(c) == {} for c in charts(slide))
         assert all(cells(t) == SITES for t in tables(slide)) and all("1" not in map(str, workbook(c)[0]) for c in charts(slide))
@@ -222,7 +238,7 @@ def test_two_exhibits_are_numbered_through_and_only_once(tmp_path):
     a, b = p.body.cols(1, 1)
     p.bars(a, YEARS, LOSS, title="Loss of Leeds, EUR m", mark=["2025"])
     p.table(b, SITES, title="Cost, EUR m", mark=["Hull", "York"])
-    p.numbered = True
+    explained(p)
     for name in ("a.pptx", "b.pptx"):                                                   # saved twice
         assert save(d, tmp_path / name)[0] == []
         slide = opened(tmp_path / name).slides[0]
@@ -250,8 +266,8 @@ def test_six_marks_are_too_many(tmp_path, n, fine):
 def test_a_mark_on_a_gap_is_a_fault(tmp_path, part):
     _, faults, _ = part(tmp_path, {"Loss": [2.1, None, 5.2, 9.1]}, mark=["2023"])
     assert len(faults) == 1 and "2023" in faults[0], faults
-    slide, faults, _ = part(tmp_path, {"Loss": [2.1, None, 5.2, 9.1]}, numbered=True, mark=["2024"])          # beside a gap is fine
-    assert faults == [] and mark_points(charts(slide)[0]) == {1: [2]} and workbook(charts(slide)[0])[2][1] is None
+    slide, faults, _ = part(tmp_path, {"Loss": [2.1, None, 5.2, 9.1]}, numbered=True, mark=["2024", "2025"])          # beside a gap is fine
+    assert faults == [] and mark_points(charts(slide)[0]) == {1: [2], 2: [3]} and workbook(charts(slide)[0])[2][1] is None
 
 
 def test_marks_on_bars_below_zero(tmp_path):
@@ -284,10 +300,12 @@ def test_figures_inside_a_stack_can_be_read_in_any_brand_colour(tmp_path, main):
 
 
 @pytest.mark.parametrize("main,thin", [("F4F6D8", True), ("FFFFFF", True), ("1F6F68", False), ("7F9C97", False)])
-def test_a_bar_that_the_page_swallows_gets_a_thin_outline(tmp_path, main, thin):
+def test_a_bar_that_the_page_swallows_gets_a_thin_edge_of_its_own_colour(tmp_path, main, thin):
+    """Never one of ink: a black line round a pale bar is the first thing the eye goes to."""
     slide, _, _ = _bars(tmp_path, look={"colors": {"main": main}})
     ser, = series_xml(charts(slide)[0])
-    assert (outlined(ser) or all(outlined(ser, j) for j in range(4))) == thin
+    edges = [Colours(_prs(slide)).hex(x) for x in ser.findall(".//" + qn("c:spPr") + "/" + qn("a:ln") + "/" + qn("a:solidFill"))]
+    assert bool(edges) == thin and all(contrast(e, "FFFFFF") < 4.5 for e in edges), edges
 
 
 @pytest.mark.parametrize("part", ["bars", "line"])
@@ -351,9 +369,9 @@ def test_a_results_presentation_raises_nothing(tmp_path, look):
     d = Deck(**look)
     p = d.page(w("Revenue grew in every quarter, and the third brought the most", "نمت الإيرادات في كل ربع وكان الثالث الأقوى"), source=w("Accounts, December 2026", "الحسابات، ديسمبر 2026"))
     a, b = p.body.cols(3, 2)
-    p.bars(a, ["Q1", "Q2", "Q3", "Q4"], {w("Budget", "الموازنة"): [20, 21, 22, 23], w("Actual", "الفعلي"): [21, 22.5, 26, 26.4]}, title=w("Revenue, EUR m", "الإيراد، مليون يورو"), mark=[("Q3", w("Actual", "الفعلي"))])
+    p.bars(a, ["Q1", "Q2", "Q3", "Q4"], {w("Budget", "الموازنة"): [20, 21, 22, 23], w("Actual", "الفعلي"): [21, 22.5, 26, 26.4]}, title=w("Revenue, EUR m", "الإيراد، مليون يورو"), mark=[("Q1", w("Actual", "الفعلي")), ("Q3", w("Actual", "الفعلي"))])
     p.bullets(b, w("A new customer started in July", "بدأ عميل جديد في يوليو"), w("Prices rose in the same month", "ارتفعت الأسعار في الشهر نفسه"), w("One hall was let to a neighbour", "أُجّرت قاعة لأحد الجيران"), head=w("What drove it", "ما الذي دفعها"))
-    p.numbered = True
+    explained(p)
     p = d.page(w("Price took more from EBITDA than cost gave back", "أخذ السعر من الأرباح أكثر مما أعادته الكلفة"), source=w("Accounts, December 2026", "الحسابات، ديسمبر 2026"))
     p.bridge(p.body, [(w("Budget", "الموازنة"), 10.5), (w("Price", "السعر"), -1.6), (w("Cost", "الكلفة"), 0.8), (w("Actual", "الفعلي"), 9.7)], title=w("EBITDA, EUR m", "الأرباح، مليون يورو"))
     p = d.page(w("Leeds is the only site that costs more than it did", "ليدز هو الموقع الوحيد الذي ارتفعت كلفته"), source=w("Accounts, December 2026", "الحسابات، ديسمبر 2026"))
@@ -366,7 +384,7 @@ def test_a_results_presentation_raises_nothing(tmp_path, look):
         faults, remarks = ([x for x in said if "empty" not in x and "fills only" not in x] for said in (faults, remarks))
     assert (faults, remarks) == ([], []), (faults, remarks)
     prs = opened(tmp_path / "r.pptx")
-    assert off_the_page(prs) == [] and faint(prs) == [] and marked_columns(prs.slides[0]) == {1: [2]}
+    assert off_the_page(prs) == [] and faint(prs) == [] and marked_columns(prs.slides[0]) == {1: [0], 2: [2]}
     assert not any(crossing(x, y) for sl in prs.slides for i, x in enumerate(shapes(sl)) for y in shapes(sl)[i + 1:] if x.text and y.name == "Chart")
     assert sum(len(real_series(c)) for sl in prs.slides for c in charts(sl)) >= 5
     drawn_right(tmp_path, "r.pptx")

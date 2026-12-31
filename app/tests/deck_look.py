@@ -261,6 +261,16 @@ def mark_points(chart):
     return out
 
 
+def explained(p, wanted=True):
+    """As if a panel on the page explained each mark by its name, which is what gives marks their numbers."""
+    p.points = [(m[2], k, lambda them: None) for k, m in enumerate(p.marks)] if wanted else []
+
+
+def brought_out(p, names, asked):
+    """What a part tells when its mark= brings these names out. asked takes the numbers that save() gives them."""
+    p._mark(names, (), [(j, None) for j in range(len(names))], lambda numbers, marks: asked.append([(n, names[j]) for n, (j, _) in zip(numbers, marks)]))
+
+
 def workbook(chart):
     """The rows of the sheet behind the chart, which "Edit data" opens."""
     from openpyxl import load_workbook

@@ -1,7 +1,7 @@
 """More of the panel, the marks, the timeline and the steps: other inputs that would break the same way, and right pages that must stay silent."""
 import pytest
 
-from deck_look import (IDS, SIDES, circles, drawn_right, faint, items, named, opened, plain, right, save, shapes, tables)
+from deck_look import (IDS, SIDES, brought_out, circles, drawn_right, faint, items, named, opened, plain, right, save, shapes, tables)
 import deck as D
 from deck import Deck
 
@@ -141,12 +141,11 @@ def test_a_panel_called_wrongly_says_how_it_goes(call, says):
 
 @pytest.mark.parametrize("n", [1, 3, 6])
 def test_an_old_script_keeps_its_page(tmp_path, n):
-    """highlight= and mark= were there before a panel gave numbers: a callout beside them is no explanation of each."""
+    """A callout beside highlight= and mark= is no explanation of each."""
     d = Deck()
     p = _page(d)
     a, b = p.body.cols(2, 1)
     p.table(a, ROWS, mark=[1, 2, 3])
-    p._mark(["Leeds", "Hull", "Genk"], lambda numbers: pytest.fail("a callout gives no numbers"))
     p.callout(b, *["The rent doubled when the lease was renewed, and nobody told the owners"] * n, head="Why")
     faults, _ = save(d, tmp_path / "old.pptx")
     assert faults == [] and circles(p.slide) == {}
@@ -160,39 +159,33 @@ def _marked(d, panels, marks):
     for box, points in zip(b.rows(*[1] * len(panels)), panels):
         p.panel(box, *points)
     for names in marks:
-        p._mark(names, asked.append)
+        brought_out(p, names, asked)
     return p, asked
 
 
 def test_two_panels_are_numbered_through(tmp_path):
     d = Deck()
-    p, asked = _marked(d, [SAY[:2], SAY[1:]], [["2023", "2024", "2026"]])
+    p, asked = _marked(d, [[{"2024": "Two customers left", "2023": "The rent doubled"}], [SAY[1], {"2026": "Night shifts stay"}]], [["2023", "2024", "2026"]])
     assert save(d, tmp_path / "two.pptx")[0] == []
     got = circles(p.slide)
-    assert asked == [[1, 2, 3]] and sorted(got) == [1, 2, 3] and got[1][0].y < got[2][0].y < named(p.slide, "Panel")[1].y < got[3][0].y
+    assert asked == [[(1, "2023"), (2, "2024"), (3, "2026")]] and sorted(got) == [1, 2, 3] and got[1][0].y < got[2][0].y < named(p.slide, "Panel")[1].y < got[3][0].y
 
 
 def test_what_is_added_between_two_saves_goes_on_counting(tmp_path):
     d = Deck()
-    p, asked = _marked(d, [SAY], [["2023"]])
+    p, asked = _marked(d, [[{"2023": "The rent doubled", "2024": "Two customers left"}]], [["2023", "2024"]])
     save(d, tmp_path / "a.pptx")
-    p._mark(["2026"], asked.append)
+    p.parts[-1].slot = p.parts[0].slot
+    brought_out(p, ["2026"], asked)
+    p.points.append(("2026", 0, lambda them: None))
     save(d, tmp_path / "b.pptx")
-    assert asked == [[1], [2]] and {n: len(v) for n, v in circles(p.slide).items()} == {1: 1, 2: 1}
-
-
-@pytest.mark.parametrize("points,marks,lost", [(SAY[:2], ["Hull", "York", "Genk"], ["Genk"]), (SAY[:1], ["Hull", "York", "Genk"], ["York", "Genk"]), (SAY[:2], ["Hull", "York"], []), (SAY, ["Hull"], [])])
-def test_every_mark_without_a_point_is_named_and_no_other(tmp_path, points, marks, lost):
-    d = Deck()
-    _marked(d, [points], [marks])
-    faults, _ = save(d, tmp_path / "l.pptx")
-    assert [f.split('"')[1] for f in faults if f.startswith("mark ")] == lost
+    assert asked[1] == [(3, "2026")] and {n: len(v) for n, v in circles(p.slide).items()} == {1: 1, 2: 1}
 
 
 @pytest.mark.parametrize("look", [*SIDES, {"colors": {"dark": "F2C200"}}, {"colors": {"tint": "183A37"}}], ids=[*IDS, "a light dark", "a dark tint"])
 def test_a_number_stands_inside_the_panel_before_its_point_and_can_be_read(tmp_path, look):
     d = Deck(**look)
-    p, _ = _marked(d, [("**Rent** doubled when the lease was renewed, and nobody told the owners of the hall in time", *SAY[1:])], [["2023", "2026"]])
+    p, _ = _marked(d, [[{"Rent": "It doubled when the lease was renewed, and nobody told the owners of the hall in time", "Two customers": "They moved to the port"}, SAY[2]]], [["Rent", "Two customers"]])
     save(d, tmp_path / "n.pptx")
     box, everything = named(p.slide, "Panel")[0], shapes(p.slide)
     for n, (dot,) in circles(p.slide).items():

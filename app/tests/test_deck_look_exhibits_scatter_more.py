@@ -114,7 +114,7 @@ def test_a_scatter_saved_twice_has_everything_once(tmp_path):
 
 
 def test_the_sheet_of_the_chart_holds_every_point(tmp_path):
-    slide, _, _ = _scatter(tmp_path, numbered=True, mark=["Hull"])
+    slide, _, _ = _scatter(tmp_path, numbered=True, mark=["Hull", "York"])
     held = {c for row in workbook(charts(slide)[0]) for c in row}
     assert {*SITES, *(v for p in SITES.values() for v in p)} <= held
 

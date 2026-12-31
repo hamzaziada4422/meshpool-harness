@@ -35,6 +35,11 @@ def _scatter(p, box, mark):
     p.scatter(box, {"2023": (3, 0.6), "2024": (7, 4.1), "2025": (8, 1.2), "2026": (2, 3.0)}, title="Saving by ease", x="Ease, 0 to 10", y="Saving, EUR million", mark=mark)
 
 
+def _why(exhibit, mark):
+    """Points that name what mark= brings out, as the exhibit names it."""
+    return [{(m, "Rent") if exhibit == "stack" else (m, "Leeds") if exhibit == "line" else m: t for m, t in zip(mark, ("The lease was renewed at twice the price", "Two customers moved to the port", "Night shifts stay"))}]
+
+
 EXHIBITS = {"bars": _bars, "stack": _stack, "line": _line, "lying bars": _across, "table": _table, "scatter": _scatter}
 
 
@@ -60,7 +65,7 @@ def _numbers(slide):
 @pytest.mark.parametrize("exhibit", list(EXHIBITS))
 def test_the_marks_of_every_exhibit_and_the_points_have_the_same_numbers(tmp_path, exhibit, panel_first):
     d = Deck()
-    _page(d, exhibit, ["2024", "2026"], WHY[:2], panel_first)
+    _page(d, exhibit, ["2026", "2024"], _why(exhibit, ["2026", "2024"]), panel_first)
     assert save(d, tmp_path / "a.pptx")[0] == []
     assert _numbers(opened(tmp_path / "a.pptx").slides[0]) == [1, 1, 2, 2]
     save(d, tmp_path / "b.pptx")                                                     # a second save brings no second set
@@ -68,20 +73,20 @@ def test_the_marks_of_every_exhibit_and_the_points_have_the_same_numbers(tmp_pat
 
 
 @pytest.mark.parametrize("exhibit", list(EXHIBITS))
-def test_a_mark_without_its_point_is_told_for_every_exhibit(tmp_path, exhibit):
+def test_marks_beside_points_that_do_not_name_them_have_no_number(tmp_path, exhibit):
     d = Deck()
-    _page(d, exhibit, ["2024", "2025", "2026"], WHY[:2])
-    assert [f for f in save(d, tmp_path / "a.pptx")[0] if "mark 3" in f and "2026" in f and "no point in the panel" in f]
+    _page(d, exhibit, ["2024", "2026"], WHY[:2])
+    assert save(d, tmp_path / "a.pptx")[0] == [] and _numbers(opened(tmp_path / "a.pptx").slides[0]) == []
 
 
 @pytest.mark.parametrize("exhibit", list(EXHIBITS))
 @pytest.mark.parametrize("n", [1, 2, 3])
 def test_no_number_of_a_mark_is_read_as_a_figure(tmp_path, exhibit, n):
-    """One mark has one circle, "1", and that alone was read as a headline figure and listed as not traced."""
+    """A circle was read as a headline figure and listed as not traced."""
     marks, got = ["2026", "2024", "2025"][:n], []
     for mark in (marks, []):
         d = Deck()
-        _page(d, exhibit, mark, WHY[:n])
+        _page(d, exhibit, mark, _why(exhibit, marks))
         save(d, tmp_path / "a.pptx")
         got.append(sorted(items(opened(tmp_path / "a.pptx"))))
     assert got[0] == got[1] and got[0]

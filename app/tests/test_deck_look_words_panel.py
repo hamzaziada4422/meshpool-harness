@@ -2,7 +2,7 @@
 owner as a table."""
 import pytest
 
-from deck_look import (IDS, SIDES, Colours, cells, circles, drawn_right, faint, items, named, off_the_page, opened, plain, right,
+from deck_look import (IDS, SIDES, Colours, brought_out, cells, circles, drawn_right, faint, items, named, off_the_page, opened, plain, right,
                        save, saying, shapes, tables, words_over_words)
 import deck as D
 from deck import Deck, Page
@@ -33,7 +33,7 @@ def _beside(points=WHY, head="Why it grew", chart=True, marks=(), first=False, *
         else:
             p.table(a, [["Site", "Loss, EUR m"], *[[y, str(v)] for y, v in zip(YEARS, LOSS["Loss"])]])
         for names in marks:
-            p._mark(names, asked.append)
+            brought_out(p, names, asked)
     if first:
         p.panel(b, *points, head=head)
         exhibit()
@@ -68,9 +68,8 @@ def test_a_panel_is_as_high_as_the_exhibit_beside_it(tmp_path):
     assert box.h >= 0.8 * chart.h and box.b <= chart.b + 0.3
 
 
-def test_a_panel_is_remembered_in_one_word_and_says_that_it_gives_numbers(tmp_path):
+def test_a_panel_is_remembered_in_one_word(tmp_path):
     d, p, _ = _beside()
-    assert p.numbered is True
     given = next(g for k, _, g in p.made if k == "panel")
     assert given["head"] == "Why it grew" and len(given["words"]) == 3
 
@@ -83,10 +82,10 @@ def test_five_points_are_too_many_for_a_panel(tmp_path, n, fine):
 
 
 @pytest.mark.parametrize("points", [("The rent doubled in the spring", ""), ("The rent doubled in the spring", "", "Two customers moved"), ("The rent doubled in the spring", None)])
-def test_an_empty_point_leaves_no_empty_circle(tmp_path, points):
-    d, p, asked = _beside(points, marks=[["2026"]])
+def test_an_empty_point_leaves_nothing_behind(tmp_path, points):
+    d, p, _ = _beside(points)
     save(d, tmp_path / "e.pptx")
-    assert asked == [[1]] and list(circles(p.slide)) == [1]
+    assert circles(p.slide) == {} and all(s.text for s in named(p.slide, "Text"))
 
 
 def test_a_panel_takes_figures_by_name(tmp_path):
@@ -117,12 +116,12 @@ def test_the_old_name_still_draws_a_panel(tmp_path):
 @pytest.mark.parametrize("first", [False, True], ids=["exhibit first", "panel first"])
 @pytest.mark.parametrize("look", SIDES, ids=IDS)
 def test_marks_and_points_have_the_same_numbers(tmp_path, look, first):
-    d, p, asked = _beside(marks=[["2024", "2026"]], first=first, **look)
+    d, p, asked = _beside([{"2026": "Two customers moved to the port", "2024": "The rent doubled when the lease was renewed"}, WHY[2]], marks=[["2026", "2024"]], first=first, **look)
     right(d, tmp_path / "m.pptx")
-    assert asked == [[1, 2]]
+    assert asked == [[(1, "2026"), (2, "2024")]]                                   # as they stand in the exhibit, from the left
     got = circles(p.slide)
     assert sorted(got) == [1, 2] and all(len(v) == 1 for v in got.values())
-    for n, words in ((1, "The rent doubled"), (2, "Two customers")):               # the third point is what follows and has none
+    for n, words in ((1, "2026: Two customers"), (2, "2024: The rent doubled")):   # the third point is what follows and has none
         dot, said = got[n][0], saying(p.slide, words)[0]
         assert said.y - 0.1 <= dot.my <= said.y + 0.45                             # level with the first line
         assert dot.x > said.r - 0.05 if look.get("rtl") else dot.r < said.x + 0.05
@@ -131,32 +130,33 @@ def test_marks_and_points_have_the_same_numbers(tmp_path, look, first):
 
 
 def test_two_exhibits_are_numbered_through(tmp_path):
-    d, p, asked = _beside(marks=[["2024"], ["Leeds", "Hull"]])
+    d, p, asked = _beside([{"Hull": "The hall stands half empty", "2024": "The rent doubled", "Leeds": "Two customers left"}], marks=[["2024"], ["Leeds", "Hull"]])
     save(d, tmp_path / "two.pptx")
-    assert asked == [[1], [2, 3]] and sorted(circles(p.slide)) == [1, 2, 3]
+    assert asked == [[(1, "2024")], [(2, "Leeds"), (3, "Hull")]] and sorted(circles(p.slide)) == [1, 2, 3]
+    assert [s.text.split(":")[0] for s in sorted(named(p.slide, "Text"), key=lambda s: s.y)] == ["2024", "Leeds", "Hull"]          # the points follow the numbers
 
 
 def test_a_deck_saved_twice_has_its_circles_once(tmp_path):
-    d, p, asked = _beside(marks=[["2024", "2026"]])
+    d, p, asked = _beside([{"2024": "The rent doubled", "2026": "Two customers left"}], marks=[["2024", "2026"]])
     save(d, tmp_path / "a.pptx")
     once = len(shapes(p.slide))
     save(d, tmp_path / "b.pptx")
-    assert asked == [[1, 2]] and len(shapes(p.slide)) == once
+    assert len(asked) == 1 and sorted(circles(p.slide)) == [1, 2] and len(shapes(p.slide)) == once
 
 
-def test_a_mark_without_a_point_is_a_fault_that_names_it(tmp_path):
-    d, p, _ = _beside(marks=[["Hull", "York", "Leeds", "Genk"]])
-    faults, _ = save(d, tmp_path / "g.pptx")
-    assert any("Genk" in f and "panel" in f for f in faults), faults
+@pytest.mark.parametrize("points", [WHY, [{"Leeds": "Its largest customer left"}, *WHY[1:]]], ids=["points without a name", "one with a name"])
+def test_marks_and_points_get_no_number_unless_both_name_the_same_two_things(tmp_path, points):
+    """The first points of a panel had the numbers of the marks by themselves, so a point about something else explained the wrong bar."""
+    d, p, asked = _beside(points, marks=[["Leeds", "Hull"]])
+    right(d, tmp_path / "g.pptx")
+    assert asked == [] and circles(p.slide) == {} and (points is WHY or saying(p.slide, "Leeds: Its largest customer left"))
 
 
-def test_marks_without_a_panel_get_no_numbers(tmp_path):
-    d, asked = Deck(), []
-    p = d.page("Leeds lost more in each of the last four years", source="Accounts 2026")
-    p.bars(p.body, YEARS, LOSS, title="Loss of Leeds, EUR m")
-    p._mark(["2026"], asked.append)
-    right(d, tmp_path / "w.pptx")
-    assert asked == [] and circles(p.slide) == {}
+def test_a_point_that_names_what_no_exhibit_brings_out_is_remarked_on(tmp_path):
+    d, p, asked = _beside([{"Leeds": "Its largest customer left", "Hull": "The hall stands half empty", "Genk": "The lease ends in June"}], marks=[["Leeds", "Hull"]])
+    faults, remarks = save(d, tmp_path / "n.pptx")
+    assert faults == [] and len(remarks) == 1 and "Genk" in remarks[0] and "mark=" in remarks[0] and "Hull" not in remarks[0]
+    assert sorted(circles(p.slide)) == [1, 2] and saying(p.slide, "Genk: The lease ends")
 
 
 # --------------------------------------------------------------------------------------------- a point that reads the chart

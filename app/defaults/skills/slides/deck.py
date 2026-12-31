@@ -2016,16 +2016,16 @@ class Page:
         self.deck, self.slide, self.cover, self.body, self.parts, self.source, self.lines = deck, slide, cover, None, [], "", 1
         self.air, self.even = {}, []
         self.read = False                                    # a page that is read rather than shown, such as one with a panel: it starts a step smaller
-        self.points, self.told, self.dots = [], [], 0        # what draws the number of each point on a panel; the names of the marks that have theirs; how many points have one
+        self.points, self.dots = [], 0                       # (the mark a point of a panel names, the point, what numbers the points of that panel); how many have a number
         self.pointers, self.part, self.tracker = [], "", []  # the reasons that point to another page; the name of the part that this page opens; where the reader is
-        self.remarks, self.marks, self.numbered = [], [], False   # said by save() as no fault; what mark= brought out; whether a panel gives it numbers
+        self.remarks, self.marks = [], []                    # said by save() as no fault; what mark= brought out
         deck.pages.append(self)
         self.n = len(deck.pages)
 
     def __getattr__(self, name):
-        """Yesterday's script runs with today's parts: callout() is a panel() that takes no numbers. Not in the guide."""
+        """Yesterday's script runs with today's parts: callout() is a panel() of any length. Not in the guide."""
         if name == "callout":
-            return functools.partial(self._panel, numbered=False)
+            return functools.partial(self._panel, new=False)
         raise AttributeError(f"a page has no {name!r}: see help(Page)", name=name, obj=self)
 
     def fault(self, what):
@@ -2037,26 +2037,39 @@ class Page:
         if what not in self.remarks:
             self.remarks.append(what)
 
-    def _mark(self, names, show):
-        """A part tells what its mark= brought out, in that order. show([1, 2]) draws their numbers: save() calls it once, before the
-        layout, and only when a panel on the page explains them."""
-        self.marks.append((list(names), show))
+    def _mark(self, names, series, marks, show, spot=lambda j, i: (j, i)):
+        """A part tells what its mark= brought out. show(numbers, marks) draws the numbers of some of them: save() calls it once, before the
+        layout, and only for what a panel explains by its name. spot: where one stands among the marks of its part, from the left and from the top."""
+        for j, i in marks:
+            name = [str(among[at]) for among, at in ((names, j), (series, i)) if at is not None and at < len(among)]
+            self.marks.append((self.parts[-1], spot(len(names) if j is None else j, -1 if i is None else i), " ".join(name), (j, i), show))
 
     def _number_marks(self):
-        """Gives what mark= brought out and the points of the panels the same numbers: the first point explains the first mark. What has its
-        number keeps it, so a deck can be saved twice."""
-        if not self.numbered:
+        """What mark= brings out and a panel names as well, {"Leeds": "lost its largest customer"}, gets one number on both sides, from left to right
+        and from the top down. One alone needs none, nor does what only one side names: the colour says it. A number stays, so a deck can be saved twice."""
+        def like(t):
+            return sorted(_plain(t).casefold().split())
+        there = sorted(self.marks, key=lambda m: (round(m[0].slot.y, 1), -m[0].slot.x if self.deck.rtl else m[0].slot.x, m[1]))
+        found, lost = [], []
+        for name, k, number in self.points:
+            hit = next((m for m in there if like(m[2]) == like(name) and all(m is not x for x, *_ in found)), None)
+            found += [(hit, k, number)] if hit else []
+            lost += [] if hit else [name]
+        if lost and self.marks:
+            self._remark(f"the panel explains {_some(lost)}, and no chart or table on the page brings {'it' if len(lost) == 1 else 'them'} out: give the same name to mark=")
+        self.points, self.marks = [], []
+        if self.dots + len(found) < 2:
             return
-        for names, show in self.marks:
-            show(list(range(len(self.told) + 1, len(self.told) + len(names) + 1)))
-            self.told += names
-        self.marks = []
-        for n, name in enumerate(self.told, 1):
-            if self.points and n > len(self.points):
-                self.fault(f'mark {n} "{name}" has no point in the panel: say what it means there, or take it out of mark=')
-        for n in range(self.dots + 1, min(len(self.told), len(self.points)) + 1):
-            self.points[n - 1](n)
-            self.dots = n
+        found.sort(key=lambda x: next(n for n, m in enumerate(there) if m is x[0]))
+        shows, panels = {}, {}
+        for n, (m, k, number) in enumerate(found, self.dots + 1):
+            shows.setdefault(id(m[4]), (m[4], []))[1].append((n, m[3]))
+            panels.setdefault(id(number), (number, {}))[1][k] = n
+        for show, them in shows.values():
+            show([n for n, _ in them], [at for _, at in them])
+        for number, them in panels.values():
+            number(them)
+        self.dots += len(found)
 
     def _add(self, what, slot, shapes, high, put, most=None, flex=False):
         if slot.x < -0.01 or slot.y < -0.01 or slot.x + slot.w > W + 0.01 or slot.y + slot.h > self.deck._foot.y:
@@ -2294,18 +2307,21 @@ class Page:
 
     def panel(self, box, *points, head=""):
         """What the chart or table beside it means, in one to four points: the cause, what follows, what is asked. Never its figures again, and
-        never under the rest of a page. When mark= brings something out, the first points get the same numbers by themselves, in that order."""
+        never under the rest of a page. A point about something that mark= brings out can name it, {"Leeds": "Its largest customer left"}: two such
+        points and more have a number, here and at the mark."""
         self._panel(box, *points, head=head)
 
-    def _panel(self, box, *points, head="", numbered=True):
+    def _panel(self, box, *points, head="", new=True):
         if not isinstance(box, Box):
             raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
+        named = {f"**{_one_line(' '.join(name) if isinstance(name, tuple) else name)}**: {t}": name for x in points if isinstance(x, dict) for name, t in x.items() if str(t or "").strip()}
+        points = [[p for p, name in named.items() if name in x] if isinstance(x, dict) else x for x in points]
         head, points = self._said(head), [t for t in _flat(x for x in self._said(points) if x is not None) if t.strip()]
         if not points and not head:
             raise ValueError('there is nothing on the panel: give its points after the box, such as p.panel(b, "The rent doubled", "Two customers left", head="Why")')
         self.made.append(("panel", box, {"head": head, "words": points}))
-        self.numbered, self.read = self.numbered or numbered, self.read or numbered and W > H
-        if numbered and len(points) > 4:
+        self.read = self.read or new and W > H
+        if new and len(points) > 4:
             self.fault(f"{len(points)} points are too many for a panel: keep the three that matter")
         pad, close, apart = 0.22 * UNIT if W > H else 0.16, 8 / 72, 0.75                    # close, apart: between two points, at least and at most
         inner = Box(box.x + pad, box.y + pad, box.w - 2 * pad, max(0.2, box.h - 2 * pad), box.rtl)
@@ -2318,7 +2334,19 @@ class Page:
         def tall(step):
             return [_lines(t, sizes[step], inner.w - side * bool(dots)) * _high(sizes[step]) for t in points]
 
-        def number(k, at):
+        def number(them):
+            """{point: its number}. The points that have one stand in the order of the numbers."""
+            order = list(range(n))
+            for at, k in zip(sorted(them), sorted(them, key=them.get)):
+                order[at] = k
+            points[:], said[:] = [points[k] for k in order], [said[k] for k in order]
+            for shape, after in zip(said, said[1:]):
+                shape._element.addnext(after._element)
+            for at, k in enumerate(order):
+                if k in them:
+                    circle(at, them[k])
+
+        def circle(k, at):
             dot = dots[k] = self._plain_shape(MSO_SHAPE.OVAL, Box(inner.x + inner.w - wide if box.rtl else inner.x, inner.y, wide, wide), DARK, "Number")
             frame = dot.text_frame
             frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
@@ -2357,8 +2385,9 @@ class Page:
             _down([back], y, h)
             return h
         self._add(f"the panel {_plain(head or points[0])[:40]!r}", box, shapes, high, put, lambda step: high(step, apart))
-        self.parts[-1].pane, self.parts[-1].linked = True, numbered
-        self.points += [functools.partial(number, k) for k in range(n)] if numbered else []
+        self.parts[-1].pane, self.parts[-1].linked = True, new
+        names = {self._said(p): " ".join(map(str, name)) if isinstance(name, tuple) else str(name) for p, name in named.items()}
+        self.points += [(self._said(names[p]), k, number) for k, p in enumerate(points) if p in names]
 
     def reasons(self, box, *items):
         """Two to four reasons for the title, the first page of a longer deck: (claim, support, first words of the title of the page that proves it).
@@ -2950,8 +2979,7 @@ class Page:
     def table(self, box, rows, widths=None, total=False, mark=(), size=None, title=""):
         """rows[0] is the header. Columns of figures are set right by themselves. title: what it shows and its unit, when the
         header's first cell does not say it. total=True: the last row is the total. mark: numbers of the rows (header 0) to
-        bring out, or their first words, five at most; with a panel on the page they get numbers, and the panel's points the same
-        ones. widths: shares, such as [3, 1, 1]."""
+        bring out, or their first words, five at most. widths: shares, such as [3, 1, 1]."""
         title, rows, mark = self._said(title), [self._said(list(r)) for r in rows], self._said(mark)
         self.made.append(("table", box, {"title": title, "rows": rows, "mark": mark}))
         rows = [[("" if c is None else c if isinstance(c, _Name) else WORDS.get(str(c).strip(), str(c))) for c in r] for r in rows]
@@ -3068,12 +3096,12 @@ class Page:
         self._add(what, box, [*heads, gf], high, put, most)
         self.parts[-1].table = True
 
-        def number(numbers):
+        def number(numbers, there):
             """A narrow first column with the numbers of the marked rows. Circles over the table would stay behind when a row grows."""
             nonlocal cols, lead, sizes, broken
             lead = 0.4 if W > H else 0.3
             sizes, cols, broken = fits()
-            grid, first = t._tbl.tblGrid, dict(zip(mark, numbers))
+            grid, first = t._tbl.tblGrid, {j: n for n, (j, _) in zip(numbers, there)}
             grid.insert(0, copy.deepcopy(grid[0]))
             for ext in grid[0].findall(qn("a:extLst")):
                 grid[0].remove(ext)                              # the id of the column it was copied from
@@ -3085,7 +3113,7 @@ class Page:
                     run.text = str(first.get(i, ""))
                 cell.text_frame.paragraphs[0].alignment = PP_ALIGN.CENTER
         if mark:
-            self._mark([_plain(rows[i][0]) for i in mark], number)
+            self._mark([_plain(r[0]) for r in rows], (), [(i, None) for i in mark], number)
 
     # --------------------------------------------------------------------------------------------------- charts
     def bars(self, box, names, series, title="", fmt="", mark=(), stacked=False, across=False, split=False, highlight=None):
@@ -3096,12 +3124,12 @@ class Page:
         split=True: a small chart for each series, up to twelve, all on one scale. Returns the list of them.
         A range is a pair: {"Value": [(167, 211), (178, 222)], "Offer": [176, 176]}. It lies from the one to the other, and a series
         that never changes is a dashed line across all of them.
-        With a panel on the page they get numbers, and the panel's points the same ones."""
+        What is brought out has the accent, and the others step back to grey."""
         title, names = self._said(title), self._said(list(names))
         if any(isinstance(v, (tuple, list)) for vs in dict(series).values() for v in vs):
             return self._ranges(box, names, dict(series), title, fmt, mark if highlight is None else highlight)
         series = self._plotted("bars", names, series, title, fmt)
-        old = highlight is not None                          # the name of mark= in the scripts of before: it takes no number
+        old = highlight is not None                          # the name of mark= in the scripts of before
         mark = self._said(highlight if old else mark)
         self.made.append(("bars", box, {"title": title, "names": list(names), "series": dict(series), "mark": mark, "stacked": stacked, "split": split}))
         if split and len(series) > 1:
@@ -3167,10 +3195,10 @@ class Page:
         pick = {j for j, _ in points} if k == 1 else set()
         order = [MAIN] if k == 1 else ([MAIN, MUTED, DARK, _PALE, TC.ACCENT_6, _LIGHT] if stacked else _speaks_last(k))
         order = [order[i % len(order)] for i in range(k)]
-        named = rows | {i for _, i in points if i is not None}
-        if k > 1 and named:                                  # these series are what matters, whole or in one column: they take the accents, the rest the greys
-            loud, quiet = itertools.cycle([MAIN, DARK, _LIGHT]), itertools.cycle([MUTED, TC.ACCENT_6, _PALE])
-            order = [next(loud if i in named else quiet) for i in range(k)]
+        accents = [MAIN] if k == 1 else [_LIGHT, MAIN] if k == 2 else [c for c, _ in zip(itertools.cycle([MAIN, _LIGHT, DARK]), range(k))]
+        if k > 1 and (rows | points):                        # what matters takes the accents, whole or in one place, and the rest the greys
+            loud, quiet = itertools.cycle([MAIN, DARK, _LIGHT]), itertools.cycle([_PALE, MUTED, TC.ACCENT_6] if k - len(rows) > 1 else [MUTED])
+            order = [next(loud if i in rows else quiet) for i in range(k)]
         inks, thin, bare = [], {}, set()                     # bare: columns without a figure over them; for a figure that stands inside its bar; {part: where it is too thin for one}
         for i, s in enumerate(plot.series):
             hue = self.deck._hue(s.name) if k > 1 else None  # a series that is an option keeps that colour in the whole deck
@@ -3181,13 +3209,15 @@ class Page:
                 hues = {j: hue for j, hue in enumerate(map(self.deck._hue, names)) if hue is not None}
                 color = MUTED if hues else color             # a bar that is no option must not look like one
                 own.update(hues)                             # wins over mark: the option keeps its colour
+            here = {j: MAIN if (j, i) in points else accents[i] for j in range(len(names)) if k > 1 and i not in rows and {(j, i), (j, None)} & points and s.values[j] is not None}
+            if hue is None or k == 1:
+                own.update(here)
+            elif points and i not in rows:                   # an option keeps its colour, and is paler where it is not what matters
+                own, color = dict.fromkeys(here, color), (color, 0.45)
             inks.append([self.deck._on(*_shared(own.get(j, color))) for j in range(len(names))])
             self._paint(s.format, color)
             for j, hue in own.items():
                 self._paint(s.points[j].format, hue)
-            for j in range(len(names)) if k > 1 else ():
-                if ((j, i) in points or (j, None) in points) and s.values[j] is not None:
-                    self._paint(s.points[j].format, color, 2)
             _labels(s, fmt, XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END, self.deck._on(*_shared(color)) if stacked else INK)
             least = 0.24 * max(map(abs, heights), default=0) / max(0.5, box.h - 1.3) if stacked and not across else 0
             small = [j for j, v in enumerate(s.values) if v is not None and abs(v) < least]
@@ -3219,9 +3249,9 @@ class Page:
         if marks and not old:
             bars = list(series.values())
             tops = [total[1][j] if over and j not in bare else None for j in range(len(names))]
-            ends = [self._bar_end(bars, k, stacked, j, i, say, tops, across, {x for x, _ in marks}) for j, i in marks]
 
-            def show(numbers):
+            def show(numbers, marks):
+                ends = [self._bar_end(bars, k, stacked, j, i, say, tops, across, {x for x, _ in marks}) for j, i in marks]
                 if across:
                     beside[0].extend(numbers)
                     beside[1].extend(ends)
@@ -3232,7 +3262,7 @@ class Page:
                 for pick, put in ((False, lambda *a: self._numbers_over(ch, names, bars, k, *a, stacked)), (True, lambda *a: self._numbers_at(ch, names, bars[:k], *a, plot.gap_width, say, stacked))):
                     if pick in at_part:
                         put([n for n, p in zip(numbers, at_part) if p == pick], [e for e, p in zip(ends, at_part) if p == pick])
-            self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *(asked[i:i + 1] if i is not None else ()))) for j, i in marks], show)
+            self._mark(names, asked, marks, show, (lambda j, i: (j, -i)) if stacked and not across else lambda j, i: (j, i))
         return ch
 
     def _own_total(self, names, series):
@@ -3317,7 +3347,7 @@ class Page:
             _solid(high.points[j].format.fill, color)
         lines, dots = {}, []                                 # the group of each limit, and the circles
 
-        def show(numbers):
+        def show(numbers, marks):
             group = self.slide.shapes.add_group_shape()
             group.name = "Marks"
             part.shapes.append(group)
@@ -3398,7 +3428,7 @@ class Page:
                 next(x for x in part.shapes if x.name == "Marks")._element.recalculate_extents()
         self._after(part, place)
         if marks:
-            self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *([what, *limits][i:i + 1] if i is not None else ()))) for j, i in marks], show)
+            self._mark(names, [what, *limits], marks, show)
         return ch
 
     def _as_shares(self, names, series, title, fmt):
@@ -3481,8 +3511,8 @@ class Page:
         boxes = self._line_ends(ch, names, list(series.values()), len(limits), fmt, inks, loud or {len(series) - 1}, bool(rows)) if flat else lambda *_: []
         if marks:
             lines = list(series.values())
-            self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *(asked[i:i + 1] if i is not None else ()))) for j, i in marks],
-                       lambda numbers: self._numbers_near(ch, names, lines, numbers, marks, len(limits), boxes, lambda v: _say(fmt, v)))
+            self._mark(names, asked, marks, lambda numbers, there: self._numbers_near(ch, names, lines, numbers, there, len(limits), boxes, lambda v: _say(fmt, v)),
+                       lambda j, i: (j, -(lines[i][min(j, len(names) - 1)] or 0) if i >= 0 else 0))
         return ch
 
     def _small_charts(self, box, what, names, series, title, fmt, mark, across=False, low=None):
@@ -3554,7 +3584,7 @@ class Page:
                 _labels(s, fmt, XL_LABEL_POSITION.OUTSIDE_END, INK)
         dots = []                                            # (circle, the chart it stands over, how many stand there before it)
 
-        def show(numbers):
+        def show(numbers, marks):
             group = self.slide.shapes.add_group_shape()
             group.name = "Marks"
             part.shapes.append(group)
@@ -3618,7 +3648,7 @@ class Page:
         part.put = put
         put(0, box.y, box.h)
         if marks:
-            self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *(said[i:i + 1] if i is not None else ()))) for j, i in marks], show)
+            self._mark(names, said, marks, show, lambda j, i: (i, j))
         return made
 
     def _line_ends(self, ch, names, lines, limits, fmt, inks, loud, quiet):
@@ -3798,13 +3828,13 @@ class Page:
                 light = colorsys.rgb_to_hls(*(int(self.deck._paper[i:i + 2], 16) / 255 for i in (0, 2, 4)))[1]
                 to._color._xClr.find(qn("a:lumOff")).set("val", str(round(100000 * (1 - share) * light)))
 
-    def _paint(self, form, color, outline=0):
-        """Fills a bar or a part of one. outline: points of ink around what is marked; a bar that the page swallows gets a thin one."""
+    def _paint(self, form, color):
+        """Fills a bar or a part of one. One that the page would swallow has a thin edge of its own colour, a shade deeper."""
         form.fill.solid()
         self._tone(form.fill, color)
-        if outline or self._swallowed(color):
-            form.line.width = Pt(outline or 0.75)
-            form.line.color.theme_color = INK
+        if self._swallowed(color):
+            form.line.width = Pt(0.75)
+            form.line.color.theme_color, form.line.color.brightness = _shared(color)[0], -0.25 if _lum(self.deck._paper) > 0.18 else 0.4
 
     def _bar_end(self, bars, k, stacked, j, i, say, tops, lying=False, others=()):
         """(place among the names, place among the bars or None, where the bar or stack ends, the figure that stands there, its side: 1 or -1,
@@ -4339,9 +4369,9 @@ class Page:
             _solid(look.fill, hue)
         numbers, ring, tell, group, circles, told = {}, _ring() / 72, None, None, None, []
 
-        def show(asked):
+        def show(asked, there):
             nonlocal tell, circles
-            numbers.update(zip(marks, asked))
+            numbers.update((j, n) for n, (j, _) in zip(asked, there))
             if not sized:
                 tell = self._numbers_on(ch, shown, at, numbers)
                 return
@@ -4440,7 +4470,7 @@ class Page:
                 circles._element.recalculate_extents()
         self._after(part, place)
         if marks:
-            self._mark([names[j] for j in marks], show)
+            self._mark(names, (), [(j, None) for j in marks], show, lambda j, _: (-at[j][0] if self.deck.rtl else at[j][0], -at[j][1]))
         return ch
 
     def _corner_names(self, corners, loud, wide, tall, taken):
