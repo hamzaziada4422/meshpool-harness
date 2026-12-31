@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from test_ui_bugs018 import app, page  # noqa: E402,F401 - fixtures
 from test_ws09_turns import A  # noqa: E402,F401
 
 
@@ -264,3 +265,29 @@ LONG_CELL = "A long text that needs several lines in a narrow cell of this table
 ])
 def test_a_table_below_is_not_counted_as_rows_of_the_one_above(tmp_path, tables, named):
     assert bool(_tables(tmp_path, *tables)) is named
+
+
+# ---------- Copy as Markdown and Save as a file --------------------------------------------------------------------------
+def test_an_exported_chat_has_every_message_of_the_person(page):  # noqa: F811
+    from test_one_answer_0052 import ASK, END, _live, _reopened
+    from test_look_polish_ui import _reply
+    from meshpool_harness.dcf_net import FILL_TAG
+    from meshpool_harness.ui.agent_api import GOAL_NEXT, RESUME_NEXT
+
+    def said(text, **kw):
+        return {"type": "user", "text": text, **kw}
+    evs = [ASK, said("and make the red one bigger", steer=True), said("no, leave it", steer=True), {"type": "unsteer", "text": "no, leave it"},
+           {"type": "steer_read", "n": 1}, _reply("The red one is bigger."), END,
+           said(RESUME_NEXT), _reply("The rest is done too."), END, said(GOAL_NEXT), _reply("One step further."), END,
+           said(FILL_TAG + " open points", own=True), _reply("The points are filled in."), END,
+           said("Continue working on the pricing slide"), _reply("Pricing is done."), END,
+           said("Continue where slide 4 ends"), _reply("Slide 5 follows."), END]
+    want = ["**You** Now tell me about lakes", "**You** and make the red one bigger", "**meshpool** The red one is bigger.",
+            "**meshpool** The rest is done too.", "**meshpool** One step further.", "**meshpool** The points are filled in.",
+            "**You** Continue working on the pricing slide", "**meshpool** Pricing is done.",
+            "**You** Continue where slide 4 ends", "**meshpool** Slide 5 follows."]
+    for play in (_live, _reopened):
+        play(page, evs)
+        md = page.evaluate("chatMarkdown()")
+        assert [" ".join(x.split()) for x in md.split("\n\n---\n\n")[1:]] == want
+    assert page.errors == [], page.errors
