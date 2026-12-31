@@ -98,8 +98,9 @@ def _on_slide(shapes) -> list[str]:
             out.append("TABLE: " + " ; ".join(" | ".join(c.text.strip() for c in r.cells) for r in sh.table.rows))
         elif getattr(sh, "has_chart", False) and sh.has_chart:
             try:
+                from meshpool_harness.figures_match import shown_series
                 p = sh.chart.plots[0]
-                out.append("CHART: " + "; ".join(f"{x.name}: " + ", ".join(f"{c} {v}" for c, v in zip(p.categories, x.values)) for x in p.series))
+                out.append("CHART: " + "; ".join(f"{x.name}: " + ", ".join(f"{c} {v}" for c, v in zip(p.categories, x.values)) for x in shown_series(p)))
             except Exception:  # noqa: BLE001 - a chart kind python-pptx does not read: it is there
                 out.append("CHART")
         elif sh.shape_type == 13:

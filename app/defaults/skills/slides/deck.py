@@ -3049,6 +3049,11 @@ class Page:
             if stacked:
                 raise ValueError("p.bars(): split=True gives each series a chart of its own, and a stack holds them in one: give one of the two")
             return self._small_charts(box, "bars", names, series, title, fmt, mark, across=across)
+        for n in [n for n in series if stacked and len(series) > 2 and _TOTAL_NAME.fullmatch(_level(n))]:            # the sum of the others is no part of its own
+            rest = [sum(v or 0 for m, v in zip(series, c) if m != n) for c in zip(*series.values())]
+            if all(v is not None and abs(v - r) <= max(0.011 * abs(r), 1e-9) for v, r in zip(series[n], rest)):
+                series = {m: vs for m, vs in series.items() if m != n}
+                break
         whole = str(stacked).strip() in ("100%", "100") and len(series) > 1
         if whole:
             series, fmt = self._as_shares(names, series, title, fmt)
@@ -3066,7 +3071,7 @@ class Page:
         heights = [sum(v or 0 for v in c) for c in zip(*list(series.values())[:k])]
         over = stacked and not across and not whole and k > 1 and len({round(h, 6) for h in heights}) > 1 and all((v or 0) >= 0 for vs in series.values() for v in vs)
         if over:                                         # the height of the whole stack, as a figure over it
-            series["Total"] = heights
+            series[next(n for n in ("Total", "Sum", "Grand total") if n not in series)] = heights
         if across and mark and not old:
             names = _names_in_lines(names, 0.4 * box.w - 0.15)
         ch = self._chart(box, kind, names, series, title, fmt)
@@ -6258,6 +6263,9 @@ class _Term:
         self.low, self.high = sorted((self.low, self.high))
 
 
+_SHARE_UNDER = re.compile(r"(?i)[%\u066a\u2030]|\b(?:bps?|basis points?|points?|pp|pts?|per ?cent\w*|prozent\w*|punkte?|pour cent|por ciento|puntos)\b|نقطة|نقاط|بالمئة|بالمائة")
+
+
 def _strip_faults(cells, signs):
     """What a reader who works out the sum between the headline figures would find wrong, with both values. Only what is certain: every
     figure is read in one way, all are in one unit, and no rounding of what is printed explains the difference. Else nothing."""
@@ -6274,6 +6282,12 @@ def _strip_faults(cells, signs):
     if any(s is None and (c is None or c.kind != "n" or c.period or not comma and len(_amounts_read(t)) > 1) for t, s, c in zip(texts, signs, read)):
         return []
     heads = [[_heading(t) for t in c[1:]] for c in figs]                           # the unit can stand in the words under the figure
+    for i, words, hs in zip([i for i, s in enumerate(signs) if s is None], [" ".join(c[1:]) for c in figs], heads):
+        if not (read[i].unit or read[i].cur or read[i].scale) and _SHARE_UNDER.search(words):          # "0.8", "% of loans"
+            units = {h.unit for h in hs if h.unit in ("%", "pp")}
+            if len(units) != 1 or re.search(r"[\d\u0660-\u0669]\s?[%\u066a]", words):
+                return []                                        # "20", "bps", or "360", "jobs, 10% fewer"
+            read[i] = replace(read[i], unit=units.pop())
     scales = {next((h.scale for h in hs if h.scale), 0.0) for c, hs in zip([c for c in read if c], heads) if not c.scale and c.unit != "%"}
     curs = {_cur_code(x) for c, hs in zip([c for c in read if c], heads) for x in ([c.cur] if c.cur else [h.cur for h in hs]) if x}
     if len(scales) > 1 or any(not _curs_agree(a, b) for a in curs for b in curs):
@@ -6291,6 +6305,9 @@ def _strip_faults(cells, signs):
         got, page = _worked_out(read[a:b], signs[a:b], read[c]), _term(read[c])
         if got is None or not _one_unit(got, page) or _meet(got, page):
             continue
+        if page.kind == "%" and not any(c and c.unit in ("%", "pp") for c in read[a:b]) and (
+                "\u00f7" not in signs[a:b] or _meet(_Term(got.low - 1, got.high - 1, got.mid - 1, "%", "", False), page)):
+            continue                                             # the growth from the one to the other: 104 less 100 is 4%, and so is 104 divided by 100
         if d - c > 1 and ((whole := _worked_out(read[c:d], signs[c:d], None)) is None or _meet(got, whole)):
             continue                                             # both sides are sums
         if not (page.cur or page.big or page.kind) and any(_meet(got, page, by) for by in (100, 0.01, 1e3, 1e-3, 1e6, 1e-6)):
@@ -6608,7 +6625,7 @@ def _detect_scale(text):
 
 
 def _is_skipped_shape(sh):
-    if sh.name in ("Source", "Tracker", "Number"):           # the names of the sections stand on every page; a number beside a point or a reason counts nothing
+    if sh.name in ("Source", "Tracker", "Number", "Mark"):   # the names of the sections stand on every page; the number of a point, a reason or a mark counts nothing
         return True
     if sh.is_placeholder and "SLIDE_NUMBER" in str(sh.placeholder_format.type):
         return True

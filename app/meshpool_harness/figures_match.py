@@ -99,10 +99,20 @@ def text_of(path: Path) -> str:
 
 def shown_series(plot) -> list:
     """The series of a chart that a reader sees. A bridge stands on bars without a fill, and their heights were called figures
-    that match nothing in the workbook (buyout case, 26 Dec 2026)."""
+    that match nothing in the workbook (buyout case, 26 Dec 2026). The number of a mark that p.bars(mark=) and p.line(mark=) draw is a
+    line without a line named "1": what is stored in it is where the circle stands, and the report asked for its source."""
     from pptx.oxml.ns import qn
-    return [s for s in plot.series if not plot._element.tag.endswith("}barChart")
-            or (pr := s._element.find(qn("c:spPr"))) is None or pr.find(qn("a:noFill")) is None]
+
+    def seen(ser):
+        pr = ser.find(qn("c:spPr"))
+        if pr is None:
+            return True
+        if plot._element.tag.endswith("}barChart"):
+            return pr.find(qn("a:noFill")) is None
+        name = "".join(v.text or "" for v in ser.iterfind(f"{qn('c:tx')}//{qn('c:v')}"))
+        labels = [d for d in ser.iterfind(f"{qn('c:dLbls')}/{qn('c:dLbl')}") if (x := d.find(qn("c:showSerName"))) is not None and x.get("val") == "1"]
+        return not (re.fullmatch(r"\d{1,2}", name) and pr.find(f"{qn('a:ln')}/{qn('a:noFill')}") is not None and len(labels) == 1)
+    return [s for s in plot.series if seen(s._element)]
 
 
 def _matches(val: float, pct: bool, pool: set[float]) -> bool:

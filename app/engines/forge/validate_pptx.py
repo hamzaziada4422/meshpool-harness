@@ -810,9 +810,9 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                 held = [[i for i, sh in enumerate(texts) if sh["x"] <= (t[0] + t[2]) / 2 <= sh["x"] + sh["w"]
                          and sh["y"] <= (t[1] + t[3]) / 2 <= sh["y"] + sh["h"]] for t in (a, b)]
                 for k, t in enumerate((a, b)):               # a title's box has room for a second line and reaches over the text under it
-                    if len(held[k]) > 1:
-                        held[k] = [i for i in held[k] if all(w in texts[i]["text"] or sorted(w) in map(sorted, re.findall(r"\w+", texts[i]["text"]))
-                                                             for w in re.findall(r"\w+", t[4]))] or held[k]         # Arabic comes back with some letters in another order
+                    if len(held[k]) > 1:                     # Arabic comes back with some letters in another order, and a word can be cut: the text with most of the words
+                        fits = {i: sum(w in texts[i]["text"] or sorted(w) in map(sorted, re.findall(r"\w+", texts[i]["text"])) for w in re.findall(r"\w+", t[4])) for i in held[k]}
+                        held[k] = [i for i in held[k] if fits[i] == max(fits.values())]
                 return len(held[0]) == 1 and held[0] == held[1]
             for i in range(len(boxes)):
                 a = boxes[i]
