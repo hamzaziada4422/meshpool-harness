@@ -345,7 +345,7 @@ def _unsaved_pictures(messages: list) -> int:
     return n
 
 
-FOLDER = "the rest of the folder"
+FOLDER, HELPER = "the rest of the folder", "what a helper reported"
 
 
 def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] | None = None, missed: list | None = None,
@@ -365,6 +365,7 @@ def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] 
     left = [(p.name, p) for p in cand[MAX_SOURCES:]]
     for p in cand[:MAX_SOURCES]:
         t, whole = _rows_of(p, 40000, time.monotonic() + LOOK_S, 2_000_000) or read_source(p, 40000)     # docread goes through a big one twice for its size
+        t = trace.theirs(p.name, t)
         if t.strip() and used < MAX_SOURCE_CHARS:
             out.append((p.name, t))
             used += len(t)
@@ -380,6 +381,7 @@ def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] 
         if used >= MAX_SOURCE_CHARS or len(text) > 40000:
             left.append((what, (what, text)))
     left += [(p.name, (p.name, p)) for p in named if not p.is_relative_to(root)]
+    left += [(n, None) for n in trace.lost if _is_source(Path(n))][:9] + ([(HELPER, None)] if trace.unsure else [])
     if str(Path(root)) in _NOT_ALL:
         left.append((FOLDER, None))
     if missed is not None:
@@ -415,7 +417,7 @@ def _rows_of(p: Path, cap: int, until: float, least: int) -> tuple[str, bool] | 
     return None
 
 
-def _look_again(sources: list, missed: list, again: list) -> tuple[list[tuple[str, str]], set, set]:
+def _look_again(sources: list, missed: list, again: list, trace: "TRACE.Trace") -> tuple[list[tuple[str, str]], set, set]:
     """The files that were left out or cut, read whole, only when a figure is still open. One that still fits goes to the model
     with the others (26 short notes, a long report); in a longer one the figures are looked up by code: returned, with the names of those
     that were read to their end and of those there was no time or room for."""
@@ -429,10 +431,13 @@ def _look_again(sources: list, missed: list, again: list) -> tuple[list[tuple[st
         if not inside and isinstance(p[1], str):             # what a tool returned: all of it is here
             more.append(p)
             full.add(p[0])
+            if not re.search(r"\d", p[1]) and p[0] in missed:
+                missed.remove(p[0])
             continue
         p = p if inside else p[1]
         got = _rows_of(p, cap, until, 0) or _in_time(read_source, until - time.monotonic(), p, cap)     # docread shows 200 rows of a sheet
         text, whole = got or ("", False)
+        text = trace.theirs(p.name, text)
         late |= set() if got else {p.name}
         at = next((i for i, (n, t) in enumerate(sources) if n == p.name and len(t) >= 40000 and text.startswith(t[:200])), None)
         had = len(sources[at][1]) if at is not None else 0
@@ -609,6 +614,7 @@ def _not_compared(res: dict, bad: list, ex: str, said: bool, ar: bool) -> str:
     """Which figures could not be compared, and the true reason: a file that could not be read, one that was not read to its end, or
     one where a figure can only be found if it stands there or is a total."""
     words = {TRACE.WEB: ("a web page I opened", "صفحة ويب فتحتها"), TRACE.READ: ("what I opened", "ما فتحته"),
+             HELPER: ("what a helper reported", "ما كتبه وكيل مساعد"),
              "a picture sent with the message": ("the picture you sent", "الصورة التي أرسلتها")}
 
     def names(some) -> list:
@@ -675,7 +681,7 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: 
     # unless it was copied, unpacked or downloaded; anything else only when a tool or a script wrote it.
     own = [p for p in made if trace.own(p) or p.suffix.lower() in _DRAWN and not trace.brought(p)]
     sources = source_texts(root, ds + own, messages, sent, missed, again, trace) + _as_it_was(ds + own, before, missed) + wrote
-    more, full, late = _look_again(sources, missed, again) if again and untraced(figs, sources) else ([], set(), set())
+    more, full, late = _look_again(sources, missed, again, trace) if again and untraced(figs, sources) else ([], set(), set())
     res = blind_verify(figs, sources, chat, missed, more, full, late)
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 

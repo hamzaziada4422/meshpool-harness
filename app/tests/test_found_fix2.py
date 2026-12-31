@@ -142,7 +142,9 @@ def test_a_search_that_stopped_accuses_nobody(tmp_path, monkeypatch):
 
 
 # ---------- the time of a file tells whose it is ----------------------------------------------------------------------------------------------
-def test_a_new_file_of_a_script_is_the_agents_and_an_older_one_theirs(tmp_path):
+def test_a_new_file_that_no_call_is_seen_to_have_written_is_nobodys(tmp_path):
+    """Changed in round 3: it said that any new file is the agent's once a script ran. The person works in the same folder, so a file they
+    dropped in, or saved again, was called the agent's and its right figures were "not in your files"."""
     root = tmp_path / "chat"
     root.mkdir()
     old, new = tmp_path / "bank.txt", tmp_path / "sums.txt"
@@ -152,8 +154,10 @@ def test_a_new_file_of_a_script_is_the_agents_and_an_older_one_theirs(tmp_path):
     TT.began(root)
     os.utime(new)
     ran = bash("python3 make.py", "done")                    # nobody can see in the command what it writes
-    assert "are not in your files" in turn(root, [ran, ("read_file", {"path": str(new)}, SAID)])["line"]
-    assert turn(root, [ran, ("read_file", {"path": str(old)}, SAID)])["line"] == ""
+    for p in (old, new):
+        assert turn(root, [ran, ("read_file", {"path": str(p)}, SAID)])["line"] == ""
+    wrote = bash(f"python3 -c \"open('{new}', 'w')\"")
+    assert "are not in your files" in turn(root, [wrote, ("read_file", {"path": str(new)}, SAID)])["line"]
     assert turn(root, [bash(f"python3 -c \"open('{old}', 'w')\""), ("read_file", {"path": str(old)}, SAID)])["line"] == ""        # a file from before the turn
 
 
