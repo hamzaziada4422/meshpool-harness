@@ -331,3 +331,14 @@ def test_a_sum_at_the_foot_is_told_and_plain_figures_or_a_column_are_not(tmp_pat
     offer = (("EUR 176m", "Offer"), "-", ("EUR 41m", "Net debt"), "=", ("EUR 135m", "Left"))
     assert any("summary" in f for f in page(offer, "foot"))
     assert page(offer, "side") == [] and page(offer[::2], "foot") == []
+
+
+# ------------------------------------------------------------------------------------------------------------------ the grid
+@pytest.mark.parametrize("rtl", [False, True])
+def test_thirds_quarters_and_halves_stand_on_the_same_lines(rtl):
+    b = Box(0.6, 1.1, 12.133, 5.6, rtl)
+    edge = lambda c: c.x + c.w if rtl else c.x  # noqa: E731
+    assert edge(b.cols(3, 3, 6)[2]) == pytest.approx(edge(b.cols(1, 1)[1]), abs=0.002)
+    assert edge(b.cols(1, 2)[1]) == pytest.approx(edge(b.cols(4, 5, 3)[1]), abs=0.002)
+    assert edge(b.cols(0.25, 0.75)[1]) == pytest.approx(edge(b.cols(1, 1, 1, 1)[1]), abs=0.002)
+    assert b.rows(5, 1)[1].y == pytest.approx(b.rows(*[1] * 6)[5].y, abs=0.002)

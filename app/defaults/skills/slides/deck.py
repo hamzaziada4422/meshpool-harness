@@ -129,6 +129,13 @@ _DAY_FIRST = re.compile(r"(?<![\w.,/])(" + _DAY + r"(?:st|nd|rd|th|er|\.)?) (?=(
 _DAY_LAST = re.compile(r"(?<!\w)((?:" + _MONTH + r")\.?) (?=" + _DAY + r"(?:st|nd|rd|th)?(?![\w%]|[.,/:]\d| (?:million|billion|bn|m|k)\b))")
 
 
+def _shares(whole, parts, gap):
+    """How long each part is. All splits of a length stand on one grid, a gap included in each step, so the second column of 2 to 1
+    begins where the third of 1 to 1 to 1 does. Where that leaves a part too narrow to use, the gaps come off first and the rest is shared."""
+    out = [p / sum(parts) * (whole + gap) - gap for p in parts]
+    return out if min(out) >= 0.5 else [p / sum(parts) * (whole - gap * (len(parts) - 1)) for p in parts]
+
+
 @dataclass(frozen=True)
 class Box:
     x: float
@@ -139,18 +146,16 @@ class Box:
 
     def cols(self, *parts, gap=GAP):
         """Side by side: cols(3, 2) is two boxes, 3 to 2. In a right-to-left deck the first is on the right."""
-        total, x, out = sum(parts), self.x, []
-        for p in (parts[::-1] if self.rtl else parts):
-            w = (self.w - gap * (len(parts) - 1)) * p / total
+        x, out = self.x, []
+        for w in _shares(self.w, parts[::-1] if self.rtl else parts, gap):
             out.append(Box(x, self.y, w, self.h, self.rtl))
             x += w + gap
         return out[::-1] if self.rtl else out
 
     def rows(self, *parts, gap=GAP):
         """One under the other: rows(1, 3)."""
-        total, y, out = sum(parts), self.y, []
-        for p in parts:
-            h = (self.h - gap * (len(parts) - 1)) * p / total
+        y, out = self.y, []
+        for h in _shares(self.h, parts, gap):
             out.append(Box(self.x, y, self.w, h, self.rtl))
             y += h + gap
         return out
