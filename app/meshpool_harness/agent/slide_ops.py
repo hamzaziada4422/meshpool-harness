@@ -299,31 +299,87 @@ def _free_axis(chart, series: dict):
             chart.value_axis.minimum_scale = 0             # columns and bars start at zero
 
 
+def _figures(s, xy: bool):
+    """A series as set_chart_data takes it: its values, or its points. None: they can't all be read."""
+    if not xy:
+        return list(s.values)
+    try:
+        cols = [{int(p.get("idx")): float(p.findtext(qn("c:v"))) for v in s._element.findall(qn(f"c:{tag}")) for p in v.iter(qn("c:pt"))}
+                for tag in ("xVal", "yVal", "bubbleSize")]
+    except (TypeError, ValueError):
+        return None
+    cols = cols if cols[2] else cols[:2]
+    return [[c[i] for c in cols] for i in sorted(cols[0])] if cols[0] and all(c.keys() == cols[0].keys() for c in cols) else None
+
+
+def _old_total(s, now: list, new: dict) -> bool:
+    """Whether a series that stays was the sum of the others, as over a stack, and is not that any more."""
+    def total(rows):
+        return [sum(v or 0 for v in col) for col in zip(*rows)]
+
+    def same(a, b):
+        return len(a) == len(b) and all(abs((x or 0) - y) <= 1e-6 * max(1, abs(y)) for x, y in zip(a, b))
+    first, mine = now[0]._element.getparent(), list(s.values)
+    for group in ([x for x in now if x is not s], [x for x in now if x is not s and x._element.getparent() is first]):
+        if len(group) > 1 and any(mine) and same(mine, total([x.values for x in group])):
+            return not same(mine, total([new.get(x.name, x.values) for x in group if new.get(x.name, 0) is not None]))
+    return False
+
+
 def _set_chart_data(prs, o, ctx):
     slide, n = _slide(prs, o)
     chart = _named(slide, n, o.get("shape"), lambda s: s.has_chart, "chart").chart
     series = o.get("series")
-    if not isinstance(series, dict) or not series or not all(isinstance(v, list) for v in series.values()):
+    if not isinstance(series, dict) or not any(series.values()) or not all(v is None or isinstance(v, list) for v in series.values()):
         raise NotDone('set_chart_data needs `series` like {"name": [figures]}')
     fmt = next((e.text for e in chart._chartSpace.iter(qn("c:formatCode")) if e.text), "General")
     kind = chart.chart_type.name
-    if kind.startswith(("XY", "BUBBLE")):
-        data = (BubbleChartData if kind.startswith("BUBBLE") else XyChartData)(number_format=fmt)
-        for name, points in series.items():
-            s = data.add_series(str(name))
-            for p in points:
-                s.add_data_point(*(float(x) for x in p))
+    xy = kind.startswith(("XY", "BUBBLE"))
+    cats = [] if xy else list(chart.plots[0].categories)
+    had, cats = [str(c) for c in cats], [] if xy else o.get("categories") or cats
+    series = {str(k): v if xy or v is None else [None if x is None else float(x) for x in v] for k, v in series.items()}
+    if not xy and any(v is not None and len(v) != len(cats) for v in series.values()):
+        raise NotDone(f"each series needs {len(cats)} figures, one per category")
+    now = list(chart.series)
+    names = [s.name for s in now]
+    left, fresh = [s for s in now if s.name not in series], [k for k in series if k not in names]
+    stay, said, rows = ", ".join(s.name or "one without a name" for s in left), "", []
+    if len(left) == len(now) <= len(fresh):                # none of the old names: other series in their place, as they come
+        said, now = f", in place of {stay}" if stay else "", []
     else:
-        cats = o.get("categories") or list(chart.plots[0].categories)
-        if any(len(v) != len(cats) for v in series.values()):
-            raise NotDone(f"each series needs {len(cats)} figures, one per category")
-        data = CategoryChartData(number_format=fmt)
+        ask = f"the chart on slide {n} also has {stay}: give the figures of every series, or null for one to take out"
+        if any(names.count(k) > 1 for k in series):
+            raise NotDone(f"two series of the chart on slide {n} have the same name")
+        if left and fresh:
+            raise NotDone(f"{', '.join(fresh)} is new, and {ask}")
+        if left and [str(c) for c in cats] != had:
+            raise NotDone(f"the categories change, and {ask}")
+        for s in now:
+            values = series.get(s.name, _figures(s, xy))
+            if s in left and (values is None or not xy and len(values) != len(cats)):
+                raise NotDone(f"the figures of {s.name} can't be read, and {ask}")
+            if s in left and not xy and _old_total(s, now, series):
+                raise NotDone(f"{s.name} on slide {n} is the sum of the others: give its new figures too")
+            own = next((e.text for tag in ("c:val", "c:yVal") for v in s._element.findall(qn(tag)) for e in v.iter(qn("c:formatCode")) if e.text), fmt)
+            rows += [] if values is None else [(s.name, own, values)]
+        said = f"; as before: {stay} (null takes a series out)" if left else ""
+    rows += [(k, fmt, series[k]) for k in fresh if series[k] is not None]
+    data = (BubbleChartData if kind.startswith("BUBBLE") else XyChartData if xy else CategoryChartData)(number_format=fmt)
+    if not xy:
         data.categories = cats
-        for name, values in series.items():
-            data.add_series(str(name), [None if v is None else float(v) for v in values])
+    for name, own, values in rows:
+        if not xy:
+            data.add_series(name, values, own)
+            continue
+        one = data.add_series(name, number_format=own)
+        for p in values:
+            one.add_data_point(*(float(x) for x in p))
+    for s in now:                                          # out by name: replace_data takes the last ones away
+        if series.get(s.name, 0) is None:
+            s._element.getparent().remove(s._element)
     chart.replace_data(data)
-    _free_axis(chart, series)
-    return f"chart on slide {n} given its new figures"
+    _free_axis(chart, {i: values for i, (_name, _own, values) in enumerate(rows)})
+    return f"chart on slide {n} given its new figures{said}"
 
 
 def _image(o, ctx):
