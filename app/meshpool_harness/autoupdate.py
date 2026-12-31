@@ -156,7 +156,7 @@ def cleanup_previous() -> bool:
     if _helper_active():
         return False
     b = mac_bundle()
-    if b is None:
+    if b is None or not (b / "Contents").is_dir():        # any folder may be called x.app: what is beside it is not ours
         return False
     if _RUNS_FROM and _folder_id(b) != _RUNS_FROM:
         return False                                      # another app is in this one's place: .previous is this copy

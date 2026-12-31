@@ -867,8 +867,6 @@ def _req_exempt(info: dict, stage: Path, packages: bool | str | Path) -> str:
             swallowed(exc, "updater._req_exempt")
     if hit is None:
         return ""
-    if kind == "ModuleNotFoundError":
-        return blame
     dist, specs = hit
     try:
         inst = meta.version(dist)

@@ -85,7 +85,7 @@ def test_desktop_signals_ready_before_deleting_backup_and_retries_partial_cleanu
     monkeypatch.setattr(S, "_start_office", lambda: "")
 
     bundle = tmp_path / "Meshpool.app"
-    bundle.mkdir()
+    (bundle / "Contents").mkdir(parents=True)
     backup = tmp_path / "Meshpool.app.previous"
     backup.mkdir()
     first = backup / "first"

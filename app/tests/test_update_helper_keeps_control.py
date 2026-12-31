@@ -394,10 +394,21 @@ def test_a_copy_that_was_moved_aside_does_not_remove_itself(monkeypatch, tmp_pat
     monkeypatch.setattr(AU, "mac_bundle", lambda: bundle)
     monkeypatch.setattr(AU, "_RUNS_FROM", AU._folder_id(bundle))
     bundle.rename(bak)
-    (tmp_path / "Meshpool.app").mkdir()                                  # the newer one
+    (tmp_path / "Meshpool.app" / "Contents").mkdir(parents=True)         # the newer one
     assert AU.cleanup_previous() is False and bak.is_dir()
     monkeypatch.setattr(AU, "_RUNS_FROM", AU._folder_id(bundle))         # the newer one starts: now it may go
     assert AU.cleanup_previous() is True and not bak.exists()
+
+
+def test_only_a_mac_app_is_removed_as_the_old_copy(monkeypatch, tmp_path):
+    """On Linux the app's folder may lie in a folder whose name ends in .app, with something else beside it."""
+    bundle, other = tmp_path / "work.app", tmp_path / "work.app.previous"
+    bundle.mkdir()
+    other.mkdir()
+    (other / "notes.txt").write_text("mine", encoding="utf-8")
+    monkeypatch.setattr(AU, "mac_bundle", lambda: bundle)
+    monkeypatch.setattr(AU, "_RUNS_FROM", AU._folder_id(bundle))
+    assert AU.cleanup_previous() is False and (other / "notes.txt").is_file()
 
 
 def test_a_download_that_is_already_here_needs_no_room_for_a_second_one(monkeypatch, tmp_path):

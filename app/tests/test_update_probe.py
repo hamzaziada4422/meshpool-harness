@@ -330,3 +330,12 @@ def test_a_package_this_python_does_not_get_excuses_nothing(tmp_path, marker, ex
     req.write_text("new-dep>=1.0" + (f"; {marker}" if marker else "") + "   # why\n", encoding="utf-8")
     info = {"kind": "ModuleNotFoundError", "blame": "new_dep"}
     assert bool(U._req_exempt(info, tmp_path, req)) is excused
+
+
+@pytest.mark.parametrize("line, excused", [("pytest>=1.0", False), ("pytest", False), ("pytest>=9999", True)])
+def test_a_package_that_is_there_and_new_enough_excuses_nothing(tmp_path, line, excused):
+    """The update leaves such a package as it is, so a part the new version misses in it stays missing after the swap."""
+    req = tmp_path / "requirements-cli.txt"
+    req.write_text(line + "\n", encoding="utf-8")
+    info = {"kind": "ModuleNotFoundError", "blame": "pytest"}
+    assert bool(U._req_exempt(info, tmp_path, req)) is excused
