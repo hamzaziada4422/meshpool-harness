@@ -2,8 +2,8 @@
 
 p3 battery (r2 item 7): the user gave Retail 40, 46, 52, 60, 70 and SME 10, 14, 20, 28, 40; the title said "Retail
 drove most of that growth". Retail added 30 of the 60, which is half, not most. Nothing checked a share word against
-the chart. Deterministic, no model call, and only where a series or a category of the slide's chart is certainly what
-has the share (`_claims`): "Most of the wait happens before the nurse calls" names the nurse and is about the bars before:
+the chart. Deterministic, no model call, and only where the title names a series or a category of the slide's chart
+in the same clause as the share word, so false positives stay low:
 
     msgs = slide_checks(slides)            # {slide no: [message]} on the spec, before anything is drawn
     failures = deck_failures(path)         # rule P35 on a built .pptx (a hand edit is caught too)
@@ -39,6 +39,8 @@ _WORDS = (
     (r"\b(?:a|one)[- ]third\b", 0.28, 0.40, "about a third"),
     (r"\b(?:a|one)[- ]quarter\b", 0.20, 0.30, "about a quarter"),
 )
+_GROWTH = re.compile(r"(?i)\b(?:grow\w*|grew|growth|increase\w*|rise|rose|risen|gain\w*|add\w*|uplift|expan\w*|"
+                     r"increment\w*)\b")
 _PERIOD = re.compile(r"^\s*(?:FY|CY)?\s*'?\d{2,4}[A-Za-z]?\s*$|^\s*(?:Q[1-4]|H[12])\b|^\s*(?:19|20)\d\d\b")
 
 
@@ -53,39 +55,8 @@ def _num(v) -> float | None:
         return None
 
 
-_NEXT = re.compile(r"(\s*;\s*|\.\s+|,\s+(?:and|but|while|whereas)\s+)", re.I)
-_CHANGE = r"(?:growth|increase|rise|gain|uplift|expansion)"
-
-
-def _claims(title: str, names: list[str], whole: str = ""):
-    """(subject, the share word, low, high, need, sentence, of the growth?, "after" what, something said before it) for
-    each sentence of the title that says which share a bar or a line has. Only a sentence with nothing else in it counts,
-    in one of two forms: "Retail drove most of the growth" (or of `whole`, the name of the chart's one series) and "Most
-    projects are red". What stands before or after may narrow it down ("In 2025, ...", "..., but only in Cairo") or
-    share it ("Retail and SME drove ..."): then nothing is certain, and nothing is said."""
-    parts = _NEXT.split(re.sub(r"\s+", " ", title).strip().rstrip(".!"))
-    of = "|".join([_CHANGE] + ([re.escape(whole)] if whole else []))
-    for k in range(0, len(parts), 2):
-        if (k and "and" in parts[k - 1].lower() and "," in parts[k - 2]) or (k + 1 < len(parts) and
-                                                                            not re.search(r"(?i)[;.]|and", parts[k + 1])):
-            continue                                       # the end of a list; or a "but" that takes some of it back
-        for name in (n for n in names if len(n.strip()) >= 2):
-            who = re.escape(name.strip())
-            for rx, lo, hi, need in _WORDS:
-                m = re.fullmatch(rf"(?i)(?:the )?{who}s? \w+(?: for)? (?P<w>{rx}) (?:of )?(?:the |that |this )?(?P<of>{of})"
-                                 r"(?: (?:since|after|from) (?P<since>\S+))?", parts[k])
-                m = m or re.fullmatch(rf"(?i)(?P<w>{rx}) (?:of )?(?:the |our |all )?\w+ (?:are|is|were|was) {who}", parts[k])
-                if m:
-                    g = m.groupdict()
-                    grew = (g.get("of") or whole).lower() != whole.lower()
-                    yield name, g["w"], lo, hi, need, parts[k], grew, g.get("since") or "", k > 0
-                    break
-
-
-def _counted_twice(rows: list) -> bool:
-    """One of three or more rows is the sum of the others (a total beside its parts), all along."""
-    return len(rows) > 2 and any(
-        all(abs(2 * v - sum(col)) <= 0.01 * abs(sum(col)) for v, col in zip(row, zip(*rows))) for row in rows)
+def _clauses(title: str) -> list[str]:
+    return [c for c in re.split(r"[,;:]|\band\b|\bbut\b|\bwhile\b|\bwhereas\b|–|—", title or "") if c.strip()]
 
 
 def _name_in(name: str, clause: str) -> bool:
@@ -141,25 +112,24 @@ def title_issues(title: str, chart: dict) -> list[str]:
     cats = chart["categories"]
     names = [s["name"] for s in chart["series"]] + \
         [c for c in cats if not _PERIOD.match(c)]          # a period is when, not who
-    vals = [[_num(v) for v in x.get("values") or []] for x in chart["series"]]
-    if any(None in v or len(v) != len(cats) for v in vals) or _counted_twice(vals if len(vals) != 1 else [[v] for v in vals[0]]):
-        return []                                         # a hole, or a total beside its parts: no whole to divide by
-    whole = names[0] if len(vals) == 1 else ""
-    periods = len(cats) >= 2 and all(_PERIOD.match(c) for c in cats)
     out = []
-    for subj, said, lo, hi, need, clause, growth, since, after in _claims(re.sub(r"\*\*|\^\w+", "", str(title or "")), names, whole):
-        start = next((j for j, c in enumerate(cats) if c.strip().lower() == since.strip(".,").lower()), None) if since else 0
-        if start is None or (growth or since) and not (periods and len(vals) > 1):
-            continue                                      # a growth the chart does not show
-        got = shares(chart, subj, growth, start)
-        # "Revenue grew 22 in 2025, and Retail drove most of that growth": the growth of any stretch up to the last period
-        more = [x for j in range(1, len(cats) - 1) for x in shares(chart, subj, True, j)] if growth and after and not since else []
-        if not got or any(lo - 1e-9 <= sh <= hi + 1e-9 for sh, _ in got + more):
+    for clause in _clauses(re.sub(r"\*\*|\^\w+", "", str(title or ""))):
+        word = next(((m, lo, hi, need) for rx, lo, hi, need in _WORDS
+                     for m in [re.search(rx, clause, re.I)] if m), None)
+        if not word:
             continue
-        if not growth and got[0][0] > hi:
-            continue                                      # the chart may leave some of the whole out
+        subj = [n for n in names if _name_in(n, clause)]
+        if len(subj) != 1:
+            continue                                   # no subject, or two (a comparison): not a share claim
+        m, lo, hi, need = word
+        since = re.search(r"(?i)\b(?:since|after|from)\s+(\S+)", clause)   # "the growth after 2023"
+        start = next((j for j, c in enumerate(cats) if since and c.strip().lower() == since.group(1).strip(".,").lower()),
+                     0)
+        got = shares(chart, subj[0], bool(_GROWTH.search(clause)), start)
+        if not got or any(lo - 1e-9 <= sh <= hi + 1e-9 for sh, _ in got):
+            continue
         sh, how = got[0]
-        out.append(f"the title says \"{said.strip()}\" ({clause.strip()}), which needs {need}, but {how} "
+        out.append(f"the title says \"{m.group(0).strip()}\" ({clause.strip()}), which needs {need}, but {how} "
                    f"({sh:.0%}); state the share the numbers give (\"half\", \"{sh:.0%}\") or a claim they carry")
     return out
 
