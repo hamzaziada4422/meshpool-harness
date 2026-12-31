@@ -278,3 +278,14 @@ def test_an_input_with_its_source_or_a_limit_is_there_to_be_read(tmp_path):
                     Model=[["USD k", 2026, 2027, 2028], ["Sales", "=Inputs!B2", "=B2*(1+Inputs!$B$3)", "=C2*(1+Inputs!$B$3)"], ["Profit", *[f"={c}2*Inputs!$B$4" for c in "BCD"]]])
     where = [[f["where"] for f in check(tmp_path, inputs(*a))] for a in (("Risk-free rate", "Treasury"), ("Minimum margin", None), ("Stock lost", None))]
     assert where == [[], [], ["Inputs!B5"]]
+
+
+def test_a_line_that_every_total_leaves_out_and_nothing_reads_is_asked_about(tmp_path):
+    def plan(name, *more):
+        c = "BCDE"
+        return book(Plan=[["USD k", 2026, 2027, 2028, 2029], ["Operating profit", 50, 60, 70, 80], ["Tax", *[f"=-{k}2*0.25" for k in c]], ["Sale of the site", 0, 0, 0, 300], [name, *[f"=SUM({k}2:{k}3)" for k in c]], *more])
+    assert [(f["where"], f["level"], f["fix"]["formula"]) for f in check(tmp_path, plan("Cash flow"))] == [("Plan!E5", "question", "=SUM(E2:E4)")]
+    assert check(tmp_path, plan("Cash flow excluding the sale of the site")) == []
+    fees = book(Assets=[["USD m", 2024, 2025, 2026], ["Bonds", 50, 60, 70], ["Shares", 80, 85, 95], ["Money market, no fee", 9, 8, 11], ["Assets that earn a fee", *[f"=SUM({k}2:{k}3)" for k in "BCD"]], ["Fee", *[f"={k}5*0.01" for k in "BCD"]]])
+    assert check(tmp_path, fees) == []
+    assert check(tmp_path, plan("Cash flow", ["Cash with the sale", *[f"={k}5+{k}4" for k in "BCDE"]])) == []

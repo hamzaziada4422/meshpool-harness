@@ -99,9 +99,9 @@ ASKED = (
     "solar: a year's interest each half-year", "solar: cover ignores the repayment", "solar: limit compared the wrong way",
     "merger: interest raises the profit", "merger: synergies left out of the sum", "mine: royalty adds money", "fr cash: payments added",
 )
-# One cell beside it is worked out in another way, and that is all the file shows: told as a question since round 2 of the reviews, where the same sign
-# stood in right workbooks.
-BESIDE = ("solar: lowest cover misses two periods", "merger: shares divided by the wrong price")
+# One cell beside it is worked out in another way, or every total leaves out a line that nothing reads, and that is all the file shows: told as a question
+# since round 2 of the reviews, where the same sign stood in right workbooks.
+BESIDE = ("solar: lowest cover misses two periods", "merger: shares divided by the wrong price", "mine: closure never counted", "ar hotel: the return leaves out the sale")
 # what needs somebody who knows finance: the second reader finds it or nobody does
 NOT_BY_CODE = (
     "group: Europe at the closing rate", "dcf: tax on EBITDA", "bond: factor turned round", "cap: the round counted as cash",
