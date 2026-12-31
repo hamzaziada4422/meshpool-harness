@@ -398,8 +398,8 @@ def _unseen(steps: list, files: list) -> list:
 def _docs(files: list) -> list:
     """The documents among these files, or else all of them; not the PDF exported from one that is there too."""
     docs = [p for p in files if p.suffix.lower() in DOC_EXT] or files
-    saved = {p.stem for p in docs if p.suffix.lower() in _DECKS | {".docx", ".doc", ".odt", ".rtf"}}
-    return [p for p in docs if p.suffix.lower() != ".pdf" or p.stem not in saved]       # the same pages, exported
+    saved = {(p.parent, p.stem) for p in docs if p.suffix.lower() in _DECKS | {".docx", ".doc", ".odt", ".rtf"}}
+    return [p for p in docs if p.suffix.lower() != ".pdf" or (p.parent, p.stem) not in saved]       # the same pages, exported
 
 
 def seen(agent, g: dict, files: list) -> bool:
@@ -1969,17 +1969,17 @@ def _checks_of(g: dict) -> dict:
 
 
 def _keep(agent, g: dict, st: dict, target: dict, res: dict, verdict: dict | None, request: str):
-    """The files as they are before the repair the look asks for (one_review.Kept): the one with the fault must come back
-    better, another one only no worse."""
+    """The files the look sends back, as they are before the repair (one_review.Kept): each must come back better. Another file
+    of the turn is not held: moved, deleted or rewritten meanwhile, it was so for a reason of its own."""
     from meshpool_harness.one_review import Kept
     now, found = _checks_of(g), _found_in(res)
-    paths = {Path(d["file"]).resolve() for d in target.get("docs") or [target]}
-    wrong = {Path(f["file"]).resolve() for f in _plainly_wrong(res, target, request) if f.get("file")}
+    wrong = {Path(f["file"]).resolve() for f in _plainly_wrong(res, target, request) if f.get("file")} or {Path(target["file"]).resolve()}
     st["had"] = set(now)
     asked = "\n".join(str(p.get("what", "")) for p in (verdict or {}).get("problems") or [])
-    return Kept(paths | wrong, lambda p: (*now.get(str(p), (0, 0, 0)), found(p)),
-                [] if st.get("evals") else wrong or [Path(target["file"]).resolve()],
-                getattr(getattr(agent, "checkpoint", None), "own_write", None), asked=asked, request=request)
+    cp = getattr(agent, "checkpoint", None)
+    return Kept(wrong, lambda p: (*now.get(str(p), (0, 0, 0)), found(p)),
+                [] if st.get("evals") else wrong, getattr(cp, "own_write", None), asked=asked, request=request,
+                left_so=getattr(cp, "left_so", None))
 
 
 def _settle(g: dict, st: dict, found) -> list:

@@ -1280,6 +1280,24 @@ class Checkpoints:
         return list(dict.fromkeys(out + [p for p, v in after.items()
                                          if not p.endswith("/") and before.get(p) != v and not v.startswith("!")]))
 
+    def left_so(self, path) -> bool | None:
+        """The file is as the open turn's own writes left it. False: somebody else changed or removed it since (the person, in
+        another program). None: it cannot be told (no turn open, scan mode, a background process, a file the turn never booked)."""
+        rel = _rel_in_root(self.root, path)
+        with self._lk:
+            t = self._open_turn()
+            post = (t or {}).get("post") or {}
+            if self.mode != "journal" or getattr(self, "_bg", None) is not None or not rel or rel not in post:
+                return None
+            left = post[rel]
+            try:
+                now = self._value_of(rel, _ignore_rules(self.root), store=False)
+            except (OSError, ValueError):
+                return None
+        if left is None or now is None:
+            return left is now
+        return _hashed(left) == _hashed(now) if _hashed(left) and _hashed(now) else None
+
     @contextlib.contextmanager
     def own_write(self, paths):
         """Wrap a write Meshpool itself makes to files in the folder during a turn, outside any tool call: the

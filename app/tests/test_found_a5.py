@@ -1,6 +1,7 @@
 """PR 6, A5: every file a turn hands over is looked at, and the closing line names the file it is about (found.md c16). It
 took one file, the newest: slides and a report made together had the report drawn, and "text over other text" from the
 slides stood under the report's name. The model is a script, the pictures are stand-ins except in the last test."""
+import contextlib
 import os
 import re
 import shutil
@@ -286,16 +287,88 @@ def test_a_repair_nobody_could_see_is_not_called_fixed(proj, tmp_path):  # noqa:
     assert "placeholder" not in line and "could not draw Report.docx" in line, line
 
 
-def test_a_repair_that_makes_the_other_file_worse_is_undone_there_only(proj, tmp_path):  # noqa: F811
+def test_a_repair_that_leaves_a_fault_in_the_other_file_says_so_and_puts_nothing_back(proj, tmp_path):  # noqa: F811
+    """Only the slides were sent back, so only they are held. The report may be another text for a good reason (the person asked, or edited it)."""
     def change(draw):
         deck(proj / "Board.pptx")
         word(proj / "Report.docx", "TBD")
         draw.found = {"Report.docx": TODO}
     line, _, _ = repaired(proj, tmp_path, {}, change)
     import docx
-    assert docx.Document(proj / "Report.docx").paragraphs[0].text == "October was a good month."
+    assert docx.Document(proj / "Report.docx").paragraphs[0].text == "TBD"
     assert not any("over" in x for x in _layout(proj / "Board.pptx")), "the repaired slides stay"
-    assert line == "Checked: the last correction of Report.docx did not help and was undone."
+    assert "did not help" not in line and "Report.docx" in line and not CK.footer(line)[0].endswith("all good"), line
+
+
+def _with_undo(proj, tmp_path, repair, names=("Memo.docx", "Board.pptx")):  # noqa: F811
+    """The slides are sent back; repair(cp) is what happens to the files until the next answer. The chat keeps an Undo record."""
+    from meshpool_harness.checkpoints import Checkpoints
+    cp = Checkpoints(str(proj), tmp_path / "cp", mode="journal", shared=tmp_path / "shared")
+    a, _ = agent(proj)
+    a.checkpoint = cp
+    cp.begin_turn("make")
+    with cp.own_write([proj / n for n in names]):
+        made = files(proj, *names, bad=("Board.pptx",))
+    a.ws.turn_files, draw = {str(p) for p in made}, Drawn(tmp_path)
+    g = {"t0": time.time() - 300, "cmd0": 0, "trace0": 0, "req": ASK}
+    assert L.gate(a, g, "Made them.", render_doc_fn=draw)[0]
+    repair(cp)
+    L.gate(a, g, "Fixed.", render_doc_fn=draw)
+    cp.end_turn()
+    return a.last_look["line"]
+
+
+@pytest.mark.parametrize("undo", [True, False], ids=["undo kept", "no undo"])
+@pytest.mark.parametrize("text", ["Short.", "October was a good month. " * 20 + "My own note: TBD by Sara"], ids=["shorter", "longer"])
+def test_a_memo_the_person_edits_while_the_slides_are_repaired_stays(proj, tmp_path, text, undo):  # noqa: F811
+    """The memo from before their edit was written over it, and Undo had no copy of theirs."""
+    import docx
+
+    def repair(cp):
+        with cp.own_write([proj / "Board.pptx"]) if undo else contextlib.nullcontext():
+            deck(proj / "Board.pptx")
+        word(proj / "Memo.docx", text)
+    line = _with_undo(proj, tmp_path, repair) if undo else repaired(proj, tmp_path, {}, lambda draw: repair(None), names=("Memo.docx", "Board.pptx"))[0]
+    assert docx.Document(proj / "Memo.docx").paragraphs[0].text == text
+    assert "undone" not in line, line
+
+
+@pytest.mark.parametrize("who, stays", [("the person", True), ("the agent", False)])
+def test_slides_that_were_sent_back_go_back_only_when_the_agent_made_them_worse(proj, tmp_path, who, stays):  # noqa: F811
+    """The person opens the deck and changes it while the agent repairs it: theirs stays, also when it is no better."""
+    def repair(cp):
+        with cp.own_write([proj / "Board.pptx"]) if who == "the agent" else contextlib.nullcontext():
+            deck(proj / "Board.pptx", True)
+            from pptx import Presentation
+            p = Presentation(proj / "Board.pptx")
+            p.core_properties.title = "changed"
+            p.save(proj / "Board.pptx")
+    line = _with_undo(proj, tmp_path, repair)
+    from pptx import Presentation
+    assert (Presentation(proj / "Board.pptx").core_properties.title == "changed") is stays
+    assert ("undone" in line) is not stays, line
+
+
+@pytest.mark.parametrize("who, how, back", [("agent", "worse", True), ("agent", "gone", True), ("person", "worse", False), ("person", "gone", False),
+                                            ("agent, then the person", "worse", False)])
+def test_what_the_office_checks_hold_goes_back_only_over_the_agents_own_write(proj, tmp_path, who, how, back):  # noqa: F811
+    """one_review.Kept is shared with the office check, which holds every file of the turn."""
+    from meshpool_harness.checkpoints import Checkpoints
+    from meshpool_harness.office_finish import Gate
+    cp, memo = Checkpoints(str(proj), tmp_path / "cp", mode="journal", shared=tmp_path / "shared"), proj / "Memo.docx"
+    cp.begin_turn("make")
+    with cp.own_write([memo]):
+        word(memo, "October was a good month. " * 20)
+    gate = Gate(proj, time.time() - 300, own=cp.own_write, left_so=cp.left_so)
+    gate.report = {"files": [{"file": "Memo.docx", "fails": [], "warns": []}]}
+    gate.hold([], "fix the slides")
+    kept = gate.keep
+    for w in who.split(", then the "):
+        with cp.own_write([memo]) if w == "agent" else contextlib.nullcontext():
+            memo.unlink() if how == "gone" else word(memo, f"Short, by the {w}.")
+    assert (kept.settle(lambda p: (9, 9, 9)) == [memo]) is back
+    assert (memo.is_file() and len(memo.read_bytes()) > 0) is (back or how == "worse")
+    cp.end_turn()
 
 
 @pytest.mark.parametrize("names, of, where", [(("Board.pptx",), "", ""), (("Board.pptx", "Report.docx"), " of Board.pptx", " in Board.pptx")])
