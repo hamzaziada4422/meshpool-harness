@@ -2219,12 +2219,13 @@ class Session:
         turn's Undo must not remove them."""
         self.__dict__.pop("_attach_made", None)
         with self.lock:
-            if self.queue:
-                text, images = self.queue.pop()
-                self._box().drop("queue", last=True)
-                self.emit({"type": "queued", "n": len(self.queue),        # without the notes only the agent reads
-                           "text": self.queue[-1][0].split("\n\n\u200b")[0] if self.queue else ""})
-                return self._taken(text.split("\n\n\u200b")[0], images)
+            for place, waits in (("after", self._after_stop), ("queue", self.queue)):       # after: it waits for a Stop to land
+                if waits:
+                    text, images = waits.pop()
+                    self._box().drop(place, last=True)
+                    self.emit({"type": "queued", "n": len(waits), "text": MF.unhidden(waits[-1][0]) if waits else "",
+                               **({"after_stop": True} if place == "after" else {})})
+                    return self._taken(MF.unhidden(text), images)
         if hasattr(self.agent, "take_back"):
             images = []
             return self._taken(self.agent.take_back(images), images)

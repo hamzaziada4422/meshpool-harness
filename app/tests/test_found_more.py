@@ -179,6 +179,33 @@ def ends(s, n=1):
 SHOT = [{"name": "shop.png", "mime": "image/png", "data": PNG}]
 
 
+def test_a_message_that_waits_for_a_stop_is_taken_back(proj, monkeypatch):  # noqa: F811
+    s, go = slow(proj, monkeypatch)
+    s.agent.stop = lambda *a, **k: None                          # the stop has not landed yet: a file is being drawn
+    s.stop()
+    assert s.send("Use this one", images=SHOT) == {"queued": True, "after_stop": True}
+    s.send("and make it shorter")
+    assert s.take_back() == {"text": "and make it shorter"}
+    got = s.take_back()
+    assert got["text"] == "Use this one" and [(i["name"], i["data"]) for i in got["images"]] == [("shop.png", PNG)]
+    assert not s._after_stop and s._box().rows == [r for r in s._box().rows if r["place"] != "after"]
+    assert s.take_back()["text"] is None
+    go.set()
+    ends(s)
+    assert "Use this one" not in " ".join(str(e.get("text")) for e in s.events if e.get("type") == "user"), "it doesn't run any more"
+
+
+def test_messages_sent_together_come_back_with_all_their_words(proj, monkeypatch):  # noqa: F811
+    s, go = slow(proj, monkeypatch)
+    s.send("Use this one", images=SHOT)
+    s.agent.stop = lambda *a, **k: None
+    s.send("[draft] and do it now", interrupt=True)              # Send now, with the first one waiting
+    got = s.take_back()
+    assert got["text"] == "Use this one\n\n[draft] and do it now" and len(got["images"]) == 1
+    go.set()
+    ends(s)
+
+
 @pytest.mark.parametrize("now", [False, True], ids=["when it is done", "send now"])
 def test_messages_sent_together_are_all_shown_and_all_read(proj, monkeypatch, now):  # noqa: F811
     """The words after the first one's picture were nowhere in the chat, and the app read only "Use this one" as the request."""
