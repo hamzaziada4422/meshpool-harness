@@ -18,6 +18,7 @@ import re
 import sys
 import tempfile
 import zipfile
+from functools import lru_cache
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -125,11 +126,17 @@ def _period_header(ws) -> tuple[int | None, list[int], dict]:
     return None, [], {}
 
 
+@lru_cache(maxsize=4096)
+def _items(formula: str) -> tuple:
+    """The parts of a formula. Several rules read the same one in a row."""
+    return tuple(Tokenizer(formula).items)
+
+
 def _refs(formula: str, host_sheet: str, names: dict, wb_sheets: set, cap: int = 4000) -> set[tuple[str, str]]:
     """Cells a formula reads, as (sheet, A1). Defined names are expanded to their destination cells."""
     out = set()
     try:
-        toks = Tokenizer(formula).items
+        toks = _items(formula)
     except Exception:
         return out
     for t in toks:
@@ -163,7 +170,7 @@ def _refs(formula: str, host_sheet: str, names: dict, wb_sheets: set, cap: int =
 def _r1c1(formula: str, row: int, col: int) -> str:
     """Relative R1C1 form of a formula: equal strings across a row mean one consistent pattern."""
     try:
-        toks = Tokenizer(formula).items
+        toks = _items(formula)
     except Exception:
         return formula
     out = []
@@ -194,7 +201,7 @@ def _by_name(formula: str, row: int, col: int, names: dict) -> list:
     """The pattern of a formula piece by piece, each a pair: (as written, where the named cell lies from here). h_revenue_2027 / h_revenue_2026 in one
     column and h_revenue_2028 / h_revenue_2027 in the next are one formula, and so is a tax rate that has the same name in both."""
     try:
-        toks = Tokenizer(formula).items
+        toks = _items(formula)
     except Exception:
         return [(formula, None)]
     out = []
@@ -750,7 +757,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             for c in row:
                 if isinstance(c.value, str) and c.value.startswith("="):
                     try:
-                        for t in Tokenizer(c.value).items:
+                        for t in _items(c.value):
                             if t.type == Token.OPERAND and t.subtype == Token.RANGE and re.match(r"^[A-Za-z_][\w.]*$", t.value) \
                                     and not CELL_RE.match(t.value.upper()) and t.value.upper() not in names \
                                     and t.value.upper() not in ("TRUE", "FALSE"):
@@ -891,7 +898,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 if kind_of(_label(ws, c.row)) in ("asset", "nwc", "debt", "net_debt", "cash", "capex", "entry_price"):
                     continue                                    # capex adds to the fixed assets, a drawdown to the loan
                 try:
-                    toks = Tokenizer(fx).items
+                    toks = _items(fx)
                 except Exception:
                     continue
                 ops, prev, depth = [], "+", 0

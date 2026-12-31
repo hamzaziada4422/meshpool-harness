@@ -6,6 +6,7 @@ tabs (English or Arabic), by the lines only a model has (EBITDA, total assets), 
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 from openpyxl.formula.tokenizer import Token, Tokenizer
 
@@ -64,6 +65,7 @@ def is_plain_budget(wb) -> bool:
 _COMPARES = ("<", "<=", ">", ">=")
 
 
+@lru_cache(maxsize=4096)                                          # one formula is read several times in a row; with 142,000 of them that is a third of the check
 def _tokens(formula: str) -> list:
     try:
         return [t for t in Tokenizer(formula).items if t.type != Token.WSPACE]
