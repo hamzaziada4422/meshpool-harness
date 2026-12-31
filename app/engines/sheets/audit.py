@@ -16,7 +16,7 @@ from pathlib import Path
 
 from engines.sheets import effect, logic, shake
 from engines.sheets import words as W
-from engines.sheets.graph import Book, Cell, _far, is_check, verdict, walk
+from engines.sheets.graph import Book, Cell, _far, is_check, once, verdict, walk
 from engines.sheets.logic import show
 from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
@@ -37,6 +37,7 @@ IN_FULL = 12                                      # findings told with all their
 
 
 # ------------------------------------------------------------------------------------------------ the report
+@once()
 def report(path, input_color: str | None = None, link_color: str | None = None, recalc: bool = True) -> dict:
     p = Path(path)
     out: dict = {"file": p.name, "findings": [], "outputs": [], "checked": [], "not_checked": [], "style": [], "opened": True, "tested": False,
@@ -58,17 +59,18 @@ def report(path, input_color: str | None = None, link_color: str | None = None, 
     return out
 
 
-_OF_THE_GATE = frozenset(("error_value", "package", "balance", "limit_missed", "output_typed", "x0", "x3", "x4", "x7", "x12"))      # its own rules say these
+_OF_THE_GATE = frozenset(("error_value", "package", "balance", "limit_missed", "output_typed", "x0", "x3", "x4", "x12"))      # its own rules say these
 
 
-def points(path) -> tuple:
+@once()
+def points(path, rules: list | None = None) -> tuple:
     """(findings, what could not be tested, what follows from them) for the finish gate (office_finish): the same list as report() gives, but for what the
-    rules of the gate say of a file themselves."""
+    rules of the gate say of a file themselves. `rules`: what validate_xlsx found in this very file, for a caller that has run it."""
     seen = shake.examine(str(path))
     if not seen.formulas or seen.wb is None:
         return seen.found, seen.note, []
     out: dict = {"file": Path(path).name, "not_checked": [], "follows": []}
-    one = _Audit(Path(path), seen, out)
+    one = _Audit(Path(path), seen, out, rules)
     one.look()
     return [f for f in one.found if f["rule"] not in _OF_THE_GATE], seen.note, out["follows"]
 
@@ -98,8 +100,8 @@ def _shut(p: Path) -> str:
 
 
 class _Audit:
-    def __init__(self, p: Path, seen, out: dict):
-        self.p, self.seen, self.out, self.found = p, seen, out, list(seen.found)
+    def __init__(self, p: Path, seen, out: dict, broken: list | None = None):
+        self.p, self.seen, self.out, self.found, self.broken = p, seen, out, list(seen.found), broken
         self.b, self.m, self.why, self.vals = seen.book, seen.machine, seen.why, seen.vals
 
     def left(self, what: str, why: str) -> None:
@@ -307,7 +309,8 @@ class _Audit:
         from meshpool_harness.office_finish import proved
         b = self.b
         named = {c for f in self.found for c in f.get("cells") or [f["where"]]}
-        got = [f for f in validate(str(self.p), do_recalc=False if self.why else None).get("failures") or [] if f.get("status") == "fail"]
+        got = self.broken if self.broken is not None and not self.why else validate(str(self.p), do_recalc=False if self.why else None).get("failures") or []
+        got = [f for f in got if f.get("status") == "fail" and f.get("rule") != "X7"]      # X7 rests on what the engine worked out beside the file
         circles, fails, typed = [], [], []
         for f in got:
             cells = [c for c in (self._key(c, f) for c in f.get("cells") or [f.get("cell")]) if c]
@@ -322,7 +325,7 @@ class _Audit:
                 fails += cells
             elif rule == "X0":
                 self.say("package", "file that Excel offers to repair", [], f["message"].partition(". Office would")[0].rstrip("."), "Excel offers to repair such a file when it opens it", "Save it again from Excel, or make it again")
-            elif self.none and rule in ("X3", "X4", "X7", "X12") or not cells or all(self._at(k) in named for k in cells):
+            elif self.none and rule in ("X3", "X4", "X12") or not cells or all(self._at(k) in named for k in cells):
                 continue
             elif rule == "X3":
                 if any(x["rule"] == "not_equal" and (k := effect._key(b, x["where"])) and (k[0], k[2]) == (cells[0][0], cells[0][2]) for x in self.found):
@@ -331,7 +334,7 @@ class _Audit:
                          "Find the line that is missing on one side; it is no figure to type in", unknown="which line is off isn't known, so the effect isn't known either")
             else:
                 said, _, rest = f["message"].partition(". ")
-                self.say(rule.lower(), {"X4": "total that doesn't tie", "X7": "figure that differs when it is worked out again", "X12": "check that says something else than its rows"}.get(rule, "formula that can't be read"),
+                self.say(rule.lower(), {"X4": "total that doesn't tie", "X12": "check that says something else than its rows"}.get(rule, "formula that can't be read"),
                          cells, re.sub(r"^\S+![A-Z]+\d+:?\s*", "", said), rest.strip(". ") or "Its own figures say otherwise", "Correct the formula" if rule != "X4" else "Correct the figures until they tie", unknown="which figure is off isn't known, so the effect isn't known either")
         self.circles(circles)
         self.failing(fails, named)

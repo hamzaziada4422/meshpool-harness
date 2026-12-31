@@ -2688,14 +2688,21 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
 
 
 XLSX_OPS = ("add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, set_format, insert_rows, delete_rows, "
-            "add_sheet, rename_sheet, delete_sheet, freeze_panes, set_column_width, set_row_height")
+            "insert_columns, delete_columns, roll_forward, add_sheet, rename_sheet, delete_sheet, freeze_panes, set_column_width, set_row_height")
 # names models reach for (seen in office1-3 transcripts: set_formula 58x, delete_rows 34x, set_value 30x, clear_cell 28x)
 _XLSX_ALIASES = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell": "set_cell", "delete_row": "delete_rows",
                  "remove_rows": "delete_rows", "clear": "clear_cell", "clear_range": "clear_cell", "remove_sheet": "delete_sheet",
                  "create_sheet": "add_sheet", "write_range": "set_range", "append_row": "add_row",
                  "insert_row": "insert_rows", "number_format": "set_format", "set_number_format": "set_format", "format_cells": "set_format",
                  "column_width": "set_column_width", "set_width": "set_column_width", "widen_column": "set_column_width",
-                 "row_height": "set_row_height", "format_text": "set_format", "set_style": "set_format"}
+                 "row_height": "set_row_height", "format_text": "set_format", "set_style": "set_format",
+                 "insert_column": "insert_columns", "add_column": "insert_columns", "add_columns": "insert_columns", "insert_cols": "insert_columns",
+                 "insert_col": "insert_columns", "delete_column": "delete_columns", "remove_column": "delete_columns",
+                 "remove_columns": "delete_columns", "delete_cols": "delete_columns", "delete_col": "delete_columns",
+                 "roll": "roll_forward", "roll_model": "roll_forward", "add_period": "roll_forward", "add_periods": "roll_forward"}
+# Steps after which every cell has another address: one that can't be done stops the whole call, since the steps after it
+# name cells as if it had been done.
+_XLSX_MOVES = ("insert_rows", "delete_rows", "insert_columns", "delete_columns", "roll_forward")
 
 
 # Sheet extensions (extLst ext uri) openpyxl drops on save, by what the user sees.
@@ -2851,6 +2858,7 @@ _STEP = {**{k: _T for k in ("op find replace text author style sheet cell range 
                             "source reason basis fcf_sheet wacc growth shares per_share ev equity path color font align").split()},
          "start": _V, "value": _V, "after": _I, "to": _I, "left_in": _N, "top_in": _N, "width_in": _N, "height_in": _N, "height": _N, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
          "wacc_step": _N, "g_step": _N, "table": _V, "size": _N, **{k: _V for k in ("bold", "italic", "underline", "strike", "highlight", "checked")},
+         "periods": _I, "actual": _V, "actuals": {"type": "array"},
          "fields": {"type": "object"}, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
 _CELL = {"ref": _T, "value": _V, "role": _T, "format": _T}          # one of write_cells' cells
 def _in_sheet(ref: str) -> tuple:
@@ -2872,6 +2880,8 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
     One bad step never costs the others, and never stops the tool half-way."""
     from meshpool_harness.core.toolargs import Misfit, fit_object, fit_value
     good, bad = [], []
+    if ext == ".xlsx":
+        fields = {**fields, "to": _V}                          # roll_forward's last period: 2029, "Q3 2028"
     for i, o in enumerate(steps, 1):
         if not isinstance(o, dict):
             bad.append(f"step {i} is not an object with an op, so it was left out")
@@ -2886,6 +2896,8 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
                                if isinstance(row, list) else None if row is None else fit_value(row, _V, f"values[{r}]")
                                for r, row in enumerate(o["values"])]
         except Misfit as e:
+            if ext == ".xlsx":
+                _stops(op, at, str(e))
             bad.append(f"{at} not run: {e}")
             continue
         except RecursionError:
@@ -2895,10 +2907,18 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
             op = str(o.get("op") or "")                    # as it was read: ["set_cell"] is set_cell
             why = _step_misses(_XLSX_ALIASES.get(op, op), o)
             if why:
+                _stops(op, at, why)
                 bad.append(f"{at} not run: {why}")
                 continue
         good.append(o)
     return good, bad
+
+
+def _stops(op: str, at: str, why: str) -> None:
+    """Refuse the whole call when the step that can't be done would have moved cells."""
+    if _XLSX_ALIASES.get(op, op) in _XLSX_MOVES:
+        from meshpool_harness.xl_refs import Refused
+        raise Refused(f"{at} can't be done: {why}")
 
 
 def _step_misses(op: str, o: dict) -> str:
@@ -2924,7 +2944,24 @@ def _step_misses(op: str, o: dict) -> str:
         except (TypeError, ValueError):
             return "`row` must be a whole number"
         if min(nums) < 0 or max(nums) > 1048576:
-            return "`row` and `count` must be between 1 and 1048576"
+            return "`row` and `count` are 1 or more, up to 1048576"
+    if op in ("insert_columns", "delete_columns"):                      # C, 3 or C:D: one letter and a count from here on
+        from meshpool_harness import xl_refs as XR
+        try:
+            sheet, first, n = XR.columns_of(o)
+        except XR.Refused as e:
+            return str(e)
+        if sheet and o.get("sheet") and str(o["sheet"]) != sheet:
+            return f"it names the sheet {sheet!r}, but `sheet` is {o['sheet']!r}: give one"
+        for k in ("col", "columns", "cell", "range", "start", "idx", "amount"):
+            o.pop(k, None)
+        o.update(column=XR.name_of("col", first), count=n, **({"sheet": sheet} if sheet else {}))
+    if op == "roll_forward":
+        n = next((o.pop(k) for k in ("count", "amount") if o.get(k) is not None), None)
+        if n is not None and o.get("periods") is None:
+            o["periods"] = n
+        if o.get("periods") is not None and o["periods"] < 0:
+            return "`periods` is how many to add, 1 or more"
     if op == "add_row" and any(isinstance(c, list) for c in o.get("values") or []):
         if len(o["values"]) != 1:
             return "`values` must be one row's cells; use set_range for several rows"
@@ -3034,8 +3071,13 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     folder, which Undo does not cover. Maya's Flowers: the model left in_place out, the approval card said "Change
     Bouquet Price List.xlsx?", and a stray "(edited)" copy appeared while the file the user asked about stayed as it
     was."""
+    from meshpool_harness.xl_refs import Refused
     with _edit_lock(path):
-        return _edit_office_file(path, operations, output, in_place)
+        try:
+            return _edit_office_file(path, operations, output, in_place)
+        except Refused as e:                                 # a step that moves cells: all of them or none
+            return (f"Did not change {_resolve(path).name}: {e}."
+                    + (" None of the steps was done, because those after it name cells by where it puts them." if len(operations) > 1 else "")), True
 
 
 def _edit_office_file(path: str, operations: list, output: str | None, in_place: bool | None):
@@ -3058,7 +3100,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 "Excel: set_cell{sheet,cell,value or =formula}, "
                 "add_row{values} (goes into the list, above its total; name cells as you read them, also in later steps), "
                 "add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
-                "insert_rows{sheet,row,count}, delete_rows{sheet,row,count}, set_format{sheet,range,format?,font?,size?,bold?,color?,fill?,align?,vertical?,wrap?}, add_sheet{name}, "
+                "insert_rows{sheet,row,count}, delete_rows{sheet,row,count}, insert_columns{sheet,column,count} (before that column; it "
+                "looks like the one on its left), delete_columns{sheet,column,count}, roll_forward{periods or to:\"Q3 2028\",sheet?,actual?,"
+                "actuals?:[{sheet,cell,value,source?}]} (a model goes on by a month, quarter or year on every sheet with that timeline; "
+                "actuals put real figures into the period `actual`, periods:0 only does that), set_format{sheet,range,format?,font?,size?,bold?,color?,fill?,align?,vertical?,wrap?}, add_sheet{name}, "
                 "rename_sheet{sheet,name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}, set_row_height{sheet,row,height}. " + SLIDE_STEPS), operations != []
     operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
@@ -3103,19 +3148,19 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             wb, keep_rich = XE.open_book(p)              # bold words inside a cell stay bold
             heads, fresh = XE.table_heads(wb), []        # fresh: sheets made here, whose columns fit what is written
             new_rows = Rows(wb, operations, lambda s: _XLSX_ALIASES.get(s.get("op"), s.get("op")))
-            places = new_rows.places
+            places, locked = new_rows.places, []
             for o in operations:
-                op, ws = o.get("op"), None
+                op, ws = _XLSX_ALIASES.get(o.get("op"), o.get("op")), None
                 bad = _xlsx_refs(o)          # "Inputs!B28" as the cell: its sheet taken out, the rest checked
+                if not bad and o.get("sheet") and o["sheet"] not in wb.sheetnames:
+                    bad = f"no sheet {o.get('sheet')!r}: sheets are {wb.sheetnames}"
+                if not bad and op in _XLSX_MOVES and o.get("sheet") in {c.title for c in wb.chartsheets}:
+                    bad = f"{o['sheet']} is a chart that fills a sheet, so it has no rows or columns"
                 if bad:
+                    _stops(op, op, bad)
                     errors.append(bad)
                     continue
-                try:
-                    ws = wb[o["sheet"]] if o.get("sheet") else wb.active
-                except KeyError:
-                    errors.append(f"no sheet {o.get('sheet')!r}: sheets are {wb.sheetnames}")
-                    continue
-                op = _XLSX_ALIASES.get(op, op)
+                ws = wb[o["sheet"]] if o.get("sheet") else wb.active
                 asked, said_before = str(o.get("cell") or ""), len(done)
                 o, before = places.now(ws, o, op)            # its cells, where the rows added before it have put them
                 if op == "set_cell":
@@ -3194,8 +3239,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     first = int(o.get("row") or o.get("start") or o.get("idx") or 0)
                     n = int(o.get("count") or o.get("amount") or 1)
                     if first < 1:
-                        errors.append("delete_rows needs row (1-based) and optional count")
-                        continue
+                        raise XR.Refused("delete_rows needs `row`, the number of the first row to take out, and `count` when there are more")
                     moved, said, runs = 0, [], places.delete(ws, first, n)
                     for at, k in runs:
                         got, more = XR.shift_rows(wb, ws, at, -k)
@@ -3212,18 +3256,39 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     at = int(o.get("row") or o.get("start") or o.get("idx") or 0)
                     n = int(o.get("count") or o.get("amount") or 1)
                     if at < 1 or n > 100000:
-                        errors.append("insert_rows needs row (the new rows go above it) and optional count")
-                        continue
+                        raise XR.Refused("insert_rows needs `row`, the number of the row the new ones go above, and `count` when there are more")
                     asked, at = at, places.insert(ws, at, n)
                     before = f" (row {asked} before the new rows)" if at != asked else ""
-                    moved, _said = XR.shift_rows(wb, ws, at, n)
+                    moved, said = XR.shift_rows(wb, ws, at, n)
                     new_rows.rows_moved(ws)
-                    for c in range(1, ws.max_column + 1):         # they look like the row above, as in Excel
-                        up = ws._cells.get((at - 1, c))
-                        for k in range(at, at + n) if up is not None and up.has_style and at > 1 else ():
-                            XR.copy_style(up, ws.cell(k, c))
-                    done.append(f"inserted {n} empty row(s) above row {at} on {ws.title}"
-                                + (f"; {moved} formula(s) re-pointed" if moved else ""))
+                    XR.look_like_before(ws, "row", at, n)
+                    done.append("; ".join([f"inserted {n} empty row(s) above row {at} on {ws.title}"]
+                                          + ([f"{moved} formula(s) re-pointed"] if moved else []) + said))
+                elif op in ("insert_columns", "delete_columns"):
+                    at, n, new = XR._number(o["column"]), int(o["count"]), op == "insert_columns"
+                    head = next((c for c in ws._cells.values() if isinstance(c.value, str) and c.value.strip().casefold() == o["column"].casefold()),
+                                None) if at > ws.max_column else None
+                    if head is not None:                          # "Jan" and "Tax" are column letters, too
+                        raise XR.Refused(f"{head.value.strip()!r} is what {head.coordinate} on {ws.title} says, and as a column it is far right of "
+                                         f"everything. If the column under it is meant, give its letter: {head.column_letter}")
+                    done += XE.rename_columns(wb, heads)          # headings and [@Qty] written before this step are whole first
+                    XE.full_names(wb)
+                    moved, said = XR.shift_cols(wb, ws, at, n if new else -n)
+                    if new:
+                        XR.look_like_before(ws, "col", at, n)
+                    heads = XE.table_heads(wb)
+                    new_rows.rows_moved(ws)
+                    which = f"column {o['column']}" if n == 1 else f"columns {o['column']} to {XR.name_of('col', min(at + n - 1, 16384))}"
+                    done.append("; ".join([f"inserted {n} empty column{'' if n == 1 else 's'} before column {o['column']} on {ws.title}" if new else
+                                           f"deleted {which} on {ws.title}"] + ([f"{moved} formula(s) re-pointed"] if moved else []) + said))
+                elif op == "roll_forward":
+                    from meshpool_harness import xl_roll
+                    done += XE.rename_columns(wb, heads)
+                    XE.full_names(wb)
+                    done += xl_roll.roll(wb, o)
+                    heads = XE.table_heads(wb)
+                    for w in wb.worksheets:
+                        new_rows.rows_moved(w)
                 elif op == "add_sheet":
                     name = o.get("name") or o.get("title") or o.get("new_sheet")
                     if not name or name in wb.sheetnames:
@@ -3233,6 +3298,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                         errors.append(f"add_sheet: {_bad_sheet_name(name)}")
                         continue
                     fresh.append(wb.create_sheet(name))
+                    XR.moves(wb).append(("sheet", name))
                     done.append(f"added sheet {name!r}")
                 elif op == "delete_sheet":
                     if len(wb.sheetnames) < 2:
@@ -3286,8 +3352,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     ws.column_dimensions[col].width = width
                     done.append(f"set column {col} to width {width:g} on {ws.title}")
                 elif op == "add_sensitivity":
+                    names_ = set(wb.sheetnames)
                     try:
                         done.append(_add_sensitivity(wb, o))
+                        XR.moves(wb).extend(("sheet", t) for t in wb.sheetnames if t not in names_)
                     except ValueError as e:
                         errors.append(f"add_sensitivity: {e}")
                 elif op == "add_row":
@@ -3300,6 +3368,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
                 if before and len(done) > said_before:
                     done[-1] += before
+                if len(done) > said_before and ws in wb.worksheets and ws.protection.sheet and ws not in locked:
+                    locked.append(ws)
+                    done.append(f"{ws.title} is a protected sheet: it was changed all the same and stays protected")
             XE.full_names(wb)
             done += XE.rename_columns(wb, heads)
             for ws in fresh:
@@ -3348,7 +3419,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     except BaseException as e:  # noqa: BLE001 - Stop as well: no half-made file stays behind
         with contextlib.suppress(OSError):
             part.unlink()
-        if not isinstance(e, Exception):
+        from meshpool_harness.xl_refs import Refused
+        if isinstance(e, Refused) or not isinstance(e, Exception):
             raise
         return _err(e, "edit_office_file", f"Could not edit {p.name}: "), True
     scan = ""
@@ -4554,7 +4626,8 @@ TOOLS = {
                          "Word: replace_text, insert_after, append_paragraph, delete_paragraph, format_text, "
                          "set_table_cell, add_row, check_box, fill_form, add_comment, tracked_replace. "
                          "Excel: set_cell{sheet,cell,value}, set_range, clear_cell, add_row (above the total; "
-                         "name cells as read), insert_rows, delete_rows, set_format.",
+                         "name cells as read), insert_rows, delete_rows, insert_columns{sheet,column,count}, delete_columns, set_format, "
+                         "roll_forward{periods or to, actual?, actuals?} (a model goes on by a month, quarter or year).",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
                           "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
     "make_pdf": (make_pdf, "Save a new text, written in Markdown, as a PDF (`filename`), never one from a file that is there already. A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",

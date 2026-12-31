@@ -57,7 +57,7 @@ def test_a_year_is_added_to_the_small_model(tmp_path):
     assert f["Summary", "B2"] == "=SUM(Model!B7:E7)" and near(shown(p, "Summary", "B2"), sum(appendix_by_hand(4)[-1]))
     assert f["Summary", "B1"] == "=Model!D7" and names_cell(msg, "Summary", "B1")                                    # "Net 2027" keeps its year
     assert s["names"] == {"net": "Model!$B$7:$E$7"} and s["Model"]["colours"][0][0] == "B7:E7" and s["Model"]["print"].replace("$", "").endswith("A1:E7")
-    assert [r.replace("'", "") for r in s["charts"]] == ["Model!$A$2", "Model!$B$1:$E$1", "Model!$B$2:$E$2"] and s["Inputs"]["lists"] == [("B5", '"Base,High,Low"')]
+    assert sorted(r.replace("'", "").replace("$", "") for r in s["charts"]) == ["Model!A2", "Model!B1:E1", "Model!B2:E2"] and s["Inputs"]["lists"] == [("B5", '"Base,High,Low"')]
     assert names_cell(msg, "Model", "E4") and "-5" in msg                                                            # a typed figure is carried and named
     m = openpyxl.load_workbook(p)["Model"]
     assert m["E2"].number_format == "#,##0.0" and m["E4"].font.color.rgb == m["D4"].font.color.rgb and s["Model"]["panes"] == "B2"

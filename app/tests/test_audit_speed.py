@@ -210,3 +210,54 @@ def test_no_part_of_the_logic_replaces_a_method_of_another_part():
             if not name.startswith("__"):
                 assert name not in seen, f"{name} is in {seen[name]} and in {part.__name__}"
                 seen[name] = part.__name__
+
+
+# ------------------------------------------------------------------------------------------------ one check reads a workbook's formulas once
+def _tables(b) -> dict:
+    return {x.key: (x.tree, x.refs) for x in b.formulas}
+
+
+def _named(rate="Inputs!$B$2", heads=("Sales", "Costs")) -> Workbook:
+    from openpyxl.workbook.defined_name import DefinedName
+    from openpyxl.worksheet.table import Table
+    wb = _sheets(Inputs=[["Input", "Value"], ["Growth", .02], ["Tax rate", .25]],
+                 Plan=[["Year", *heads], [2026, 100, 40], [2027, "=B2*(1+Rate)", "=C2*1.03"], [2028, "=B3*(1+Rate)", "=SUM(Lines[Sales])"]])
+    wb.defined_names["Rate"] = DefinedName("Rate", attr_text=rate)
+    wb["Plan"].add_table(Table(displayName="Lines", ref="A1:C3"))
+    wb["Plan"].tables["Lines"]._initialise_columns()
+    for c, x in zip(wb["Plan"].tables["Lines"].tableColumns, wb["Plan"][1]):
+        c.name = x.value
+    return wb
+
+
+def test_a_formula_is_taken_apart_once_for_all_the_readers_of_one_check(monkeypatch):
+    read, real = [], Book.read
+    monkeypatch.setattr(Book, "read", lambda self, x: read.append(x.key) or real(self, x))
+    alone = _tables(Book(_named()))
+    n = len(read)
+    with graph.once():
+        same = [_tables(Book(_named())) for _ in range(3)]
+        assert len(read) == 2 * n                          # the three of them cost what one does
+    assert same == [alone] * 3
+    Book(_named())
+    assert len(read) == 3 * n                              # nothing is kept when the check is over
+
+
+@pytest.mark.parametrize("other", [{"rate": "Inputs!$B$3"}, {"heads": ("Costs", "Sales")}])
+def test_a_name_or_a_table_that_means_something_else_is_read_afresh(other):
+    alone = _tables(Book(_named(**other)))
+    with graph.once():
+        assert _tables(Book(_named())) != alone
+        assert _tables(Book(_named(**other))) == alone
+
+
+def test_a_changed_formula_and_a_changed_figure_are_read_afresh():
+    wb, one = _named(), _named()
+    wb["Plan"]["C3"] = "=C2*1.04"
+    with graph.once():
+        Book(one)
+        assert Book(wb).cells["Plan", 3, 3].tree == Book(wb).read(Book(wb).cells["Plan", 3, 3])[0] != Book(one).cells["Plan", 3, 3].tree
+        before = graph.assumed(one)
+        wb = _named()
+        wb["Inputs"]["B9"], wb["Plan"]["D3"] = 7, "=B3*Inputs!B9"
+        assert graph.assumed(_named()) == before != graph.assumed(wb) and ("Inputs", 9, 2) in graph.assumed(wb)

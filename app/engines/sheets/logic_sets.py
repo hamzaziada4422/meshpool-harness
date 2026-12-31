@@ -249,11 +249,15 @@ class Sets:
         """A sheet of nothing but labelled figures: some of them drive the model, and others are read by no formula. One question names them all."""
         b = self.b
         told = {f["where"] for f in self.out}
+
+        def explained(x):                                          # a limit to compare with, or a figure with its source beside it: there to be read
+            row = b.by_sheet[x.sheet][x.r].values()
+            return W.limit(b.name(x)) or any(isinstance(y.v, str) and y.v.strip() and (h := b.header(y.sheet, y.r, y.c)) is not None and W.names_source(h.text) for y in row)
         for sh in b.sheets:
             typed = [x for x in b.cells.values() if x.sheet == sh and x.num and not W.period(x.v)]
             if not 3 <= len(typed) <= 60 or any(x.tree is not None or x.f is not None for x in typed) or len({x.c for x in typed}) != 1:
                 continue
-            idle = [x for x in typed if x.v and not b.is_read(x.key) and b.name(x) and b.beside(x) and x.where not in told]
+            idle = [x for x in typed if x.v and not b.is_read(x.key) and b.name(x) and b.beside(x) and x.where not in told and not explained(x)]
             if not idle or len(idle) == len(typed):
                 continue
             names = ", ".join(f"{b.called(x)} in {x.at}" for x in idle[:4]) + (f" and {len(idle) - 4} more" if len(idle) > 4 else "")

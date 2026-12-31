@@ -584,7 +584,11 @@ def no_uno() -> str:
 
 def by_libreoffice(*jobs) -> None:
     """Each job (src, dst, sheet, "row" or "col", at, n): `src` with n lines put in before line `at` (n < 0: taken out, 0: only saved again) by LibreOffice
-    itself, saved as .xlsx. One office does them all."""
+    itself, saved as .xlsx. One office does twenty of them, then the next: 150 in one go ran out of time on a busy computer."""
+    if len(jobs) > 20:
+        for i in range(0, len(jobs), 20):
+            by_libreoffice(*jobs[i:i + 20])
+        return
     jobs = [(str(src), str(dst), sheet, axis, at, n) for src, dst, sheet, axis, at, n in jobs]
     prof = (Path(jobs[0][1]).parent / "office").as_uri()
     got = subprocess.run([SYSTEM_PYTHON, "-c", _UNO, prof, shutil.which("soffice"), json.dumps(jobs)], capture_output=True, text=True, timeout=85)
