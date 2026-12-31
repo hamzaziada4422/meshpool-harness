@@ -1903,7 +1903,8 @@ class Page:
                     run.font.color.theme_color = color
 
     def timeline(self, box, *items):
-        """Dated points on one horizontal line: ("June 2027", "Lease ends", "Notice by March"). Add "key" at the end to bring one out in MARK."""
+        """Dated points on one horizontal line: ("June 2027", "Lease ends", "Notice by March"). Add "key" at the end of the one that
+        matters: it takes the accent and the others turn grey. Without one all have the accent."""
         if not isinstance(box, Box):
             raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
         if not items:
@@ -1918,6 +1919,8 @@ class Page:
             key = len(raw) >= 3 and raw[-1].strip().lower() == "key"
             core = raw[:-1] if key else raw
             parsed.append((core[0] if core else "", core[1] if len(core) > 1 else "", [w for w in core[2:] if w], key))
+        plain = MUTED if any(key for *_, key in parsed) else MAIN                     # an accent on every date says nothing about any of them
+        accent, dated = self.deck._reads(MAIN), self.deck._reads(TC.ACCENT_6 if plain == MUTED else MAIN)      # words need more contrast than a dot
         n, sizes = len(parsed), [BODY, MID, MIN]
         boxes = box.cols(*[1] * n, gap=0.5 * GAP) if n > 1 else [box]
         col_w = boxes[0].w
@@ -1937,8 +1940,8 @@ class Page:
         drawn = []
         for b, cx, (date, head, words, key) in zip(boxes, cxs, parsed):
             d = d_key if key else d_norm
-            dot = self._plain_shape(MSO_SHAPE.OVAL, Box(cx - d / 2, box.y, d, d, box.rtl), MARK if key else MAIN, "Timeline marker")
-            date_sh = self._text(Box(b.x, box.y, col_w, 0.3, b.rtl), [date], sizes[0], MARK if key else MAIN, True,
+            dot = self._plain_shape(MSO_SHAPE.OVAL, Box(cx - d / 2, box.y, d, d, box.rtl), MAIN if key else plain, "Timeline marker")
+            date_sh = self._text(Box(b.x, box.y, col_w, 0.3, b.rtl), [date], sizes[0], accent if key else dated, True,
                                  align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.BOTTOM, name="Timeline date")
             paras = ([head] if head else []) + words
             below = self._text(Box(b.x, box.y, col_w, 0.4, b.rtl), paras, sizes[0], INK, False,
@@ -1946,7 +1949,7 @@ class Page:
             if below is not None and head:
                 for run in below.text_frame.paragraphs[0].runs:
                     run.font.bold = True
-                    run.font.color.theme_color = MARK if key else INK
+                    run.font.color.theme_color = accent if key else INK
             drawn.append((dot, d, date_sh, below, date, head, words))
 
         def _below_h(head, words, s):
