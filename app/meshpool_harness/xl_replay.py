@@ -86,7 +86,7 @@ class Steps:
     def __init__(self, moves, titles):
         """moves: Moved, ("rename", old, new) and ("sheet", title), in order; titles: the sheets of the file as it was."""
         self.places = {t: Place(t) for t in titles}
-        self.steps, self.order, self.gone = [], list(titles), []
+        self.steps, self.gone, order = [], [], list(titles)
         now = {t.casefold(): t for t in titles}                      # the name a sheet has at this point: the one it had in the file
         for s in moves:
             if isinstance(s, XR.Moved):
@@ -100,12 +100,17 @@ class Steps:
                     now[s[2].casefold()] = was
                     self.places[was].title = s[2]
                     self.steps.append(s)
+                order = [s[2] if XR._same(t, s[1]) else t for t in order]
             elif s[1].casefold() in now:                             # taken out; one that is new holds nothing here yet
                 self.gone.append(now.pop(s[1].casefold()))
+                self.steps.append(("drop", s[1], list(order)))
+                order = [t for t in order if not XR._same(t, s[1])]
+            else:
+                order.append(s[1])
         # how a text may write the sheets that something happened to
         names = {x.casefold() for s in self.steps for x in s[1:3] if isinstance(x, str)}
         self._names = [n.replace("'", "''") for n in names]
-        self.moved = {t for p in self.places.values() if p.maps for t in (p.was.casefold(), p.title.casefold())} | {s[1].casefold() for s in self.steps if s[0] == "move"}
+        self.moved = {t for p in self.places.values() if p.maps for t in (p.was.casefold(), p.title.casefold())} | {s[1].casefold() for s in self.steps if s[0] != "rename"}
 
     def __bool__(self) -> bool:
         return bool(self.steps)
@@ -126,6 +131,9 @@ class Steps:
             if s[0] == "rename":
                 text = XR._resheet(text, s[1], s[2])
                 host = s[2] if host and XR._same(host, s[1]) else host
+                continue
+            if s[0] == "drop":
+                text = XR._resheet(text, s[1], None, s[2])
                 continue
             _, sheet, m = s
             tops = None
@@ -245,6 +253,8 @@ def replay(k: PK.Package, steps: Steps) -> Did:
         return did
     if steps.moved and any(n.lower().startswith("xl/revisions/") for n in k.names()):
         raise CantMove("the workbook is shared the old way and keeps a list of each change in it")
+    if steps.gone:
+        _sheets_gone(k, steps)
     host, sheets = {}, k.sheets()
     for s in sheets:                                                 # which sheet a drawing, a control or a comment belongs to
         todo = [s["part"]]
@@ -280,9 +290,61 @@ def replay(k: PK.Package, steps: Steps) -> Did:
     return did
 
 
+def _sheets_gone(k, steps: Steps) -> None:
+    """Sheets that were deleted go with the parts only they lead to. A slicer or a timeline works on a table and is written down in the workbook as well: with
+    one of those on the sheet the edit goes the old way."""
+    sheets = k.sheets()
+    dead = {s["name"]: (i, s) for i, s in enumerate(sheets) if s["name"] in steps.gone}
+    caches = "".join(k.text(n) for n in k.names() if re.match(r"xl/(?:slicercaches|timelinecaches)/[^/]*\.xml$", n, re.I))
+    for name, (_, s) in dead.items():
+        rels = k.related(s["part"]).values()
+        if any(r.kind in ("slicer", "timeline") for r in rels):
+            raise CantMove(f"there is a slicer or a timeline on {name}, which was deleted")
+        for r in rels:
+            xml = k.text(r.to) if r.kind == "table" and r.to in k else ""
+            number = PK.attrs(xml[slice(*PK.root(xml))]).get("id") if xml else None
+            if number and re.search(rf"""\stableId=["']{number}["']""", caches):
+                raise CantMove(f"a slicer filters a table on {name}, which was deleted")
+        if any(r.kind == "pivotTable" for r in rels) and re.search(rf"""\stabId=["']{s["sheetId"]}["']""", caches):
+            raise CantMove(f"a slicer filters a pivot table on {name}, which was deleted")
+        k.unrelate(k.book, s["part"])
+        _with_its_own(k, s["part"])
+    xml = k.text(k.book)
+    left, where = [s for s in sheets if s["name"] not in dead], {i for i, _ in dead.values()}
+    at = lambda i: max(0, min(i - sum(j < i for j in where), len(left) - 1))  # noqa: E731
+
+    def name(m):
+        i = PK.attrs(m[1]).get("localSheetId")
+        if i is None:
+            return m[0]
+        return "" if int(i) in where else PK.with_attr(m[1], "localSheetId", at(int(i))) + m[0][len(m[1]):]
+    xml = re.sub(r"(<((?:[\w.-]+:)?)definedName(?:\s[^<>]*)>)[^<]*</\2definedName>", name, xml)
+    xml = re.sub(r"<(?:[\w.-]+:)?sheet\s[^<>]*>", lambda m: "" if PK.attrs(m[0]).get("name") in dead and "sheetId" in PK.attrs(m[0]) else m[0], xml)
+
+    def view(m):
+        tag = m[0]
+        for a in ("activeTab", "firstSheet"):
+            if (i := PK.attrs(tag).get(a)) is not None:
+                tag = PK.with_attr(tag, a, at(int(i)))
+        if PK.attrs(tag).get("activeSheetId") in {s["sheetId"] for _, s in dead.values()}:
+            tag = PK.with_attr(tag, "activeSheetId", left[0]["sheetId"])
+        return tag
+    k.write(k.book, re.sub(r"<(?:[\w.-]+:)?(?:workbookView|customWorkbookView)\s[^<>]*>", view, xml))
+
+
+def _with_its_own(k, part: str) -> None:
+    """The part goes, and what no other part leads to any more."""
+    own = {r.to for r in k.related(part).values() if not r.external and r.to in k}
+    remove(k, part)
+    for x in own:
+        others = (n.replace("/_rels/", "/")[:-5] for n in k.names() if n.endswith(".rels") and "/_rels/" in n)
+        if x in k and x != k.book and not any(r.to == x and not r.external for n in others for r in k.related(n).values()):
+            _with_its_own(k, x)
+
+
 def _unknown(k, part: str, steps: Steps) -> None:
     text = unescape(k.read(part).decode("utf-8", "replace"))
-    for t in {t for p in steps.places.values() if p.maps for t in (p.was, p.title)}:
+    for t in {t for p in steps.places.values() if p.maps or p.was in steps.gone for t in (p.was, p.title)}:
         if re.search(rf"(?<!\w){re.escape(t)}'?!\$?[A-Z]{{1,3}}\$?\d", text, re.I):
             raise CantMove(f"a part of the file that meshpool doesn't know ({part}) names cells on {t}")
 

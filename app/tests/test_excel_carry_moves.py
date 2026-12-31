@@ -305,3 +305,70 @@ def test_every_book_is_changed_in_place(tmp_path):
                     carried(p, tmp_path / f"out{p.suffix}", (sheet, axis, at, n))
                 except XR.Refused:
                     assert name in ("arrays", "pivot"), name
+
+
+# ---------------------------------------------------------------- a sheet that goes
+def test_a_sheet_that_goes_takes_only_its_own_along(tmp_path):
+    p, out = make("rich", tmp_path), tmp_path / "out.xlsx"
+    wb, _ = XE.open_book(p)
+    XR.remove_sheet(wb, wb["Summary"])                                                         # the thread stands on it; all the rest is on the others
+    got = XC.save(p.read_bytes(), wb, out)
+    assert got.ok, got.why
+    x = parts(out)
+    assert not [n for n in x if "hreadedComment" in n or n.startswith("xl/comments")] and {"xl/slicers/slicer1.xml", "xl/ctrlProps/ctrlProp1.xml"} <= set(x)
+    s = x[sheet_part(out, "Model")].decode()
+    assert "<xm:f>Model!B2:D2</xm:f>" in s and "x14:dataBar" in s and openpyxl.load_workbook(out).sheetnames == ["Inputs", "Model", "Orders"]
+    text = " ".join(v.decode("utf-8", "replace") for n, v in x.items() if n.endswith((".xml", ".rels")))
+    targets = {r.to for n in x if not n.endswith(".rels") for r in PK.Package(out.read_bytes()).related(n).values() if not r.external}
+    assert targets <= set(x) and "Summary!" not in text and all(m.lstrip("/") in x for m in re.findall(r'PartName="([^"]+)"', x["[Content_Types].xml"].decode()))
+
+
+def test_names_count_the_sheets_that_are_left(tmp_path):
+    p, out = make("settings", tmp_path), tmp_path / "out.xlsx"
+    wb, _ = XE.open_book(p)
+    first = wb.sheetnames[0]
+    kept = {(ws.title, n): d.attr_text for ws in wb.worksheets if ws.title != first for n, d in ws.defined_names.items()} | {(ws.title, "area"): ws.print_area for ws in wb.worksheets if ws.title != first}
+    XR.remove_sheet(wb, wb[first])
+    got = XC.save(p.read_bytes(), wb, out)
+    assert got.ok, got.why
+    now = openpyxl.load_workbook(out)
+    assert {(ws.title, n): d.attr_text for ws in now.worksheets for n, d in ws.defined_names.items()} | {(ws.title, "area"): ws.print_area for ws in now.worksheets} == kept
+
+
+def test_what_read_the_sheet_that_goes_says_so_or_goes(tmp_path):
+    p, out = make("rich", tmp_path), tmp_path / "out.xlsx"
+    wb, _ = XE.open_book(p)
+    XR.remove_sheet(wb, wb["Inputs"])
+    got = XC.save(p.read_bytes(), wb, out)
+    s = parts(out)[sheet_part(out, "Model")].decode()
+    assert got.ok and "x14:dataValidation" not in s.replace("dataValidations", "") and "sparkline>" in s and any("drop-down on Model" in x for x in got.said)
+    assert ("Model", "C2") in got.blank and formulas(out)["Model", "C2"] == "=B2*(1+#REF!)"
+
+
+# ---------------------------------------------------------------- what the person reads
+def test_the_reply_is_silent_about_what_is_kept(tmp_path):
+    p = make("rich", tmp_path)
+    for step in ({"op": "insert_rows", "sheet": "Model", "row": 2}, {"op": "insert_columns", "sheet": "Model", "column": "C"}, {"op": "delete_columns", "sheet": "Model", "column": "C"}, {"op": "delete_sheet", "sheet": "Summary"}):
+        msg = EB.edit(p, step)
+        assert msg.startswith(f"Changed {p}") and not re.search(r"lose|lost|copy as|doesn't have", msg), msg
+    assert [x.name for x in tmp_path.iterdir()] == [p.name]
+
+
+def test_when_it_cant_be_done_in_the_file_the_person_reads_why(tmp_path):
+    p = make("rich", tmp_path)
+    was = p.read_bytes()
+    msg = EB.edit(p, {"op": "delete_sheet", "sheet": "Orders"})
+    assert p.read_bytes() == was and "Did not change rich.xlsx in place" in msg and "a slicer or a timeline on Orders" in msg and "openpyxl" not in msg
+    x = parts(p)
+    x["xl/customthing/item1.xml"] = b"<a>Model!B5</a>"                                         # nobody knows what it is, and openpyxl would leave it out
+    q = tmp_path / "own.xlsx"
+    EB.write(q, x)
+    was = q.read_bytes()
+    msg = EB.edit(q, {"op": "insert_rows", "sheet": "Model", "row": 2})
+    assert q.read_bytes() == was and "Did not change own.xlsx in place" in msg
+
+
+def test_a_small_chart_that_went_is_named_in_the_reply(tmp_path):
+    p = make("rich", tmp_path)
+    msg = EB.edit(p, {"op": "delete_columns", "sheet": "Model", "column": "B", "count": 3})
+    assert "small chart" in msg and "sparkline>" not in parts(p)[sheet_part(p, "Model")].decode()

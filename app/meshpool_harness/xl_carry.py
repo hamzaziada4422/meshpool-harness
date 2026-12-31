@@ -72,8 +72,6 @@ def save(before: bytes, wb, out, settled: bool = False) -> Carried:
 def _carry(before: bytes, wb, settled: bool):
     k = PK.Package(before)
     steps = _history(k, wb)
-    if steps.gone:
-        raise NotCarried("a sheet was deleted")
     did = RP.replay(k, steps)
     grown = _new_sheets(k, wb)
     a = _open(k.bytes() if k.changed() else before)
