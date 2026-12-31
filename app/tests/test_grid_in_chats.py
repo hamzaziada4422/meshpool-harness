@@ -207,3 +207,19 @@ def test_the_guide_says_how_to_use_it():
 def test_reading_one_document_is_as_it_was(leases):
     text, bad = D.office("read_document", leases, path="leases/Maadi.docx")
     assert not bad and "EGP 12,000" in text
+
+
+def test_a_question_in_another_language_still_gets_the_text_of_a_long_file(tmp_path):
+    """No word is shared, so no passage was near: the agent was told to answer from a text that was not there."""
+    D.word(tmp_path / "عقد.docx", *(f"البند {n}. يلتزم الطرفان بالمحافظة على المكان وإبلاغ الطرف الآخر بأي تلف يحدث فيه خلال مدة التعاقد رقم {n}، ولا يغير هذا البند شيئا آخر. " * 3 for n in range(400)))
+    text, bad = D.office("document_grid", tmp_path, model=None, files=["عقد.docx"], questions=["How long is the notice?"])
+    assert not bad and "البند 0." in text and "read_document" in text and len(text) > 5000, text[:600]
+
+
+def test_a_table_made_here_before_is_named_when_a_folder_is_read(leases, monkeypatch):
+    D.stand_in(monkeypatch, ByFile())
+    D.office("document_grid", leases, files=["leases"], questions=["Monthly rent"], save_as="leases/Mine.xlsx")
+    text, _ = D.office("document_grid", leases, files=["leases"], questions=["Monthly rent"])
+    assert "2 documents" in text and "leases/Mine.xlsx: a table made here before, not read as a source" in text, text
+    text, _ = D.office("document_grid", leases, files=["leases", "leases/Mine.xlsx"], questions=["Monthly rent"])
+    assert "3 documents" in text and "made here before" not in text, text              # named by the person: it is read

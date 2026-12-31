@@ -936,8 +936,11 @@ def files_in(given: list[Path], readable, root: Path) -> tuple[list[Path], list[
                     left.append(f"{shown(p)}: a link that leads outside the project, not read")
                 elif p.suffix.lower() not in DOC_EXT - {".zip"} | {".txt", ".md", ".tif", ".tiff", ".jpg", ".jpeg", ".png", ".heic", ".pages"}:
                     left.append(f"{shown(p)}: not a document")
-                elif not _ours(p):
+                elif _ours(p):
+                    left.append(f"{shown(p)}: a table made here before, not read as a source")
+                else:
                     out.setdefault(p.resolve(), p)
+    left = [x for x in left if not any(x == f"{shown(p)}: a table made here before, not read as a source" for p in out.values())]          # the person named it
     return list(out.values()), left
 
 
@@ -1079,9 +1082,14 @@ def open_text(t: Table, room: int) -> str:
         whole = sum(len(p.text) for p in mine) < room
         if not whole:
             each = max(1, room // 700 // len(qs))
-            mine = list({p.id: p for q in qs for p in c.find(q, k=each, per_source=each, include_duplicates=True, source_ids={t.sources[i]})}.values())
+            near = {p.id: p for q in qs for p in c.find(q, k=each, per_source=each, include_duplicates=True, source_ids={t.sources[i]})}
+            size = sum(len(p.text) + 20 for p in near.values())
+            for p in mine:                                       # what is left of the room: the file from its start (a question in another language is near to nothing)
+                if p.id not in near and (size := size + len(p.text) + 20) < room:
+                    near[p.id] = p
+            mine = [p for p in mine if p.id in near]
         text = f"## {lab}\nOpen: {'; '.join(qs)}\n" + "\n".join(f"[{place(p, c.sources[p.source_id].path or '') or 'text'}] {p.text}" for p in mine) + \
-            ("" if whole else "\n(Only the passages nearest to the questions. The rest: read_document, with pages.)")
+            ("" if whole else "\n(Not the whole file: the passages nearest to the questions, and its beginning. Before you say that it does not answer, read the rest: read_document, with pages.)")
         if out and len(text) > room:
             more += 1
             continue
