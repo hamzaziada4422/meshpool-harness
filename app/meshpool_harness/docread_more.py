@@ -122,14 +122,14 @@ def _words_of(html: str) -> str:
 
 
 def _is_data(page: str, forms: list) -> bool:
-    """Whether a page holds a table with something in it: one row with a figure is enough. The rows of a form that asks for a password only
-    lay it out."""
+    """Whether a page holds a table with something in it: two filled rows, or one with a figure beside its name. The table of a form that asks
+    for a password only lays the form out."""
+    password = r"(?i)<input\b[^>]*type=[\"']?password"
     for f in forms:
-        if re.search(r"(?i)<input[^>]*type=[\"']?password", f):
+        if re.search(password, f):
             page = page.replace(f, " ")
-    rows = [[w for c in re.split(r"(?i)<t[dh]\b", r)[1:] if (w := _words_of("<" + c))] for r in re.split(r"(?i)<tr\b", page)[1:] if not re.search(r"(?i)<input\b[^>]*type=[\"']?password", r)]
-    rows = [r for r in rows if len(r) > 1]
-    return len(rows) > 2 or any(any(ch.isdigit() for ch in "".join(r)) for r in rows)
+    rows = [[w for c in re.split(r"(?i)<t[dh]\b", r)[1:] if (w := _words_of("<" + c))] for r in re.split(r"(?i)<tr\b", page)[1:] if not re.search(password, r)]
+    return sum(map(bool, rows)) > 1 or any(len(r) > 1 and any(ch.isdigit() for ch in "".join(r)) for r in rows)
 
 
 _INSTEAD = {".html": "a short web page", ".txt": "a short answer from a website"}

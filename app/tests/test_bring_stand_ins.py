@@ -108,6 +108,8 @@ def test_a_short_page_in_the_place_of_a_file_is_said_and_what_it_says_is_passed_
     ("report.xlsx", _page("Report", "<table><tr><td>Cash</td><td>100</td></tr></table>"), "100"),
     ("staff.xlsx", _page("Staff", "<table><tr><td>Name</td><td>Branch</td></tr><tr><td>Mona</td><td>Cairo</td></tr><tr><td>Ali</td><td>Giza</td></tr></table>"), "Giza"),
     ("How to log in.doc", _page("How to log in", "<p>Use your badge.</p>"), "Use your badge"),
+    ("names.xlsx", _page("Staff", "<table><tr><th>Name</th><th>Status</th></tr><tr><td>Mona</td><td>Paid</td></tr></table>"), "| Mona | Paid |"),
+    ("shops.xls", _page("", "<form id=aspnetForm><input type=hidden name=v value=1><table><tr><th>Site</th></tr><tr><td>Giza</td></tr></table></form>"), "| Giza |"),
     ("items.xlsx", "Item,Amount\nRent,500\n", "500"),
     ("budget.xls", "Item\tAmount\nRent\t500\n", "500"),
 ])
