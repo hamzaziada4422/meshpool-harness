@@ -138,6 +138,28 @@ def test_a_file_the_turn_moved_and_changed_is_looked_at(proj, away, tmp_path, mo
     assert set(names) == {"Memo 2026.docx"} and "looked at Memo 2026.docx" in line
 
 
+PAPER = ["Rent £4,816.75 a month", "Deposit £9,633.50"]
+
+
+def paper(path, lines=PAPER):
+    if path.suffix == ".docx":
+        return memo(path, lines)
+    import openpyxl
+    wb = openpyxl.Workbook()
+    for row in (["Item", "Amount"], *((x.split(" £")[0], float(x.split("£")[1].split()[0].replace(",", ""))) for x in lines)):
+        wb.active.append(row)
+    wb.save(path)
+    return path
+
+
+@pytest.mark.parametrize("cmd", ["cp 'Rent agreed.xlsx' new.xlsx && rm 'Rent agreed.xlsx'", "mv 'Rent agreed.xlsx' new.xlsx && touch new.xlsx"], ids=["copied and removed", "renamed and touched"])
+def test_a_workbook_that_was_only_renamed_keeps_every_byte(proj, tmp_path, monkeypatch, cmd):  # noqa: F811
+    """On main the end of the turn takes it for a workbook the agent made, and sets it to print one page wide."""
+    was = paper(proj / "Rent agreed.xlsx").read_bytes()
+    turn(proj, tmp_path, monkeypatch, "Rename the workbook", cmd)
+    assert (proj / "new.xlsx").read_bytes() == was
+
+
 def test_the_copy_kept_of_the_old_memo_is_not_work_left_unchecked(proj, away, tmp_path, monkeypatch):  # noqa: F811
     word(proj / "Memo.docx")
     drawn, _, line = turn(proj, tmp_path, monkeypatch, "Change the memo, keep a copy of the old one",
