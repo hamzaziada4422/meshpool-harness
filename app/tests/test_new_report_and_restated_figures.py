@@ -746,3 +746,109 @@ def test_the_trace_of_a_restated_figure_leads_to_the_new_page_and_the_audit_find
     assert "AR 2025.pdf" in said and "page 14" in said and "AR 2024.pdf" not in said, said
     text, bad = KT.excel_audit(str(tmp_path / "2.xlsx"))
     assert not bad and "Nothing wrong found" in text, text
+
+
+# ------------------------------------------------------------------------------------- an empty workbook filled from two reports at once
+def _filled(tmp_path, fins, change=None, map=None):
+    from engines.sheets import new_report as N
+    src = _unfilled(tmp_path / "m.xlsx")
+    if change:
+        wb = load_workbook(src)
+        change(wb)
+        wb.save(src)
+    got = N.bring_in(fins, src, str(tmp_path / "out.xlsx"), map)
+    return got, D.worked(tmp_path / "out.xlsx")
+
+
+def _changes(wb) -> dict:
+    return {(r[0], r[1]): r for r in wb["Changes"].iter_rows(values_only=True) if str(r[1]).startswith("FY")} if "Changes" in wb.sheetnames else {}
+
+
+@needs_office
+def test_two_reports_that_differ_are_told_when_they_fill_a_workbook_together(tmp_path):
+    new, old = _two()
+    got, wb = _filled(tmp_path, [old, new])
+    assert [wb["Results"][c].value for c in ("C4", "C5", "C6")] == [11500, -7100, 4400]
+    rows = _changes(wb)
+    assert set(rows) == {("Net sales", "FY2024"), ("Cost of sales", "FY2024")}, rows
+    r = rows["Net sales", "FY2024"]
+    assert r[2:5] == (11300, 11500, 200) and "AR 2025.pdf, page 14" in r[6] and "AR 2024.pdf, page 21" in r[7], r
+    said = next(n for n in got["notes"] if "restated" in n)
+    assert re.search(r"Net sales 2024: 11,300 in AR 2024\.pdf, page 21, 11,500 in AR 2025\.pdf, page 14", said) and "-7,100" in said and "Gross profit" not in said, said
+
+
+@needs_office
+def test_a_restated_total_and_a_line_of_several_printed_ones_are_told_too(tmp_path):
+    new, old = _two()
+    new = P.report("AR 2025.pdf", (2025, 2024), P.change(NEW, **{"Net sales": (12900, 11300), "Cost of sales": (-7900, -6900), "Gross profit": (5000, 4400), "Selling expenses": (-900, -870)}), None)
+    got, wb = _filled(tmp_path, [new, old], lambda w: w["Results"].cell(5, 1, "Overheads"), {"Overheads": ["Selling expenses", "Administrative expenses"], "Gross profit": "Operating profit"})
+    assert set(_changes(wb)) == {("Overheads", "FY2024")} and _changes(wb)["Overheads", "FY2024"][2:4] == (-1500, -1520), _changes(wb)
+    new = P.report("AR 2025.pdf", (2025, 2024), P.change(NEW, **{"Net sales": (12900, 11700), "Gross profit": (5000, 4600)}), None)
+    _, wb = _filled(tmp_path, [new, old])
+    assert _changes(wb)["Gross profit", "FY2024"][2:4] == (4400, 4600)
+
+
+SAME = P.change(NEW, **{"Net sales": (12900, 11300), "Cost of sales": (-7900, -6900)})
+
+
+@needs_office
+@pytest.mark.parametrize("why", ["the same figures", "in full", "in millions, rounded", "without brackets", "a line moved within one of theirs", "no year in common", "half a year"])
+def test_two_reports_that_say_the_same_raise_no_word(why, tmp_path):
+    _, old = _two()
+    kw, rows, years = {}, SAME, (2025, 2024)
+    if why == "in full":
+        rows, kw = [(lab, a * 1000 + 3, b * 1000 + 3) for lab, a, b in SAME], {"units": "(EGP)"}
+    elif why == "in millions, rounded":
+        rows, kw = [(lab, round(a / 1000, 1), round(b / 1000, 1)) for lab, a, b in SAME], {"units": "(EGP million)"}
+    elif why == "without brackets":
+        rows = [(lab, abs(a), abs(b)) for lab, a, b in SAME]
+    elif why == "a line moved within one of theirs":
+        rows = P.change(SAME, **{"Selling expenses": (-900, -800), "Administrative expenses": (-700, -700)})
+    elif why == "no year in common":
+        years, rows = (2026, 2025), NEW
+    new = P.report("AR 2025.pdf", years, rows, None, **kw)
+    if why == "in millions, rounded":                          # the reader of figures of this file prints whole ones
+        for p, (_, *vals) in zip(new.pages[0].rows, rows):
+            for c, v in zip(p.cells, vals):
+                c.pick = f"({abs(v):.1f})" if v < 0 else f"{v:.1f}"
+        new = P.SN.financials_from_pages("AR 2025.pdf", new.pages)
+        new.currency = "EGP"
+    if why == "half a year":
+        new = P.report("H1 2025.pdf", ("Six months ended 30 June 2025", "Six months ended 30 June 2024"), [(lab, a // 2, b // 2) for lab, a, b in SAME], None)
+    change = (lambda w: w["Results"].cell(5, 1, "Overheads")) if why == "a line moved within one of theirs" else None
+    got, wb = _filled(tmp_path, [new, old], change, {"Overheads": ["Selling expenses", "Administrative expenses"]} if change else None)
+    assert "Changes" not in wb.sheetnames and "restated" not in D.said(got["notes"]) and "Hardly" not in D.said(got["notes"]), got["notes"]
+
+
+@needs_office
+def test_two_companies_are_a_question_and_not_restated(tmp_path):
+    new, _ = _two()
+    other = P.report("Other 2024.pdf", (2024, 2023), [(lab, round(a * 0.37) + 11, round(b * 0.41) + 7) for lab, a, b in OLD], None, first=20)
+    got, wb = _filled(tmp_path, [new, other])
+    said = D.said(got["notes"])
+    assert "Changes" not in wb.sheetnames and "restated" not in said and "same company" in said and "AR 2025.pdf" in said and "Other 2024.pdf" in said and "?" in said, said
+
+
+@needs_office
+def test_a_figure_that_was_hard_to_read_is_told_as_such(tmp_path):
+    new, old = _two()
+    old.pages[0].rows[0].cells[0].status = "unsure"
+    got, _ = _filled(tmp_path, [new, old])
+    assert re.search(r"Net sales 2024: 11,300 in AR 2024\.pdf[^;]*hard to read", D.said(got["notes"])), got["notes"]
+
+
+@needs_office
+def test_a_file_with_a_chart_gets_the_list_beside_it_and_the_audit_finds_nothing_wrong(tmp_path):
+    from openpyxl.chart import BarChart, Reference
+    from engines.office_kits import tools as KT
+    new, old = _two()
+    _filled(tmp_path, [new, old])
+    text, bad = KT.excel_audit(str(tmp_path / "out.xlsx"))
+    assert not bad and "Nothing wrong found" in text, text
+
+    def chart(wb):
+        c = BarChart()
+        c.add_data(Reference(wb["Results"], min_col=2, max_col=4, min_row=6), from_rows=True)
+        wb["Results"].add_chart(c, "F3")
+    got, _ = _filled(tmp_path, [new, old], chart)
+    assert _changes(D.worked(got["beside"]))["Net sales", "FY2024"][2:4] == (11300, 11500)

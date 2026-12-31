@@ -384,10 +384,11 @@ def _results(b, was, now, put: set, new: set) -> list:
     return out
 
 
-def _changes(ws, got: dict, results: list, r: O.Report, clean: bool, folder: Path, name: str) -> None:
+def _changes(ws, got: dict, results: list, r: O.Report, clean: bool, folder: Path, name: str, title: str = "",
+             restated: str = "Restated: the report prints another figure for a year that the workbook had") -> None:
     """The sheet Changes: restated figures, the new year, the main results. "Now" is read from the cell itself where the sheet stands in their file."""
     O._Sheets.page(ws)
-    B.title(ws, f"What {r.name} changed in {name}")
+    B.title(ws, title or f"What {r.name} changed in {name}")
     at = 3
 
     def table(head: str, rows: list, heads: tuple):
@@ -416,11 +417,11 @@ def _changes(ws, got: dict, results: list, r: O.Report, clean: bool, folder: Pat
                 c.hyperlink = O.Hyperlink(ref=c.coordinate, location=place(sh, *F.coordinate_to_tuple(cell)))
                 c.font = B.LINK_FONT
             if "file" in x:
-                O.words_in(ws, at, 7, f"{x['file']}, page {x['page']}: {x['printed']}").hyperlink = O._relative(r.fin.path, folder) if Path(r.fin.path).exists() else None
+                O.words_in(ws, at, 7, f"{x['file']}, page {x['page']}: {x['printed']}").hyperlink = O._relative(path, folder) if Path(path := x.get("path", r.fin.path)).exists() else None
                 O.words_in(ws, at, 8, "; ".join(w for w in (x.get("why"), x.get("before_from") or "before" in x and f"{name} names no source") if w))
             at += 1
         at += 1
-    table("Restated: the report prints another figure for a year that the workbook had", got["changes"], ("Line", "Year", "Before", "Now", "Change", "Cell", "Printed in", "Source before"))
+    table(restated, got["changes"], ("Line", "Year", "Before", "Now", "Change", "Cell", "Printed in", "Source before"))
     table("Asked: left as it was", got["ask"], ("Line", "Year", "Here", "Printed", "Difference", "Cell", "Printed in", "Why it is asked"))
     table("Filled from the report", got["fill"], ("Line", "Year", "", "Now", "", "Cell", "Printed in", ""))
     table("Main results", results, ("Result", "", "Before", "Now", "Change", "Cell", "", ""))
