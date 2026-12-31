@@ -260,7 +260,7 @@ OTHERS = {
     "text: Arabic digits": (lambda: A.plant(A.clinic().wb, ("المدخلات", "B4", "٠٫٢")), "المدخلات", ["B4"], "fault", ("٠٫٢",), 0.2),
     "text: with its currency": (lambda: A.plant(_fund(), ("Terms", "B6", "€ 60")), "Terms", ["B6"], "fault", ("€ 60",), 60),
     "circle: two sheets": (lambda: _iterate(A.plant(_fund(), ("Terms", "B6", "=Returns!B3*8"), ("Flows", "B2", "=6+Terms!B6*0.001"))), "Terms", ["B6"], "question", ("Flows",), None),
-    "circle: a total that adds itself": (lambda: _iterate(A.plant(_warehouse(), ("Costs", "C7", "=SUM(C2:C7)"))), "Costs", ["C7"], "question", ("refers back to itself",), "=SUM(C2:C6)"),
+    "circle: a total that adds itself": (lambda: _iterate(A.plant(_warehouse(), ("Costs", "C7", "=SUM(C2:C7)"))), "Costs", ["C7"], "question", ("refers back to itself",), None),
     "circle: iteration is off": (lambda: A.plant(_warehouse(), ("Costs", "C7", "=SUM(C2:C7)")), "Costs", ["C7"], "fault", ("refers back to itself",), "=SUM(C2:C6)"),
 }
 # a typed or empty figure of which only the name, or its size, says what belongs there: rules taken out

@@ -531,6 +531,12 @@ def money_unit(text) -> tuple | None:
     return None
 
 
+def exchange(text) -> bool:
+    """"EUR per USD": the words hold two currencies, so the figure turns one into the other."""
+    t = str(text).translate(_DIGITS).lower().replace("us$", "$").replace("ريال سعودي", "ريال")
+    return len({_CUR[m.group("c1") or m.group("c2")] for m in _UNIT.finditer(t)}) > 1
+
+
 CONVERTED = _phrases("converted|translated|equivalent|constant currency|in group currency|at the average rate|at average rate|at the closing rate|at closing rate|at the budget rate|at budget rate|"
                      "converti|convertie|converties|contre valeur|au taux moyen|au taux de cloture|محول|محولة|ما يعادل|بما يعادل|بسعر الصرف")
 

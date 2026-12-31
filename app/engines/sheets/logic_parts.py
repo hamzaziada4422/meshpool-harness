@@ -200,7 +200,7 @@ class Rows:
             why = f"{a[1].at} is {a[1].f[:60]}, so this {what} no longer follows its own figures"
             return {"x": x, "i": i, "of": "typed", "said": f"{self.show(x.v, x)} is typed between formulas that are alike, {sides}{more}", "fix": fix, "kind": None,
                     "why": f"{'A note says' if note != _COLOUR else 'It has'} {note}. {why}" if note else why, "should": "Say whether it is meant to stay" if note else f"Put the formula back: {fix[:80]}",
-                    "level": "question" if note or others or like < 4 and what != "period" else "fault"}
+                    "level": "question" if note or others or like < 4 and what != "period" or self._carries(a[1]) else "fault"}
         if others and what != "period":
             return None                                            # two lines next to each other that are worked out alike are a group of their own: costs under sales
         flips = unsigned(x.tree) == unsigned(a[1].tree) and [s for s, _ in signed(x.tree)] != [s for s, _ in signed(a[1].tree)]
@@ -374,9 +374,17 @@ class Rows:
             if by_hand and by_hand >= len(others) / 2:
                 continue                                           # the whole period was typed
             alone = sum(1 for q, y in inner if abs(at[q] - k) == 1)
-            sure = not alone and (after or len(others) > by_hand)
+            steps = self._carries(a[1])
+            if steps and self._noted_step(x):
+                continue
+            sure = not alone and not steps and (after or len(others) > by_hand)
             out.append(self._typed_hit(x, i, a[1], c[1], "between formulas" if after else "at the end of a row of formulas", "fault" if sure else "question"))
         return out + self._typed_first(t, ln, order, cells, fs)
+
+    @staticmethod
+    def _carries(y: Cell) -> bool:
+        """=F2 in every month: the figure is carried on, and a new price is typed in the month it begins."""
+        return y.tree[0] == "r" and y.tree[1] == y.sheet and (y.tree[2] == y.r and y.tree[3] == y.c - 1 or y.tree[3] == y.c and y.tree[2] == y.r - 1)
 
     def _typed_beside(self, t: Table, ln: Line, order: list, cells: list, one: tuple) -> list:
         """A forecast of two years: one formula and one typed figure where the other lines have two formulas."""
@@ -521,7 +529,7 @@ class Parts(Rows):
                 like_x, like_y = (sum(_far(z) == _far(q) for z in others) for q in (x, y))
                 if like_y > like_x:
                     x, y, one, two = y, x, two, one                # the columns beside them show which of the two is the odd one
-                sure = like_x != like_y
+                sure = like_x != like_y and not (t.heads[i].case or t.heads[j].case)
                 self.say("odd_row", y, f"{y.f[:60]} reads {b.called(two)} ({two.where}), and {x.at} beside it reads {b.called(one)} ({one.where})",
                          "Every other row of the two columns is worked out in the same way", "Use the same formula in both" + ("" if sure else f". Nothing here says which of {x.at} and {y.at} is right"),
                          level="fault" if sure else "question", fix=copied(y, x) if sure else None)
@@ -548,7 +556,8 @@ class Parts(Rows):
                         break
 
     def empty_reads(self) -> None:
-        """A copied formula that walked off its input: it multiplies by an empty cell while its neighbour reads a figure."""
+        """A copied formula that walked off its input: it multiplies by a cell of a line that holds nothing at all, while its neighbour reads the figure
+        before it. A blank inside a list means none: a day off, an item that wasn't ordered."""
         b = self.b
         for x in b.formulas:
             if x.tree is None or is_check(x) or any(n == ("s", "") or n[0] == "f" and n[1] in ("ISBLANK", "ISNUMBER", "N", "COUNT", "COUNTA") for n in walk(x.tree)):
@@ -562,10 +571,18 @@ class Parts(Rows):
                     for dr, dc in ((-1, 0), (0, -1)):
                         y = b.cells.get((x.sheet, x.r + dr, x.c + dc))
                         z = b.cells.get((m[1], m[2] + dr, m[3] + dc)) if y is not None and y.tree is not None and _far(y) == _far(x) else None
-                        if z is not None and z.num and z.v:
+                        if z is not None and z.num and z.v and self._outside(m, dr, dc):
                             self.say("empty_input", x, f"{x.f[:60]} reads {m[1]}!{_at(m)}, which is empty", f"{y.at} reads {z.where} ({b.called(z)}), so the reference moved when the formula was copied",
                                      "Fix the reference with $ signs", fix=swapped(x, m, z.r, z.c, z.r, z.c))
                             return
+
+    def _outside(self, m: tuple, dr: int, dc: int) -> bool:
+        """The empty cell stands beyond the inputs: nothing names its line, nothing else stands in it, and no figure follows after it."""
+        rows, heads = self.b.by_sheet[m[1]], self.b.head_rows[m[1]]
+        line = rows.get(m[2], {}).values() if dr else [row[m[3]] for r, row in rows.items() if m[3] in row]
+        if any(y.v is not None for y in line) or any(m[3] in hs for hs in heads.values()) and dc:
+            return False
+        return not any((y := self.b.cells.get((m[1], m[2] - dr * k, m[3] - dc * k))) is not None and y.num for k in range(1, 4))
 
     def compound(self) -> None:
         """A yearly growth or return over the wrong number of years: (F2/B2)^(1/5)-1 where F2 is four years after B2."""

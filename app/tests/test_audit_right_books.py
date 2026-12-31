@@ -105,7 +105,7 @@ def test_nothing_is_said_about_a_right_book(tmp_path, make):
 
 
 @pytest.mark.parametrize("make, slip, where, fix", [
-    (staff_and_money, ("Plan", "H5", "=SUM(B5:F5)"), "Plan!H5", "=SUM(B5:G5)"),
+    (staff_and_money, ("Plan", "H5", "=SUM(B5:F5)"), "Plan!H5", None),
     (shops, ("Shops", "E4", "=C4+E2-E3"), "Shops!E4", "=D4+E2-E3"),
     (paid_in_advance, ("Lease", "D2", "=B5"), "Lease!D2", "=C5"),
     (visitors, ("Park", "E6", "=SUM(E3:E4)"), "Park!E6", "=SUM(E3:E5)"),

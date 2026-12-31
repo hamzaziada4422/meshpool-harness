@@ -233,8 +233,8 @@ def _rates(kd_after=0.06, covenant=1.2):
     return wb
 
 
-@pytest.mark.parametrize("request_, wants", [("Build a DCF of the company in Excel", ("tax is counted twice in the cost of debt (8.0% pre-tax, 4.5% after tax at a 25% rate)", "Is that meant?")),
-                                             ("Construis un DCF de la société dans Excel", ("le taux d'actualisation ne découle pas de ses composantes", "Est-ce voulu ?"))], ids=["English", "French"])
+@pytest.mark.parametrize("request_, wants", [("Build a DCF of the company in Excel", ("tax is counted twice in the cost of debt (8.0% pre-tax, 4.5% after tax at a 25% rate)", "Unusual in model.xlsx, and it may be meant")),
+                                             ("Construis un DCF de la société dans Excel", ("le taux d'actualisation ne découle pas de ses composantes", "Inhabituel dans model.xlsx, et peut-être voulu"))], ids=["English", "French"])
 def test_a_discount_rate_that_does_not_follow_from_its_parts_is_asked_about(request_, wants, tmp_path):
     sent, note = _turn(tmp_path / "w", _rates(kd_after=0.045).save, request_)
     assert not [m for m in sent if "are not right yet" in m] and all(w in note for w in wants), note
@@ -243,7 +243,7 @@ def test_a_discount_rate_that_does_not_follow_from_its_parts_is_asked_about(requ
 
 def test_a_covenant_that_is_missed_is_told(tmp_path):
     _, note = _turn(tmp_path / "w", _rates(covenant=4).save, "Build a DCF of the company in Excel")
-    assert "Checks!B2 in model.xlsx: " in note and "Interest cover stays above the loan agreement" in note and "FAIL" in note, note
+    assert "Unusual in model.xlsx" in note and "Checks!B2" in note and "Interest cover stays above the loan agreement" in note and "FAIL" in note, note
 
 
 def test_a_word_a_checker_looks_for_and_does_not_find_is_no_question():
