@@ -23,7 +23,10 @@ _INPUTS = re.compile(r"(?i)input|assumption|driver|param|hypoth[eèé]s|donn[ée
 _PEER_TABS = re.compile(r"(?i)comps\b|comparable|precedent|\bpeers?\b|multiples|transactions|سابقة|مقارن|المضاعفات")
 # a choice of the person, not a figure somebody measured: which case runs, how long it is held, the days of a year
 _CHOSEN = re.compile(r"(?i)scenario|scénario|\bcase\b|switch|toggle|select|choice|\bstep\b|\bspread of the grid|number of (?:years|months|periods)|"
-                     r"days (?:in|per) (?:a |the )?year|months (?:in|per) (?:a |the )?year|convention|rounding|tolerance|سيناريو|الحالة المختارة")
+                     r"days (?:in|per) (?:a |the )?year|"
+                     r"^(?:half[- ]?years?|years?|quarters?|months?) of (?:the )?(?:construction|building|operation|hold|holding|forecast|projection|plan|grace|ramp|concession)|holding period|"
+                     r"^(?:semestres?|ann[ée]es?|mois) (?:de|d[’']) ?(?:construction|exploitation|d[ée]tention|pr[ée]vision|projection)|^(?:سنوات|أشهر|عدد) .*(?:البناء|الإنشاء|التشغيل|التوقع)|"
+                     r"months (?:in|per) (?:a |the )?year|convention|rounding|tolerance|سيناريو|الحالة المختارة")
 _CONSTANTS = frozenset((1, 12, 52, 100, 360, 365, 366, 1000, 1_000_000))
 _NOT_VALUE = re.compile(r"(?i)grid|step|width|range|weight|sensitiv|source|spread|premium|debt|leverage|borrow|dette|الدين|covenant|money|invested|moic|"
                         r"implied|implicite|ضمني|market multiple today|current")
@@ -123,14 +126,16 @@ def _finding(rule: str, asks: str, x: Cell, label: str, message: str, effect, ab
             "effect": effect[:1] if effect else effect, "about": about, "weight": 0.0, **more}
 
 
-def _sources(a: _Asker, before, skip: set) -> list:
+def no_source(b: Book, wb, before=None, skip=frozenset(), words: str = "", black: bool = False) -> list:
+    """The typed inputs of a model that say nowhere where they come from: [(name, its cells)]. [] for a list, a budget of plain amounts, a layout that
+    keeps its sources elsewhere. black: inputs in black with no Source column count too. Nobody is asked about those at the end of a turn, for a
+    workbook laid out so would get the same question every time; an audit names them."""
     from engines.forge.plain_budget import bank_tabs, is_plain_budget
     from engines.forge.validate_xlsx import is_model
     from engines.sheets.qa import unsourced
-    b, wb = a.b, a.wb
     if b.too_big or is_plain_budget(wb):
         return []
-    rows = unsourced(wb, any_colour=True, inputs=_INPUTS)
+    rows = unsourced(wb, any_colour=True, inputs=_INPUTS, black=black)
     alone = {k for k, xs in b.one.items() if any((x.sheet, x.r) != k[:2] for x in xs)}      # a formula elsewhere reads this figure by itself
     model = is_model(wb.sheetnames) or bank_tabs(wb.sheetnames) or any((g["sheet"], g["row"], c) in alone and any(x.sheet != g["sheet"] for x in b.one[(g["sheet"], g["row"], c)])
                                                                        for g in rows for c in g["cols"])
@@ -146,9 +151,16 @@ def _sources(a: _Asker, before, skip: set) -> list:
         if not (_INPUTS.search(g["sheet"]) or _PEER_TABS.search(g["sheet"]) or any(x.key in alone for x in cells)):
             continue                                              # a row of a list: only a total or its own row reads it
         name = b.name(cells[0]) or g["label"]
-        if _CHOSEN.search(name) or W.kind(name) == "time" or all(x.v in _CONSTANTS and "%" not in str(x.fmt) and abs(x.v) != 1 or _own_words(x.v, a.words) for x in cells):
+        if W.period(name):                                        # the years of a case table stand over it
+            name = b.said(cells[0])[0] or name
+        if _CHOSEN.search(name) or W.kind(name) == "time" or all(x.v in _CONSTANTS and "%" not in str(x.fmt) and abs(x.v) != 1 or _own_words(x.v, words) for x in cells):
             continue
         left.append((name, cells))
+    return left
+
+
+def _sources(a: _Asker, before, skip: set) -> list:
+    left = no_source(a.b, a.wb, before, skip, a.words)
     moved = []
     for n, (name, cells) in enumerate(left):
         new = {x.key: _next(x.v, str(x.fmt or "")) for x in cells}

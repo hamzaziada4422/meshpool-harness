@@ -10,6 +10,7 @@ import zipfile
 
 import pytest
 from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
 from openpyxl.workbook.defined_name import DefinedName
 from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 from openpyxl.worksheet.table import Table
@@ -669,3 +670,58 @@ def test_a_file_without_results_is_not_said_to_have_none(tmp_path, monkeypatch):
     monkeypatch.setenv("XLSX_RECALC", str(broken))
     text, bad = KT.excel_map(full)
     assert not bad and "The answer: Summary!B" in text and "The values are those the file was saved with" in text, text[:1500]
+
+
+def test_a_whole_number_put_in_a_cell_that_holds_a_share_is_named(tmp_path):
+    """8 where 0.1 stands is 800%, and the results came back 77 times as large without a word."""
+    assert "8 means 800% in this cell" in _whatif(tmp_path, A.small(), ["Inputs!B2=8"])
+    for sets in (["Inputs!B2=8%"], ["Inputs!B2=0.08"], ["Model!B2=8"]):
+        assert "means" not in _whatif(tmp_path, A.small(), sets), sets
+
+
+def test_a_result_in_percent_moves_by_points(tmp_path):
+    wb = A.small()
+    wb["Summary"]["A9"], wb["Summary"]["B9"] = "Margin 2027", "=Model!D7/Model!D2+Inputs!B2"
+    wb["Summary"]["B9"].number_format = "0.0%"
+    text = _whatif(tmp_path, wb, ["Inputs!B2=0.08"], watch="Summary!B9, Summary!B1")
+    line = {c: next(x for x in text[text.index("Watched"):].splitlines() if c in x) for c in ("Summary!B9", "Summary!B1")}
+    assert "-2.1 points" in line["Summary!B9"] and "%" in line["Summary!B1"] and "point" not in line["Summary!B1"], text
+
+
+def test_the_results_of_a_renamed_sheet_are_compared_and_those_of_a_new_one_named(tmp_path):
+    """The ten figures that moved on the renamed sheet were left out without a word."""
+    def renamed(growth):
+        wb = A.small()
+        wb["Model"].title = "P&L"
+        for r in wb["Summary"].iter_rows():
+            for c in r:
+                c.value = c.value.replace("Model!", "'P&L'!") if isinstance(c.value, str) else c.value
+        wb["Inputs"]["B2"] = growth
+        return wb
+    old = _save(tmp_path, A.small(), "a.xlsx")
+    same = A.small()
+    same["Inputs"]["B2"] = 0.12
+    count = lambda t: re.search(r"moved after recalculation: (\d+)", t)[1]  # noqa: E731
+    plain, _ = KT.excel_diff(old, _save(tmp_path, same, "b.xlsx"))
+    text, _ = KT.excel_diff(old, _save(tmp_path, renamed(0.12), "c.xlsx"))
+    assert "Model is now P&L" in text and count(text) == count(plain) and "'P&L'!D7" in text, text
+    more = A.small()
+    more.create_sheet("Extra")["A1"] = "=Model!D7*2"
+    assert "Not compared: the results on Extra" in KT.excel_diff(old, _save(tmp_path, more, "d.xlsx"))[0]
+
+
+def test_a_target_that_comes_back_is_no_answer_and_a_count_of_years_needs_no_source(tmp_path):
+    """Debt sized to a DSCR of 1.3x gives a DSCR of 1.3x: the map called that the answer, and the return on the equity a side figure."""
+    from engines.sheets import expert
+    Y = range(2026, 2032)
+    cs = "BCDEFG"
+    wb = A.book(Inputs=[["Input", "Value"], ["Target DSCR", 1.3], ["Cash flow in the first year (USD m)", 26], ["Growth", 0.02], ["Equity paid in (USD m)", 30], ["Years of construction", 2]],
+                Model=[["USD m", *Y], ["Cash flow for debt service", "=Inputs!B3", *[f"={p}2*(1+Inputs!$B$4)" for p in cs[:-1]]], ["Debt service", *[f"=-{c}2/Inputs!$B$2" for c in cs]],
+                       ["DSCR", *[f"=-{c}2/{c}3" for c in cs]], ["Cash flow to equity", "=B2+B3-Inputs!B5", *[f"={c}2+{c}3" for c in cs[1:]]], ["Lowest DSCR", "=MIN(B4:G4)"], ["Equity IRR", "=IRR(B5:G5)"]])
+    for c in ("B6", "B2"):
+        wb["Inputs"][c].font = Font(color="0000FF")
+    path = _save(tmp_path, wb)
+    text, _ = KT.excel_map(path)
+    assert "- The answer: Model!B7, Equity IRR" in text, text[:900]
+    said = " ".join(f["said"] for f in expert.questions(path, "", None) if f["asks"] == "source")
+    assert "Target DSCR" in said and "Years of construction" not in said, said

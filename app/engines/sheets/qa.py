@@ -478,10 +478,10 @@ def _said_on_top(ws) -> bool:
     return False
 
 
-def unsourced(wb, any_colour: bool = False, inputs=INPUT_SHEETS) -> list[dict]:
+def unsourced(wb, any_colour: bool = False, inputs=INPUT_SHEETS, black: bool = False) -> list[dict]:
     """The rows of typed inputs that say nowhere where they come from: [{"sheet", "row", "cols", "label", "column": the table has a Source column,
     "inputs": it stands on a sheet of inputs, "said": the words of missing_sources, "" for a row that another one speaks for}].
-    any_colour: under a Source column a typed figure counts whatever its colour. `inputs`: what a sheet of inputs is called."""
+    any_colour: under a Source column a typed figure counts whatever its colour; black: on a sheet of inputs too, though it has no such column. `inputs`: what a sheet of inputs is called."""
     heads = _assumed(wb, heads=True)                             # a year or the axis of a table has no source
     out = []
     for ws in wb.worksheets:
@@ -511,7 +511,7 @@ def unsourced(wb, any_colour: bool = False, inputs=INPUT_SHEETS) -> list[dict]:
                     continue
                 above = [h for h in headers if h < c.row]
                 sc = headers[max(above)] if above else None
-                if not blue and (sc is None or c.column > sc):
+                if not blue and not (black and is_inputs) and (sc is None or c.column > sc):
                     continue
                 if c.row in done or c.row in loose:
                     if entry := done.get(c.row) or loose.get(c.row):

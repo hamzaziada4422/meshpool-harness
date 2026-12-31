@@ -331,6 +331,11 @@ def count(n, word):
     return f"{n:,} {word}{'' if n == 1 else 's'}"
 
 
+def points_of(d):
+    d = round(100 * d, 1 if abs(d) >= 0.001 else 3)
+    return f"{d:+g} point{'' if abs(d) == 1 else 's'}"
+
+
 def moved_by(d):
     """How far a result moves, in words."""
     return "from nothing" if math.isinf(d) else f"{d:+.1%}" if abs(d) < 10 else f"{1 + d:,.0f} times" if d > 0 else f"{d:+,.0%}"
@@ -458,7 +463,7 @@ def cmd_map(a):
         w("- The answer: not known. " + EMPTY if none else "- The answer: no cell stands out as the result of this workbook.")
     best = [d for d in D.inputs if d.result is D.answer]
     if best:
-        w(f"- What moves {place(*D.answer.key)} most: " + "; ".join(f"{_cells(d.cells)}{', ' + d.label.replace('|', '/') if d.label != d.cells[0].where else ''} ({figure(d.now, d.cells[0].fmt)}): {_step(d)} moves it {moved_by(d.share)}" for d in best[:3]) + ".")
+        w(f"- What moves {place(*D.answer.key)} most: " + "; ".join(f"{_cells(d.cells)}{', ' + d.label.replace('|', '/') if d.label != d.cells[0].where else ''} ({figure(d.now, d.cells[0].fmt)}): {_step(d)} moves it {points_of(d.then - d.result.v) if '%' in str(d.result.fmt or '') and number(d.then) and number(d.result.v) else moved_by(d.share)}" for d in best[:3]) + ".")
     for x, said, options in D.choices[:2]:
         w(f"- A choice: {place(*x.key)}, {said.replace('|', '/')}, is {figure(x.v, x.fmt)}: " + "; ".join(f"with {figure(d.tried)}, {place(*d.result.key)} is {_then(d)}" if d.result is not None else f"with {figure(d.tried)} no main result moves" for d in options[:3]) + ".")
     first = []
@@ -669,8 +674,10 @@ def said(v, fmt=""):
     return "nothing" if v is None or v == "" else figure(v, fmt)
 
 
-def change(x, y):
-    """" +4.2%", or the difference where a share says nothing."""
+def change(x, y, fmt=""):
+    """" +4.2%", or the difference where a share says nothing. A result that is itself a percentage moves by points: 15.3% to 13.1% is -2.2 points."""
+    if number(x) and number(y) and "%" in str(fmt or ""):
+        return points_of(y - x)
     if not number(x) or not number(y) or not x:
         return ""
     return moved_by((y - x) / abs(x))
@@ -784,6 +791,11 @@ def typed_value(text, now):
     return int(v) if re.fullmatch(r"[-+]?\d+", n) and not share else v
 
 
+def is_share(b, x):
+    """A typed figure below 1 whose name or use says that it is a share: "Growth" 0.1, whatever format the cell has."""
+    return x is not None and (b.is_ratio(x) or b.kind(x) in ("growth", "margin", "tax_rate", "rate", "share", "discount_rate", "inflation"))
+
+
 def cmd_whatif(a):
     from openpyxl.cell.cell import MergedCell
     script = recalc_script(a.recalc)
@@ -821,6 +833,8 @@ def cmd_whatif(a):
         print(f"set {at}{f' ({called(key)})' if called(key) else ''}: {shown} -> {said_new}")
         if isinstance(v, str) and not v.startswith("=") and (now is None or isinstance(now, (int, float, dt.date))) and not isinstance(now, bool) and now is not None:
             print(f"WARNING {at} held {'a date' if isinstance(now, dt.date) else 'a number'} and now holds a text: formulas that count on it may fail. Write it as {'2026-07-01' if isinstance(now, dt.date) else '0.12 or 12%'}.")
+        elif number(v) and "%" not in m[2] and 1.5 <= abs(v) <= 100 and (not number(now) or abs(now) < 1.5) and ("%" in str(cell.number_format or "") or number(now) and 0 < abs(now) < 1 and is_share(b, own)):
+            print(f"  NOTE {m[2].strip()} means {v:.0%} in this cell{f', which held {now:.4g}' if number(now) else ''}. For {m[2].strip()}% write {m[2].strip()}% or {v / 100:g}.")
         elif not isinstance(v, str) and alike(now, v):
             print(f"  {at} held that already.")
         keys.append(key)
@@ -840,7 +854,7 @@ def cmd_whatif(a):
     changed = [k for k in formulas if not alike(vb(k), va(k))]
     aside = [k for k in changed if k in luck and k not in touched]
     changed = [k for k in changed if k not in luck or k in touched]
-    row = lambda k: (place(*k), called(k), said(vb(k), b.cells[k].fmt), said(va(k), b.cells[k].fmt), change(vb(k), va(k)))
+    row = lambda k: (place(*k), called(k), said(vb(k), b.cells[k].fmt), said(va(k), b.cells[k].fmt), change(vb(k), va(k), b.cells[k].fmt))
     main = [x for x in effect.outputs(b, m) if x.key not in keys]
     if main:
         print("\nMain results:")
@@ -876,7 +890,7 @@ def cmd_whatif(a):
             k = (sh, *coordinate_to_tuple(co))
             fmt = b.cells[k].fmt if k in b.cells else ""
             x, y = vb(k), va(k)
-            rows.append((place(*k), called(k), said(x, fmt), said(y, fmt), change(x, y) if not alike(x, y) else "not moved"))
+            rows.append((place(*k), called(k), said(x, fmt), said(y, fmt), change(x, y, fmt) if not alike(x, y) else "not moved"))
         show(table_of(rows))
     fb, fa = checks_flag(b), checks_flag(now_)
     if fb is not None or fa is not None:
@@ -947,13 +961,14 @@ def cmd_diff(a):
     X, Y = opened(a.old), opened(a.new)
     sa, sb = [ws.title for ws in X.worksheets], [ws.title for ws in Y.worksheets]
     held = {(w is Y, ws.title): {k: content(c)[1] for k, c in ws._cells.items() if content(c)[1] is not None} for w in (X, Y) for ws in w.worksheets}
-    out, came = [s for s in sa if s not in sb], [s for s in sb if s not in sa]
+    out, came, renamed = [s for s in sa if s not in sb], [s for s in sb if s not in sa], {}
     for s in list(out):
         t = next((t for t in came if held[False, s] and held[False, s] == held[True, t]), None)
         if t:
             print(f"Sheet renamed: {s} is now {t} (the same cells). Formulas that name it are listed as changed.")
             out.remove(s)
             came.remove(t)
+            renamed[s] = t
     if out:
         print("Sheets removed: " + ", ".join(out))
     if came:
@@ -1007,7 +1022,7 @@ def cmd_diff(a):
     if written:
         print(f"{count(written, 'formula')} {'is' if written == 1 else 'are'} only written differently (spaces, capitals).")
     if a.values:
-        compare_values(a, X, Y)
+        compare_values(a, X, Y, renamed, out, came)
     print("\nNot compared: formats, column widths, charts, comments, validation lists and conditional formatting.")
 
 
@@ -1025,7 +1040,8 @@ def named_things(X, Y):
     return out
 
 
-def compare_values(a, X, Y):
+def compare_values(a, X, Y, renamed, out, came):
+    """The results of both files, recalculated here. renamed: {the sheet's old name: its new one}; what stands on a sheet of one file only is said."""
     script = recalc_script(a.recalc)
     got = []
     for path, wb in ((a.old, X), (a.new, Y)):
@@ -1037,25 +1053,31 @@ def compare_values(a, X, Y):
     p, q = got
     mp, mq = Machine(p, work=False), Machine(q, work=False)
     luck = by_chance(p, mp) | by_chance(q, mq)
-    both = [x for x in p.formulas if x.key in q.cells and q.cells[x.key].f is not None]
-    off = [x for x in both if not alike(x.v, q.cells[x.key].v)]
-    moved = [x for x in off if x.key not in luck]
+    now = {x.key: (renamed.get(x.sheet, x.sheet), x.r, x.c) for x in p.cells.values()}      # the cell in the new file, by its place in the old one
+    was = {k: p.cells[o] for o, k in now.items()}
+    luck |= {now[k] for k in luck if k in now}
+    both = [now[x.key] for x in p.formulas if now[x.key] in q.cells and q.cells[now[x.key]].f is not None]
+    off = [k for k in both if not alike(was[k].v, q.cells[k].v)]
+    moved = [k for k in off if k not in luck]
     name = Tracer(q).name
-    row = lambda k: (place(*k), name(q.cells[k]), said(p.cells[k].v, p.cells[k].fmt), said(q.cells[k].v, q.cells[k].fmt), change(p.cells[k].v, q.cells[k].v))
-    main = [x for x in effect.outputs(q, mq) if x.key in p.cells]
-    hit = [x for x in main if not alike(p.cells[x.key].v, x.v) and x.key not in luck]
+    row = lambda k: (place(*k), name(q.cells[k]), said(was[k].v, was[k].fmt), said(q.cells[k].v, q.cells[k].fmt), change(was[k].v, q.cells[k].v, q.cells[k].fmt))
+    main = [x for x in effect.outputs(q, mq) if x.key in was]
+    hit = [x for x in main if not alike(was[x.key].v, x.v) and x.key not in luck]
     if main:
         print("\nMain results:" + ("" if hit else " none of them moved"))
         if hit:
             show(table_of([row(x.key) for x in hit]))
     print(f"\nValues that moved after recalculation: {len(moved)}")
     if moved:
-        show(table_of([row(x.key) for x in moved[:40]]) + ([f"  and {len(moved) - 40:,} more"] if len(moved) > 40 else []))
+        show(table_of([row(k) for k in moved[:40]]) + ([f"  and {len(moved) - 40:,} more"] if len(moved) > 40 else []))
     if (n := len(off) - len(moved)):
         print(f"{count(n, 'cell')} rest{'s' if n == 1 else ''} on RAND or NOW and move{'s' if n == 1 else ''} at every calculation: not compared.")
-    dim = {k: w for k, w in blamed(q, mq).items() if w and k in p.cells}
+    dim = {k: w for k, w in blamed(q, mq).items() if w and k in was}
     if dim:
         print(f"Not compared: {not_known(q, dim)}.")
+    alone = [s for s, g in [*((s, p) for s in out), *((s, q) for s in came)] if any(x.sheet == s for x in g.formulas)]
+    if alone:
+        print(f"Not compared: the results on {some(alone, 6)}, which only one of the two files has.")
 
 
 # ---------------------------------------------------------------- style

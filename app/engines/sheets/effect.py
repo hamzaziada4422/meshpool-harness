@@ -46,6 +46,10 @@ def outputs(b: Book, m=None) -> list:
         for q in qs:
             if k[0] not in checks:
                 own[q].add(k[0])
+    aims: dict = defaultdict(set)
+    for x in b.cells.values():
+        if x.typed and x.num and (kind := b.kind(x)) in W.RATIOS:
+            aims[kind].add(x.v)
     lines: dict = defaultdict(list)
     some = [x for x in b.formulas if x.sheet not in checks and x.key not in heads and high.get(x.key) and (x.num or _failed(x))]
     last = _last(b)
@@ -62,6 +66,7 @@ def outputs(b: Book, m=None) -> list:
         end = x.key not in read or face and kind in _HEADLINE and own.get(x.key) == {x.sheet}      # the value above, the upside to the price below it
         step = not (end or face or main and not front)
         score = 2.5 * face + 2.5 * end + 2.0 * high[x.key] / top + 0.5 * (x.key in named) + 2.0 * (kind in _HEADLINE) + (kind in _RESULTS) + W.total(words)
+        score -= 3.0 * (kind in W.RATIOS and any(math.isclose(v, x.v, rel_tol=1e-9) for v in aims.get(kind, ())) if x.num else 0)      # debt sized to a DSCR of 1.3x gives 1.3x back
         score -= 1.5 * (kind in _HELPS) + 2.0 * (not lab) + 3.0 * (b.wb[x.sheet].sheet_state != "visible")
         lines[spot].append(((step, not (head is not None and head.case == "base"), -high[x.key], not end, x.c), (step, -score, b.sheets.index(x.sheet), x.r, x.c), x))
     firsts = [t[1:] for t in sorted((min(xs, key=lambda t: t[0]) for xs in lines.values()), key=lambda t: t[1])]
@@ -223,6 +228,8 @@ def _new_cell(b: Book, fix: dict) -> tuple:
 def _label(b: Book, x: Cell) -> str:
     """'Net 2027', 'EBITDA, 2028', 'Total, Expected loss': the name of the line, and the heading where the line has several figures."""
     lab, _, head = b.named(x)
+    if head is not None and head.case and W.period(lab):
+        return ", ".join(t[:60].rstrip() for t in b.said(x) if t)      # "EBITDA margin, Base, 2026"
     if head is not None and len(head.text) > SENTENCE:
         lab, head = b.label(x) or lab, None
     one = next((sum(y.num for y in ln.cells.values()) < 2 for _, ln, _ in b.place.get(x.key, ())), sum(bool(y.f) for y in b.by_sheet[x.sheet][x.r].values()) < 2)
@@ -520,7 +527,7 @@ def _called(b: Book, xs: list) -> str:
         head = b.header(*x.key)
         return head.text if head is not None and head.text else next((ln.label for t, ln, _ in b.place.get(x.key, ()) if t.down), "") or _label(b, x)
     first, last = (h.text if (h := b.header(*y.key)) is not None else "" for y in (x, xs[-1]))
-    return (b.name(x)[:60].rstrip() or x.where) + (f", {first} to {last}" if first and last else "")
+    return ((b.said(x)[0] if W.period(b.name(x)) else b.name(x))[:60].rstrip() or x.where) + (f", {first} to {last}" if first and last else "")
 
 
 def _bundles(b: Book, m, behind: set, no: set) -> list:
