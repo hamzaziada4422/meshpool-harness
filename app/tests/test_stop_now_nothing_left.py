@@ -1,7 +1,9 @@
 """Stop now, wherever the turn is: no program of the turn is left, the turn that was left does nothing more, and the next
 message runs once. Real programs; only those these tests started are looked at (each carries MH_TEST_MARK)."""
+import contextlib
 import io
 import json
+import os
 import random
 import shutil
 import sys
@@ -9,8 +11,10 @@ import threading
 import time
 from pathlib import Path
 
+import psutil
 import pytest
 
+from meshpool_harness import config as C
 from meshpool_harness.agent import office_jobs as OJ
 from meshpool_harness.agent.core import Agent
 from meshpool_harness.core import tools as T
@@ -201,6 +205,45 @@ def test_libreoffice_on_a_large_table_in_arabic(chat, monkeypatch, A, mark, shar
     time.sleep(1.0)
     assert not list(A.PROJ.rglob("*.pdf")) and [e["text"] for e in _said(s, "user")][1:] == ["Capital? بالعربية من فضلك"]
     assert len([1 for i in range(len(s.srv.asked)) if "Capital?" in _last_user(s.srv, i)]) == 1
+
+
+@pytest.mark.skipif(not (shutil.which("soffice") and sys.platform.startswith("linux")), reason="needs LibreOffice on Linux")
+@pytest.mark.parametrize("now", [True, False], ids=["Stop now", "Stop"])
+def test_stop_in_one_chat_leaves_another_chats_libreoffice_alone(chat, monkeypatch, A, mark, now):  # noqa: F811
+    """Two chats convert a file at the same time, with the LibreOffice that is kept warm. Each chat's commands have a temporary
+    folder of their own, and that LibreOffice lives in it."""
+    monkeypatch.setenv("MH_LO_SHARED", "1")
+    monkeypatch.setenv("MH_LO_NEED_MB", "0")
+    monkeypatch.delenv("MH_LO_SHARED_DIR")
+    for name in ("one", "two"):
+        (A.PROJ / f"{name}.csv").write_text("".join(f"{i},item {i % 90},{i * 7 % 1000}\n" for i in range(120_000)), encoding="utf-8")
+
+    def runs(s):
+        own, out = str(s.agent.ws.__dict__.get("_scratch_dir") or "no folder yet"), []
+        for p in _left(mark):
+            with contextlib.suppress(psutil.Error):
+                if "soffice.bin" in " ".join(p.cmdline()) and own in str(p.environ().get("TMPDIR")):
+                    out.append(p.pid)
+        return out
+    monkeypatch.setattr(C, "bundled_python", lambda *a, **k: sys.executable)          # `soffice` in the shell is meshpool's, as in the app
+    monkeypatch.setenv("PATH", C.office_launcher_dir() + os.pathsep + os.environ["PATH"])
+    chats = []
+    for name in ("one", "two"):
+        s = chat(("bash", {"command": f"soffice --headless --convert-to pdf {name}.csv"}))
+        s.send(f"Turn {name}.csv into a PDF")
+        wait_for(lambda s=s: runs(s), 60, "LibreOffice")
+        chats.append(s)
+    one, two = chats
+    assert one.state == two.state == "working" and runs(one) and runs(two)
+    warm = [list(Path(s.agent.ws.__dict__["_scratch_dir"]).glob("meshpool-lo-*/*/client")) for s in chats]
+    assert all(warm), "the LibreOffice that is kept warm was not used: this tests nothing"
+    one.stop(now=now)
+    idle(one, 2 * READY)
+    wait_for(lambda: not runs(one), 10, "the stopped chat's LibreOffice to end")
+    assert runs(two)
+    idle(two, 150)
+    assert (A.PROJ / "two.pdf").read_bytes()[:4] == b"%PDF" and not (A.PROJ / "one.pdf").exists()
+    assert all(e["ok"] for e in _said(two, "tool_end"))
 
 
 # ---- an agent from outside, and the terminal ----------------------------------------------------------------------------------
