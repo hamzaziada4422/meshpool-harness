@@ -165,3 +165,62 @@ def test_the_undo_dialog_gives_the_true_reason_for_each_file(page, tmp_path, mon
     assert "film.mov can't be brought back, because it was too large to keep a copy of" in said
     assert "notes.md stays as it is, because it changed after this reply" in said
     assert said.count("changed after this reply") == 1 and page.errors == []
+
+
+# ---------- a bug shown by a failing test, then fixed ---------------------------------------------------------------------
+UT, PT = "python3 -m unittest", "pytest"
+
+
+def _sent_back(first, then, first_said="1 failed, 2 passed in 0.03s", then_said="3 passed in 0.03s", codes=(1, 0), **root):
+    from meshpool_harness.agent import core as C, critic as K
+    from meshpool_harness.core import tools as T
+    runs = [{"cmd": first, "code": codes[0], "after_edit": 0, "tail": first_said, "fails": T.failed_test_ids(first_said)},
+            {"cmd": then, "code": codes[1], "after_edit": 1, "tail": then_said, "fails": T.failed_test_ids(then_said)}]
+    return bool(K.repro_verdict(["orders/prices.py"], runs, 1, C._is_test_cmd, "Fixed.", **root))
+
+
+ONE = "FAILED tests/test_prices.py::test_discount - assert 589 == 590\n1 failed, 2 passed in 0.03s"
+SHOWN = [(f"{r} tests/test_prices.py", b.format(r=r), said) for r, said in ((UT, UNITTEST), (PT, ONE)) for b in (
+    "rm -f docs/x.txt; {r} tests/test_prices.py", "{r} -v tests/test_prices.py", "{r} tests/test_prices.py 2>&1", "{r}")]
+
+
+@pytest.mark.parametrize("first, then, said", [
+    *SHOWN,
+    (f"{UT} tests/test_prices.py", f"{UT} discover -s tests -v", UNITTEST),
+    (f"{UT} tests.test_prices.Prices.test_discount", f"{UT} tests.test_prices", UNITTEST),
+    ("python -m pytest tests/test_prices.py::test_discount -x", "pytest -q -p no:cacheprovider tests", ONE),
+    ("cd /home/p/shop && pytest -q", "pytest tests/test_prices.py", ONE),                    # the file that had failed
+    ("cd app && pytest tests/test_a.py 2>&1", "pytest app/tests", "1 failed in 0.1s"),
+    ("pytest -k discount", "pytest -k discount -v", "1 failed in 0.1s"),
+    ("npm test -- cart", "npm run test", "1 failing"),
+    ("go test ./cart -run TestTotal", "go test ./...", "--- FAIL: TestTotal (0.00s)"),
+])
+def test_a_later_run_that_holds_the_failing_test_proves_the_fix(first, then, said):
+    assert not _sent_back(first, then, said, **({"root": "/home/p/shop"} if "/home/p" in first else {}))
+
+
+def test_a_run_behind_a_pipe_counts_by_what_it_printed():
+    piped = "pytest tests/test_prices.py 2>&1 | tail -20"
+    assert not _sent_back(piped, piped, ONE, codes=(0, 0))
+    assert not _sent_back("pytest tests/test_prices.py", piped, ONE)
+    assert _sent_back("pytest tests/test_prices.py", piped, ONE, then_said=ONE)
+    assert _sent_back("pytest tests/test_prices.py", "pytest tests/test_prices.py | tail -1", ONE, then_said="")
+
+
+@pytest.mark.parametrize("first, then, said, later", [
+    ("pytest tests/test_prices.py", "pytest tests/test_cli.py", ONE, "3 passed"),            # another file
+    ("pytest tests/test_prices.py", "pytest tests/test_prices_old.py", ONE, "3 passed"),
+    (f"{UT} tests/test_prices.py", f"{UT} tests/test_cli.py", UNITTEST, "OK"),
+    ("pytest tests/test_prices.py", "pytest tests/test_prices.py -k total", ONE, "1 passed"),
+    ("pytest", "pytest tests/test_cli.py", "2 failed in 0.1s", "3 passed"),
+    ("pytest tests/test_prices.py", "npm test", ONE, "3 passed"),
+    ("go test ./...", "go test .", "--- FAIL: TestTotal (0.00s)", "ok"),
+    (f"{UT} tests/test_prices.py", UT, UNITTEST, "Ran 0 tests in 0.000s\n\nOK"),
+    ("python3 tests/test_prices.py", "python3 tests/test_cli.py", "AssertionError", "ok"),
+])
+def test_a_run_of_something_else_proves_nothing(first, then, said, later):
+    assert _sent_back(first, then, said, later)
+
+
+def test_a_fix_whose_test_was_never_seen_failing_is_still_sent_back():
+    assert _sent_back("pytest", "pytest", "3 passed in 0.1s", codes=(0, 0))

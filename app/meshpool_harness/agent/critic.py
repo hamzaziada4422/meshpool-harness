@@ -167,21 +167,111 @@ def _same(cmd: str) -> str:
     return re.sub(r"\s+", " ", str(cmd or "")).strip()
 
 
-def repro_verdict(changed: list, commands: list, edits: int, is_test, reply: str) -> str:
-    """A bug fix with no failing check shown first: source changed, and no check command failed before the last edit
-    and then passed (the same command, or a command that names a test id that failed) after it. "" when there is
-    one, or when the reply says it could not reproduce the bug."""
+# What stands after an option of a test runner: a filter (it narrows the run), or a plain setting. After any other option
+# comes a target, or nothing.
+_FILTER_OPTS = {"-k", "-m", "-t", "-run", "-g", "--grep", "--testNamePattern", "--deselect", "--ignore"}
+_VALUE_OPTS = {"-p", "-W", "-n", "-c", "-o", "-j", "--tb", "--maxfail", "--timeout", "-timeout", "-count", "--cov", "--rootdir"}
+
+
+def _place(target: str, cwd: str, runner: str) -> str:
+    """A test target as a path below the project, so that "tests" holds "tests/test_a.py::Case::test_b", and so does
+    unittest's tests.test_a.Case.test_b."""
+    if runner == "unittest" and "/" not in target and not target.endswith(".py"):
+        target = target.replace(".", "/")
+    if runner.startswith("go "):                       # ./pkg is that package alone, ./pkg/... all below it
+        target = target[:-3] if target.endswith("...") else target + "/*"
+    target = re.sub(r"\.py(?=::|$)", "", target).replace("::", "/")
+    return os.path.normpath(os.path.join(cwd, target))
+
+
+def _test_runs(c: dict, is_test, root: str) -> list:
+    """The test runs in one recorded command: [(runner, folder, targets, filters, its exit code is the command's)]. Options,
+    redirections and the other commands of the chain are left out."""
+    import shlex
+    from meshpool_harness.agent.core import _TEST_RUN
+    from meshpool_harness.core import permrules as PR
+    out, cwd, steps = [], "", PR._steps(str(c.get("cmd") or ""))
+    for n, (seg, sep) in enumerate(steps):
+        try:
+            words = shlex.split(seg)
+        except ValueError:
+            return []
+        if words[:1] == ["cd"] and len(words) == 2:
+            cwd = os.path.normpath(os.path.join(cwd, words[1]))
+            cwd = os.path.relpath(cwd, root) if root and os.path.isabs(cwd) else cwd
+            continue
+        if not is_test(seg):
+            continue
+        shown = sep in ("", "&&") and (n == 0 or steps[n - 1][1] != "||")
+        m = next((x for x in _TEST_RUN.finditer(seg) if x.group(1).lower() not in ("test", "tests", "check", "checks", "lint")), None)
+        try:
+            words = shlex.split(re.sub(r"\d*(?:>>?|<)(?:&\d|\s*[^\s&|;<>]+)", " ", seg[m.end():] if m else seg))
+        except ValueError:
+            return []
+        if m is None:                                  # a script of the project: the same script, called the same way
+            out.append((" ".join(words), cwd, {_place(".", cwd, "")}, set(), shown))
+            continue
+        runner, last = re.sub(r"\s+(?:run\s+)?", " ", m.group(1).lower()), ""
+        targets, filters = set(), set()
+        for w in words:
+            opt, _, val = w.partition("=")
+            if last in _FILTER_OPTS or last == "-p" and runner == "unittest":
+                filters.add(w)
+            elif w.startswith("-"):
+                if val and opt in _FILTER_OPTS:
+                    filters.add(val)
+            elif last not in _VALUE_OPTS and not (runner == "unittest" and w == "discover"):
+                targets.add(_place(w, cwd, runner))
+            last = "" if val else w
+        out.append((runner, cwd, targets or {_place(".", cwd, "")}, filters, shown))
+    return out
+
+
+def _went_wrong(c: dict) -> bool:
+    """A test failed in this run: by its exit code, or by the names it printed where a pipe hid the code."""
+    from meshpool_harness.core import tools as T
+    return c.get("code") not in (0, None) or bool(c.get("fails") or T.failed_test_ids(c.get("tail", "")))
+
+
+def _covers(ok: dict, bad: dict, is_test, root: str) -> bool:
+    """`ok`, which passed, ran what failed in `bad`: the same runner, on the same targets, on ones that hold them, or on
+    a test that had failed. A run whose exit code cannot be seen has to show its result."""
+    from meshpool_harness.agent.core import _test_summary
+    said = str(ok.get("tail") or "")
+    if re.search(r"\bRan 0 tests\b|\bno tests ran\b|\bcollected 0 items\b", said):
+        return False
+    for runner, _, targets, filters, shown in _test_runs(ok, is_test, root):
+        summ = _test_summary(str(ok.get("cmd")), said)
+        if not shown and ("passed" not in summ or re.search(r"\d (?:failed|errors?)\b", summ)):
+            continue
+        for was, cwd, wanted, narrow, _ in _test_runs(bad, is_test, root):
+            if was != runner or not filters <= narrow:
+                continue
+            failed = {_place(re.sub(r"^\S+ \((.+)\)$", r"\1", str(x)), cwd, runner) for x in bad.get("fails") or []}
+
+            def held(x):
+                return any(t == "." or x == t or x.startswith(t + "/") for t in targets)
+            if all(map(held, wanted)) or any(map(held, failed)):
+                return True
+    return False
+
+
+def repro_verdict(changed: list, commands: list, edits: int, is_test, reply: str, root: str = "") -> str:
+    """A bug fix with no failing check shown first: source changed, and no test run failed before the last edit and
+    passed after it (the same command, one that names a test id that failed, or one that covers the first: _covers). ""
+    when there is one, or when the reply says it could not reproduce the bug."""
     if not changed or not any(_source(f) for f in changed) or _NO_REPRO.search(reply or ""):
         return ""
     checks = [c for c in commands if is_test(str(c.get("cmd", ""))) and c.get("kind") not in ("flake-rerun", "base-check")]
     for i, bad in enumerate(checks):
-        if bad.get("code") in (0, None) or bad.get("after_edit", edits) >= edits:
+        if not _went_wrong(bad) or bad.get("after_edit", edits) >= edits:
             continue
         ids = [str(x) for x in (bad.get("fails") or [])]
         for ok in checks[i + 1:]:
-            if ok.get("code") != 0 or ok.get("after_edit", -1) < edits:
+            if ok.get("after_edit", -1) < edits or ok.get("code") != 0 or _went_wrong(ok):
                 continue
-            if _same(ok.get("cmd")) == _same(bad.get("cmd")) or any(x and x in str(ok.get("cmd", "")) for x in ids):
+            if _same(ok.get("cmd")) == _same(bad.get("cmd")) or any(x and x in str(ok.get("cmd", "")) for x in ids) \
+                    or _covers(ok, bad, is_test, root):
                 return ""
     return ("[meshpool] You fixed a reported bug without showing it fail first. Add or name a test that fails without "
             "your fix and passes with it, and run it. If you cannot reproduce it, say so in one line.")

@@ -6163,7 +6163,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             from meshpool_harness.agent import grader as GR
                             changed = GR.files_changed(self.root, g.get("t0", self.created), self.ws.turn_files)
                             why = _CRITIC.repro_verdict(changed, self.ws.commands[g.get("cmds0", 0):], self.ws.edits,
-                                                        _is_test_cmd, final)
+                                                        _is_test_cmd, final, str(self.root))
                         except Exception:  # noqa: BLE001 - a finish check never breaks a turn
                             why = ""
                         if why:
