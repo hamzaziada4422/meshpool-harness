@@ -3693,7 +3693,7 @@ def _words_in(s):
 # ---- a heading: "Sales (EUR m)", "Gross margin, % of sales", "€'000"
 _HEAD_UNIT = re.compile(
     r"(?<![A-Za-z])(?P<c>" + _CUR_ANY + r")\s?(?P<s>'?000s?(?!\w)|(?:" + _SCALE_ANY + "|" + _SCALE_BESIDE + r")(?![\w]))?|(?<![A-Za-z])(?P<s2>" + _SCALE_ANY + "|" + _SCALE_BESIDE + r"|T(?=EUR|USD|CHF|€))" + _OF_CUR + r"(?P<c2>" + _CUR_ANY + r")"
-    r"|(?P<k>'000s?)(?!\w)|(?<!\w)(?P<s3>(?i:thousands?|millions?|billions?|lakhs?|crores?|millionen|milliarden|milliards?|mio|mrd|tsd|milh(?:ões|ares)|millones|milioni|milyon|milyar|млн|тыс|млрд)|مليون|ملايين|مليار|ألف|آلاف|百万|億|亿|万|千)(?!\w)(?:\s+(?P<u4>" + _MEASURE_ANY + r")(?=\s*(?:[)\],]|$)))?"          # "Cargo, thousand tonnes"
+    r"|(?P<k>'000s?|(?:(?<=\()|(?<=\bin )|(?<=, ))000s?(?=\s*(?:[),]|$|[^\W\d]{1,8}\))))(?!\w)|(?<!\w)(?P<s3>(?i:thousands?|millions?|billions?|lakhs?|crores?|millionen|milliarden|milliards?|mio|mrd|tsd|milh(?:ões|ares)|millones|milioni|milyon|milyar|млн|тыс|млрд)|مليون|ملايين|مليار|ألف|آلاف|百万|億|亿|万|千)(?!\w)(?:\s+(?P<u4>" + _MEASURE_ANY + r")(?=\s*(?:[)\],]|$)))?"          # "Cargo, thousand tonnes"
     r"|(?P<pct>" + _PER_CENT + r")|(?:^|(?<=[(,\[]))\s*(?:in\s)?(?P<u>" + _POINTS + "|[xX]|" + _SPAN_ANY + "|" + _MEASURE_ANY + "|" + _SCALE_ANY + r")\s*(?=[)\],]|$)"
     r"|(?<=[^\W\d_]{2}\s)(?P<u2>" + _MEASURE_ANY + r")\s*(?=[)\],]|$)"                 # "Output GWh"
     r"|(?<=[^\W\d_]{2}\s)(?P<u3>" + _SPAN_ANY + r")\s*$")                               # "Queue time hours", where two words stand before it: "Working days" are days
@@ -3728,6 +3728,8 @@ def _heading(text):
             c, sc, u = m["c"] or m["c2"], m["s"] or m["s2"] or m["s3"] or m["k"], m["u"] or m["u2"] or m["u3"]
             if m["u3"] and len(_words_in(s[:m.start()])) < 2:
                 continue
+            if (m["u"] or m["u2"] or m["u3"]) and re.search(r"(?i)(?<!\w)(?:by|per|each|every|nach|pro|je|par|حسب)\s*$", s[:m.end()][:-len(m[0].lstrip()) or None]):
+                continue                                         # "Customer metrics by year"
             if m["pct"] or u and re.fullmatch(_POINTS, u):
                 if not (unit or cur or scale):
                     unit = "%" if m["pct"] else "pp"
@@ -3745,6 +3747,10 @@ def _heading(text):
         elif cur and not scale and (m := _ODD_SCALE.search(s)) and m[1].lower() not in ("incl", "excl", "approx", "ca", "est", "avg", "max", "min", "tot"):
             unit = "?" + m[1].lower()
         rest = _blank(s, spans)
+        if not (unit or cur) and (m := _WEIGHED_IN.search(rest)) and not re.search(r"(?i)(?<!\w)(?:per|by|each|every|nach|pro|je|par|حسب)\s*$", rest[:m.start()]):
+            unit = _named(m[0], _MEASURES)                       # "Tonnes 2025" and "Tonnes (000)" over a column, and "61.2 kt" in a sentence
+            spans.append(m.span())
+            rest = _blank(s, spans)
         if periods:                                              # "2025 (previous year)", "2025, last year in brackets": how the column is laid out, and no name
             rest = re.sub(r"(?i)\(\s*(?:vs\.?\s+)?(?:" + _EARLIER.pattern[4:] + r")\s*\)|[,;]\s*(?:" + _EARLIER.pattern[4:] + r"|(?:19|20)\d\d)?\s*in (?:brackets|parentheses|klammern)(?!\w)", lambda m: " " * len(m[0]), rest)
         words = _words_in(rest) | {p[3] for p in periods if p[3]}
@@ -3761,12 +3767,16 @@ def _heading(text):
     return got
 
 
+_WEIGHED_IN = re.compile(r"(?i)(?<!\w)(?:kilotonnes?|tonnes|tonnen|kilos|litres|liters|hectares|barrels)(?!\w)")
 _PEOPLE = frozenset(map(_stem, "staff headcount employees fte ftes shops stores count qty quantity days موظفين موظفون موظف عدد effectif salariés magasins mitarbeiter".split()))
 
 
 def _priced(raw, step, unit, cur, scale, heads, loose, label):
     """(value, step, unit, cur) of a number: its own unit first, then that of its row and column (heads), then that of the table (loose)."""
     for near, h in [(True, h) for h in heads] + [(False, h) for h in loose]:
+        if not near and unit and h.unit == unit and h.scale and not scale:
+            scale = h.scale                                      # the column says "Tonnes", and the title "thousand tonnes"
+            break
         if unit or not (h.unit or h.cur or h.scale):
             continue
         if not near and (h.cur or h.scale) and not (cur or scale) and _PEOPLE & _words_in(_BAND.sub(" ", _level(label))) and not _MONEY_WORD.search(label):
@@ -3777,7 +3787,7 @@ def _priced(raw, step, unit, cur, scale, heads, loose, label):
             unit, scale = h.unit, h.scale                         # "thousand tonnes"
         elif not h.unit and (not cur or not h.cur or _curs_agree(cur, h.cur)):
             cur, scale = cur if cur and cur not in _CUR_BARE else h.cur or cur, scale or h.scale
-        if unit or cur and scale:
+        if unit and (scale or unit not in _MEASURES) or cur and scale:
             break
     by = scale or 1.0
     return round(raw * by, 9), step * by, unit, cur
@@ -3845,6 +3855,10 @@ def _counts(a, s, clause_start):
     if re.search(r"[=:]\s*$", s[max(0, a.start - 5):a.start]):
         return True
     return a.raw >= 10 and bool(before) and not before[1][:1].isupper() and not re.match(r"\s*(?:-|/|:\d)", s[a.end:])
+
+
+_YEAR_END = re.compile(r"(?i)(?:31[./]12[./]|12/31/|31(?:st)?\s(?:dec\w*|dez\w*|déc\w*|ديسمبر)\.?\s|dec\w*\.?\s31,?\s)(?P<a>(?:19|20)\d\d)|(?P<b>(?:19|20)\d\d)-12-31(?:[ T]00:00.*)?")
+_TWO_IN_ONE = re.compile(r"[^/|]*\d[^/|]*\s[/|]\s[^/|]*\d[^/|]*")
 
 
 def _prose(text, comma=0, heads=(), lead=(), near=()):
@@ -4123,7 +4137,7 @@ def _sentence(whole, s, comma, heads, lead, near, over):
                 own = own - _INCLUDING - whole_of or own
             out.append(_Seen(own, (more | before | (whole_of if parts else frozenset())) - own, " ".join(whole[lo:hi].split())[:120], " ".join(whole[x.start:x.end].split()), value, x.raw, step, unit, cur, period,
                              i, len(out), " ".join(whole.split())[:200], aside[1] if aside else "" if x.start in moved and _HAS_TO_MOVE.search(s[lo:x.start]) else moved[x.start] if x.start in moved else "till" if till else "" if x.start in apart else "high" if x.linked else "low" if any(p is x and y.linked for p, y in zip(mine, mine[1:])) else
-                             "of" if any(p.end <= x.start and (m := _PART_OF.search(masked, p.end)) and m.end() == x.start and x.start - p.end < 40 and p.unit == x.unit not in ("%", "x") and _curs_agree(p.cur, x.cur)
+                             "of" if any(0 <= x.start - p.end < 40 and (m := _PART_OF.search(masked, p.end)) and m.end() == x.start and p.unit == x.unit not in ("%", "x") and _curs_agree(p.cur, x.cur)
                                          and len(masked[p.end:m.start()].split()) < 3 for p in found) else ""))
         last = every
     return _years_once(out, [x for kept in counted for x in kept], periods, bare) if listed else out
@@ -4306,7 +4320,10 @@ def _grid(rows, title="", comma=0):
             yield _Seen(words, above - words, label, " ".join(c.text.split()), value, c.raw, step, unit, cur, _one_period(when, *(h.period for h in hs)) or table_when, r, k, line, names=each)
         for k, c in asides:                                      # "8.9 (plan 9.1)", or a remark beside the figures
             near = [_Heading(row_text, row_words, period=when), *(h for h in over(k) if not _ASIDE.fullmatch(h.text))]
-            for x in _prose(c.text, comma, loose, near=near):
+            told = _prose(c.text, comma, loose, near=near)
+            if len(told) == 2 and _TWO_IN_ONE.fullmatch(_level(c.text)):       # "247.7 / 231.0": nothing says what the second one is
+                told[1].end, told[1].period = "aside", ""
+            for x in told:
                 x.row, x.col, x.label = r, k, ", ".join(y for y in (row_text, x.label) if y)
                 yield x
 
@@ -4504,14 +4521,21 @@ def _seen_on(slide, shapes, page_title, comma, foot):
         c = _cell_of(t, comma) if t.strip() and len(t) < 40 and "\n" not in t.strip() else None
         if s.name != "Figure" and (c is None or c.kind != "n" or c.period):
             continue
-        mates = [(o, x) for o, x, u in texts if o is not s and u.strip() and o.name != "Figure" and not (o.is_placeholder and u == page_title) and len(u) <= 160]
+        mates = [(o, x) for o, x, u in texts if o is not s and u.strip() and o.name != "Figure" and not (o.is_placeholder and u == page_title) and len(u) <= 160
+                 and not (len(u) < 40 and "\n" not in u.strip() and (n := _cell_of(u, comma)) is not None and n.kind == "n" and not n.period)]          # one number is no name for another
         if s.name == "Figure":
             labels[i] = texts[i + 1][0] if i + 1 < len(texts) and texts[i + 1][0].name == "Figure label" else None
             continue
         below = [(x.y - (b.y + b.h), o) for o, x in mates if -0.25 <= x.y - (b.y + b.h) <= 0.6 and min(b.x + b.w, x.x + x.w) - max(b.x, x.x) > 0.3 * min(b.w, x.w)]
         beside = [(x.x - (b.x + b.w), o) for o, x in mates if -0.1 <= x.x - (b.x + b.w) <= 0.8 and min(b.y + b.h, x.y + x.h) - max(b.y, x.y) > 0.3 * min(b.h, x.h)]
         above = [(b.y - (x.y + x.h), o) for o, x in mates if -0.25 <= b.y - (x.y + x.h) <= 0.4 and min(b.x + b.w, x.x + x.w) - max(b.x, x.x) > 0.3 * min(b.w, x.w)]
-        best = min(below or beside or above, key=lambda y: abs(y[0]), default=None)
+        near = below or beside or above
+        if below and above:                                      # cards side by side, each with its name over the number and a remark under it
+            row = [o for o, x, u in texts if o is not s and abs(x.y - b.y) < 0.1 and len(u) < 40 and (n := _cell_of(u, comma)) is not None and n.kind == "n" and not n.period]
+            near = above if row and min(abs(d) for d, _ in above) < min(abs(d) for d, _ in below) else below
+        elif beside and above and not below:
+            near = above                                         # the name over it, not that of the next card
+        best = min(near, key=lambda y: abs(y[0]), default=None)
         labels[i] = best[1] if best else None
     lone = {i: int(_level(t)) for i, (_, _, t) in enumerate(texts) if re.fullmatch(r"\s*\d{1,2}\s*", _level(t))}
     marks = set(lone.values()) == set(range(1, len(set(lone.values())) + 1)) and len(set(lone.values())) > 1           # 1, 2, 3 beside three steps
@@ -4784,6 +4808,9 @@ def _chart_seen(space, title, comma):
             level = _level(name)
             keep = _blank(level, [(a.start, a.end) for a in _amounts_in(level, comma) if abs(a.raw - v) < 1e-6 or abs(a.raw - 100 * v) < 1e-6])
             ser = _Heading(name, _heading(keep).words, ser.unit, ser.cur, ser.scale, ser.period)
+        ends = {str(x).split(" 00:")[0] for x in r["cats"].values() if x}
+        ends = len(ends) > 1 and all(_YEAR_END.fullmatch(_level(x).strip()) for x in ends)          # 31.12.2023, 31.12.2024: an axis of years
+        fine = [n for v in vals.values() if v is not None and (n := _digits_after(v))]
         for i, v in sorted(vals.items()):
             on, label_code = r["shows"](i)
             typed = r["typed"].get(i)
@@ -4792,7 +4819,7 @@ def _chart_seen(space, title, comma):
             if kind == "pie" and i in r["gone"] and not (on or typed):
                 continue                                         # the lower half of a gauge
             part = ("step" if any(abs(g["vals"].get(i) or 0) > 1e-9 for g in ground) else "total") if ground else ""
-            cat = _heading(r["cats"].get(i, ""))
+            cat = _heading(_YEAR_END.sub(lambda m: m["a"] or m["b"], _level(str(r["cats"].get(i, "")))) if ends else r["cats"].get(i, ""))
             near, words = [cat, ser], ser.words if flat else cat.words | ser.words
             label = ", ".join(x for x in ("" if flat or cat.only == "p" else cat.text, name) if x) or title
             when = ser.period if flat else _one_period(cat.period, ser.period) or table_when
@@ -4812,6 +4839,8 @@ def _chart_seen(space, title, comma):
             if whole > 1 and not f.unit:
                 f = _Format("%", "", 0.0, max(0, _digits_after(v) - 2), 0.01)
             shown, raw, step = _formatted(v, f)
+            if f.places is None and raw == int(raw) and fine:    # a 3 beside 2.35 in a chart is 3.00, and not a rounded 2.71
+                step = min(step, 10.0 ** -max(0, min(fine) + (_digits_after(raw) - _digits_after(v))))
             if on and label_code and f.places is not None:
                 step = max(step, 10.0 ** -f.places)              # what is read is what the label says
             elif f.places is not None:
@@ -5083,7 +5112,7 @@ def _book_facts(path, need):
                     if int(top) < int(end) < int(top) + 500:
                         joined.update({(r, _col_no(a.decode())): int(top) for r in range(int(top) + 1, int(end) + 1)})
             try:
-                for x in _grid(_joined_down(rows(), joined) if joined else rows(), "" if _NO_SHEET_NAME.fullmatch(sheet) else sheet):
+                for x in _grid(_joined_down(rows(), joined) if joined else rows(), "" if _NO_SHEET_NAME.fullmatch(sheet) or re.fullmatch(r"\w", sheet) else sheet):
                     when = f", {x.period}" if x.period and x.period not in x.label else ""
                     if (x.row, x.col) in kept and x.value == x.raw:          # "#,##0," shows 231 for 231,000, and no heading says thousands
                         x.value, x.step = x.raw * kept[x.row, x.col], x.step * kept[x.row, x.col]
@@ -5596,7 +5625,7 @@ _ONE_WORD = {"fall": "growth", "loss": "result", "losse": "result", "profit": "r
 _LOSING = frozenset(("lose", "lost", "losing"))
 _SIGNED = re.compile(r"(?i)\b(?:results?|profits?|loss(?:es)?|ebit(?:da)?|margins?|earnings|surplus|deficit|income|cash ?flow|change|variance|growth|grew|fell|growing|falling|résultat|bénéfice|perte|marge|variation|"
                      r"ergebnis|gewinn|verlust|marge|veränderung)\b|ربح|أرباح|خسارة|خسائر|نتيجة|تغير|نمو|هامش")
-_RATIO = re.compile(r"(?i)margin|share|\brate\b|churn|growth|per ?cent|quota|marge|\btaux\b|anteil|هامش|حصة|نسبة|معدل")
+_RATIO = re.compile(r"(?i)margin|share|retention|occupancy|utili[sz]ation|(?<!\w)ratio|auslastung|\brate\b|churn|growth|per ?cent|quota|marge|\btaux\b|anteil|هامش|حصة|نسبة|معدل")
 _FILL = frozenset(map(_stem, "stands stood remain remains remained stay stays stayed keep keeps kept hold holds held hit hits get gets got post posted posts record recorded achieve achieved "
                       "equal equals category categories region regions country countries segment segments channel channels division divisions type breakdown solid strong healthy already just only answer answers respondent respondents "
                       "passed pass topped crossed surpassed amounted amounts came comes totalled totaled ended closed dépasse dépassé compte comptait affiche ressort übertraf تجاوز تجاوزت سجل سجلت "
@@ -5703,7 +5732,7 @@ def _stands(x, a, f, b):
         return ""                                                # "320 employees made EUR 48m": the 320 are people, and no other word on the 48m
     if kind != other:
         bare, share = (x, f) if other == "%" else (f, x)
-        if {kind, other} == {"%", ""} and bare is f and 0 < abs(f.raw) < 1 and (f.cur or f.value != f.raw) and _RATIO.search(f.label):
+        if {kind, other} == {"%", ""} and bare is f and 0 < abs(f.raw) < 3 and f.raw != int(f.raw) and (f.cur or f.value != f.raw) and _RATIO.search(f.label):
             k = f.value / f.raw / 100 or 1.0                            # "Churn rate 0.12" on a sheet headed EUR k. It may be money after all, so it proves nothing wrong
             return "same" if _near(a, b / k, x.step, f.step / k) == "same" else ""
         if {kind, other} != {"%", ""} or bare.cur or abs(bare.value - bare.raw) > 1e-9:
@@ -5988,10 +6017,13 @@ def _trace(prs, sources, claims=()):
     _last_look(out, known)
     _told_by_quarters(out, known)
     _under_its_full_name(out, known)
+    _odd_one_out(out, known)
     for t in out if known.apart else ():
         if t.state == "traced" and t.by in ("source", "page") and t.fact and _of_another_table(t.item, t.fact, pages[t.item.slide], known):
             f = t.fact
             t.state, t.by, t.fact, t.why = "untraced", "", None, f'{f.shown} is in {_file_said(f.file)}, {f.place}, and the slide speaks of another one than that'
+    for t in out:                                                # two sources differ on a figure when both speak of the same time
+        t.others = [o for o in t.others if _same_stretch(t.item, o, pages[t.item.slide])]
     traced = {}
     for t in out:
         if t.state == "traced":
@@ -6011,6 +6043,21 @@ def _trace(prs, sources, claims=()):
             if twin:                                             # "8 points, gap to close" under "8 points below the US average", which was worked out
                 _prove(t, "page", f"the same figure as in {twin.item.where}")
     return _Trace(out, unread)
+
+
+_PART_OF_YEAR = re.compile(r"(?i)(?<!\w)(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th|erste[ns]?|zweite[ns]?|premier|second)[\s-]+(?:half|quarter|(?:three|six|nine|\d+) months|halbjahr|quartal|semestre|trimestre)|half[\s-]?year\w*|H[12]|Q[1-4]|by (?:march|june|september)|"
+                           r"(?:three|six|nine) months|to date|so far|halbjahr\w*|bis (?:märz|juni|september)|semestre|monthly|a month|per month|quarterly|a quarter)(?!\w)|النصف (?:الأول|الثاني)|الربع|شهري")
+
+
+def _same_stretch(x, o, page):
+    """Whether a figure of a source is of the same stretch of time as the one on the slide. The first half is not the year, nor a sum of quarters one of them."""
+    if o.period and x.period:
+        if o.period != x.period:
+            return False
+    elif len(o.period) > 4:
+        return False
+    ours, theirs = _level(f"{x.said} {x.label} {_over_of(x)} {page.title if _in_a_table(x) else ''}"), _level(f"{o.quote if o.col < 0 else ''} {o.label}")
+    return len(o.period) > 4 or len(x.period) > 4 or bool(_PART_OF_YEAR.search(ours)) == bool(_PART_OF_YEAR.search(theirs))
 
 
 _MONTH_STEMS = {_stem(name): no for name, no in _MONTH_NO.items() if _stem(name)}
@@ -6211,6 +6258,13 @@ def _same_measure(out):
                 t.state, t.by, t.fact, t.why, t.firm = "traced", "source", f, "", True
 
 
+def _by_its_name(t):
+    """Whether the figure was found under its whole name and its time. A list with a row for each year has the shop in two rows, and both are right."""
+    x, f = t.item, t.fact
+    own = x.words - {x.period} - _FILL
+    return bool(own) and own <= f.words | f.more and _when(x.period, f.period) > 1 and bool(f.period or not x.period)
+
+
 def _one_row_each(out):
     """A row of the slide comes from one row of the source. Where names in two languages or shorter names were matched by their value
     alone, a figure from another row than the figures beside it may have been swapped: it is not traced."""
@@ -6227,7 +6281,7 @@ def _one_row_each(out):
         best = max(rows, key=lambda k: (sum(t.firm for t in rows[k]), len(rows[k]), -min(out.index(t) for t in rows[k])))
         for k, some in rows.items():
             for t in some if k != best else ():
-                if not t.firm:
+                if not t.firm and not _by_its_name(t):
                     f = t.fact
                     t.state, t.by, t.fact, t.why = "untraced", "", None, f'the figures beside it are from another row than this one: {_file_said(f.file)}, {f.place}, "{f.quote[:120]}"'
 
@@ -6322,7 +6376,7 @@ def _settle_lines(best, cands, known):
         if at is None:                                           # its figures stand in two lines of the source
             if not any(t.firm and t.state == "traced" for t in ts):
                 for t in ts:
-                    if t.state == "traced" and t.by == "source":
+                    if t.state == "traced" and t.by == "source" and not _by_its_name(t):
                         f = t.fact
                         t.state, t.by, t.fact, t.why = "untraced", "", None, f'the figures beside it are from another row than this one: {_file_said(f.file)}, {f.place}, "{f.quote[:120]}"'
             continue
@@ -6982,7 +7036,7 @@ def _under_its_full_name(out, known):
                 built[rest(own, f, _sense(f.words, 0)[0])] += 1
         for t in cells:
             x, f = t.item, t.fact
-            if x.end not in ("", "now") or t.state == "wrong" or t.state == "traced" and (t.by not in ("source", "page") or f is None):
+            if x.end not in ("", "now") or t.state == "wrong" or t.why.startswith(_DIFFER) or t.state == "traced" and (t.by not in ("source", "page") or f is None):
                 continue
             value = _sense(x.words, x.value)[1]
             own = _sense(x.words, 0)[0] - {x.period} - _FILL
@@ -7012,12 +7066,57 @@ def _under_its_full_name(out, known):
                 t.state, t.by, t.fact, t.should, t.why, t.doubt = "wrong", "source", g, g.shown, why, None
 
 
+def _is_the_only_one(x, f, along, known):
+    """Whether the row of f is the one row of its sheet that has the name of x: "Cash" and "Cash at year end"."""
+    name = x.words - _FILL
+    return bool(name) and {along(g) for g, theirs, _ in known.in_sheet(_sheet_of(f)) if name <= theirs} == {along(f)}
+
+
+def _odd_one_out(out, known):
+    """A line of a chart or a table whose figures stand in one row or one column of a source, all but one: the cell of its own month, quarter or
+    name in that row says what it should be. "Hill: sales by month" names the row only in the title."""
+    series = {}
+    for t in out:
+        if _in_a_table(t.item):
+            series.setdefault(t.item.group, []).append(t)
+            if t.item.where.startswith(("table", "the table")):
+                series.setdefault((t.item.group.rpartition("/")[0], t.item.pos), []).append(t)
+
+    def month(x):
+        return {w for w, no in _MONTH_STEMS.items() if int(no) == int(x.period[5:])} if re.fullmatch(r"\d{4}-\d\d", x.period) else set()
+    for line in series.values():
+        odd = [t for t in line if t.state == "untraced" and not t.why.startswith(_DIFFER) and not t.item.end and t.item.raw and not t.like]
+        if not odd or len(line) < 3:
+            continue
+        good = [t for t in line if t.state == "traced" and t.by == "source" and t.fact and t.fact.col >= 0]
+        for along, across in ((lambda f: f.row, lambda f: f.col), (lambda f: f.col, lambda f: f.row)):
+            where, n = collections.Counter((_sheet_of(t.fact), along(t.fact)) for t in good).most_common(1)[0] if good else (None, 0)
+            mine = [t for t in good if (_sheet_of(t.fact), along(t.fact)) == where]
+            if n < 2 or n == 2 and not _is_the_only_one(line[0].item, mine[0].fact, along, known) or n <= len(line) - n or len({across(t.fact) for t in mine}) < n or not all(_by_its_name(t) or t.item.period and _when(t.item.period, t.fact.period) > 1 or t.item.words & t.fact.words for t in mine):
+                continue
+            cells = [one for one in known.in_sheet(where[0]) if along(one[0]) == where[1] and across(one[0]) not in {across(t.fact) for t in mine}]
+            shared = frozenset.intersection(*(g.words for g, *_ in cells)) if len(cells) > 1 else frozenset()
+            of_all = frozenset.intersection(*(t.item.words for t in line))
+            for t in odd:
+                x = t.item
+                own = (x.words - of_all - _FILL) | month(x)
+                fits = [(g, v) for g, theirs, v in cells if g.period and g.period == x.period or own & (g.words - shared) and (not (own - g.words) or month(x) and month(x) & g.words) and _when(x.period, g.period)]
+                if len(fits) != 1 or fits[0][0].file not in known.sure or _claimed(x, known, known.said, True):
+                    continue
+                g, v = fits[0]
+                ours, theirs = _level(f"{_over_of(x)} {x.label}"), _level(f"{g.label} {g.quote} {' '.join(g.more)}")
+                if _per_what(ours) - _words_in(theirs) or _turns(ours) - _turns(theirs) or any(p.search(ours) and not p.search(theirs) for p in (_MADE, _NOT_NOW)):
+                    continue                                     # "Revenue per flight" beside the flights and the load factor of that row is not its revenue
+                if _stands(x, _sense(x.words, x.value)[1], g, v) == "other":
+                    t.state, t.by, t.fact, t.should, t.why, t.doubt = "wrong", "source", g, g.shown, "the figures beside it are from this row of the source", None
+
+
 def _told_by_quarters(out, known):
     """"Revenue was USD 87.9m in 2025", which is what the fourth quarter brought: what is earned or spent in a year is the sum of its parts, and
     the last part is no year. Heads, prices or debt at the end of a year are those of its last month, and stay as they are."""
     for t in out:
         x = t.item
-        if len(x.period) != 4 or x.unit or x.end not in ("", "now", "was") or not x.raw or t.state == "wrong" or t.state == "traced" and (t.by != "source" or not t.fact or len(t.fact.period) < 5):
+        if len(x.period) != 4 or x.unit or x.end not in ("", "now", "was") or not x.raw or t.state == "wrong" or t.why.startswith(_DIFFER) or t.state == "traced" and (t.by != "source" or not t.fact or len(t.fact.period) < 5):
             continue
         if _PART_SAID.search(_level(f"{x.said} {_over_of(x)}")) or _claimed(x, known, known.said, True):
             continue
@@ -7304,12 +7403,13 @@ def _older(x, f, fits, page, known):
     if any(_when(p, f.period) > 1 for p in named):               # another year on the page is no year for this figure
         return None
     label = _level(x.label).replace(_level(f.label.partition(", ")[0]) or "\0", " ")          # "Guests from abroad" is a name
+    label = re.sub(r"(?i)(?<!\w)(?:from|than|after|von|aus|de|des)\s+(?:the\s+)?([^\W\d_]+)", lambda m: " " if _words_in(m[1]) and _words_in(m[1]) <= f.words else m[0], label)          # and "guests came from abroad" says it too
     if _PART_SAID.search(_level(x.said)) or _FROM.search(_ABOUT.sub("", label.partition(_level(x.shown))[0])) and not _MOVED.search(label):
         return None                                              # "up from USD 29.8m in the second quarter"
     if _turns(label) & {"past", "than"} and not _GOES_TO.search(label.partition(_level(x.shown))[0]):
         return None
     line = [g for g, _ in known.line_of(f).values()] or [t[2] for t in fits if t[2].file == f.file and t[2].names == f.names]
-    new = max((g for g in line if g.period > f.period and len(g.period) == len(f.period) and not _PLANS.search(" ".join(g.words | g.more))), key=lambda g: g.period, default=None)
+    new = max((g for g in line if g.period > f.period and len(g.period) == len(f.period) and not _PLANS.search(" ".join(g.words | g.more - f.more))), key=lambda g: g.period, default=None)
     if new is None or _stands(x, x.value, new, new.value) != "other" or any(a.raw == new.raw for a in _amounts_in(_level(x.said))):
         return None
     return new

@@ -1,7 +1,7 @@
 """What the third review of the check of the figures found (defaults/skills/slides/deck.py). All companies and figures are invented."""
 import deck_trace_cases as K
 import pytest
-from test_deck_trace_breaker import _trace, _wrong, here          # noqa: F401 (a fixture)
+from test_deck_trace_breaker import D, _trace, _wrong, here          # noqa: F401 (a fixture)
 
 PL = {"pl.csv": "EUR m,2023,2024,2025\nRevenue,212.4,231.0,247.7\nEBITDA,33.9,41.2,44.6\n"}
 
@@ -177,3 +177,146 @@ def test_the_unit_of_another_column_is_not_that_of_the_cell(here, rows, ref):
 def test_two_notes_that_differ_ask_for_the_unit(here):
     with pytest.raises(ValueError, match="two different things"):
         _cell(here, [["EUR m"], ["EUR k"], ["Plant", "Sales 2025"], ["Total", 257.6]], "S!B4", "EUR 0.0m")
+
+
+# ------------------------------------------------------------------------------- two amounts in one cell, and cards of numbers
+def test_the_second_amount_of_a_cell_is_not_called_wrong(here):
+    """"247.7 / 231.0" under 2025: nothing says what the second is, and it was called a wrong 247.7."""
+    _all_traced(_trace(PL, ("table", "Key figures, EUR m", [["", "2025"], ["Revenue", "247.7 / 231.0"], ["EBITDA", "44.6 / 41.2"]])))
+    t = _trace(PL, ("table", "Key figures, EUR m", [["", "2025"], ["Revenue", "274.7 / 231.0"], ["EBITDA", "44.6 / 14.2"]]))
+    assert _states(t) == {"274.7": "wrong", "231.0": "traced", "44.6": "traced", "14.2": "untraced"}, _wrong(t)
+
+
+@pytest.mark.parametrize("over", [True, False])
+@pytest.mark.parametrize("swap", [False, True])
+def test_the_number_of_a_card_belongs_to_its_own_label(here, over, swap):
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+    cards = [("EUR 247.7m", "Revenue, 2025"), ("EUR 44.6m", "EBITDA, 2025")]
+    if swap:
+        cards = [(cards[1][0], cards[0][1]), (cards[0][0], cards[1][1])]
+    for i, (number, label) in enumerate(cards):
+        for text, y in ((label, 2 if over else 2.8), (number, 2.8 if over else 2)):
+            s.shapes.add_textbox(Inches(.5 + 3 * i), Inches(y), Inches(2.8), Inches(.8)).text_frame.text = text
+    K.write_files(here, PL)
+    with D._books_open():
+        t = D._trace(prs, [D._Source("pl.csv", "pl.csv")])
+    assert {x.state for x in t.found} == {"wrong" if swap else "traced"}, [(x.item.shown, x.item.label, x.state, x.why) for x in t.found]
+
+
+# ------------------------------------------------------------------------------- a row among hundreds, by its full name
+def test_the_rows_of_a_long_list_are_found_by_name_and_year(here):
+    rows = [["Shop", "Year", "Sales EUR k", "Staff"]]
+    for i in range(1, 301):
+        rows += [[f"Shop {i}", y, 1000 + (i * 37 + y * 11) % 7000, 3 + (i * 7 + y) % 50] for y in (2024, 2025)]
+    by = {(r[0], r[1]): r for r in rows[1:]}
+    page = [["Shop", "Sales 2024, EUR k", "Sales 2025, EUR k", "Staff 2025"]]
+    for i in (4, 31, 90, 122, 207, 288):
+        a, b = by[f"Shop {i}", 2024], by[f"Shop {i}", 2025]
+        page.append([a[0], f"{a[2]:,}", f"{b[2]:,}", str(b[3])])
+    _all_traced(_trace({"s.xlsx": K.Book({"Shops": rows})}, ("table", "Sales by shop", page)))
+
+
+# ------------------------------------------------------------------------------- what a heading says of the unit
+@pytest.mark.parametrize("head", ["Tonnes 2025 (000)", "Tonnes 2025 (000s)", "Tonnes 2025 in 000s", "Tonnes 2025, 000"])
+def test_three_noughts_in_a_heading_are_thousands(here, head):
+    t = _trace({"q.xlsx": K.Book({"Output": [["Plant", head], ["Lyon", 612], ["Metz", 418]]})}, ("table", "Output 2025, thousand tonnes", [["Plant", "Tonnes"], ["Lyon", "612"], ["Metz", "418"]]))
+    _all_traced(t)
+
+
+@pytest.mark.parametrize("title", ["Customer metrics by year", "Metrics, EUR thousand unless stated"])
+@pytest.mark.parametrize("sheet", ["KPI", "M", "S", "K"])
+def test_a_rate_under_a_title_or_a_sheet_name_keeps_its_worth(here, title, sheet):
+    """A sheet called "M" made millions of a repeat rate, and "metrics by year" made years of it."""
+    book = {"q.xlsx": K.Book({sheet: [[title], ["Metric", 2024, 2025], ["Net repeat rate", 1.104, 1.117], ["Order value, EUR", 340, 371]]})}
+    t = _trace(book, ("table", "Repeat customers", [["", "2024", "2025"], ["Net repeat rate", "110.4%", "111.7%"]]))
+    _all_traced(t)
+    t = _trace(book, ("table", "Repeat customers", [["", "2024", "2025"], ["Net repeat rate", "110.4%", "117.1%"]]))
+    if "EUR" in title:                                           # the heading may be right after all, so the cell proves nothing wrong, and the slide is not traced
+        assert [x.item.shown for x in t.untraced] == ["117.1%"], _states(t)
+    else:
+        assert [x.item.shown for x in t.wrong] == ["117.1%"], _states(t)
+
+
+@pytest.mark.parametrize("sheet", ["Budget", "Plan", "Money"])
+def test_the_name_of_a_sheet_does_not_settle_which_year_is_meant(here, sheet):
+    """The same sentence came out traced or not by the name of the sheet alone. The grant of 2025 is another one, whatever the sheet is called."""
+    t = _trace({"b.xlsx": K.Book({sheet: [["GBP thousand", 2023, 2024, 2025], ["Grant", 3710000, 3904000, 4027000], ["Repair cost", 4120, 4675, 3840]]})}, ("words", ["The grant is £3,904m"]))
+    assert [x.state for x in t.found] == ["untraced"] and "2024" in t.found[0].why, _states(t)
+
+
+@pytest.mark.parametrize("say", ["4,985 guests came from abroad", "Guests from abroad came to 4,985", "4,985 guests from abroad"])
+def test_from_abroad_is_no_comparison(here, say):
+    t = _trace({"g.csv": "Season,2023,2024,2025\nGuests from abroad,4210,4985,5870\n"}, ("words", [say]))
+    assert [x.state for x in t.found] == ["untraced"] and "5870" in t.found[0].why.replace(",", ""), [(x.state, x.why) for x in t.found]
+
+
+# ------------------------------------------------------------------------------- the digits of another row or column
+SURVEY = ("Country,Question,Answer,Share,Respondents\nSpain,Main reason to switch,Price,0.46,820\nSpain,Main reason to switch,Service,0.31,820\nSpain,Main reason to switch,Coverage,0.23,820\n"
+          "Poland,Main reason to switch,Price,0.58,760\nPoland,Main reason to switch,Service,0.19,760\nPoland,Main reason to switch,Coverage,0.23,760\n")
+
+
+def test_a_share_of_another_answer_is_not_traced(here):
+    rows = [["Reason to switch", "Spain", "Poland"], ["Price", "46%", "58%"], ["Service", "31%", "19%"], ["Coverage", "23%", "23%"]]
+    _all_traced(_trace({"s.csv": SURVEY}, ("table", "", rows)))
+    _all_traced(_trace({"s.csv": SURVEY}, ("bars", "Main reason to switch, % of respondents", ["Spain", "Poland"], {"Price": [46, 58], "Service": [31, 19], "Coverage": [23, 23]})))
+    rows[2] = ["Service", "31%", "23%"]
+    t = _trace({"s.csv": SURVEY}, ("table", "", rows))
+    assert [(x.item.label, x.should) for x in t.wrong] == [("Service, Poland", "0.19")], [(x.item.label, x.item.shown, x.state) for x in t.found]
+
+
+def test_a_plan_is_not_what_was_reached(here):
+    book = {"p.xlsx": K.Book({"Headcount": [["Function", "Dec 2024", "Dec 2025"], ["Engineering", 352, 371], ["Sales", 221, 198]], "Plan": [["Function", "Dec 2025 plan", "Dec 2026 plan"], ["Engineering", 380, 410], ["Sales", 230, 215]]})}
+    _all_traced(_trace(book, ("table", "Heads", [["Function", "Actual", "Plan"], ["Engineering", "371", "380"], ["Sales", "198", "230"]])))
+    t = _trace(book, ("table", "Heads", [["Function", "Actual", "Plan"], ["Engineering", "410", "380"], ["Sales", "198", "230"]]))
+    assert "410" not in [x.item.shown for x in t.traced], [(x.item.shown, x.fact and x.fact.place) for x in t.traced]
+
+
+# ------------------------------------------------------------------------------- the one point of a line that is not in the row of the others
+MONTHS = K.Book({"Site by month": [["Sales EUR", "Jan", "Feb", "Mar", "Apr"], ["Harbour", 60100, 58200, 51300, 55000], ["Hill", 51200, 49800, 47400, 53100]], "Overview": [["Site", "Sales EUR"], ["Harbour", 224600], ["Hill", 201500]]})
+
+
+@pytest.mark.parametrize("march,wrong", [(47.4, []), (51.2, ["51.2"]), (44.7, ["44.7"])])
+def test_a_line_named_only_in_the_title_is_held_against_its_row(here, march, wrong):
+    t = _trace({"w.xlsx": MONTHS}, ("line", "Hill: sales by month, €k", ["Jan", "Feb", "Mar", "Apr"], {"Sales": [51.2, 49.8, march, 53.1]}))
+    assert [x.item.shown for x in t.wrong] == wrong and len(t.traced) == 4 - len(wrong), [(x.item.shown, x.state, x.why) for x in t.found]
+    if wrong:
+        assert t.wrong[0].fact.place == "Site by month!D3"
+
+
+@pytest.mark.parametrize("axis", [["31.12.2023", "31.12.2024", "31.12.2025"], ["31 Dec 2023", "31 Dec 2024", "31 Dec 2025"], ["2023-12-31", "2024-12-31", "2025-12-31"]])
+def test_an_axis_of_year_ends_is_one_of_years(here, axis):
+    source = {"p.csv": "EUR m,2023,2024,2025\nRevenue,210.5,231.0,247.7\nCash at year end,20.1,18.4,25.2\n"}
+    _all_traced(_trace(source, ("line", "Cash, EUR m", axis, {"Cash": [20.1, 18.4, 25.2]})))
+    t = _trace(source, ("line", "Cash, EUR m", axis, {"Cash": [20.1, 14.8, 25.2]}))
+    assert [(x.item.shown, x.should) for x in t.wrong] == [("14.8", "18.4")], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+def test_a_whole_value_beside_exact_ones_is_exact(here):
+    """The price of the peers, 3.0 in a chart beside 2.35, was found as a rounded 2.71."""
+    water = {"w.md": "Aqua Verna report\n\nThe price is CHF 2.35 per m3, against CHF 2.71 at the average of six peers.\n"}
+    t = _trace(water, ("bars", "Price per m3, CHF", ["Aqua Verna", "Peers"], {"Price": [2.35, 3.0]}))
+    assert "3" not in [x.item.shown for x in t.traced], [(x.item.shown, x.fact.quote) for x in t.traced]
+
+
+def test_one_very_long_line_is_read_in_a_moment(here):
+    """A line of 320,000 characters without a full stop took 25 seconds: each figure was held against all that stood before it."""
+    import time
+    line = "In 2025 the plant sold " + ", ".join(f"{i % 97 + 3}.{i % 10} tonnes of part {i} to buyer {i}" for i in range(3000)) + "."
+    t0 = time.process_time()
+    _trace({"w.md": line}, ("words", ["In 2025 the plant sold 3.0 tonnes of part 0"]))
+    assert time.process_time() - t0 < 8
+
+
+# ------------------------------------------------------------------------------- two sources that speak of different times
+def test_half_a_year_and_a_year_are_no_two_sources_that_differ(here):
+    from pptx import Presentation
+    files = {"branches.csv": "2025,\"Income, CHF m\"\nZurich,151.9\nBern,86.7\nVaud,83.2\n"}
+    K.write_files(here, files)
+    path = K.make(K.Case("one", "", "", {}, [("Most regions earned half of the year by June", [("bars", "First half of 2025, CHF m", ["Zurich", "Bern", "Vaud"], {"Income": [75.0, 43.0, 41.0]})])], made="plain", source="Files"), here)
+    said = D._Source("the chat", text="First half income, CHF m: Zurich 75.0, Bern 43.0, Vaud 41.0.", accuse=False, kind="chat")
+    with D._books_open():
+        t = D._trace(Presentation(str(path)), [D._Source("branches.csv", "branches.csv"), said])
+    assert not t.wrong and not any(x.others for x in t.found), [(x.item.shown, [o.quote for o in x.others]) for x in t.found]
