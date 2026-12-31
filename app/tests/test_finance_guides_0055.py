@@ -39,6 +39,36 @@ def test_a_chat_is_sent_to_a_guide_for_every_kind_of_model_and_finds_it(tmp_path
     assert "# Excel model" in laid
 
 
+def test_a_finance_chat_is_told_how_a_workbook_ends_and_a_list_is_not_sent_through_it():
+    """31 Dec 2026: nineteen of twenty such chats never ran excel_cases, ten never ran excel_audit. Only excel-model said it, which they did not read."""
+    from meshpool_harness.agent.toolset import JOBS
+    end = _body("finance-work").split("## How a workbook ends\n", 1)[1]
+    steps = [end.index(x) for x in ("`recalc_and_read`", "`excel_audit`", "`excel_cases`", "In the reply")]
+    assert steps == sorted(steps)
+    assert set(re.findall(r"`([a-z]+_[a-z_]+)`", end)) <= set(JOBS["workbook"])                # tools the chat has in its list
+    cases = end[steps[2]:]
+    assert all(x in cases for x in ("reason", "low", "high", "`limit`", "depends on most", "turns"))
+    assert "A list, a tracker or a small table" in end[:steps[0]] and "assumptions" in end[:steps[0]]
+    assert not [n for n in GUIDES if n != "finance-work" and "excel_cases" in _body(n)]         # said once
+
+
+def test_every_input_shows_where_it_comes_from_and_the_parts_named_for_it_are_there(tmp_path):
+    """Readers who opened the workbooks cold asked most "where does this come from". sheet.py has the parts; the page says when."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("sheet", SKILLS / "excel-model" / "sheet.py")
+    kit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(kit)
+    text = _body("finance-work").split("## Then make the files", 1)[1].split("## How a workbook ends", 1)[0]
+    assert "source, date and place (file, page or cell)" in text and "An assumption shows its reason" in text
+    assert "`b.periods`" in text and callable(kit.Book.periods) and "same column on every sheet" in text
+    assert "`checks()`" in text and "a year old or more today" in text
+    b = kit.Book()
+    s = b.sheet("Checks", "Checks")
+    s.checks([("Ties", 1, 2)])
+    red = [r.dxf.font.color.rgb for rng in s.ws.conditional_formatting for r in rng.rules if r.formula == ['"check"']]
+    assert red and all(c.endswith("B3261E") for c in red)                                      # one that fails is red, as the page says
+
+
 def test_the_order_of_work_stands_once_and_before_any_page():
     text = _body("finance-work")
     first = text.index("## Settle this first")
