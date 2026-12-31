@@ -279,3 +279,20 @@ def test_a_workbook_made_here_that_someone_worked_on_since_is_theirs(tmp_path):
     wb.save(tmp_path / "Plan.xlsx")
     _book(1300).save(tmp_path / "Plan.xlsx")
     assert _rent(tmp_path / "Plan.xlsx") == 1200 and _rent(tmp_path / "Plan (2).xlsx") == 1300
+
+
+def test_the_sheet_of_sources_promises_only_what_holds(tmp_path):
+    """31 Dec 2026: a link into another folder stood under the words that a file opens while it stays beside the workbook."""
+    away, home = tmp_path / "uploads", tmp_path / "work"
+    for d in (away, home):
+        d.mkdir()
+        (d / "Lease.pdf").write_bytes(b"%PDF-1.4")
+    for k, (file, rtl) in enumerate([(home, False), (away, False), (home, True), (away, True)]):
+        b = K.Book(rtl=rtl)
+        x = b.sheet("Inputs", "Inputs").inputs([("Rent", 1200, "#,##0", b.source("Lease", file=file / "Lease.pdf"))])
+        b.sheet("Plan", "Plan").table(["Line", "2027"], [["Rent", "=" + x["Rent"]]])
+        b.save(home / f"{k}.xlsx")
+    said = [D.words_of(load_workbook(home / f"{k}.xlsx").worksheets[-1]) for k in range(4)]
+    beside, moved = K.BESIDE, K.STAYS
+    assert beside in said[0] and moved not in said[0] and moved in said[1] and beside not in said[1]
+    assert K.AR[beside] in said[2] and K.AR[moved] in said[3]

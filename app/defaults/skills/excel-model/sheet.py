@@ -46,9 +46,11 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 
 PAGE = 142                     # characters that stand on an A4 page lying down in the size they have on screen
 WORDS = {"PASS": "passes", "FAIL": "fails"}      # a sheet speaks plainly
+BESIDE = "A file opens with a click while it stays in the same place beside this workbook."
+STAYS = "A file opens with a click while it and this workbook stay where they are."
 AR = {"Source": "المصدر", "File": "الملف", "Page": "الصفحة", "Cell": "الخلية", "Words": "النص المنقول", "Date": "التاريخ", "Link": "الرابط", "Read on": "تاريخ الاطلاع", "page": "صفحة",
       "Line": "البند", "Unit": "الوحدة", "opening": "أول المدة", "closing": "آخر المدة", "Assumption": "افتراض", "Sources": "المصادر", "Checks": "المراجعة",
-      "Where the figures come from": "من أين جاءت الأرقام", "A file opens with a click while it stays in the same place beside this workbook.": "يفتح الملف بنقرة ما دام في مكانه بجانب هذا المصنف.",
+      "Where the figures come from": "من أين جاءت الأرقام", BESIDE: "يفتح الملف بنقرة ما دام في مكانه بجانب هذا المصنف.", STAYS: "يفتح الملف بنقرة ما دام هو وهذا المصنف في مكانيهما.",
       "Where two sources disagree": "حيث يختلف مصدران", "Figure": "الرقم", "Used": "المستخدم", "Other figure": "الرقم الآخر", "Other source": "المصدر الآخر", "Why the first is used": "لماذا استُخدم الأول",
       "another source differs": "مصدر آخر يختلف", "for information": "للعلم", "closing is the first opening and every move": "الرصيد الأخير هو أول رصيد وكل الحركات"}
 WIDEST, LONG = 60, 22          # a column of words is at most this wide and then wraps; from here on it can give way
@@ -145,9 +147,10 @@ class Book:
         for _, s, _ in self.cites:
             rows.setdefault(key(s), s)
         have = [k for k in ("Source", "File", "Page", "Cell", "Words", "Date", "Link", "Read on") if any(s.on[k] not in (None, "") for s in rows.values())]
+        near = all(folder in s.on["File"].resolve().parents for s in rows.values() if s.on["File"])
         if rows:
             page = next((s for s in self.sheets if s.ws.title.casefold() == self._t("Sources").casefold()), None) or self.sheet(
-                self._t("Sources"), self._t("Where the figures come from"), self._t("A file opens with a click while it stays in the same place beside this workbook.") if "File" in have else "")
+                self._t("Sources"), self._t("Where the figures come from"), self._t(BESIDE if near else STAYS) if "File" in have else "")
             t = page.table([self._t(k) for k in have], [[_said(v.name if isinstance(v := s.on[k], Path) else v) for k in have] for s in rows.values()])
             page.firm = [have.index(k) for k in ("File", "Link") if k in have]
         at = {k: t.first + i for i, k in enumerate(rows)}
