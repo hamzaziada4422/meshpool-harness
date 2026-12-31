@@ -4580,29 +4580,26 @@ PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only if the
 # Descriptions stay short: they ride in every request. Option lists (themes, icon sets, edit operations) are in the
 # BRIEF NEEDED answer, in an error message or in find_icon list_sets, which the model reaches only when it needs them.
 TOOLS = {
-    "add_slides": (add_slides, "Add slides to an existing .pptx in its own look, saved into it (Undo keeps the "
-                   "earlier version). 'save as a copy' in the request writes '<name> (updated).pptx'. Never "
-                   "hand-write slides with python-pptx. 5-10 min.",
+    "add_slides": (add_slides, "Add slides to an existing .pptx in its own look, saved into it (Undo keeps the earlier version); 'save as a copy' in "
+                               "the request makes a copy. Never hand-write slides with python-pptx. 5-10 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
-    "revise_slides": (revise_slides, "Build slides of a .pptx again from their words, in meshpool's look; the others stay as they are. "
-                      "For a deck make_deck made, or when the user asks for a new look (redesign, McKinsey style, icons): then "
-                      "every slide, no question first. It does not keep the look of a deck the user has: new words, figures, "
-                      "rows or a chart there are edit_office_file or python-pptx. slides: numbers (optional). "
-                      "5-10 min.",
+    "revise_slides": (revise_slides, "Build slides of a .pptx again from their words, in meshpool's look; the others stay. For a deck make_deck made, "
+                                     "or when the user asks for a new look (redesign, McKinsey style, icons): then every slide, no question first. It "
+                                     "loses the look of the user's own deck: new words, figures, rows or a chart there are edit_office_file or "
+                                     "python-pptx. 5-10 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
-    "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
-                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. It researches the facts "
-                  "itself: call it first, without searching beforehand. Pass the user's figures in their own units. "
-                  "TAM, SAM, SOM nest, in one unit. 2-6 min.",
+    "make_deck": (make_deck, "Build a finished .pptx. An open brief returns questions (BRIEF NEEDED): ask the user, or take the recommendations with "
+                             "brief_ok=true. It does the research: call it first, without searching. Pass the user's figures in their own units. TAM, "
+                             "SAM, SOM nest, in one unit. 2-6 min.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"},
-                   "theme": {"type": "string", "description": "Only when the user asks for one"},
+                   "theme": {"type": "string", "description": "Only if the user asks"},
                    "icon_set": S, "opening": S, "closing": S,
-                   "sources": S, "brief_ok": {"type": "boolean", "description": "Build with the recommendations"},
-                   "save_as": {"type": "string", "description": "The file name the user asked for, or a short one in the language they write in, e.g. deck.pptx"}},
+                   "sources": S, "brief_ok": BOOL,
+                   "save_as": {"type": "string", "description": "The name the user asked for, or a short one in their language, e.g. deck.pptx"}},
                   ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
