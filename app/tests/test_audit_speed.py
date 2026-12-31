@@ -118,6 +118,18 @@ def test_a_formula_costs_the_same_in_a_longer_list(layout, tmp_path):
     assert cost[5600] < 2.5 * cost[700], f"{1e6 * cost[700]:.0f} microseconds a formula in 700 rows, {1e6 * cost[5600]:.0f} in 5,600"
 
 
+def test_a_cell_that_is_like_those_above_and_below_it_is_not_held_against_its_row(tmp_path, monkeypatch):
+    """Half the time of the logic went into it in a table of prices with averages: 7 of 13 seconds at 4,700 formulas (31 Dec 2026)."""
+    rows = [["Day", "Close", "Change", "Gain", "Loss"], *[[r, 50 + r % 7, f"=B{r}-B{r - 1}" if r > 2 else None, f"=MAX(C{r},0)", f"=MAX(-C{r},0)"] for r in range(2, 302)]]
+    p = tmp_path / "m.xlsx"
+    _sheets(Prices=rows).save(p)
+    asked, real = [], logic.Logic._lines_alike
+    monkeypatch.setattr(logic.Logic, "_lines_alike", lambda self, x, *a: asked.append(x.where) or real(self, x, *a))
+    assert logic.findings(load_workbook(p), A.recalculated(p)) == []
+    asked = [w for w in asked if w.partition("!")[2][0] in "CDE"]
+    assert len(asked) < 100, len(asked)
+
+
 def test_a_fault_in_a_long_list_is_found_at_its_cell(tmp_path):
     wb = _links(3000)
     wb["Report"]["B1500"] = "=Data!C1500"

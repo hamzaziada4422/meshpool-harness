@@ -70,9 +70,14 @@ class Beside:
     def _beside(self, x: Cell) -> None:
         if x.f is None and not x.num:
             return
-        got = [g for down in (True, False) if (g := self._peers(x, down))]
-        if not got or x.tree is not None and any(g["like"] for g in got):
-            return                                                 # it is worked out like the cells beside it in one direction: a total has its own row
+        got = []
+        for down in (True, False):
+            if g := self._peers(x, down):
+                if x.tree is not None and g["like"]:
+                    return                                         # it is worked out like the cells beside it in one direction: a total has its own row
+                got.append(g)
+        if not got:
+            return
         ideas = []
         for g in got:
             fix = copied(x, g["peers"][0])
