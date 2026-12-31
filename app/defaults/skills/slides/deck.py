@@ -28,12 +28,13 @@ from lxml import etree
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.dml.color import RGBColor
-from pptx.enum.chart import XL_AXIS_CROSSES, XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION, XL_TICK_MARK
+from pptx.enum.chart import XL_AXIS_CROSSES, XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_MARKER_STYLE, XL_TICK_LABEL_POSITION, XL_TICK_MARK
 from pptx.enum.dml import MSO_LINE
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+from pptx.oxml import parse_xml
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
@@ -2058,17 +2059,24 @@ class Page:
         self.parts[-1].table = True
 
     # --------------------------------------------------------------------------------------------------- charts
-    def bars(self, box, names, series, title="", fmt="", highlight=None, stacked=False, across=False):
+    def bars(self, box, names, series, title="", fmt="", mark=(), stacked=False, across=False, split=False, highlight=None):
         """Columns, or bars lying down with across=True. series: {"Budget": [..], "Actual": [..]}; the last one is the one that
         speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line.
-        highlight: the names or numbers of the bars to bring out when there is one series."""
+        mark: up to five names to bring out: "2025", a series, or ("2025", "Rent") for one bar of a group or one part of a stack.
+        With a panel on the page they get numbers, and the panel's points the same ones."""
         title, names = self._said(title), self._said(list(names))
         series = self._plotted("bars", names, series, title, fmt)
-        self.made.append(("bars", box, {"title": title, "names": list(names), "series": dict(series), "highlight": highlight}))
+        if split:
+            raise ValueError("split=True cannot be drawn yet: give one chart a series")
+        old = highlight is not None                          # the name of mark= in the scripts of before: it takes no number
+        mark = self._said(highlight if old else mark)
+        self.made.append(("bars", box, {"title": title, "names": list(names), "series": dict(series), "mark": mark, "stacked": stacked, "split": split}))
         T, fmt = XL_CHART_TYPE, fmt or _fits_all(series)
         say = fmt.format if "{" in fmt else lambda v: _say(fmt, v)
-        kind = (T.BAR_STACKED if stacked else T.BAR_CLUSTERED) if across else (T.COLUMN_STACKED if stacked else T.COLUMN_CLUSTERED)
         limits = [] if across else _limits(series)
+        stacked = stacked and len(series) - len(limits) > 1           # one part is no stack: its figure stands over the bar
+        kind = (T.BAR_STACKED if stacked else T.BAR_CLUSTERED) if across else (T.COLUMN_STACKED if stacked else T.COLUMN_CLUSTERED)
+        asked = [n for n in series if n not in limits] + limits
         series = {**{n: v for n, v in series.items() if n not in limits}, **{_limit(n, fmt, series[n][0]): series[n] for n in limits}}
         k = len(series) - len(limits)
         heights = [sum(v or 0 for v in c) for c in zip(*list(series.values())[:k])]
@@ -2076,6 +2084,7 @@ class Page:
         if over:                                         # the height of the whole stack, as a figure over it
             series["Total"] = heights
         ch = self._chart(box, kind, names, series, title, fmt)
+        marks = self._marked(mark, names, asked, [*list(series.values())[:len(asked) - len(limits)], *([] for _ in limits)], None if old else 5)
         plot = ch.plots[0]
         if limits or over:
             _as_lines(ch, len(limits) + over, fmt if over else "")
@@ -2089,42 +2098,55 @@ class Page:
         ch.value_axis.visible = False
         if across or self.deck.rtl and not all(TIME.search(str(n)) for n in names):       # read from the right; time keeps its way
             ch.category_axis.reverse_order = True
-        pick = [highlight] if isinstance(highlight, (str, int)) else list(highlight or [])
-        pick = {names.index(p) if p in names else p for p in pick}
+        rows, points = {i for j, i in marks if j is None}, {(j, i) for j, i in marks if j is not None}
+        pick = {j for j, _ in points} if k == 1 else set()
         order = [MAIN] if k == 1 else ([MAIN, MUTED, DARK, MARK, TC.ACCENT_6, GOOD][:k] if stacked else ([MUTED, TC.ACCENT_6, DARK][:k - 1] + [MAIN]))
+        order = [order[i % len(order)] for i in range(k)]
+        if k > 1 and rows:                                   # whole series are what matters: they take the accents, the rest the greys
+            loud, quiet = itertools.cycle([MAIN, DARK, MARK, GOOD]), itertools.cycle([MUTED, TC.ACCENT_6])
+            order = [next(loud if i in rows else quiet) for i in range(k)]
         for i, s in enumerate(plot.series):
-            _solid(s.format.fill, order[i % len(order)])
+            hue = self.deck._hue(s.name) if k > 1 else None  # a series that is an option keeps that colour in the whole deck
+            color = MUTED if pick else order[i] if hue is None else hue
             s.invert_if_negative = False
-            hue = self.deck._hue(s.name) if k > 1 else None
-            if hue is not None:                          # a series that is an option keeps that colour in the whole deck
-                _solid(s.format.fill, hue)
-            if k == 1 and pick:
-                _solid(s.format.fill, MUTED)
-                for j in pick:
-                    _solid(s.points[j].format.fill, MAIN)
+            own = {j: MAIN for j in pick}
             if k == 1:
-                own = {j: hue for j, hue in enumerate(map(self.deck._hue, names)) if hue is not None}
-                if own and not pick:                     # a bar that is no option must not look like one
-                    _solid(s.format.fill, MUTED)
-                for j, hue in own.items():               # wins over highlight: the option keeps its colour
-                    _solid(s.points[j].format.fill, hue)
-            _labels(s, fmt, XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END,
-                    PAPER if stacked and order[i % len(order)] not in (MUTED,) else INK)
+                hues = {j: hue for j, hue in enumerate(map(self.deck._hue, names)) if hue is not None}
+                color = MUTED if hues else color             # a bar that is no option must not look like one
+                own.update(hues)                             # wins over mark: the option keeps its colour
+            self._paint(s.format, color)
+            for j, hue in own.items():
+                self._paint(s.points[j].format, hue)
+            for j in range(len(names)) if k > 1 else ():
+                if ((j, i) in points or (j, None) in points) and s.values[j] is not None:
+                    self._paint(s.points[j].format, color, 2)
+            _labels(s, fmt, XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END, self.deck._on(color) if stacked else INK)
             least = 0.24 * max(map(abs, heights), default=0) / max(0.5, box.h - 1.3) if stacked and not across else 0
             for j, v in enumerate(s.values):
                 if v is not None and abs(v) < least:         # too thin to hold its figure: the table or the text has it
                     _no_label(s, j)
+        if marks and not old:
+            bars = list(series.values())
+            ends = [self._bar_end(bars, k, stacked, j, i, say, over) for j, i in marks]
+            self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *(asked[i:i + 1] if i is not None else ()))) for j, i in marks],
+                       lambda numbers: self._numbers_beside(ch, names, bars[:k], numbers, ends, plot.gap_width, say, stacked) if across else self._numbers_over(ch, names, bars, k, numbers, ends, stacked))
         return ch
 
-    def line(self, box, names, series, title="", fmt="", low=None):
+    def line(self, box, names, series, title="", fmt="", low=None, mark=(), split=False):
         """Lines over time; the last series is the one that speaks and the last point of each is labelled. A series that never
-        changes is a limit, drawn dashed. low: where the axis starts, when it should not be worked out from the figures."""
+        changes is a limit, drawn dashed. low: where the axis starts, when it should not be worked out from the figures.
+        mark: up to five names to bring out: a line, "2024", or ("2024", "Leeds") for one point of one line."""
         title, names = self._said(title), self._said(list(names))
         series = self._plotted("line", names, series, title, fmt)
-        self.made.append(("line", box, {"title": title, "names": list(names), "series": dict(series)}))
+        if split:
+            raise ValueError("split=True cannot be drawn yet: give one chart a series")
+        mark = self._said(mark)
+        self.made.append(("line", box, {"title": title, "names": list(names), "series": dict(series), "mark": mark, "split": split}))
         limits, fmt = _limits(series), fmt or _fits_all(series)
+        asked = limits + [n for n in series if n not in limits]
         series = {**{_limit(n, fmt, series[n][0]): series[n] for n in limits}, **{n: v for n, v in series.items() if n not in limits}}
         ch = self._chart(box, XL_CHART_TYPE.LINE, names, series, title, fmt)
+        marks = self._marked(mark, names, asked, [*([] for _ in limits), *list(series.values())[len(limits):]])
         va = ch.value_axis
         va.has_major_gridlines = True
         va.major_gridlines.format.line.color.theme_color = TINT
@@ -2138,18 +2160,29 @@ class Page:
             va.crosses = XL_AXIS_CROSSES.MINIMUM if va.minimum_scale > 0 else va.crosses
         k = len(series) - len(limits)
         order = [INK] * len(limits) + [MUTED, TC.ACCENT_6, DARK, GOOD][:k - 1] + [MAIN]
+        rows, points = {i for j, i in marks if j is None}, {(j, i) for j, i in marks if j is not None}
+        if rows - set(range(len(limits))):                   # whole lines are what matters: they take the accents, the rest one grey
+            loud = itertools.cycle([MAIN, DARK, MARK, GOOD])
+            order = [INK if i < len(limits) else next(loud) if i in rows else MUTED for i in range(len(series))]
         ends = sorted((next((v for v in reversed(vs) if v is not None), 0), n) for n, vs in list(series.items())[len(limits):])
         near = {n for (a, m), (b, o) in zip(ends, ends[1:]) if b - a < 0.12 * (va.maximum_scale - va.minimum_scale) for n in (m, o)} if flat else set()
+        labels = []                                          # (line, place, where its figure stands), for the numbers of the marks
         for i, s in enumerate(ch.plots[0].series):
+            hue = self.deck._hue(s.name) if i >= len(limits) else None
+            color = order[i % len(order)] if hue is None else hue
+            color = next((c for c in (color, DARK) if not self._swallowed(c)), INK)         # a line has no outline that could save it
             s.smooth = False
             s.format.line.width = Pt(2.75)
-            s.format.line.color.theme_color = order[i % len(order)]
+            s.format.line.color.theme_color = color
+            for j in range(len(names)):
+                if ((j, i) in points or (j, None) in points and i >= len(limits)) and s.values[j] is not None:
+                    dot = s.points[j].marker
+                    dot.style, dot.size = XL_MARKER_STYLE.CIRCLE, 9
+                    _solid(dot.format.fill, color)
+                    dot.format.line.fill.background()
             if i < len(limits):
                 _dashed(s)
                 continue
-            hue = self.deck._hue(s.name)
-            if hue is not None:
-                s.format.line.color.theme_color = hue
             vals = [v for v in s.values]
             last = max((j for j, v in enumerate(vals) if v is not None), default=0)
             lab = s.points[last].data_label
@@ -2158,6 +2191,7 @@ class Page:
             gap = [(vs[0] - vals[last]) * (-1 if under else 1) for vs in list(series.values())[:len(limits)]]
             beside = any(0 <= g < 0.12 * (va.maximum_scale - va.minimum_scale) for g in gap) if flat else False  # a limit runs where it would stand
             lab.position = XL_LABEL_POSITION.RIGHT if beside else XL_LABEL_POSITION.BELOW if under else XL_LABEL_POSITION.RIGHT if s.name in near and s.name != ends[-1][1] else XL_LABEL_POSITION.ABOVE
+            labels.append((i, last, lab.position))
             lab.has_text_frame = False
             dl = lab._get_or_add_dLbl()
             dl.find(qn("c:showVal")).set("val", "1")
@@ -2166,7 +2200,237 @@ class Page:
             num.set("formatCode", _minus(fmt))
             num.set("sourceLinked", "0")
             dl.insert(1 + (dl.find(qn("c:layout")) is not None), num)
+        if marks:
+            lines = list(series.values())
+            self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *(asked[i:i + 1] if i is not None else ()))) for j, i in marks],
+                       lambda numbers: self._numbers_near(ch, names, lines, numbers, marks, len(limits), labels, lambda v: _say(fmt, v)))
         return ch
+
+    # ------------------------------------------------------------------------------------------- marks on an exhibit
+    def _marked(self, mark, names, series=(), values=(), most=5):
+        """What mark= means here, in the order asked for: [(place among the names or None, place among the series or None)]. What is
+        not there is a fault with the names there are, and so is a gap: a page that brings out nothing must not pass in silence."""
+        def like(t):
+            return " ".join(_plain(t).split()).casefold()
+
+        def at(x, among):
+            if isinstance(x, bool) or x is None or isinstance(x, (list, tuple)):
+                return None
+            if x in among:
+                return among.index(x)
+            for same in (like, lambda t: like(str(t).strip().split("\n")[0])):           # as typed in a hurry, and "Triage" for "Triage\n12% last year"
+                hits = [i for i, n in enumerate(among) if same(str(n)) == same(str(x))]
+                if hits and (len(hits) == 1 or same is like):
+                    return hits[0]
+            return None
+
+        def pair(x):
+            if isinstance(x, (list, tuple)) and len(x) == 2 and series:
+                for a, b in (x, x[::-1]):
+                    if at(a, names) is not None and at(b, series) is not None:
+                        return at(a, names), at(b, series)
+            return None
+
+        names, series, what = list(names), list(series), self.parts[-1].what
+        if mark is None or isinstance(mark, (str, int, float)) or isinstance(mark, tuple) and pair(mark):
+            mark = [] if mark is None else [mark]
+        out, lost, gaps = [], [], []
+        for x in mark:
+            said = " ".join(", ".join(map(str, x)).split()) if isinstance(x, (list, tuple)) else " ".join(str(x).split())
+            got = pair(x)
+            if got is None and at(x, names) is not None:
+                got = at(x, names), None
+            if got is None and at(x, series) is not None:
+                got = None, at(x, series)
+            if got is None and isinstance(x, int) and not isinstance(x, bool) and 0 <= x < len(names):
+                got = x, None
+            if got is None:
+                lost.append(f'"{said}"')
+            elif (there := [v for i, vs in enumerate(values) if got[1] in (None, i) for v in (vs if got[0] is None else vs[got[0]:got[0] + 1])]) and set(there) == {None}:
+                gaps.append(f'"{said}"')
+            elif got not in out:
+                out.append(got)
+        if lost:
+            known = " and ".join(", ".join(" ".join(str(n).split()) for n in some[:12]) + (", .." if len(some) > 12 else "") for some in (names, series) if some and any(map(str, some)))
+            self.fault(f"{what}: mark= names {', '.join(lost)}, and there is no such name: it has {known}")
+        if gaps:
+            self.fault(f"{what}: mark= names {', '.join(gaps)}, where there is no figure: mark one that is there, or say in the text why it is missing")
+        if most and len(out) > most:
+            self.fault(f"{what} has {len(out)} marks: bring out at most five, the ones the page speaks of")
+        return out[:most]
+
+    def _swallowed(self, color):
+        """Whether the page swallows a line or a bar of this colour."""
+        return _contrast(self.deck._hex(color), self.deck._paper) < 1.6
+
+    def _paint(self, form, color, outline=0):
+        """Fills a bar or a part of one. outline: points of ink around what is marked; a bar that the page swallows gets a thin one."""
+        _solid(form.fill, color)
+        if outline or self._swallowed(color):
+            form.line.width = Pt(outline or 0.75)
+            form.line.color.theme_color = INK
+
+    def _bar_end(self, bars, k, stacked, j, i, say, over):
+        """(place among the names, place among the bars or None, where the bar or stack ends, the figure that stands there, its side: 1 or -1)."""
+        if j is None:                                        # a whole series: at its last bar
+            j = max(x for x, v in enumerate(bars[i]) if v is not None)
+        here = [vs[j] or 0 for vs in bars[:k]]
+        if i is not None and i >= k:                         # a limit
+            return j, None, max([bars[i][j], *here]), "", 1
+        if stacked:
+            up, down = sum(v for v in here if v > 0), sum(v for v in here if v < 0)
+            return (j, i, up, say(up) if over else "", 1) if up or not down else (j, i, down, "", -1)
+        v = here[i] if i is not None else max(here, key=abs)
+        return j, i, v, say(v), -1 if v < 0 else 1
+
+    def _after(self, part, place):
+        """place(box) runs after every layout of a chart, with the box that the chart has now: for what must fit its size."""
+        put, frame = part.put, next(x for x in part.shapes if x.name == "Chart")
+
+        def both(*asked):
+            got = put(*asked)
+            place(Box(*(Emu(v).inches for v in (frame.left, frame.top, frame.width, frame.height))))
+            return got
+        part.put = both
+
+    def _part_of(self, ch):
+        return next(p for p in self.parts for x in p.shapes if x.name == "Chart" and x.chart._chartSpace is ch._chartSpace)
+
+    def _in_chart(self, ch, numbers, places):
+        """The numbers of the marks as points of the chart, so that they move with it: each is a line of its own without a line, named
+        "1", "2" .., whose one point has the circle and shows the name. Returns tell({number: its height on the axis}), which sets them."""
+        names, series = (part := self._part_of(ch)).data
+        size = len(names)
+
+        def rows(at):
+            return [*series, *((str(n), [at.get(n, 0.0) if x == j else None for x in range(size)]) for n, j in zip(numbers, places))]
+        made = parse_xml(_chart_data(names, rows({})).xml_bytes(XL_CHART_TYPE.LINE))
+        plot = ch._chartSpace.find(".//" + qn("c:lineChart"))
+        plot = _line_plot(ch) if plot is None else plot
+        sers = {}
+        for n, j, ser in zip(numbers, places, made.findall(".//" + qn("c:ser"))[len(series):]):
+            _as_number(ser, j, self.deck._on(DARK))
+            old = plot.findall(qn("c:ser"))
+            (old[-1] if old else plot.find(qn("c:varyColors"))).addnext(ser)
+            sers[n] = ser
+            if ch.has_legend:
+                _not_in_legend(ch, ser)
+
+        def tell(at):
+            at = {n: float(f"{v:.6g}") for n, v in at.items()}
+            if at != part.told:
+                for n, v in at.items():
+                    next(sers[n].iterfind(qn("c:val") + "//" + qn("c:v"))).text = f"{v:.12g}"
+                ch.part.chart_workbook.update_from_xlsx_blob(_chart_data(names, rows(at)).xlsx_blob)          # "Edit data" would lose them otherwise
+                part.told = at
+        part.told = None
+        return tell
+
+    def _plot_size(self, ch, names, b):
+        """(width, height) of the plot area of a chart in this box, near enough to keep a number clear of a line or a figure."""
+        key = sum(0.4 + _wide(n, LABEL) for n, _ in self._part_of(ch).data[1]) if ch.has_legend else 0
+        under = max((_lines(str(n), LABEL, 0.95 * b.w / max(1, len(names))) for n in names), default=1)
+        return b.w, max(0.8, b.h - math.ceil(key / b.w) * 1.5 * _high(LABEL) - min(3, under) * _high(LABEL) - 0.2)
+
+    def _numbers_over(self, ch, names, series, k, numbers, ends, stacked):
+        """The numbers of marked columns: over the figure of the bar, or under it where the bar hangs down. The axis grows to hold them."""
+        tell, ring, label = self._in_chart(ch, numbers, [e[0] for e in ends]), _ring() / 72, _high(LABEL) + 0.08
+        bars, limits = series[:k], [vs[0] for vs in series[k:] if vs and len(set(vs)) == 1]
+        tops = [sum(v for v in c if v and v > 0) for c in zip(*bars)] if stacked else [max((v for v in c if v is not None), default=0) for c in zip(*bars)]
+        feet = [sum(v for v in c if v and v < 0) for c in zip(*bars)] if stacked else [min((v for v in c if v is not None), default=0) for c in zip(*bars)]
+
+        def place(b):
+            _, tall = self._plot_size(ch, names, b)
+            there, held = {}, [(v, label, 1) for v in tops] + [(v, label, -1) for v in feet if v < 0] + [(v, 0.1, 1 if v > 0 else -1) for v in limits]
+            for n, (j, _, end, figure, side) in zip(numbers, ends):
+                top = max(end, tops[j]) if side > 0 else min(end, feet[j])                        # over the whole group: it stands in its middle
+                off = (label if figure else 0.05) + 0.55 * ring + 1.15 * ring * sum(1 for m, *_ in there.values() if m == (j, side))
+                there[n] = ((j, side), top, off)
+                held.append((top, off + 0.6 * ring, side))
+            low, high = _hold(held, tall)
+            ch.value_axis.minimum_scale, ch.value_axis.maximum_scale = low, high
+            tell({n: top + key[1] * off * (high - low) / tall for n, (key, top, off) in there.items()})
+        self._after(self._part_of(ch), place)
+
+    def _numbers_near(self, ch, names, lines, numbers, marks, limits, labels, say):
+        """The numbers of marked points and lines: over or under the point, where no line, figure or other number stands."""
+        def point(j, i):
+            if i is not None:
+                j = max(x for x, v in enumerate(lines[i]) if v is not None) if j is None else j
+                return j, lines[i][j]
+            return j, max(vs[j] for vs in lines[limits:] or lines if vs[j] is not None)
+        at = [point(j, i) for j, i in marks]
+        tell, ring, label, va = self._in_chart(ch, numbers, [j for j, _ in at]), _ring() / 72, _high(LABEL), ch.value_axis
+        low, high, unit = va.minimum_scale, va.maximum_scale, va.major_unit
+
+        def place(b):
+            wide, tall = self._plot_size(ch, names, b)
+            wide -= max(_wide(say(v), LABEL) for v in (low, high)) + 0.1                          # the figures of the axis stand beside it
+            for more in range(4):
+                top, taken, sure = high + more * unit, [], True
+
+                def spot(j, v):
+                    return (j + 0.5) * wide / len(names), (v - low) / (top - low) * tall
+                runs = [[spot(j, v) for j, v in enumerate(vs) if v is not None] for vs in lines]
+                boxes = []
+                for i, j, where in labels:
+                    (x, y), w = spot(j, lines[i][j]), _wide(say(lines[i][j]), LABEL, True) + 0.1
+                    x, y = (x + 0.08 + w / 2, y) if where == XL_LABEL_POSITION.RIGHT else (x, y + (label / 2 + 0.08) * (-1 if where == XL_LABEL_POSITION.BELOW else 1))
+                    boxes.append((x - w / 2, y - label / 2, x + w / 2, y + label / 2))
+                for j, v in at:
+                    x, y = spot(j, v)
+                    best = None
+                    for far in (1.15, 1.6, 2.1, 2.7):
+                        for side in (1, -1):
+                            c = y + side * far * ring
+                            free = min([_from_run((x, c), run) for run in runs] + [math.hypot(max(l - x, 0, x - r), max(d - c, 0, c - u)) for l, d, r, u in boxes]
+                                       + [math.dist((x, c), o) - ring / 2 for o in taken])
+                            free = free if 0.6 * ring <= c <= tall - 0.6 * ring else -1.0
+                            if best is None or min(free, 0.6 * ring) > min(best[0], 0.6 * ring) + 0.01:
+                                best = free, c
+                    sure &= best[0] >= 0.5 * ring
+                    taken.append((x, best[1]))
+                if sure:
+                    break
+            va.maximum_scale = round(top, 6)
+            tell({n: low + c / tall * (top - low) for n, (_, c) in zip(numbers, taken)})
+        self._after(self._part_of(ch), place)
+
+    def _numbers_beside(self, ch, names, bars, numbers, ends, gap, say, stacked):
+        """The numbers of marked bars that lie down. A line cannot be combined with them, so these are circles laid over the chart, beside
+        the figure of the bar, whose place is known because the plot area is pinned. One group, so that they can be moved as one."""
+        part, dots = self._part_of(ch), {}
+        group = self.slide.shapes.add_group_shape()
+        group.name = "Marks"
+        part.shapes.append(group)
+        for n in numbers:
+            dots[n] = _number_dot(group.shapes, n, self.deck._on(DARK))
+        k, rows = len(bars), len(names)
+        thick = 1 / (1 if stacked else k + 0.05 * (k - 1) + gap / 100)                             # of a bar, as a share of its row
+
+        def place(b):
+            key = math.ceil(sum(0.4 + _wide(s.name, LABEL) for s in ch.plots[0].series) / b.w) * 1.5 * _high(LABEL) if ch.has_legend else 0
+            left = min(0.4 * b.w, max(max(_wide(bit, LABEL) for bit in str(n).split("\n")) for n in names) + 0.15)
+            wide, tall = b.w - left - 0.05, b.h - key - 0.1
+            ring = max(0.16, min(_ring() / 72, 0.95 * tall / rows * (1 if stacked else max(thick, 0.7 / k))))
+            sums = [[sum(v for v in c if v and s * v > 0) for c in zip(*bars)] if stacked else [s * max((s * v for v in c if v is not None), default=0) for c in zip(*bars)] for s in (1, -1)]
+            held = [(v, _wide(say(v), LABEL) + 0.12, s) for s, vs in zip((1, -1), sums) for v in vs if s > 0 or v < 0]
+            there = {}
+            for n, (j, i, end, figure, side) in zip(numbers, ends):
+                off = (_wide(figure, LABEL) + 0.12 if figure and not stacked else 0.05) + 0.55 * ring + 1.15 * ring * sum(1 for row, *_ in there.values() if row == (j, None if stacked else i, side))
+                there[n] = ((j, None if stacked else i, side), end, off)
+                held.append((end, off + 0.6 * ring, side))
+            low, high = _hold(held, wide)
+            _pin(ch, left / b.w, (key + 0.05) / b.h, wide / b.w, tall / b.h)
+            ch.value_axis.minimum_scale, ch.value_axis.maximum_scale = low, high
+            for n, ((j, i, side), end, off) in there.items():
+                x = b.x + left + (end - low) / (high - low) * wide + side * off
+                inner = 0.5 if i is None else thick * (gap / 200 + 1.05 * i + 0.5)
+                y = b.y + key + 0.05 + tall * (j + inner) / rows
+                _place(dots[n], Box(x - ring / 2, y - ring / 2, ring, ring))
+                _type(dots[n], round(11 * ring * 72 / 17))
+            group._element.recalculate_extents()
+        self._after(part, place)
 
     def bridge(self, box, steps, title="", fmt=""):
         """From one total to another: [("Budget", 10.5), ("Price", -1.6), ("Cost", 0.8), ("Actual", 9.7)]. The first and the last
@@ -2304,10 +2568,7 @@ class Page:
         heads, top, head_at = self._head(box, title, "Chart title")
         if not title:
             self.fault('nobody can tell what the chart shows: give it title="EBITDA by site, € million"')
-        cd = CategoryChartData()
-        cd.categories = [str(n) for n in names]
-        for n, v in series.items():
-            cd.add_series(str(n), [None if x is None else float(f"{x:.12g}") for x in v])     # whole, as 17.448% cut to 17.45% shows as 17.5%
+        cd = _chart_data(names, series.items())
         gf = self.slide.shapes.add_chart(kind, Inches(box.x), Inches(box.y + top(0)), Inches(box.w), Inches(max(1, box.h - top(0))), cd)
         gf.name, ch = "Chart", gf.chart
         gf._element.nvGraphicFramePr.cNvPr.set("descr", f"{title or 'Chart'}. " + "; ".join(     # read out to people who can't see it
@@ -2344,6 +2605,7 @@ class Page:
             _down([gf], y + top(step), max(least, h - top(step)))
             return top(step) + max(least, h - top(step))
         self._add(f"the chart {str(title)[:40]!r}", box, [*heads, gf], lambda step: top(step) + least, put, lambda step: top(step) + most, flex=True)
+        self.parts[-1].data = [str(n) for n in names], [(str(n), list(v)) for n, v in series.items()]          # for the numbers of the marks
         return ch
 
     def picture(self, box, path, about=""):
@@ -2508,23 +2770,139 @@ def _no_label(s, j):
     etree.SubElement(dl, qn("c:delete")).set("val", "1")
 
 
+def _chart_data(names, series):
+    """What a chart draws and its sheet holds. series: [(name, values)]."""
+    cd = CategoryChartData()
+    cd.categories = [str(n) for n in names]
+    for n, vs in series:
+        cd.add_series(str(n), [None if v is None else float(f"{v:.12g}") for v in vs])       # whole, as 17.448% cut to 17.45% shows as 17.5%
+    return cd
+
+
+def _pin(ch, x, y, w, h):
+    """The plot area without its axes stands at these shares of the chart in every program, so that what is laid over it has a place."""
+    area = ch._chartSpace.find(".//" + qn("c:plotArea"))
+    lay = area.find(qn("c:layout"))
+    if lay is None:
+        lay = etree.Element(qn("c:layout"))
+        area.insert(0, lay)
+    for old in list(lay):
+        lay.remove(old)
+    man = etree.SubElement(lay, qn("c:manualLayout"))
+    for k, v in (("layoutTarget", "inner"), ("xMode", "edge"), ("yMode", "edge"), ("x", x), ("y", y), ("w", w), ("h", h)):
+        etree.SubElement(man, qn("c:" + k)).set("val", v if isinstance(v, str) else f"{v:.5f}")
+
+
+def _ring():
+    """The circle around the number of a mark, in points: a sheet is read from nearer."""
+    return 17 if W > H else 14
+
+
+def _hold(held, long):
+    """(low, high) of an axis this many inches long, with zero on it, that holds every (value, inches needed beyond it, side 1 or -1)."""
+    low, high = min(0.0, *(v for v, *_ in held)), max(0.0, *(v for v, *_ in held))
+    high = high if high > low else 1.0
+    for _ in range(80):
+        per = (high - low) / long
+        low, high = (min([low, *(v - min(d, 0.4 * long) * per for v, d, s in held if s < 0)]), max([high, *(v + min(d, 0.4 * long) * per for v, d, s in held if s > 0)]))
+    return tuple(float(f"{x:.4g}") for x in (low, high))
+
+
+def _from_run(p, run):
+    """How far a place is from a drawn line, both in inches."""
+    best = min((math.dist(p, q) for q in run), default=9.0)
+    for (ax, ay), (bx, by) in zip(run, run[1:]):
+        t = max(0.0, min(1.0, ((p[0] - ax) * (bx - ax) + (p[1] - ay) * (by - ay)) / (((bx - ax) ** 2 + (by - ay) ** 2) or 1)))
+        best = min(best, math.dist(p, (ax + t * (bx - ax), ay + t * (by - ay))))
+    return best
+
+
+def _line_plot(ch):
+    """An empty group of lines on the axes of a column chart, drawn over its columns."""
+    bars, new = ch._chartSpace.find(".//" + qn("c:barChart")), OxmlElement("c:lineChart")
+    for k, v in (("grouping", "standard"), ("varyColors", "0"), ("marker", "1")):
+        etree.SubElement(new, qn("c:" + k)).set("val", v)
+    for ax in bars.findall(qn("c:axId")):
+        new.append(copy.deepcopy(ax))
+    bars.addnext(new)
+    return new
+
+
+def _not_in_legend(ch, ser):
+    gone = etree.Element(qn("c:legendEntry"))
+    etree.SubElement(gone, qn("c:idx")).set("val", ser.find(qn("c:idx")).get("val"))
+    etree.SubElement(gone, qn("c:delete")).set("val", "1")
+    legend = ch._chartSpace.find(".//" + qn("c:legend"))
+    (legend.findall(qn("c:legendEntry")) or [legend.find(qn("c:legendPos"))])[-1].addnext(gone)
+
+
+def _as_number(ser, j, color):
+    """A line of a chart that is only the number of a mark: a filled circle on its point j with the name of the line in it. The point
+    has no c:spPr and the line no label of its own, so that nobody reads it as a figure, neither LibreOffice nor the trace."""
+    def sub(parent, tag, **more):
+        el = etree.SubElement(parent, qn(tag))
+        for k, v in more.items():
+            el.set(k, str(v))
+        return el
+
+    def shows(parent, name):
+        for k in ("LegendKey", "Val", "CatName", "SerName", "Percent", "BubbleSize"):
+            sub(parent, "c:show" + k, val=int(name and k == "SerName"))
+    for old in ser.findall(qn("c:spPr")) + ser.findall(qn("c:dLbls")) + ser.findall(qn("c:dPt")):
+        ser.remove(old)
+    look = etree.Element(qn("c:spPr"))
+    sub(sub(look, "a:ln"), "a:noFill")
+    ser.find(qn("c:tx")).addnext(look)
+    point, labels = etree.Element(qn("c:dPt")), etree.Element(qn("c:dLbls"))
+    sub(point, "c:idx", val=j)
+    mark = sub(point, "c:marker")
+    sub(mark, "c:symbol", val="circle")
+    sub(mark, "c:size", val=_ring())
+    fill = sub(mark, "c:spPr")
+    sub(sub(fill, "a:solidFill"), "a:schemeClr", val="tx2")
+    sub(sub(fill, "a:ln"), "a:noFill")
+    sub(point, "c:bubble3D", val=0)
+    ser.find(qn("c:marker")).addnext(point)
+    lab = sub(labels, "c:dLbl")
+    sub(lab, "c:idx", val=j)
+    sub(sub(lab, "c:spPr"), "a:noFill")
+    words = sub(lab, "c:txPr")
+    sub(words, "a:bodyPr", wrap="none", lIns=0, tIns=0, rIns=0, bIns=0, anchor="ctr")
+    par = sub(words, "a:p")
+    run = sub(sub(par, "a:pPr"), "a:defRPr", sz=round(100 * _ring() * 11 / 17), b=1)
+    sub(sub(run, "a:solidFill"), "a:schemeClr", val="bg1" if color == PAPER else "tx1")
+    sub(par, "a:endParaRPr", lang="en-US")
+    sub(lab, "c:dLblPos", val="ctr")
+    shows(lab, True)
+    shows(labels, False)
+    point.addnext(labels)
+
+
+def _number_dot(shapes, n, color):
+    """The number of a mark as a circle of its own, for a place that a chart has no point for."""
+    dot = shapes.add_shape(MSO_SHAPE.OVAL, 0, 0, Pt(_ring()), Pt(_ring()))
+    dot.name = "Mark"
+    dot._element.remove(dot._element.find(qn("p:style")))
+    _solid(dot.fill, DARK)
+    dot.line.fill.background()
+    tf = dot.text_frame
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+    tf.word_wrap, tf.vertical_anchor = False, MSO_ANCHOR.MIDDLE
+    _fill(tf.paragraphs[0], str(n), 11, color, True)
+    tf.paragraphs[0].alignment = PP_ALIGN.CENTER
+    return dot
+
+
 def _as_lines(ch, n, total=""):
     """The last n series of a column chart become lines on the same axes. total: the last one is only figures, in this format."""
-    bars = ch._chartSpace.find(".//" + qn("c:barChart"))
-    new = OxmlElement("c:lineChart")
-    etree.SubElement(new, qn("c:grouping")).set("val", "standard")
-    etree.SubElement(new, qn("c:varyColors")).set("val", "0")
+    new, bars = _line_plot(ch), ch._chartSpace.find(".//" + qn("c:barChart"))
     for ser in bars.findall(qn("c:ser"))[-n:]:
         for old in ser.findall(qn("c:invertIfNegative")):
             ser.remove(old)
         mark = OxmlElement("c:marker")
         etree.SubElement(mark, qn("c:symbol")).set("val", "none")
         ser.insert([etree.QName(x).localname for x in ser].index("tx") + 1, mark)
-        new.append(ser)
-    etree.SubElement(new, qn("c:marker")).set("val", "1")
-    for ax in bars.findall(qn("c:axId")):
-        new.append(copy.deepcopy(ax))
-    bars.addnext(new)
+        new.find(qn("c:marker")).addprevious(ser)
     line = next(x for x in ch.plots if x._element.tag == qn("c:lineChart"))
     for s in line.series:
         _dashed(s)
@@ -2532,10 +2910,7 @@ def _as_lines(ch, n, total=""):
         s.format.line.fill.background()
         _labels(s, total, XL_LABEL_POSITION.ABOVE, INK)
         s.data_labels.font.bold = True
-        gone = etree.Element(qn("c:legendEntry"))
-        etree.SubElement(gone, qn("c:idx")).set("val", s._element.find(qn("c:idx")).get("val"))
-        etree.SubElement(gone, qn("c:delete")).set("val", "1")
-        ch._chartSpace.find(".//" + qn("c:legendPos")).addnext(gone)
+        _not_in_legend(ch, s._element)
 
 
 def _solid(fill, color):
