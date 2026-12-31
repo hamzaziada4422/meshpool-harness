@@ -100,8 +100,8 @@ ASKED = (
     "merger: interest raises the profit", "merger: synergies left out of the sum", "mine: royalty adds money", "fr cash: payments added",
 )
 # One cell beside it is worked out in another way, or every total leaves out a line that nothing reads, and that is all the file shows: told as a question
-# since round 2 of the reviews, where the same sign stood in right workbooks.
-BESIDE = ("merger: shares divided by the wrong price", "mine: closure never counted", "ar hotel: the return leaves out the sale")
+# since round 2 of the reviews, where the same sign stood in right workbooks. So is a figure 100 or 1,000 times its neighbours, since the last check of 31 Dec 2026.
+BESIDE = ("dcf: net debt in thousands", "price: volume rises with the price", "mine: price in one year in cents", "merger: shares divided by the wrong price", "mine: closure never counted", "ar hotel: the return leaves out the sale")
 # what needs somebody who knows finance: the second reader finds it or nobody does
 NOT_BY_CODE = (
     "group: Europe at the closing rate", "dcf: tax on EBITDA", "bond: factor turned round", "cap: the round counted as cash",

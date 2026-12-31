@@ -293,6 +293,13 @@ def test_a_reference_that_slipped_in_a_row_of_one_shape_stays_a_fault(tmp_path, 
     assert hits and (fix is None or hits[0]["level"] == "fault" and A.same_formula(A.repaired(hits[0]), fix)), hits
 
 
+@pytest.mark.parametrize("debt, level, fix", [(150_000_000, "fault", 150), (310_000, "question", None)])
+def test_an_amount_in_a_model_that_says_millions(tmp_path, debt, level, fix):
+    """Nothing else is above 640. 150 trillion is a slip of the unit that the label names; 310,000 may be right, and no figure is given."""
+    wb = book(Inputs=[["Input", "USD m"], ["Sales", 640], ["Costs", 410], ["Debt", debt], ["Cash", 45]], Model=[["USD m", *Y5], row("Sales", "={p}2*1.05", "=Inputs!B2"), row("Costs", "={p}3*1.05", "=Inputs!B3"), row("Profit", "={c}2-{c}3"), row("Debt", "={p}5-{c}4", "=Inputs!B4")])
+    assert [(f["level"], (f["fix"] or {}).get("value")) for f in A.check(tmp_path, wb) if f["where"] == "Inputs!B4"] == [(level, fix)]
+
+
 def test_a_name_with_a_year_over_another_year_stays_a_fault(tmp_path):
     found = A.check(tmp_path, plan(Board=[["USD m", "Value"], ["Sales 2027", "=Plan!C2"]]))
     assert [(f["where"], f["level"], f["fix"]["formula"]) for f in found] == [("Board!B2", "fault", "=Plan!D2")]

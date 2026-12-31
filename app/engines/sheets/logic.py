@@ -1162,7 +1162,10 @@ class Logic(Parts, More, Meaning, Beside):
             step = next((s for s in (1e6, 1e3) if abs(top.v) >= (200 if scale else 1e5) * nxt and abs(top.v) / s <= 20 * nxt and abs(top.v) / s >= 0.001 * nxt), None)
             if step:
                 unit = "in " + _SCALES.get(scale, f"units of {scale:,.0f}") if scale else "like the other amounts"
-                self.say("scale", top, f"{show(top.v)} stands in a model kept {unit}", f"The next largest amount is {show(nxt)}", "Say whether both are in one unit", level="question")
+                # 150,000,000 where the label says millions and nothing else is above 200: the unit is written there. 310,000 beside 640 may be right
+                proved = scale and abs(top.v) >= 1e5 * nxt and not self._noted(top)
+                self.say("scale", top, f"{show(top.v)} stands in a model kept {unit}", f"The next largest amount is {show(nxt)}", f"Write {top.v / step:,.6g}" if proved else "Say whether both are in one unit",
+                         level="fault" if proved else "question", fix=float(f"{top.v / step:.12g}") if proved else None)
         for t in self._tables("period"):
             for ln in t.lines:
                 cs = [ln.cells[i] for i in t.order() if t.heads[i].period and i in ln.cells and ln.cells[i].v]      # a floor and a start year stand before the first year
