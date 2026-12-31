@@ -11,8 +11,13 @@ from __future__ import annotations
 import contextlib
 import datetime as _dt
 import gc
+import json
 import os
+import pickle
 import re
+import subprocess
+import sys
+import tempfile
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,6 +34,7 @@ from engines.sheets.trace import key_of
 from meshpool_harness import numnorm as N, xl_values as XV
 
 KINDS = {".xlsx": "sheet", ".xlsm": "sheet.macroEnabled", ".xltx": "template", ".xltm": "template.macroEnabled"}
+LARGE = 1_000_000                         # bytes of a file from which its recalculation is worth a process of its own (as in modelmap.py)
 WIDE = 4000                               # a range of more cells than this names no blank cell to fill
 
 
@@ -283,6 +289,11 @@ def write(path, values: dict, out, labels: dict | None = None, sources: dict | N
     """The template with the values written in and nothing else touched. labels: {cell: new words} for titles, names and typed years. sources:
     {cell: words}: they go into the template's own source column, or come back under "sources" to be told. check=False: without the recalculation;
     the results that formulas had stored are then taken out."""
+    with _Ahead(path, values if check and not labels and not sources else None) as ahead:
+        return _write(path, values, out, labels, sources, check, ahead)
+
+
+def _write(path, values, out, labels, sources, check, ahead) -> dict:
     t = Template(path)
     put, placed, refused = {}, [], []
     for key, v in (values or {}).items():
@@ -316,7 +327,51 @@ def write(path, values: dict, out, labels: dict | None = None, sources: dict | N
     blank = [p["cell"] for k, p in t.places.items() if p.get("blank") and k not in put]
     return {"xlsx": str(out), "placed": placed, "labels": named, "not_placed": refused, "blank": blank, "sources": said,
             "old_sources": {f"{k[0]}!{letters(k[2])}{k[1]}": " ".join(y.v.split()) for k, y in olds.items()},
-            **_after(t.b, out, [k for k, p in t.places.items() if p.get("blank") and k not in put], check)}
+            **_after(t.b, out, [k for k, p in t.places.items() if p.get("blank") and k not in put], check, ahead.shown(t.b, put))}
+
+
+class _Ahead:
+    """What the formulas of a large workbook show with the values in it, worked out in a process of its own (modelmap.py, filled) while this one
+    opens the template. It counts only when exactly these values were placed."""
+
+    def __init__(self, path, values):
+        self.p, self.new = None, {}
+        try:
+            if not values or os.path.getsize(path) <= LARGE or Path(path).suffix.lower() not in (".xlsx", ".xlsm") or any(not isinstance(v, (int, float)) for v in values.values()):
+                return
+            with zipfile.ZipFile(path) as z:
+                sheets = list(_parts(z))
+            for key, v in values.items():
+                sh, at = key_of(str(key), sheets)
+                self.new[(sh, *coordinate_to_tuple(at))] = v
+        except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile):      # Template and takes() have the words for it
+            return
+        said = json.dumps([[[*k, v] for k, v in self.new.items()]])
+        if len(said) > 100_000:                                # more than a command line takes
+            return
+        self.dir = tempfile.TemporaryDirectory(prefix="fill_")
+        self.out = os.path.join(self.dir.name, "shown")
+        kit = Path(__file__).resolve().parents[1] / "office_kits" / "excel" / "tools" / "modelmap.py"
+        self.p = subprocess.Popen([sys.executable, str(kit), "part", "filled", os.path.abspath(path), said, "-o", self.out], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        if self.p is not None:
+            self.p.wait()                                      # it takes its own copies away at its end
+            self.dir.cleanup()
+
+    def shown(self, b: Book, put: dict) -> dict | None:
+        """{sheet: {(row, column): what the formula there shows}}, or None: then the filled file itself is to be recalculated."""
+        if self.p is None or {k: _stored(v) for k, v in put.items()} != {k: _stored(v) for k, v in self.new.items()} or any(_beside(b, *k) for k in put):
+            return None                                        # a cell that takes the look of its neighbour: a look can change a result
+        if self.p.wait() != 0:
+            return None
+        with open(self.out, "rb") as f:
+            got = pickle.load(f)
+        at = {ws.title: cells for ws, (_, cells) in zip(b.wb.worksheets, got or ())}     # by position: LibreOffice cuts long names
+        return at if got and all((x.r, x.c) in at.get(x.sheet, ()) for x in b.formulas) else None
 
 
 def _old_source(b: Book, k: tuple) -> Cell | None:
@@ -542,19 +597,22 @@ def _recalculates(xml: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ what it works out to
-def _after(b: Book, out, blank: list, check: bool) -> dict:
-    """The errors and the failing checks of the filled workbook, recalculated. What only waits for a cell that is still blank is counted apart."""
+def _after(b: Book, out, blank: list, check: bool, shown: dict | None = None) -> dict:
+    """The errors and the failing checks of the filled workbook, recalculated. What only waits for a cell that is still blank is counted apart.
+    shown: what its formulas show, when that is known already."""
     from engines.sheets.qa import values_or_why
     if not b.formulas:
         return {"errors": [], "checks": [], "waiting": 0, "why": ""}
-    wb, why = values_or_why(str(out)) if check else (None, "")
-    at = {ws.title: wb.worksheets[k]._cells for k, ws in enumerate(b.wb.worksheets) if k < len(wb.worksheets)} if wb is not None else {}       # by position: LibreOffice cuts long names
+    why = ""
+    if shown is None and check:
+        wb, why = values_or_why(str(out))
+        shown = {ws.title: {at: c.value for at, c in wb.worksheets[k]._cells.items()} for k, ws in enumerate(b.wb.worksheets) if k < len(wb.worksheets)} if wb is not None else None      # by position: LibreOffice cuts long names
     now: dict = {sh: {} for sh in b.sheets}
     for x in b.formulas:
-        now[x.sheet][x.r, x.c] = getattr(at.get(x.sheet, {}).get((x.r, x.c)), "value", None)
+        now[x.sheet][x.r, x.c] = (shown or {}).get(x.sheet, {}).get((x.r, x.c))
     waits = {x.key for x in b.after(blank)}
     errors, checks, waiting = [], [], 0
-    for x in b.formulas if wb is not None else ():
+    for x in b.formulas if shown is not None else ():
         v = now[x.sheet][x.r, x.c] = XV.own_error(x.f, now[x.sheet][x.r, x.c])
         x.v = v
         bad = isinstance(v, str) and v.startswith("#") and v in XV._ERRORS

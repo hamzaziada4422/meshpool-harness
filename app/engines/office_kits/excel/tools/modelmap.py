@@ -113,8 +113,9 @@ class _Formulas(WorkSheetParser):
         return 0, [self.parse_cell(c) for c in row if c.find(FORMULA_TAG) is not None]
 
 
-def figures(path):
-    """[(sheet, {(row, column): what the formula there shows})] of a workbook as it is saved. Array formulas over several cells are not covered."""
+def figures(path, bare=False):
+    """[(sheet, {(row, column): what the formula there shows})] of a workbook as it is saved. Array formulas over several cells are not covered.
+    bare: with the formulas that show nothing, as None."""
     seen, got = load_workbook(path, read_only=True, data_only=True), []
     try:
         for ws in seen.worksheets:
@@ -122,7 +123,7 @@ def figures(path):
             with ws._get_source() as f:
                 p = _Formulas(f, ws._shared_strings, data_only=True, epoch=seen.epoch, date_formats=seen._date_formats, timedelta_formats=seen._timedelta_formats)
                 for _, cells in p.parse():
-                    held.update(((c["row"], c["column"]), c["value"]) for c in cells if c["value"] is not None)
+                    held.update(((c["row"], c["column"]), c["value"]) for c in cells if bare or c["value"] is not None)
             got.append((ws.title, held))
     finally:
         seen.close()
@@ -145,7 +146,7 @@ def apart(do, path, *more):
 
 def cmd_part(a):
     with open(a.o, "wb") as f:
-        pickle.dump({"figures": figures, "straight": straight}[a.what](a.model, *json.loads(a.more)), f)
+        pickle.dump({"figures": figures, "straight": straight, "filled": filled}[a.what](a.model, *json.loads(a.more)), f)
 
 
 class _Value:
@@ -894,9 +895,9 @@ def straight(path, sets, out):
     return None if sure is None else (new, sure)
 
 
-def patch(path, new, out):
+def patch(path, new, out, keep=False):
     """Writes a copy with these values ({cell: a number, a text, yes or no}) into the parts of the file, without opening the workbook: every formula
-    loses the figure it shows, and all else stays byte for byte. Whether the figures of the file can be believed when they prove right; None when
+    loses the figure it shows (keep=True: it keeps it), and all else stays byte for byte. Whether the figures of the file can be believed when they prove right; None when
     the file can't be written this way (an array formula, another kind of file), and then there is no copy."""
     from xml.sax.saxutils import escape
     from meshpool_harness.xl_values import _sheet_parts
@@ -911,9 +912,10 @@ def patch(path, new, out):
                 if info.filename in part:
                     if MANY_CELLS.search(data) or b"<sheetData" not in data:
                         return None
-                    all_ = data.count(b"</f>") + len(re.findall(rb"<f\b[^>]*/>", data))
-                    sure = sure and not CHANCE_IN.search(data) and sum(bool(m[2]) for m in SHOWN.finditer(data)) == all_
-                    data = SHOWN.sub(rb"\1", data)
+                    if not keep:
+                        all_ = data.count(b"</f>") + len(re.findall(rb"<f\b[^>]*/>", data))
+                        sure = sure and not CHANCE_IN.search(data) and sum(bool(m[2]) for m in SHOWN.finditer(data)) == all_
+                        data = SHOWN.sub(rb"\1", data)
                     for (sheet, r, c), v in new.items():
                         if sheet == part[info.filename]:
                             said = (b' t="b"', b"<v>%d</v>" % v) if isinstance(v, bool) else (b"", b"<v>%s</v>" % repr(v).encode()) if number(v) else \
@@ -929,6 +931,14 @@ def patch(path, new, out):
     except (KeyError, ValueError, OSError, zipfile.BadZipFile):
         return None
     return sure
+
+
+def filled(path, new):
+    """figures() of the file with these values ([sheet, row, column, value]) written in and recalculated, for engines.sheets.fill_in, which opens
+    the file meanwhile. None when patch() can't write them or there is no recalculation."""
+    copy = os.path.join(_scratch("fi-"), "filled_" + os.path.basename(path))
+    made = recalculated_copy(copy)[0] if patch(path, {(sh, r, c): v for sh, r, c, v in new}, copy, keep=True) is not None else None
+    return figures(made, bare=True) if made else None
 
 
 def proved(b, m, touched, now):
