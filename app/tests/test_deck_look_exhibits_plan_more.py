@@ -6,7 +6,7 @@ import itertools
 import pytest
 from pptx.oxml.ns import qn
 
-from deck_look import SIDES, IDS, Colours, cells, contrast, items, named, off_the_page, opened, save, saying, shapes, tables, words_over_words
+from deck_look import SIDES, IDS, Colours, cells, contrast, items, named, off_the_page, opened, right, save, saying, shapes, tables, words_over_words
 import deck as D
 from test_deck_look_exhibits_plan import AR, GATES, STREAMS, _bar, _bars, _diamonds, _grid, _plan, _prs, _spans
 
@@ -305,3 +305,28 @@ def test_a_plan_shares_its_page_with_words(tmp_path):
     slide = opened(tmp_path / "w.pptx").slides[0]
     assert faults == [] and words_over_words(slide) == [] and off_the_page(_prs(slide)) == []
     assert _bar(slide, "Close the old one")[0].b < saying(slide, "What we ask")[0].y
+
+
+def test_a_figure_of_the_deck_is_written_into_a_task_and_a_gate(tmp_path):
+    d = D.Deck()
+    d.figures({"drivers": "64", "notice": "90 days"})
+    p = d.page("The hall is handed over in May, once the board has agreed", source="Project office")
+    p.plan(p.body, _dated([("Jan", "Mar"), ("Feb", "May"), ("May", "Jun")], People=[("Train {drivers} drivers", "Feb", "Apr", "Ben")]), gates=[("Apr", "{notice} on time")], title="Plan for 2027")
+    faults, _ = save(d, tmp_path / "f.pptx")
+    slide = opened(tmp_path / "f.pptx").slides[0]
+    assert faults == [] and "Train 64 drivers" in [c for r in cells(tables(slide)[0]) for c in r] and len(saying(slide, "90 days on time")) == 1
+
+
+def test_a_whole_status_page_on_a4_raises_nothing(tmp_path):
+    """One plan is little for a sheet, and save() says so of any part. With what else such a page holds there is nothing to say."""
+    d = D.Deck(paper="A4")
+    p = d.page("The move is on time, and the board decides on the hall in April", source="Project office, December 2026")
+    top, middle, low = p.body.rows(5, 3, 2)
+    p.plan(top, {**STREAMS, "Customers": [("Write to the largest", "Feb", "Mar", "Dora"), ("Move the first orders", "Apr", "Jun", "Dora")]}, gates=GATES, title="Plan for 2027")
+    p.table(middle, [["What is open", "Who decides", "By when"], ["The lease of the hall in Leeds", "The board", "April"], ["The shifts from May on", "Ben and the works council", "April"],
+                     ["The date on which Hull runs alone", "Cem", "July"], ["The last day of the old stock list", "Cem", "August"], ["Who trains the night shift", "Ben", "May"]], title="What is still open")
+    p.bullets(low, "The stock has begun to move to Hull, and nothing was lost on the way.", "The shifts are agreed with one of the two teams, the other answers in April.",
+              "The two stock lists are joined in June, a month before Hull runs alone.", head="Where we stand")
+    right(d, tmp_path / "w.pptx")
+    slide = opened(tmp_path / "w.pptx").slides[0]
+    assert words_over_words(slide) == [] and off_the_page(_prs(slide)) == [] and items(_prs(slide)) == []
