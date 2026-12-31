@@ -317,7 +317,8 @@ def test_document_grid_answers_only_from_each_rows_passages(tmp_path):
     path = G.to_excel(g, c, str(tmp_path / "grid.xlsx"))
     wb = load_workbook(path)
     ws = wb["Grid"]
-    assert ws["B2"].value.startswith("$12.4 billion [S") and ws["B2"].hyperlink.target == "https://www.sec.gov/alpha"
+    assert ws["B2"].value == 12.4 and "$ billion" in ws["B1"].value and ws["B2"].hyperlink.target == "https://www.sec.gov/alpha"    # one unit: figures
+    assert ws["C2"].value == "About $1.1 billion next year"
     assert ws["C3"].value == G.NOT_FOUND and ws["C3"].comment is not None
     assert wb["Sources"]["A2"].value.startswith("S") and "Alpha Corp" in wb["Sources"]["B2"].value
     assert G.check_cell("$12.4 billion", ["S9.p1"], {"S1.p1": "x"}).startswith("cites passages")

@@ -116,6 +116,18 @@ def test_mixed_units_stay_text(tmp_path):
     assert all(isinstance(c.value, str) for c in got) and "EGP" in got[0].value and "USD" in got[1].value and head.value.strip() == RENT
 
 
+@pytest.mark.parametrize("answer, value, unit", [("EGP 12,000", 12000, "EGP"), ("60 days", 60, "days"), ("7.5%", 0.075, "%"), ("٧٫٥٪", 0.075, "%"), ("USD 1.25 million", 1.25, "USD million"),
+                                                 ("١٢٬٥٠٠ جنيه", 12500, "جنيه"), ("-3.2%", -0.032, "%"), ("14.10", 14.10, "")])
+def test_what_is_a_figure(answer, value, unit):
+    got = G._figure(answer)
+    assert got and got[0] == pytest.approx(value) and got[2] == unit, got
+
+
+@pytest.mark.parametrize("answer", ["31 December 2027", "At least 60 days", "60 to 90 days", "12/2027", "0100123", "ISO-9001", "Yes", "60 days after the landlord's notice", "12,34,5", "Clause 14(b)", "3rd floor"])
+def test_what_is_no_figure_stays_text(answer):
+    assert G._figure(answer) is None
+
+
 def test_an_answer_that_starts_with_an_equals_sign_stays_text(tmp_path):
     c = R.Corpus(str(tmp_path), now="2026-12-31")
     D.word(tmp_path / "a.docx", LEASE.format(rent="EGP 9,000"))

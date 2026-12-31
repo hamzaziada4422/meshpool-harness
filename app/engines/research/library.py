@@ -950,10 +950,13 @@ def _whole(p: Path, unread: list) -> str:
 def _whole_pdf(p: Path, unread: list) -> str:
     from meshpool_harness import docread as DR, pdfium_lock as PL, pdfpages as PP
     from engines.research.tables import in_reading_order
-    with PL.reader(p) as r:
-        if r.is_encrypted and not int(r.decrypt("")):
-            raise ValueError(f"{p.name} is password-protected.")
-        n = len(r.pages)
+    try:
+        with PL.reader(p) as r:
+            n = 0 if r.is_encrypted and not int(r.decrypt("")) else len(r.pages)
+    except Exception as e:                                       # noqa: BLE001
+        raise ValueError(f"it could not be opened as a PDF, so it may be damaged ({e})") from e
+    if not n:
+        raise ValueError(f"{p.name} is password-protected or has no pages.")
     torn: list[tuple] = []                                       # (page, why)
 
     def read(a: int, b: int) -> str:
