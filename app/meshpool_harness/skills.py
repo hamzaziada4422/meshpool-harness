@@ -328,12 +328,32 @@ def _install_dir(src: Path, target: Path) -> None:
     shutil.copytree(src, tmp, copy_function=shutil.copyfile, ignore=_ignore_junk)
     old = target.with_name(f".{target.name}.{os.getpid()}.old")
     try:
+        for rel in _own_files(target):                # what the person put beside it, or changed in it, comes along
+            p, n = tmp / rel, 2
+            while p.exists() and p.read_bytes() != (target / rel).read_bytes():
+                p, n = (tmp / rel).with_name(f"{rel.stem} ({n}){rel.suffix}"), n + 1
+            p.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(target / rel, p)
         if target.exists():
             os.replace(target, old)
-        os.replace(tmp, target)
+        try:
+            os.replace(tmp, target)
+        except OSError:
+            if old.exists():
+                os.replace(old, target)               # the old one back in its place, before the rest is cleared away
+            raise
     finally:
         shutil.rmtree(old, ignore_errors=True)
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _own_files(d: Path) -> list:
+    """The files of an installed skill that are newer than its SKILL.md: all of a skill is copied in one go, so these came or changed later."""
+    first = d / "SKILL.md"
+    if not first.is_file():
+        return []
+    since = first.stat().st_mtime + 60
+    return [p.relative_to(d) for p in d.rglob("*") if p.is_file() and not junk_path(p, d) and "__pycache__" not in p.parts and p.stat().st_mtime > since]
 
 
 # Default skills the app no longer ships. An install that still has one as shipped, byte for byte, loses it; an edited copy
@@ -350,7 +370,12 @@ def _remove_unedited_retired(dst: Path) -> None:
         have = dst / name / "SKILL.md"
         try:
             if have.is_file() and hashlib.sha256(have.read_bytes()).hexdigest() in shipped:
-                shutil.rmtree(dst / name)
+                own = _own_files(dst / name)
+                if not own:
+                    shutil.rmtree(dst / name)
+                    continue
+                for p in [p for p in (dst / name).rglob("*") if p.is_file() and p.relative_to(dst / name) not in own]:
+                    p.unlink()
         except OSError:
             pass                                      # a locked file: the next start tries again
 
@@ -757,6 +782,24 @@ def update(sid: str, text: str) -> dict:
     return get(sid)
 
 
+def _place(sid: str, files: dict) -> str:
+    """Puts these files ({path in the skill: bytes}) into a skill's folder and gives its id: a skill that is there and is another one stays as it is,
+    and the new one takes the next free name, in its own SKILL.md too."""
+    base, n = sid, 2
+    while (folder() / sid).exists() and not all((folder() / sid / rel).is_file() and (folder() / sid / rel).read_bytes() == d for rel, d in files.items()):
+        sid, n = f"{base}-{n}", n + 1
+        text = re.sub(rb"(?s)\A(---\r?\n(?:(?!---)[^\n]*\n)*?)name:[^\r\n]*", rb"\1name: " + sid.encode(), files["SKILL.md"], count=1)
+        files = {**files, "SKILL.md": text}
+    d = folder() / sid
+    for rel, data in files.items():
+        p = (d / rel).resolve()
+        if d.resolve() not in p.parents:
+            continue
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+    return sid
+
+
 def add_files(files: list[tuple[str, bytes]]) -> list[dict]:
     """Add skills from uploads: a .zip of one or more skill folders, a SKILL.md, or files of one folder
     (names like my-skill/SKILL.md, my-skill/scripts/x.py)."""
@@ -778,36 +821,22 @@ def add_files(files: list[tuple[str, bytes]]) -> list[dict]:
                 text = front_matter(name=slug(meta_name), description=first[:120]) + f"\n{body}"
                 meta = {"name": meta_name}
                 data = text.encode("utf-8")
-            sid = slug(meta.get("name") or "skill")
-            d = folder() / sid
-            d.mkdir(parents=True, exist_ok=True)
-            (d / "SKILL.md").write_bytes(data)
-            added.append(sid)
+            added.append(_place(slug(meta.get("name") or "skill"), {"SKILL.md": data}))
         elif "/" in name:
             top, rest = name.split("/", 1)
             loose.setdefault(top, []).append((rest, data))
         elif name.lower().endswith(".md"):
             meta, body = parse(data.decode("utf-8", "replace"))
             sid = slug(meta.get("name") or Path(name).stem)
-            d = folder() / sid
-            d.mkdir(parents=True, exist_ok=True)
             text = data.decode("utf-8", "replace")
             if not meta.get("description"):
                 text = front_matter(name=sid, description=Path(name).stem.replace('-', ' ')) + f"\n{text}"
-            (d / "SKILL.md").write_text(text, encoding="utf-8")
-            added.append(sid)
+            added.append(_place(sid, {"SKILL.md": text.encode("utf-8")}))
     for top, items in loose.items():
         if not any(r == "SKILL.md" for r, _ in items):
             continue
         meta, _ = parse(next(d for r, d in items if r == "SKILL.md").decode("utf-8", "replace"))
-        d = folder() / slug(meta.get("name") or top)
-        for rel, data in items:
-            p = (d / rel).resolve()
-            if d.resolve() not in p.parents and p != d.resolve():
-                continue
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(data)
-        added.append(d.name)
+        added.append(_place(slug(meta.get("name") or top), dict(items)))
     if not added:
         raise ValueError("No skill found. Add a folder or .zip that contains a SKILL.md, or a SKILL.md file.")
     out = []
@@ -827,17 +856,7 @@ def _from_zip(data: bytes) -> list[str]:
     for root in roots:
         prefix = (root + "/") if root else ""
         meta, _ = parse(z.read(prefix + "SKILL.md").decode("utf-8", "replace"))
-        d = folder() / slug(meta.get("name") or (root.rsplit("/", 1)[-1] if root else "skill"))
-        for n in names:
-            if not n.startswith(prefix):
-                continue
-            rel = n[len(prefix):]
-            p = (d / rel).resolve()
-            if d.resolve() not in p.parents:
-                continue
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(z.read(n))
-        out.append(d.name)
+        out.append(_place(slug(meta.get("name") or (root.rsplit("/", 1)[-1] if root else "skill")), {n[len(prefix):]: z.read(n) for n in names if n.startswith(prefix)}))
     return out
 
 
