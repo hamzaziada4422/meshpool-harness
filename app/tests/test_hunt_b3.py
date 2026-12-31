@@ -208,3 +208,39 @@ def test_the_page_is_told_which_named_files_were_there(tmp_path):
             "changed": [{"path": "plan.xlsx", "status": "added"}]}
     assert WB.own_changes([turn], tmp_path)[0]["there"] == ["Preise.xlsx"]
     assert "there" not in WB.own_changes([dict(turn, title="Make me a workbook")], tmp_path)[0]
+
+
+# ------------------------------------------------------------------------------------------- a name written on a Mac
+
+NFC, NFD = (lambda s: unicodedata.normalize("NFC", s)), (lambda s: unicodedata.normalize("NFD", s))
+
+
+def sheet(path: Path, value="Käse") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    book = openpyxl.Workbook()
+    book.active.append([value, 12480.5])
+    book.save(path)
+    return path
+
+
+@pytest.mark.parametrize("name", ["Umsätze März–Mai (2) 100% #neu [1].xlsx", "Café.xlsx", "Año.xlsx", "أرباح.xlsx", "Geschäft/Übersicht.xlsx"])
+@pytest.mark.parametrize("stored, asked", [(NFD, NFC), (NFC, NFD)])
+def test_a_name_written_on_a_mac_is_found(folder, name, stored, asked):
+    there = sheet(folder / stored(name))
+    for path in (asked(name), str(folder / asked(name)), str(folder / "gone" / asked(Path(name).name))):
+        text, err = S.read_document(path)
+        assert not err and "12480.5" in text, text
+    msg, err = S.edit_office_file(asked(name), [{"op": "set_cell", "sheet": "Sheet", "cell": "B1", "value": 1}], in_place=True)
+    assert not err and openpyxl.load_workbook(there).active["B1"].value == 1, msg
+    assert [p for p in folder.rglob("*.xlsx") if p != there] == []
+
+
+def test_a_name_that_fits_two_files_or_is_written_to_is_not_guessed(folder, tmp_path):
+    sheet(folder / "a" / NFD("Käse.xlsx"))
+    sheet(folder / "b" / NFD("Käse.xlsx"))
+    assert S.read_document(NFC("Käse.xlsx"))[1]
+    sheet(folder / NFD("Müsli.xlsx"))
+    assert S._resolve(NFC("Müsli.xlsx"), find=False).name == NFC("Müsli.xlsx")
+    outside = sheet(tmp_path / "private" / NFD("Gehälter.xlsx"), "secret")
+    text, err = S.read_document(str(outside.parent / NFC("Gehälter.xlsx")))
+    assert err and "secret" not in text
