@@ -126,6 +126,7 @@ class FCell:
     alts: list = field(default_factory=list)      # printed readings, ASCII digits
     page: int = 0                     # 1-based page number
     label: str = ""                   # the row label as printed
+    rows: list = field(default_factory=list)      # the rows of the page that it is made of
 
     @property
     def unsure(self) -> bool:
@@ -243,6 +244,7 @@ _SUM_KEYS = {"da": re.compile(r"depreciation.{0,40}amorti[sz]ation|amorti[sz]ati
              # 0.0.34 (Edita FY2025): treasury bills 3,445 m and money-market funds at fair value 579 m are two lines;
              # the second was dropped as a duplicate and the bridge missed 579 m of liquid assets
              "fin_investments": re.compile(r"^total (financial )?(investments|assets at)")}
+_ONE_THING = ("share_capital", "receivables", "payables")          # the par value and the trade lines: a second line of the kind is something else
 _NCI_LINE = re.compile(r"^(?:total )?non.?controlling interests?\W*$|^minority interests?\W*$")
 
 
@@ -353,6 +355,24 @@ def _cf_note_subtable(p, cf_note):
     return q
 
 
+def _under(st, i: int, c: int) -> tuple:
+    """(the row of the first printed total below row i that adds up with it, the rows it adds up from)."""
+    for t in range(i + 1, len(st.rows)):
+        if SC.row_kind(st.rows[t]) == "total" and i in (m := SC.foot_members(st.rows, t, c) or ()):
+            return t, m
+    return None, ()
+
+
+def _second_line(st, old: FCell, i: int, c: int) -> str:
+    """What a page proves of a second line for one standard line: "part": the next printed total adds up only with both; "total": it is the printed
+    total of the first; "" when neither."""
+    if not old.rows or any(SC.row_kind(st.rows[j]) == "total" for j in old.rows):
+        return ""
+    if SC.row_kind(st.rows[i]) == "total":
+        return "total" if set(old.rows) <= set(SC.foot_members(st.rows, i, c) or ()) else ""
+    return "part" if set(old.rows) <= set(_under(st, i, c)[1]) else ""
+
+
 def financials_from_pages(path: str, pages: list) -> Financials:
     """Map read pages (scanread.PageData) to standard lines by year."""
     cells: dict = {}
@@ -363,6 +383,7 @@ def financials_from_pages(path: str, pages: list) -> Financials:
     fin.currency = _currency(units_text)
     prefer: dict = {}                                  # key -> statement kind that wins when two pages carry it
     last_cols: dict = {}                               # statement kind -> (page index, {column: year}) of its last page
+    from meshpool_harness import scanread as SR
     from meshpool_harness.scanread import CF_NOTE
     for p in sorted(pages, key=lambda x: x.index):
         kind_ = p.kind
@@ -388,9 +409,10 @@ def financials_from_pages(path: str, pages: list) -> Financials:
             fin.notes.append(f"Page {p.index + 1} ({LINE_KIND.get(p.kind, p.kind)}) has no year in its column headings, so it was not mapped.")
             continue
         last_cols[p.kind] = (p.index, ycol)
+        st = SR.stmt_of(p)
         for c in range(len(p.columns)):
             style = N.column_style([r.cells[c].pick for r in p.rows if c < len(r.cells) and r.cells[c].pick])
-            for r in p.rows:
+            for i, r in enumerate(p.rows):
                 if c >= len(r.cells) or not r.cells[c].pick:
                     continue
                 cell = r.cells[c]
@@ -402,6 +424,8 @@ def financials_from_pages(path: str, pages: list) -> Financials:
                     continue
                 role = SC.role_of(r.label)
                 key = _key_for(role, p.kind)
+                if key == "long_debt" and (t := _under(st, i, c)[0]) is not None and SC.role_of(st.rows[t].label) == "total_current_liabilities":
+                    key = "short_debt"              # "Borrowings" once more, under the current liabilities
                 if key is None:
                     if cell.status == "unsure":
                         fin.other_unsure.append(FCell("", y, num.value, "unsure", "", cell.why, [_show(a) for a in cell.alts()], p.index + 1, r.label))
@@ -414,7 +438,7 @@ def financials_from_pages(path: str, pages: list) -> Financials:
                 if key == "eps" and abs(val) > 1000:
                     continue
                 fc = FCell(key, y, val, cell.status, f"scanned p.{p.index + 1}, {_how(p, cell)}", cell.why,
-                           [_show(a) for a in cell.alts()], p.index + 1, r.label)
+                           [_show(a) for a in cell.alts()], p.index + 1, r.label, [i])
                 if key == "short_debt" and p.kind == "bs" and re.search(r"\boverdrafts?\b", SC.fold(r.label)):
                     # kept apart too (it stays in short_debt): IAS 7 counts it in the cash flow's cash, so the cash
                     # check needs it in every year, the merged older reports' years included
@@ -435,15 +459,21 @@ def financials_from_pages(path: str, pages: list) -> Financials:
                     if not whole.search(SC.fold(r.label)):
                         fc = FCell(key, y, old.value + val, "unsure" if (old.unsure or fc.unsure) else old.status,
                                    old.source, (old.why + " " + fc.why).strip(), fc.alts, old.page,
-                                   f"{old.label} + {r.label}")
+                                   f"{old.label} + {r.label}", [*old.rows, i])
                     cells.setdefault(key, {})[y] = fc
                     years.add(y)
                     continue
                 if key == "nci" and old is not None and old.page == p.index + 1 and _NCI_LINE.match(SC.fold(r.label)) \
                         and not _NCI_LINE.match(SC.fold(old.label)):
                     old = None                      # the line called non-controlling interest(s), not a reserve with NCI in it
-                if old is not None and old.page == p.index + 1 and old.label != r.label and key not in ("net_income", "da"):
-                    _note_unmapped(fin, p, r, y, cell, f"a second line also matched {LINE.get(key, (key,))[0].lower()}; the first was kept")
+                if old is not None and old.page == p.index + 1 and old.rows != [i] and key not in ("net_income", "da"):
+                    more = _second_line(st, old, i, c) if key not in _ONE_THING else ""
+                    if more:                        # "Selling expenses" and "Administrative expenses": the print adds them up
+                        cells[key][y] = fc if more == "total" else FCell(
+                            key, y, old.value + val, "unsure" if (old.unsure or fc.unsure) else old.status, old.source, (old.why + " " + fc.why).strip(),
+                            [], old.page, f"{old.label} + {r.label}", [*old.rows, i])
+                        continue
+                    _note_unmapped(fin, p, r, y, cell, f"a second line also matched {LINE.get(key, (key,))[0].lower()}; the first was kept", key)
                     continue
                 if key == "net_income" and old is not None and p.kind == "cf":
                     continue                        # the income statement's figure stays; the cash flow's is a cross-check
@@ -466,14 +496,14 @@ def financials_from_pages(path: str, pages: list) -> Financials:
     return fin
 
 
-def _note_unmapped(fin, p, r, y, cell, why: str) -> None:
+def _note_unmapped(fin, p, r, y, cell, why: str, key: str = "") -> None:
     for u in fin.unmapped:
         if u["page"] == p.index + 1 and u["label"] == r.label:
             u["values"][y] = _show(cell.pick)
             u["unsure"] = u["unsure"] or cell.status == "unsure"
             return
     fin.unmapped.append({"page": p.index + 1, "label": r.label, "values": {y: _show(cell.pick)}, "why": why,
-                         "unsure": cell.status == "unsure"})
+                         "unsure": cell.status == "unsure", "key": key})
 
 
 LINE_KIND = {"pl": "income statement", "bs": "balance sheet", "cf": "cash flow statement"}
@@ -936,6 +966,16 @@ def _sum_expr(col: str, base: int, members: list, rows: list, total_flipped: boo
     return out
 
 
+def _spread_rows(spread: dict, key: str, fc) -> list:
+    """The rows of the Spread tab that a figure is made of."""
+    if len(fc.rows) > 1 and fc.page in spread["base"]:
+        at = [spread["base"][fc.page] + i for i in fc.rows]
+        held = {r: v for (_, _, y), vs in spread["held"].items() if y == fc.year for v, r in vs}
+        return at if abs(sum(held.get(r, 0) for r in at) - fc.value) <= 1e-9 * abs(fc.value) else []
+    at = _spread_row(spread, key, fc)
+    return [at] if at else []
+
+
 def _spread_row(spread: dict, key: str, fc) -> int | None:
     """The row of the Spread tab that holds this figure. One page can print the same words twice ("Borrowings", non-current and current),
     and researched statements have neither page nor printed label: then the line itself or the figure says which row it is."""
@@ -971,6 +1011,7 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
     yellow = PatternFill("solid", fgColor="FFF2A8")
     r = row + 1
     loc: dict = {}
+    base_of: dict = {}                              # page -> the row of its first printed line
     keys, held = {}, {}                             # line -> row of researched statements; (page, label, year) -> [(figure, row)]
     formula_rows: list = []
     flagged_totals: list = []
@@ -988,7 +1029,7 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
         styles = {c: N.column_style([x.cells[c].pick for x in p.rows if c < len(x.cells) and x.cells[c].pick]) for c in cmap.values()}
         B.section(ws, r, f"{LINE_KIND[p.kind].capitalize()} (page {p.index + 1})", ncols)
         r += 1
-        base = r
+        base = base_of[p.index + 1] = r
         members: dict = {}
         for i, sr in enumerate(st.rows):
             if SC.row_kind(sr) != "total":
@@ -1079,7 +1120,7 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
     for c in list(ycol.values()) + list(pcol.values()):
         ws.column_dimensions[c].width = 14
     ws.column_dimensions[src].width = 60
-    return {"loc": loc, "keys": keys, "held": held, "ycol": ycol, "sheet": ws.title, "formula_rows": len(formula_rows), "flagged_totals": flagged_totals,
+    return {"loc": loc, "base": base_of, "keys": keys, "held": held, "ycol": ycol, "sheet": ws.title, "formula_rows": len(formula_rows), "flagged_totals": flagged_totals,
             "unmapped_lines": unmapped_lines, "next_row": r}
 
 
@@ -1318,7 +1359,7 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
                 if fc is None or fc.value is None:
                     continue
                 fmt = "num2" if key == "eps" else "int"
-                at = spread and _spread_row(spread, key, fc)
+                at = spread and _spread_rows(spread, key, fc)
                 if at and y in spread["ycol"]:
                     # several reports merged: page 9 "Revenue" of an older report is another report's page 9 too.
                     # Link only to a Spread cell that holds this very number (0.0.34: FY2020-21 revenue showed 0)
@@ -1326,7 +1367,7 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
                     if fc.source and ".pdf" in fc.source.lower() and other not in fc.source:
                         at = None                  # the cell came from another report merged in: its own value
                 if at and y in spread["ycol"]:
-                    B._f(ws, f"{c}{r}", f"={B._q(spread['sheet'])}!{spread['ycol'][y]}{at}", fmt)
+                    B._f(ws, f"{c}{r}", "=" + "+".join(f"{B._q(spread['sheet'])}!{spread['ycol'][y]}{q}" for q in at), fmt)
                 else:
                     B.input_cell(ws, f"{c}{r}", fc.value, fmt)
                 note = f"{fc.source}\nPage {fc.page}, row as printed: {fc.label}\nConfidence: {fc.confidence}" + (
@@ -1342,7 +1383,8 @@ def write_historicals(ws, fin: Financials, row: int = 3, spread: dict | None = N
             ws[f"{printed}{r}"] = first.label
             flags = [f"FY{c.year}: {c.source}" for c in fin.cells[key].values() if c.unsure]
             ws[f"{src}{r}"] = f"scanned page{'s' if len(pages) != 1 else ''} {', '.join(map(str, pages))}" + (
-                "; UNSURE " + "; ".join(flags) if flags else "")
+                "; UNSURE " + "; ".join(flags) if flags else "") + "".join(
+                f"; not in it: {u['label']}, page {u['page']}, listed below" for u in fin.unmapped if u.get("key") == key)
             r += 1
         if st == "cf" and "cash" in where and "cash_end" in where:
             recon = _cash_items(fin, spread, wb)
