@@ -134,7 +134,9 @@ def test_a_file_that_is_no_working_file_is_put_back_and_told_of(reply, before, t
 def test_the_model_is_asked_to_settle_it_or_to_put_it_in_its_own_words():
     said = OF.tell_message({"files": [{"file": "plan.xlsx", "tool": "", "fails": [], "tell": [dict(_ask(), rule="logic:typed")], "unchecked": [], "error": ""}]}, "It is done.")
     assert "Settle each point yourself from the material" in said and "in your own words" in said and "never change it to make this note go away" in said and "Model!C3" in said
-    assert not [w for w in ("Write ", "Repair", "would be") if w in said], said
+    assert not [w for w in ("Write ", "Repair", "would be") if w in said] and "source" not in said, said
+    said = OF.tell_message({"files": [{"file": "plan.xlsx", "tool": "", "fails": [], "tell": [dict(_ask(), asks="source")], "unchecked": [], "error": ""}]}, "It is done.")
+    assert "Where a figure has no source and the material gives one, write it in." in said
 
 
 # ------------------------------------------------------------------------------------------------ the terminal, and where no line of checks is

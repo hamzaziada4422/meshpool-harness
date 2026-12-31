@@ -961,7 +961,8 @@ def tell_message(report: dict, reply: str | None) -> str:
         out += ("\nThis is only unusual in the file, and it may well be right. Settle each point yourself from the material: what the person wrote, the files they sent, the "
                 "notes in the workbook. Leave it as it is in the file, unless you wrote it yourself and see that it is a slip; never change it to make this note go away. "
                 "What the material doesn't settle and matters to the person, put to them in your answer: one short sentence in your own words, with the cell or its "
-                "row. Leave out what doesn't matter to them.\n" + "\n".join(f"- {_line(x)}" for x in odd))
+                "row. Leave out what doesn't matter to them."
+                + (" Where a figure has no source and the material gives one, write it in.\n" if any(x.get("asks") == "source" for x in odd) else "\n") + "\n".join(f"- {_line(x)}" for x in odd))
     return out
 
 
