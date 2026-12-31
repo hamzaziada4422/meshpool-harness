@@ -89,6 +89,14 @@ def circles(slide):
     return out
 
 
+def marked_columns(slide):
+    """The columns of the first chart over which circles are laid, by the number in the circle: {1: [2]} is the third column."""
+    chart, frame = charts(slide)[0], named(slide, "Chart")[0]
+    x, _, w, _ = pinned(chart)
+    count, left, wide = len(list(chart.plots[0].categories)), frame.x + frame.w * x, frame.w * w
+    return {n: at for n, found in circles(slide).items() if (at := [int((s.mx - left) / wide * count // 1) for s in found if s.name == "Mark"])}
+
+
 def charts(slide):
     return [s.shape.chart for s in shapes(slide) if getattr(s.shape, "has_chart", False) and s.shape.has_chart]
 

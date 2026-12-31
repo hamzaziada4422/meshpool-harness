@@ -317,7 +317,7 @@ def test_ranges_of_every_kind_say_both_ends(tmp_path, pairs, limits, look):
     assert (_full(faults), _full(remarks)) == ([], [])
     assert [r[1:] for r in workbook(chart)[1:]] == [[p and max(p), p and min(p)] for p in pairs]
     got = [round(i.value / 1e6, 6) for i in _slide_items(_prs(slide)) if i.where.startswith('chart "')]
-    ends = [round(float(x), 6) for p in pairs if p for x in p]
+    ends = [round(float(x), 6) for p in pairs if p for x in p] + [round(float(vs[0]), 6) for vs in limits.values()]          # the line over the ranges is a figure too, once
     assert set(got) == set(ends) and (len(got) == len(ends) or len({p[0] for p in pairs}) == 1)          # one low end for all is read once
     assert {n[:-5] for n in _lines(slide)} == set(limits) and off_the_page(_prs(slide)) == [] and words_over_words(slide) == []
     x, _, w, _ = pinned(chart)

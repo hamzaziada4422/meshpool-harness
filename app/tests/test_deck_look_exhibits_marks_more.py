@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from deck_look import IDS, SIDES, cells, charts, circles, crossing, drawn_right, items, mark_points, named, off_the_page, opened, plain, save, tables, workbook
+from deck_look import IDS, SIDES, cells, charts, circles, crossing, drawn_right, items, mark_points, marked_columns, named, off_the_page, opened, plain, save, tables, workbook
 import deck as D
 from deck import Deck
 
@@ -49,7 +49,7 @@ def test_a_mark_that_is_clear_is_taken(tmp_path, mark, at):
 def test_the_same_mark_twice_is_one_mark_and_a_pair_goes_both_ways(tmp_path):
     prs, faults, _ = _page(tmp_path, lambda p, a: p.bars(a, YEARS, {"Rent": [1, 2, 3, 4], "Staff": [2, 2, 3, 3]}, title="Cost, EUR m", stacked=True,
                                                          mark=[("2024", "Rent"), ("Rent", "2024"), ("Staff", "2023")]))
-    assert faults == [] and mark_points(charts(prs.slides[0])[0]) == {1: [2], 2: [1]}
+    assert faults == [] and marked_columns(prs.slides[0]) == {1: [2], 2: [1]}
 
 
 # ------------------------------------------------------------------------------------------------------------------ gaps

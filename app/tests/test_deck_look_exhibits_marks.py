@@ -1,11 +1,12 @@
 """What matters in an exhibit is brought out, the rest is grey, and with a panel on the page it has a number: on a bar, a part of
-a stack, a point of a line and a row of a table. The numbers of charts live in the chart, so they move when somebody edits it."""
+a stack, a point of a line and a row of a table. The numbers of columns and lines live in the chart, so they move when somebody edits it;
+those of a part of a stack and of a lying bar are circles laid over it."""
 import inspect
 
 import pytest
 from pptx.oxml.ns import qn
 
-from deck_look import (IDS, NUMBER, SIDES, Colours, cells, charts, circles, contrast, crossing, drawn_right, faint, items, mark_points, named,
+from deck_look import (IDS, NUMBER, SIDES, Colours, cells, charts, circles, contrast, crossing, drawn_right, faint, items, mark_points, marked_columns, named,
                        off_the_page, opened, outlined, pinned, plain, point_fill, real_series, right, save, series_name, series_xml, shapes, tables,
                        val, workbook)
 import deck as D
@@ -119,14 +120,20 @@ def test_a_marked_row_has_the_tint_and_bold_words(tmp_path):
 
 
 # ------------------------------------------------------------------------------------------------------------- the numbers
-@pytest.mark.parametrize("kind", ["bars", "stack", "group", "line"])
+@pytest.mark.parametrize("stacked", [True, False], ids=["stack", "group"])
+def test_the_numbers_of_parts_are_circles_at_those_parts(tmp_path, stacked):
+    """A point of the chart can only stand over the middle of a whole column, where it says something about the total."""
+    slide, faults, _ = _bars(tmp_path, MIX, numbered=True, mark=[("2025", "Rent"), ("2023", "Staff")], stacked=stacked)
+    assert faults == [] and mark_points(charts(slide)[0]) == {} and marked_columns(slide) == {1: [3], 2: [1]}
+    assert not any(i.where.startswith("the headline") for i in D._slide_items(_prs(slide)))          # and none of them is a figure
+
+
+@pytest.mark.parametrize("kind", ["bars", "line"])
 def test_the_numbers_of_a_chart_live_in_the_chart(tmp_path, kind):
     if kind == "line":
         slide, faults, _ = _line(tmp_path, {"Hull": [3.0, 3.1, 3.3, 3.2], "Leeds": [2.1, 3.4, 5.2, 9.1]}, numbered=True, mark=[("2025", "Leeds"), ("2023", "Leeds")])
-    elif kind == "bars":
-        slide, faults, _ = _bars(tmp_path, numbered=True, mark=["2025", "2023"])
     else:
-        slide, faults, _ = _bars(tmp_path, MIX, numbered=True, mark=[("2025", "Rent"), ("2023", "Staff")], stacked=kind == "stack")
+        slide, faults, _ = _bars(tmp_path, numbered=True, mark=["2025", "2023"])
     chart = charts(slide)[0]
     assert faults == [] and mark_points(chart) == {1: [3], 2: [1]}                                    # in the order in which they are asked for
     assert circles(slide) == {}
@@ -359,7 +366,7 @@ def test_a_results_presentation_raises_nothing(tmp_path, look):
         faults, remarks = ([x for x in said if "empty" not in x and "fills only" not in x] for said in (faults, remarks))
     assert (faults, remarks) == ([], []), (faults, remarks)
     prs = opened(tmp_path / "r.pptx")
-    assert off_the_page(prs) == [] and faint(prs) == [] and mark_points(charts(prs.slides[0])[0]) == {1: [2]}
+    assert off_the_page(prs) == [] and faint(prs) == [] and marked_columns(prs.slides[0]) == {1: [2]}
     assert not any(crossing(x, y) for sl in prs.slides for i, x in enumerate(shapes(sl)) for y in shapes(sl)[i + 1:] if x.text and y.name == "Chart")
     assert sum(len(real_series(c)) for sl in prs.slides for c in charts(sl)) >= 5
     drawn_right(tmp_path, "r.pptx")

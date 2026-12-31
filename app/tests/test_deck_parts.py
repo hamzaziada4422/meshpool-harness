@@ -11,7 +11,7 @@ from pptx.util import Emu
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "defaults" / "skills" / "slides"))
 import deck as D  # noqa: E402
-from deck import MAIN, MARK, MIN, MUTED, TABLE_MIN, TINT, Deck  # noqa: E402
+from deck import DARK, INK, MAIN, MARK, MIN, MUTED, TABLE_MIN, TINT, Deck  # noqa: E402
 
 
 def _box_in(sh):
@@ -85,9 +85,10 @@ def test_compare_reopens_editable_table_and_made(tmp_path):
     assert all(not run.font.bold for run in t.cell(0, 3).text_frame.paragraphs[0].runs)
 
 
-def test_compare_pick_by_zero_and_hue_override(tmp_path):
+@pytest.mark.parametrize("hue,drawn", [(MAIN, MAIN), (MARK, DARK)], ids=["a colour that reads on the tint", "one of 3.9 to 1"])
+def test_compare_pick_by_zero_and_hue_override(tmp_path, hue, drawn):
     d = Deck()
-    hues = {"Alpha": MARK, "Beta": MAIN}
+    hues = {"Alpha": hue, "Beta": MARK}
     d._hue = lambda name: hues.get(name)
     p = d.page("Alpha wins on speed and total cost", source="Project review, 2027")
     rows = [
@@ -104,13 +105,13 @@ def test_compare_pick_by_zero_and_hue_override(tmp_path):
     assert d.save(out) == []
 
     t = next(sh.table for sh in Presentation(str(out)).slides[0].shapes if sh.has_table)
-    # Column 1 (option 0) is tinted and bold; header colors come from _hue.
+    # Column 1 (option 0) is tinted and bold, in its own colour where that reads. The others are ink: a red name beside the pick reads as a warning.
     assert t.cell(0, 1).fill.type == MSO_FILL.SOLID
     assert t.cell(0, 1).fill.fore_color.theme_color == TINT
     assert t.cell(0, 2).fill.type != MSO_FILL.SOLID
     assert t.cell(0, 1).text_frame.paragraphs[0].runs[0].font.bold is True
-    assert t.cell(0, 1).text_frame.paragraphs[0].runs[0].font.color.theme_color == MARK
-    assert t.cell(0, 2).text_frame.paragraphs[0].runs[0].font.color.theme_color == MAIN
+    assert t.cell(0, 1).text_frame.paragraphs[0].runs[0].font.color.theme_color == drawn
+    assert t.cell(0, 2).text_frame.paragraphs[0].runs[0].font.color.theme_color == INK
 
 
 def test_compare_without_pick_and_four_options(tmp_path):
