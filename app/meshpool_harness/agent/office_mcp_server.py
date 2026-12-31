@@ -4704,10 +4704,8 @@ TOOLS = {
     "edit_office_file": (edit_office_file, "Edit .docx, .xlsx, .xlsm, .pptx or a PDF form. operations: [{op,...}]; [] lists their fields. "
                          "Word: replace_text, insert_after, append_paragraph, delete_paragraph, format_text, "
                          "set_table_cell, add_row, check_box, fill_form, add_comment, tracked_replace. "
-                         "Excel: set_cell{sheet,cell,value}, set_range, clear_cell, add_row (above the total; "
-                         "name cells as read), insert_rows, delete_rows, insert_columns{sheet,column,count}, delete_columns, set_format, "
-                         "roll_forward{periods or to, actual?, actuals?} (a model goes on by a month, quarter or year), "
-                         "add_like{like, name, inputs?} (one more scenario, segment, facility or product everywhere the named one is).",
+                         "Excel: set_cell, set_range, add_row (above the total), insert_rows, delete_rows, insert_columns, delete_columns, "
+                         "roll_forward, add_like.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
                           "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
     "make_pdf": (make_pdf, "Save a new text, written in Markdown, as a PDF (`filename`), never one from a file that is there already. A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
