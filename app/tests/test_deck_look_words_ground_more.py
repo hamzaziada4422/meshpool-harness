@@ -70,3 +70,28 @@ def test_arabic_pages_that_fit_raise_nothing(tmp_path, paper):
     faults, _ = save(d, tmp_path / "f.pptx")
     assert faults == []
     assert words_over_words(p.slide) == []
+
+
+# --------------------------------------------------------------------------------------------------------------- colours
+@pytest.mark.parametrize("colors", [{"dark": "DDE8F4"}, {"dark": "FFD400", "main": "FFD400"}, {"soft": "D5DBDD"}, {"tint": "1F3A5F"}, {"tint": "7F9C97", "main": "1F6F68"},
+                                    {"main": "FF8C00", "dark": "003366", "tint": "FFF3E0"}], ids=["pale cover", "yellow cover", "pale notes", "dark panels", "middle panels", "orange"])
+def test_words_can_be_read_on_every_fill_of_their_own(tmp_path, colors):
+    d = Deck(colors=colors)
+    d.cover("Two steps lead to the sale", "Board, 4 May")
+    d.section("The offer")
+    p = d.page("Two steps lead to the sale in June", source="Letter of 4 November")
+    top, low = p.body.rows(1, 1)
+    p.steps(top, ("Call the bank", "The CFO asks for the terms in writing"), ("Sign the letter", "Both owners sign on one day"))
+    p.bullets(low, "**The bank** agrees", "The debt is paid on the day", "No fee is due", head="What it rests on")
+    save(d, tmp_path / "c.pptx")
+    assert faint(opened(tmp_path / "c.pptx"), 4.5 if "middle" not in str(colors) else 4) == []
+
+
+def test_the_usual_look_takes_the_usual_colours(tmp_path):
+    d = Deck()
+    d.cover("Two steps lead to the sale", "Board, 4 May")
+    p = d.page("Two steps lead to the sale in June", source="Letter of 4 November")
+    p.steps(p.body, ("Call the bank", "In writing"), ("Sign the letter", "On one day"))
+    save(d, tmp_path / "u.pptx")
+    assert all(x.shape.text_frame.paragraphs[0].runs[0].font.color.theme_color == D.MAIN for x in named(p.slide, "Heading"))
+    assert {x.get("val") for lay in d.prs.slide_layouts if lay.name == "Cover" for x in lay._element.iter(qn("a:schemeClr"))} == {"bg1", "tx2"}

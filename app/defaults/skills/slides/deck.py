@@ -52,6 +52,7 @@ COLORS = {"ink": "22282B", "dark": "183A37", "tint": "EEF2F1", "main": "1F6F68",
 _THEMED = {"ink": INK, "dark": DARK, "tint": TINT, "main": MAIN, "mark": MARK, "muted": MUTED, "good": GOOD, "bad": BAD, "soft": TC.ACCENT_6}
 _SLOT = {"ink": "dk1", "dark": "dk2", "tint": "lt2", "main": "accent1", "mark": "accent2", "muted": "accent3",
          "good": "accent4", "bad": "accent5", "soft": "accent6"}
+_SCHEME = {INK: "tx1", PAPER: "bg1", DARK: "tx2", TC.ACCENT_6: "accent6"}
 # Widths of Calibri's letters in thousandths of the type size: text is measured here, on any computer, fonts or not.
 _WIDTH = {c: w for w, cs in {
     220: " 'il", 240: ",j’‘", 260: ".:;I", 300: "()-[]`f", 320: "!J{}", 340: "rt", 380: "/\\", 400: "\"sz", 420: "Lc“”", 440: "x",
@@ -840,12 +841,13 @@ class Deck:
         run = level.find(qn("a:defRPr"))
         run.set("sz", str(TITLE * 100))
         run.set("b", "1")
+        over = _SCHEME[self._on(DARK)]                           # the words of a cover
         for lay in self.prs.slide_layouts:
             for ph in list(lay.placeholders):
                 kind = str(ph.placeholder_format.type)
                 if "SLIDE_NUMBER" in kind:
                     _place(ph, Box(EDGE if self.rtl else W - EDGE - 0.6, H - 0.52, 0.6, 0.28))
-                    _style(ph, SOURCE, "accent6" if lay.name == "Page" else "bg1", "l" if self.rtl else "r", "ctr")
+                    _style(ph, SOURCE, _SCHEME[self._reads(TC.ACCENT_6)] if lay.name == "Page" else over, "l" if self.rtl else "r", "ctr")
                 elif "DATE" in kind or "FOOTER" in kind:
                     ph._element.getparent().remove(ph._element)
                 elif lay.name == "Page":
@@ -854,10 +856,10 @@ class Deck:
                         ph._element.spPr.remove(xfrm)
                 elif "TITLE" in kind and "SUBTITLE" not in kind:
                     _place(ph, self._cover_box())
-                    _style(ph, COVER, "bg1", side, "b")
+                    _style(ph, COVER, over, side, "b")
                 else:
                     _place(ph, Box(EDGE + 0.3, H * 0.31 + 1.65, W - 2 * EDGE - 1.2, 0.9))
-                    _style(ph, 18, "bg1", side, "t")
+                    _style(ph, 18, over, side, "t")
             if lay.name != "Page":
                 fill = lay.background.fill
                 fill.solid()
@@ -921,7 +923,7 @@ class Deck:
         page.body = self._room(page.lines)
         if source:
             page._text(Box(EDGE + (0.8 if self.rtl else 0), H - 0.55, W - 2 * EDGE - 0.8, 0.34, self.rtl), [str(source)], SOURCE,
-                       color=TC.ACCENT_6, name="Source", anchor=MSO_ANCHOR.MIDDLE)
+                       color=self._reads(TC.ACCENT_6), name="Source", anchor=MSO_ANCHOR.MIDDLE)
             if _lines(source, SOURCE, W - 2 * EDGE - 0.8) > 2:
                 page.fault("the source line is too long: name the files or documents and the date, the rest belongs in the notes")
         return page
@@ -1735,14 +1737,14 @@ class Page:
         if self.deck.rtl:
             par._p.get_or_add_pPr().set("rtl", "1")
 
-    def _head(self, box, text, name="Heading"):
+    def _head(self, box, text, name="Heading", behind=PAPER):
         """The heading of a part: one look for words, charts and tables, a step smaller where the page is full. Returns its
         shapes, top(step): the height it takes with the gap under it, and set_at(step, y): sizes it and puts it there."""
         if not text:
             return [], lambda step: 0.0, lambda step, y: None
         sizes = [HEAD, HEAD_LOW, HEAD_LOW]
         tall = [_lines(text, s, box.w, True) * _high(s) for s in sizes]
-        shape = self._text(Box(box.x, box.y, box.w, tall[0], box.rtl), [str(text)], HEAD, MAIN, True, name=name)
+        shape = self._text(Box(box.x, box.y, box.w, tall[0], box.rtl), [str(text)], HEAD, self.deck._reads(MAIN, behind), True, name=name)
 
         def set_at(step, y):
             _type(shape, sizes[step])
@@ -1936,8 +1938,8 @@ class Page:
             sh.line.fill.background()
             sh._element.remove(sh._element.find(qn("p:style")))         # no shadow and no outline from the theme
             inner = Box(b.x + pad, b.y + pad, b.w - 2 * pad, max(0.2, b.h - 2 * pad), b.rtl)
-            heads, top, head_at = self._head(inner, head)
-            drawn.append((sh, heads, top, head_at, self._text(inner, paras, BODY, space=5) if paras else None, paras, inner.w))
+            heads, top, head_at = self._head(inner, head, behind=TINT)
+            drawn.append((sh, heads, top, head_at, self._text(inner, paras, BODY, self.deck._on(TINT), space=5) if paras else None, paras, inner.w))
         sizes = [BODY, MID, MIN]
 
         def high(step):
