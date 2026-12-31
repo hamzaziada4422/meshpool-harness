@@ -163,6 +163,15 @@ def ends(path) -> tuple:
     return axis.minimum_scale, axis.maximum_scale
 
 
+@pytest.mark.parametrize("kind, figures, low", [
+    ("column", [3.1, 2.6], 0), ("bar", [3.1, None], 0), ("stacked_column", [980, 1010], 0), ("stacked_bar", [0, 5], 0),
+    ("column", [3.1, -2.6], None), ("line", [3.1, 2.6], None), ("area", [3.1, 2.6], None)])
+def test_columns_and_bars_start_at_zero(folder, kind, figures, low):
+    deck(folder, n=1)
+    edits.add_chart(str(folder / "d.pptx"), 1, kind, ["2025", "2026"], {"Debt / EBITDA": figures}, 1, 1, 8, 5)
+    assert ends(folder / "d.pptx") == (low, None)
+
+
 def test_new_figures_are_not_cut_off_by_the_axis_of_the_old_ones(folder):
     d = Deck()
     p = d.page("Debt fell")
