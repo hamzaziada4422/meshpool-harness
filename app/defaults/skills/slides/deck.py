@@ -2210,6 +2210,7 @@ class Page:
             data[n] = [v or None for v in data[n]]
         ch = self._chart(box, XL_CHART_TYPE.COLUMN_STACKED, [s[0] for s in spans], data, title, "0.0", legend=False)
         ch.value_axis.visible = False
+        ch.category_axis.reverse_order = bool(self.deck.rtl)            # it starts where one starts to read
         _from_zero(ch, {n: v for n, v in data.items() if n != "Label"})
         if start:
             ch.value_axis.minimum_scale = start
