@@ -14,7 +14,7 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
     s.checks([("Total ties to the ledger", "=" + t.at("2026", "Total"), 505)], title="Checks")
     b.save("Budget 2027.xlsx")
 
-- One row for each thing: a list of buyers or risks is a table, not lines of text in one cell. "=[Name]*2" is the cell of that column in the same row. t.at("2027") is the column for a formula on any sheet, t.at("2027", "Export") one cell. total="Total" adds a row of sums.
+- One row for each thing: a list of buyers or risks is a table, not lines of text in one cell. "=[Name]*2" is the cell of that column in the same row. t.at("2027") is the column for a formula on any sheet, t.at("2027", "Export") one cell. total="Total" adds a row of sums where the column can be added: no years, running numbers, prices, shares. total=("Total", "Litres", "Sales") adds these columns.
 - Few sheets: tables stand under each other on one, each with its title=, a column of words last. The front sheet is made first and filled last: a = b.sheet("Answer", "the answer in a sentence"), then a.table(...) of the few results and the word of checks().
   small=True tells each source beside its input and makes no sheet for sources or checks. For a large model leave it out: a sheet Sources, or s.sources() after s.checks([...]) to put them on that sheet.
 - Their data is a workbook: b = Book(small=True, file="Sales 2026.xlsx") puts your sheets before theirs, which stay as they are. Read them by formula ("=SUMIFS('Sales'!C2:C90,'Sales'!A2:A90,[Site])"), never typed again. Save under another name or in another folder: theirs is not written over.
@@ -130,7 +130,7 @@ class Book:
         them. file: the person's own workbook. The new sheets go before theirs, which stay as they are and are read by formula ("=Sales!C4")."""
         self.when, self.units, self.cites, self.typed, self.later, self.rolls, self.tests, self.files = [], False, [], [], [], [], [], []
         self.reds, self.grids, self.home, self.rolled = set(), [], None, None
-        self.beside, self.figured = [], []
+        self.beside, self.figured, self.added, self.empty = [], [], [], []
         self.small, self.file, self.theirs = small, file and Path(file), []
         self.wb, self.rtl, self.font, self.sheets, self.faults, self.sizes = Workbook() if not file else load_workbook(file, rich_text=True, keep_vba=self.file.suffix.lower() == ".xlsm"), rtl, font, [], [], {}
         if file:
@@ -300,6 +300,14 @@ class Book:
                     c.value = re.sub(r'(?i)(<>|=)(\s*)"(ok|check)"|(COUNTIF\([^()]*,\s*)"(ok|check)"(?=\s*\))|"(ok|check)"(?=\s*(?:=|<>))',
                                      lambda m: (m[1] or "") + (m[2] or "") + (m[4] or "") + f'"{self._t((m[3] or m[5] or m[6]).lower())}"', c.value)
 
+    def _hollow(self):
+        """Formulas that read a total which was left empty: they would count nought."""
+        open_ = {(ws.title.casefold(), r, c): n for ws, r, c, n in self.empty if ws.cell(r, c).value is None}
+        for sheet, at, text in _formulas(self.wb) if open_ else ():
+            for a in _areas(text, sheet):
+                if a[1:3] == a[3:] and (n := open_.get((a[0].casefold(), *a[1:3]))):
+                    self.faults.append(f'{sheet}!{at} reads the total of "{n}", which is left empty: name the columns that the total adds, total=("Total", "{n}", ...), or work the figure out')
+
     def _aligned(self):
         """The same periods in one column on every sheet, and the formulas that named the cells of a table before it made room for the unit."""
         at = {}
@@ -460,6 +468,7 @@ class Book:
         self._ask()
         self._still()
         self._aligned()
+        self._hollow()
         self._red()
         (self._told if self.small and not self.home else self._sources)(Path(path).resolve().parent)
         for s in self.sheets:
@@ -483,7 +492,7 @@ class Book:
         small = [s.ws.title for s in self.sheets[1:] if s.full < 0.4 and not s.ws._charts]
         if len(small) > 2:
             print(f"{_list(small)} fill less than half a page each: on one sheet they are easier to read, as tables under each other, each with its title=" + ("" if self.small else ". Book(small=True) puts the sources beside their inputs and the checks under the working"))
-        for f in dict.fromkeys(self.faults):
+        for f in dict.fromkeys(self.added + self.faults):
             print(f)
         broad = [s.ws.title for s in self.sheets if s.ws.print_title_cols]
         if not self.faults:
@@ -738,9 +747,12 @@ class Sheet:
 
     def table(self, header, rows, title="", total="", formats=None, mark=(), typed=True, bad=()):
         """header: the column names. rows: values and formulas. total: the name of a last row of sums, such as "Total": amounts are added, and dates,
-        words, shares and multiples are not. typed: its figures are typed in, so they are blue; False for page numbers and what a program worked out. bad: the word, or
+        words, shares, multiples, years, running numbers and prices are not, which save() says. ("Total", "Litres", "Sales") adds these columns and no other. typed: its figures are typed in, so they are blue; False for page numbers and what a program worked out. bad: the word, or
         words, that a check of your own gives when it fails: it shows in red. A check of two figures, "fails" and "check" are known without it."""
         ws, header, rows = self.ws, [str(h) for h in header], [list(r) for r in rows]
+        total, *asked = total if isinstance(total, (tuple, list)) and total else [total]
+        if odd := [n for n in asked if str(n) not in header]:
+            raise KeyError(f"total names {odd}, the columns are {header}")
         moved = self._apart(header, rows, title)
         if moved:                                                              # an empty column where the other sheets have the unit
             header, rows = [header[0], "", *header[1:]], [[*r[:1], None, *r[1:]] for r in rows]
@@ -759,7 +771,7 @@ class Sheet:
         kinds = [_kind([r[c] for r in rows]) for c in range(len(header))]
         shapes = [formats.get(name) or _format([r[c] for r in rows], kinds[c]) for c, name in enumerate(header)]
         for c, name in enumerate(header):
-            if total and c and kinds[c] == "words" and (odd := [r[c] for r in rows if isinstance(r[c], str) and r[c]]) and sum(type(r[c]) in (int, float) for r in rows) >= len(odd):
+            if total and not asked and c and kinds[c] == "words" and (odd := [r[c] for r in rows if isinstance(r[c], str) and r[c]]) and sum(type(r[c]) in (int, float) for r in rows) >= len(odd):
                 self.book.faults.append(f'{ws.title}: "{name}" has words among its figures ({_list([repr(str(w)) for w in odd], 3)}), so it gets no total: take them out of the column, or write the total yourself')
             x = ws.cell(top, c + 1)
             if isinstance(_label(name, header, self.book.wb), Source):
@@ -770,11 +782,15 @@ class Sheet:
             x.alignment = Alignment(horizontal=self._way(kinds[c]), vertical="center", wrap_text=True, indent=self._in(kinds, c))
             x.border = Border(bottom=strong)
         body = rows + ([[_label(total)] + [None] * (len(header) - 1)] if total else [])
+        sums = {header.index(str(n)) for n in asked}
         for i, r in enumerate(body):
             at, last = first + i, bool(total) and i == len(body) - 1
+            if last and rows and not asked:
+                sums = {c for c in range(1, len(header)) if kinds[c] == "number" and not is_date_format(shapes[c]) and all(_gives(self.book.wb, ws.title, ws.cell(k, c + 1).value)[0] in ("number", "") for k in range(first, at))}
+                sums = self._adds(header, rows, sums, shapes, formats, first, str(total))
             for c, v in enumerate(r):
                 fmt = shapes[c]
-                if last and c and kinds[c] == "number" and "%" not in fmt and '"x"' not in fmt and rows and not is_date_format(fmt) and all(_gives(self.book.wb, ws.title, ws.cell(k, c + 1).value)[0] in ("number", "") for k in range(first, at)):
+                if last and c in sums and rows:
                     v = f"=SUM({letter(c + 1)}{first}:{letter(c + 1)}{at - 1})"
                 if _live(v):
                     v = re.sub(r"\[([^\[\]]+)\]", lambda m: f"{letter(header.index(m[1]) + 1)}{at}" if m[1] in header else m[0], v)
@@ -809,6 +825,80 @@ class Sheet:
         self.tables.append(t)
         self.row = first + len(body) + 1
         return t
+
+    def _adds(self, header, rows, cols, shapes, given, first, total):
+        """The columns among `cols` whose figures can be added up, as far as the table itself tells. What it leaves out or can't tell is said by save()."""
+        when, out, ask = self.book.when, {c: "shares" if "%" in shapes[c] else "multiples" for c in sorted(cols) if "%" in shapes[c] or '"x"' in shapes[c]}, []
+        period = lambda c: header[c] in when or bool(re.fullmatch(r"\D{0,4}(?:19|20)\d\d\D{0,3}", header[c]))
+        text = lambda i, c: re.sub(r"\[([^\[\]]+)\]", lambda m: f"{letter(header.index(m[1]) + 1)}{first + i}" if m[1] in header else m[0], v).replace("$", "").lstrip("=+ ") if _live(v := rows[i][c]) else ""
+        counts, left = {}, lambda: [c for c in sorted(cols) if c not in out]
+
+        def run(c):
+            """The whole figures of a column, also when each is the one above and 1 more, or ()."""
+            got = []
+            for i, r in enumerate(rows):
+                v = got[-1] + 1 if got and text(i, c) == f"{letter(c + 1)}{first + i - 1}+1" else r[c]
+                if type(v) not in (int, float) or v != int(v):
+                    return ()
+                got.append(v)
+            return got
+        for c in left():
+            v, fmt = run(c), given.get(header[c], "")
+            if all(re.match(r"(?i)ROWS?\(", text(i, c)) for i in range(len(rows))):
+                counts[c] = "a running number"
+            elif all(re.match(r"(?i)(?:YEAR|MONTH|DAY|WEEKDAY|WEEKNUM)\(", t) and len(_parts(t, "+-*/")) == 1 for i in range(len(rows)) for t in [text(i, c)]):
+                counts[c] = "parts of a date"
+            elif not v or period(c) or "," in fmt:                              # with a thousands separator it is an amount
+                continue
+            elif all(1900 <= x <= 2100 for x in v) and any(x % 50 for x in v):
+                counts[c] = "years"
+            elif len(v) > 1 and all(b == a + 1 for a, b in zip(v, v[1:])) and (len(v) > 2 or v[0] in (0, 1)) or len(v) > 2 and all(1 <= a <= 12 and b == a % 12 + 1 for a, b in zip(v, v[1:])):
+                counts[c] = "a running number"
+        if set(counts) >= set(left()):                                         # nothing else to add: the total can only be meant for them
+            ask += [(c, f"whose figures look like {why}") for c, why in counts.items()]
+        else:
+            out.update(counts)
+        names = lambda a, b: all(any(x == y or len(x) > 3 and len(os.path.commonprefix([x, y])) > 3 for x in _said_in(header[a])) for y in _said_in(header[b]))
+        sets = {}                                                              # which columns a column multiplies
+        for c in range(1, len(header)):
+            over, whole, flat = set(), set(), False
+            for i in range(len(rows)):
+                terms = _parts(text(i, c), "+-")
+                for t in terms[::2]:
+                    bits, by, under = _parts(t, "*/"), set(), set()
+                    for k in range(0, len(bits), 2):
+                        m = re.fullmatch(r"\(*([A-Z]{1,3})(\d+)\)*", bits[k])
+                        if m and int(m[2]) == first + i and (n := column_index_from_string(m[1]) - 1) in left() and n != c:
+                            (under if k and bits[k - 1] == "/" else by).add(n)
+                    if len(by) > 1:
+                        sets.setdefault((c, frozenset(by)))
+                    if under and by:
+                        over, whole, flat = over | under, whole | by, flat or any(re.fullmatch(r"[\d.]+", x) for x in terms[::2])
+            if over and c in left():
+                if flat or any(names(c, d) and not names(d, c) for d in over) or all(map(period, over | whole)):
+                    out[c] = f'"{header[min(whole)]}" divided by "{header[min(over)]}"'
+                else:
+                    ask.append((c, f'which is "{header[min(whole)]}" divided by "{header[min(over)]}"'))
+        typed = [c for c in left() if all(type(r[c]) in (int, float) for r in rows)] if len(rows) > 1 else []
+        for a, b in itertools.combinations(typed[:14], 2):                     # typed too: a column that is two others multiplied, in every row
+            for c in typed[:14]:
+                if c not in (a, b) and all(abs(r[a] * r[b] - r[c]) <= 0.006 and (len(rows) > 2 or abs(r[c]) > 20) for r in rows) and any(r[a] not in (0, 1) and r[b] not in (0, 1) for r in rows):
+                    sets.setdefault((c, frozenset((a, b))))
+        for c, by in sets:
+            rates = {a for a in by if any(names(a, b) and not names(b, a) for b in by - {a})} or {a for a in by if not period(a)}       # under a year stands an amount
+            for a in rates if len(by - rates) == 1 else by:                    # which of them is the price can't be told from the figures
+                out.setdefault(a, f'"{header[c]}" multiplies it')
+        if set(out) >= cols and (keep := {c for c in cols if "%" not in shapes[c] and '"x"' not in shapes[c]}):
+            return keep
+        keep, tell = cols - set(out), f'{self.ws.title}: the row "{total}" '
+        way = f"total=({', '.join(repr(x).replace(chr(39), chr(34)) for x in (total, *(header[c] for c in sorted(keep or out))))})"
+        if out:
+            self.book.added.append(tell + "leaves out " + _list([f'"{header[c]}" ({why})' for c, why in sorted(out.items())]) + f": they can't be added up. To choose the columns yourself, name them: {way}")
+            self.book.empty += [(self.ws, first + len(rows), c + 1, header[c]) for c in out]
+        for c, why in ask:
+            if c in keep:
+                self.book.added.append(tell + f'adds up "{header[c]}", {why}. If that is no amount, name the columns to add: {way}')
+        return keep
 
     def _apart(self, header, rows, title):
         """Whether the periods of this table have to stand one column later, as on the sheets with units. Not when its formulas name its own cells."""
@@ -1687,6 +1777,11 @@ def _room(wb, a, b):
         return "0.0005", "0.00%"
     n = min([n for _, n in seen] + typed, default=0)
     return ("0.01", "") if n < 3 else (f"{5 / 10 ** min(n, 6):.6f}".rstrip("0"), f"#,##0.{'0' * min(n, 6)}")
+
+
+def _said_in(name):
+    """The words and numbers of a heading."""
+    return re.findall(r"[^\W_]+", name.casefold())
 
 
 def _over(name):
