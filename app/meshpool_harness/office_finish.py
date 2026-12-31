@@ -305,7 +305,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                         out["unchecked"].append(str(i.get("detail")))
                         continue
                     if i.get("check") == "formula_error" and any(
-                            m.startswith(str(i.get("cell")).rpartition("!")[0] + "!") and str(i.get("detail")).split(" ")[0] in m for m in said):
+                            m.replace("'", "").startswith(str(i.get("cell")).rpartition("!")[0].replace("'", "") + "!") and str(i.get("detail")).split(" ")[0] in m for m in said):
                         continue                               # the rule above names this error on this sheet, with its cells
                     if i.get("check") == "limit_missed" and i.get("cell"):      # a covenant or a target the figures don't reach: a result the person must know of
                         out["tell"].append(_question("sheets:limit_missed", "limit_missed", [i["cell"]], str(i.get("detail")).partition(" (=")[0]))
@@ -391,7 +391,7 @@ def _not_ours(p: Path, found: list, old: bytes | None, request: str) -> None:
     import tempfile
 
     from engines.forge.own_layout import raw_cells
-    from engines.sheets import shake
+    from engines.sheets import audit
     from meshpool_harness.checks import off_record
     if old == b"" or not found:
         return
@@ -403,7 +403,7 @@ def _not_ours(p: Path, found: list, old: bytes | None, request: str) -> None:
         q = Path(d) / p.name
         q.write_bytes(old)
         with off_record():
-            had, gap = shake.check(str(q))
+            had, gap, _ = audit.points(str(q))
         a = raw_cells(q)
     b = raw_cells(p)
     built = any(str(a.get(k, "")).startswith("=") or str(b.get(k, "")).startswith("=") or (k in a) != (k in b) and not isinstance(a.get(k, b.get(k)), str)
@@ -425,10 +425,12 @@ _POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "e
 def _logic(p: Path, out: dict, sent=(), light: bool = False, old: bytes | None = None, request: str = "") -> None:
     """What the model means, whoever built it and whatever its tabs are called: its structure (engines/sheets/logic.py) and what happens when an
     input moves (shake.py). The same said about several cells of one row is one finding. At most three faults of a kind; the fourth and later are
-    counted in the third. Questions, and what is wrong in the person's own cells, go to out["tell"]."""
-    from engines.sheets import shake
-    found, note = shake.check(str(p))
+    counted in the third. Questions, and what is wrong in the person's own cells, go to out["tell"]. The list is the one excel_audit gives
+    (engines/sheets/audit.py), so the answer and the audit never say two things of one file."""
+    from engines.sheets import audit
+    found, note, follows = audit.points(str(p))
     found = [{**f, "level": f.get("level", "fault")} for f in found]
+    _one_cause(found, follows, out)
     if note:                                          # our test stopped, the figures did not: "I could not recalculate the figures" was untrue
         out["fails"].append(_fail("logic:not_moved", note, "opinion"))
     if light:
@@ -466,6 +468,22 @@ def _logic(p: Path, out: dict, sent=(), light: bool = False, old: bytes | None =
     out["fails"] += new
     out["tell"] += [entry(rule, f, f["message"]) for rule, fs in grouped([f for f in found if f["level"] != "fault" or f.get("keep")]).items() for f in fs]
     _percents(p, new + out["tell"])
+
+
+def _one_cause(found: list, follows: list, out: dict) -> None:
+    """A slip is one point: an error value or a balance that is off because of it, by the rules of the workbook, is not a second one. follows: what is
+    gone once the known repairs are made (audit.follow); a circle shows its errors itself."""
+    rules, gone = {f["rule"] for f in found if f["level"] == "fault"}, " ".join(follows)
+    if "balance that" in gone or "totals that have to be equal" in gone or "not_equal" in rules:
+        out["fails"] = [x for x in out["fails"] if x["rule"] != "X3"]
+    if "error value" in gone or rules & {"circular", "circle"} and not any(x.get("check") == "undefined_name" for x in out["fails"]):
+        errors = {x["message"].partition(":")[0].partition("!")[0] for x in out["fails"] if x["rule"] == "X5"}
+        if errors and not any(f["rule"] == "error_value" for f in found):
+            out["fails"] = [x for x in out["fails"] if x["rule"] != "X5" and x["rule"] != "sheets:formula_error"]
+    if any(f["rule"] == "check_fails" for f in found) or "check that fails" in gone:
+        out["fails"] = [x for x in out["fails"] if not (x["rule"] == "X12" and x.get("check") == "checks_failing") and x["rule"] != "sheets:check_not_tying"]
+    hollow = {c for f in found if f["rule"].startswith("check_") for c in f.get("cells") or [f["where"]]}
+    out["fails"] = [x for x in out["fails"] if not (x["rule"].startswith("sheets:") and (m := re.search(r"\(([^()]*![A-Z]+\d+)\)$", x["message"])) and m[1] in hollow)]
 
 
 def _percents(p: Path, points: list) -> None:
@@ -528,7 +546,6 @@ def _cell_rules(p: Path, out: dict) -> None:
     from engines.forge.own_layout import slips
     points = [x for x in out["fails"] + out["tell"] if x["rule"].startswith("logic:") and x.get("where")]
     named = {_cell(c) for x in points for c in x.get("cells") or [x["where"]]}
-    rows = {(s, re.sub(r"\D", "", at)) for x in points if x["rule"] in ("logic:odd_one", "logic:typed") for s, at in map(_cell, x.get("cells") or [x["where"]])}
     of = lambda *words: any(w in f"{x['rule']} {x.get('kind')}".lower() for x in points for w in words)  # noqa: E731
     left, asks, typed, linked, circle = [], [], set(), False, []
     for x in out["fails"]:
@@ -542,8 +559,8 @@ def _cell_rules(p: Path, out: dict) -> None:
             typed |= {_cell(c) for c in new}
             left += [x] if new or not cells else []
         elif rule == "X8":
-            if len(new) == len(cells) and not any((s, re.sub(r"\D", "", at)) in rows for s, at in map(_cell, cells)):
-                asks.append(_question(rule, "formula unlike the rest of its row", new, effect=None) if new else x)
+            if not cells:
+                left.append(x)                              # a formula unlike its row is said by the reader (logic.odd_one), with the other formula, its effect and its repair
         elif rule == "X9" and check != "chart_literal":
             asks += [_question(rule, "output typed", new)] if new else [] if cells else [x]
         elif rule == "X13" and str(check).startswith("external"):
@@ -827,6 +844,7 @@ def _line(x: dict) -> str:
         return f"{out.rstrip('.')}." + (f" {one}." if one else "")
     put, moves = fix.get("formula") or fix.get("value"), effect(x)
     if put is not None:
+        put = int(put) if isinstance(put, float) and put.is_integer() and abs(put) < 1e15 else put
         out += f" Repair: {put} in {fix.get('cell') or x['where']}."
     if moves:
         out += f" With that, {moves}." if put is not None else f" Put right, {moves}."

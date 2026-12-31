@@ -526,6 +526,121 @@ class Sense:
                 self.say("typed", x, f"{self.show(x.v, x)} is typed, and it is what {y.at} works out for {t.heads[order[0]].text}", f"{y.at} is {y.f[:60]}, and the other lines of {t.heads[order[1]].text} are worked out", "Put the formula in, or say why the figure stays",
                          level="question", fix=copied(x, y, None))
 
+    def said_after_tax(self) -> None:
+        """"Synergies after tax" without a tax rate, between other lines "after tax" that have one."""
+        b, told = self.b, {f["where"] for f in self.out}
+        rows: dict = defaultdict(list)
+        for x in b.formulas:
+            if x.tree is not None and x.num and x.v and W._has(b.name(x), _AFTER_TAX):
+                rows[x.sheet, x.r].append(x)
+        def taxed(x: Cell, depth: int = 3) -> bool:
+            return any(b.kind(y) in ("tax_rate", "tax") or W._has(b.name(y), _AFTER_TAX) or depth and y.tree is not None and taxed(y, depth - 1) for y in b.reads(x)[:40])
+        firsts = [xs[0] for xs in rows.values()]
+        yes = [x for x in firsts if taxed(x)]
+        for y in b.cells.values() if len(firsts) >= 2 and not yes else ():
+            if y.typed and y.v and b.kind(y) == "tax_rate" and not b.is_read(y.key) and y.where not in told and y.sheet in {x.sheet for x in firsts}:
+                self.say("dead_input", y, "no formula reads this rate", f"{len(firsts)} lines are named after tax, such as {b.called(firsts[0])} ({firsts[0].where}, {firsts[0].f[:50]}), and none takes tax off", "Take the tax off in them", level="fault")
+                return
+        odd = [x for x in firsts if x not in yes]
+        if len(odd) != 1 or len([x for x in yes if x.sheet == odd[0].sheet]) < 2 or odd[0].where in told:
+            return
+        x = odd[0]
+        rate = next((y for z in yes if z.sheet == x.sheet for y in b.reads(z) if b.kind(y) == "tax_rate"), None)
+        if rate is not None and not any(y.v == 0 for y in b.reads(x)):
+            put = f"=({x.f[1:]})*(1-{_fixed(rate, x.sheet)})"
+            self.say("label_says", x, f"{x.f[:60]} takes no tax off", f"{b.called(yes[0])} beside it takes off the tax rate in {rate.where}", "Take the tax off, or name the line before tax", level="question", fix=put)
+
+    def discount_too_high(self) -> None:
+        """A discount rate of 84%, where 8.4% was meant."""
+        b, told = self.b, {f["where"] for f in self.out}
+        for x in b.cells.values():
+            if x.typed and isinstance(x.v, float) and 0.5 <= x.v < 1 and b.kind(x) == "discount" and x.where not in told and not self._noted(x) and any(
+                    y.tree is not None and any(n[0] == "o" and n[1] == "+" and ("n", 1.0) in n[2:4] and any(m[0] == "r" and m[1:4] == x.key for m in n[2:4]) or n[0] == "f" and n[1] in ("NPV", "XNPV") for n in walk(y.tree))
+                    for y in b.readers(x.key)):
+                self.say("rate_size", x, f"a discount rate of {self.show(x.v, x)}", "At that rate nearly nothing after the second year counts, and few companies are valued with more than 30%",
+                         f"Say whether {self.show(x.v / 10, x)} is meant", level="question", fix=round(x.v / 10, 6))
+
+    def said_alone(self) -> None:
+        """"Acquirer alone EPS" worked out with the combined shares."""
+        b, told = self.b, {f["where"] for f in self.out}
+        for x in b.formulas:
+            if x.tree is None or not x.num or x.where in told or not W._has(b.name(x), _ALONE) or W._has(b.name(x), _TOGETHER):
+                continue
+            y = next((y for y in b.reads(x)[:10] if W._has(b.name(y), _TOGETHER)), None)
+            before = b.cells.get((x.sheet, x.r, x.c - 1))
+            if y is not None and not (before is not None and before.tree is not None and _far(before) == _far(x)):
+                self.say("label_says", x, f"{x.f[:60]} reads {b.called(y)} ({y.where})", f"The line is called '{b.name(x)[:50]}'", "Take the figure of that company alone, or correct the name", level="question")
+
+    def year_end(self) -> None:
+        """"ARR at year end" out of November, with December beside it."""
+        b, told = self.b, {f["where"] for f in self.out}
+        for x in b.formulas:
+            if x.tree is None or not x.num or x.where in told or self.b_period(x) or is_check(x) or not W._has(b.name(x), _YEAR_END):
+                continue
+            spots = [(y, t, ln, i) for y in b.reads(x)[:6] for t, ln, i in b.place.get(y.key, ()) if t.of == "period" and t.heads[i].period]
+            if len({y.key for y, *_ in spots}) != 1 or any(n[0] == "r" and n[7] for n in walk(x.tree)):
+                continue
+            y, t, ln, i = spots[0]
+            at = _year_and_day(t.heads[i].period)
+            later = [j for j in ln.cells if t.heads[j].period and t.heads[j].period[0] == t.heads[i].period[0] and (w := _year_and_day(t.heads[j].period)) and at and w[0] == at[0] and w[1] > at[1]]
+            named = set(W.years(b.name(x)))
+            if not at or not later or named and named != {at[0]}:
+                continue
+            z = ln.cells[max(later, key=lambda j: t.heads[j].period[1])]
+            node = next(n for n in walk(x.tree) if n[0] == "r" and n[1:4] == y.key)
+            self.say("wrong_link", x, f"it takes {b.called(y)} from {y.where}", f"The last one of that year stands in {z.where}", f"Take {address(z, x.sheet)}", level="fault",
+                     fix=rebuilt(x, node, ("r", z.sheet, z.r, z.c, z.r, z.c, node[6], False)))
+
+    def same_slip_in_a_run(self) -> None:
+        """Three or more periods in a row with a turned sign, a reference one period back or typed figures, and the formula of the line on both sides."""
+        b, told = self.b, {f["where"] for f in self.out}
+        for t in b.tables:
+            for ln in t.lines if t.of == "period" else ():
+                xs = [ln.cells[i] for i in t.order() if i in ln.cells and t.heads[i].period]
+                fs = [x for x in xs if x.tree is not None]
+                if len(xs) < 5 or len(fs) < 2 or any(x.where in told for x in xs):
+                    continue
+                ways = Counter(map(_far, fs))
+                for top, n in ways.most_common(2):
+                    mine = [k for k, x in enumerate(xs) if x.tree is not None and _far(x) == top]
+                    run = [k for k in range(mine[0], mine[-1]) if k not in mine]
+                    if len(run) < 3 or run[-1] - run[0] + 1 != len(run) or n < 2:
+                        continue
+                    odd, y = [xs[k] for k in run], xs[run[0] - 1]
+                    typed = all(x.typed and x.v for x in odd)
+                    if not typed and (n <= len(run) or len({_far(x) for x in odd}) != 1 or odd[0].tree is None or _shape_of(odd[0]) != _shape_of(y) or not self._same_places(odd[0], y)):
+                        continue
+                    if typed and (any(self._noted(x) for x in odd) or not y.refs or any(z.key in {w.key for w in xs} for z in b.reads(y)) or len({t.heads[i].text[-1:] for i, x in ln.cells.items() if x in odd} | {"A"}) == 1):
+                        continue                                   # 2024A: what happened is typed; quarters between the sums of their years are too
+                    x = odd[0]
+                    said = f"{', '.join(z.at for z in odd)} are typed" if typed else f"{x.f[:60]}, and the same up to {odd[-1].at}, is not worked out like the periods on both sides"
+                    self.say("typed" if typed else "odd_one", x, said, f"{y.at} is {y.f[:60]}, and so is {xs[run[-1] + 1].at}", "Use that formula in these periods too, or say why they differ", level="question", fix=copied(x, y, None))
+                    break
+
+    @staticmethod
+    def _same_places(x: Cell, y: Cell) -> bool:
+        """The two formulas read the same line and typed figures, whatever the sign or the period."""
+        across, down = ([[(n[1], n[k], n[6][k - 2]) for n in walk(z.tree) if n[0] == "r"] for z in (x, y)] for k in (2, 3))
+        return across[0] == across[1] or down[0] == down[1]
+
+    def copies_the_line_above(self) -> None:
+        """=B6 in B7, in a list where every other line has a figure of its own."""
+        b, told = self.b, {f["where"] for f in self.out}
+        for x in b.formulas:
+            if x.link is None or x.where in told or not x.num:
+                continue
+            col = b.by_sheet[x.sheet]
+            y = next(iter(b.reads(x)), None)
+            if y is None or (y.sheet, y.c) != (x.sheet, x.c) or y.r != x.r - 1:
+                continue
+            near = [col.get(r, {}).get(x.c) for r in range(max(1, x.r - 12), x.r + 13) if r != x.r]
+            near = [z for z in near if z is not None and z.num]
+            if len(near) < 5 or not all(z.typed for z in near) or not y.typed or any(t.of == "period" for t, _, _ in b.place.get(x.key, ())) or b.label(x) == b.label(y) or not b.label(x) or not b.label(y):
+                continue
+            if len({z.v for z in near}) < 0.6 * len(near) or not (x.r + 1 in col and (w := col[x.r + 1].get(x.c)) is not None and w.typed):
+                continue
+            self.say("odd_one", x, f"{x.f} copies the line above, {b.label(y)[:40]}", "Every other line of the list has a figure of its own", f"Type the figure of {b.label(x)[:40]}, or say why the two are the same", level="question")
+
     def turned_tests(self) -> None:
         """=IF(D5>=D6,"Yes","No") in a row of =IF(C5<=C6,"Yes","No")."""
         b, told = self.b, {f["where"] for f in self.out}
@@ -753,6 +868,30 @@ def _runs(xs: list, least: int = 4, down: bool = True) -> list:
             out.append([])
         out[-1].append(x)
     return [run for run in out if len(run) >= max(least, 3)]
+
+
+def _fixed(y: Cell, sheet: str) -> str:
+    """$C$11, or Inputs!$C$11 on another sheet."""
+    return re.sub(r"([A-Z]+)(\d+)$", r"$\1$\2", address(y, sheet))
+
+
+_AFTER_TAX = W._phrases("after tax|net of tax|post tax|apres impot|apres impots|net d impot|بعد الضريبة|بعد الضرائب")
+_YEAR_END = W._phrases("at year end|at the year end|at the end of the year|year end|end of year|fin d annee|en fin d annee|a la cloture|نهاية السنة|نهاية العام|اخر السنة")
+_ALONE = W._phrases("alone|standalone|stand alone|seul|seule|منفرد|منفردة|على حدة")
+_TOGETHER = W._phrases("combined|pro forma|proforma|merged|enlarged|combine|combinee|مجمع|مجمعة|موحد")
+
+
+def _shape_of(x: Cell) -> tuple:
+    """The functions, operations and numbers of a formula, without its references and its signs."""
+    return tuple(n[:2] for n in walk(x.tree) if n[0] not in "ru")
+
+
+def _year_and_day(p: tuple) -> tuple | None:
+    if p[0] == "D":
+        d = dt.date.fromordinal(p[1])
+        return d.year, d.timetuple().tm_yday
+    got = _month_of(p)
+    return (got[0], got[1][-1]) if got else None
 
 
 def _untested(tree, x: Cell) -> list:

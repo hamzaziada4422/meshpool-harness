@@ -2,7 +2,7 @@
 question stand in the answer, with the effect and in the person's language, whatever the model does with the note (30 Dec 2026: a typed-over formula
 and a flipped sign were only written to qa.json, and an edit of the person's own file wasn't checked for its logic at all).
 
-The findings here are planted ones, in the shape shake.check returns; the last part runs the real checks."""
+The findings here are planted ones, in the shape audit.points returns; the last part runs the real checks."""
 import json
 import re
 import time
@@ -11,7 +11,7 @@ import pytest
 
 import audit_books as A
 from engines.forge.common import find_soffice
-from engines.sheets import shake
+from engines.sheets import audit
 from meshpool_harness import office_finish as OF
 
 BUILD = "Build me a three year model of the company in Excel"
@@ -42,8 +42,8 @@ def _turn(tmp_path, monkeypatch, rounds, request=BUILD, reply="The model is in m
 
     def check(path, *a, **k):
         seen.append(1)
-        return [dict(f) for f in rounds[min(len(seen), len(rounds)) - 1]], ""
-    monkeypatch.setattr(shake, "check", check)
+        return [dict(f) for f in rounds[min(len(seen), len(rounds)) - 1]], "", []
+    monkeypatch.setattr(audit, "points", check)
     g = OF.Gate(work, since, tmp_path / "session", request=request)
     sent = []
     for _ in range(steps):
@@ -262,7 +262,7 @@ def test_a_right_workbook_gets_no_word_new_or_edited(name, tmp_path):
 
 
 def test_a_file_nobody_can_compare_is_told_and_not_mended(tmp_path, monkeypatch):
-    monkeypatch.setattr(shake, "check", lambda *a, **k: ([_finding()], ""))
+    monkeypatch.setattr(audit, "points", lambda *a, **k: ([_finding()], "", []))
     A.small().save(tmp_path / "model.xlsx")
     g = OF.Gate(tmp_path, time.time() - 5, tmp_path / "s", request="Tidy it", before={"model.xlsx"}, was=lambda q: None)
     msg = g.step("Done.")
@@ -281,7 +281,7 @@ def test_a_question_is_asked_once_in_a_chat_and_a_fault_until_it_is_right(tmp_pa
 def test_a_turn_that_ends_in_the_middle_of_a_repair_says_what_is_still_wrong_then(mended, tmp_path, monkeypatch):
     A.small().save(tmp_path / "model.xlsx")
     left = [_finding()]
-    monkeypatch.setattr(shake, "check", lambda *a, **k: ([dict(f) for f in left], ""))
+    monkeypatch.setattr(audit, "points", lambda *a, **k: ([dict(f) for f in left], "", []))
     g = OF.Gate(tmp_path, time.time() - 5, tmp_path / "s", request=BUILD, before=set())
     assert "are not right yet" in g.step("The model is in model.xlsx.")
     if mended:
@@ -294,7 +294,7 @@ def test_a_turn_that_ends_in_the_middle_of_a_repair_says_what_is_still_wrong_the
 @pytest.mark.parametrize("final, there", [("The model is in model.xlsx.", True), ("The model is in model.xlsx. Is the 33 typed in Model!C3 meant? The row has a formula there.", False)])
 def test_an_outside_harness_gives_the_same_note_and_not_twice(final, there, tmp_path, monkeypatch):
     A.small().save(tmp_path / "model.xlsx")
-    monkeypatch.setattr(shake, "check", lambda *a, **k: ([_finding("Model!C3", "question", "typed")], ""))
+    monkeypatch.setattr(audit, "points", lambda *a, **k: ([_finding("Model!C3", "question", "typed")], "", []))
     since = time.time() - 5
     note = OF.run(tmp_path, since, lambda m: None, tmp_path / "s", request=BUILD, before=set())
     assert _names(note, "Model!C3"), note
@@ -354,7 +354,7 @@ def _played(tmp_path, monkeypatch, found, after, request="Change growth to 12% i
     from meshpool_harness.agent import core
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "sessions")
     monkeypatch.setenv("MESHPOOL_API_KEY", "k")
-    monkeypatch.setattr(shake, "check", lambda path, *a, **k: ([dict(f) for f in found], ""))
+    monkeypatch.setattr(audit, "points", lambda path, *a, **k: ([dict(f) for f in found], "", []))
     work = tmp_path / "work"
     work.mkdir()
     events = []

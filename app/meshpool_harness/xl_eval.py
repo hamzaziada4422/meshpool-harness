@@ -203,6 +203,8 @@ def _cmp(op, a, b):
         raise a
     if isinstance(b, XlError):
         raise b
+    if a is None and isinstance(b, str) or b is None and isinstance(a, str):
+        a, b = a or "", b or ""                                    # an empty cell is "" beside a text and 0 beside a number
     if isinstance(a, str) and isinstance(b, str):
         a, b = a.lower(), b.lower()
     elif isinstance(a, str) != isinstance(b, str):
@@ -654,6 +656,8 @@ class Calc:
         if name == "N":
             v = s(a[0])
             return float(v) if isinstance(v, (int, float)) else 0.0
+        if name in ("ISODD", "ISEVEN"):
+            return (int(abs(_num(s(a[0])))) % 2 == 1) == (name == "ISODD")
         if name in ("ISNUMBER", "ISTEXT", "ISBLANK"):
             v = a[0][0] if isinstance(a[0], _Rng) and len(a[0]) == 1 else a[0]
             if name == "ISNUMBER":

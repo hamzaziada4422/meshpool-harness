@@ -12,6 +12,16 @@ MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 M12 = "BCDEFGHIJKLM"
 
 
+@pytest.fixture(autouse=True)
+def _no_check_stumbles(monkeypatch):
+    """A check that throws is left out of the list without a word, so a slip in the check looks like a workbook without one."""
+    from meshpool_harness.core import swallowed as S
+    stumbled = []
+    monkeypatch.setattr(S, "swallowed", lambda e, where="", *a, **k: stumbled.append((where, repr(e))) if str(where).startswith("sheets.") else None)
+    yield
+    assert stumbled == []
+
+
 def row(label, formula, first=None, cols=COLS):
     """One line of a table: {c} is its own column, {p} the one before. `first` is typed in the first period."""
     return [label] + [first if i == 0 and first is not None else formula.format(c=c, p=cols[i - 1] if i else "") for i, c in enumerate(cols)]
@@ -124,6 +134,32 @@ def debts():
                         *[[f"T{r - 1}", cur, 100 + 9 * r, rate.format(r=r), f"=D{r}/D$7"] for r, cur in ((3, "EUR"), (4, "CHF"), (5, "USD"), (6, "EUR"))], ["Total", None, None, "=SUM(D2:D6)", "=SUM(E2:E6)"]])
 
 
+def plan(n=8):
+    """A plan by year with checks, taxes and a rate of return."""
+    cs, ys = M12[:n], list(range(2025, 2025 + n))
+    return book(Inputs=[["Input", "Value"], ["Growth", .05], ["Cost share of sales", .6], ["Tax rate", .22], ["Paid at the start", 300]],
+                Model=[["USD m", *ys], row("Sales", "={p}2*(1+Inputs!$B$2)", 200, cs), row("Costs", "=-{c}2*Inputs!$B$3", cols=cs), row("Profit before tax", "={c}2+{c}3", cols=cs), row("Tax", "=-{c}4*Inputs!$B$4", cols=cs),
+                       row("Net profit", "={c}4+{c}5", cols=cs), row("Cash", "={p}7+{c}6", "=B6", cs), row("Equity", "={p}8+{c}6", "=B6", cs), row("Balance check", "=ROUND({c}7-{c}8,2)", cols=cs)],
+                Flows=[["USD m", 2024, *ys[:5]], ["Cash flow", "=-Inputs!B5", *[f"=Model!{c}6" for c in "BCDEF"]]],
+                Summary=[["Net profit, last year", f"=Model!{cs[-1]}6"], ["Return (IRR)", "=IRR(Flows!B2:G2)"], ["Sales at the end of the year 2032", f"=Model!{cs[-1]}2"]])
+
+
+def subscribers_year():
+    return book(Inputs=[["Input", "Value"], ["New a month", 40], ["Fee", 20], ["Start", 900]], Monthly=[["", *[f"{m} 2026" for m in MONTHS]], row("Subscribers", "={p}2+Inputs!$B$2", "=Inputs!B4", M12), row("Fee", "=Inputs!$B$3", cols=M12),
+                row("Revenue", "={c}2*{c}3", cols=M12)], Summary=[["Yearly revenue at year end", "=Monthly!M4*12"], ["Revenue 2026", "=SUM(Monthly!B4:M4)"]])
+
+
+def merger():
+    return book(Deal=[["Input", "Value"], ["Interest on new debt", 40], ["Amortisation", 25], ["Synergies", 30], ["Tax rate", .25], ["Net income of the buyer", 400], [],
+                      ["Interest after tax", "=-B2*(1-B5)"], ["Amortisation after tax", "=-B3*(1-B5)"], ["Synergies after tax", "=B4*(1-B5)"], ["Combined net income", "=B6+SUM(B8:B10)"], ["Shares", 100], ["Earnings per share", "=B11/B12"], ["Before the deal", "=B6/B12"], ["Change", "=B13/B14-1"]])
+
+
+def runs():
+    """Quarters typed, with the formula of their year on both sides; and a sum that is no slip."""
+    return book(Debt=[["USD m", "Q1 2026", "Q2 2026", "Q3 2026", "Q4 2026", "FY 2026", "Q1 2027", "Q2 2027", "Q3 2027", "Q4 2027", "FY 2027"],
+                      ["Drawn", 5, 6, 7, 8, "=SUM(B2:E2)", 9, 6, 5, 4, "=SUM(G2:J2)"], ["Repaid", 2, 2, 3, 3, "=SUM(B3:E3)", 4, 4, 5, 5, "=SUM(G3:J3)"], ["Net", *[f"={c}2-{c}3" for c in "BCDEFGHIJK"]]])
+
+
 SLIPS = {  # name: (the right file, [the slip], where it is told, the repair, "fault" or "question")
     "rate on another base than its unit names": (farm, [("Plan", c + "6", f"=({c}4+{c}5)*Inputs!$B$4") for c in M12[:6]], "Plan!B6", None, "fault"),
     "a month named, another one taken": (farm, [("Summary", "B4", "=Plan!E2")], "Summary!B4", "=Plan!D2", "fault"),
@@ -153,10 +189,19 @@ SLIPS = {  # name: (the right file, [the slip], where it is told, the repair, "f
     "churn of 300%": (subscribers, [("Inputs", "B3", 3)], "Inputs!B3", .03, "fault"),
     "price rise of 400%": (subscribers, [("Inputs", "B5", 4)], "Inputs!B5", .04, "fault"),
     "last year's figure typed": (two_years, [("Model", "C3", -60)], "Model!C3", "=-C2*Inputs!$B$3", "question"),
+    "a check typed in one year": (plan, [("Model", "E9", 0)], "Model!E9", "=ROUND(E7-E8,2)", "fault"),
+    "a check that lets everything pass": (plan, [("Model", c + "9", f'=IF(ABS({c}7-{c}8)<100000,"OK","ERROR")') for c in M12[:8]], "Model!B9", None, None),
+    "a check that reads one cell twice": (plan, [("Model", c + "9", f"=ROUND({c}7-{c}7,2)") for c in M12[:8]], "Model!B9", None, None),
+    "three years with the sign turned": (plan, [("Model", c + "5", f"={c}4*Inputs!$B$4") for c in "EFG"], "Model!E5", "=-E4*Inputs!$B$4", "question"),
+    "a factor typed into one year": (plan, [("Model", "E2", "=D2*(1+Inputs!$B$2)*1.02")], "Model!E2", "=D2*(1+Inputs!$B$2)", "fault"),
+    "three years typed": (plan, [("Model", c + "3", -130 - k) for k, c in enumerate("EFG")], "Model!E3", "=-E2*Inputs!$B$3", "question"),
+    "one line after tax without the tax": (merger, [("Deal", "B9", "=-B3")], "Deal!B9", None, None),
+    "no line takes the tax off": (merger, [("Deal", "B8", "=-B2"), ("Deal", "B9", "=-B3"), ("Deal", "B10", "=B4")], "Deal!B5", None, "fault"),
+    "the year end out of November": (subscribers_year, [("Summary", "B1", "=Monthly!L4*12")], "Summary!B1", "=Monthly!M4*12", "fault"),
 }
 
 
-@pytest.mark.parametrize("make", list(dict.fromkeys(make for make, *_ in SLIPS.values())) + [debts], ids=lambda f: f.__name__)
+@pytest.mark.parametrize("make", list(dict.fromkeys(make for make, *_ in SLIPS.values())) + [debts, runs], ids=lambda f: f.__name__)
 def test_the_right_file_raises_nothing(make, tmp_path):
     assert A.told(A.check(tmp_path, make())) == []
 
@@ -166,7 +211,79 @@ def test_the_slip_is_told_at_its_cell(name, tmp_path):
     make, slips, where, fix, level = SLIPS[name]
     found = A.check(tmp_path, A.plant(make(), *slips))
     hits = [f for f in found if f["where"] == where]
-    assert hits and hits[0].get("level", "fault") == level, A.told(found)
+    assert hits and level in (None, hits[0].get("level", "fault")), A.told(found)
     if fix is not None:
         got = hits[0].get("fix") or {}
         assert (got.get("formula") or got.get("value")) == fix, got
+
+
+# ------------------------------------------------------------------------------------------------ what the audit says around a finding
+def _report(tmp_path, wb):
+    from engines.sheets import audit
+    p = tmp_path / "Model.xlsx"
+    wb.save(p)
+    got = audit.report(str(p))
+    return got, audit.words(got)
+
+
+def test_a_check_that_fails_is_told_with_its_amount(tmp_path):
+    """A check that shows a difference, and not a word such as ERROR, was read as a figure like any other."""
+    got, text = _report(tmp_path, A.plant(plan(), ("Model", "B8", "=B6+12")))
+    fails = [f for f in got["findings"] if f["where"].startswith("Model!") and f["level"] == "fault"]
+    assert fails and "12" in text and "Balance check" in text, text
+    assert text.count("shows a difference") == 1 and "Model!C9" in text, text
+
+
+def test_a_circle_names_the_cell_that_closes_it_with_its_repair(tmp_path):
+    got, text = _report(tmp_path, A.plant(plan(), ("Model", "E2", "=D2*(1+Inputs!$B$2)+E6*0.01")))
+    found = [f for f in got["findings"] if f["level"] == "fault"]
+    assert [f["where"] for f in found] == ["Model!E2"] and found[0]["fix"]["formula"] == "=D2*(1+Inputs!$B$2)", text
+    assert "with the repair" in text, text
+
+
+def test_a_circle_closed_in_the_first_year_gets_no_repair_that_reads_the_name_of_the_line(tmp_path):
+    """The formula of 2026 copied back into 2025 reads column A."""
+    got, text = _report(tmp_path, A.plant(plan(), ("Model", "B2", "=B6+50")))
+    found = [f for f in got["findings"] if f["rule"] == "circular"]
+    assert len(found) == 1 and "A2" not in str(found[0].get("fix")), text
+
+
+def test_a_growth_rate_on_a_checks_tab_is_no_difference_to_be_nought(tmp_path):
+    wb = plan()
+    ws = wb.create_sheet("Checks")
+    ws.append(["Growth in the last year", "=Model!I2/Model!H2-1"])
+    got, text = _report(tmp_path, wb)
+    assert [f for f in got["findings"] if f["level"] != "style"] == [], text
+
+
+def test_a_rate_of_return_that_finds_none_says_what_it_needs(tmp_path):
+    got, text = _report(tmp_path, A.plant(plan(), ("Flows", "B2", "=Inputs!B5")))
+    assert [f for f in got["findings"] if f["where"] in ("Summary!B2", "Flows!B2")] and "money going out" in text, text
+
+
+def test_the_main_answer_comes_first_and_a_rate_is_shown_as_a_rate(tmp_path):
+    wb = A.plant(plan(), ("Model", "E3", "=-E2*Inputs!$B$2"))
+    wb["Summary"]["B2"].number_format = "0.0%"
+    got, text = _report(tmp_path, wb)
+    line = next(x for x in text.splitlines() if "Return" in x and "Summary!B2" in x)
+    assert "%" in line and "points" in line, text
+
+
+def test_the_gate_and_the_audit_say_the_same_of_a_file(tmp_path):
+    """Two lists for one file, with other levels and other cells."""
+    from engines.sheets import audit
+    from meshpool_harness import office_finish as OF
+    for k, (make, slips, *_) in enumerate(SLIPS[n] for n in ("a check typed in one year", "three years typed", "costs taken off twice")):
+        p = tmp_path / f"m{k}.xlsx"
+        A.plant(make(), *slips).save(p)
+        got = OF.check_file(tmp_path, p.name)
+        gate = {(i.get("where") or i["cell"], i.get("level", "question" if part == "tell" else "fault")) for part in ("fails", "tell") for i in got.get(part, []) if str(i.get("rule")).startswith("logic:")}
+        told = {(f["where"], f["level"]) for f in audit.report(str(p))["findings"]}
+        assert told == gate and told, (told, gate)
+
+
+@pytest.mark.parametrize("formula, want", [('=IF(C9="",1,2)', 1), ("=IF(C9=0,1,2)", 1), ("=IF(ISODD(3),1,2)", 1), ("=IF(ISEVEN(3),1,2)", 2)])
+def test_an_empty_cell_and_odd_numbers_are_worked_out_like_in_excel(formula, want, tmp_path):
+    from meshpool_harness.xl_eval import Calc
+    wb = book(S=[["Line", 1, 2], ["Result", formula, "=B2*2"]])
+    assert Calc(wb, wb, fresh=True).cell("S", "B2") == want

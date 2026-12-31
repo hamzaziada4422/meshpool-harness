@@ -241,7 +241,8 @@ def _scene(b: Book, m, why: str) -> dict:
     if not why and not lines:
         why = "the workbook has no result that could be told from its other figures"
     says = [] if why else [x for x in b.formulas if isinstance(x.v, (str, bool)) and is_check(x)][:200]
-    return {"why": why, "lines": lines, "says": says, "wanted": [y.key for y in (*says, *(y for x, ys in lines for y in (x, *ys)))]}
+    first = next((x for x, _ in lines if _figure(x.v)), lines[0][0] if lines else None)      # the one excel_map calls the answer (drivers)
+    return {"why": why, "lines": lines, "says": says, "answer": first, "wanted": [y.key for y in (*says, *(y for x, ys in lines for y in (x, *ys)))]}
 
 
 def _moved(b: Book, m, new: dict, scene: dict) -> tuple:
@@ -260,6 +261,7 @@ def _moved(b: Book, m, new: dict, scene: dict) -> tuple:
         return now, then, a, c, same
     out, more, dark, weight = [], [], [], 0.0
     for x, ys in scene["lines"]:
+        main = x is scene.get("answer")
         if x.key not in lost and pair(x)[4]:
             other = [(abs(p[3] - p[2]) / (abs(p[2]) or 1.0), k, y) for k, y in enumerate(ys) if y.key in got for p in [pair(y)] if None not in p[2:4] and not p[4]]
             x = max(other)[2] if other else next((y for y in ys if y.key in lost), x)
@@ -270,7 +272,7 @@ def _moved(b: Book, m, new: dict, scene: dict) -> tuple:
         if a is None or c is None:
             more.append(f"{_label(b, x)} ({x.where}) shows {_text(now)} today and {_text(then)} with the repair")
         else:
-            out.append({"cell": x.where, "label": _label(b, x), "now": a, "fixed": a if same else c})
+            out.append({"cell": x.where, "label": _label(b, x), "now": a, "fixed": a if same else c, **({"pct": True} if "%" in str(x.fmt or "") else {}), **({"main": True} if main else {})})
         if not same:                                                   # a result that is nothing or an error on one side has changed as a whole
             weight = max(weight, min(abs(c - a) / abs(a), 1e12) if a and c is not None else 1.0)
     for x in scene["says"]:
@@ -318,6 +320,35 @@ def attach(b: Book, found: list, m, why: str = "", seconds: float = SECONDS) -> 
         _safe(lambda: _among(b, m, found, scene), lambda no: None)
 
 
+def of_a_circle(b: Book, f: dict, m) -> None:
+    """The effect of the repair that opens a circle. The evaluator can't work through a circle, so a repaired copy is recalculated by LibreOffice."""
+    import tempfile
+    from pathlib import Path
+
+    from openpyxl import load_workbook
+
+    from engines.sheets import qa
+
+    def work() -> tuple:
+        key = _key(b, f["fix"]["cell"])
+        wb = load_workbook(b.file)
+        wb[key[0]].cell(key[1], key[2]).value = f["fix"].get("formula", f["fix"].get("value"))
+        with tempfile.TemporaryDirectory(prefix="meshpool-circle-") as d:
+            q = Path(d) / "repaired.xlsx"
+            wb.save(q)
+            vals, no = qa.values_or_why(str(q))
+        if vals is None:
+            return f"the repaired figures could not be recalculated: {no}", 0.0
+        said = []
+        for x in outputs(b, m)[:3]:
+            v = vals[x.sheet].cell(x.r, x.c).value
+            if _text(v) != _text(x.v) and not (isinstance(v, str) and v.startswith("#")):
+                said.append(f"{_label(b, x)} ({x.where}) shows {show(x.v, x)} today and {show(v, x)} with the repair")
+        return "; ".join(said) or "the main results stay as they are today", 1.0 if said else 0.0
+    no, weight = _safe(work, lambda why: (why, 0.0))
+    f.update(effect=None, effect_why=no, weight=weight)
+
+
 MANY = 40                                         # faults that are weighed against each other
 
 
@@ -342,6 +373,12 @@ def _among(b: Book, m, found: list, scene: dict) -> None:
     def off(x, left) -> tuple:
         a, c = _figure(left.get(x.key)), _figure(right.get(x.key))
         return (0.0 if a is None or c is None or math.isclose(a, c, rel_tol=1e-9, abs_tol=1e-9) else min(abs(a - c) / abs(c), 1e12) if c else 1.0), x, a, c
+    where = {y.where: _figure(right.get(y.key)) for x, ys in scene["lines"] for y in (x, *ys)}
+    for f in found:                                                   # a margin of 90,000%, because another slip is still there, says nothing of this repair
+        for e in f["effect"] or ():
+            r = where.get(e["cell"])
+            if r and e["now"] != e["fixed"] and f.get("level", "fault") == "fault" and not 0.1 <= abs(e["fixed"] / r) <= 10:
+                e["blown"] = True
     for k, left in got.items():
         most = [one if one[0] else max((off(y, left) for y in ys), key=lambda t: t[0], default=one) for x, ys in scene["lines"] for one in [off(x, left)]]
         weight, x, a, c = max(most, key=lambda t: t[0], default=(0.0, None, None, None))

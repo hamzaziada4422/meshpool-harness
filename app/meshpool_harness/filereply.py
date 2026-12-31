@@ -745,6 +745,7 @@ _ODD = [(re.compile(rx), said) for rx, *said in (
     (r"output.*typed|typed.*output|output_typed", "a result is typed instead of worked out", "نتيجة مكتوبة باليد وليست محسوبة", "un résultat est saisi au lieu d'être calculé"),
     (r"output|nothing feeds", "nothing in the model feeds this result", "لا يصل أي شيء من النموذج إلى هذه النتيجة", "rien dans le modèle n'alimente ce résultat"),
     (r"dead_input|input nothing uses|unused", "no formula reads this input", "لا تقرأ أي معادلة هذا المدخل", "aucune formule ne lit cette donnée"),
+    (r"^rate_size", "a rate is far higher than such rates are", "معدل أعلى بكثير من المعتاد", "un taux bien plus élevé que la normale"),
     (r"percent", "a percentage looks typed as a whole number", "نسبة مئوية تبدو مكتوبة كرقم صحيح", "un pourcentage semble saisi comme un nombre entier"),
     (r"currenc", "amounts in different currencies meet here", "تلتقي هنا مبالغ بعملات مختلفة", "des montants en devises différentes se rejoignent ici"),
     (r"^scale|unit|scale", "the unit or the scale is another one here", "الوحدة أو المقياس مختلف هنا", "l'unité ou l'échelle est différente ici"),
@@ -837,13 +838,15 @@ def _two(e: dict, lang: str, pct: bool) -> tuple[str, str]:
 
 
 def _moved(x: dict) -> list[dict]:
-    """The outputs a repair moves, the most moved first."""
+    """The outputs a repair moves: the answer of the workbook first, then the most moved."""
     def share(e):
         a, b = e.get("now"), e.get("fixed")
         if not all(isinstance(v, (int, float)) for v in (a, b)):
             return float("inf") if a != b else 0
         return abs(b - a) / max(abs(a), abs(b), 1e-300)
-    return sorted((e for e in x.get("effect") or [] if share(e) > 1e-12), key=share, reverse=True)
+    moved = [e for e in x.get("effect") or [] if share(e) > 1e-12]
+    clear = [e for e in moved if not e.get("blown")]         # a ratio that another slip still puts far off says nothing of this one
+    return sorted(clear or moved, key=lambda e: (bool(e.get("main")), share(e)), reverse=True)
 
 
 def _code(s: str) -> str:

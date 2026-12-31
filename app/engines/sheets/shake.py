@@ -15,7 +15,7 @@ from collections import defaultdict
 
 from engines.sheets import words as W
 from engines.sheets.graph import MAX_CELLS, Book, Cell, is_check, terms, verdict, walk
-from engines.sheets.logic import Logic, digits, in_a_list, show
+from engines.sheets.logic import Logic, copied, digits, in_a_list, show
 from meshpool_harness.xl_eval import _AGG, Calc, Unsupported, XlError, _arith, _cmp, _each, _num, _Rng, _txt
 
 SECONDS = 15.0                            # for one workbook, all inputs together
@@ -598,6 +598,17 @@ def _agree(a, c) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------ the checks of the model
+def is_gap(b: Book, x: Cell) -> bool:
+    """A check that shows the difference: =ROUND(C23-C30,3) under "Check", where 0 is what it hopes for."""
+    if x.tree is None or not x.num or not (W._has(b.name(x), W.CHECK) or W._has(x.sheet, W.CHECK) or b.named(x)[2] is not None and W._has(b.named(x)[2].text, W.CHECK)):
+        return False
+    t = x.tree
+    while t[0] == "f" and t[1] in ("ROUND", "ABS", "INT", "TRUNC", "ROUNDDOWN", "ROUNDUP") and t[2]:
+        t = t[2][0]
+    ts = [s for s, n in terms(t) if any(m[0] == "r" for m in walk(n))]      # =B2/B3-1 is a growth rate, on a checks tab too
+    return any(s > 0 for s in ts) and any(s < 0 for s in ts)
+
+
 def _says(x: Cell, v) -> bool | None:
     """What a check cell answers with a value: 1 and 0 count where the formula ends in them."""
     got = verdict(v) if not isinstance(v, float) else None
@@ -647,18 +658,67 @@ class Shake(Logic):
             named = W._has(x.sheet, W.CHECK) or W._has(b.name(x), W.CHECK) or (b.named(x)[2] is not None and W._has(b.named(x)[2].text, W.CHECK))
             if x.f and x.tree is not None and (is_check(x) or named and _one_zero(x)):
                 out.append((x, bool(named)))
+            elif x.f and is_gap(b, x):
+                out.append((x, True))
             elif named and isinstance(x.v, bool) and x.c > min(b.by_sheet[x.sheet][x.r]):
                 out.append((x, True))
         return out
+
+    def _typed_gaps(self) -> None:
+        """A 0 or an "OK" typed where the checks beside it are worked out."""
+        b = self.b
+        for x in b.cells.values():
+            v = x.v
+            word = isinstance(v, str) and verdict(v) and len(v.split()) <= 2 and x.c > min(b.by_sheet[x.sheet][x.r])      # "Balance sheet balances" is the name of a check
+            if x.f or not (isinstance(v, (int, float)) and v == 0 or word) or not (W._has(b.name(x), W.CHECK) or W._has(x.sheet, W.CHECK)):
+                continue
+            for line, own in ((b.by_sheet[x.sheet][x.r], x.c), ({y.r: y for r in b.by_sheet[x.sheet].values() for y in [r.get(x.c)] if y is not None}, x.r)):
+                near = [line.get(own - 1), line.get(own + 1)]
+                near = [y for y in near if y is not None and y.tree is not None and any(n[0] == "r" for n in walk(y.tree)) and (is_gap(b, y) or is_check(y) or _one_zero(y))]
+                if near and (len(near) == 2 or sum(1 for y in line.values() if y.tree is not None and _bare_shape(y) == _bare_shape(near[0])) >= 2) and x.where not in {f["where"] for f in self.out}:
+                    y = near[0]
+                    self.say("check_fixed", x, f"{show(v, x) if not isinstance(v, str) else v.upper()} is typed, so this check can never fail", f"{y.at} beside it is worked out: {(y.f or '')[:60]}", "Put the formula of the cells beside it here",
+                             fix=copied(x, y, None))
+                    break
+
+    def _once_for_the_row(self, before: int) -> None:
+        """A check that can never fail in every year is one finding, at its first cell."""
+        first, keep = {}, []
+        for f in self.out[before:]:
+            x = self._where.get(f["where"])
+            k = (f["rule"], x.sheet, x.r, _bare_shape(x)) if x is not None and x.tree is not None and f["rule"] in ("check_fixed", "check_itself", "check_loose") else None
+            if k is None or k not in first:
+                keep.append(f)
+                if k:
+                    first[k] = (f, x)
+            else:
+                f0, x0 = first[k]
+                f0["cells"] = f0.get("cells") or [x0.at]
+                f0["cells"].append(x.at)
+        for f, x0 in first.values():
+            if len(f.get("cells") or ()) > 1:
+                f["message"] += f" The same goes for {len(f['cells']) - 1} more cell{'s' if len(f['cells']) > 2 else ''} up to {f['cells'][-1]}."
+        self.out[before:] = keep
 
     def checks(self) -> None:
         b, m = self.b, self.m
         cells = self._check_cells()
         self._found = cells
+        self._where = {x.where: x for x, _ in cells}
+        before = len(self.out)
+        try:
+            self._each_check(cells)
+            self._typed_gaps()
+        finally:
+            self._once_for_the_row(before)
+
+    def _each_check(self, cells: list) -> None:
+        b, m = self.b, self.m
         copies = []
         for x, named in cells:
             m.in_time()
-            says = _says(x, x.v)
+            gap = is_gap(b, x) and not is_check(x) and not _one_zero(x)
+            says = abs(x.v) < 0.5 if gap and isinstance(x.v, (int, float)) else _says(x, x.v)
             reads = [y for y in b.reads(x)]
             if x.f is None or not any(n[0] == "r" for n in walk(x.tree)):
                 if named and says:
@@ -672,6 +732,13 @@ class Shake(Logic):
                 self.say("check_itself", x, f"{x.f[:70]} compares {twin.where} with itself, so this check can never fail", "Both sides come from the same cell",
                          "Compare two figures that are worked out in different ways")
                 continue
+            if gap:
+                y = self._restates(x)
+                if y is not None:
+                    copies.append((x, y))
+                else:
+                    copies.append((x, None))
+                continue
             if (named or isinstance(x.v, str)) and not self._can_fail(x, reads):
                 self.say("check_fixed", x, f"{x.f[:70]} says {str(x.v).upper()} whatever its figures are, so this check can never fail", "Every figure it reads was changed and the answer stayed",
                          "Compare two figures, with a small tolerance, and let the answer depend on it")
@@ -681,10 +748,14 @@ class Shake(Logic):
                 self.say("check_loose", x, f"{x.f[:70]} lets a difference of {show(loose[0])} pass", f"The figure it guards is {show(loose[1])}", "Allow a rounding difference and no more")
             if named:
                 copies.append((x, self._restates(x)))
-        if len(copies) >= 1 and all(c for _, c in copies) and not self.out:
-            x, y = copies[0]
-            self.say("check_copy", x, f"{x.f[:70]} works out {y.where} again with the formula of that cell", "It repeats the formula, so a wrong formula passes it, and so does every check here",
-                     "Check it from the other side: the balance, the sum of the parts, the total of the statement")
+        told = set()
+        for x, y in copies if not self.out or not all(c for _, c in copies) else ():
+            alone = all(c for _, c in copies)
+            if y is None or told and (alone or (x.sheet, x.r) in told):
+                continue
+            told.add((x.sheet, x.r))
+            self.say("check_copy", x, f"{x.f[:70]} works out {y.where} again with the formula of that cell", "It repeats the formula, so a wrong formula passes it" + (", and so does every check here" if alone else ""),
+                     "Check it from the other side: the balance, the sum of the parts, the total of the statement", level=None if alone else "question")
         self._master(cells)
 
     def _same_figure(self, x: Cell) -> Cell | None:
@@ -729,7 +800,7 @@ class Shake(Logic):
                     return None
             if not isinstance(tol, (int, float)) or len(vals) < 2 or not max(vals):
                 continue
-            if tol > 0.01 * max(vals) and (tol > 1 or tol > 0.1 * max(vals)) and min(vals) > 1:
+            if tol >= max(vals) and tol >= 5 or tol > 0.01 * max(vals) and (tol > 1 or tol > 0.1 * max(vals)) and min(vals) > 1:
                 return tol, max(vals)
         return None
 
@@ -800,6 +871,11 @@ _NAME = {"rate": "interest rate", "dscr": "debt service cover", "icr": "interest
 
 def _opposite(v: str) -> str:
     return "ERROR" if verdict(v) else "OK"
+
+
+def _bare_shape(x: Cell) -> tuple:
+    """A formula with each reference by its distance: the same in every column of a row."""
+    return tuple((n[1], *(v if fixed else v - o for v, o, fixed in zip(n[2:6], (x.r, x.c, x.r, x.c), n[6]))) if n[0] == "r" else n[:2] for n in walk(x.tree)) if x.tree is not None else ()
 
 
 def _bare(tree) -> str:
@@ -898,6 +974,8 @@ def examine(path: str, recalc: bool = True) -> Seen:
     for f in found:
         f.setdefault("level", "fault")
     effect.attach(b, found, two.m, f"the figures could not be recalculated: {why}" if why else "")
+    for f in [f for f in found if f["rule"] == "circular" and f["fix"] and not why][:2]:
+        effect.of_a_circle(b, f, two.m)
     late = sum(f["effect_why"] == effect.LATE for f in found)
     left = f"for {late} of {len(found)} findings the change in the main results was not worked out, because the time for it ran out" if late else ""
     out.note = "; ".join(t for t in (two.note, left) if t)

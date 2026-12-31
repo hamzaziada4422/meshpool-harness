@@ -220,7 +220,7 @@ CIRCLE = [("Model", f"{c}8", f"=-AVERAGE({c}11,{c}13)*Inputs!$B$5") for c in "BC
 @pytest.mark.parametrize("slips", [CIRCLE, [("Model", "D7", "=D5+D6+D7*0")], [("Inputs", "B2", "=Model!G5/1000"), ("Inputs", "B9", "=B2")]])
 def test_a_circle_is_a_fault_when_iteration_is_off_and_told_once(slips, tmp_path):
     got, text = _report(tmp_path, _with(*slips))
-    found = [f for f in got["findings"] if f["rule"] == "circle"]
+    found = [f for f in got["findings"] if f["rule"] in ("circle", "circular")]
     assert len(found) == 1 and found[0]["level"] == "fault" and not [f for f in got["findings"] if f["rule"] == "error_value"], text
 
 
@@ -229,10 +229,10 @@ def test_a_circle_with_iteration_on_is_a_question_or_nothing(tmp_path):
     wb = _with(*CIRCLE)
     wb.calculation.iterate = True
     got, text = _report(tmp_path, wb)
-    assert [f["level"] for f in got["findings"] if f["rule"] == "circle"] == ["question"], text
+    assert [f["level"] for f in got["findings"] if f["rule"] in ("circle", "circular")] == ["question"], text
     wb["Inputs"]["A12"] = "Interest on the average balance: iterative calculation is switched on for it"
     got, text = _report(tmp_path, wb)
-    assert not [f for f in got["findings"] if f["rule"] == "circle"], text
+    assert not [f for f in got["findings"] if f["rule"] in ("circle", "circular")], text
 
 
 def _balance(gap="", total="Total liabilities and equity"):

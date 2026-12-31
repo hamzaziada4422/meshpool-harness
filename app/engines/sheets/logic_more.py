@@ -7,7 +7,7 @@ from __future__ import annotations
 import datetime as dt
 import math
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import cached_property
 from pathlib import Path
 from urllib.parse import unquote
@@ -17,8 +17,8 @@ from openpyxl.utils import column_index_from_string
 from openpyxl.utils.datetime import to_excel
 
 from engines.sheets import words as W
-from engines.sheets.graph import Cell, is_check, letters, terms, walk
-from engines.sheets.logic_parts import _COLOUR, _sheet, address, swapped
+from engines.sheets.graph import Cell, _far, is_check, letters, terms, walk
+from engines.sheets.logic_parts import _COLOUR, _sheet, address, copied, swapped
 
 
 _FIGURE = {"AVERAGE": "the average", "MEDIAN": "the median", "MIN": "the lowest", "MAX": "the highest"}
@@ -232,6 +232,12 @@ class More:
             shown = " to ".join([y.where if y.sheet != x.sheet else y.at for y in way[:5]]) + (f" and on, back to {x.at}" if len(way) > 5 else f" to {x.at}")
             more = f", and {len(rings) - 1} more like it" if len(rings) > 1 else ""
             fix = self._without_itself(x) if len(ring) == 1 else None
+            odd = self._breaks(ring) if len(ring) > 1 else None
+            if odd:
+                y, z, put = odd
+                self.say("circular", y, f"Circular reference, {y.f[:60]} closes the circle{more}: {shown}", f"{z.at} is {z.f[:60]}, like the rest of the line, and makes none", f"Write {put[:80]}", level="fault", fix=put)
+                self._ring(rings)
+                continue
             if on:
                 why = "Iterative calculation is switched on, so Excel shows a figure without a warning, and nothing in the file says that the circle is meant"
             else:
@@ -239,6 +245,53 @@ class More:
             self.say("circular", x, f"Circular reference, the formula refers back to itself{more}: {shown}" if len(way) > 1 else f"Circular reference, {x.f[:60]} refers back to itself{more}", why,
                      f"Write {fix[:80]}" if fix else "Say in the file that it is meant, or work one of the figures out from the opening balance" if on else "Work one of the figures out from the opening balance or the period before",
                      level="question" if on else None, fix=fix)
+            self._ring(rings)
+
+    def _ring(self, rings: list) -> None:
+        """Every cell of the circles a finding speaks of, for those who would say it once more (audit.circles)."""
+        if self.out and self.out[-1]["rule"] == "circular":
+            self.out[-1]["ring"] = [x.key for r in rings for x in r]
+
+    def _breaks(self, ring: list) -> tuple | None:
+        """(the one cell of a circle that is not worked out like its line, the cell beside it, its formula as that one has it) when that opens the circle."""
+        return self._breaks_in(ring, "row") or self._breaks_in(ring, "column")
+
+    def _breaks_in(self, ring: list, line_of: str) -> tuple | None:
+        b, keys, hits = self.b, {x.key for x in ring}, []
+        for x in ring:
+            rows = b.by_sheet[x.sheet]                               # a cell in a circle shows an error, so no table holds it
+            for line in (list(rows[x.r].values()) if line_of == "row" else [r[x.c] for r in rows.values() if x.c in r],):
+                fs = [y for y in line if y.tree is not None and y.key not in keys]
+                (top, n), = Counter(map(_far, fs)).most_common(1) or [("", 0)]
+                if n < 2 or _far(x) == top:
+                    continue
+                z = min((y for y in fs if _far(y) == top), key=lambda y: abs(y.c - x.c) + abs(y.r - x.r))
+                put = copied(x, z, None)
+                new = self._reads_of(put, x) if put else None
+                if new and any(k in b.cells and isinstance(b.cells[k].v, str) and not b.cells[k].v.startswith(("#", "Err:")) for k in new):
+                    continue                                       # copied into the first period it would read the name of the line
+                if new is not None and not self._leads_to(new, x.key, keys):
+                    hits.append((x, z, put))
+        return hits[0] if len({x.key for x, *_ in hits}) == 1 else None
+
+    def _reads_of(self, f: str, x: Cell) -> set | None:
+        from engines.sheets.graph import _Parser
+        try:
+            tree = _Parser(f[1:], x.sheet, self.b.names, (x.r, x.c)).whole()
+        except Exception:  # noqa: BLE001 - a formula that can't be read proves nothing
+            return None
+        return {y.key for n in walk(tree) if n[0] == "r" for y in self.b.inside(self.b._clip(n))}
+
+    def _leads_to(self, start: set, to: tuple, keys: set) -> bool:
+        seen, todo = set(), [k for k in start if k in keys]
+        while todo:
+            k = todo.pop()
+            if k == to:
+                return True
+            if k not in seen:
+                seen.add(k)
+                todo += [y.key for y in self.b.reads(self.b.cells[k]) if y.key in keys]
+        return False
 
     def _explained(self) -> bool:
         """A comment or a defined name speaks of the circle."""

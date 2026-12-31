@@ -73,6 +73,7 @@ KINDS = {
     **dict.fromkeys(("sign", "roll_sign"), "wrong sign"),
     **dict.fromkeys(("scale", "yearly_rate"), "wrong unit or scale"),
     "percent": "percentage typed as a whole number",
+    "rate_size": "rate out of reach",
     "currency": "mixed currencies",
     **dict.fromkeys(("interest_flat", "rate_base", "ratio_base", "ratio_part", "ratio_turned"), "rate applied to the wrong base"),
     "average_basis": "average instead of end or opening balance",
@@ -126,7 +127,7 @@ class Logic(Parts, More, Meaning, Sense):
                    self.twins, self.ranges, self.empty_reads, self.compound, self.headings,
                    self.bases, self.balance_basis, self.dates, self.named_functions, self.swapped_functions, self.same_choice, self.link_rows,
                    self.named_base, self.named_months, self.noted_dates, self.date_steps, self.undiscounted, self.missing_parts, self.favourable, self.turned_signs, self.outliers, self.missing_thousand,
-                   self.share_counts, self.empty_statistics, self.steps_back, self.total_columns, self.second_year_typed, self.turned_tests, self.turned_order, self.same_moment, self.two_ways_of_costs, self.last_twelve, self.one_row_named, self.balance_averaged,
+                   self.share_counts, self.empty_statistics, self.year_end, self.same_slip_in_a_run, self.copies_the_line_above, self.said_after_tax, self.said_alone, self.discount_too_high, self.steps_back, self.total_columns, self.second_year_typed, self.turned_tests, self.turned_order, self.same_moment, self.two_ways_of_costs, self.last_twelve, self.one_row_named, self.balance_averaged,
                    self.hidden_sums, self.other_files, self.circles, self.stale, self.results):
             n = len(self.out)
             try:
@@ -212,7 +213,9 @@ class Logic(Parts, More, Meaning, Sense):
         if hits:
             return hits
         run = [(i, ln.cells[i]) for i in order if i in ln.cells]
-        return [h for h in self._in_between(run, t.down, "period") if h["x"].key not in self._wrong and not self._meant(ln, h["x"], order)]
+        before = {x.key: y for (_, y), (_, x) in zip(run, run[1:])}
+        alone = lambda x: (y := before.get(x.key)) is not None and y.tree is not None and (not y.refs or x.tree is not None and self._adds(x, y))  # noqa: E731 - the one inspection of 2029 in a row of =0
+        return [h for h in self._in_between(run, t.down, "period") if h["x"].key not in self._wrong and not alone(h["x"]) and not self._meant(ln, h["x"], order)]
 
     def _meant(self, ln: Line, x: Cell, order: list) -> bool:
         """The file itself says why this period differs: the name of the line or of an input that the formula reads names the period ("Rent review in 2028"),
@@ -238,7 +241,7 @@ class Logic(Parts, More, Meaning, Sense):
         hits = self._slip_in_row(ln, fs, t.down) or self._odd(ln, fs, order, t.down) if len(fs) > 2 else []
         if hits or len(fs) < 3 or self._one_out(fs, t.down) or self._matches(fs[0][1], fs[0][0], fs[1][1], fs[1][0], t.down):
             return hits
-        return self._pair(t, ln, fs[1:], order) if len(fs) == 3 else self._slip_in_row(ln, fs[1:], t.down)      # the first period starts the row in its own way
+        return self._pair(t, ln, fs[1:], order) if len(fs) == 3 else self._slip_in_row(ln, fs[1:], t.down) or (self._odd(ln, fs[1:], order, t.down) if len(fs) > 4 else [])      # the first period starts the row in its own way
 
     def _form_of(self, x: Cell) -> str:
         return _shape(x.tree)
@@ -1887,6 +1890,8 @@ class Logic(Parts, More, Meaning, Sense):
                     y = next((y for y in z if (y.c == x.c or y.r == x.r) and not b.is_ratio(y)), None) or (z[0] if len(z) == len(a) == 1 else None)
                     if y is not None and not b.is_ratio(x) and abs(x.v - y.v) > max(0.01, 1e-3 * abs(x.v)):
                         self.say("not_equal", y, f"it is {show(y.v, y)} while {b.called(x)} ({x.at}) is {show(x.v, x)}", f"{what} have to be equal ({show(abs(x.v - y.v))} apart)", "Find the line that is missing or wrong")
+                        if self.out and self.out[-1]["rule"] == "not_equal" and self.out[-1]["where"] == y.where:
+                            self.out[-1]["pair"] = (y.key, x.key)
                         break
 
     def text_numbers(self) -> None:
