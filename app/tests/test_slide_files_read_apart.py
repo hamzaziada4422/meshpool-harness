@@ -70,6 +70,17 @@ def test_a_damaged_index_file_is_written_again_by_that_process(library):
     assert LX.candidates("text", 3) and library == []
 
 
+def test_an_index_read_as_the_library_changes_is_not_taken_for_the_new_one(tmp_path, monkeypatch):
+    now = iter(["old", "old"])
+    monkeypatch.setattr(LX, "on", lambda: True)
+    monkeypatch.setattr(LX, "_signature", lambda: next(now, "new"))
+    monkeypatch.setattr(LX, "_path", lambda sig: tmp_path / sig)
+    monkeypatch.setattr(LX, "_MEM", {})
+    (tmp_path / "old").write_text(f'{{"version": {LX.VERSION}, "by": {{}}, "items": {{}}}}')
+    LX.warm().join(20)
+    assert list(LX._MEM) == ["old"]
+
+
 def test_the_registry_is_built_in_a_process_of_its_own(library):
     assert not RG.ensure()                                       # the deck that asks is drawn without it
     RG._BG["thread"].join(120)

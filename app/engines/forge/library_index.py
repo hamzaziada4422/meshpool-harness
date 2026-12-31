@@ -167,13 +167,15 @@ def warm() -> threading.Thread | None:
         from . import apart
         try:
             with _LOCK:                                    # a deck that asks meanwhile waits here for the same file
-                got = _saved(_signature())
+                sig = _signature()
+                got = _saved(sig)
                 if got is None:
                     apart.run("from engines.forge import library_index as LI\nLI.index()\n")
-                    got = _saved(_signature())
+                    sig = _signature()                     # a download may have ended meanwhile
+                    got = _saved(sig)
                 if got is not None:                        # else the deck reads the slides itself, in its own thread
                     _MEM.clear()
-                    _MEM[_signature()] = got
+                    _MEM[sig] = got
         except Exception as e:                             # noqa: BLE001
             kb.log.info("slide library index not read ahead: %s", e)
     t = threading.Thread(target=run, daemon=True, name="library-index")
