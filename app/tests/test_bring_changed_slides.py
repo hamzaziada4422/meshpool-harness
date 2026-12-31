@@ -487,6 +487,55 @@ def test_a_comment_in_a_deck_made_before_is_not_taken_for_ours(proj):
     assert "not in what you sent: 1 comment. " in _add({**F, "slide": 4}, fails=True)
 
 
+def _shows_and_sections(proj, make=False):
+    """What the deck's custom show, its sections and the outline that is kept folded lead to, as numbers of slides (0: nowhere). make: write them first."""
+    from lxml import etree
+    from pptx.opc.package import Part
+    from pptx.opc.packuri import PackURI
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.oxml.ns import qn
+    p14, view = "http://schemas.microsoft.com/office/powerpoint/2010/main", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/viewProps"
+    rel = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+    prs = Presentation(str(proj / "deck.pptx"))
+    root, ids = prs.part._element, list(prs.slides._sldIdLst)
+    if make:
+        for key in [k for k, r in prs.part.rels.items() if r.reltype == view]:
+            prs.part.rels.pop(key)
+        root.find(qn("p:notesSz")).addnext(etree.fromstring(f'<p:custShowLst {P} {rel}><p:custShow name="Short" id="0"><p:sldLst>' + "".join(
+            f'<p:sld r:id="{ids[k].rId}"/>' for k in (0, 2, 2)) + "</p:sldLst></p:custShow></p:custShowLst>"))
+        both = "".join(f'<p14:section name="{n}" id="{{6B1F7F5D-0000-4000-8000-00000000000{n}}}"><p14:sldIdLst>' + "".join(f'<p14:sldId id="{x.get("id")}"/>' for x in some)
+                       + "</p14:sldIdLst></p14:section>" for n, some in ((1, ids[:2]), (2, ids[2:])))
+        root.append(etree.fromstring(f'<p:extLst {P} {rel}><p:ext uri="{{521415D9-36F7-43E2-AB2F-B90AF26B5E84}}"><p14:sectionLst xmlns:p14="{p14}">{both}</p14:sectionLst></p:ext></p:extLst>'))
+        part = Part(PackURI("/ppt/viewProps.xml"), "application/vnd.openxmlformats-officedocument.presentationml.viewProps+xml", prs.part.package, b"")
+        rid = part.relate_to(prs.slides[2].part, RT.SLIDE)
+        part._blob = f'<p:viewPr {P} {rel}><p:outlineViewPr><p:cViewPr/><p:sldLst><p:sld r:id="{rid}" collapse="1"/></p:sldLst></p:outlineViewPr></p:viewPr>'.encode()
+        prs.part.relate_to(part, view)
+        prs.save(str(proj / "deck.pptx"))
+    number, by_id = {x.rId: i for i, x in enumerate(ids, 1)}, {x.get("id"): i for i, x in enumerate(ids, 1)}
+    parts = [s.part for s in prs.slides]
+    folded = [parts.index(r.target_part) + 1 if r.target_part in parts else 0 for v in prs.part.rels.values() if v.reltype == view for r in v.target_part.rels.values()]
+    return ([number.get(x.get(qn("r:id")), 0) for x in root.iter(qn("p:sld"))],
+            [[by_id.get(x.get("id"), 0) for x in sec.iter(f"{{{p14}}}sldId")] for sec in root.iter(f"{{{p14}}}section")], folded)
+
+
+def test_a_custom_show_and_the_sections_lead_to_the_slide_made_again(proj):
+    """The show led nowhere, so LibreOffice could not open the deck, and then to the next new slide. The section kept the old slide."""
+    import zipfile
+    _add({**A, "after": 2}, name="deck.pdf")
+    assert _shows_and_sections(proj, make=True) == ([1, 3, 3], [[1, 2], [3, 4, 5, 6]], [3])
+    said = _add({**F, "slide": 3})
+    assert _shows_and_sections(proj) == ([1, 3, 3], [[1, 2], [3, 4, 5, 6]], [3])
+    assert "is the same as a PDF" in said and len(_pdf(proj / "deck (updated).pdf")) == 6, said
+    with zipfile.ZipFile(proj / "deck.pptx") as z:
+        assert sum(n.startswith("ppt/slides/slide") for n in z.namelist()) == 6
+    _add({**B, "after": 1})                              # got the number of the old slide
+    assert _shows_and_sections(proj) == ([1, 4, 4], [[1, 2, 3], [4, 5, 6, 7]], [4])
+    _add({**A, "slide": 4, "after": 1})                  # made again and moved: into the section of the slide before it
+    assert _shows_and_sections(proj) == ([1, 2, 2], [[1, 2, 3, 4], [5, 6, 7]], [2])
+    _add({"slide": 2, "after": 7})                       # only moved
+    assert _shows_and_sections(proj) == ([1, 7, 7], [[1, 2, 3], [4, 5, 6, 7]], [7])
+
+
 def test_a_link_to_a_slide_leads_to_the_one_made_again(proj):
     """It led to the old slide, which stayed in the file outside the deck."""
     import zipfile

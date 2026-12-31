@@ -1139,9 +1139,11 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
         lst.remove(x)
     for x in order:
         lst.append(x)
-    for x, slide, *_ in made:
+    for x, *_ in made:
         if id(x) in was_at:
-            _lead_to(prs, prs.part.related_part(ids[was_at[id(x)]].rId), slide.part)
+            _lead_to(prs, ids[was_at[id(x)]], x)
+    again = [x.get("id") for x, *_ in made if id(x) in was_at and not any(x is y for y in shifted)]
+    MG.resection(prs, moved=[x.get("id") for x in [*(x for x, *_ in made), *shifted] if x.get("id") not in again])
     for x in gone:
         prs.part.drop_rel(x.rId)
     places = {id(x): i for i, x in enumerate(order)}
@@ -1895,11 +1897,23 @@ def _keep_notes(was, now) -> None:
 
 
 def _lead_to(prs, was, now) -> None:
-    """A link on another slide that leads to the old one leads to the new one: else it goes nowhere, and the old one stays in the file by it."""
-    for s in prs.slides:
-        for rel in s.part.rels.values():
-            if not rel.is_external and rel.target_part is was:
-                rel._target = now
+    """Whatever leads to the old slide leads to the new one (each a p:sldId): a link on another slide, the outline that is kept folded, a custom show, a
+    section. Else it goes nowhere, or to the next slide that gets the number, and the old one stays in the file by it."""
+    old, new = prs.part.related_part(was.rId), prs.part.related_part(now.rId)
+    own = old.notes_slide.part if old.has_notes_slide else None
+    for part in list(prs.part.package.iter_parts()):
+        if part not in (prs.part, own):
+            for rel in part.rels.values():
+                if not rel.is_external and rel.target_part is old:
+                    rel._target = new
+    for el in list(prs.part._element.iter("*")):
+        if el.get(qn("r:id")) == was.rId and el is not was:
+            el.set(qn("r:id"), now.rId)
+        if el.tag.endswith("}sldId") and el is not now and el is not was:      # of a section: PowerPoint names a slide there by its other number
+            if el.get("id") == now.get("id"):
+                el.getparent().remove(el)                 # put there with the slide it was copied from
+            elif el.get("id") == was.get("id"):
+                el.set("id", now.get("id"))
 
 
 def stamp(prs, only=None) -> None:
