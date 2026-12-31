@@ -119,6 +119,58 @@ def test_the_pieces_of_an_arabic_heading_are_one_text_and_two_texts_are_two(tmp_
     assert over("b.pptx")
 
 
+# ------------------------------------------------------------------------------------------------------------- marks on one part
+def _alone(tmp_path, draw, marks=(), **kw):
+    faults, remarks = _deck(tmp_path, draw, marks, **kw)
+    return opened(tmp_path / "a.pptx").slides[0], faults, remarks
+
+
+@pytest.mark.parametrize("rtl", [False, True])
+@pytest.mark.parametrize("stacked", [True, "100%", False])
+def test_the_number_of_one_part_stands_at_that_part_and_its_series_alone_is_loud(tmp_path, stacked, rtl):
+    """mark=("2024", "Rent") put the circle over the sum of the column, and gave the accent to another series."""
+    slide, faults, _ = _alone(tmp_path, lambda p, a, m: p.bars(a, YEARS, COST, title="Cost, EUR m", stacked=stacked, mark=m), [("2024", "Rent"), ("2025", "Rent")], rtl=rtl)
+    ch, = charts(slide)
+    dots = named(slide, "Mark")
+    assert faults == [] and [d.text for d in dots] == ["1", "2"]
+    loud = {s.name: s.format.fill.fore_color.theme_color for s in ch.plots[0].series}
+    assert loud["Rent"] == D.MAIN and D.MAIN not in [c for n, c in loud.items() if n != "Rent"] and D.DARK not in loud.values()
+    frame, = named(slide, "Chart")
+    if stacked:                                              # Rent is the lowest part of its column
+        assert all(d.my > frame.y + 0.5 * frame.h for d in dots)
+    assert dots[0].mx < dots[1].mx
+    assert not [1 for d in dots for t in named(slide, "Name") if d.x < t.r and t.x < d.r and d.y < t.b and t.y < d.b]
+
+
+# ------------------------------------------------------------------------------------------------------------- limits
+@pytest.mark.parametrize("more", [{}, {"stacked": True}])
+def test_a_limit_over_lying_bars_is_a_dashed_line_and_no_bar(tmp_path, more):
+    series = {"2024": [4.1, 3.7, 2.0], "2025": [5.0, 3.7, 3.0], "Limit": [9.5, 9.5, 9.5]}
+    slide, faults, _ = _alone(tmp_path, lambda p, a, m: p.bars(a, ["Leeds", "Hull", "York"], series, title="EBITDA, EUR m", across=True, mark=m, **more), [("Leeds", "2025"), "Limit"])
+    ch, = charts(slide)
+    assert faults == [] and [s.name for s in ch.plots[0].series] == ["2024", "2025"]
+    tag, = named(slide, "Limit")
+    assert plain(tag.text) == "Limit 9.5" and [d.text for d in named(slide, "Mark")] == ["1", "2"]
+    lines = [x for x in slide.shapes._spTree.iter(qn("a:prstDash")) if x.get("val") == "dash"]
+    assert lines and 9.5 < ch.value_axis.maximum_scale
+    dot = named(slide, "Mark")[1]
+    assert abs(dot.my - tag.my) < 0.05 and dot.x >= tag.r - 0.02
+
+
+def test_the_line_of_a_limit_leaves_a_gap_for_a_figure(tmp_path):
+    slide, faults, _ = _alone(tmp_path, lambda p, a, m: p.bars(a, ["Leeds", "Hull", "York"], {"EBITDA": [5.0, 3.9, 2.0], "Limit": [4, 4, 4]}, title="EBITDA, EUR m", across=True))
+    assert faults == [] and sum(x.tag == qn("p:cxnSp") for x in slide.shapes._spTree.iter()) == 2
+
+
+# ------------------------------------------------------------------------------------------------------------- thin parts
+def test_figures_that_a_stack_has_no_room_for_are_told(tmp_path):
+    parts = {"Staff": [5.9, 7.1], "Buildings": [1.5, 1.6], "Food": [0.1, 0.1]}
+    _, faults, remarks = _alone(tmp_path, lambda p, a, m: p.bars(a, ["2022", "2025"], parts, title="Cost, EUR m", stacked=True), panel=False)
+    assert faults == [] and len([r for r in remarks if "Food: 2022, 2025" in r and "Staff" not in r]) == 1
+    _, _, remarks = _alone(tmp_path, lambda p, a, m: p.bars(a, YEARS, COST, title="Cost, EUR m", stacked=True), panel=False)
+    assert not [r for r in remarks if "thin parts" in r]
+
+
 # ------------------------------------------------------------------------------------------------------------- steps
 @pytest.mark.parametrize("look", [{}, {"rtl": True}])
 def test_steps_without_headings_keep_the_figure_of_the_first_one(tmp_path, look):
