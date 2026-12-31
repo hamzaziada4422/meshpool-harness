@@ -10894,8 +10894,6 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         m = re.match(r"\[exit (\d+)\]", out)
         step = {"tool": name, "s": round(time.time() - t0, 2), "ok": ok and not (m and m.group(1) != "0"),
                 "arg": _summary(name, args)[:100] if isinstance(args, dict) else ""}
-        if isinstance(args, dict) and isinstance(args.get("path"), str):
-            step["path"] = args["path"][:1000]             # its line names the file only: Lille/Report.docx and Lyon/Report.docx are two
         if not step["ok"]:
             step["err"] = out[:160]
         with self._trace_lock:                         # one line per tool call: the benchmark's trace

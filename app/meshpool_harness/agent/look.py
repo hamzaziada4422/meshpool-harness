@@ -65,7 +65,6 @@ APP_EXT = {".jsx", ".tsx", ".vue", ".svelte", ".astro"}      # needs a build or 
 STYLE_EXT = {".css", ".scss", ".sass", ".less"}
 DOC_EXT = {".docx", ".doc", ".odt", ".rtf", ".pptx", ".ppt", ".odp", ".xlsx", ".xls", ".ods", ".pdf"}
 IMG_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
-_DECKS = {".pptx", ".ppt", ".odp"}
 _NOT_UI = re.compile(r"(^|[\\/])(tests?|__tests__|spec|node_modules|\.meshpool|\.run)([\\/]|$)|"
                      r"(\.|_)(test|spec)\.[a-z]+$|^test_|(^|[\\/])[\w.-]*\.config\.[cm]?[jt]s$|"
                      r"(^|[\\/])(gulpfile|gruntfile|webpack|rollup|eslint|babel|jest|karma)[\w.-]*$", re.I)
@@ -373,47 +372,20 @@ def seen(agent, g: dict, files: list) -> bool:
     return _seen(list(getattr(agent, "trace", []))[g.get("trace0", 0):], [Path(f) for f in files])
 
 
-def _unseen(agent, g: dict, files: list) -> list:
-    """Those of the documents the turn did not look at. A look whose path is one of them (step["path"]) counts for that one: the
-    report viewed says nothing about the slides. Any other look (no path, pages drawn from a file) counts for all, as in _seen."""
-    real, decks = {p.resolve() for p in files}, [p for p in files if p.suffix.lower() in _DECKS]
-
-    def about(t: dict, p: Path) -> bool:
-        tool = str(t.get("tool", "")).replace("-", "_")
-        if not _LOOKED.search(tool):
-            return True
-        if tool.endswith("make_deck") and decks:       # the engine looks at the deck it makes, not at the memo beside it
-            return p in decks
-        at = (Path(agent.root) / str(t["path"])).resolve() if t.get("path") else None
-        return at not in real or at == p.resolve()
-    steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
-    return [p for p in files if p.is_file() and not _seen([t for t in steps if about(t, p)], [p])]
-
-
-def _name(agent, p: Path) -> str:
-    return os.path.relpath(p, agent.root) if Path(agent.root) in p.parents else p.name
-
-
 def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None:
     """A document, deck, sheet, PDF, image or chart the turn made, unless the turn already looked at it (view_output,
-    read_document) or an engine made and checked it. The newest is drawn, whatever its kind: a turn also fetches files (a signed
-    lease, a supplier's deck), nothing here can tell those from its own work, and what it writes about them comes after them.
-    "docs": all documents, "others": those nobody looked at, which are named. "looked": the turn looked itself, nothing is drawn."""
+    read_document) or an engine made and checked it."""
     changed = _changed(agent, g) if changed is None else changed
     files = [p for p in changed if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
              and not p.name.startswith("~$") and not _NOT_UI.search(p.name)]
     if not files:
         return None
-    papers = {(p.parent, p.stem): p for p in files if p.suffix.lower() in _DECKS | {".docx", ".doc", ".odt", ".rtf"}}
-    main = max(files, key=lambda p: (p.suffix.lower() in DOC_EXT, p.stat().st_mtime))
-    own = lambda p: papers.get((p.parent, p.stem), p) if p.suffix.lower() == ".pdf" else p  # noqa: E731 - the PDF saved beside its document: the same pages
-    main, docs = own(main), [p for p in files if p.suffix.lower() in DOC_EXT and own(p) == p]
-    since, looked = getattr(agent, "_turn_started", 0), seen(agent, g, files)
-    others = [p for p in _unseen(agent, g, docs) if (looked or p != main) and not _engine_built({"file": p}, since)]
-    others.sort(key=lambda p: (p.suffix.lower() in _DECKS, p.stat().st_mtime, p.name), reverse=True)       # the slides are named first
-    if looked and not others:                # its author or the engine looked at it: no second model reads it too
+    steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
+    if _seen(steps, files):                  # its author or the engine looked at it: no second model reads it too
         return None                          # (the owner, 26 Dec 2026: no more reviewers)
-    return {"file": str(main), "label": _name(agent, main), "files": files, "docs": docs, "others": others, "looked": looked}
+    main = max(files, key=lambda p: (p.suffix.lower() in DOC_EXT, p.stat().st_mtime))
+    return {"file": str(main), "label": os.path.relpath(main, agent.root) if Path(agent.root) in main.parents
+            else main.name, "files": files}
 
 
 # ---------- rendering a web page -----------------------------------------------------------------------------------------
@@ -1341,12 +1313,7 @@ def _measured_line(kind: str, st: dict) -> str:
         bits.append("still open: " + _told(after, last))
     if not bits:
         bits.append("no problems found")
-    return f"Checked: {where}; " + "; ".join(bits) + "." + _left_out(st.get("unseen") or [])
-
-
-def _left_out(names: list) -> str:
-    """The documents of the same turn whose pages nobody saw."""
-    return f" Not checked: {len(names)} file{'s were' if len(names) > 1 else ' was'} not looked at: {_join(names)}." if names else ""
+    return f"Checked: {where}; " + "; ".join(bits) + "."
 
 
 def _told(xs: list, res: dict) -> str:
@@ -1690,11 +1657,6 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             st["done"] = True
             return False, final
         kind, target = st["kind"], st["target"]
-        others = [_name(agent, p) for p in target.get("others") or []]
-        if target.get("looked"):                      # the turn looked itself: nothing is drawn or sent back, the rest is named
-            st["done"] = True
-            line = "" if hand_over_now(agent, g) or _conversion_only(target, request_of(agent, g)) else _left_out(others).strip()
-            return False, _close(agent, final, line) if line else final
         if hand_over_now(agent, g):                   # "give me the file now": no more review rounds, it is delivered
             st["done"] = True
             g["claims_done"] = True
@@ -1712,13 +1674,11 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             return False, _close(agent, final, opens_line(target["files"]))
         if kind == "doc" and not st.get("rounds") and _engine_built(target, getattr(agent, "_turn_started", 0)):
             st["done"] = True                          # the valuation engine's own gate and MD rubric judged it
-            return False, _close(agent, final, opens_line(target["files"]) + _left_out(others))
+            return False, _close(agent, final, opens_line(target["files"]))
         if target.get("none"):
             st["done"] = True
             line = f"Checked: could not look at the page: {target['none']}."
             return False, _close(agent, final, line)
-        still = _unseen(agent, g, target.get("docs") or [])                 # the agent may have opened one while it repaired
-        st["unseen"] = [_name(agent, p) for p in target.get("others") or [] if p in still]
         watch = [target["page"]] if target.get("page") else []
         watch += [str(f) for f in target.get("files") or []] + ([target["file"]] if target.get("file") else [])
         sig = _sig(watch)

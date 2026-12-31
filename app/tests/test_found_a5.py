@@ -1,6 +1,6 @@
-"""PR 6, A5: the closing line says what is true of each file a turn hands over (found.md c16). One file is drawn. Slides and a
-report made together had the report drawn, "text over other text" from the slides stood under the report's name, and the footer
-said "all good" over slides nobody had seen. The model is a script, the pictures are stand-ins except in the last test."""
+"""PR 6, A5: the closing line says what is true of each file a turn hands over (found.md c16). Slides and a report made
+together had the report drawn, and "text over other text" from the slides stood under the report's name. One file is drawn, the newest,
+and nothing is said about the others: they may be the person's own, only moved, copied or fetched (proposals 15 has the rest of c16). The model is a script, the pictures are stand-ins except in the last test."""
 import contextlib
 import os
 import re
@@ -91,49 +91,17 @@ def look(proj, made, draw, ask=ASK, trace=()):  # noqa: F811
 TODO = [{"rule": "placeholder", "msg": 'page 1 of 1: placeholder or error text "TBD"', "sel": "", "views": []}]
 
 
-# ---------- one is drawn, the others are named ----------------------------------------------------------------------------------
+# ---------- one is drawn ---------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("names, drawn", [
     (("Board.pptx", "Report.docx"), "Report.docx"), (("Report.docx", "Board.pptx"), "Board.pptx"), (("Memo.docx", "Memo AR.docx"), "Memo AR.docx"),
     (("Memo AR.docx", "Memo.docx"), "Memo.docx"), (("November.xlsx", "Memo.docx"), "Memo.docx"), (("Memo.docx", "November.xlsx"), "November.xlsx"),
     (("Report.pdf", "Board.pptx"), "Board.pptx"), (("Board.pptx", "Report.pdf"), "Report.pdf"), (("November.xlsx", "November.pdf"), "November.pdf")])
-def test_one_file_is_drawn_and_the_other_is_said_not_to_be_looked_at(proj, tmp_path, names, drawn):  # noqa: F811
+def test_the_newest_file_is_drawn_and_nothing_is_said_about_the_other(proj, tmp_path, names, drawn):  # noqa: F811
     """The newest, whatever its kind: a deck or PDF may be one the turn only fetched, and it stands before what is written about it."""
     draw = Drawn(tmp_path)
     again, line, _ = look(proj, files(proj, *names), draw)
-    other = next(n for n in names if n != drawn)
     assert not again and draw.names == [drawn]
-    assert line == f"Checked: looked at {drawn}; no problems found. Not checked: 1 file was not looked at: {other}."
-    assert CK.footer(line)[0] == "Checked · 1 not checked"
-
-
-def test_of_many_files_the_number_and_the_first_names_are_said(proj, tmp_path):  # noqa: F811
-    draw = Drawn(tmp_path)
-    _, line, _ = look(proj, files(proj, "Board.pptx", "Investors.pptx", "Memo.docx", "November.xlsx", "Report.docx"), draw)
-    assert draw.names == ["Report.docx"]
-    assert re.search(r" Not checked: 4 files were not looked at: .*Board\.pptx.* and 1 more\.$", line), line
-    assert CK.footer(line)[0] == "Checked · 4 not checked"
-
-
-def test_pictures_and_scripts_the_files_were_made_with_are_not_named(proj, tmp_path):  # noqa: F811
-    draw = Drawn(tmp_path)
-    made = files(proj, "Board.pptx", "Report.docx", "chart.png", "page-1.png")
-    (proj / "build.py").write_text("print(1)\n")
-    _, line, _ = look(proj, [*made, proj / "build.py"], draw)
-    assert draw.names == ["Report.docx"] and line.endswith("1 file was not looked at: Board.pptx."), line
-
-
-def test_what_the_agent_looks_at_in_the_repair_is_not_called_unseen(proj, tmp_path):  # noqa: F811
-    """The slides go back; the agent repairs them and views the report as well."""
-    draw = Drawn(tmp_path)
-    a, _ = agent(proj)
-    a.ws.turn_files = {str(p) for p in files(proj, "Report.docx", "Board.pptx", bad=("Board.pptx",))}
-    a.trace = [{"tool": "bash", "ok": True}]
-    g = {"t0": time.time() - 300, "cmd0": 0, "trace0": 0, "req": ASK}
-    assert L.gate(a, g, "Made them.", render_doc_fn=draw)[0]
-    deck(proj / "Board.pptx")
-    a.trace.append({"tool": "mcp__meshpool_browser__view_output", "ok": True, "path": "Report.docx"})
-    L.gate(a, g, "Made them now.", render_doc_fn=draw)
-    assert a.last_look["line"] == "Checked: looked at Board.pptx; fixed text over other text or past its shape."
+    assert line == f"Checked: looked at {drawn}; no problems found."
 
 
 def script(code, cid):
@@ -179,11 +147,9 @@ def test_bad_slides_beside_a_report_go_back_by_name_and_the_line_names_the_repai
     assert "Board.pptx" in said
     line, last = a.last_look["line"], order[-1]                     # the repair makes no other file the one that is looked at
     assert set(draw.names) == {last} and f"The words of {last}" in said
-    assert line == ("Checked: looked at Board.pptx; fixed text over other text or past its shape. Not checked: 1 file was not looked at: "
-                    "Report.docx." if last == "Board.pptx" else
-                    "Checked: looked at Report.docx; fixed 1 thing: text over other text or past its shape in Board.pptx. Not checked: 1 file "
-                    "was not looked at: Board.pptx."), line
-    assert CK.footer(line)[0] == "Checked · fixed 1 thing · 1 not checked"
+    assert line == ("Checked: looked at Board.pptx; fixed text over other text or past its shape." if last == "Board.pptx" else
+                    "Checked: looked at Report.docx; fixed 1 thing: text over other text or past its shape in Board.pptx."), line
+    assert CK.footer(line)[0] == "Checked · fixed 1 thing"
 
 
 def test_a_model_that_cannot_see_pictures_gets_the_words(proj, monkeypatch, tmp_path):  # noqa: F811
@@ -271,8 +237,8 @@ def test_two_bad_decks_go_back_and_each_fault_is_said_of_its_deck(proj, tmp_path
     line, back, _ = repaired(proj, tmp_path, {}, lambda draw: deck(proj / "Investors.pptx"), names=names, bad=names)
     assert "Investors.pptx, " in text_of(back)
     assert line == ("Checked: looked at Board.pptx; fixed 1 thing: text over other text or past its shape in Investors.pptx; still open: text over "
-                    "other text or past its shape. Not checked: 1 file was not looked at: Investors.pptx."), line
-    assert CK.footer(line)[0] == "Checked · fixed 1 thing · 1 to look at: text over other text or past its shape · 1 not checked"
+                    "other text or past its shape."), line
+    assert CK.footer(line)[0] == "Checked · fixed 1 thing · 1 to look at: text over other text or past its shape"
 
 
 @pytest.mark.parametrize("change", ["repaired", "worse", "deleted"])
@@ -286,7 +252,7 @@ def test_a_deck_that_was_only_measured_is_never_put_back(proj, tmp_path, change)
     state = []
     line, _, _ = repaired(proj, tmp_path, {}, repair, names=("Old.pptx", "Board.pptx"), bad=("Old.pptx",))
     assert state and all(p.read_bytes() == was for p, was in state) and "undone" not in line, line
-    assert ("fixed" in line) is (change == "repaired") and ("Old.pptx" in line) is (change != "deleted"), line
+    assert ("fixed" in line) is (change == "repaired") and ("Old.pptx" in line) is (change == "repaired"), line
 
 
 def test_a_repair_that_leaves_a_fault_in_the_other_file_says_so_and_puts_nothing_back(proj, tmp_path):  # noqa: F811
@@ -299,7 +265,7 @@ def test_a_repair_that_leaves_a_fault_in_the_other_file_says_so_and_puts_nothing
     import docx
     assert docx.Document(proj / "Report.docx").paragraphs[0].text == "TBD"
     assert not any("over" in x for x in _layout(proj / "Board.pptx")), "the repaired slides stay"
-    assert line.endswith("Not checked: 1 file was not looked at: Report.docx.") and "did not help" not in line, line
+    assert "did not help" not in line, line
 
 
 def _with_undo(proj, tmp_path, repair, names=("Memo.docx", "Board.pptx")):  # noqa: F811
@@ -393,13 +359,15 @@ def _layout(path):
 def test_a_name_with_and_or_a_comma_counts_as_one_thing(proj, tmp_path, one, two):  # noqa: F811
     line, _, _ = repaired(proj, tmp_path, {}, lambda draw: None, names=(one, two), bad=(one, two))
     assert one in line and two in line
-    assert CK.footer(line)[0] == "Checked · 2 to look at · 1 not checked", (line, CK.footer(line))
+    assert CK.footer(line)[0] == "Checked · 2 to look at", (line, CK.footer(line))
 
 
-def test_a_deck_and_the_pdf_saved_from_it_are_one_look(proj, tmp_path):  # noqa: F811
-    draw = Drawn(tmp_path)
-    _, line, _ = look(proj, files(proj, "Board.pptx", "Board.pdf"), draw)
-    assert draw.names == ["Board.pptx"] and line == "Checked: looked at Board.pptx; no problems found."
+@pytest.mark.parametrize("names", [("Report.docx", "Report.pdf"), ("Board.pptx", "Board.pdf"), ("Report.odt", "Report.pdf")])
+def test_a_newer_pdf_is_drawn_also_when_it_has_the_name_of_a_document(proj, tmp_path, names):  # noqa: F811
+    """A script may write the Word file and the PDF each in its own way. The PDF said "TBD", the older Word file was drawn, "all good"."""
+    draw = Drawn(tmp_path, {names[1]: TODO})
+    again, _, a = look(proj, files(proj, *names), draw)
+    assert again and draw.names == [names[1]] and "page 1 of 1: placeholder" in text_of(reviews(a)[0])
 
 
 def test_a_placeholder_in_a_pdf_is_sent_back_also_when_a_deck_stands_before_it(proj, tmp_path):  # noqa: F811
@@ -423,50 +391,31 @@ def test_of_two_charts_the_gray_one_is_named(proj, tmp_path, monkeypatch):  # no
     assert [f["in"] for f in a._look_st["last"]["findings"]] == ["May.png"]
 
 
-@pytest.mark.parametrize("names, drawn, says, short", [
-    (("Model.xlsx", "Memo.docx"), ["Memo.docx"], "Checked: looked at Memo.docx; no problems found.", "Checked · all good"),
-    (("Memo.docx", "Model.xlsx"), [], " Not checked: 1 file was not looked at: Memo.docx.", "Checked · 1 not checked")])
-def test_a_workbook_the_engine_checked_is_left_alone_and_the_memo_beside_it_is_looked_at_or_named(proj, tmp_path, names, drawn, says, short):  # noqa: F811
+@pytest.mark.parametrize("names, drawn", [(("Model.xlsx", "Memo.docx"), ["Memo.docx"]), (("Memo.docx", "Model.xlsx"), [])])
+def test_a_workbook_the_engine_checked_is_not_drawn(proj, tmp_path, names, drawn):  # noqa: F811
     draw = Drawn(tmp_path)
     made = files(proj, *names)
     (proj / "Model.xlsx.provenance.json").write_text("{}")
     _, line, _ = look(proj, made, draw)
-    assert draw.names == drawn and line.endswith(says) and "Model.xlsx was" not in line, line
-    assert CK.footer(line)[0] == short
-
-
-@pytest.mark.parametrize("newer", ["Lease.pdf", "Memo.docx"])
-def test_a_pdf_the_turn_fetched_is_not_drawn_in_place_of_a_memo_it_saved_as_a_pdf_too(proj, tmp_path, newer):  # noqa: F811
-    draw = Drawn(tmp_path, {"Lease.pdf": TODO})
-    again, line, _ = look(proj, files(proj, "Lease.pdf", *(("Memo.docx", "Memo.pdf") if newer == "Lease.pdf" else ("Memo.pdf", "Memo.docx"))), draw)
-    assert not again and draw.names == ["Memo.docx"] and line.endswith("1 file was not looked at: Lease.pdf."), line
+    assert draw.names == drawn and "not looked at" not in line, line
 
 
 @pytest.mark.parametrize("made", [("Memo.docx", "Lease.pdf"), ("Lease.pdf", "Memo.docx")], ids=["fetched after", "fetched before"])
-@pytest.mark.parametrize("ask, line", [("Get the lease and write a memo", "Not checked: 1 file was not looked at: Lease.pdf."), ("Just send it now", "")])
-def test_a_turn_that_looked_itself_is_sent_to_no_other_file(proj, tmp_path, made, ask, line):  # noqa: F811
-    """As on main nothing is drawn after the agent's own look, in whatever order the files came. The other one is named."""
+@pytest.mark.parametrize("ask", ["Get the lease and write a memo", "Just send it now"])
+def test_a_turn_that_looked_itself_is_sent_to_no_other_file(proj, tmp_path, made, ask):  # noqa: F811
+    """As on main nothing is drawn or said after the agent's own look, in whatever order the files came."""
     draw = Drawn(tmp_path, {"Lease.pdf": TODO})
     steps = [{"tool": "bash", "ok": True}, {"tool": "view_output", "ok": True, "path": "Memo.docx"}]
     again, said, _ = look(proj, files(proj, *made), draw, ask=ask, trace=steps)
-    assert (again, draw.names, said) == (False, [], line)
+    assert (again, draw.names, said) == (False, [], "")
 
 
-@pytest.mark.parametrize("line, short", [
-    ("Not checked: 1 file was not looked at: Board.pptx.", "Checked · 1 not checked"),
-    ("Not checked: 5 files were not looked at: a.pdf, b.pdf, c.pdf and 2 more.", "Checked · 5 not checked")])
-def test_files_nobody_looked_at_are_counted_beside_the_office_check(line, short):
-    assert CK.footer(line)[0] == "Not checked"
-    got = CK.footer(line, {"line": "Checked the workbook: 20 of 20 checks passed."})
-    assert got[0] == short and line in got[1]
-
-
-def test_two_files_of_one_name_in_two_folders_are_told_apart(proj, tmp_path):  # noqa: F811
+def test_the_line_says_which_of_two_files_of_one_name_was_drawn(proj, tmp_path):  # noqa: F811
     (proj / "en").mkdir()
     (proj / "ar").mkdir()
     draw = Drawn(tmp_path)
     _, line, _ = look(proj, files(proj, "en/Memo.docx", "ar/Memo.docx"), draw)
-    assert f"looked at {os.path.join('ar', 'Memo.docx')};" in line and line.endswith(f"not looked at: {os.path.join('en', 'Memo.docx')}."), line
+    assert f"looked at {os.path.join('ar', 'Memo.docx')};" in line, line
 
 
 @pytest.mark.skipif(not (os.environ.get("MH_ALLOW_SYSTEM_SOFFICE") and shutil.which("soffice")), reason="LibreOffice not available")

@@ -47,18 +47,6 @@ def test_a_numbered_file_called_fixed_is_no_repair(proj, tmp_path, name):  # noq
     assert name in line and CK.footer(line)[0] == "Checked · all good", (line, CK.footer(line)[0])
 
 
-def test_a_look_at_the_report_is_no_look_at_the_slides(proj, tmp_path):  # noqa: F811
-    draw = A5.Drawn(tmp_path)
-    steps = [{"tool": "write_file", "ok": True, "arg": "make.py"}, {"tool": "view_output", "ok": True, "path": "Report.docx"}]
-    _, line, _ = A5.look(proj, A5.files(proj, "Board.pptx", "Report.docx", bad=("Board.pptx",)), draw, trace=steps)
-    assert line == "Not checked: 1 file was not looked at: Board.pptx." and "all good" not in CK.footer(line)[0], (draw.names, line)
-
-
-def test_one_file_looked_at_and_one_not_is_not_called_unchecked(proj, tmp_path):  # noqa: F811
-    _, line, _ = A5.look(proj, A5.files(proj, "Report.docx", "Board.pptx"), A5.Drawn(tmp_path, broken=("Report.docx",)))
-    assert CK.footer(line)[0] == "Checked · 1 not checked", line
-
-
 # ---------- K07: @file at the end of a sentence --------------------------------------------------------------------------------------
 @pytest.mark.parametrize("said", ["Look at @{}", "What is in @{}?", "Look at @{}.", "the export (@{})", "**@{}** by branch", "لخص @{}؟", "لخص @{}، ثم اكتب مذكرة"])
 @pytest.mark.parametrize("name", ["sales 2026.csv", "مبيعات نوفمبر.csv"])

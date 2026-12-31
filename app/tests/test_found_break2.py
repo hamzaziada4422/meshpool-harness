@@ -4,11 +4,10 @@ import json
 import os
 import random
 import threading
-from types import SimpleNamespace
 
 import pytest
 
-from meshpool_harness.agent import honesty as H, look as LK
+from meshpool_harness.agent import honesty as H
 from tests import test_found_a1 as A1
 from tests.test_found_a1 import BOOK, honest, memo
 from tests.test_found_b3 import LAST, drawn, pg, reply  # noqa: F401
@@ -89,13 +88,3 @@ def test_a_folder_of_scans_or_measurements_is_not_opened_file_by_file(tmp_path, 
     monkeypatch.setattr(MORE, "head_of", lambda p, *a: opened.append(p) or head(p, *a))
     H._candidates(tmp_path)
     assert len(opened) <= 5 * H.MAX_CANDIDATES, len(opened)
-
-
-# ---------- K20: two files of one name --------------------------------------------------------------------------------------------------
-def test_a_look_at_one_report_is_no_look_at_the_other_of_the_same_name(tmp_path):
-    a, b = tmp_path / "Lille/Report.docx", tmp_path / "Lyon/Report.docx"
-    for p in (a, b):
-        p.parent.mkdir()
-        p.write_bytes(b"x")
-    trace = [{"tool": "write_file", "ok": True}, {"tool": "mcp__meshpool_office__view_output", "ok": True, "path": "Lille/Report.docx"}]
-    assert LK._unseen(SimpleNamespace(root=str(tmp_path), trace=trace), {"trace0": 0}, [a, b]) == [b]
