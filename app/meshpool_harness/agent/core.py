@@ -3495,6 +3495,8 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
         for f in files[:6]:
             if f.name.startswith("~$"):
                 continue
+            if cp is not None and cp.left_so(f) is False:    # changed by somebody else since: booked here, Undo would take it back
+                continue
             with (cp.own_write(f) if cp is not None else contextlib.nullcontext()):
                 if xl_keep.made_this_turn(cp, f):       # a workbook the person had keeps its charts where they are
                     try:

@@ -675,6 +675,8 @@ class Gate:
         for rel in changed(self.root, self.since):
             p = self.root / rel
             if p.suffix.lower() in (".pptx", ".xlsx") and not _open_elsewhere(p):
+                if self.left_so is not None and self.left_so(p) is False:
+                    continue        # changed by the person or another chat since: booked as this turn's, Undo would take it back
                 try:
                     with (self.own or (lambda _p: contextlib.nullcontext()))([p]):
                         mend(p)

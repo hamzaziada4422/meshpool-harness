@@ -3636,6 +3636,8 @@ class Session:
             p = Path(self.cp.root) / rel
             if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file():
                 continue
+            if self.cp.left_so(p) is False:     # changed by somebody else since: booked here, Undo would take it back
+                continue
             with self.cp.own_write(p):
                 try:                            # a reference typed as text ('Valuation!$B$58') becomes its formula first
                     xl_values.link_text_refs(p)
