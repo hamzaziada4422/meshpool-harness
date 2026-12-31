@@ -1111,7 +1111,7 @@ def examine(path: str, recalc: bool = True, seconds: float | None = None) -> See
         f.setdefault("level", "fault")
     two.m.end = time.monotonic() + left(10)
     out.found = found = effect._safe(lambda: effect.veto(b, found, two.m), lambda no: found)
-    effect.attach(b, found, two.m, f"the figures could not be recalculated: {why}" if why else "", left(effect.SECONDS))
+    effect.attach(b, found, two.m, f"the figures could not be recalculated: {why}" if why else "", **({} if end is None else {"seconds": left(effect.SECONDS)}))
     for f in [f for f in found if f["rule"] == "circular" and f["fix"] and not why][:2]:
         effect.of_a_circle(b, f, two.m)
     late = sum(f["effect_why"] == effect.LATE for f in found)
