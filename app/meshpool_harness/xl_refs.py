@@ -934,7 +934,8 @@ def set_table_rows(tab, first: int, last: int) -> None:
 
 # ------------------------------------------------------------------ charts, pictures and pivot tables
 def _move_drawing(d, rows: Map) -> None:
-    """A chart or a picture that starts after the change moves with the cells under it."""
+    """A chart or a picture moves with the cells under it. One that is set to stretch with them, as Excel sets it by itself, gets wider or narrower when a line goes
+    in or out inside it; when every cell under it goes it keeps its size, so that it can still be seen."""
     a, k = d.anchor, rows.axis
     if isinstance(a, str):
         m = re.fullmatch(r"\$?([A-Za-z]+)\$?(\d+)", a)
@@ -950,7 +951,10 @@ def _move_drawing(d, rows: Map) -> None:
     to = (rows.one(was + 1) or min(rows.at, rows.end)) - 1
     end = getattr(a, "to", None)
     if end is not None:
-        setattr(end, k, getattr(end, k) + to - was)
+        last = getattr(end, k)
+        new = (rows.one(last + 1) or min(rows.at, rows.end)) - 1
+        stretch = getattr(a, "editAs", None) in (None, "twoCell") and (new > to or last == was)
+        setattr(end, k, new if stretch else last + to - was)
     setattr(start, k, to)
 
 

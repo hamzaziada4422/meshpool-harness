@@ -71,11 +71,12 @@ class Place:
             ref = XR._area(ref, m)
         return ref
 
-    def anchor(self, start: tuple, end: tuple | None, fixed: bool = False) -> tuple:
-        """((row, column), (row, column) or None) of a drawing's corners now, counted from 0 as the file does."""
+    def anchor(self, start: tuple, end: tuple | None, how: str = "oneCell") -> tuple:
+        """((row, column), (row, column) or None) of a drawing's corners now, counted from 0 as the file does. how: "twoCell" moves and stretches with its cells,
+        "oneCell" moves and keeps its size, "absolute" stays."""
         def spot(x):
             return SimpleNamespace(row=x[0], col=x[1]) if x else None
-        d = SimpleNamespace(anchor=SimpleNamespace(_from=spot(start), to=spot(end), editAs="absolute" if fixed else None))
+        d = SimpleNamespace(anchor=SimpleNamespace(_from=spot(start), to=spot(end), editAs=how))
         for m in self.maps:
             XR._move_drawing(d, m)
         a = d.anchor
@@ -138,9 +139,7 @@ class Steps:
             _, sheet, m = s
             tops = None
             if sqref and host and XR._same(host, sheet):
-                new, old = XR._area(sqref, m), XR._top(sqref, m.axis)
-                tops = (old, XR._top(new, m.axis) if new else old)
-                sqref = new
+                tops, sqref = XR.tops(sqref, m), XR._area(sqref, m)
             text = XR._move(text, host, sheet, m, tops)
         return text
 
@@ -164,6 +163,7 @@ class Steps:
         return a != b
 
 
+_ADDRESS = re.compile(r'\sr="[A-Z]+\d+"')
 _COUNTS = re.compile(r"(?<![\w.])(?:ROW|COLUMN|CELL|FORMULATEXT|SHEET)\s*\(", re.I)
 
 
@@ -204,7 +204,7 @@ def _held(xml: str, fn) -> str:
     return _CFVO.sub(cfvo, _HELD.sub(at, xml))
 
 
-def _corners(xml: str, place: Place, fixed: bool) -> str:
+def _corners(xml: str, place: Place, how: str) -> str:
     """The from and to of a drawing's anchor."""
     found = {}
     for side in ("from", "to"):
@@ -214,7 +214,7 @@ def _corners(xml: str, place: Place, fixed: bool) -> str:
             found[side] = m, at
     if "from" not in found:
         return xml
-    now = place.anchor(*((int(found[s][1]["row"][2]), int(found[s][1]["col"][2])) if s in found else None for s in ("from", "to")), fixed)
+    now = place.anchor(*((int(found[s][1]["row"][2]), int(found[s][1]["col"][2])) if s in found else None for s in ("from", "to")), how)
     for side, to in reversed(list(zip(("from", "to"), now, strict=True))):
         if side in found:
             m, at = found[side]
@@ -399,7 +399,7 @@ def _part(k, part: str, steps: Steps, home, place, did: Did) -> None:
         xml = _texts(xml, fn)
         if place and place.maps:
             if low.startswith("xl/drawings/"):
-                xml = _SHAPES.sub(lambda m: _corners(m[0], place, 'editAs="absolute"' in (m[3] or "")), xml)
+                xml = _SHAPES.sub(lambda m: _corners(m[0], place, PK.attrs(m[3] or "").get("editAs", "twoCell")), xml)
                 if xml != was:
                     xml = _charts_gone(k, part, xml)
             elif low.startswith("xl/tables/"):
@@ -632,7 +632,7 @@ class _Sheet:
         if name == "extLst":
             return self._later(xml)
         if name in ("AlternateContent", "controls", "oleObjects"):
-            return _CONTROL.sub(lambda m: _corners(m[0], self.place, not _goes_along(m[2])), _held(xml, fn)) if moved else _held(xml, fn)
+            return _CONTROL.sub(lambda m: _corners(m[0], self.place, "oneCell" if _goes_along(m[2]) else "absolute"), _held(xml, fn)) if moved else _held(xml, fn)
         if name == "dataConsolidate":
             return re.sub(r"<(?:[\w.-]+:)?dataRef\s[^<>]*>", self._source, xml)
         if name == "hyperlinks":
@@ -862,6 +862,8 @@ class _Sheet:
         if col is None:
             return ""
         attrs, inner = m[1] or "", m[2] or ""
+        if self.place.maps and f"<{p}f" not in inner and (first := _ADDRESS.match(attrs)):       # a hundred thousand figures only change their address
+            return f'<{p}c r="{get_column_letter(col)}{to}"{attrs[first.end():]}{m[0][m.end(1) - m.start():]}'
         if self.place.maps:
             attrs = PK.with_attr(f"<x{attrs}>", "r", f"{get_column_letter(col)}{to}")[2:-1]
         f = re.search(rf"<{p}f(\s[^<>]*?)?(?:/>|>([^<]*)</{p}f>)", inner)
