@@ -97,7 +97,7 @@ WANT = {"contract": "delivers the goods", "landscape": "delivers the goods", "on
 def test_a_right_file_is_read_and_never_called_wrong(tmp_path, name):
     text = docread.extract(BF.right(tmp_path)[name])
     assert not isinstance(text, docread.Unread) and WANT[name] in text, text[:300]
-    assert not re.search(r"\breally\b|cannot be trusted|damaged|could not|not read", text), text[:300]
+    assert not re.search(r"\breally\b|cannot be trusted|damaged|could not|\bnot read", text), text[:300]      # "cannot read as text" is said of a drawn chart
 
 
 @pytest.mark.parametrize("degrees", [0, 90, 180, 270])
