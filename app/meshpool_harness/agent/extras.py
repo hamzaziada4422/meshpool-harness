@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import threading
+import unicodedata
 from pathlib import Path
 
 from meshpool_harness import config as C
@@ -551,11 +552,27 @@ def expand_command(text: str, root: Path) -> str | None:
 _MENTION = re.compile(r"(?<![\w@./])@((?:\.{0,2}/)?[\w.\-/]+[\w])")
 
 
+def _same(name: str) -> str:
+    """One form for names a disk may take for the same: capitals, and an accent written as a letter of its own."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
 def _mentioned(text: str, root: Path):
     """The path after each @: the longest name of a file or folder there is, whatever mark follows it ("@sales 2026.csv, please",
     "(@sales 2026.csv)", "@sales 2026.csv؟"), else its first word."""
+    begin = re.compile(r"(?:\./)?([^\w/]*\w+)")
+    known: set | None = None                                 # how the names in the folder begin: read once, not a look at the disk for each cut
     for m in re.finditer(r"(?<![\w@./])@[\"'“«]?([^\n@]{1,300})", text):
         words = m.group(1)
+        if known is None:
+            try:
+                known = {b.group(1) for n in os.listdir(root) if (b := begin.match(_same(n)))}
+            except OSError:
+                known = set()
+        if (b := begin.match(_same(words))) and b.group(1) not in known:
+            if first := _MENTION.match("@" + words):
+                yield first.group(1)
+            continue
         cuts = [i for i in range(len(words), 0, -1) if not words[i - 1].isspace() and (i == len(words) or not re.match(r"\w", words[i]))]
         for c in (words[:i] for i in cuts):
             if re.search(r"\w", c) and not _MENTION.fullmatch("@" + c) and os.path.exists(os.path.join(root, c)):
@@ -581,7 +598,7 @@ def expand_mentions(text: str, root: Path, limit: int = 60000) -> str:
     """Each @path that names a file inside the project (or a folder) is attached after the message."""
     root = Path(root).resolve()
     seen, parts, used = set(), [], 0
-    for rel in _mentioned(text, root):
+    for rel in dict.fromkeys(_mentioned(text, root)):
         p = (root / rel).resolve()
         try:
             p.relative_to(root)
