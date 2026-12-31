@@ -180,3 +180,50 @@ def test_only_the_words_of_this_turn_make_an_edit_a_side_job(tmp_path, said, sin
     a.messages += [{"role": "user", "content": t} for t in since]
     note = a._scope_note("edit_office_file", {"function": {"arguments": json.dumps({"path": "Stock.xlsx", "operations": []})}})
     assert (f"The user asked for {noted}" in note) if noted else note == ""
+
+
+# ---------- Arabic chart labels with brackets ---------------------------------------------------------------------------
+def _soffice():
+    import shutil
+    return bool(shutil.which("soffice") or shutil.which("libreoffice"))
+
+
+needs_office = pytest.mark.skipif(not _soffice(), reason="LibreOffice is not installed")
+
+
+def _charts(folder, *charts):
+    """What the check says of a deck with one chart on each slide: {number of the slide: [words]}."""
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.util import Inches
+
+    from meshpool_harness import office_finish as F
+    p = Presentation()
+    p.slide_width = Inches(13.333)
+    for title, cats, kind, second in charts:
+        d = CategoryChartData()
+        d.categories = cats
+        d.add_series(title, (39.1, 43.4, 48.6))
+        if second:
+            d.add_series(second, (39.2, 43.6, 48.5))
+        c = p.slides.add_slide(p.slide_layouts[6]).shapes.add_chart(kind, Inches(1), Inches(1), Inches(11), Inches(5), d).chart
+        if second:                                                                # the names of two lines that nearly touch
+            c.plots[0].has_data_labels = True
+            c.plots[0].data_labels.show_series_name, c.plots[0].data_labels.show_value = True, False
+    p.save(folder / "Charts.pptx")
+    got = F.check_file(folder, "Charts.pptx")
+    assert not got["unchecked"] and not got["error"]
+    return {n: [f["message"] for f in got["fails"] if f"Slide {n}: labels inside a chart overlap" in f["message"]]
+            for n in range(1, len(charts) + 1)}
+
+
+@needs_office
+def test_brackets_in_an_arabic_chart_are_no_overlap_and_labels_that_touch_are(tmp_path):
+    from pptx.enum.chart import XL_CHART_TYPE as T
+    years, abc = ["٢٠٢٤", "٢٠٢٥", "٢٠٢٦"], ["a", "b", "c"]
+    said = _charts(tmp_path, ("المبيعات (مليون جنيه)", years, T.COLUMN_CLUSTERED, None),
+                   ("المبيعات بالمليون", ["القاهرة (الرئيسي)", "الإسكندرية [فرع]", "«طنطا»"], T.COLUMN_CLUSTERED, None),
+                   ("المبيعات، مليون جنيه (EGP)", ["٢٠٢٤", "٢٠٢٥", "٢٠٢٦ (متوقع)"], T.BAR_CLUSTERED, None),
+                   ("Sales (EGP m)", ["Cairo (main)", "Tanta", "Mansoura"], T.COLUMN_CLUSTERED, None),
+                   ("Cairo (main)", abc, T.LINE, "Tanta (north)"), ("القاهرة (الرئيسي)", abc, T.LINE, "طنطا (الشمال)"))
+    assert [n for n, words in said.items() if words] == [5, 6], said
