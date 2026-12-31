@@ -88,6 +88,10 @@ def read_source(path: Path, cap: int = 60000) -> tuple[str, bool]:
 def _read(path: Path, ext: str, cap: int) -> tuple[str, bool]:
     from meshpool_harness import docread
     from meshpool_harness.docread_more import ARCHIVE, is_binary
+    if ext in (".doc", ".ppt"):                              # only LibreOffice can open these, up to minutes for each: named as not read
+        with open(path, "rb") as fh:
+            if fh.read(4) == b"\xd0\xcf\x11\xe0":
+                return "", False
     if ext in (".md", ".txt"):                               # a CSV row "580,690,13900" holds 690, not 580,690
         with open(path, "rb") as fh:
             raw = fh.read(cap * 4 + 4)

@@ -411,6 +411,21 @@ def test_a_picture_of_this_turn_that_was_read_still_shows_where_a_figure_is_from
     assert check(tmp_path, [memo(tmp_path / "Memo.docx", BOOK), page]) == ""
 
 
+@pytest.mark.parametrize("name", ["letter.doc", "slides.ppt"])
+def test_an_old_office_file_is_named_and_not_converted_at_the_end_of_a_turn(tmp_path, monkeypatch, name):
+    """Only LibreOffice opens one, 0.4 s each and up to minutes: a folder of old letters must not hold the answer up."""
+    asked, read = [], docread.extract
+    monkeypatch.setattr(docread, "extract", lambda p, **kw: asked.append(Path(p).name) or read(p, **kw))
+    for i in range(12):
+        (tmp_path / f"{i} {name}").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 4000)
+    (tmp_path / "sales.csv").write_text("branch,sales\nLille,98310\n", encoding="utf-8")
+    assert check(tmp_path, [memo(tmp_path / "Memo.docx", ["Sales of 98,310"])]) == ""
+    H.new_turn()
+    said = check(tmp_path, [memo(tmp_path / "Memo.docx", ["Sales of 77,777"])])
+    assert said and not accused(said) and name in said
+    assert not [x for x in asked if x.endswith(name)]
+
+
 def test_the_pages_of_a_site_do_not_push_the_workbook_out(tmp_path):
     for i in range(40):
         (tmp_path / f"a{i:02}.html").write_text("<p>hello</p>", encoding="utf-8")
