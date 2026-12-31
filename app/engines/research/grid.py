@@ -28,7 +28,7 @@ from datetime import datetime
 from hashlib import sha1
 from pathlib import Path
 
-from .library import Corpus, parse_numbers, same_number
+from .library import Corpus, Number, parse_numbers, same_number
 from .verify import CITE_RE, citations_in
 from meshpool_harness.core import reply as RP
 from meshpool_harness import numnorm as N
@@ -40,7 +40,7 @@ REFUSED = f"{FAILED}: the answer given does not hold"
 PART = 48_000                              # characters of a document in one call: a short lease goes whole, a long report in parts
 ASK = ("Answer the question using ONLY the passages below, each tagged with its id. Reply with JSON: "
        '{"answer": short answer (one or two sentences; for a figure only the number with its unit, written the same way as in the question if it names one), "citations": '
-       '[passage ids you used], "quote": the words of the passage that show it, copied letter for letter}. Copy numbers '
+       '[passage ids you used], "quote": the words of the passage that show it, with every figure of the answer, copied letter for letter; words from two places are joined with " ... "}. Copy numbers '
        'exactly as the passages state them. The question and the passages can be in different languages: answer in the '
        'language of the question. If the passages do not answer the question, reply {"answer": "", "citations": [], "quote": ""}.')
 
@@ -74,8 +74,18 @@ def _flat(s: str) -> str:
     return re.sub(r"\s+", " ", re.sub("[\u200b-\u200f\u202a-\u202e\u2066-\u2069]", "", s)).strip(" .\"'").casefold()
 
 
+def _pieces(quote: str, texts) -> list[str]:
+    """The words quoted as they stand in one of these texts: whole, or in pieces joined with "...". None of it when a piece stands nowhere."""
+    flat = [_flat(t) for t in texts]
+    for bits in ([quote], re.split(r"\s*\[?(?:\.{3,}|\u2026)\]?\s*", quote)):
+        bits = [b for b in bits if _flat(b)]
+        if bits and all(any(_flat(b) in t for t in flat) for b in bits):
+            return bits
+    return []
+
+
 def check_cell(answer: str, cites: list[str], given: dict[str, str], quote: str = "") -> str | None:
-    """Why an answer is rejected, or None when it is backed by the passages it was given."""
+    """Why an answer is rejected, or None when it is backed by the passages it was given, and by the words it quotes from them."""
     if not answer.strip():
         return "no answer in the passages"
     bad = [c for c in cites if c not in given]
@@ -83,14 +93,97 @@ def check_cell(answer: str, cites: list[str], given: dict[str, str], quote: str 
         return f"cites passages it was not given: {', '.join(bad)}"
     if not cites:
         return "no citation"
-    src = [n for c in cites for n in parse_numbers(given[c], c, keep_years=True)]
-    for n in parse_numbers(CITE_RE.sub(" ", answer)):
+    answer = CITE_RE.sub(" ", answer)
+    if quote.strip():
+        if not _pieces(quote, [given[c] for c in cites]):
+            return f'the words quoted are not in the cited passages: "{quote.strip()[:120]}"'
+        return _against(answer, quote)
+    src = [n for c in cites for n in _numbers(given[c])]
+    for n in parse_numbers(answer):
         if not n.unit and n.scale == 1 and n.decimals == 0 and abs(n.value) < 10:
             continue
         if not any(same_number(n, s) for s in src):
             return f"{n.raw} is not in the cited passages"
-    if quote.strip() and not any(_flat(quote) in _flat(given[c]) for c in cites):
-        return f'the words quoted are not in the cited passages: "{quote.strip()[:120]}"'
+    return None
+
+
+# ------------------------------------------------------------------------------------------ the figures of an answer and of its words
+_FOLD = str.maketrans("\u0623\u0625\u0622\u0629\u0649", "\u0627\u0627\u0627\u0647\u064a")
+_WORDS = {w: v for v, ws in {
+    **dict(enumerate("one first|two second|three third|four fourth|five fifth|six sixth|seven seventh|eight eighth|nine ninth|ten tenth|eleven eleventh|twelve twelfth|thirteen thirteenth|"
+                     "fourteen fourteenth|fifteen fifteenth|sixteen sixteenth|seventeen seventeenth|eighteen eighteenth|nineteen nineteenth|twenty twentieth".split("|"), start=1)),
+    **dict(zip(range(30, 100, 10), "thirty thirtieth|forty|fifty|sixty|seventy|eighty|ninety".split("|"))), 100: "hundred", 1000: "thousand", 10 ** 6: "million", 10 ** 9: "billion"}.items() for w in ws.split()}
+_WORDS |= {w.translate(_FOLD): v for v, ws in {
+    1: "واحد واحدة أول", 2: "اثنان اثنين اثنتان اثنتين شهران شهرين يومان يومين سنتان سنتين عامان عامين أسبوعان أسبوعين", 3: "ثلاث ثلاثة", 4: "أربع أربعة", 5: "خمس خمسة", 6: "ست ستة", 7: "سبع سبعة",
+    8: "ثمان ثماني ثمانية", 9: "تسع تسعة", 10: "عشر عشرة", 20: "عشرون عشرين", 30: "ثلاثون ثلاثين", 40: "أربعون أربعين", 50: "خمسون خمسين", 60: "ستون ستين", 70: "سبعون سبعين", 80: "ثمانون ثمانين",
+    90: "تسعون تسعين", 100: "مائة مئة", 200: "مائتان مائتين مئتان مئتين", 300: "ثلاثمائة ثلاثمئة", 400: "أربعمائة أربعمئة", 500: "خمسمائة خمسمئة", 600: "ستمائة ستمئة", 700: "سبعمائة سبعمئة",
+    800: "ثمانمائة ثمانمئة", 900: "تسعمائة تسعمئة", 1000: "ألف آلاف ألفا", 10 ** 6: "مليون ملايين"}.items() for w in ws.split()}
+
+
+def _spelled(text: str) -> list[tuple[int, str]]:
+    """(number, the word after it) of the numbers written in words: "ninety days" is (90, "days"), in English and Arabic."""
+    out, run = [], []
+
+    def close(after=""):
+        total = here = 0
+        for v in run:
+            if v >= 1000:
+                total, here = total + (here or 1) * v, 0
+            else:
+                here = (here or 1) * 100 if v == 100 and here < 100 else here + v
+        if run:
+            out.append((total + here, after))
+        run.clear()
+    for w in re.findall(r"[^\W\d_]+|[^\w\s-]", re.sub(r"[\u064b-\u0652]", "", _flat(text)).translate(_FOLD)):
+        v = next((_WORDS[x] for x in (w, w[1:] if w[0] == "\u0648" else w, w.removeprefix("\u0627\u0644")) if x in _WORDS), None)
+        if v is not None:
+            run.append(v)
+        elif w != "and" or not run:
+            close(w)
+    close()
+    return out
+
+
+def _numbers(text: str) -> list:
+    """Every number a text gives, in digits or in words, a year, the parts of a date and a loss in brackets among them."""
+    from engines.review.asked_for import _dates
+    text = re.sub(r"(?<=[^\W\d_])(?=\d)", " ", digits(text))                       # EGP12,000
+    out = parse_numbers(text, keep_years=True)
+    more = [-n.value for m in re.finditer(r"\(([^()]*)\)", text) for n in parse_numbers(m[1], keep_years=True)] + [v for v, _ in _spelled(text)]
+    for m in re.finditer(r"(?<![\d.])(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d\d)(?![\d.]*\d)", text):
+        more += [int(m[1]), int(m[3]), *([int(m[4])] if len(m[4]) == 4 else [1900 + int(m[4]), 2000 + int(m[4])])]
+    more += [x for d in _dates(text) for x in d[:3] if x]
+    return out + [Number(v, f"{v:g}", "", 0, 1.0) for v in more]
+
+
+def _shows(n, there: list) -> bool:
+    """The number as it stands there. One written in thousands or millions may be rounded to its last digit."""
+    return any((not n.unit or not s.unit or n.unit == s.unit or {n.unit, s.unit} <= {"pp", "%"}) and
+               abs(n.value - s.value) <= max(1e-9 * abs(s.value), 0.5 * 10 ** -n.decimals * n.scale if n.scale > 1 else 0) for s in there)
+
+
+def _against(answer: str, quote: str) -> str | None:
+    """What an answer says that the words it quotes do not."""
+    from engines.review.asked_for import _dates
+    from engines.sheets.words import _CUR
+    there, points = _numbers(quote), list(re.finditer(r"(?:^|(?<=\s))\(?(\d{1,2})[.)](?=\s)", answer))
+    if len(points) > 1 and [int(m[1]) for m in points] == list(range(1, len(points) + 1)):               # 1) ... 2) ... counts the points
+        for m in reversed(points):
+            answer = answer[:m.start()] + answer[m.end():]
+    for n in parse_numbers(re.sub(r"(?<=[^\W\d_])(?=\d)", " ", digits(answer)), keep_years=True):
+        if not _shows(n, there):
+            return f'{n.raw} is not in the words quoted (every figure as the file writes it; words from two places are joined with " ... ")'
+    said = {w: v for v, w in _spelled(answer) if w}
+    for word, v in said.items():                                 # "three months" beside "6 months"
+        here = {float(m[1].replace(",", "")) for m in re.finditer(rf"(\d[\d,]*(?:\.\d+)?)\s+{re.escape(word)}(?!\w)", _flat(quote))} | {x for x, w in _spelled(quote) if w == word}
+        if here and v not in here:
+            return f"{v} {word} is not in the words quoted"
+    days, theirs = _dates(answer), _dates(quote)
+    if days and theirs and not {d[1] for d in days} <= {d[1] for d in theirs}:
+        return "the month is not the one in the words quoted"
+    a, b = (sorted(set(re.findall(r"(?<![A-Z])[A-Z]{3}(?![A-Z])", x)) & set(_CUR.values())) for x in (answer, quote))     # "\u062f\u064a\u0646\u0627\u0631" or "$" is the money of several countries
+    if a and b and not set(a) <= set(b):
+        return f"the words quoted are in {b[0]}, not in {a[0]}"
     return None
 
 
@@ -128,6 +221,8 @@ def judged(answer: str, cites: list[str], given: dict[str, str], quote: str = ""
     if not answer.strip():
         return Cell(NOT_FOUND, [], False, "no answer in the passages")
     why = check_cell(answer, cites, given, quote)
+    if why is None and not quote.strip() and re.search(r"\d", CITE_RE.sub("", answer)):
+        why = "a figure needs the words that show it, as quote"
     if why:
         return Cell(REFUSED, [], False, f"{why}; model wrote: {answer[:200]}", "failed")
     return Cell(CITE_RE.sub("", answer).strip(), cites, True, quote=quote.strip())
@@ -426,7 +521,7 @@ def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -
                 p = corpus.passage(c)
                 src, k = corpus.sources[p.source_id], S.max_row + 1
                 whole = re.sub(r"\s+", " ", p.text)
-                at = whole.find(re.sub(r"\s+", " ", cell.quote)) if cell.quote else 0
+                at = max((whole.find(re.sub(r"\s+", " ", b)) for b in _pieces(cell.quote, [p.text])[:1] or [cell.quote]), default=0) if cell.quote else 0
                 around = whole[max(0, at - 200):max(0, at) + 400]
                 spot = _cell_in(src.path, p.section, cell.quote) if src.path else ""
                 for n, v in enumerate([f"S{k - 1}", src.title if src.path else src.label, spot.replace("'", "") or re.sub(r"^(page|sheet|slide)\b", lambda m: say(m[0]), place(p, src.path or "")), cell.quote or around[:300],
@@ -585,8 +680,9 @@ def _taken(a, g: Grid, c: Corpus, rows: dict, at: dict, kept: Kept, root: Path) 
         cell = _absent(c, [sid], Cell(NOT_FOUND, [], False, "the agent read the file and found no answer"))
     else:
         mine = [p for p in c.passages.values() if p.source_id == sid]
-        pairs = [([p.id], p.text) for p in mine] + [([p.id, n.id], p.text + " " + n.text) for p, n in zip(mine, mine[1:])]
-        cites, text = next(((ids, t) for ids, t in pairs if quote and _flat(quote) in _flat(t)), ([], ""))
+        pairs = [([p.id], p.text) for p in mine] + [([p.id, n.id], p.text + " " + n.text) for p, n in zip(mine, mine[1:])]           # words that run on
+        got = [next(x for x in pairs if _flat(b) in _flat(x[1])) for b in _pieces(quote, [t for _, t in pairs])]
+        cites, text = list(dict.fromkeys(p for ids, _ in got for p in ids)), "\n".join(t for _, t in got)
         if not cites:
             cell = Cell(FAILED, [], False, f'the words quoted are not in the file: "{quote[:120]}"' if quote else "no words of the file were quoted", "failed")
         else:
