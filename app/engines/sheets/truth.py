@@ -26,6 +26,7 @@ from openpyxl.formula.tokenizer import Token, Tokenizer
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.cell import range_boundaries
 
+from engines.sheets import words as W
 from engines.sheets.graph import assumed as _assumed
 from engines.sheets.words import names_check
 
@@ -539,7 +540,19 @@ def _bs_rows(ws, B) -> dict[str, int]:
 
 
 def _period_cols(ws, row: int) -> list[int]:
-    return [c for c in range(2, _mc(ws) + 1) if ws.cell(row, c).value is not None]
+    return [c for c in range(2, _mc(ws) + 1) if ws.cell(row, c).value is not None and _amounts(ws, row, c)]
+
+
+def _amounts(ws, row: int, c: int) -> bool:
+    """The column holds amounts, which add up. Page numbers of a contents list and note numbers of a balance sheet are small, typed and under no period
+    and no currency; a change on the year before is a percentage or a quotient."""
+    x = ws.cell(row, c)
+    if "%" in str(x.number_format or "") or "/" in str(x.value):
+        return False
+    if not _num(x.value) or abs(x.value) >= 1000:
+        return True
+    above = [v for r in range(row - 1, 0, -1) if (v := ws.cell(r, c).value) is not None]
+    return any(W.period(v) or isinstance(v, str) and W.money_unit(v) for v in above)
 
 
 def _reads_rows(formula, rows) -> bool:

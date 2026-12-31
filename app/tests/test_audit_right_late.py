@@ -123,3 +123,25 @@ def test_a_failing_check_that_the_file_explains_is_told_as_it_is(how, tmp_path):
 @pytest.mark.parametrize("note", [{}, {f"F{r}": "What the ledger says against what was counted" for r in (2, 3, 4)}])
 def test_a_failing_check_that_nothing_explains_is_a_fault(note, tmp_path):
     assert ("check_fails", "Checks!D3") in faults(told(tmp_path, reconciliation(note)))
+
+
+# ---------------------------------------------------------------- a number under a heading that is no amount
+def contents():
+    return book(Contents=rows(1, ("Contents", "Page"), ("Income statement", 3), ("Total assets", 4), ("Total liabilities", 5), ("Total equity", 6), ("Total liabilities and equity", 8)),
+                Balance=balance()["Balance"])
+
+
+def balance(head=None, numbers=(None,) * 4, liabilities=4440, change=False):
+    lines = [("EUR k", head, 2026, 2025), ("Fixed assets", None, 7300, 7400), ("Cash", None, 640, 410), ("Total assets", numbers[0], "=C2+C3", "=D2+D3"),
+             ("Total liabilities", numbers[1], liabilities, 4610), ("Total equity", numbers[2], 3500, 3200), ("Total liabilities and equity", numbers[3], "=C5+C6", "=D5+D6")]
+    return {"Balance": rows(1, *[(*x, ("Change" if r == 1 else f"=C{r}/D{r}-1") if change else None) for r, x in enumerate(lines, 1)])}
+
+
+@pytest.mark.parametrize("make", [contents, lambda: book(**balance("Note", (9, 14, 16, 17))), lambda: book(**balance("Anhang", (4, 5, 6, 8))), lambda: book(**balance(None, (4, 5, 6, 8))), lambda: book(**balance(change=True))],
+                         ids=["contents", "notes", "notes in German", "no heading", "change"])
+def test_numbers_that_are_no_amounts_need_not_balance(make, tmp_path):
+    assert told(tmp_path, make()) == []
+
+
+def test_a_balance_that_is_off_is_still_told_beside_note_numbers(tmp_path):
+    assert faults(told(tmp_path, book(**balance("Note", (9, 14, 16, 17), liabilities=4400)))) != []
