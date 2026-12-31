@@ -161,14 +161,15 @@ def test_a_total_that_starts_below_its_first_line_is_told_whatever_its_name(tmp_
     assert A.at(A.check(tmp_path, payroll(label, "=SUM(D3:D13)")), "Payroll", "D14")
 
 
-def test_a_number_that_differs_in_one_formula_of_a_list_is_told(tmp_path):
-    """Twelve marks weighted 0.3, 0.3 and 0.4, and one weighted 0.3, 0.3 and 0.5."""
+def test_a_number_that_differs_in_one_formula_of_a_list_is_no_fault(tmp_path):
+    """Twelve marks weighted 0.3, 0.3 and 0.4, and one weighted 0.3, 0.3 and 0.5. The question about it found two slips in 586 files and is out."""
     wb = book(Marks=[["Student", "Test 1", "Test 2", "Project", "Mark"], *[[f"Student {k}", 50 + 3 * k, 60 + 2 * k, 70 + k, f"=B{k}*0.3+C{k}*0.3+D{k}*0.4"] for k in range(2, 14)], ["Average", *[f"=AVERAGE({c}2:{c}13)" for c in "BCDE"]]])
     wb["Marks"]["E6"] = "=B6*0.3+C6*0.3+D6*0.5"
-    assert A.at(A.check(tmp_path, wb), "Marks", "E6")
+    assert [f["message"] for f in A.at(A.check(tmp_path, wb), "Marks", "E6") if f["level"] == "fault"] == []
 
 
-def test_a_year_that_takes_a_quarter_of_the_year_before_is_told(tmp_path):
+def test_a_year_that_takes_a_quarter_of_the_year_before_is_no_fault(tmp_path):
+    """Only the year in the name shows it. The question about it found two slips in 586 files and is out."""
     cs, q = "BCDEFGHI", [f"Q{k} {y}" for y in (2025, 2026) for k in (1, 2, 3, 4)]
     wb = book(Model=[["USD m", *q], row("Sales", "={p}2*1.02", 100, cs), row("Costs", "=-{c}2*0.7", None, cs), row("Profit", "={c}2+{c}3", None, cs)], Summary=[["Profit 2026", "=SUM(Model!E4:I4)"]])
-    assert A.at(A.check(tmp_path, wb), "Summary", "B1")
+    assert [f["message"] for f in A.at(A.check(tmp_path, wb), "Summary", "B1") if f["level"] == "fault"] == []

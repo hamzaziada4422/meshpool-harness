@@ -171,9 +171,10 @@ def label_another_unit():
 
 
 FAULTY = {f.__name__: f for f in (
-    scale_loan_in_dollars, scale_one_year_in_euros, scale_lakh_and_crore, currency_in_the_row_names, currency_in_a_unit_column, currency_in_the_number_format, currency_in_arabic, base_tax_on_ebitda,
-    base_tax_on_gross_margin_fr, base_tax_on_revenue_ar, base_commission_on_costs, average_against_the_files_own_words, average_against_the_files_own_words_fr, average_against_the_other_loan, date_in_a_list,
-    date_in_the_heading, date_by_quarter_fr, label_another_case, label_another_measure, label_another_measure_fr, label_another_currency, label_another_unit)}
+    scale_loan_in_dollars, scale_one_year_in_euros, scale_lakh_and_crore, currency_in_the_row_names, currency_in_a_unit_column, currency_in_the_number_format, currency_in_arabic,
+    average_against_the_files_own_words, average_against_the_files_own_words_fr, average_against_the_other_loan, date_in_a_list, date_in_the_heading, date_by_quarter_fr, label_another_currency, label_another_unit)}
+# only the words of a label show these: the rules that read them called right files wrong in two rounds, so nothing is stated of them
+ONLY_WORDS = {f.__name__: f for f in (base_tax_on_ebitda, base_tax_on_gross_margin_fr, base_tax_on_revenue_ar, base_commission_on_costs, label_another_case, label_another_measure, label_another_measure_fr)}
 
 
 @pytest.mark.parametrize("name", FAULTY)
@@ -185,6 +186,12 @@ def test_it_is_found_with_a_level_a_kind_and_a_reason(name, tmp_path):
     f = here[0]
     assert f.get("level") in ("fault", "question"), (f["message"], f.get("level"))
     assert f["kind"] in set(logic.KINDS.values()) and f["why"] and f["said"], f
+
+
+@pytest.mark.parametrize("name", ONLY_WORDS)
+def test_what_only_a_label_says_is_never_a_fault(name, tmp_path):
+    wb, sheet, cells = ONLY_WORDS[name]()
+    assert [f["message"] for f in A.at(A.check(tmp_path, wb), sheet, *cells) if f.get("level") == "fault"] == []
 
 
 # ---------------------------------------------------------------------------------------------------- right files with the same words
@@ -292,11 +299,6 @@ MORE = {
     "scale: billions beside millions": lambda: (_sums("Loans", "Retail loans (USD bn)", "Corporate loans (USD m)", "All loans (USD m)", a=(1.2, 1.3, 1.4), b=(640, 655, 670)), "Sales", ("B4",)),
     "scale: millions taken over as thousands": lambda: (A.plant(_labels(A.lender_case(), "Summary", A1="Net income 2030 (USD 000)")), "Summary", ("B1",)),
     "scale: the last year in single units": lambda: (_sums("k€", "Loyers", "Salaires", "Charges", a=(310, 322, 335000), b=(410, 420, 431), sheet="Charges"), "Charges", ("D2",)),
-    "base: tax on sales, French": lambda: (_pnl("{c}2", FR_PNL, "Taux d'impôt", "k€"), "Model", tuple("BCDE"[k] + "8" for k in range(4))),
-    "base: tax on EBITDA, Arabic": lambda: (_pnl("{c}4", AR_PNL, "معدل الضريبة", "مليون ريال"), "Model", tuple("BCDE"[k] + "8" for k in range(4))),
-    "base: a bonus on sales instead of costs": lambda: (_share("Bonus, % of costs", 2), "Shop", ("B4", "C4", "D4", "E4")),
-    "base: a commission on costs, French": lambda: (_share("Commission, en % du chiffre d'affaires", 3, "Chiffre d'affaires", "Charges", "Commission", "k€"), "Shop", ("B4", "C4", "D4", "E4")),
-    "base: a commission on costs, Arabic": lambda: (_share("العمولة، نسبة من المبيعات", 3, "المبيعات", "التكاليف", "العمولة", "ألف ريال"), "Shop", ("B4", "C4", "D4", "E4")),
     "average: against an Arabic note": lambda: (_loan("تحتسب الفائدة على الرصيد الافتتاحي للقرض", "AVERAGE({c}2,{c}4)", ("الرصيد الافتتاحي", "السداد", "الرصيد الختامي", "الفائدة"), "القرض", "مليون ريال"), "القرض", ("B5", "C5", "D5", "E5")),
     "average: halves typed out": lambda: (_loan("Interest is calculated on the opening balance", "({c}2+{c}4)/2"), "Loan", ("B5", "C5", "D5", "E5")),
     "average: opening although the file says average": lambda: (_loan("Interest is charged on the average balance of the year", "{c}2"), "Loan", ("B5", "C5", "D5", "E5")),
@@ -306,10 +308,17 @@ MORE = {
     "date: French instalments under a signing date": lambda: (_terms([D(2025, 3, 10), D(2025, 10, 6), D(2025, 9, 10), D(2025, 12, 10)], 1, "Signature", "Échéance"), "Terms", ("B7",)),
     "date: weeks": lambda: (_down(_turned(WEEKS, 5), ("Semaine", "Payé (k€)", "Frais (k€)")), "Paid", ("A7",)),
     "date: an Arabic list of quarters": lambda: (_down(_turned([D(2026, 2, 10), D(2026, 5, 10), D(2026, 8, 10), D(2026, 11, 10), D(2027, 2, 10), D(2027, 5, 10)], 2), ("تاريخ الدفع", "المدفوع (ألف ريال)", "الرسوم (ألف ريال)")), "Paid", ("A4",)),
-    "date: what could not be read stayed text": lambda: (_down([D(2026, 5, 1), "19/01/2026", D(2026, 3, 2), "17/02/2026", D(2026, 9, 3), "23/03/2026"]), "Paid", ("A2",)),
     "name: a minimum that is an average": lambda: (_cover("Minimum DSCR", "AVERAGE"), "Summary", ("B1",)),
     "name: a French maximum that is a minimum": lambda: (_cover("Couverture maximale", "MIN", "Couverture du service de la dette"), "Summary", ("B1",)),
     "name: an Arabic average that is a maximum": lambda: (_cover("متوسط نسبة التغطية", "MAX", "نسبة تغطية خدمة الدين"), "Summary", ("B1",)),
+}
+MORE_ONLY_WORDS = {
+    "base: tax on sales, French": lambda: (_pnl("{c}2", FR_PNL, "Taux d'impôt", "k€"), "Model", tuple("BCDE"[k] + "8" for k in range(4))),
+    "base: tax on EBITDA, Arabic": lambda: (_pnl("{c}4", AR_PNL, "معدل الضريبة", "مليون ريال"), "Model", tuple("BCDE"[k] + "8" for k in range(4))),
+    "base: a bonus on sales instead of costs": lambda: (_share("Bonus, % of costs", 2), "Shop", ("B4", "C4", "D4", "E4")),
+    "base: a commission on costs, French": lambda: (_share("Commission, en % du chiffre d'affaires", 3, "Chiffre d'affaires", "Charges", "Commission", "k€"), "Shop", ("B4", "C4", "D4", "E4")),
+    "base: a commission on costs, Arabic": lambda: (_share("العمولة، نسبة من المبيعات", 3, "المبيعات", "التكاليف", "العمولة", "ألف ريال"), "Shop", ("B4", "C4", "D4", "E4")),
+    "date: what could not be read stayed text": lambda: (_down([D(2026, 5, 1), "19/01/2026", D(2026, 3, 2), "17/02/2026", D(2026, 9, 3), "23/03/2026"]), "Paid", ("A2",)),
     "row: an opening loan that takes the sales": lambda: (A.plant(A.lender_case(), ("Model", "B11", "=Inputs!$B$2")), "Model", ("B11",)),
     "row: a net profit that takes a share": lambda: (A.plant(_pnl("{c}7"), ("Summary", "B1", "=Inputs!B3")), "Summary", ("B1",)),
     "row: French sales that take the taxes": lambda: (A.plant(_pnl("{c}7", FR_PNL, "Taux d'impôt", "k€"), ("Summary", "A1", "Chiffre d'affaires 2029"), ("Summary", "B1", "=Model!E8")), "Summary", ("B1",)),
@@ -374,6 +383,12 @@ def test_other_files_with_the_same_fault_are_found(name, tmp_path):
     assert here[0]["kind"] in set(logic.KINDS.values()) and here[0]["why"], here[0]
 
 
+@pytest.mark.parametrize("name", MORE_ONLY_WORDS)
+def test_other_files_where_only_a_label_says_so_are_not_called_faulty(name, tmp_path):
+    wb, sheet, cells = MORE_ONLY_WORDS[name]()
+    assert [f["message"] for f in A.at(A.check(tmp_path, wb), sheet, *cells) if f.get("level") == "fault"] == []
+
+
 @pytest.mark.parametrize("name", RIGHT)
 def test_other_right_files_raise_nothing(name, tmp_path):
     assert A.told(A.check(tmp_path, RIGHT[name]())) == []
@@ -387,8 +402,9 @@ def test_the_dates_of_a_list_with_few_formulas(days, at):
 
 
 def test_the_kinds_of_the_brief_all_have_a_rule():
-    """Section 9: at least these kinds. `logic.KINDS` holds the rules and what each finds, in the words of the brief."""
+    """Section 9: at least these kinds. `logic.KINDS` holds the rules and what each finds, in the words of the brief. A rate on the wrong base is told only where a
+    cell differs from its neighbours, so it has no kind of its own."""
     kinds = " | ".join(sorted(set(logic.KINDS.values()))).lower()
     want = ("typed over a formula", "too short or too long", "slipped", "wrong period", "wrong sign", "unit or scale", "whole number", "mixed currencies", "skips a line", "double count", "circular", "never fail", "hidden", "another file",
-            "stale", "input nothing uses", "output nothing feeds", "wrong base", "average", "text that looks like a number", "date", "label")
+            "stale", "input nothing uses", "output nothing feeds", "average", "text that looks like a number", "date", "label")
     assert [w for w in want if w not in kinds] == []

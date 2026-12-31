@@ -164,17 +164,14 @@ def runs():
 
 
 SLIPS = {  # name: (the right file, [the slip], where it is told, the repair, "fault" or "question")
-    "a limit typed in the test": (farm, [("Summary", "B3", '=IF(B2>0.2,"Yes","No")')], "Summary!B3", '=IF(B2>Inputs!$B$6,"Yes","No")', "fault"),
     "an input that nothing reads": (farm, [("Inputs", "A7", "Share of stock lost"), ("Inputs", "B7", .04)], "Inputs!B7", None, "question"),
     "capital expenditure left out": (valuation, [("DCF", c + "8", f"={c}3+{c}6") for c in COLS], "DCF!F8", None, "question"),
     "uses skip the fees": (buyout, [("Uses", "B5", "=B2+B4")], "Uses!B5", None, "fault"),
-    "one case read twice": (cases, [("Cases", "D7", "=CHOOSE($B$1,D4,D5,D5)")], "Cases!D7", None, "question"),
     "a total and its lines in the year column": (depots, [("Depots", "F8", "=SUM(F2:F5)+F6+F7")], "Depots!F8", None, "fault"),
     "an instalment opens one line too early": (loan_down, [("Loan", "B14", "=F12")], "Loan!B14", "=F13", "fault"),
     "a hidden line in the median": (schools, [("Schools", c, f"={fn}(D2:D7)") for c, fn in (("D8", "MEDIAN"), ("D9", "AVERAGE"), ("D10", "MIN"))], "Schools!D8", None, "question"),
     "churn of 300%": (subscribers, [("Inputs", "B3", 3)], "Inputs!B3", .03, "fault"),
     "price rise of 400%": (subscribers, [("Inputs", "B5", 4)], "Inputs!B5", .04, "fault"),
-    "last year's figure typed": (two_years, [("Model", "C3", -60)], "Model!C3", "=-C2*Inputs!$B$3", "question"),
     "a check typed in one year": (plan, [("Model", "E9", 0)], "Model!E9", "=ROUND(E7-E8,2)", "fault"),
     "a check that lets everything pass": (plan, [("Model", c + "9", f'=IF(ABS({c}7-{c}8)<100000,"OK","ERROR")') for c in M12[:8]], "Model!B9", None, None),
     "a check that reads one cell twice": (plan, [("Model", c + "9", f"=ROUND({c}7-{c}7,2)") for c in M12[:8]], "Model!B9", None, None),
@@ -185,8 +182,11 @@ SLIPS = {  # name: (the right file, [the slip], where it is told, the repair, "f
 }
 
 # These rest on what a label or a unit says and on nothing else in the file. Review round 2 found right workbooks with the same words for each of them, so
-# none is stated as proved any more. The audit may ask, and it may miss them.
+# none is stated as proved any more. The audit may ask, and it may miss them. The rules for the first three found one or two slips in 586 files and are out.
 ONLY_A_LABEL_SAYS_SO = {
+    "a limit typed in the test": (farm, [("Summary", "B3", '=IF(B2>0.2,"Yes","No")')], "Summary!B3", '=IF(B2>Inputs!$B$6,"Yes","No")', "fault"),
+    "one case read twice": (cases, [("Cases", "D7", "=CHOOSE($B$1,D4,D5,D5)")], "Cases!D7", None, "question"),
+    "last year's figure typed": (two_years, [("Model", "C3", -60)], "Model!C3", "=-C2*Inputs!$B$3", "question"),
     "rate on another base than its unit names": (farm, [("Plan", c + "6", f"=({c}4+{c}5)*Inputs!$B$4") for c in M12[:6]], "Plan!B6", None, "fault"),
     "a month named, another one taken": (farm, [("Summary", "B4", "=Plan!E2")], "Summary!B4", "=Plan!D2", "fault"),
     "a quarter named, another one added up": (farm, [("Summary", "B5", "=SUM(Plan!B8:D8)")], "Summary!B5", None, "fault"),
@@ -377,18 +377,19 @@ def test_a_month_in_another_language_between_two_that_are_known_is_a_month(tmp_p
     assert [f["where"] for f in got["findings"] if f["level"] == "fault"] == ["P!E6"], text
 
 
-def test_a_price_that_copies_the_company_above_is_asked_about(tmp_path):
+def test_a_price_like_the_one_above_is_no_fault(tmp_path):
     prices = [34.6, 41.9, 49.2, 56.5, 20, 27.3, 34.6, 41.9, 49.2, 56.5, 20, 27.3]
     def comps():  # noqa: E306
         return book(Comps=[["Company", "Price (USD)", "Shares (m)", "Market cap"], *[[f"Peer {chr(65 + k)}", v, 100 + 31 * (k % 7), f"=B{k + 2}*C{k + 2}"] for k, v in enumerate(prices)], ["Median", None, None, "=MEDIAN(D2:D13)"]])
     got, text = _report(tmp_path, comps())
     assert [f for f in got["findings"] if f["level"] != "style"] == [], text
     got, text = _report(tmp_path, A.plant(comps(), ("Comps", "B7", "=B6")))
-    assert [f["where"] for f in got["findings"]] == ["Comps!B7"], text
+    assert [f["where"] for f in got["findings"] if f["level"] == "fault"] == [], text
 
 
 @pytest.mark.parametrize("table", [True, False], ids=["table", "plain"])
-def test_a_total_on_another_sheet_that_leaves_out_one_line_of_the_list_is_asked_about(tmp_path, table):
+def test_a_total_on_another_sheet_that_leaves_out_one_line_of_the_list_is_no_fault(tmp_path, table):
+    """"Amount without N8" is right, and only its name says so. The question about the total beside it found two slips in 586 files and is out."""
     from openpyxl.worksheet.table import Table
     amount = "=Orders[[#This Row],[Boxes]]*Orders[[#This Row],[Price]]" if table else "=B{r}*C{r}"
     def orders():  # noqa: E306
@@ -401,7 +402,7 @@ def test_a_total_on_another_sheet_that_leaves_out_one_line_of_the_list_is_asked_
     got, text = _report(tmp_path, orders())
     assert [f for f in got["findings"] if f["level"] != "style"] == [], text
     got, text = _report(tmp_path, A.plant(orders(), ("Sum", "B3", "=SUM(Orders!D2:D8)")))
-    assert [(f["where"], f["fix"]["formula"]) for f in got["findings"]] == [("Sum!B3", "=SUM(Orders!D2:D9)")], text
+    assert [f["where"] for f in got["findings"] if f["level"] == "fault"] == [], text
 
 
 def test_a_share_worth_less_than_nothing_is_never_called_nothing_wrong(tmp_path):
