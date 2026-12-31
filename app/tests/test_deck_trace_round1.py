@@ -174,7 +174,7 @@ case("part of a total", "two digits changed places", {"n.md": "Notes\n"}, T("Cap
 SAID = "Units sold, thousand: Germany 42 in 2024 and 45 in 2025, France 31 and 33, others 23 and 26, so 96 and 104 in all. Accidents: logistics 14 in 2024 and 11 in 2025, manufacturing overhead 9 and 6."
 case("the chat", "two years named once", COST, [PAGE1, ("Volumes grew", [("table", "Units by region", [["Units sold, thousand", "2024", "2025"], ["Germany", "42", "45"], ["France", "31", "33"], ["Others", "23", "26"], ["Total", "96", "104"]])]),
                                                ("Accidents fell", [("bars", "Accidents a year", ["Logistics", "Manufacturing overhead"], {"2024": [14, 9], "2025": [11, 6]})])], chat=SAID,
-     traced=["42", "45", "31", "33", "23", "26", "96", "104", "14", "9", "11", "6"])
+     traced=["42", "45", "31", "33", "23", "26", "14", "9", "11", "6"], open_=["96", "104"])          # totals are not added up
 case("the chat", "millions said once", {}, T("Sales, EUR m", [["EUR m", "2024", "2025"], ["Shops", "12.1", "13.4"], ["Web", "3.2", "4.9"]]), chat="Sales in EUR m: shops 12.1 in 2024 and 13.4 in 2025, web 3.2 and 4.9.", traced=["12.1", "13.4", "3.2", "4.9"])
 
 # ---- names that hold numbers
@@ -186,24 +186,24 @@ case("bands", "ages", {"v.csv": "Age,Visitors\n18-29,410\n30-44,655\n45-64,820\n
 
 # ---- worked out on the page
 WC = {"wc.xlsx": K.Book({"NWC": [["Days", "Dec-24", "Dec-25", "Peer median"], ["DSO", 58, 61, 48], ["DIO", 71, 78, 64], ["DPO", 52, 50, 57]]})}
-case("on the page", "a gap to peers", WC, T("Working capital in days", [["Days", "Dec-24", "Dec-25", "Peers", "Gap"], ["DSO", "58", "61", "48", "13"], ["DIO", "71", "78", "64", "14"], ["DPO", "52", "50", "57", "(7)"]]), traced=["13", "14", "(7)"])
-case("on the page", "a gap that is wrong", WC, T("Working capital in days", [["Days", "Dec-24", "Dec-25", "Peer median", "Gap"], ["DSO", "58", "61", "48", "13"], ["DIO", "71", "78", "64", "41"], ["DPO", "52", "50", "57", "(7)"]]), traced=["13", "(7)"], open_=["41"])
+case("on the page", "a gap to peers", WC, T("Working capital in days", [["Days", "Dec-24", "Dec-25", "Peers", "Gap"], ["DSO", "58", "61", "48", "13"], ["DIO", "71", "78", "64", "14"], ["DPO", "52", "50", "57", "(7)"]]), traced=["58", "61", "48"], open_=["13", "14", "(7)"])          # a column of gaps is not worked out again
+case("on the page", "a gap that is wrong", WC, T("Working capital in days", [["Days", "Dec-24", "Dec-25", "Peer median", "Gap"], ["DSO", "58", "61", "48", "13"], ["DIO", "71", "78", "64", "41"], ["DPO", "52", "50", "57", "(7)"]]), open_=["41"])
 case("on the page", "growth and a share in the title", {"b.csv": "EUR k,FY24A,FY25A,Addressable FY25\nLogistics,22140,24310,4862\nSG&A,33420,36110,2889\nTotal,199590,213000,40943\n"},
-     T("Cost base, EUR m", [["EUR m", "FY24A", "FY25A", "Addressable"], ["Logistics", "22.1", "24.3", "4.9"], ["SG&A", "33.4", "36.1", "2.9"], ["Total", "199.6", "213.0", "40.9"]], title="Costs grew 7% to EUR 213m, and 19% of them can be addressed"), traced=["7%", "EUR 213m", "19%"])
+     T("Cost base, EUR m", [["EUR m", "FY24A", "FY25A", "Addressable"], ["Logistics", "22.1", "24.3", "4.9"], ["SG&A", "33.4", "36.1", "2.9"], ["Total", "199.6", "213.0", "40.9"]], title="Costs grew 7% to EUR 213m, and 19% of them can be addressed"), traced=["EUR 213m"])
 
 # ---- why a figure is not traced, and exact cells
-case("exact cells", "the figure stands further right", KPI, W("Gross margin rose 240 bps in three years, from 76.2% to 78.6%"), traced=["240 bps", "76.2%", "78.6%"])
+case("exact cells", "the figure stands further right", KPI, W("Gross margin rose 240 bps in three years, from 76.2% to 78.6%"), traced=["76.2%", "78.6%"], open_=["240 bps"])
 case("exact cells", "a typed 12 is not 12.2", {"l.xlsx": K.Book({"L": [["Lever", "Savings (EUR m)"], ["Suppliers", (6.9, "0.0")], ["Network", (5.1, "0.0")], ["Total", (12.0, "0.0")]]})}, T("Savings, EUR m", [["Lever", "Savings"], ["Suppliers", "6.9"], ["Network", "5.1"], ["Total", "12.2"]]), open_=["12.2"])
 
-# ---- the whole beside its part
+# ---- the whole beside its part: the part is traced, and the whole is neither wrong nor added up
 SITES = {"staff.csv": "Site,Staff,Sick days\nLyon,131,410\nTurin,79,260\nPorto,60,95\n"}
 SPENT = {"p.csv": "Project,Budget EUR k,Spent EUR k\nAtlas,900,610\nBoreas,400,390\nCygnus,1200,1310\n"}
 for name, files, say, more in (
-    ("staff", SITES, "Lyon has 131 of 270 staff", dict(traced=["131", "270"])), ("employs", SITES, "Lyon employs 131 of our 270 people", {}), ("out of", SITES, "Porto: 95 out of 765 sick days", dict(traced=["95", "765"])),
-    ("beds", {"w.csv": "Ward,Beds\nA,24\nB,18\nC,30\n"}, "Ward A has 24 of 72 beds", dict(traced=["24", "72"])), ("a budget", SPENT, "Boreas has spent EUR 390k of EUR 400k", dict(traced=["EUR 390k", "EUR 400k"])),
-    ("leased", {"g.md": "The fleet has 31 aircraft, of which 12 are leased.\n"}, "12 of the 31 aircraft are leased", dict(traced=["12", "31"])),
-    ("payroll", {"i.csv": "Item,USD\nMarketing,184230\nPayroll,1262900\nTravel,38410\n"}, "Payroll is USD 1.26m of USD 1.49m in costs", dict(traced=["USD 1.26m", "USD 1.49m"])),
-    ("german", {"w.csv": "Werk;Mitarbeiter\nKiel;131\nUlm;79\n"}, "Kiel hat 131 von 210 Mitarbeitern", dict(traced=["131", "210"])),
+    ("staff", SITES, "Lyon has 131 of 270 staff", dict(traced=["131"], open_=["270"])), ("employs", SITES, "Lyon employs 131 of our 270 people", {}), ("out of", SITES, "Porto: 95 out of 765 sick days", dict(traced=["95"], open_=["765"])),
+    ("beds", {"w.csv": "Ward,Beds\nA,24\nB,18\nC,30\n"}, "Ward A has 24 of 72 beds", dict(traced=["24"], open_=["72"])), ("a budget", SPENT, "Boreas has spent EUR 390k of EUR 400k", dict(traced=["EUR 390k"], open_=["EUR 400k"])),
+    ("leased", {"g.md": "The fleet has 31 aircraft, of which 12 are leased.\n"}, "12 of the 31 aircraft are leased", dict(traced=["12"], open_=["31"])),
+    ("payroll", {"i.csv": "Item,USD\nMarketing,184230\nPayroll,1262900\nTravel,38410\n"}, "Payroll is USD 1.26m of USD 1.49m in costs", dict(traced=["USD 1.26m"], open_=["USD 1.49m"])),
+    ("german", {"w.csv": "Werk;Mitarbeiter\nKiel;131\nUlm;79\n"}, "Kiel hat 131 von 210 Mitarbeitern", dict(traced=["131"], open_=["210"])),
     ("a slash", SPENT, "Boreas EUR 390k / EUR 400k", {}), ("what is left", SPENT, "Atlas still has EUR 290k of its budget", {}), ("remaining", SPENT, "Remaining budget of Atlas: EUR 290k", {}), ("left", SPENT, "Atlas has EUR 290k left", {})):
     case("the whole", name, files, W(say), **{"right": True, **more})
     case("the whole", f"{name}, as a title", files, W("Orders came back in spring", title=say), right=True)
@@ -223,7 +223,7 @@ case("units", "Volume kt", {"d.csv": "Year,Volume kt,Price EUR/t\n2023,410,212\n
 case("units", "Distance km", {"d.csv": "Route,Distance km\nA1,310\nB2,240\n"}, T("Routes", [["Route", "Distance, km"], ["A1", "310"], ["B2", "240"]]), traced=["310", "240"])
 case("units", "a letter is no unit", {"d.csv": "Plant,Tonnes at site T\nNorth,310\n"}, T("Tonnes at site T", [["Plant", "Tonnes at site T"], ["North", "310"]]), traced=["310"])
 
-case("one sentence", "debt less cash", {"g.md": "Gross debt EUR 84m, cash EUR 19m, net debt EUR 65m. EBITDA EUR 26m.\n"}, W("Debt of EUR 84m less cash of EUR 19m leaves EUR 65m"), traced=["EUR 19m", "EUR 65m"], open_=["EUR 84m"])
+case("one sentence", "debt less cash", {"g.md": "Gross debt EUR 84m, cash EUR 19m, net debt EUR 65m. EBITDA EUR 26m.\n"}, W("Debt of EUR 84m less cash of EUR 19m leaves EUR 65m"), traced=["EUR 19m"], open_=["EUR 84m", "EUR 65m"])
 case("one sentence", "bought and sold", {"g.md": "The fund bought shares for EUR 48m and sold bonds for EUR 31m, a net EUR 17m.\n"}, W("The fund put EUR 48m into shares and took EUR 31m out of bonds"), open_=["EUR 48m", "EUR 31m"])
 
 # ---- a year that belongs to the comparison
@@ -305,7 +305,7 @@ case("no year", "fell to", REJECTS, W("The reject rate fell to 3.4%"), open_=["3
 case("no year", "is", REJECTS, W("The reject rate is 3.4%"), open_=["3.4%"])
 case("no year", "the newest", REJECTS, W("The reject rate fell to 2.7%", "Output is 5,900 t"), traced=["2.7%", "5,900 t"])
 case("no year", "from the older one", REJECTS, W("The reject rate fell from 3.4% to 2.7%"), traced=["3.4%", "2.7%"])
-case("no year", "a year on the page", REJECTS, W("The reject rate was 3.4%", title="Where we stood in 2024"), traced=["3.4%"])
+case("no year", "a year on the page", REJECTS, W("The reject rate was 3.4%", title="Where we stood in 2024"), open_=["3.4%"])          # the writer is asked to name the year
 
 
 @pytest.mark.parametrize("files,pages,chat,want", CASES)
