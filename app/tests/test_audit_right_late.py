@@ -330,3 +330,23 @@ def test_an_error_that_is_typed_and_reaches_a_total_is_still_found(tmp_path):
     cells |= {"E1": "Highest average", "E14": "=MAX(C2:C12)"}
     assert ("error_value", "Prices!C2") in faults(told(tmp_path, book(Prices=cells)))
     assert ("error_value", "Prices!C2") in faults(told(tmp_path, book(Prices=prices(typed="#DIV/0!"))))
+
+
+PLAN = rows(1, ("EUR", 2026, 2027), ("Sales", 100, 110), ("Costs", 60, 66), ("Profit", "=B2-B3", "=C2-C3"))
+
+
+@pytest.mark.parametrize("lines", [
+    (("Cell", "What was wrong", "Now"), ("Plan!B4", "#DIV/0! in the low case", "corrected"), ("Plan!C3", "#REF! after a row was deleted", "a formula again")),
+    (("By", "Cell", "What"), ("Sara", "Plan!B4", "cost corrected"), ("Omar", "Plan!C3", "typed over")),
+    (("Figure", "Amount", "Taken from"), ("Sales", 100, "Plan!B2"), ("Costs", 60, "Plan!B3")),
+    ((1, "Plan!B4", "#N/A where the price was missing"), (2, "Plan!C4", "as above"))],
+    ids=["what was wrong", "who changed it", "where it comes from", "numbered"])
+def test_a_list_of_cells_and_of_their_errors_is_no_error(lines, tmp_path):
+    from meshpool_harness.xl_values import link_text_refs
+    assert faults(told(tmp_path, book(Plan=PLAN, Changes=rows(1, *lines)))) == []
+    assert link_text_refs(tmp_path / "b.xlsx") == []                                   # and nobody turns it into formulas
+
+
+def test_a_reference_typed_where_the_figure_belongs_is_still_found(tmp_path):
+    got = told(tmp_path, book(Plan=PLAN, Summary=rows(1, ("EUR", 2026, "Remark"), ("Sales", "=Plan!B2", "as planned"), ("Profit", "Plan!B4", "before tax"))))
+    assert [w for _, w in faults(got)] == ["Summary!B3"], got
