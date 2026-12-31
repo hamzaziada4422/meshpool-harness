@@ -380,3 +380,24 @@ def test_a_real_conversion_of_narrow_columns_says_it_and_leaves_the_workbook_alo
     assert (folder / "plan.xlsx").read_bytes() == was
     edit("plan.xlsx", {"op": "set_column_width", "sheet": "Plan", "column": "B", "width": 30})
     assert "###" not in S.convert_document("plan.xlsx")[0]
+
+
+@pytest.mark.parametrize("bar", ["=REPT($A$1,C2)", "=REPT(CHAR(35),C2)"])
+def test_bars_drawn_with_the_hash_sign_raise_nothing_also_before_their_results_are_saved(folder, bar):
+    if not S._soffice():
+        pytest.skip("no LibreOffice here")
+    wb = openpyxl.Workbook()
+    wb.active.append(["#", "Part", "Score", "Bar"])
+    wb.active.append([1, "Bolt", 5, bar])
+    wb.save(folder / "bars.xlsx")
+    assert "###" not in S.convert_document("bars.xlsx")[0]
+
+
+def test_narrow_figures_are_told_beside_formulas_without_a_saved_result(folder):
+    if not S._soffice():
+        pytest.skip("no LibreOffice here")
+    book(folder, "North", 1204500.5, '"EUR" #,##0.00')
+    wb = openpyxl.load_workbook(folder / "plan.xlsx")
+    wb["Plan"]["A2"], wb["Plan"]["B2"], wb["Plan"]["B2"].number_format = "Twice", "=B1*2", '"EUR" #,##0.00'
+    wb.save(folder / "plan.xlsx")
+    assert "2 figures in it can't be read" in S.convert_document("plan.xlsx")[0]

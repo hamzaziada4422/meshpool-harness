@@ -102,6 +102,16 @@ def _own_hashes(p: Path) -> bool:
     return False
 
 
+def _drawn_hashes(p: Path) -> bool:
+    """A formula without a saved result draws ### (bars of =REPT(A1,C2)), or may do so as its result can't be had here."""
+    from meshpool_harness import xl_values
+    need = xl_values._uncached(p)
+    if not need:
+        return bool(need is None and xl_values._count_reason(p))
+    got = xl_values.values(p) or {}
+    return any(k not in got or "###" in str(got[k]) for k in need)
+
+
 def too_narrow(src: Path, made: Path) -> str:
     """One sentence when figures of a workbook stand as ### in the PDF made of it. LibreOffice writes ### for a figure its
     column has no room for; in the workbook a person sees it and widens the column, a PDF goes out as it is."""
@@ -114,7 +124,7 @@ def too_narrow(src: Path, made: Path) -> str:
             if n := sum(len(x) // 3 for x in re.findall(r"#{3,}", text)):
                 figures += n
                 pages.append(i)
-        if not figures or _own_hashes(src):
+        if not figures or _own_hashes(src) or _drawn_hashes(src):
             return ""
     except Exception as e:  # noqa: BLE001 - the file is saved either way
         from meshpool_harness.core.swallowed import swallowed
