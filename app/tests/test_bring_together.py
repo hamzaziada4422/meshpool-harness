@@ -316,3 +316,74 @@ def test_a_band_a_shadow_or_a_photo_behind_words_is_no_scanned_page_and_a_table_
     table = _table_picture()
     _pictures_on_text(tmp_path / "report.pdf", (table, 60, 200, 700, 310, ""), (table, 60, 200, 700, 310, "Table 4"), (BF._photo(900, 500), 60, 200, 700, 310, ""))
     assert [i.has_pictures for i in PP.classify(tmp_path / "report.pdf")] == [True] * 3, "a table as a picture is still read"
+
+
+# ---------------------------------------------------------------- scans with a stamp, and photographed pages with a caption
+def _printed_page(lamp: bool, noise: int):
+    import io
+
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    from reportlab.lib.utils import ImageReader
+    im = Image.new("L", (1240, 1754), 255)
+    d, f = ImageDraw.Draw(im), ImageFont.load_default(28)
+    for i in range(32):
+        d.text((100, 170 + i * 46), ("Cash", "Receivables", "Fixed assets", "Payables")[i % 4], font=f, fill=30)
+        d.text((900, 170 + i * 46), f"{1200 + 331 * i:,}", font=f, fill=30)
+    a = np.asarray(im).astype(float)
+    if lamp:
+        y, x = np.mgrid[0:1754, 0:1240]
+        a *= 0.35 + 0.65 * (0.55 * x / 1240 + 0.45 * y / 1754)
+    a += np.random.default_rng(1).normal(0, noise, a.shape)
+    out = io.BytesIO()
+    Image.fromarray(a.clip(0, 255).astype("uint8")).convert("RGB").save(out, "JPEG", quality=85)
+    out.seek(0)
+    return ImageReader(out)
+
+
+@pytest.mark.parametrize("lamp, noise", [(False, 2), (True, 4), (False, 25)])
+@pytest.mark.parametrize("stamp", ["", "Exhibit 4, page 1 of 1"])
+def test_a_scan_with_a_stamp_on_it_is_a_scan_for_the_person_too(tmp_path, lamp, noise, stamp):
+    from reportlab.pdfgen import canvas
+
+    from meshpool_harness import docread_more as M
+    c = canvas.Canvas(str(tmp_path / "scan.pdf"), pagesize=(595, 842))
+    c.drawImage(_printed_page(lamp, noise), 0, 0, 595, 842)
+    c.setFont("Helvetica", 10)
+    c.drawString(430, 815, stamp)
+    c.save()
+    said = " ".join(map(str, M.for_person(tmp_path / "scan.pdf", False)))
+    assert "has scanned pages" in said and not M.for_person(tmp_path / "scan.pdf", True)
+
+
+def test_a_deck_with_a_template_picture_and_few_words_is_no_scan_for_the_person(tmp_path):
+    from reportlab.pdfgen import canvas
+
+    from meshpool_harness import docread_more as M
+    c = canvas.Canvas(str(tmp_path / "deck.pdf"), pagesize=(595, 842))
+    back = _printed_page(False, 2)
+    for i in range(6):
+        c.drawImage(back, 0, 0, 595, 842)
+        c.setFont("Helvetica", 24)
+        for k, text in enumerate(("Pricing", "Two plans", "Basic and Pro") if i % 2 else ("Section",)):
+            c.drawString(60, 600 - 60 * k, text)
+        c.showPage()
+    c.save()
+    assert not M.for_person(tmp_path / "deck.pdf", False)
+
+
+@pytest.mark.parametrize("lamp, noise", [(False, 2), (True, 4)])
+@pytest.mark.parametrize("lines", [0, 1, 2])
+def test_a_caption_on_a_photographed_page_does_not_make_it_a_backdrop(tmp_path, lamp, noise, lines):
+    from reportlab.pdfgen import canvas
+
+    from meshpool_harness import pdfpages as PP
+    c = canvas.Canvas(str(tmp_path / "note.pdf"), pagesize=(595, 842))
+    c.setFont("Helvetica", 11)
+    for i in range(14):
+        c.drawString(60, 790 - i * 16, "The balance sheet below was photographed at the site visit, and it is the only copy that is left.")
+    c.drawImage(_printed_page(lamp, noise), 100, 60, 350, 495)
+    for i in range(lines):
+        c.drawString(120, 90 - 20 * i, "Photo 3: signed balance sheet, Tanta plant")
+    c.save()
+    assert [(x.kind, len(x.images)) for x in PP.classify(tmp_path / "note.pdf")] == [("text", 1)]

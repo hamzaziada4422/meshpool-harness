@@ -167,7 +167,8 @@ def _page_info_of(page, i: int) -> PageInfo:
 
 def _backdrop(page, obj, at) -> bool:
     """A picture on a page of text with nothing in it to read: a band, a shadow or a shade of colour, or a photo behind words a person
-    sees. Each was sent to the model as "one scanned page". Print on paper has one tone over much of it; a photo has not."""
+    sees. Each was sent to the model as "one scanned page". Print on paper has one tone over much of it; a photo has not, but a page
+    photographed under a lamp has not either: a caption on it does not make it a photo, its lines of print tell."""
     import numpy as np
     import pypdfium2.raw as raw
     try:
@@ -182,13 +183,28 @@ def _backdrop(page, obj, at) -> bool:
         if np.bincount(a.ravel() // 16, minlength=16).max() > 0.35 * a.size:
             return False
         l, b, r, t = at
+        lines = set()
         for o in page.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT], max_depth=3):
             x0, y0, x1, y1 = PL.obj_bounds(o)
             if l < (x0 + x1) / 2 < r and b < (y0 + y1) / 2 < t and raw.FPDFTextObj_GetTextRenderMode(o.raw) != 3:
-                return True
+                lines.add(round((y0 + y1) / 8))
+        return bool(lines) and (len(lines) > 3 or not _printed(a))
     except Exception:  # noqa: BLE001 - a picture nobody can look into here is read as before
         pass
     return False
+
+
+def _printed(a) -> bool:
+    """Lines of print in a picture (levels of grey): rows full of edges with clean rows between them, again and again."""
+    import numpy as np
+    edges = (np.abs(np.diff(a, axis=1)) > 24).mean(axis=1)
+    full, clean, n, on = max(0.02, np.percentile(edges, 90) * 0.4), np.percentile(edges, 90) * 0.1, 0, False
+    for x in edges:
+        if not on and x > full:
+            n, on = n + 1, True
+        elif x <= clean:
+            on = False
+    return n >= 6
 
 
 def _which(obj, px) -> tuple:
