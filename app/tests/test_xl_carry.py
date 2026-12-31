@@ -381,6 +381,27 @@ def test_a_formula_only_excel_knows_holds_its_result_for_those_that_read_it(tmp_
     assert [vals[f"D{r}"].value for r in (1, 2, 3)] == [200, 1000, 1500] and all(now[f"B{r}"] == was[f"B{r}"] for r in (1, 2, 3)) and "#NAME?" not in msg
 
 
+@pytest.mark.parametrize("how", ["edit tool", "write_cells"])
+def test_formulas_that_never_had_a_result_get_one(tmp_path, monkeypatch, how):
+    """A script wrote the workbook, so no formula has a result. A change that none of them reads gives them theirs all the same."""
+    if EB.no_uno():
+        pytest.skip(EB.no_uno())
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
+    wb = openpyxl.Workbook()
+    wb.active.title = "S"
+    wb["S"]["A1"], wb["S"]["B1"], wb["S"]["B2"] = 2, "=A1*3", "=B1&\" pcs\""
+    p = tmp_path / "script.xlsx"
+    wb.save(p)
+    if how == "edit tool":
+        edit(p, {"op": "set_cell", "sheet": "S", "cell": "D9", "value": "note"})
+    else:
+        said = O.write_cells(str(p), "S", [{"ref": "D9", "value": "note"}])
+        assert not said[1] and "Did not" not in said[0], said
+    got = openpyxl.load_workbook(p, data_only=True)["S"]
+    assert (got["B1"].value, got["B2"].value, got["D9"].value) == (6, "6 pcs", "note")
+
+
 # ---------------------------------------------------------------- the file as a package
 def test_the_package_keeps_what_it_doesnt_write(tmp_path):
     p = make("rich", tmp_path)

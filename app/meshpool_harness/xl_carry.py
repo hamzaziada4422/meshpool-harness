@@ -1416,14 +1416,12 @@ def rests_on(wb, changed: dict, names: set, other: bool = False) -> dict:
 # ------------------------------------------------------------------------------------------------ after the results were worked out
 def work_out(out, got: Carried, before: bytes, notes: list) -> None:
     """The results that were taken out, worked out again (xl_values.fill). A formula LibreOffice doesn't know (an add-in's, a company's own) that has nothing to do with
-    the change kept its result; what is worked out here reads that result, not LibreOffice's #NAME?."""
+    the change kept its result; what is worked out here reads that result, not LibreOffice's #NAME?. Formulas that never had one, as a script leaves them, get theirs too."""
     import shutil
     import tempfile
 
     from meshpool_harness import fsio
     from meshpool_harness import xl_values as XV
-    if not got.blank:
-        return
     k, held = PK.Package(Path(out).read_bytes()), {}
     for sheet in k.sheets():
         if sheet["kind"] == "worksheet":
