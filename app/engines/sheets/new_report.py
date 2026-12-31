@@ -135,7 +135,7 @@ def update(workbook, fin, out, map: dict | None = None) -> dict:
     b, out, beside = t.b, Path(out), ""
     was, why = values_or_why(str(workbook))
     clean = O.rebuilds(workbook)
-    from_ = lambda x: f"{x['file']}, page {x['page']}: {x['printed']}"
+    from_ = lambda x: O.as_words(f"{x['file']}, page {x['page']}: {x['printed']}")
     if clean:
         wb = load_workbook(workbook, keep_vba=str(workbook).lower().endswith("m"))
         wb.template = "template" in F.KINDS.get(out.suffix.lower(), "")
@@ -209,7 +209,7 @@ def _changes(ws, got: dict, results: list, r: O.Report, clean: bool, folder: Pat
         at += 2
         for x in rows:
             sh, _, cell = x["cell"].rpartition("!")
-            ws.cell(at, 1, x["line"])
+            O.words_in(ws, at, 1, x["line"])
             ws.cell(at, 2, f"FY{x['year']}" if "year" in x else "")
             fmt = x.get("fmt") if x.get("fmt") not in (None, "General") else "#,##0;(#,##0)" if all(float(x.get(k, 0)).is_integer() for k in ("before", "now")) else "#,##0.00;(#,##0.00)"
             if "before" in x:
@@ -226,8 +226,8 @@ def _changes(ws, got: dict, results: list, r: O.Report, clean: bool, folder: Pat
                 c.hyperlink = O.Hyperlink(ref=c.coordinate, location=place(sh, *F.coordinate_to_tuple(cell)))
                 c.font = B.LINK_FONT
             if "file" in x:
-                ws.cell(at, 7, f"{x['file']}, page {x['page']}: {x['printed']}").hyperlink = O._relative(r.fin.path, folder) if Path(r.fin.path).exists() else None
-                ws.cell(at, 8, x.get("why") or x.get("before_from") or "")
+                O.words_in(ws, at, 7, f"{x['file']}, page {x['page']}: {x['printed']}").hyperlink = O._relative(r.fin.path, folder) if Path(r.fin.path).exists() else None
+                O.words_in(ws, at, 8, x.get("why") or x.get("before_from") or "")
             at += 1
         at += 1
     table("Restated: the report prints another figure for a year that the workbook had", got["changes"], ("Line", "Year", "Before", "Now", "Change", "Cell", "Printed in", "Source before"))

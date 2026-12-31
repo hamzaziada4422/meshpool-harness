@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, PatternFill
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.properties import PageSetupProperties
@@ -336,6 +337,17 @@ def _unused(lines: list, reports: list, years: set) -> tuple:
 
 
 # --------------------------------------------------------------------------------------------------- the two sheets
+def as_words(text) -> str:
+    """Words of a page without the characters that a workbook can't hold: a page break in a label."""
+    return ILLEGAL_CHARACTERS_RE.sub(" ", str(text))
+
+
+def words_in(ws, row: int, column: int, text):
+    """A cell with words of a document or a file: they are never worked out as a formula."""
+    from engines.research.grid import _put
+    return _put(ws, row, column, as_words(text))
+
+
 class _Sheets:
     """As printed and Against the print, on any workbook."""
 
@@ -353,7 +365,8 @@ class _Sheets:
         B.freeze(ws, "E4")
         at = 4
         for r in self.reports:
-            B.section(ws, at, f"{r.name}, {r.fin.currency} {r.fin.unit_words or 'units'}".replace(",  ", ", "), n + 5)
+            B.section(ws, at, "", n + 5)
+            words_in(ws, at, 1, f"{r.name}, {r.fin.currency} {r.fin.unit_words or 'units'}".replace(",  ", ", "))
             f = self.factor[id(r)]
             if f != 1:
                 at += 1
@@ -364,14 +377,14 @@ class _Sheets:
                 at += 1
                 x.at = at
                 for c, v in enumerate((KIND[x.line.kind].capitalize(), r.name, f"page {x.line.page}", x.name), 1):
-                    ws.cell(at, c, v)
+                    words_in(ws, at, c, v)
                 if os.path.exists(r.fin.path):
                     ws.cell(at, 2).hyperlink = _relative(r.fin.path, folder)
                     ws.cell(at, 2).font = B.LINK_FONT
                 for y, v in x.line.values.items():
                     c = B.input_cell(ws, f"{self.column(y)}{at}", v, "int" if float(v).is_integer() else "#,##0.00;(#,##0.00)")
                     c.fill = YELLOW if y in x.line.unsure else PatternFill()
-                ws.cell(at, 5 + n, ", ".join(self.used.get(id(x), ()))).alignment = Alignment(horizontal="left", indent=1)
+                words_in(ws, at, 5 + n, ", ".join(self.used.get(id(x), ()))).alignment = Alignment(horizontal="left", indent=1)
             at += 2
         for c, w in zip("ABCD", (24, 28, 10, 48)):
             ws.column_dimensions[c].width = w
@@ -405,7 +418,7 @@ class _Sheets:
         B.header(ws, 3, ["Total", "Year", "Here", "Printed", "Difference", "Rounding allowed", "Result", "Printed in"])
         B.freeze(ws, "A4")
         for at, (label, y, here, printed, room, where) in enumerate(rows, 4):
-            ws.cell(at, 1, label)
+            words_in(ws, at, 1, label)
             ws.cell(at, 2, f"FY{y}")
             fmt = "int" if room >= .5 else "#,##0.000;(#,##0.000)"
             (B._f if isinstance(here, str) else B.input_cell)(ws, f"C{at}", here, fmt).fill = PatternFill()
@@ -413,7 +426,7 @@ class _Sheets:
             B._f(ws, f"E{at}", f"=C{at}-D{at}", fmt)
             B.input_cell(ws, f"F{at}", room, "General").fill = PatternFill()
             B._f(ws, f"G{at}", f'=IF(ABS(E{at})<=F{at},"OK","Differs")').alignment = Alignment(horizontal="center")
-            ws.cell(at, 8, where)
+            words_in(ws, at, 8, where)
         for c, w in zip("ABCDEFGH", (40, 10, 16, 16, 14, 18, 12, 44)):
             ws.column_dimensions[c].width = w
 
@@ -492,7 +505,7 @@ def _write(t: F.Template, into, out, put: dict, sources: dict, checks: list, boo
                 c.number_format = "#,##0"
             c.value = book.formula(ps, y)
             if at := F._source_cell(t.b, k):
-                wb[at[0]].cell(at[1], at[2], sources[k])
+                words_in(wb[at[0]], at[1], at[2], sources[k])
         wb.calculation.fullCalcOnLoad = True
         fsio.save_office(wb, out)
     now, why = values_or_why(str(out))

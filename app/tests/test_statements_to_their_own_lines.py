@@ -201,3 +201,27 @@ def test_a_year_that_holds_only_a_part_of_the_line_is_told(tmp_path):
     notes = O.spread([P.report(bs=None), old], src, str(tmp_path / "out.xlsx"), MAP)["notes"]
     line = next(n for n in notes if "holds only" in n)
     assert "Overheads 2023" in line and "Selling expenses" in line and "Administrative expenses" in line and "AR 2024.pdf" in line and "2024 holds" not in line, notes
+
+
+@pytest.mark.parametrize("words", ['=HYPERLINK("http://evil.example","Net sales")', "=1+1", "Net\x0c sales, other"])
+def test_what_a_page_prints_is_never_a_formula(words, tmp_path):
+    """31 Dec 2026: a printed label that begins with "=" stood on As printed as a live formula, and one with a page break in it stopped the work."""
+    from engines.sheets import new_report as N
+    pl = [(words, 11500, 11300), *P.PL[1:]]
+    said, out = _spread(tmp_path, P.report(pl=pl, bs=None), LINES, {**MAP, "Net sales": [words]})
+    wb = load_workbook(out)
+    hit = [c for ws in wb for row in ws.iter_rows() for c in row if str(c.value).startswith(words[:3]) and c.coordinate[0] == "D" and ws.title == "As printed"]
+    assert hit and hit[0].data_type == "s" and _row(D.worked(out), "Gross profit") == [4400, 4300]
+    src = theirs(tmp_path / "held.xlsx", LINES, years=(2023, 2024, 2025)[:2])
+    wb = load_workbook(src)
+    for r, v in ((4, 11000), (5, -6900)):
+        wb["Our view"].cell(r, 3, v)
+    wb.save(src)
+    N.update(src, P.report(pl=pl, bs=None), str(tmp_path / "new.xlsx"), {**MAP, "Net sales": [words]})
+    row = next(row for row in load_workbook(tmp_path / "new.xlsx")["Changes"].iter_rows() if row[0].value == "Net sales" and row[2].value == 11000)
+    assert row[6].data_type == "s" and "page 14" in row[6].value
+
+
+def test_the_name_of_a_file_is_never_a_formula(tmp_path):
+    _, out = _spread(tmp_path, P.report("=1+1.pdf", bs=None))
+    assert not [c.coordinate for ws in load_workbook(out) for row in ws.iter_rows() for c in row if c.data_type == "f" and "pdf" in str(c.value)]
