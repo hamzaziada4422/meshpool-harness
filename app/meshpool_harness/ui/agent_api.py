@@ -5557,6 +5557,13 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         raise ValueError(f"This chat's folder {Path(home).name} was moved or deleted, so the message was not sent. "
                          "Put the folder back, or start a new chat in the folder you use now.")
     if act == "send":
+        sent = [str(f["upload"]) for f in b.get("files") or [] if isinstance(f, dict) and f.get("upload")]
+        took = getattr(s, "_took", {})
+        if sent and all(took.get(ref) == b.get("text", "") for ref in sent):
+            return dict(s.view(since), sent={"again": True}, attached=[])      # it went, and only the answer to the page was lost
+        from meshpool_harness.said import say
+        if name := next((f.get("name") for f in b.get("files") or [] if isinstance(f, dict) and str(f.get("upload")) in took), None):
+            raise ValueError(say("attach.taken", f"Your last message went, and {name} with it. Remove the file here, then send.", name=name))
         s._attached = []
         r = s.send(b.get("text", ""), images=b.get("images") or None, interrupt=bool(b.get("interrupt")),
                    files=b.get("files") or None)
@@ -5564,6 +5571,7 @@ def session_action(sid: str, act: str, b: dict) -> dict:
             if isinstance(f, dict) and f.get("upload"):
                 from meshpool_harness.ui import workbench as W
                 W.forget_upload(f["upload"])
+        s._took = dict([*took.items(), *((ref, b.get("text", "")) for ref in sent)][-50:])
         return dict(s.view(since), sent=r, attached=list(getattr(s, "_attached", None) or []))
     if act == "take_back":                          # a message sent while the agent worked, back to the box
         return dict(s.view(since), taken=s.take_back())

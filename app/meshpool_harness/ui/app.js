@@ -981,6 +981,12 @@ function upStart(a, f) {
 }
 const upDrop = a => post(`/api/upload?drop=${encodeURIComponent(a.upload)}`).catch(() => {});      // it was never sent: no copy stays
 function upOff(a) { const u = UP.of.get(a); if (u) u.off = true; if (a.busy) u?.stop?.(); else if (a.upload) upDrop(a); if (a.url) URL.revokeObjectURL(a.url); }
+// A new chat was opened with files still in the box: they stop on their way, no copy of them stays, and it is said.
+function attachLeft() {
+  const left = S.attachments.filter(a => !a.ref && !a.pasted); left.forEach(upOff);
+  if (S.upWait) { S.upWait = null; toast(T("attach.wait_left"), 9000); }
+  else if (left.length) toast(T(`attach.left${left.length === 1 ? "_one" : ""}`, {names: nameList(left.map(a => a.name))}), 9000);
+}
 function upBar(a) {
   const el = $$("#attachRow .att-up")[S.attachments.filter(x => x.busy).indexOf(a)]; if (!el) return;
   el.style.width = `${a.pct}%`; el.setAttribute("aria-valuenow", a.pct);
@@ -1135,6 +1141,7 @@ async function sendNow(interrupt) {
     if (interrupt) S.stopping = false; S.sendHold = 0; setWorking(null); renderBar();
     const back = sendBack(typed, atts);
     if (created) {                                  // a brand-new chat whose first message failed: no empty chat is left behind
+      S.attachments = [];                                 // back.atts holds them: they are not left behind
       if (S.cur?.id === created.id) newThread();         // no wait before the message is back: an Enter or a word typed in it was lost
       S.draft.project = draft0.project; S.draft.pid = draft0.pid;
       const i2 = $("#input"); if (i2) { i2.value = back.text; i2.dispatchEvent(new Event("input")); }
@@ -1536,7 +1543,7 @@ function newThread(opt) {
   S.draft.project = typeof opt === "string" ? opt : where.project;
   S.draft.pid = where.pid; S.draft.incognito = false; S.draft.exclude = [];
   { const i = $("#input"); if (i && !(opt && typeof opt === "object")) { i.value = ""; i.style.height = "auto"; } }
-  S.cur = null; S.attachments = []; renderAttach(); setWorking(null); $("#col").classList.remove("loading"); arrived();
+  attachLeft(); S.cur = null; S.attachments = []; renderAttach(); setWorking(null); $("#col").classList.remove("loading"); arrived();
   window.renderGoal010?.(null);                        // a new chat has no goal card
   S.draft.harness = modeHarness(); S.draft.mode = "";
   renderTop(); renderBar(); renderHero(); renderSide(); renderPanel();

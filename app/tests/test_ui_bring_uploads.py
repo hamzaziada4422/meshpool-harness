@@ -226,6 +226,7 @@ def test_two_missing_files_are_named_together_and_a_folder_too(rig, page, tmp_pa
 def test_a_file_saved_again_arrives_whole_never_half_of_each(rig, page, tmp_path, when):
     """Either the new one arrives whole, or it is named and left out: never the start of the old one with the end of the new one."""
     f = tmp_path / "ledger.csv"
+    before = set((rig.mh / "runs" / "_uploads").glob("*/ledger.csv"))      # the case before this one may have left its own
     f.write_bytes(b"old," * MB)
     page.wait_for_timeout(1100)                              # the browser tells two versions apart by the second
     _pick(page, [f])
@@ -243,7 +244,7 @@ def test_a_file_saved_again_arrives_whole_never_half_of_each(rig, page, tmp_path
     if got:
         assert Path(got[0]).read_bytes() in (b"old," * MB, b"new;" * (MB + 9))
     else:
-        assert "ledger.csv can't be read" in _said(page) and _until(lambda: not list((rig.mh / "runs" / "_uploads").glob("*/ledger.csv")))
+        assert "ledger.csv can't be read" in _said(page) and _until(lambda: set((rig.mh / "runs" / "_uploads").glob("*/ledger.csv")) <= before)
 
 
 def test_right_files_go_as_they_are_and_nothing_is_said(rig, page, tmp_path):
@@ -523,3 +524,46 @@ def test_the_page_writes_the_line_that_names_files_as_python_does(page):
         got = page.evaluate("([l, w]) => attLines(l.map(p => ({path: p, where: w})))", [names, "in " + where])
         assert got == MF.note_lines(names, [], where), names
         assert page.evaluate("t => splitAtt(t).files", "Read" + got) == names
+
+
+# ---------------------------------------------------------------- the answer to Send gets lost; a new chat with files in the box
+def test_a_message_that_went_is_not_asked_for_again_when_its_answer_was_lost(rig, page, tmp_path):
+    """The box said "meshpool no longer has ledger.csv" at each press, though the chat had the message and the file."""
+    _sent(rig, page, "Hello first")
+    (tmp_path / "ledger.csv").write_text("a,b\n1,2\n")
+    _pick(page, [tmp_path / "ledger.csv"])
+    _attach(page)
+    page.wait_for_function("() => window.__done", timeout=20000)
+    lost = []
+
+    def lose(route):
+        if lost:
+            route.continue_()
+        else:
+            lost.append(1)
+            route.fetch()
+            route.abort()
+    page.route("**/send", lose)
+    page.fill("#input", "Read the ledger")
+    page.press("#input", "Enter")
+    page.wait_for_function("() => window.__toasts.length && S.attachments.length && document.querySelector('#input').value", timeout=20000)
+    page.press("#input", "Enter")
+    page.wait_for_function("() => !S.attachments.length && !document.querySelector('#input').value", timeout=20000)
+    page.wait_for_function("() => (S.cur.log || []).some(e => e.type === 'user' && String(e.text).includes('Read the ledger'))", timeout=20000)
+    assert page.evaluate("() => S.cur.log.filter(e => e.type === 'user' && String(e.text).includes('Read the ledger')).length") == 1
+    assert "no longer has" not in _said(page) and list(_kept(rig, page)) == ["ledger.csv"]
+
+
+@pytest.mark.parametrize("when", ["on its way", "in"])
+def test_a_new_chat_leaves_no_copy_of_a_file_behind_and_says_it_was_not_sent(rig, page, tmp_path, when):
+    before = _uploads(rig)
+    (tmp_path / "big.bin").write_bytes(b"z" * 3 * MB)
+    _pick(page, [tmp_path / "big.bin"])
+    if when == "on its way":
+        _slow(page, 1 * MB)
+    _attach(page)
+    page.wait_for_function(BUSY if when == "on its way" else "() => window.__done", timeout=20000)
+    page.evaluate("newThread()")
+    assert _chips(page) == [] and _until(lambda: "big.bin was not sent" in _said(page))
+    page.wait_for_function("() => window.__done", timeout=20000)
+    assert _until(lambda: _uploads(rig) == before) and page.errors == []
