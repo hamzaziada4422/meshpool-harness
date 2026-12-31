@@ -205,7 +205,7 @@ def test_only_what_is_left_of_the_hidden_row_counts(tmp_path, last, value, says)
     ('=SUMIF(A2:A4,"Old",B2:B4)', 999, True), ('=SUMIF(A2:A4,"o*",B2:B4)', 999, True), ('=SUMIFS(B2:B4,B2:B4,">0",A2:A4,"<>Rent")', 1019, True),
     ('=SUMIF(B2:B4,">"&B4)', 999, True), ("=SUMIF(A2:A4,A3,B2:B4)", 999, True), ('=AVERAGEIF(A2:A4,"Old",B2:B4)', 999, True),
     ('=SUMIF(A2:A4,"Rent",B2:B4)', 11, False), ('=SUMIFS(B2:B4,B2:B4,"<100")', 31, False), ("=SUMIF(A2:A4,A4,B2:B4)", 20, False),
-    ('=AVERAGEIFS(B2:B4,A2:A4,"<>Old")', 15.5, False), ("=SUMIF(A2:A4,LEFT(A3,3),B2:B4)", 999, True), ("=SUMIF(A2:A4,LEFT(A2,4),B2:B4)", 11, False),
+    ('=AVERAGEIFS(B2:B4,A2:A4,"<>Old")', 15.5, False), ("=SUMIF(A2:A4,LEFT(A3,3),B2:B4)", 999, False), ("=SUMIF(A2:A4,LEFT(A2,4),B2:B4)", 11, False),
     ("=SUMIF(A2:A4,PHONETIC(A3),B2:B4)", 999, False)])
 def test_a_sum_with_a_criterion_is_named_only_when_the_hidden_row_meets_it(tmp_path, formula, value, named):
     said = _hidden3(tmp_path, {"S": [*_ROWS, ["Total", formula]]}, {(1, "B5"): value})
@@ -275,12 +275,12 @@ _KEYS = [["Item", "Cost", "Key", "Weight", "Flag"], ["Rent", 10, "x", 0.5, 1], [
     ('=IF(SUM(B2:B4)>500,B2,B4)', 10, ""), ('=SUM(B2:B4)-SUMIF(C2:C4,"y",B2:B4)', 30, ""), ("=AGGREGATE(9,5,B2:B4)", 30, ""),
     # a function that is not known here, and a result that does not fit: nothing is proven
     ("=SUM(B2:B4)+NOSUCH(B2)", 1040, ""), ("=ROUND(SUM(B2:B4),0)", 30, ""),
-    # it is in the result, with the amount it is there with
-    ("=SUMPRODUCT(D2:D4,B2:B4)", 112.9, "which adds 99.9]"), ("=IF(D5=2,SUM(B2:B4),SUM(D2:D4))", 1029, "which adds 999]"),
-    ("=IF(SUM(B2:B4)>500,SUM(B2:B4),0)", 1029, "which adds 999]"), ("=MAX(SUM(B2:B4),0)", 1029, "which adds 999]"), ("=SUM(B2:B4)*D5", 2058, "which adds 1998]"),
+    # more than a sum: nothing is said, whatever the hidden row does there. Working these out cost minutes and called shares totals
+    ("=SUMPRODUCT(D2:D4,B2:B4)", 112.9, ""), ("=IF(D5=2,SUM(B2:B4),SUM(D2:D4))", 1029, ""), ("=IF(SUM(B2:B4)>500,SUM(B2:B4),0)", 1029, ""),
+    ("=MAX(SUM(B2:B4),0)", 1029, ""), ("=SUM(B2:B4)*D5", 2058, ""), ('="Total "&SUM(B2:B4)', "Total 1029", ""),
+    # it is in the sum, with the amount it is there with
     ("=-SUM(B2:B4)", -1029, "the total in B6 includes hidden row 3, which takes 999 away]"), ("=IFERROR(-1*SUM(B2:B4),0)", -1029, "which takes 999 away]"),
-    ("=B2-SUM(B3:B4)", -1009, "which takes 999 away]"), ("=5000-SUM(B2:B4)", 3971, "which takes 999 away]"), ("=AGGREGATE(9,6,B2:B4)", 1029, "which adds 999]"),
-    ('="Total "&SUM(B2:B4)', "Total 1029", "includes hidden row 3]")])
+    ("=B2-SUM(B3:B4)", -1009, "which takes 999 away]"), ("=5000-SUM(B2:B4)", 3971, "which takes 999 away]"), ("=AGGREGATE(9,6,B2:B4)", 1029, "which adds 999]")])
 def test_a_total_is_named_by_what_the_hidden_row_does_to_its_result(tmp_path, formula, value, says):
     said = _hidden3(tmp_path, {"S": [*_KEYS, ["Total", formula]]}, {(1, "B6"): value})
     assert (len(said) == 1 and said[0].endswith(says)) if says else not said, said
@@ -290,14 +290,14 @@ def test_only_the_hidden_rows_that_count_are_listed(tmp_path):
     def look(wb):
         for r in (3, 4):
             wb["S"].row_dimensions[r].hidden = True
-    said = _hidden3(tmp_path, {"S": [*_KEYS, ["Total", '=SUMPRODUCT((C2:C4="y")*B2:B4)'], ["Both", "=B2+B3+B4"]]}, {(1, "B6"): 999, (1, "B7"): 1029}, look)
+    said = _hidden3(tmp_path, {"S": [*_KEYS, ["Total", '=SUMIF(C2:C4,"y",B2:B4)'], ["Both", "=B2+B3+B4"]]}, {(1, "B6"): 999, (1, "B7"): 1029}, look)
     assert any("B6 includes hidden row 3, which adds 999]" in x for x in said) and any("B7 includes hidden rows 3, 4, which add 1019]" in x or
                                                                                     "B7 includes hidden rows 3 and 4, which add 1019]" in x for x in said), said
 
 
-def test_a_total_that_was_never_calculated_is_worked_out(tmp_path):
+def test_a_total_that_was_never_calculated_is_named_too(tmp_path):
     p = tmp_path / "t.xlsx"
-    BF._save(p, {"S": [*_KEYS, ["Total", "=SUM(B2:B4)*2"], ["Kept", "=IF(D5=1,SUM(B2:B4),B2)"]]}, lambda wb: setattr(wb["S"].row_dimensions[3], "hidden", True))
+    BF._save(p, {"S": [*_KEYS, ["Total", "=SUM(B2:B4)+B3"], ["Kept", "=IF(D5=1,SUM(B2:B4),B2)"]]}, lambda wb: setattr(wb["S"].row_dimensions[3], "hidden", True))
     said = [x for x in _notes(docread.extract(p)) if "include" in x]
     assert len(said) == 1 and "B6 includes hidden row 3, which adds 1998]" in said[0], said
 
@@ -346,4 +346,83 @@ def test_the_heading_right_above_says_what_a_column_holds(tmp_path, title, head,
 
 def test_a_title_does_not_make_the_figures_below_it_codes(tmp_path):
     text = _read(lambda p: BF._save(p, {"S": [["Account 2025"], ["Amount", "Site"], ["1,200", "A"], ["3,400", "B"]]}), tmp_path)
-    assert "stored as text" in text and '"1,200" = 1200' in text, text
+    assert 'stored as text: A3 "1,200"; A4 "3,400"]' in text, text
+
+
+# ------------------------------------------------------------------------------------------------ review round 3
+_IN = [["Rent", 11], ["Old", 999], ["Power", 20], ["Paid", 5]]
+
+
+@pytest.mark.parametrize("cells", [
+    # a balance carried on, a change since the line before, a figure that runs along with its list
+    {f"C{r}": f"=C{r - 1}+B{r}-1" if r > 2 else "=B2-1" for r in range(2, 7)}, {f"C{r}": f"=B{r}-B{r - 1}" for r in range(3, 7)},
+    {f"C{r}": f"=SUM(B$2:B{r})" for r in range(2, 6)}, {f"C{r}": f"=C{r - 1}+D$1" for r in range(3, 7)},
+    # a share, a rate, an average by hand, tax, a projection
+    {"B6": "=B2/SUM(B2:B5)"}, {"B6": "=SUM(B2:B5)/SUM(B2:B3)-1"}, {"B6": "=SUM(B2:B5)/4"}, {"B6": "=SUM(B2:B5)/COUNT(B2:B5)"}, {"B6": "=SUM(B2:B5)*0.14"},
+    {"B6": "=SUM(B2:B5)*(1+Rates!B1)"}, {"B6": "=SUM(B2,B4)*(1+Rates!B1)"}, {"B6": "=SUM(B2,B4)/Rates!B1"}, {"B6": "=B2*(1+Rates!B1)"}, {"B6": "=(B2+B4)*Rates!B1+B5"},
+    # a subtotal is left out of a subtotal, hidden or not
+    {"B6": "=AGGREGATE(9,3,B2:B5)"}])
+def test_right_workbooks_with_a_hidden_row_and_a_hidden_sheet_of_rates_say_nothing(tmp_path, cells):
+    p = tmp_path / "t.xlsx"
+
+    def look(wb):
+        for at, f in cells.items():
+            wb["S"][at] = f
+        wb["S"].row_dimensions[3].hidden = True
+        wb["Rates"].sheet_state = "hidden"
+    BF._save(p, {"S": [["Item", "2025", None, 3], *_IN], "Rates": [["growth", 0.05]]}, look)
+    said = [x for x in _notes(docread.extract(p)) if "include" in x or "come" in x]
+    assert not said, said
+
+
+def test_a_filtered_bank_statement_says_only_what_is_hidden(tmp_path):
+    p = tmp_path / "t.xlsx"
+    rows = [["Date", "In", "Out", "Balance"], ["1 May", 2, 1, "=B2-C2"], *([f"{r} May", r, 1, f"=D{r - 1}+B{r}-C{r}"] for r in range(3, 62))]
+    BF._save(p, {"Bank": rows}, lambda wb: [setattr(wb["Bank"].row_dimensions[r], "hidden", True) for r in range(3, 62, 2)])
+    assert not [x for x in _notes(docread.extract(p)) if "include" in x]
+
+
+@pytest.mark.parametrize("formula, says", [
+    ("=SUM(B2:B5)-B2", "which adds 999]"), ("=ROUND((B2+B3+B4)/1000,1)", "which adds 0.999]"), ("=AGGREGATE(9,6,B2:B5)", "which adds 999]"),
+    ("=SUM(B2:B3,B5)", "which adds 999]"), ("=B2-(B3+B4)", "which takes 999 away]"), ("=SUBTOTAL(109,B2:B5)", "")])
+def test_plain_sums_with_a_hidden_row_are_still_named(tmp_path, formula, says):
+    p = tmp_path / "t.xlsx"
+    BF._save(p, {"S": [["Item", "2025"], *_IN, ["Total", formula]]}, lambda wb: setattr(wb["S"].row_dimensions[3], "hidden", True))
+    said = [x for x in _notes(docread.extract(p)) if "include" in x]
+    assert (len(said) == 1 and said[0].endswith(says)) if says else not said, said
+
+
+def test_a_grand_total_counts_the_hidden_row_as_often_as_its_subtotals_do(tmp_path):
+    p = tmp_path / "t.xlsx"
+    BF._save(p, {"S": [["Item", "2025"], *_IN, ["Costs", "=SUM(B2:B5)"], ["All", "=SUM(B2:B6)"], ["Rest", "=SUM(B2:B5)-B6+7"]]},
+             lambda wb: setattr(wb["S"].row_dimensions[3], "hidden", True))
+    said = [x for x in _notes(docread.extract(p)) if "include" in x]
+    assert said == ["[Note: the totals in B6:B7 include hidden row 3]"], said              # 999 in one, 1998 in the other: no amount
+
+
+def test_the_look_at_totals_has_an_end_and_says_so(tmp_path, monkeypatch):
+    from meshpool_harness import sheet_notes as SN
+    monkeypatch.setattr(SN, "WORK", 40)
+    p = tmp_path / "t.xlsx"
+    BF._save(p, {s: [["Item", "2025"], *_IN, *(["Total", "=SUM(B2:B5)"] for _ in range(30))] for s in ("Jan", "Feb")},
+             lambda wb: [setattr(ws.row_dimensions[3], "hidden", True) for ws in wb])
+    assert len([x for x in _notes(docread.extract(p)) if "other totals can hold hidden rows" in x]) == 1
+
+
+@pytest.mark.parametrize("rows, not_said, said", [
+    # proof in the file goes before the heading, and a space between thousands is proof against a comma there
+    ([["A", "125.000,00", "1.250"], ["B", "98.500,00", "3.400"]], "= 1.25;", '"1.250" = 1250'), ([["A", "1 250 000", "1,085"], ["B", "790 000", "1,045"]], "= 1085", "1.085"),
+    ([["A", "1 250 000", "2,375"], ["B", "790 000", "12,5"]], "= 2375", '"2,375" = 2.375'), ([["A", "1,250,000", "2.375"], ["B", "790,000", "1.125"]], "= 2375", '"2.375" = 2.375'),
+    ([["A", "1 350", "1,200"], ["B", "1.450,00", "3,400"]], "= 1200", "can be read as 1200 or as 1.2")])
+def test_a_figure_gets_a_value_only_by_proof(tmp_path, rows, not_said, said):
+    for head in ("Coupon", "Amount"):
+        text = " ".join(_notes(_read(lambda p, h=head: BF._save(p, {"S": [["Bond", "Nominal", h], *rows]}), tmp_path, f"{head}.xlsx")))
+        assert not_said not in text and said in text, text
+
+
+@pytest.mark.parametrize("rows", [
+    [["Item", "Share"], ["A", "12.500"], ["B", "37.250"], ["C", "50.250"], ["Total %", "100.000"]], [["Item", "Share %"], ["A", "12.500"], ["B", "37.250"]],
+    [["Item", "Sales"], ["A", "1,200"], ["B", "3,400"]], [["Bond", "Coupon"], ["A", "4.125"], ["B", "3.875"]]])
+def test_what_nobody_would_ask_is_not_called_open_and_gets_no_value(tmp_path, rows):
+    text = " ".join(_notes(_read(lambda p: BF._save(p, {"S": rows}), tmp_path)))
+    assert "can be read as" not in text and "=" not in text, text
