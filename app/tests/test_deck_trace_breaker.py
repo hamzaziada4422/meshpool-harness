@@ -411,3 +411,103 @@ def test_invented_arabic_figures_beside_a_long_english_list(here):
     table = [["الفرع", "2024", "2025"], *[[f"فرع {c}", str(rnd.randint(50, 9900)), str(rnd.randint(50, 9900))] for c in cities]]
     t = _trace({"list.csv": f"Site,Year,Revenue EUR k,Wages EUR k\n{rows}\n"}, ("table", "الإيرادات، ألف يورو", table))
     assert not t.traced, [(x.item.shown, x.item.label, x.fact.quote) for x in t.traced]
+
+
+# ------------------------------------------------------------------------------- fourth review
+# right figures that are called wrong: the rows of a table do not always add up to its last row
+SPEND = {"sp.csv": "Item,EUR k 2025\nWages,644\nRent,214\nEnergy,394\n"}
+DEBT = {"bs.csv": "EUR m,2024,2025\nBank loans,60,52\nBonds,40,40\nCash,15,21\n"}
+SHOPS = {"b.csv": "Shop,Visits (k),Basket EUR\nLyon,42,31\nMetz,35,27\n"}
+MATRIX = {"mx.csv": "EUR m,Online,Stores,Total\nNorth,12,28,40\nSouth,9,26,35\nTotal,21,54,75\n"}
+
+
+@pytest.mark.parametrize("files,part", [
+    (SPEND, ("table", "Spend", [["Item", "2025"], ["Wages", "EUR 644k"], ["Rent", "EUR 214k"], ["Energy", "EUR 394k"], ["Total", "EUR 1.3m"]])),
+    (DEBT, ("table", "Net debt, EUR m", [["EUR m", "2024", "2025"], ["Bank loans", "60", "52"], ["Bonds", "40", "40"], ["Cash", "15", "21"], ["Total", "85", "71"]])),
+    (SHOPS, ("table", "Shops", [["Shop", "Visits (k)", "Basket, EUR"], ["Lyon", "42", "31"], ["Metz", "35", "27"], ["Total", "77", "29"]])),
+    ({"s.csv": "Site,Satisfaction 2025 (1-10)\nNorth,7.4\nSouth,6.9\n"}, ("table", "Satisfaction by site", [["Site", "2025"], ["North", "7.4"], ["South", "6.9"], ["Total", "7.2"]])),
+    ({"m.csv": "EUR m,Alder,Boreal\nWages,30,20\nRent,8,6\n"}, ("table", "Costs once merged, EUR m", [["EUR m", "Alder", "Boreal", "Total"], ["Wages", "30", "20", "46"], ["Rent", "8", "6", "12"]])),
+    ({"d.csv": "Site,Days\nLyon,41\nMetz,39\nGent,38\nTrier,22\nBasel,20\nUlm,19\nBern,10\n"}, ("table", "The three slowest sites, days", [["Site", "Days"], ["Lyon", "41"], ["Metz", "39"], ["Gent", "38"], ["Average", "27"]])),
+], ids=["total in another scale", "cash taken off", "average basket", "score", "savings of a merger", "average of all sites"])
+def test_a_last_row_that_is_no_plain_sum(here, files, part):
+    """644, 214 and 394 thousand are 1.3 million; cash is taken off debt; nobody adds up baskets or scores."""
+    t = _trace(files, part)
+    assert not t.wrong, _wrong(t)
+
+
+@pytest.mark.parametrize("files,part", [
+    ({"q.csv": "EUR m,Dec 2024,Nov 2025,Dec 2025\nLyon,36,40,44\nMetz,19,20,22\n"}, ("table", "Sales, EUR m", [["Unit", "Nov 2025", "Dec 2025", "YoY"], ["Lyon", "40", "44", "22%"], ["Metz", "20", "22", "16%"]])),
+    ({"y.csv": "EUR m,2023,2024,2025 to September\nSales,40,44,33\n"}, ("table", "Sales, EUR m", [["EUR m", "2023", "2024", "2025 to September"], ["Sales", "40", "44", "33"], ["Growth, %", "", "10%", "4%"]])),
+], ids=["on the year before", "nine months"])
+def test_growth_that_is_not_from_the_column_beside_it(here, files, part):
+    t = _trace(files, part)
+    assert not t.wrong, _wrong(t)
+
+
+@pytest.mark.parametrize("part", [
+    ("stack", "Share of sales, %", ["North", "South"], {"Online": [30, 26], "Stores": [70, 74]}),
+    ("table", "Share of sales", [["", "Online", "Stores"], ["North", "30%", "70%"], ["South", "26%", "74%"]]),
+], ids=["chart", "table"])
+def test_shares_of_a_row(here, part):
+    """"the slide says 70%, but 28 of 40 is 0%". This was right before the third review."""
+    t = _trace(MATRIX, part)
+    assert not t.wrong, _wrong(t)
+
+
+@pytest.mark.parametrize("files", [
+    {"plan.xlsx": K.Book({"Budget": [["EUR m", "2025"], ["Revenue", 250.0]]})},
+    {"b.xlsx": K.Book({"Data": [["Lyon plant"], ["EUR m", "2025"], ["Revenue", 50.0]]})},
+    {"b.xlsx": K.Book({"Data": [["Source: Aldra annual report"], ["EUR m", "2025"], ["Revenue", 50.0]]})},
+    {"r.md": "# Our rival Aldra\n\nRevenue was EUR 50.0m in 2025.\n"},
+    {"forecast.csv": "EUR m,2025\nRevenue,250.0\n"},
+], ids=["sheet of the budget", "title of one plant", "title of a rival", "heading of a rival", "file of a forecast"])
+def test_whose_figure_the_source_has_is_part_of_the_proof(here, files):
+    """The heading, the sheet or the file says that the figure is a budget, one plant's or a rival's. The slide speaks of none of them."""
+    t = _trace(files, ("words", ["Revenue was EUR 247.7m in 2025"]), "The group as a whole had a good year")
+    assert not t.wrong, _wrong(t)
+
+
+@pytest.mark.parametrize("said", [
+    "Der Umsatz 2025 ist nach der Prüfung 249,1 Mio. EUR", "Le chiffre d'affaires 2025 est de 249,1 M€ après l'audit", "Turnover for 2025 is EUR 249.1m after the audit",
+], ids=["german", "french", "other word"])
+def test_what_the_person_wrote_wins_in_any_language(here, said):
+    from pptx import Presentation
+    K.write_files(os.getcwd(), PL)
+    path = K.make(K.Case("one", "", "", {}, [("The year", [("words", ["Revenue was EUR 249.1m in 2025"])])], made="plain", source="Files of the person"), os.getcwd())
+    with D._books_open():
+        t = D._trace(Presentation(str(path)), [D._Source("p.csv", "p.csv"), D._Source("the chat", text=said, accuse=False, kind="chat")], ())
+    assert not t.wrong, _wrong(t)
+
+
+# wrong figures that are counted as traced
+@pytest.mark.parametrize("heads", [["Last year", "This year"], ["PY", "CY"], ["Before", "Now"]], ids=["last and this year", "PY and CY", "before and now"])
+def test_two_years_in_each_others_place_without_their_numbers(here, heads):
+    t = _trace(PL, ("table", "Key figures, EUR m", [["EUR m", *heads], ["Revenue", "247.7", "231.0"], ["EBITDA", "44.6", "41.2"]]))
+    assert not t.traced, [(x.item.shown, x.item.label, x.fact.quote) for x in t.traced]
+
+
+@pytest.mark.parametrize("files,say", [
+    (PL, "Revenue fell by 7.2% in 2025"),
+    ({"c.csv": "EUR m,2024,2025\nCapex,9.1,7.4\n"}, "Capex rose 19% in 2025"),
+    ({"c.csv": "EUR m,2024,2025\nCapex,9.1,7.4\n"}, "We spend EUR 7.4m a month on capex"),
+    (PL, "Over three years revenue was EUR 247.7m"),
+    ({"m.md": "Churn fell from 9.1% in 2024 to 7.4% in 2025.\n"}, "Churn rose from 7.4% to 9.1%"),
+    ({"m.md": "The board approved EUR 4.0m for Lyon and rejected EUR 6.5m for Metz.\n"}, "The board approved EUR 6.5m for Metz"),
+    ({"m.csv": "Question,Men,Women,All\nWould buy again,61%,72%,66%\n"}, "66% would not buy again"),
+], ids=["fell for rose", "rose for fell", "a month", "three years", "from and to", "approved for rejected", "not"])
+def test_a_statement_that_turns_the_source_round_is_not_traced(here, files, say):
+    t = _trace(files, ("words", [say]))
+    assert not t.traced, [(x.item.shown, x.item.label, x.why or x.fact.quote) for x in t.traced]
+
+
+@pytest.mark.parametrize("over,title", [("Aldra, EUR m", "Aldra is as large as we are"), ("Key figures, EUR m", "Our rival Aldra earns less on more"), ("Budget, EUR m", "How the year went")],
+                         ids=["rival over the table", "rival in the title", "budget"])
+def test_our_figures_under_another_name_are_not_traced(here, over, title):
+    t = _trace(PL, ("table", over, [["EUR m", "2024", "2025"], ["Revenue", "231.0", "247.7"], ["EBITDA", "41.2", "44.6"]]), title)
+    assert not t.traced, [(x.item.shown, x.item.label, x.fact.quote) for x in t.traced]
+
+
+def test_two_counts_in_each_others_place_in_a_sentence(here):
+    """38 is traced to France, and the 21 is not counted at all."""
+    t = _trace({"m.md": "We have 38 shops in France and 21 in Spain.\n"}, ("words", ["We have 38 shops in Spain and 21 in France"]))
+    assert t.total == 2 and not t.traced, [(x.item.shown, x.state) for x in t.found]
