@@ -136,7 +136,7 @@ class _Sources:
         the source of the figure x and are no figures of the model."""
         sh, r = first.sheet, first.r
         said = [y for c, y in sorted(self.b.by_sheet[sh][r].items()) if y not in (first, x) and y.c == c and y.v is not None and y.v != ""
-                and (x is None or c > first.c or _WEB.match(str(y.v))) and not (y.num and (y.f or y.v != int(y.v) or self.b.is_read(y.key)))]
+                and (x is None or c > first.c or _WEB.match(str(y.v))) and not (y.num and (y.f or y.v != int(y.v) or self.b.is_read(y.key) or (h := self.b.header(sh, r, y.c)) is not None and h.period))]
         texts = [" ".join(str(y.v).split()) for y in (first, *said) if isinstance(y.v, str)]
         parts = [(self._heading(sh, r, y.c), " ".join(y.v.split()) if isinstance(y.v, str) else figure(y.v, y.fmt)) for y in said]
         opens = [o for o in dict.fromkeys(self._leads(y)[1] for y in (first, *said)) if o and not any(o in t for t in texts)]

@@ -136,3 +136,58 @@ def test_a_file_that_would_be_damaged_is_filled_and_the_print_goes_beside_it(tmp
     assert _row(D.worked(tmp_path / "out.xlsx"), "Net sales") == [11300, 11500]
     others = [p for p in tmp_path.glob("*.xlsx") if p.name not in ("ours.xlsx", "out.xlsx")]
     assert len(others) == 1 and "As printed" in load_workbook(others[0]).sheetnames and others[0].name in said, (others, said)
+
+
+# ------------------------------------------------------------------------------------------------- as people have it
+def test_costs_printed_without_brackets_go_in_as_their_totals_need_them(tmp_path):
+    """The print takes costs off without a bracket; "Cost of sales (minus)" is added up in their file, another file takes "Costs" off."""
+    fin = P.report(pl=[(lab, abs(a), abs(b)) for lab, a, b in P.PL], bs=None)
+    added = [(f"{lab} (minus)" if lab in ("Cost of sales", "Finance costs") else lab, f) for lab, f in LINES]
+    _, out = _spread(tmp_path, fin, added)
+    wb = D.worked(out)
+    assert _row(wb, "Cost of sales (minus)") == [-6900, -7200] and _row(wb, "Net profit") == [2120, 1940]
+    taken_off = [("Net sales", None), ("Cost of sales", None), ("Gross profit", "={c}4-{c}5"), ("Overheads", None), ("Operating profit", "={c}6-{c}7")]
+    said, out = _spread(tmp_path, P.report(bs=None), taken_off, {"Overheads": MAP["Overheads"]})                   # printed with brackets
+    wb = D.worked(out)
+    assert _row(wb, "Overheads") == [1500, 1600] and _row(wb, "Operating profit") == [2900, 2700]
+
+
+def test_years_that_are_counted_back_and_two_reports(tmp_path):
+    from engines.sheets import own_lines as O
+    old = P.report("AR 2024.pdf", (2024, 2023), P.change(P.PL, **{"Net sales": (11300, 10100)}), None, first=20)
+    src = theirs(tmp_path / "t.xlsx", LINES[:2], years=("FY-2", "FY-1", "FY"))
+    O.spread([old, P.report(bs=None)], src, str(tmp_path / "out.xlsx"))
+    ws = D.worked(tmp_path / "out.xlsx")["Our view"]
+    assert [ws.cell(4, c).value for c in (2, 3, 4)] == [10100, 11300, 11500]
+    live = load_workbook(tmp_path / "out.xlsx")
+    row = int(re.search(r"\d+$", live["Our view"]["B4"].value)[0])
+    assert live["As printed"].cell(row, 2).value == "AR 2024.pdf"
+
+
+def test_another_currency_is_a_question_and_nothing_is_written(tmp_path):
+    said, out = _spread(tmp_path, unit="USD thousand")
+    assert "?" in said and "USD" in said and "EGP" in said and not out.exists(), said
+
+
+def test_the_same_words_twice_are_told_apart_by_their_total(tmp_path):
+    bs = [("Borrowings", 1600, 1700), ("Total non-current liabilities", 1600, 1700), ("Borrowings", 400, 300), ("Total current liabilities", 400, 300)]
+    said, out = _spread(tmp_path, P.report(pl=None, bs=bs), [("Long-term debt", None), ("Bank debt due", None)],
+                        {"Long-term debt": ["Borrowings (Total non-current liabilities)"], "Bank debt due": ["Borrowings (Total current liabilities)"]})
+    wb = D.worked(out)
+    assert _row(wb, "Long-term debt") == [1700, 1600] and _row(wb, "Bank debt due") == [300, 400] and "?" not in said, said
+
+
+def test_an_empty_line_that_a_total_reads_is_told(tmp_path):
+    """EBITDA is no printed total: without depreciation it is too small, and nothing but this sentence says so."""
+    lines = [*LINES, ("Depreciation", None), ("EBITDA", "={c}8+{c}12")]
+    said, _ = _spread(tmp_path, P.report(bs=None), lines)
+    assert "Depreciation" in said and re.search(r"without them[^.]*EBITDA", said), said
+
+
+def test_the_audit_and_the_trace_find_nothing_wrong_in_the_result(tmp_path):
+    from engines.office_kits import tools as KT
+    _, out = _spread(tmp_path)
+    text, bad = KT.excel_audit(str(out))
+    assert not bad and "Nothing wrong found" in text and "question" not in text.split("Checked")[0], text
+    line = next(x for x in KT.excel_trace(str(out), "Our view!C7")[0].splitlines() if "source:" in x)
+    assert "report.pdf" in line and "page 14" in line, line
