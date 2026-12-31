@@ -770,6 +770,11 @@ class Shake(Logic):
 
     def _can_fail(self, x: Cell, reads: list) -> bool:
         m = self.m
+        for k in [n[1:4] for n in x.refs if not (n[4] - n[2] or n[5] - n[3]) and n[1:4] not in self.b.cells][:20]:      # empty today: the test waits for its figure
+            for w in (1.0, -1e6, 1e6, "x"):
+                got = m.alone(x, {k: w})
+                if got is None or isinstance(got, XlError) or _says(x, got) is not True:
+                    return True
         for y in reads[:60]:
             v = m.v.get(y.key)
             words = [n[1] for q in (x, y) if q.tree is not None for n in walk(q.tree) if n[0] == "s"][:12]

@@ -1000,7 +1000,7 @@ class Book:
             first = cells[min(cells)]
             named = first.c < runs[0][0] and W.kind(self._text(first)) and not self._text(first).lower().startswith(("year", "fy", "ann", "exercice", "سن"))
             if (min(steps) > 0 and (not years or (max(steps) <= 10 and (len(runs) >= 3 or not named)))) or (not years and len(steps) == 1):
-                return _in_years({c: self._head(c, x) for c, x in cells.items()})
+                return _in_years(_between({c: self._head(c, x) for c, x in cells.items()}))
         days = [p[1] for _, p in runs if p[0] == "D"]                              # 28 Jan 2026 | ... | 28 Dec 2026 | 2026: months with their year behind them
         if len(days) >= 3 and not nums and len(cells) - len(runs) <= 1 and all(a < b for a, b in zip(days, days[1:])) and \
                 {p[1] for _, p in runs if p[0] == "Y"} == {_dt.date.fromordinal(d).year for d in days} and {p[0] for _, p in runs} == {"D", "Y"}:
@@ -1101,7 +1101,7 @@ class Book:
         """([(column, words)] of a row from left to right, its first column that holds anything)."""
         got = self._lines.get((sh, r))
         if got is None:
-            row = [(c, y) for c, y in self.by_sheet.get(sh, {}).get(r, {}).items() if y.c == c]
+            row = [(c, y) for c, y in self.by_sheet.get(sh, {}).get(r, {}).items() if y.c == c and not (y.f and is_check(y))]      # the "Yes" a formula answers names nothing
             got = self._lines[sh, r] = sorted((c, t) for c, y in row if (t := self._text(y))), min((c for c, _ in row), default=10 ** 9)
         return got
 
@@ -1224,10 +1224,32 @@ class Book:
                 return (f"{lab}, {head.text}" if lab else head.text), hk, head
         return lab, k, head
 
+    def said(self, x: Cell) -> tuple:
+        """(name, period or case) as a person would say them. A row of a case table is called by what the table holds ("EBITDA margin, Base", 2026), and
+        a single result that stands below a grid of years has no year of its own."""
+        lab, _, head = self.named(x)
+        if head is None or not (head.period or head.case):
+            return lab, ""
+        if head.case and W.period(lab):
+            what = self._words_over(x.sheet, x.r)
+            return f"{what}, {head.text}" if what else head.text, lab
+        alone = head.period and any(not t.down and t.of == "period" and len(ln.cells) == 1 and len(t.heads) > 2 for t, ln, _ in self.place.get(x.key, ()))
+        return lab, "" if alone or head.text in lab else head.text
+
+    def _words_over(self, sh, r) -> str:
+        """The words over a block of cases: "EBITDA margin" above Base, Upside and Downside, on a row of its own or before the years."""
+        for q in range(r - 1, max(0, r - 12), -1):
+            row = self.by_sheet[sh].get(q, {})
+            words = [t for _, x in sorted(row.items()) if (t := self._text(x)) and not W.period(t)]
+            if words and not W.case(words[0]) and not any(x.num and not W.period(x.v) for x in row.values()):
+                return words[0]
+            if not words:
+                break
+        return ""
+
     def called(self, x: Cell) -> str:
         """'EBITDA (2028)' for a message; the cell when it has no name."""
-        lab, _, head = self.named(x)
-        h = head.text if head is not None and (head.period or head.case) and head.text not in lab else ""
+        lab, h = self.said(x)
         lab = lab[:48].rstrip()
         return f"'{lab}' ({h[:24]})" if lab and h else f"'{lab}'" if lab else x.where
 
@@ -1439,13 +1461,26 @@ def assumed(wb, heads: bool = False) -> frozenset:
     return wb._mh_assumed[heads]
 
 
+def _between(heads: dict) -> dict:
+    """A heading nobody can read between two months that leave room for exactly it is the month between them: "Jun | Tem | Aug"."""
+    known = [c for c, h in sorted(heads.items()) if h.period]
+    for a, z in zip(known, known[1:]):
+        gap, (unit, p), (_, q) = [heads[c] for c in range(a + 1, z) if c in heads], heads[a].period, heads[z].period
+        if gap and len(gap) == z - a - 1 == q - p - 1 and unit != "D" and not any(W.kind(h.text) or W.total(h.text) or h.case for h in gap):
+            for n, h in enumerate(gap, 1):
+                h.period = (unit, p + n)
+    return heads
+
+
 def _in_years(heads: dict) -> dict:
     """Dates as the months or years they close: 31 March 2027, 31 March 2028 are the years 2027 and 2028."""
     at = [h for _, h in sorted(heads.items()) if h.period]
     if at[0].period[0] == "D":
         days = [_dt.date.fromordinal(h.period[1]) for h in at]
         months = [d.year * 12 + d.month for d in days]
-        if any(b <= a for a, b in zip(months, months[1:])):
+        if any(b <= a for a, b in zip(months, months[1:])):        # weeks: "8 Feb 2026", for two of them are in February
+            for h, d in zip(at, days):
+                h.text = f"{d.day} {d:%b %Y}" if h.cell is not None and isinstance(h.cell.v, (_dt.date, _dt.datetime)) else h.text
             return heads
         for h, m in zip(at, months):
             h.period = ("M", m)

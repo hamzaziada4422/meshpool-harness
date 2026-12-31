@@ -174,6 +174,15 @@ class _Audit:
             if any(re.search(pat, n) for n in names):
                 self.left(what, "they are in the file and were not read")
         if self.b is not None:
+            from engines.sheets import expert
+            try:
+                bare = [x.where for _, xs in expert.no_source(self.b, seen.wb, black=True) for x in xs[:1]]
+            except Exception as e:  # noqa: BLE001 - a question nobody could ask costs no finding
+                swallowed(e, "sheets.audit.sources")
+                bare = []
+            if bare:
+                n = len(bare)
+                self.left("where the typed figures come from", f"{_n(n, 'input')} {'names' if n == 1 else 'name'} no source or reason beside {'it' if n == 1 else 'them'}: " + ", ".join(bare[:8]) + (f" and {n - 8} more" if n > 8 else ""))
             out["also"] = (["circular reference"] if self.none else ["error values", "circular reference", "balance sheets that don't balance", "checks that fail"])
 
     # ---- findings of the audit itself

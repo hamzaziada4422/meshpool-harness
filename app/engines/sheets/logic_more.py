@@ -249,8 +249,10 @@ class More:
 
     def _ring(self, rings: list) -> None:
         """Every cell of the circles a finding speaks of, for those who would say it once more (audit.circles)."""
-        if self.out and self.out[-1]["rule"] == "circular":
-            self.out[-1]["ring"] = [x.key for r in rings for x in r]
+        cells = {x.key: x.where for r in rings for x in r}
+        f = next((f for f in reversed(self.out) if f["rule"] == "circular" and f["where"] in cells.values()), None)
+        if f is not None:
+            f["ring"] = list(cells)
 
     def _breaks(self, ring: list) -> tuple | None:
         """(the one cell of a circle that is not worked out like its line, the cell beside it, its formula as that one has it) when that opens the circle."""

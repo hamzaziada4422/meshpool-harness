@@ -637,7 +637,7 @@ class Sense:
             near = [z for z in near if z is not None and z.num]
             if len(near) < 5 or not all(z.typed for z in near) or not y.typed or any(t.of == "period" for t, _, _ in b.place.get(x.key, ())) or b.label(x) == b.label(y) or not b.label(x) or not b.label(y):
                 continue
-            if len({z.v for z in near}) < 0.6 * len(near) or not (x.r + 1 in col and (w := col[x.r + 1].get(x.c)) is not None and w.typed):
+            if len({z.v for z in near}) < min(5, 0.6 * len(near)) or not (x.r + 1 in col and (w := col[x.r + 1].get(x.c)) is not None and w.typed):
                 continue
             self.say("odd_one", x, f"{x.f} copies the line above, {b.label(y)[:40]}", "Every other line of the list has a figure of its own", f"Type the figure of {b.label(x)[:40]}, or say why the two are the same", level="question")
 

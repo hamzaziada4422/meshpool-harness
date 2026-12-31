@@ -287,3 +287,87 @@ def test_an_empty_cell_and_odd_numbers_are_worked_out_like_in_excel(formula, wan
     from meshpool_harness.xl_eval import Calc
     wb = book(S=[["Line", 1, 2], ["Result", formula, "=B2*2"]])
     assert Calc(wb, wb, fresh=True).cell("S", "B2") == want
+
+
+# ---- what a cell is called, and what is said once
+def weeks():
+    import datetime as dt
+    cs = "BCDEFGHI"
+    return book(Cash=[["Week ending", *[dt.datetime(2026, 1, 4) + dt.timedelta(days=7 * k) for k in range(8)]], row("Opening cash", "={p}6", 140, cs), ["Receipts", 60, 45, 70, 52, 66, 49, 71, 58],
+                      ["Suppliers", -30, -35, -28, -41, -33, -30, -38, -29], ["Payroll", 0, 0, 0, -88, 0, 0, 0, -88], row("Closing cash", "=SUM({c}2:{c}5)", cols=cs)])
+
+
+def covenant():
+    return book(Covenants=[["USD m", *Y], ["Net debt", 80, 76, 71, 60, 52], ["EBITDA", 20, 21, 23, 24, 26], row("Net debt / EBITDA", "={c}2/{c}3"), ["Highest allowed", 4.5, 4.25, 4, 3.75, 3.5],
+                           row("Within the limit?", '=IF({c}4<={c}5,"Yes","No")')])
+
+
+def fund():
+    cs = "BCDEFG"
+    return book(Fund=[["USD m", *range(2024, 2030), "Total"], ["Calls", -20, -30, -25, -10, 0, 0, "=SUM(B2:G2)"], ["Fees", -2, -2, -2, -2, -1, -1, "=SUM(B3:G3)"], ["Costs", -1, -1, -1, -1, -1, -1, "=SUM(B4:G4)"],
+                      ["Proceeds", 0, 0, 12, 40, 55, 61, "=SUM(B5:G5)"], [*row("Net flow", "=SUM({c}2:{c}5)", cols=cs), "=SUM(B6:G6)"], ["Return", "=IRR(B6:G6)"]])
+
+
+def cases():
+    return book(Inputs=[["Input", "Value"], ["Case (1 base, 2 upside, 3 downside)", 1], ["Sales 2025 (USD m)", 200], [], ["Sales growth", *Y[1:]], ["Base", .05, .05, .04, .04], ["Upside", .08, .08, .07, .07],
+                        ["Downside", .01, .0, .02, .02], ["Live case", *[f"=CHOOSE($B$2,{c}6,{c}7,{c}8)" for c in "BCDE"]], [], ["EBITDA margin"], ["Base", .2, .21, .22, .22], ["Upside", .22, .23, .24, .25],
+                        ["Downside", .18, .17, .17, .18], ["Live case", *[f"=CHOOSE($B$2,{c}12,{c}13,{c}14)" for c in "BCDE"]]],
+                Model=[["USD m", *Y], ["Sales", "=Inputs!B3", *[f"={p}2*(1+Inputs!{p}9)" for p in "BCDE"]], ["EBITDA", None, *[f"={c}2*Inputs!{p}15" for p, c in zip("BCDE", "CDEF")]], [],
+                       ["Sum of EBITDA", "=SUM(C3:F3)"], ["Value at 8x", "=F3*8"]])
+
+
+@pytest.mark.parametrize("make, slip, words, never", [
+    (weeks, ("Cash", "F2", "=D6"), ("'Opening cash' (1 Feb 2026)", "the weeks around it"), ("year",)),
+    (covenant, ("Covenants", "D6", '=IF(D4>=D5,"Yes","No")'), ("'Within the limit?' (2027)",), ("'Yes'",)),
+    (fund, ("Fund", "H5", "=SUM(B5:H5)"), ("Circular reference, =SUM(B5:H5) reads its own cell", "circular reference"), ("slipped one cell",))], ids=["weeks", "covenant", "fund"])
+def test_a_finding_calls_the_cell_and_the_slip_by_their_name(tmp_path, make, slip, words, never):
+    from meshpool_harness import office_finish as OF
+    got, text = _report(tmp_path, make())
+    assert [f for f in got["findings"] if f["level"] != "style"] == [], text
+    p = tmp_path / "slip.xlsx"
+    A.plant(make(), slip).save(p)
+    from engines.sheets import audit
+    text = audit.words(audit.report(str(p))).split("\nChecked")[0]
+    assert all(w in text for w in words) and not any(w in text for w in never), text
+    out = OF.check_file(tmp_path, p.name)
+    points = [x["rule"] for x in out["fails"]]
+    assert len(points) == 1 and points[0].startswith("logic:"), points
+
+
+def test_a_row_of_a_case_table_and_a_result_below_the_years_have_their_own_names(tmp_path):
+    from engines.sheets import audit, shake
+    p = tmp_path / "m.xlsx"
+    cases().save(p)
+    b = shake.examine(str(p)).book
+    said = lambda s, r, c: b.called(b.cells[s, r, c])  # noqa: E731
+    assert (said("Inputs", 6, 2), said("Inputs", 13, 3), said("Model", 6, 2), said("Model", 3, 4)) == ("'Sales growth, Base' (2026)", "'EBITDA margin, Upside' (2027)", "'Value at 8x'", "'EBITDA' (2027)")
+    assert "inputs name no source" in audit.words(audit.report(str(p)))
+
+
+def test_a_test_that_waits_for_its_figure_can_fail(tmp_path):
+    """B3 is empty today. Once it is filled in, the answer depends on it."""
+    wb = covenant()
+    wb["Covenants"]["A8"], wb["Covenants"]["B8"] = "Cash is above the least, or not filled in yet", '=IF(OR(B9="",B9>=C2),"OK","ERROR")'
+    got, text = _report(tmp_path, wb)
+    assert [f for f in got["findings"] if f["level"] != "style"] == [], text
+
+
+@pytest.mark.parametrize("months", ["Jan|Feb|Mar|Apr|Mei|Jun", "Oca|Feb|Mar|Nis|May|Jun"])
+def test_a_month_in_another_language_between_two_that_are_known_is_a_month(tmp_path, months):
+    def plan_():
+        cs = "BCDEFG"
+        return book(P=[["EUR", *months.split("|")], ["Tours", 40, 42, 45, 44, 47, 50], row("Sales", "={c}2*31", cols=cs), row("Wages", "={c}2*-9", cols=cs), ["Rent", *[-300] * 6], row("Result", "=SUM({c}3:{c}5)", cols=cs)])
+    got, text = _report(tmp_path, plan_())
+    assert [f for f in got["findings"] if f["level"] != "style"] == [], text
+    got, text = _report(tmp_path, A.plant(plan_(), ("P", "E6", "=SUM(E3:E4)")))
+    assert [f["where"] for f in got["findings"] if f["level"] == "fault"] == ["P!E6"], text
+
+
+def test_a_price_that_copies_the_company_above_is_asked_about(tmp_path):
+    prices = [34.6, 41.9, 49.2, 56.5, 20, 27.3, 34.6, 41.9, 49.2, 56.5, 20, 27.3]
+    def comps():  # noqa: E306
+        return book(Comps=[["Company", "Price (USD)", "Shares (m)", "Market cap"], *[[f"Peer {chr(65 + k)}", v, 100 + 31 * (k % 7), f"=B{k + 2}*C{k + 2}"] for k, v in enumerate(prices)], ["Median", None, None, "=MEDIAN(D2:D13)"]])
+    got, text = _report(tmp_path, comps())
+    assert [f for f in got["findings"] if f["level"] != "style"] == [], text
+    got, text = _report(tmp_path, A.plant(comps(), ("Comps", "B7", "=B6")))
+    assert [f["where"] for f in got["findings"]] == ["Comps!B7"], text

@@ -110,6 +110,8 @@ class Logic(Parts, More, Meaning, Sense):
     def say(self, rule: str, x, said: str, why: str, should: str, level: str | None = None, fix=None, kind: str | None = None) -> None:
         """Note a finding. `fix`: the formula ("=...") or the value that belongs in the cell x, or a whole fix for another cell."""
         where = x.where if isinstance(x, Cell) else str(x)
+        if rule in ("odd_one", "odd_row") and any(n[1] == x.sheet and n[2] <= x.r <= n[4] and n[3] <= x.c <= n[5] for n in x.refs):
+            rule, kind, said = "circular", None, f"Circular reference, {x.f[:60]} reads its own cell"      # a total that takes itself in is no slip of one cell to the reader
         if (rule, where) in self._seen:
             return
         self._seen.add((rule, where))
@@ -180,6 +182,10 @@ class Logic(Parts, More, Meaning, Sense):
 
     def _per_name(self, x: Cell) -> str:
         """What the row goes by: year, quarter, month, week or period."""
+        for t, _, i in self.b.place.get(x.key, ()):
+            if t.of == "period" and t.heads[i].period and t.heads[i].period[0] == "D":
+                at = [h.period[1] for _, h in sorted(t.heads.items()) if h.period and h.period[0] == "D"]
+                return {7: "week", 1: "day"}.get(min((b - a for a, b in zip(at, at[1:])), default=0), "period")
         return _PERIODS.get((self.b_period(x) or ("",))[0], "period")
 
     def odd_one(self) -> None:
