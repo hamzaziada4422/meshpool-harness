@@ -309,3 +309,24 @@ def test_a_formula_that_names_its_own_cell_for_the_place_is_no_circle(wb, tmp_pa
 def test_a_formula_that_takes_its_own_figure_is_still_a_circle(tmp_path):
     got = told(tmp_path, book(Costs=rows(1, ("Cost", "EUR"), ("Rent", 40), ("Wages", 90), ("Power", 12), ("Total", "=SUM(B2:OFFSET(B5,0,0))+B5"))))
     assert [r for r, _ in faults(got)] in (["circle"], ["circular"]), got
+
+
+def prices(first=5, *more, typed="#N/A"):
+    return rows(1, ("Day", "Price", "Average", *[h for h, _ in more]), *[(n - 1, 9 + n, typed, *[f.replace("#", str(n)) for _, f in more]) for n in range(2, 2 + first - 1)],
+                *[(n - 1, 9 + n, f"=AVERAGE(B{n - 3}:B{n})", *[f.replace("#", str(n)) for _, f in more]) for n in range(1 + first, 13)])
+
+
+@pytest.mark.parametrize("wb", [
+    book(Prices=prices()), book(Prices=prices(5, ("Above", "=B#-C#"))), book(Prices=prices(5, ("Above", "=B#-C#"), ("In per cent", "=D#/C#"))),
+    book(Rates=rows(1, ("Month", "Jan", "Feb", "Mar", "Apr", "May"), ("Visitors", 40, 44, 41, 47, 52), ("Average of three", "#N/A", "#N/A", "=AVERAGE(B2:D2)", "=AVERAGE(C2:E2)", "=AVERAGE(D2:F2)")))],
+    ids=["a list", "a column that reads it", "two columns that read it", "along a row"])
+def test_na_typed_where_there_is_no_figure_yet_is_no_error(wb, tmp_path):
+    assert faults(told(tmp_path, wb)) == []
+    assert not [x for x in office_finish.check_file(tmp_path, "b.xlsx", light=True)["fails"] if "error" in x["rule"] or x["rule"] == "X5"]
+
+
+def test_an_error_that_is_typed_and_reaches_a_total_is_still_found(tmp_path):
+    cells = prices()
+    cells |= {"E1": "Highest average", "E14": "=MAX(C2:C12)"}
+    assert ("error_value", "Prices!C2") in faults(told(tmp_path, book(Prices=cells)))
+    assert ("error_value", "Prices!C2") in faults(told(tmp_path, book(Prices=prices(typed="#DIV/0!"))))

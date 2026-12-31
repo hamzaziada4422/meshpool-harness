@@ -239,6 +239,8 @@ class _Audit:
         bad = {x.key: x for x in b.cells.values() if XC.is_error(x.v)}
         named = {f["where"] for f in self.found}
         groups, unknown, away = defaultdict(list), defaultdict(list), []
+        typed = {(x.sheet, x.at): x.where for x in bad.values() if x.f is None and x.v == "#N/A"}
+        named |= {typed[at] for at in XC.meant_na({(x.sheet, x.at): [(y.sheet, y.at) for y in b.reads(x)] for x in bad.values()} if typed else {}, set(typed))}
         for x in bad.values():
             if any(y.key in bad and y.key != x.key for y in b.reads(x)):
                 continue

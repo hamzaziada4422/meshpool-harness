@@ -152,7 +152,29 @@ def cell_list(coords, cap: int = 12) -> str:
 
 # ------------------------------------------------------------------------------------------------ values
 def is_error(v) -> bool:
-    return isinstance(v, str) and v.startswith(ERRORS)
+    """An error value, and not a text about one ("#DIV/0! in the low case")."""
+    return isinstance(v, str) and v.startswith(ERRORS) and (v in ERRORS or v.startswith("Err:") and v[4:].isdigit())
+
+
+def meant_na(bad: dict, typed: set) -> set:
+    """The cells where somebody typed #N/A for a figure that isn't there yet, the first days of a moving average: no error leaves their line. One that reaches a
+    total or another line is a gap in the workbook. bad: {(sheet, "B7"): the cells it reads} of every cell that shows an error; typed: those where #N/A is typed."""
+    back: dict = {}
+    for at, reads in bad.items() if typed else ():
+        for k in reads:
+            if k in bad:
+                back.setdefault(k, set()).add(at)
+    out = set()
+    for one in typed:
+        seen, todo = {one}, [one]
+        while todo:
+            new = back.get(todo.pop(), set()) - seen
+            seen |= new
+            todo += new
+        cells = [(s, *_CELL.match(a).groups()) for s, a in seen]
+        if len({s for s, _, _ in cells}) == 1 and 1 in (len({c for _, c, _ in cells}), len({r for _, _, r in cells})):
+            out.add(one)
+    return out
 
 
 def show(v) -> str:

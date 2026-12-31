@@ -578,7 +578,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                         else:
                             unsourced_rest.append(c.coordinate)
                 rv = v(ws.title, c.coordinate)
-                if isinstance(rv, str) and any(rv.startswith(e) for e in R["errors"]["error_values"]):
+                if XC.is_error(rv):
                     errors_found.append((ws.title, c.coordinate, rv))
                 sentence = is_formula and re.match(r'="[^"]{2,}', str(val)) and '"&' in str(val)    # words with a figure in
                 if (_is_num(val) or is_formula) and not sentence and any(c.coordinate in mr for mr in merged):    # them: no data
@@ -745,7 +745,10 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     # X5 errors and names: every error cell, grouped by sheet and error (Edita run: the agent found them one table at
     # a time, because the report listed 25 cells and "N more")
     by_err: dict = {}
+    meant = XC.meant_na({(s, a): graph.get((s, a), ()) for s, a, _ in errors_found}, {(s, a) for s, a, _ in errors_found if wb[s][a].value == "#N/A"})
     for sh, coord, e in errors_found:
+        if (sh, coord) in meant:
+            continue
         by_err.setdefault((sh, e), []).append(coord)
     for (sh, e), cs in by_err.items():
         failures.append(F("X5", "error_value", f"{XC.quote_sheet(sh)}!{XC.cell_list(cs, 16)}: {len(cs)} cell(s) "

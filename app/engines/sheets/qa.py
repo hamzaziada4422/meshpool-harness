@@ -11,6 +11,7 @@ from openpyxl import load_workbook
 
 from meshpool_harness.core.swallowed import swallowed
 from engines.sheets.graph import assumed as _assumed, ties as _ties
+from meshpool_harness.xl_cells import is_error as _is_error, meant_na as _meant_na
 from engines.sheets.words import money_unit as _money_unit, names_source as _names_source, period as _period, unit as _unit
 
 ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:", "#ERR", "#SPILL!", "#CALC!", "#GETTING_DATA")
@@ -265,6 +266,21 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
           truth: bool = True) -> dict:
     """Returns {"issues": [...], "warnings": [...], "stats": {...}}. issues empty == pass.
     allow_hardcoded only relaxes the blunt "typed number on a calculation sheet" rule (for sheets that carry data);
+def _without_meant(issues: list, wb) -> list:
+    """The issues without the #N/A that somebody typed where there is no figure yet (xl_cells.meant_na)."""
+    from engines.forge.validate_xlsx import _refs
+    bad, typed = {}, set()
+    for i in issues:
+        if i["check"] in ("error_literal", "formula_error"):
+            sh, _, at = i["cell"].rpartition("!")
+            v = str(wb[sh][at].value).strip()
+            bad[sh, at] = _refs(v, sh, {}, set(wb.sheetnames)) if v.startswith("=") else ()
+            if v == "#N/A":
+                typed.add((sh, at))
+    meant = {f"{sh}!{at}" for sh, at in _meant_na(bad, typed)}
+    return [i for i in issues if i["check"] != "error_literal" or i["cell"] not in meant]
+
+
     the workbook-truth rules (engines/sheets/truth.py: recomputation, balance-sheet plugs, check formulas that cannot
     fail, typed figures in calculated rows) always run on a model, since no setting makes those acceptable.
     truth=False leaves them out (lists and tables)."""
@@ -325,7 +341,7 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
                         issues.append({"check": "check_not_tying", "cell": f"{ws.title}!{c.coordinate}",
                                        "detail": f"'{_row_label(ws, c)}' shows {cv} after recalculation: the figures "
                                                  f"it compares do not tie ({v[:80]})"})
-                elif isinstance(v, str) and v.strip().startswith(ERRORS):
+                elif isinstance(v, str) and _is_error(v.strip()):
                     issues.append({"check": "error_literal", "cell": f"{ws.title}!{c.coordinate}", "detail": v})
                 elif isinstance(v, (int, float)) and not isinstance(v, bool):
                     n_numeric_const += 1
@@ -371,6 +387,8 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
                                         "numeric_constants": n_numeric_const, "named_ranges": names,
                                         "checks_status": checks_status, "recalculated": wb_v is not None}}
 
+    if any(i["check"] == "error_literal" and i["detail"].strip() == "#N/A" for i in issues):
+        issues = _without_meant(issues, wb_f)
 
 def value(xlsx_path: str, ref: str):
     """Computed value of 'Sheet!A1' or a named range after LibreOffice recalc (for gold-answer checks)."""
