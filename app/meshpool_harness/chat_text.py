@@ -42,10 +42,11 @@ KIND = {
                      "a picture they want is made from it with convert_document."),
     "document": ("a Word document", ""),
     "spreadsheet": ("an Excel workbook",
-                    "Write it in one script with $TMPDIR/sheet.py, which gives tables their look; read its first 30 lines. "
-                    "Inputs in their own cells, every total a live formula, no number typed inside a formula. In a budget read every column of their table: what they own, give away or "
-                    "throw out is not bought, so it is not in the total; say which rows were priced. Then recalc_and_read when you have it. A checks sheet you made yourself does "
-                    "not replace meshpool's check."),
+                    "Write it in one script with $TMPDIR/sheet.py; read its first 30 lines. "
+                    "Inputs in their own cells, every total a live formula, no number typed inside a formula. In a budget read every column of their table: "
+                    "what they own, give away or throw out stays out of the total; say which rows were priced. Then recalc_and_read when you have it. "
+                    "A checks sheet of yours does not replace meshpool's check. Only a result that rests on assumptions also needs "
+                    "$TMPDIR/finance-work.md, \"How a workbook ends\"."),
     "pdf": ("a PDF", "Of a file that is there already (\"that as a PDF\"): convert_document on it, so it looks the same. "
                      "make_pdf is for a new text."),
 }
@@ -63,15 +64,39 @@ def guides() -> dict:
     return {"finance-work": first, **{n: base / n / "SKILL.md" for n in names}}
 
 
+def named_guides() -> dict:
+    """guides(), and the longer ones that finance-work names for a kind of model, excel-model among them: {name: file}. A chat
+    has no tool that opens a skill, so what is named there has to lie beside its scripts."""
+    base = C.APP / "defaults" / "skills"
+    text = guides()["finance-work"].read_text(encoding="utf-8").split("\n---\n", 1)[1]
+    named = dict.fromkeys(re.findall(r"\b(?:finance|excel)-[a-z-]+[a-z]", text))
+    return {**guides(), **{n: base / n / "SKILL.md" for n in named if n not in guides()}}
+
+
+def _parts(name: str, text: str) -> dict:
+    """{file name: text} of one page. A command's output is shown whole up to MAX_TOOL_CHARS, after that without its middle, so a
+    longer page is cut between its sections into parts that name the next one."""
+    from meshpool_harness.core.tools import MAX_TOOL_CHARS
+    room, parts = MAX_TOOL_CHARS - 200, [""]              # 200: the line that names the next part, and what the command adds
+    for bit in re.split(r"^(?=## )", text, flags=re.M):
+        if parts[-1] and len(parts[-1]) + len(bit) > room:
+            parts.append("")
+        parts[-1] += bit
+    names = [name if i == 1 else f"{name}-{i}" for i in range(1, len(parts) + 1)]
+    return {n: part + (f'\nNot the end: go on with `cat "$TMPDIR/{then}.md"`\n' if then else "")
+            for n, part, then in zip(names, parts, [*names[1:], ""])}
+
+
 def lay_out(folder) -> None:
     """Puts the page parts, their guide and the finance guides into a chat's throwaway folder, where its scripts run."""
     import shutil
     base = C.APP / "defaults" / "skills" / "slides"
     shutil.copy(base / "deck.py", folder)
     shutil.copy(base.parent / "excel-model" / "sheet.py", folder)
-    for name, f in {"slides": base / "SKILL.md", **guides()}.items():
+    for name, f in {"slides": base / "SKILL.md", **named_guides()}.items():
         _, body = f.read_text(encoding="utf-8").split("\n---\n", 1)
-        (Path(folder) / f"{name}.md").write_text(body.lstrip("\n"), encoding="utf-8")
+        for part, words in _parts(name, body.lstrip("\n")).items():
+            (Path(folder) / f"{part}.md").write_text(words, encoding="utf-8")
 
 
 DCF = (" For a DCF follow the kit in order: fetch the financials, init and build, fill the open inputs from one research "
