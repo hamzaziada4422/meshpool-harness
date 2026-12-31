@@ -351,49 +351,74 @@ def stage(g: dict) -> str:
     return "substance" if any(p["severity"] in ("blocker", "major") for p in v.get("problems") or []) else "presentation"
 
 
-def _seen(steps: list, files: list) -> bool:
-    """The turn looked at what it made (view_output, read_document, an engine's check). A small repair or a plain command
-    after that look calls no reader: the free checks still run on the finished file."""
+def _named(arg: str, files: list) -> list:
+    """Those of `files` a trace step's line is about: the path of its arguments, or a name in the line of its card ("Use the
+    office tool check deck on Board.pptx"). A line that names no file at all is about every one."""
+    arg = str(arg or "")
+    pdf = {p: p.with_suffix(".pdf").name for p in files}              # a look at the pages exported from it is one at it
+    m = re.search(r'"path": "([^"]*)("?)', arg)
+    if m and not m.group(2):                                          # a long path, cut in the trace
+        return [p for p in files if m.group(1) in p.as_posix()]
+    if m:
+        at = m.group(1).replace("\\\\", "/").removeprefix("./")
+        hit = [p for p in files if at.rsplit("/", 1)[-1] in (p.name, pdf[p])]
+        return [p for p in hit if p.as_posix().endswith("/" + at.lstrip("/"))] or hit
+    hit = [p for p in files if any(re.search(rf"(?:^|[\s/\"']){re.escape(n)}(?!\w)", arg) for n in (p.name, pdf[p]))]
+    hit = [p for p in hit if not any(q.name != p.name and q.name.endswith(p.name) for q in hit)]      # "Board.pptx" in "My Board.pptx"
+    return hit or ([] if re.search(r"\w\.[A-Za-z]\w{1,4}(?!\w)", arg) else list(files))
+
+
+def _unseen(steps: list, files: list) -> list:
+    """The files the turn made and did not look at itself (view_output, read_document, an engine's check). A look counts for the
+    file it was at: the report read back says nothing about the slides. A small repair or a plain command after a look calls no
+    reader: the free checks still run on the finished file."""
     # A picture the turn drew itself (PIL, matplotlib) is looked at even after the agent viewed it: its own view is
     # not a check (release report, Nov 2026: "no overlaps, no gray text" over 15 rounds of a PNG that had both).
     pics_only = all(p.suffix.lower() in IMG_EXT for p in files)
-    # Reading a deck's text says nothing about its layout: after an edit_office_file change and a read_document, the
-    # first live run of the fix still had a line running out of its card, and the reply said it was not re-rendered.
-    laid_out = any(p.suffix.lower() in IMG_EXT | {".pptx"} for p in files)
-    wrote = False                                 # reading their files before the first change is no look at the result
+    left, wrote = list(files), False              # reading their files before the first change is no look at the result
     for t in steps:
         n = str(t.get("tool", "")).replace("-", "_")
-        if _LOOKED.search(n) and t.get("ok", True) and not (pics_only and _SELF_LOOK.search(n)) \
-                and not (laid_out and _TEXT_LOOK.search(n)) and (wrote or n.endswith("make_deck")):
-            return True
+        made = n.endswith("make_deck")            # it draws and checks the deck it makes; its line names what the deck is made from
+        if left and _LOOKED.search(n) and t.get("ok", True) and not (pics_only and _SELF_LOOK.search(n)) and (wrote or made):
+            at = [p for p in left if not t.get("arg") or p.suffix.lower() in _DECKS] if made else _named(t.get("arg"), left)
+            # Reading a deck's text says nothing about its layout: after an edit_office_file change and a read_document, the
+            # first live run of the fix still had a line running out of its card, and the reply said it was not re-rendered.
+            left = [p for p in left if p not in at or (_TEXT_LOOK.search(n) and p.suffix.lower() in IMG_EXT | {".pptx"})]
         wrote = wrote or bool(_WROTE.match(n) or re.search(r"(^|__)(make_\w+|add_slides|revise_slides|office_task)$", n))
-    return False
+    return left
+
+
+def _docs(files: list) -> list:
+    """The documents among these files, or else all of them; not the PDF exported from one that is there too."""
+    docs = [p for p in files if p.suffix.lower() in DOC_EXT] or files
+    saved = {p.stem for p in docs if p.suffix.lower() in _DECKS | {".docx", ".doc", ".odt", ".rtf"}}
+    return [p for p in docs if p.suffix.lower() != ".pdf" or p.stem not in saved]       # the same pages, exported
 
 
 def seen(agent, g: dict, files: list) -> bool:
-    """_seen for files a turn made, by path."""
-    return _seen(list(getattr(agent, "trace", []))[g.get("trace0", 0):], [Path(f) for f in files])
+    """The turn looked at each of these files it made, by path."""
+    return not _unseen(list(getattr(agent, "trace", []))[g.get("trace0", 0):], _docs([Path(f) for f in files]))
 
 
 def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None:
-    """The documents, decks, sheets, PDFs, or else the images and charts, the turn made, unless the turn already looked at
-    them (view_output, read_document) or an engine made and checked them. "docs": each one to draw, decks first and then the
-    newest (the first MAX_DOCS are drawn); "files": all of them, with the pictures the documents were made with."""
+    """The documents, decks, sheets, PDFs, or else the images and charts, the turn made, but not one the turn already looked at
+    (view_output, read_document) or an engine made and checked. "docs": each one to draw, decks first and then the newest (the
+    first MAX_DOCS are drawn); "files": all of them, with the pictures the documents were made with; "seen": those left out."""
     changed = _changed(agent, g) if changed is None else changed
     files = [p for p in changed if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
              and not p.name.startswith("~$") and not _NOT_UI.search(p.name)]
     if not files:
         return None
     steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
-    if _seen(steps, files):                  # its author or the engine looked at it: no second model reads it too
-        return None                          # (the owner, 26 Dec 2026: no more reviewers)
-    docs = [p for p in files if p.suffix.lower() in DOC_EXT] or files
-    saved = {p.stem for p in docs if p.suffix.lower() in _DECKS | {".docx", ".doc", ".odt", ".rtf"}}
-    docs = [p for p in docs if p.suffix.lower() != ".pdf" or p.stem not in saved]       # the same pages, exported
+    every = _docs(files)
+    docs = _unseen(steps, every)             # its author or the engine looked at it: no second model reads it too
+    if not docs:                             # (the owner, 26 Dec 2026: no more reviewers)
+        return None
+    looked = [str(p) for p in every if p not in docs]
     docs.sort(key=lambda p: (p.suffix.lower() in _DECKS, p.stat().st_mtime), reverse=True)
     docs = [{"file": str(p), "label": os.path.relpath(p, agent.root) if Path(agent.root) in p.parents else p.name}
             for p in docs]
-    return {**docs[0], "docs": docs, "files": files}
+    return {**docs[0], "docs": docs, "files": files, "seen": looked}
 
 
 # ---------- rendering a web page -----------------------------------------------------------------------------------------
@@ -1629,6 +1654,8 @@ def _measured_extra(agent, g: dict, target: dict, res: dict) -> None:
     rule = ". The user ruled out gray text for this chat: make it near-black or a strong colour."
     for f in files:
         ext, so_far = Path(f).suffix.lower(), len(found)
+        if f in (target.get("seen") or ()):
+            continue
         if ext == ".pptx":                     # a deck built by hand: text over text, across a slanted edge, faint
             try:
                 from engines.forge import visual_check as VC
