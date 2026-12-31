@@ -6838,7 +6838,7 @@ def _made(x, page):
     return _MADE.search(_level(f"{_over_of(x)} {x.label} {x.said if not x.where.startswith(('table', 'chart')) else ''}")) or x.where.startswith(("table", "chart")) and _MADE.search(_level(page.title))
 
 
-_RISE_OF = re.compile(r"(?i)(?<!\w)(?:up|down|plus|minus)\s*(?:by\s*)?(?:about |around |nearly |some )?$")
+_RISE_OF = re.compile(r"(?i)(?<!\w)(?:(?<!make )(?<!makes )(?<!made )(?<!making )(?<!take )(?<!takes )(?<!took )up|down|plus|minus)\s*(?:by\s*)?(?:about |around |nearly |some )?$")
 _OF_A_MOVE = re.compile(r"(?i)(?:%|per cent)\s*(?:of|von|der|des?|du|من)\s+(?:(?:the|our|all|its|this|that|total|overall|la|le|l')\s*)*(?:growth|increase|rise|decline|fall|drop|change|gain|loss of|wachstums?|anstiegs?|rückgangs?|croissance|hausse|baisse|النمو|الزيادة)(?!\w)")
 _WHICH_ONE = re.compile(r"(?i)(?<!\w)(first|second|third|fourth|fifth|last|next)\s+(?:year|quarter|month|half|phase|round|week)")
 

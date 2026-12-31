@@ -549,3 +549,9 @@ def test_the_right_total_is_not_blamed_for_a_wrong_row(here, nurses, wrong):
     t = _trace({"h.csv": "Staff group,FTE 2024,FTE 2025\nDoctors,5.2,5.4\nNurses,9.8,10.1\nTherapists,3.1,3.0\n"},
                ("table", "Staff", [["Staff group", "FTE 2025"], ["Doctors", "5.4"], ["Nurses", nurses], ["Therapists", "3.0"], ["Total", "18.5"]]))
     assert [x.item.shown for x in t.wrong] == wrong, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+@pytest.mark.parametrize("say,state", [("Electric cars make up 18% of the fleet at the end of 2024.", "wrong"), ("Electric cars made up 11% of the fleet at the end of 2024.", "traced"), ("Electric cars are up 18% on the end of 2024.", "untraced")])
+def test_to_make_up_is_no_rise(here, say, state):
+    t = _trace({"t.md": "Electric cars make up 18% of the fleet at the end of 2025, against 11% at the end of 2024.\n"}, ("words", [say]))
+    assert [x.state for x in t.found] == [state], [(x.item.shown, x.state, x.why) for x in t.found]
