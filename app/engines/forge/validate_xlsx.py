@@ -771,6 +771,12 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     # X6 circularity
     sccs = _tarjan(graph)
     iterate = bool(getattr(wb.calculation, "iterate", False))
+    if do_recalc and not recalc_failed and not iterate:
+        # LibreOffice shows Err:522 in a circle. Figures in all its cells, and an =IF(switch=1,...) among them: the switch keeps it open today. Without a
+        # function that chooses, the figures are what IFERROR puts over the circle.
+        broken = {(s, c) for s, c, _ in errors_found}
+        sccs = [comp for comp in sccs if broken & {tuple(k) for k in comp}
+                or not any(re.search(r"(?i)(?<![\w.])(?:IFS?|CHOOSE|SWITCH)\(", str(getattr(wb[s][c].value, "text", wb[s][c].value))) for s, c in comp)]
     breaker = any(re.search(R["circularity"]["breaker_name_regex"], n) for n, _ in names_raw)
     for k, comp in enumerate(sccs):
         if k >= 10:                                   # every cycle counted and named, the rest on one line

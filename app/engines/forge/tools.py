@@ -178,13 +178,32 @@ def check_workbook(path: str, sent=()) -> tuple[str, bool]:
     # 0.0.36 DCF: check_workbook four times and three rebuilds of a tab, solving for a score (14 minutes)
     note = rounds_note(p)
     must = note if note and errs else must
-    return _reply(report_text(res, 30), theirs, _scope_note(res), _unchecked_note(res, "check_workbook"), must, _dcf_note(str(p)), _bare_note(res)), False
+    text, more = _with_logic(p, report_text(res, 30))
+    return _reply(text, theirs, _scope_note(res), _unchecked_note(res, "check_workbook"), must or more, _dcf_note(str(p)), _bare_note(res)), False
+
+
+def _with_logic(p: Path, text: str) -> tuple:
+    """(the report with what the audit proved about the logic, what to do about it): the answer, the audit and this check read one list of findings
+    (engines/sheets/audit.points). Judge of round 2, 31 Dec 2026: "Nothing to put right" stood here over two proved faults."""
+    try:
+        from engines.sheets import audit
+        found, untested, _ = audit.points(str(p))
+    except Exception as e:  # noqa: BLE001 - the audit never stops the workbook check
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "forge.tools.with_logic")
+        return text + "\nThe logic of the formulas was not looked at here; excel_audit does that.", ""
+    faults = [f for f in found if f.get("level", "fault") == "fault" and f["where"] not in text]
+    if not faults:
+        return text + (f"\nNot tested: {untested}." if untested else ""), ""
+    head = f"{len(faults)} thing{'s' if len(faults) != 1 else ''} to put right in the formulas:"
+    lines = "\n".join([head, *(f"- {f['message']}" for f in faults[:12]), *([f"- and {len(faults) - 12} more; excel_audit lists them all"] if len(faults) > 12 else [])])
+    return (lines + ("\nNothing else to put right." if text.strip() == "Nothing to put right." else "\n" + text)), "\nRepair these in the formulas, then look again before you deliver."
 
 
 def _bare_note(res: dict) -> str:
     """Figures without a number format, said while the workbook is being made. Never a fault: the figures are right."""
     said = [f["message"] for f in res.get("failures", []) if f.get("check") == "bare_figures" and f.get("status") == "fail"]
-    return "\nHow it reads, the figures themselves are fine: " + " ".join(said) if said else ""
+    return "\nHow it reads, which is no fault in the figures: " + " ".join(said) if said else ""
 
 
 def _dcf_note(path: str) -> str:

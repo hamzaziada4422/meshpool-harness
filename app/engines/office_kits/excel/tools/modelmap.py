@@ -248,10 +248,13 @@ def fill_rgb(cell):
 def circles(b, m):
     """The circles among the formulas: sets of cells that each rest on all the others, or a cell that reads itself."""
     index, low, on, stack, out, inside = {}, {}, set(), [], [], set(m.loops)
+
+    def reads(k):                                                  # without what a switch keeps the formula from reading now
+        return [q for q in m.behind.get(k, ()) if q not in m.idle.get(k, ())]
     for start in m.loops:
         if start in index:
             continue
-        todo = [(start, iter(m.behind.get(start, ())))]
+        todo = [(start, iter(reads(start)))]
         index[start] = low[start] = len(index)
         stack.append(start)
         on.add(start)
@@ -264,7 +267,7 @@ def circles(b, m):
                     index[q] = low[q] = len(index)
                     stack.append(q)
                     on.add(q)
-                    todo.append((q, iter(m.behind.get(q, ()))))
+                    todo.append((q, iter(reads(q))))
                     break
                 if q in on:
                     low[v] = min(low[v], index[q])
@@ -277,7 +280,7 @@ def circles(b, m):
                     while not comp or comp[-1] != v:
                         comp.append(stack.pop())
                         on.discard(comp[-1])
-                    if len(comp) > 1 or v in m.behind.get(v, ()):
+                    if len(comp) > 1 or v in reads(v):
                         out.append(sorted(comp))
     return out
 
