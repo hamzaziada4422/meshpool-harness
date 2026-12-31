@@ -2,6 +2,7 @@
 repair (Appendix B of the brief for part (a) of the Excel work, 30 Dec 2026). On main four of the six were lost where a row holds two or three
 formulas, and a growth of 250% was called a mistake for 2.5%."""
 import subprocess
+from pathlib import Path
 
 import pytest
 from openpyxl import Workbook, load_workbook
@@ -396,3 +397,22 @@ def test_months_as_real_dates_with_their_year_behind_them(tmp_path, first, n, do
     assert not A.check(tmp_path, _months(first, n, down)), "a sound plan"
     found = [f for f in A.check(tmp_path, _months(first, n, down, miss=True), "slip.xlsx") if f["level"] == "fault"]
     assert found and all("SUM(" in f["message"] for f in found), A.told(found)
+
+
+def test_no_rule_calls_a_method_that_is_gone():
+    """A rule that breaks is passed over without a word, so the books above don't show it."""
+    import ast
+
+    from engines.sheets.logic import Logic
+    here = Path(__file__).resolve().parents[1] / "engines" / "sheets"
+    nodes = [n for f in here.glob("logic*.py") for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))) if isinstance(n, ast.Attribute)]
+    own = [n for n in nodes if isinstance(n.value, ast.Name) and n.value.id == "self"]
+    kept = {n.attr for n in own if isinstance(n.ctx, ast.Store)}
+    assert {n.attr for n in own if n.attr not in kept and not hasattr(Logic, n.attr)} == set()
+
+
+def test_a_link_named_after_part_of_its_line_and_another_year_is_asked_about(tmp_path):
+    """"FY 2026E EPS" over the 2025 figure of "Diluted EPS (USD)": the name isn't the whole name of the line, so it is a question."""
+    wb = A.book(Model=[["USD m", "FY 2025A", "FY 2026E", "FY 2027E"], ["Net income", 40, 46, 53], ["Shares (m)", 20, 20, 20], ["Diluted EPS (USD)", "=B2/B3", "=C2/C3", "=D2/D3"]],
+                Valuation=[["FY 2026E EPS", "=Model!B4"], ["Multiple (x)", 20], ["Price (USD)", "=B1*B2"]])
+    assert [(f["where"], f["level"]) for f in A.check(tmp_path, wb) if f["where"] == "Valuation!B1"] == [("Valuation!B1", "question")]
