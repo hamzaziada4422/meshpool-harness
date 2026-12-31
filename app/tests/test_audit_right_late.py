@@ -145,3 +145,21 @@ def test_numbers_that_are_no_amounts_need_not_balance(make, tmp_path):
 
 def test_a_balance_that_is_off_is_still_told_beside_note_numbers(tmp_path):
     assert faults(told(tmp_path, book(**balance("Note", (9, 14, 16, 17), liabilities=4400)))) != []
+
+
+# ---------------------------------------------------------------- the tolerance of a check
+def with_tolerance(limit, inputs=()):
+    i = rows(1, ("Input", "Value", "Source"), ("Growth", .08, "Board plan"), ("Cost share", .62, "Board plan"), ("Tax rate", .25, "Tax law"), ("Price per unit", 14.5, "Price list"), ("Units, first year", 12000, "Order book"), *inputs)
+    m = rows(1, ("EUR", 2026, 2027, 2028), ("Units", "=Inputs!B6", "=B2*(1+Inputs!$B$2)", "=C2*(1+Inputs!$B$2)"), *[(n, *[f.format(c=c) for c in "BCD"]) for n, f in (
+        ("Revenue", "={c}2*Inputs!$B$5"), ("Costs", "={c}3*Inputs!$B$3"), ("Profit before tax", "={c}3-{c}4"), ("Tax", "={c}5*Inputs!$B$4"), ("Net profit", "={c}5-{c}6"), ("Messages", "={c}2*Prices!$B$2"))])
+    c = rows(1, ("Check", "Found", "Should be", "Difference", "Status"), *[(n, a, b, f"=B{r}-C{r}", f'=IF(ABS(D{r})<{limit},"ok","look")') for r, (n, a, b) in enumerate((
+        ("Net profit, first year", "=Model!B7", "=Model!B3-Model!B4-Model!B6"), ("Tax is a share of profit", "=Model!C6", "=Model!C5*Inputs!B4"), ("Costs", "=Model!D3-Model!D5", "=Model!D4")), 2)])
+    return book(Inputs=i, Model=m, Prices=rows(1, ("Item", "EUR", "Source"), ("Price per message", .01, "Price list")), Checks=c)
+
+
+def test_a_tolerance_has_nothing_to_do_with_a_price_of_the_same_size(tmp_path):
+    assert told(tmp_path, with_tolerance("0.01")) == []
+
+
+def test_a_tolerance_kept_as_an_input_makes_nothing_fit(tmp_path):
+    assert told(tmp_path, with_tolerance("Inputs!$B$7", [("Tolerance of the checks", .01, "Rounding")])) == []

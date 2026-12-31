@@ -468,9 +468,15 @@ class _Audit:
             where, _, rest = line.partition(": ")
             key = effect._key(self.b, where)
             x = self.b.cells.get(key)
-            if x is not None and x.where not in named and not (x.f and _FUNDS.search(self.b.label(x))):       # what the owner pays is the balance of a deal
+            if x is not None and x.where not in named and not self._only_compared(x) and not (x.f and _FUNDS.search(self.b.label(x))):       # what the owner pays is the balance of a deal
                 self.say("plug", "figure typed to make it fit", [key], f"{show(x.v) if x.f is None else x.f[:70]} stands on a line called '{self.b.label(x)[:50]}'", "A line with that name often makes a check pass and explains nothing",
                          "What is the difference made of?", "question", unknown="a question, so nothing was changed")
+
+    def _only_compared(self, x: Cell) -> bool:
+        """A tolerance: every formula that reads it holds another figure against it, so it is in no total and makes nothing fit."""
+        ys = self.b.readers(x.key) if x.typed else []
+        return bool(ys) and all(y.tree is not None and sum(n[0] == "r" and n[1:4] == x.key for n in walk(y.tree))
+                                == sum(m[0] == "r" and m[1:4] == x.key for n in walk(y.tree) if n[0] == "o" and n[1] in ("<", "<=", ">", ">=") for m in n[2:4]) for y in ys)
 
     def whole_shares(self) -> None:
         """A coupon of 4.75 among 3.6% and 5.25%, and the yield worked out from it is an error that goes with 4.75%: the file proves which share is meant,
