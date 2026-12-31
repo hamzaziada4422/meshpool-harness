@@ -298,3 +298,114 @@ def test_a_long_report_beside_a_right_deck_is_read_in_time(here):
     start = time.process_time()
     t = _pages({"report.md": text}, pages)
     assert not t.wrong and time.process_time() - start < 4, f"{time.process_time() - start:.1f} s for {t.total} figures"
+
+
+# ------------------------------------------------------------------------------- from the third review
+PL = {"p.csv": "EUR m,2023,2024,2025\nRevenue,212.4,231.0,247.7\nEBITDA,33.9,41.2,44.6\n"}
+SITES = {"r.csv": "Region,Sales EUR m,Margin,Staff\nNorth,42,12%,210\nSouth,31,9%,160\nWest,25,15%,120\n"}
+CASES = {"plan.xlsx": K.Book({"Base": [["EUR m", "2026", "2027", "2028"], ["Revenue", 50.0, 54.0, 58.3]], "Downside": [["EUR m", "2026", "2027", "2028"], ["Revenue", 46.0, 47.4, 48.8]]})}
+DOLLARS = {"fx.csv": "USD m,2024,2025\nRevenue,310.0,342.0\n"}
+BUDGET = {"b.xlsx": K.Book({"2025": [["EUR k", "Budget", "Actual"], ["Sales", 8400, 8120], ["Wages", 3100, 3240]]})}
+
+
+@pytest.mark.parametrize("source,say", [
+    ("Revenue rose to EUR 247.7m in 2025 (2024: EUR 231.0m).", "Revenue was EUR 247.7m in 2025, up from EUR 231.0m"),
+    ("2025 revenue: EUR 247.7m; 2024: EUR 231.0m", "Revenue was EUR 247.7m in 2025, up from EUR 231.0m"),
+    ("Der Umsatz stieg 2025 auf 247,7 Mio. EUR (Vorjahr: 231,0 Mio. EUR).", "Der Umsatz lag 2025 bei 247,7 Mio. EUR nach 231,0 Mio. EUR"),
+], ids=["brackets", "semicolon", "german"])
+def test_the_year_before_in_brackets_in_a_report(here, source, say):
+    """An annual report writes it like this. 231.0 stood in the very sentence that was quoted against it."""
+    t = _trace({"report.md": f"# Annual report 2025\n\n{source}\n"}, ("words", [say]))
+    assert not t.wrong, _wrong(t)
+
+
+@pytest.mark.parametrize("part", [
+    ("table", "Key figures, EUR m", [["", "2025 (2024)"], ["Revenue", "247.7 (231.0)"], ["EBITDA", "44.6 (41.2)"]]),
+    ("table", "Key figures, EUR m", [["", "2025 (previous year)"], ["Revenue", "247.7 (231.0)"], ["EBITDA", "44.6 (41.2)"]]),
+    ("words", ["Revenue 2025: EUR 247.7m (2024: EUR 231.0m)"]),
+    ("words", ["Revenue of EUR 247.7m (231.0) and EBITDA of EUR 44.6m (41.2) in 2025"]),
+], ids=["heading with both years", "previous year", "words with both years", "words, bare brackets"])
+def test_the_year_before_in_brackets_on_a_slide(here, part):
+    t = _trace(PL, part)
+    assert not t.wrong, _wrong(t)
+
+
+@pytest.mark.parametrize("files,say", [
+    (CASES, "The downside costs EUR 9.5m of revenue by 2028"),
+    (CASES, "Revenue in the downside is EUR 9.5m lower in 2028"),
+    (BUDGET, "Wages ran EUR 140k over in 2025"),
+    (DOLLARS, "Revenue of USD 342.0m is EUR 316.7m at 1.08"),
+    (DOLLARS, "Revenue in 2025: EUR 316.7m (1.08)"),
+    ({"v.csv": "USD m,Value\nEnterprise value,412.0\nEquity value,343.5\nShares (m),27.4\n"}, "At USD 14.00 a share, equity costs USD 384m"),
+], ids=["gap of two cases", "lower than the other case", "over budget", "rate", "rate in brackets", "at another price"])
+def test_a_gap_a_rate_and_an_offer_are_not_the_figure_itself(here, files, say):
+    t = _trace(files, ("words", [say]))
+    assert not t.wrong, _wrong(t)
+
+
+@pytest.mark.parametrize("files,sums,say", [
+    (BUDGET, {"over": ("EUR 140k", "3240 - 3100")}, "Wages ran {over} over in 2025"),
+    (DOLLARS, {"rate": ("1.08", "assumed"), "eur": ("EUR 316.7m", "342.0 / 1.08")}, "Revenue of USD 342.0m is {eur} at {rate}"),
+], ids=["right sum", "stated rate"])
+def test_a_figure_by_name_with_its_sum_is_no_fault(here, files, sums, say):
+    """The writer did all that the guide asks, and save() still listed the figure as wrong."""
+    K.write_files(here, files)
+    d = Deck()
+    d.given(*files)
+    d.figures(sums)
+    p = d.page("What the year brought", source="Files of the person")
+    p.bullets(p.body, say)
+    assert not [f for f in saved(d)[0] if "says" in str(f)]
+
+
+def _xy(slide, title, points, bubble=False):
+    from pptx.chart.data import BubbleChartData, XyChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+    data = BubbleChartData() if bubble else XyChartData()
+    for name, *values in points:
+        data.add_series(name).add_data_point(*values)
+    kind = XL_CHART_TYPE.BUBBLE if bubble else XL_CHART_TYPE.XY_SCATTER
+    chart = slide.shapes.add_chart(kind, Inches(1), Inches(2), Inches(8), Inches(4), data).chart
+    chart.has_title = True
+    chart.chart_title.text_frame.text = title
+
+
+@pytest.mark.parametrize("bubble", [False, True], ids=["points", "bubbles"])
+def test_margin_against_sales_in_one_chart(here, bubble):
+    """Sales across and margin up, both named in the title only: the margin 0.12 was held against the sales of 42."""
+    points = [("North", 42, .12, 210), ("South", 31, .09, 160), ("West", 25, .15, 120)]
+    t = _by_hand(SITES, lambda s: _xy(s, "Sales (EUR m) and margin", [p if bubble else p[:3] for p in points], bubble))
+    assert not t.wrong, _wrong(t)
+
+
+# wrong figures that are counted as traced
+FIRMS = {"alder.csv": "EUR m,2024,2025\nRevenue,120.4,131.9\nEBITDA,18.2,21.7\n", "boreal.csv": "EUR m,2024,2025\nRevenue,88.1,84.6\nEBITDA,9.4,7.7\n"}
+SHEETS = {"g.xlsx": K.Book({"Alder": [["EUR m", "2024", "2025"], ["Revenue", 120.4, 131.9], ["EBITDA", 18.2, 21.7]], "Boreal": [["EUR m", "2024", "2025"], ["Revenue", 88.1, 84.6], ["EBITDA", 9.4, 7.7]]})}
+ALDERS = ("table", "Key figures, EUR m", [["EUR m", "2024", "2025"], ["Revenue", "120.4", "131.9"], ["EBITDA", "18.2", "21.7"]])
+
+
+@pytest.mark.parametrize("files,part,title", [
+    (FIRMS, ("words", ["Boreal: revenue of EUR 131.9m in 2025"]), "The two firms"),
+    (FIRMS, ("table", "Key figures 2025", [["EUR m", "Alder", "Boreal"], ["Revenue", "84.6", "131.9"], ["EBITDA", "7.7", "21.7"]]), "The two firms"),
+    (FIRMS, ALDERS, "Boreal lost ground in 2025"),
+    (SHEETS, ALDERS, "Boreal lost ground in 2025"),
+    ({"2024.csv": "EUR m,Sales\nNorth,41.2\nSouth,22.8\n", "2025.csv": "EUR m,Sales\nNorth,44.9\nSouth,21.4\n"}, ("table", "Sales, EUR m", [["Region", "2024", "2025"], ["North", "44.9", "41.2"], ["South", "21.4", "22.8"]]), "Two years"),
+    ({"budget.csv": "EUR k,2025\nSales,8400\nWages,3100\n", "actual.csv": "EUR k,2025\nSales,8120\nWages,3240\n"}, ("table", "2025, EUR k", [["", "Budget", "Actual"], ["Sales", "8,120", "8,400"], ["Wages", "3,240", "3,100"]]), "Budget and actual"),
+], ids=["firm in words", "firms as columns", "firm in the title", "sheet in the title", "year", "budget and actual"])
+def test_one_file_or_sheet_for_each_firm_year_or_plan(here, files, part, title):
+    """Only the name of the file or sheet says whose figures they are. The figures of the other one were traced."""
+    t = _trace(files, part, title)
+    assert not t.traced, [(x.item.shown, x.item.label, x.fact.quote) for x in t.traced]
+
+
+def test_invented_arabic_figures_beside_a_long_english_list(here):
+    """With names in another script, a figure that stands anywhere in 3,600 rows was traced to that row, also to the wages."""
+    import random
+    rnd = random.Random(9)
+    rows = "\n".join(f"{a} {b} {i},{y},{rnd.randint(50, 9900)},{rnd.randint(50, 9900)}" for i in range(10) for a in ("Alder", "Birch", "Cedar", "Dorn", "Elm", "Fir", "Gale", "Holt", "Iver", "Juno", "Kite", "Lark")
+                     for b in ("Works", "Mill", "Yard", "Dock", "Farm", "Lodge", "House", "Park", "Quay", "Hall") for y in (2023, 2024, 2025))
+    cities = "الرياض جدة الدمام مكة المدينة أبها تبوك حائل نجران جازان الطائف ينبع".split()
+    table = [["الفرع", "2024", "2025"], *[[f"فرع {c}", str(rnd.randint(50, 9900)), str(rnd.randint(50, 9900))] for c in cities]]
+    t = _trace({"list.csv": f"Site,Year,Revenue EUR k,Wages EUR k\n{rows}\n"}, ("table", "الإيرادات، ألف يورو", table))
+    assert not t.traced, [(x.item.shown, x.item.label, x.fact.quote) for x in t.traced]
