@@ -4610,13 +4610,12 @@ TOOLS = {
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or image file as text (OCR for scans), list an archive, or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`.",
                       {"path": S, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
-    "document_grid": (document_grid, "Put the same questions to many documents: a row for each file, a column for each question, every answer checked against the words it quotes, with its page. "
-                      "Same call again: only what is missing or changed. A column can build on another: \"Is [Notice period] over 60 days?\", \"Yearly rent: =[Monthly rent]*12\". "
-                      "`save_as`: an .xlsx with links to the sources.",
-                      {"files": {"type": "array", "items": S, "description": "Files or folders"}, "questions": {"type": "array", "items": S}, "answers": {"type": "array", "items": {"type": "object"}, "description": "Only when the result asks for them"},
-                       "save_as": S}, ["files", "questions"]),
-    "document_tables": (document_tables, "Every table printed in PDF, Word and PowerPoint files (scans too) on clean sheets of an .xlsx: figures as numbers, with file, page, unit and periods, and the sums checked.",
-                        {"files": {"type": "array", "items": S, "description": "Files or folders"}, "save_as": S}, ["files"]),
+    "document_grid": (document_grid, "Ask many documents the same questions: a row for each file, a column for each question, every answer checked, with its page and words. "
+                      "`files`: files or folders. `save_as`: an .xlsx. `answers`: only when the result asks.",
+                      {"files": {"type": "array", "items": S}, "questions": {"type": "array", "items": S}, "answers": {"type": "array", "items": {"type": "object"}}, "save_as": S},
+                      ["files", "questions"]),
+    "document_tables": (document_tables, "Every table printed in `files` (documents, scans or folders) on clean sheets of an .xlsx, with page, unit and periods.",
+                        {"files": {"type": "array", "items": S}, "save_as": S}, ["files"]),
     "recalc_and_read": (recalc_and_read, "Recalculate an .xlsx in LibreOffice (file unchanged) and return computed "
                         "values of `cells` (\"'Sheet'!B4\", ranges, names), a `sheet`, or the key outputs; lists every "
                         "error cell and broken formula. save=true stores the values.",
@@ -4626,9 +4625,10 @@ TOOLS = {
     "company_logo": (company_logo, "A company's logo saved as a file in the folder, found on its own (logo libraries, then "
                      "the company's website). Use when the user wants a logo; never ask them for the file first.",
                      {"company": S, "website": S}, ["company"]),
-    "fetch_financials": (fetch_financials, "A company's audited statements (Egypt, the Gulf, US filers) or the user's own report (`path`; scans, Arabic) spread into an .xlsx: every "
-                         "printed line, totals as formulas, balance checks; unclear numbers are flagged. Run first for a DCF or model. `into`: the user's own template or model to fill "
-                         "or bring up to date; `map`: {their line: [printed lines]}.",
+    "fetch_financials": (fetch_financials, "A company's audited statements fetched and spread into an .xlsx: every printed "
+                         "line, years across, totals as formulas, balance checks (Egypt and the Gulf from the results "
+                         "page, US filers from the SEC). Run first for a DCF or model. A report the user has (scanned "
+                         "or PDF, English or Arabic): give its `path`; unclear numbers are flagged, never guessed. `into`: the user's own workbook to fill.",
                          {"company": S, "ticker": S, "country": S, "filename": S, "path": S, "pages": S, "into": S, "map": {"type": "object"}}, []),
     "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
                       "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
