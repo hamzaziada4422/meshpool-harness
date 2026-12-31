@@ -4897,8 +4897,8 @@ class Session:
 
     def stop(self, going_on=None, now: bool = False, programs: bool = True):
         """Stop the turn. going_on: the turn Try again stops to carry on from it (ui/carry_on.py). now: do not wait for
-        the step it is in; the chat is ready in seconds (ui/stop_now.py). programs=False: what it left running in the
-        background goes on (the person added a message and the work continues)."""
+        the step it is in; the chat is ready in seconds (ui/stop_now.py). programs=False: what goes on in the background
+        is not named (the person added a message and the work continues)."""
         self._going_on = going_on
         gs = self.gs
         if gs and gs.get("auto") and gs.get("status") in ("drafting", "review") and not gs.get("turns"):
