@@ -20,6 +20,7 @@ import time
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
+from itertools import combinations
 from pathlib import Path
 
 from meshpool_harness.said import Said, join, say
@@ -187,7 +188,7 @@ def _figures(digits: list) -> list:
         else:
             if ch.isdigit():
                 out.append([box, ch])
-    return [(tuple(box), said.strip(_POINTS)) for box, said in out if sum(ch.isdigit() for ch in said) > 1]
+    return [(tuple(box), said.strip(_POINTS)) for box, said in out if sum(ch.isalnum() for ch in said) > 1]
 
 
 def _signs(tp, fit: Fit, size) -> tuple:
@@ -198,6 +199,7 @@ def _signs(tp, fit: Fit, size) -> tuple:
     import pypdfium2.raw as raw
     out: Counter = Counter()
     digits: list = []
+    latin: list = []
     a, b, c, d = (ctypes.c_double() for _ in range(4))
     for i in range(min(tp.count_chars(), 40_000)):
         for ch in unicodedata.normalize("NFKC", chr(raw.FPDFText_GetUnicode(tp.raw, i) or 32)):
@@ -208,9 +210,12 @@ def _signs(tp, fit: Fit, size) -> tuple:
                     n = unicodedata.digit(ch, None)
                     if n is not None or ch in _POINTS:
                         digits.append((box, ch if n is None else str(n)))
+                    elif ch.isascii():
+                        latin.append((box, ch))
                     if ch not in _POINTS:
                         out[ch if n is None else str(n)] += 1
-    return out, digits
+    # in an Arabic line a Latin word can come back turned round as a figure can
+    return out, digits + (latin if any("\u0620" <= ch <= "\u064a" for ch in out) else [])
 
 
 def _core(r) -> tuple:
@@ -393,43 +398,146 @@ def _crowded(pairs: list) -> bool:
     return bool(((now > ROOM) & (was < now / 2)).any())
 
 
-_FIGURE = re.compile(r"\d(?:[\d.,٫٬/:]*\d)?")
+_CODE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.,:/&_-]*[A-Za-z0-9])?")
+_BRACKETS = str.maketrans(")]}»›", "([{«‹")
 
 
-def _right_figures(slide, page) -> bool:
-    """LibreOffice takes the digits of an Arabic line from the right when the file was printed by a browser: 24% was 42% on the slide. They
-    are put right from the page itself, whose order pdf_arabic knows. A line that isn't found there is left, and compare() sees it. The caller
-    holds pdfium_lock.LOCK."""
+def _right_words(slide, page) -> tuple:
+    """(whether anything was written, whether something is still wrong). LibreOffice gives the letters of an Arabic line as the shapes they are
+    drawn with, which no search finds, and takes a figure or a Latin word in it from the right when the file was printed by a browser: 24% was 42%
+    on the slide, EBITDA was ADTIBE. Every line is written again as pdf_arabic reads it on the page itself. The caller holds pdfium_lock.LOCK."""
     from meshpool_harness import pdf_arabic as A
     from pptx.oxml.ns import qn
-    paras = [p for p in slide._element.iter(qn("a:p")) if A.ARABIC.search(said := "".join(t.text or "" for t in p.iter(qn("a:t")))) and re.search(r"\d\D?\d", said)]
-    right = [(_alphabet(line), _FIGURE.findall(line)) for line in A.page_text(page).splitlines() for line in line.split(A.WIDE)] if paras else []
-    done = False
+    paras = [p for p in slide._element.iter(qn("a:p")) if A.ARABIC.search("".join(t.text or "" for t in p.iter(qn("a:t"))))]
+    lines = [x.strip() for row in A.page_text(page).splitlines() for x in row.split(A.WIDE) if x.strip()] if paras else []
+    if not lines:
+        return False, False
+    there = {w for x in lines for w in _CODE.findall(x)}
+    words = {"".join(sorted(w)) for x in lines for w in x.split()}       # two joined letters may be read the other way round on the page
+    wrong, loose = False, []
     for p in paras:
         ts = [t for t in p.iter(qn("a:t")) if t.text]
-        said = "".join(t.text for t in ts)
-        letters, have = _alphabet(said), [(m.start(), m[0]) for m in _FIGURE.finditer(said)]
-        same = [f for w, f in right if len(f) == len(have) and w and sum((w & letters).values()) >= 0.8 * max(sum(w.values()), sum(letters.values()))
-                and sorted("".join(f)) == sorted("".join(x for _, x in have))]
-        if not same or any(f != same[0] for f in same):
-            continue                                  # not found, or two lines of the same words with other figures
-        now, chars = [x for _, x in have], list(said)
-        want = same[0] if all(sorted(x) == sorted(y) for x, y in zip(now, same[0])) else same[0][::-1]      # a range that was turned as a whole
-        if now == want or not all(sorted(x) == sorted(y) for x, y in zip(now, want)):
+        parts = [_ordinary(t.text) for t in ts]
+        found = _as_read(parts, lines)
+        whole = "".join(found or parts)
+        if found is None or any("".join(sorted(w)) not in words for w in whole.split()):      # a part of a line, cut in the middle of a word, or with a letter missing
+            loose.append(p)
+        elif len(found) == 1 and len(ts) > 1:         # its pieces stand in another order
+            looks = {_dress(t.getparent()) for t in ts}
+            wrong = wrong or len(looks) > 1
+            parts = found + [""] * (len(ts) - 1) if len(looks) == 1 else parts
+        else:
+            parts = found
+        for t, x in zip(ts, parts):
+            t.text = x
+        p.get_or_add_pPr().set("rtl", "1")            # else a Latin word cuts the line in two, and the halves change places
+    left = _mended(slide, loose, lines) if loose else []
+    for p in paras:
+        for r in [r for r in p.findall(qn("a:r")) if not r.findtext(qn("a:t"))][:max(0, len(p.findall(qn("a:r"))) - 1)]:
+            p.remove(r)
+    said = ["".join(t.text or "" for t in p.iter(qn("a:t"))) for p in left]
+    # what is still loose may have a letter read another way, but each figure and each Latin word has to be one of the page
+    return True, wrong or any(w not in there for x in said for w in _CODE.findall(x)) or any(_cut(x, words, lines) for x in said)
+
+
+def _cut(text: str, words: set, lines: list) -> bool:
+    """Whether this is a piece of a word that stands alone: the start of one, its marks."""
+    return any("".join(sorted(w)) not in words and any(w in x for x in lines) for w in text.split())
+
+
+def _mended(slide, loose: list, lines: list) -> list:
+    """A line that came in several boxes, cut in the middle of a word, or that lost a letter, is one line in one box again, in the words of the
+    page. What is left over."""
+    from pptx.oxml.ns import qn
+    boxes = [(sh, sh._element.findall(f".//{qn('a:p')}")) for sh in slide.shapes if sh.has_text_frame]
+    boxes = [(sh, ps[0]) for sh, ps in boxes if len(ps) == 1 and "".join(t.text or "" for t in ps[0].iter(qn("a:t"))).strip()]
+    gone: list = []
+
+    def text(p) -> str:
+        return "".join(t.text or "" for t in p.iter(qn("a:t")))
+    for sh, p in sorted(boxes, key=lambda x: -len(text(x[1]))):
+        if not any(p is q for q in loose) or any(p is q for q in gone):
             continue
-        for (at, x), y in zip(have, want):
-            chars[at:at + len(x)] = y
-        at = 0
-        for t in ts:
-            n = len(t.text)
-            t.text = "".join(chars[at:at + n])
-            at += n
-        done = True
-    return done
+        row = [(o, q) for o, q in boxes if not any(q is g for g in gone) and
+               min(sh.top + sh.height, o.top + o.height) - max(sh.top, o.top) > 0.5 * min(sh.height, o.height)]
+        others = [x for x in row if x[1] is not p]
+        some = [list(c) for k in range(len(others), -1, -1) for c in combinations(others, k)] if len(others) < 6 else [[]]
+        for exact, take in [(True, c) for c in some] + [(False, c) for c in some]:      # with as many of the boxes as belong to it
+            have = _signs_of(text(p) + "".join(text(q) for _, q in take))
+            fit = [x for x in lines if (have == _signs_of(x) if exact else _nearly(have, _signs_of(x)))]
+            runs = [t for q in (p, *(q for _, q in take)) for t in q.iter(qn("a:t")) if (t.text or "").strip()]
+            if len(set(fit)) != 1 or len({_dress(t.getparent()) for t in runs}) > 1:
+                continue
+            for t in list(p.iter(qn("a:t"))):
+                t.text = ""
+            runs[0].text = fit[0]
+            a, b = min(o.left for o, _ in ((sh, p), *take)), max(o.left + o.width for o, _ in ((sh, p), *take))
+            sh.left, sh.width = a, b - a
+            for o, q in take:
+                o._element.getparent().remove(o._element)
+                gone.append(q)
+            gone.append(p)
+            break
+    return [p for p in loose if not any(p is g for g in gone)]
 
 
-def _alphabet(text: str) -> Counter:
-    return Counter(ch for ch in unicodedata.normalize("NFKC", text) if ch.isalpha())
+def _signs_of(text: str) -> Counter:
+    return Counter(ch for ch in text.translate(_BRACKETS) if not ch.isspace() and not unicodedata.combining(ch))
+
+
+def _nearly(have: Counter, line: Counter) -> bool:
+    """All of a line but a letter or two that the file has no name for; its figures and Latin letters are all there."""
+    lost = line - have
+    return bool(have) and not have - line and sum(lost.values()) <= min(2, 0.1 * sum(line.values())) and not any(ch.isascii() for ch in lost)
+
+
+def _dress(run) -> str:
+    """How a run looks, without its typefaces: those go by the letter."""
+    from lxml import etree
+    from pptx.oxml.ns import qn
+    r = run.find(qn("a:rPr"))
+    return "" if r is None else str(sorted((k, v) for k, v in r.attrib.items() if k in ("sz", "b", "i", "u", "strike", "baseline"))) + "".join(
+        etree.tostring(x, encoding="unicode") for x in r if x.tag not in (qn("a:latin"), qn("a:ea"), qn("a:cs"), qn("a:sym")))
+
+
+def _ordinary(text: str) -> str:
+    """Arabic letters as they are typed, not as they are drawn. Everything else stays what it is."""
+    return "".join(unicodedata.normalize("NFKC", ch).strip() if "\ufb50" <= ch <= "\ufdfb" or "\ufe70" <= ch <= "\ufefc" else ch for ch in text)
+
+
+def _as_read(parts: list, lines: list) -> list | None:
+    """The words of these runs in the order they are read on the page: a text for each run, or one text when the runs stand in another order.
+    None when no line has just these letters, or two have them in another order."""
+    def signs(text: str) -> list:
+        return [(i, ch) for i, ch in enumerate(text.translate(_BRACKETS)) if not ch.isspace() and not unicodedata.combining(ch)]
+    want = [Counter(ch for _, ch in signs(x)) for x in parts]
+    whole = sum(want, Counter())
+    n = sum(whole.values())
+    if not n:
+        return None
+    found: dict = {}
+    for line in lines:
+        at = signs(line)
+        for k in range(len(at) - n + 1):
+            if Counter(ch for _, ch in at[k:k + n]) == whole:
+                ends = [i for i, _ in at[k:k + n]] + [at[k + n][0] if k + n < len(at) else len(line)]
+                found.setdefault(line[ends[0]:ends[-1]].strip(), (n == len(at), line, ends))
+    if any(full for full, *_ in found.values()):
+        found = {text: x for text, x in found.items() if x[0]}
+    if len(found) != 1:
+        return None
+    (text, (_, line, ends)), = found.items()
+    out, k = [], 0
+    for x in want:
+        m = sum(x.values())
+        piece = line[ends[k]:ends[k + m]]
+        if Counter(ch for _, ch in signs(piece)) != x:
+            return [text]
+        own = "" if _CODE.search(piece) else parts[len(out)].strip()      # Arabic letters came in their order
+        out.append(piece.replace(piece.strip(), own) if own else piece)
+        k += m
+    out[-1] = out[-1].rstrip()
+    return out
 
 
 def compare(old: Drawn, new: Drawn) -> str:
@@ -592,14 +700,14 @@ def _font_blind(font) -> bool:
 def _blind(thing, deep: int = 0) -> bool:
     """Whether a page (or a drawing inside it) writes with such a font."""
     try:
-        have = (thing.get("/Resources") or {}).get_object()
-        fonts = (have.get("/Font") or {}).get_object()
+        have = thing["/Resources"].get_object() if "/Resources" in thing else {}
+        fonts = have["/Font"].get_object() if "/Font" in have else {}
         bad = {name for name, f in fonts.items() if _font_blind(f.get_object())} if fonts else set()
         if bad:
             body = thing.get_contents().get_data() if hasattr(thing, "get_contents") else thing.get_data()
             if bad & {"/" + n.decode("latin-1") for n in re.findall(rb"/([^\s/<>\[\]()]+)\s+[-\d.]+\s+Tf", body)}:
                 return True
-        inner = (have.get("/XObject") or {}).get_object() if deep < 3 else {}
+        inner = have["/XObject"].get_object() if deep < 3 and "/XObject" in have else {}
         return any(x.get("/Subtype") == "/Form" and _blind(x, deep + 1) for x in (v.get_object() for v in inner.values()))
     except Exception as e:  # noqa: BLE001 - a page pypdf can't take apart is judged by its picture alone
         _note(e, "pdf_deck._blind")
@@ -866,7 +974,7 @@ def _make(pdf: Path, tmp: Path, exe, ends: float, go_on) -> Made:
         n = len(shown)
         if len(prs.slides) != n:
             raise DeckError(say("convert.failed", "The PDF was not turned into slides: LibreOffice could not read its pages."), again=True)
-        see = False
+        see, turned = False, set()
         for i, slide in enumerate(prs.slides):
             go_on()
             try:
@@ -874,9 +982,11 @@ def _make(pdf: Path, tmp: Path, exe, ends: float, go_on) -> Made:
                     page = doc[i]
                     try:
                         try:
-                            see = _right_figures(slide, page) or see
+                            written, wrong = _right_words(slide, page)
+                            see = written or see
+                            turned |= {i + 1} if wrong else set()
                         except Exception as e:  # noqa: BLE001 - then compare() finds what is turned
-                            _note(e, "pdf_deck._right_figures")
+                            _note(e, "pdf_deck._right_words")
                         things = _sheer_of(doc, page, fits[i])
                     finally:
                         page.close()
@@ -892,7 +1002,7 @@ def _make(pdf: Path, tmp: Path, exe, ends: float, go_on) -> Made:
             if e.said_key == "convert.stopped":
                 raise
             _note(e, "pdf_deck.draw")
-        faults, scans, wordless, unsure = _look(src, doc, drawn, fits, size, ends, go_on, list(prs.slides))
+        faults, scans, wordless, unsure = _look(src, doc, drawn, fits, size, ends, go_on, list(prs.slides), turned)
         loose = io.BytesIO()
         if faults:
             prs.save(loose)
@@ -950,8 +1060,9 @@ def _only_good(slide, old: Drawn, now: Drawn) -> None:
             sh._element.getparent().remove(sh._element)
 
 
-def _look(src: Path, doc, drawn: Path | None, fits: list, size, ends: float, go_on, slides=()) -> tuple:
-    """({page: why it is bad}, [pages that are only a picture], [pages without text], [pages not compared])."""
+def _look(src: Path, doc, drawn: Path | None, fits: list, size, ends: float, go_on, slides=(), turned=frozenset()) -> tuple:
+    """({page: why it is bad}, [pages that are only a picture], [pages without text], [pages not compared]). turned: the pages whose words are known
+    to be wrong."""
     from meshpool_harness import pdfium_lock as PL
     n = len(fits)
     faults, scans, wordless, blind = {}, [], [], set()
@@ -976,6 +1087,8 @@ def _look(src: Path, doc, drawn: Path | None, fits: list, size, ends: float, go_
                 unsure.append(i + 1)
                 if i + 1 in blind:
                     faults[i + 1] = "letters"
+                elif i + 1 in turned:
+                    faults[i + 1] = "other"
                 continue
             with PL.LOCK:
                 pages = doc[i], new[i]
@@ -989,7 +1102,7 @@ def _look(src: Path, doc, drawn: Path | None, fits: list, size, ends: float, go_
                 scans.append(i + 1)
             if old.wordless:
                 wordless.append(i + 1)
-            if why := "letters" if i + 1 in blind else compare(old, now):
+            if why := "letters" if i + 1 in blind else "other" if i + 1 in turned else compare(old, now):
                 faults[i + 1] = why
                 if i < len(slides):
                     if why == "letters":

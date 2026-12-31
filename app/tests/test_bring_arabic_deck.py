@@ -40,9 +40,36 @@ def test_no_figure_of_an_arabic_deck_is_turned_round(tmp_path, name):
 
 
 @needs_office
+@pytest.mark.parametrize("name", ["arabic_deck_chrome.pdf", "arabic_deck_chrome_serif.pdf"])
+def test_the_words_of_an_arabic_deck_can_be_searched_and_edited(tmp_path, monkeypatch, name):
+    """They were stored in the shapes they are drawn with, so replace_text said "text not found" for a word on the slide; a word came in three
+    boxes, and one with a letter missing."""
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
+    made = PD.make(HERE / name, tmp_path / "new.pptx")
+    slides = _slides(tmp_path / "new.pptx")
+    assert not re.search("[\ufb50-\ufdfb\ufe70-\ufefc]", str(slides)), slides
+    for k, line in ((1, "نما الطلب بنسبة 24% في 2026"), (1, "مليون جنيه، يناير إلى 30 سبتمبر 2026"), (2, "سُحب 73% من خطوط البنوك"), (3, "الشحن فاق المبيعات")):
+        assert k in made.pictures or line in slides[k - 1], (line, slides[k - 1])
+    assert set(made.pictures) <= {2} and ("picture" in made.said) is bool(made.pictures), made.said
+    said, failed = O.edit_office_file("new.pptx", [{"op": "replace_text", "find": "المبيعات", "replace": "الإيرادات"}])
+    assert not failed and "الشحن فاق الإيرادات" in _slides(tmp_path / "new.pptx")[2], said
+
+
+def test_a_line_is_read_as_the_page_has_it():
+    lines = ["نما EBITDA خلال العام", "رمز A12B في السجل", "مدة 30-45 يوم", "12 ثم 21"]
+    assert "".join(PD._as_read(["نما ", "ADTIBE", " خلال العام"], lines)) == lines[0]
+    assert "".join(PD._as_read(["رمز ", "B12A", " في السجل"], lines)) == lines[1]
+    assert "".join(PD._as_read(["مدة ", "45", "-", "30", " يوم"], lines)) == lines[2]
+    assert PD._as_read(["خلال ", "العام"], lines) == ["خلال ", "العام"], "a part of a line, in a box of its own"
+    assert PD._as_read(["كلمة أخرى"], lines) is None and PD._as_read(["2", "1"], lines) is None, "nothing, and two that could be meant"
+
+
+@needs_office
 def test_a_figure_that_stays_turned_makes_the_page_a_picture(tmp_path, monkeypatch):
     """The digits are the same ones, so a count of them saw nothing."""
-    monkeypatch.setattr(PD, "_right_figures", lambda *a: False)
+    monkeypatch.setattr(PD, "_right_words", lambda *a: (False, False))
     made = PD.make(HERE / "arabic_deck_chrome.pdf", tmp_path / "new.pptx")
     assert made.pictures == [1, 2, 3] and made.faults[1] == made.faults[2] == "other"
 
@@ -58,10 +85,10 @@ def test_an_english_deck_is_not_touched(tmp_path, monkeypatch):
         c.showPage()
     c.save()
     was = []
-    real = PD._right_figures
-    monkeypatch.setattr(PD, "_right_figures", lambda *a: was.append(real(*a)) or was[-1])
+    real = PD._right_words
+    monkeypatch.setattr(PD, "_right_words", lambda *a: was.append(real(*a)) or was[-1])
     made = PD.make(tmp_path / "en.pdf", tmp_path / "new.pptx")
-    assert was == [False, False] and not made.pictures
+    assert was == [(False, False)] * 2 and not made.pictures
     assert "12 against 21" in " ".join(_slides(tmp_path / "new.pptx")[0])
 
 
