@@ -274,6 +274,29 @@ def _set_table_cell(prs, o, ctx):
 
 # ------------------------------------------------------------------------------------------------ charts, pictures
 
+def _free_axis(chart, series: dict):
+    """An axis whose ends were set for the old figures would cut off the new ones: it is left to the program again."""
+    axes = [a for a in chart._chartSpace.iter(qn("c:valAx")) if a.find(qn("c:scaling")) is not None]
+    if len(axes) != 1:                                     # a scatter chart, or a second axis: which figures are whose?
+        return
+    scaling = axes[0].find(qn("c:scaling"))
+    ends = {k: scaling.find(qn(f"c:{k}")) for k in ("min", "max")}
+    low, high = (None if e is None else float(e.get("val")) for e in ends.values())
+    rows = [[float(v) for v in row if v is not None] for row in zip(*series.values())]
+    grouping = next((g.get("val") for g in chart._chartSpace.iter(qn("c:grouping"))), "")
+    if grouping == "percentStacked":
+        return
+    if grouping == "stacked":
+        rows = [[sum(v for v in row if v < 0), sum(v for v in row if v > 0)] for row in rows]
+    flat = [v for row in rows for v in row]
+    if flat and (low is not None and min(flat) < low or high is not None and max(flat) > high):
+        for e in [*ends.values(), axes[0].find(qn("c:majorUnit"))]:
+            if e is not None:
+                e.getparent().remove(e)
+        if min(flat) >= 0 and next(chart._chartSpace.iter(qn("c:barChart")), None) is not None:
+            chart.value_axis.minimum_scale = 0             # columns and bars start at zero
+
+
 def _set_chart_data(prs, o, ctx):
     slide, n = _slide(prs, o)
     chart = _named(slide, n, o.get("shape"), lambda s: s.has_chart, "chart").chart
@@ -297,6 +320,7 @@ def _set_chart_data(prs, o, ctx):
         for name, values in series.items():
             data.add_series(str(name), [None if v is None else float(v) for v in values])
     chart.replace_data(data)
+    _free_axis(chart, series)
     return f"chart on slide {n} given its new figures"
 
 

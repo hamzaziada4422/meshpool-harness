@@ -9,6 +9,7 @@ import openpyxl
 import pytest
 from pptx import Presentation
 
+from engines.forge import edits
 from meshpool_harness.agent import office_mcp_server as S
 
 sys.path.insert(0, str(Path(S.__file__).parents[2] / "defaults" / "skills" / "slides"))
@@ -149,3 +150,32 @@ def test_the_layout_of_a_slide_added_to_an_ordinary_deck(folder, beside, want):
     prs.save(folder / "d.pptx")
     edit("d.pptx", {"op": "add_slide", "title": "What to pack", "body": "One mailer"})
     assert Presentation(folder / "d.pptx").slides[1].slide_layout.name == want
+
+
+# ------------------------------------------------------------------------------------------------ charts
+
+def chart_of(path, slide=0):
+    return next(s.chart for s in Presentation(path).slides[slide].shapes if s.has_chart)
+
+
+def ends(path) -> tuple:
+    axis = chart_of(path).value_axis
+    return axis.minimum_scale, axis.maximum_scale
+
+
+def test_new_figures_are_not_cut_off_by_the_axis_of_the_old_ones(folder):
+    d = Deck()
+    p = d.page("Debt fell")
+    p.line(p.body, ["2025", "2026"], {"Debt": [3.1, 2.6]})
+    d.save(str(folder / "line.pptx"))
+    assert None not in ends(folder / "line.pptx")
+    deck(folder, n=1)
+    edits.add_chart(str(folder / "d.pptx"), 1, "stacked_column", ["2025", "2026"], {"A": [3, 2], "B": [1, 1]}, 1, 1, 8, 5)
+
+    def give(name, series):
+        edit(name, {"op": "set_chart_data", "slide": 1, "categories": ["2025", "2026"], "series": series})
+        return ends(folder / name)
+    assert None not in give("line.pptx", {"Debt": [3.0, 2.7]})        # they fit: the axis stays as it was made
+    assert give("line.pptx", {"Debt": [31, 26]}) == (None, None)
+    assert give("d.pptx", {"A": [30, 20], "B": [10, 10]}) == (0, None)
+    assert give("d.pptx", {"A": [3, 2], "B": [1, -1]}) == (None, None)
