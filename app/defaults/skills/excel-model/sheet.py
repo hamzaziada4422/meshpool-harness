@@ -55,6 +55,7 @@ AR = {"Source": "المصدر", "File": "الملف", "Page": "الصفحة", "C
       "Line": "البند", "Unit": "الوحدة", "opening": "أول المدة", "closing": "آخر المدة", "Assumption": "افتراض", "Sources": "المصادر", "Checks": "المراجعة",
       "Where the figures come from": "من أين جاءت الأرقام", BESIDE: "يفتح الملف بنقرة ما دام في مكانه بجانب هذا المصنف.", STAYS: "يفتح الملف بنقرة ما دام هو وهذا المصنف في مكانيهما.",
       "Where two sources disagree": "حيث يختلف مصدران", "Figure": "الرقم", "Used": "المستخدم", "Other figure": "الرقم الآخر", "Other source": "المصدر الآخر", "Why the first is used": "لماذا استُخدم الأول",
+      "Input": "المدخل", "Value": "القيمة", "Check": "الفحص", "Found": "الموجود", "Should be": "المطلوب", "Difference": "الفرق", "Result": "النتيجة", "All checks": "كل الفحوص", "ok": "مطابق", "check": "غير مطابق",
       "another source differs": "مصدر آخر يختلف", "for information": "للعلم", "closing is the first opening and every move": "الرصيد الأخير هو أول رصيد وكل الحركات"}
 MONTHS = "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر".split()
 WIDEST, LONG = 60, 22          # a column of words is at most this wide and then wraps; from here on it can give way
@@ -209,6 +210,19 @@ class Book:
         for cell, file, place in self.files:                                   # from where this copy of the workbook stands
             _link(cell, self, target=_beside(file, folder), location=place)
 
+    def _asks(self):
+        """A formula of the script that asks a check of an Arabic book whether it says "ok" asks for the word that stands there."""
+        if not self.rtl or not self.tests:
+            return
+        at = [(t.sheet.ws.title.casefold(), t.first, t.last) for t in self.tests]
+        for ws in self.wb.worksheets:
+            for row in ws.iter_rows():
+                for c in row:
+                    if c.data_type == "f" and isinstance(c.value, str) and re.search('"(?:ok|check)"', c.value) and any(
+                            (a[0].casefold(), 5) == (s, a[2]) and a[1] <= z and a[3] >= y for a in _areas(c.value, ws.title) for s, y, z in at):
+                        c.value = re.sub(r'(?i)(<>|=)(\s*)"(ok|check)"|(COUNTIF\([^()]*,\s*)"(ok|check)"(?=\s*\))|"(ok|check)"(?=\s*(?:=|<>))',
+                                         lambda m: (m[1] or "") + (m[2] or "") + (m[4] or "") + f'"{self._t((m[3] or m[5] or m[6]).lower())}"', c.value)
+
     def _match(self):
         """Figures that the cell or line named in their source does not hold. In a table only a row with one typed figure can be told, and only
         when that figure stands near the cell that was named: a rank beside a name is not what the source is for."""
@@ -277,12 +291,13 @@ class Book:
         self.later = []
         path = _free(Path(path))
         if self.rolls:                                                         # balances that no checks() has taken up
-            old = self.tests[0] if self.tests else None
+            old, ok, bad = self.tests[0] if self.tests else None, self._t("ok"), self._t("check")
             page = old.sheet if old else self.sheet(self._t("Checks"), self._t("Checks"))
             more = page.checks([])
             if old:
                 m = page.ws.cell(old.first, 5)
-                m.value = f'=IF(AND(COUNTIF(E{old.first + 1}:E{old.last},"ok")=ROWS(E{old.first + 1}:E{old.last}),{more.split("!")[-1]}="ok"),"ok","check")'
+                m.value = f'=IF(AND(COUNTIF(E{old.first + 1}:E{old.last},"{ok}")=ROWS(E{old.first + 1}:E{old.last}),{more.split("!")[-1]}="{ok}"),"{ok}","{bad}")'
+        self._asks()
         self._match()
         self._ask()
         self._sources(Path(path).resolve().parent)
@@ -325,6 +340,8 @@ class Table:
 
     def at(self, column, row=None):
         """The column, or one cell of it, as a formula on any sheet writes it. row: the first cell's text, or its number from 0."""
+        if str(column) not in self.header:                                    # "Value" finds the column that an Arabic book calls القيمة
+            column = self.sheet.book._t(str(column))
         if str(column) not in self.header:
             raise KeyError(f"no column {column!r}; there are {self.header}")
         c = letter(self.header.index(str(column)) + 1)
@@ -450,7 +467,7 @@ class Sheet:
         if set(info) - {it[0] for it in items}:
             raise KeyError(f"info names {sorted(set(info) - {it[0] for it in items})}, the inputs are {[it[0] for it in items]}")
         n = len(self.book.faults)
-        self.table(["Input", "Value", "Source"], [[_label(it[0]), it[1], (it[3] if len(it) > 3 else "") or ""] for it in items], title=title)
+        self.table([self.book._t(h) for h in ("Input", "Value", "Source")], [[_label(it[0]), it[1], (it[3] if len(it) > 3 else "") or ""] for it in items], title=title)
         for i, it in enumerate(items):
             if it[0] in info:                                                  # said beside the figure, for whoever wonders what it moves
                 c = self.ws.cell(self.tables[-1].first + i, 3)
@@ -477,16 +494,16 @@ class Sheet:
         for it in items[:own]:
             if (why := _dead(self.book.wb, it[1], it[2] if len(it) > 2 else 0)):
                 self.book.faults.append(f'{self.ws.title}: "{it[0]}" can\'t fail, {why}: compare it with a figure that comes from elsewhere')
-        rows = [["All checks", None, None, None, None]] + [[_label(it[0]), it[1], it[2] if len(it) > 2 else 0, "=[Found]-[Should be]", None] for it in items]
-        t = self.table(["Check", "Found", "Should be", "Difference", "Result"], rows, title=title, mark=["All checks"],
-                       formats=dict.fromkeys(("Found", "Should be", "Difference"), '#,##0.00;-#,##0.00;"-"'))
+        head, ok, bad = [self.book._t(h) for h in ("Check", "Found", "Should be", "Difference", "Result")], self.book._t("ok"), self.book._t("check")
+        rows = [[self.book._t("All checks"), None, None, None, None]] + [[_label(it[0]), it[1], it[2] if len(it) > 2 else 0, f"=[{head[1]}]-[{head[2]}]", None] for it in items]
+        t = self.table(head, rows, title=title, mark=rows[0][0], formats=dict.fromkeys(head[1:4], '#,##0.00;-#,##0.00;"-"'))
         for r, it in zip(range(t.first + 1, t.last + 1), items):
             room, fmt = _room(self.book.wb, it[1], it[2] if len(it) > 2 else 0)
-            self.ws.cell(r, 5).value = f'=IF(ISNUMBER(D{r}),IF(ABS(D{r})<{room},"ok","check"),"check")'
+            self.ws.cell(r, 5).value = f'=IF(ISNUMBER(D{r}),IF(ABS(D{r})<{room},"{ok}","{bad}"),"{bad}")'
             for c in (2, 3, 4) if fmt else ():
                 self.ws.cell(r, c).number_format = fmt
-        self.ws.cell(t.first, 5).value = f'=IF(COUNTIF(E{t.first + 1}:E{t.last},"ok")=ROWS(E{t.first + 1}:E{t.last}),"ok","check")'
-        for word, color in (("ok", "2E7D4F"), ("check", "B3261E")):
+        self.ws.cell(t.first, 5).value = f'=IF(COUNTIF(E{t.first + 1}:E{t.last},"{ok}")=ROWS(E{t.first + 1}:E{t.last}),"{ok}","{bad}")'
+        for word, color in ((ok, "2E7D4F"), (bad, "B3261E")):
             self.ws.conditional_formatting.add(f"E{t.first}:E{t.last}", CellIsRule(operator="equal", formula=[f'"{word}"'], font=Font(color=color, bold=True)))
         self.book.tests.append(t)
         return t.at("Result", 0)

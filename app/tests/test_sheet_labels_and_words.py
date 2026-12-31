@@ -86,3 +86,38 @@ def test_words_that_look_like_a_formula_can_be_said_to_be_words(tmp_path):
     b.sheet("Plan", "Plan").table(["Line", "Said"], [[b.words("=SUM(A1:A3)"), b.words("=A1+1")]])
     b.save(tmp_path / "a.xlsx")
     assert not [c for c in D.cells(load_workbook(tmp_path / "a.xlsx")) if c.data_type == "f"]
+
+
+# ------------------------------------------------------------------------------------------------- the words of an Arabic book
+def _arabic(more=()):
+    b = K.Book(rtl=True)
+    x = b.sheet("المدخلات", "المدخلات").inputs([("الإيجار", 1200, "#,##0", "العقد")])
+    t = b.sheet("الخطة", "الخطة").table(["البند", "2027"], [["الإيجار", "=" + x["الإيجار"] + "*12"], ["الأجور", 900]])
+    ok = b.sheet("المراجعة", "المراجعة").checks([("الإيجار يطابق العقد", "=" + t.at("2027", "الإيجار"), 14400), *more])
+    return b, ok, t
+
+
+@needs_office
+def test_an_arabic_book_has_no_english_word_of_ours(tmp_path):
+    import re
+    b, ok, _ = _arabic([("الأجور تطابق الكشف", 900, 850.5)])
+    b.sheet("الغلاف", "الغلاف").table(["البند", "النتيجة"], [["المراجعة", "=" + ok], ["حال", f'=IF({ok}="ok","كل شيء سليم","انظر المراجعة")']])      # as a script of before asks for it
+    b.save(tmp_path / "a.xlsx")
+    wb = D.worked(tmp_path / "a.xlsx")
+    assert not re.findall(r"[A-Za-z]{2,}", "\n".join(str(c.value) for c in D.cells(wb) if isinstance(c.value, str) and c.data_type != "f")), [c.value for c in D.cells(wb)]
+    assert D.find(wb["الغلاف"], "انظر المراجعة")
+
+
+@needs_office
+def test_a_front_page_that_asks_an_arabic_check_for_ok_still_gets_it(tmp_path):
+    b, ok, _ = _arabic()
+    b.sheet("الغلاف", "الغلاف").table(["البند", "النتيجة"], [["حال", f'=IF({ok}="ok","كل شيء سليم","انظر المراجعة")'], ["عدد", f'=COUNTIF({ok},"ok")']])
+    b.save(tmp_path / "a.xlsx")
+    ws = D.worked(tmp_path / "a.xlsx")["الغلاف"]
+    assert D.find(ws, "كل شيء سليم") and D.find(ws, "عدد", exact=True).offset(0, 1).value == 1
+
+
+def test_the_columns_of_ours_are_found_by_either_name(tmp_path):
+    b, _, _ = _arabic()
+    checks = b.sheets[-1].tables[0]
+    assert checks.at("Result", 0) == checks.at(checks.header[-1], 0) and checks.header[-1] != "Result"
