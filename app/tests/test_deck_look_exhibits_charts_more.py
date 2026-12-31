@@ -407,7 +407,7 @@ def test_an_arabic_name_that_starts_with_a_figure_says_where_to_start(tmp_path):
     names = ["شركات مدرجة\n7.6 إلى 9.6 أضعاف", "3 مواقع", "Leeds 2 مواقع", "صفقات"]
     for more in ({"across": True}, {}, {"split": True}):
         slide, faults, _ = _exhibit(tmp_path, "bars", names, {"القيمة": [3, 4, 5, 6], "العرض": [3, 4, 5, 7]}, title="القيمة، مليون يورو", rtl=True, **more)
-        assert faults == [] and [r[0] for r in workbook(charts(slide)[0])[1:]] == ["شركات مدرجة\n\u200f7.6 إلى 9.6 أضعاف", "\u200f3 مواقع", "Leeds 2 مواقع", "صفقات"]
+        assert faults == [] and [r[0] for r in workbook(charts(slide)[0])[1:]] == ["شركات مدرجة\n \u200f7.6 إلى 9.6 أضعاف", "\u200f3 مواقع", "Leeds 2 مواقع", "صفقات"]
         assert {round(i.value / 1e6) for i in _slide_items(_prs(slide)) if i.where.startswith("chart")} == {3, 4, 5, 6, 7}
     slide, _, _ = _exhibit(tmp_path, "bars", ["2024", "3 sites"], {"Value": [3, 4]}, title="Value, EUR m")
     assert [r[0] for r in workbook(charts(slide)[0])[1:]] == ["2024", "3 sites"]

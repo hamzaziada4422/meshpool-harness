@@ -3452,8 +3452,9 @@ def _unpin(ch):
 
 def _read_from_right(names):
     """The names of a chart. An Arabic line that starts with a figure gets the mark that says where to start: LibreOffice put the figure
-    at the end of it."""
-    return [re.sub(r"(?m)^(?=[\d(+\-\u2212][^\n]*[\u0600-\u06ff])", "\u200f", n) if isinstance(n, str) else n for n in names]
+    at the end of it. The space before the mark keeps a second line at its distance from the first there."""
+    start = re.compile(r"(?m)^(?=[\d(+\-\u2212][^\n]*[\u0600-\u06ff])")
+    return [start.sub(lambda m: " \u200f" if m.start() else "\u200f", n) if isinstance(n, str) else n for n in names]
 
 
 def _write_under(ch, names, wide):
