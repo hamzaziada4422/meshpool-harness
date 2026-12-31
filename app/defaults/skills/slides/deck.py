@@ -2164,6 +2164,8 @@ class Page:
                     _no_label(s, j)
                 else:
                     _finer_label(s, j, fmt, s.data_labels.position, inks[i][j] if stacked else INK)
+        if not across and (long := max((n for n in map(str, names) if len(n) > 45 and "\n" not in n), key=len, default="")):
+            self._remark(f'names as long as "{" ".join(long.split())[:50]}.." take the height of the columns: lay the chart down with across=True, or shorten them')
         if limits and not stacked:
             self._after(self._part_of(ch), lambda b: self._clear_of_limits(ch, names, list(series.values()), k, inks, fmt, b))
         if stacked and not across and not limits:
@@ -2312,7 +2314,7 @@ class Page:
         def by_key(b):
             """A legend, and the last figure of each line over or under its end."""
             _unpin(ch)
-            _every(ch, _names_under(names, (b.w - 0.4) / len(names))[1])
+            _write_under(ch, names, b.w - 0.4)
             if len(lines) > 1:
                 self._legend(ch, said, b.w)
             moving = [i for i in range(limits, len(lines)) if last[i] is not None]
@@ -2345,7 +2347,7 @@ class Page:
             for those in [named] if again and named else ([everyone] if len(lines) > 1 else []) + ([[i for i in everyone if i in loud or i < limits]] if quiet else []):
                 need = max(size[i] for i in those) + 0.08
                 wide = min((b.w - left - need) / (1 - 0.5 / len(names)), b.w - left - 0.05)
-                under, step = _names_under(names, wide / len(names))
+                under, _ = _names_under(names, wide / len(names))
                 tall = b.h - 0.1 - under * label - 0.15
                 got = ends(those, low, high, wide, tall)
                 if under and need <= 0.3 * b.w and max(abs(up) for _, up in got.values()) <= 1.3 * label or again and named:
@@ -2353,7 +2355,7 @@ class Page:
                     now.update(got)
                     ch.has_legend = False
                     _pin(ch, left / b.w, 0.1 / b.h, wide / b.w, tall / b.h)
-                    _every(ch, step)
+                    _write_under(ch, names, wide)
                     for i in those:
                         write(i, *got[i], b, True)
                     return
@@ -2494,17 +2496,18 @@ class Page:
             room = min(0.3 * b.w, 0.06 + max(_wide(n, LABEL, i in loud) for i, n in enumerate(said)))
             size = [_lines(n, LABEL, room, i in loud) * _high(LABEL) for i, n in enumerate(said)]
             wide = b.w - room - 0.08
-            under, step = _names_under(names, wide / len(names))
+            under, _ = _names_under(names, wide / len(names))
             tall = b.h - 0.05 - under * _high(LABEL) - 0.15
             if not all(last) or not under or max(size) > 2.1 * _high(LABEL) or sum(size) > tall or any(_wide(w, LABEL, True) > room for n in said for w in n.split()):
                 va.minimum_scale, va.maximum_scale = first
                 _unpin(ch)
+                _write_under(ch, names, b.w)
                 self._legend(ch, self._part_of(ch).legend, b.w)
                 return
             ch.has_legend = False
             left = room + 0.08 if turned else 0
             _pin(ch, left / b.w, 0.05 / b.h, wide / b.w, tall / b.h)
-            _every(ch, step)
+            _write_under(ch, names, wide)
             if axis:
                 label = _high(LABEL) + 0.08 if over else 0.03
                 low, high = _hold([(v, label, 1) for v in ups] + [(v, 0.03, -1) for v in downs if v < 0], tall)
@@ -2844,6 +2847,8 @@ class Page:
         ca.has_major_gridlines = ch.value_axis.has_major_gridlines = False
         ca.format.line.color.theme_color = MUTED
         ca.tick_label_position, ca.major_tick_mark = XL_TICK_LABEL_POSITION.LOW, XL_TICK_MARK.NONE
+        if kind not in (XL_CHART_TYPE.BAR_CLUSTERED, XL_CHART_TYPE.BAR_STACKED):
+            _write_under(ch, names, box.w - (0.4 if kind == XL_CHART_TYPE.LINE else 0))
         least, most = (1.7, max(3.5, 0.8 * box.w)) if W > H else (1.5, max(2.6, 0.62 * box.w))
         if box.w < 2.8:
             self.fault("a chart is too narrow to read: give it a wider box")
@@ -3133,23 +3138,32 @@ def _unpin(ch):
     man = ch._chartSpace.find(".//" + qn("c:plotArea") + "/" + qn("c:layout") + "/" + qn("c:manualLayout"))
     if man is not None:
         man.getparent().remove(man)
-    _every(ch, 1)
 
 
-def _every(ch, step):
-    """Under the axis stands every name, or only the first of every 2, 3 .. of them where months or years are close."""
+def _write_under(ch, names, wide):
+    """The names under an axis of this width stand level: every one, or only the first of every 2, 3 .. where months or years are close.
+    Left alone, LibreOffice sets two lines aslant, and they took half of the chart. Returns _names_under()."""
+    lines, step = _names_under(names, wide / max(1, len(names)))
     ax = ch.category_axis._element
     for old in ax.findall(qn("c:tickLblSkip")):
         ax.remove(old)
     if step > 1:
         new = etree.Element(qn("c:tickLblSkip"))
         new.set("val", str(step))
-        after = [x for x in ax if etree.QName(x).localname in ("crossAx", "crosses", "crossesAt", "auto", "lblAlgn", "lblOffset")]
-        after[-1].addnext(new)
+        [x for x in ax if etree.QName(x).localname in ("crossAx", "crosses", "crossesAt", "auto", "lblAlgn", "lblOffset")][-1].addnext(new)
+    font = ch.category_axis.tick_labels.font
+    font.size, font.color.theme_color = Pt(LABEL), INK
+    body = ax.find(qn("c:txPr") + "/" + qn("a:bodyPr"))
+    for k, v in (("rot", "0"), ("vert", "horz")):
+        if lines and step == 1:                              # with a step LibreOffice still writes them all, and would break "Jan" in two
+            body.set(k, v)
+        elif k in body.attrib:
+            del body.attrib[k]
+    return lines, step
 
 
 def _names_under(names, pitch):
-    """(how many lines the names under an axis take, the step for _every()). (0, 1) when they do not fit in three lines: then the
+    """(how many lines the names under an axis take, the step from one to the next that is written). (0, 1) when they do not fit in three lines: then the
     program that draws the chart finds a way of its own. Only times may be left out, as a reader counts on from the others."""
     def fits(width):
         return all(_wide(w, LABEL) <= width for n in names for w in str(n).split()) and max((_lines(str(n), LABEL, width) for n in names), default=1)

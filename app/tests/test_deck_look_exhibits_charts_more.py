@@ -190,3 +190,17 @@ def test_all_names_at_the_ends_and_the_axis_grow_together(tmp_path):
     assert save(d, tmp_path / "x.pptx") == ([], [])
     assert set(_named(charts(opened(tmp_path / "x.pptx").slides[0])[0])) == {"Hull", "York", "Leeds"}
     drawn_right(tmp_path, "x.pptx")
+
+
+# ------------------------------------------------------------------------------------------------------- names under columns
+MONTHS = [f"{m} {y}" for y in (2024, 2025) for m in "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()]
+
+
+@pytest.mark.parametrize("names,skip,level", [(["Customers in the north who paid", "Customers in the south", "Customers in the middle region"], None, "0"), (MONTHS, 1, None), (YEARS, None, "0"),
+                                              ([f"Donaudampfschifffahrtsgesellschaft {x}" for x in "ABCDEFGH"], None, None)], ids=["two lines", "months", "years", "long words"])
+@pytest.mark.parametrize("part", ["bars", "line"])
+def test_names_under_a_chart_stand_level_where_all_fit(tmp_path, part, names, skip, level):
+    slide, faults, _ = _exhibit(tmp_path, part, names, {"Paid": [31 + i % 7 for i in range(len(names))]}, title="Share, %")
+    ax = charts(slide)[0]._chartSpace.find(".//" + qn("c:catAx"))
+    step = val(ax, "c:tickLblSkip")
+    assert faults == [] and (int(step) > 1 if skip else step is None) and ax.find(qn("c:txPr") + "/" + qn("a:bodyPr")).get("rot") == level
