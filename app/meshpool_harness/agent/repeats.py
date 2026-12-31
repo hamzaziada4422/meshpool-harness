@@ -91,10 +91,6 @@ def looks_at_file(root, words: str) -> bool:
     return found
 
 
-_FIGURE = re.compile(r"\d[\d.,]*")
-FULL = 6                     # so many new figures in one answer: a statement, a page of a table
-
-
 def same_but_for_time(out: str) -> str:
     """A fingerprint of an answer that leaves out times and hashes: "1 failed in 1.2s" and "1 failed in 1.3s" are the same
     answer. "starting" and "ready" are not, and neither are 4.31 and 4.32: a rate or a multiple is the answer."""
@@ -111,7 +107,9 @@ SAME_LINES = 5               # a look at mostly the same lines, moved up or down
 def _lines(key: str) -> tuple:
     """(the look without the lines it picks, those lines), or (key, None)."""
     m = _LINES.search(key)
-    return (_LINES.sub("#", key), (int(m[1] or 1), int(m[2] or m[3]))) if m else (key, None)
+    if m is None or len(_LINES.findall(key)) > 1:        # head -7 s.txt | tail -1 is line 7 and nothing before it
+        return key, None
+    return _LINES.sub("#", key), (int(m[1] or 1), int(m[2] or m[3]))
 
 
 def _seen(at: tuple, before: list) -> bool:
@@ -121,59 +119,39 @@ def _seen(at: tuple, before: list) -> bool:
     return any((s := min(at[1], b) - max(at[0], a) + 1) * 3 > 2 * n or n < 10 and 2 * s >= n for a, b in before)
 
 
-_ROWS = re.compile(r"\bsed\s+-n\s+\W{0,3}(\d+)(?:,(\d+))?p\b")
-ROOM = 8                     # so many commands after the word about it: enough to do the rest in one script
-
-
-def note_run(st: dict, key: str, state, out: str, looks: bool = False, nothing: bool = False) -> None:
+def note_run(st: dict, key: str, state, out: str, looks: bool = False) -> None:
     """Remember a command that ran: how often this one ran since a file last changed, how often the same command with
-    other numbers gave the same kind of answer, and how often any command gave the very same answer. An answer that is full of new
-    figures, that brings one out of a file (looks), or that is about lines of it not read before, counts for a tenth: page 61 of a list
-    of statements is not the 61st time. nothing: it says that nothing is there, in whatever words: that is one and the same answer."""
+    other numbers gave the same kind of answer, and how often any command gave the very same answer. looks: it reads a file of the folder."""
     if st.get("state") != state:
         st.clear()
         st["state"] = state
     st.setdefault("keys", {})[key] = st.get("keys", {}).get(key, 0) + 1
     clean = _WRAP.sub("", str(out))
     kind = (re.sub(r"\d+", "#", key), hashlib.md5(re.sub(r"\d+", "#", clean).encode("utf-8", "replace")).hexdigest())
-    if st.get("kind") != kind:
-        st["kind"], st["kind_n"], st["figures"] = kind, 0, set()
-    rows, m = st.setdefault("rows", set()), _ROWS.search(key)
-    part = looks and not nothing and m is not None and m.groups() not in rows
-    if m:
-        rows.add(m.groups())
-    new = set(_FIGURE.findall(clean)) - st["figures"] - set(_FIGURE.findall(key))
-    st["figures"] |= new
-    # a figure or two and no word (the width of one box in 300 units, or the balance of 200 loans): a third, so it ends at 200
-    bare = looks and 0 < len(new) < FULL and not re.search(r"[^\W\d_]{2}", re.sub(r"\[exit \d+\]", "", clean))
-    st["kind_n"] += (0.3 if bare and not part else 0.1) if not nothing and (len(new) >= FULL or looks and new) or part else 1
+    st["kind_n"] = st.get("kind_n", 0) + 1 if st.get("kind") == kind else 1
+    st["kind"], st["looks"] = kind, looks
     look, at = _lines(key)
     if at:
         was = st.setdefault("lines", {}).setdefault(look, [])
         was[:] = [*was, at] if _seen(at, was) else [at]
-    same = "nothing" if nothing else same_but_for_time(clean) if says_something(clean) else ""
-    # one page found by every part of a name, and in between nothing: other questions, and no word that was not there before. A short
-    # answer ("paid", "4,200") is not of that kind: it is true of another item each time
-    text, texts = hash(same) if len(clean.split()) >= 8 else 0, st.setdefault("texts", set())
-    old = nothing or text in texts
-    if text:
-        texts.add(text)
-    if same and (st.get("same") == same or old and st.get("old")):
-        st["same_n"] += 0.1 if part else 1
-    else:
-        st["same_n"], st["said"] = 1, False
-    st["same"], st["old"] = same, old
+    same = same_but_for_time(clean) if says_something(clean) else ""
+    st["same_n"] = st.get("same_n", 0) + 1 if same and st.get("same") == same else 1
+    st["same"] = same
 
 
-def equal_answers(st: dict, most: int) -> str:
-    """A word to the model some steps before long_run refuses the next one, so that it can do what is left in one script. Without
-    that room the script was refused too."""
-    n = int(st.get("same_n", 0))
-    if n < most - ROOM or st.get("said"):
+def row_note(st: dict, most: int = MANY) -> str:
+    """A word to the model on a long row of commands of one kind, or "". A hundred invoices that are all paid look the same as a loop:
+    so it is advice, with the true number, and nothing is refused."""
+    every = max(2 * MANY, most)
+    if not st.get("looks") and st.get("kind_n", 0) == most - 10:      # long_run refuses this kind in ten more
+        return (f"\n[meshpool] The last {most - 10} commands differ only in numbers, and so do their answers. If there is more to do, do the rest in one "
+                "script. If not, answer.")
+    why = {"same_n": "gave the same answer", "kind_n": "differ only in numbers"}
+    n, how = max((st.get(k, 0), w) for k, w in why.items())
+    if not n or n % every:
         return ""
-    st["said"] = True
-    return (f"\n[meshpool] The last {n} commands all gave an answer you already had. If there is more to check, check all of the rest in one script "
-            "now. If not, answer.")
+    return (f"\n[meshpool] The last {n} commands {how}, and no file changed. If there is more to do, do the rest in one script, and tell the "
+            "user what was not checked. If not, answer.")
 
 
 def many(asked: str) -> int:
@@ -183,7 +161,9 @@ def many(asked: str) -> int:
 
 
 def long_run(st: dict | None, key: str, state, most: int = MANY) -> str:
-    """Why this command is not run once more, or "". Every kind of repeating ends somewhere, whatever is printed."""
+    """Why this command is not run once more, or "": the same one twelve times, the same lines of a file, or one that reads no file with
+    another number each time. It never refuses another command because of the answers before it: that was the save, or the
+    script that did the rest."""
     if not st or st.get("state") != state:
         return ""
     if st.get("keys", {}).get(key, 0) >= 12:
@@ -197,11 +177,9 @@ def long_run(st: dict | None, key: str, state, most: int = MANY) -> str:
         return (f"you have looked at these lines {len(was)} times, moved a little each time, and no file changed. They are plain "
                 f"text, with no hidden characters unless a tool says so. Lines after {max(b for _, b in was)} were not shown yet: read "
                 "on from there, make the change, run your check, or answer.")
-    if st.get("kind_n", 0) >= most and st["kind"][0] == re.sub(r"\d+", "#", key):
-        return (f"this command has run {most} times with only its numbers changed, and the answers differ only in numbers. Do the "
-                "rest in one script, or answer with what you have.")
-    if st.get("same_n", 0) >= most:
-        return f"the last {int(st['same_n'])} commands all gave an answer you already had, and no file changed. Answer with what you have."
+    if st.get("kind_n", 0) >= most and not st.get("looks") and st["kind"][0] == re.sub(r"\d+", "#", key):
+        return (f"this command has run {st['kind_n']} times with only its numbers changed, and the answers differ only in numbers. Do the "
+                "rest in one script and tell the user what was not checked, or answer with what you have.")
     return ""
 
 

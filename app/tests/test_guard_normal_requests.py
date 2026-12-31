@@ -390,12 +390,20 @@ def _until_stopped(agent, call, out, asked="fix it", cap=200):
     (lambda i: _c("bash", command="python3 t.py"), lambda i: f"id-{chr(97 + i % 26)}{chr(97 + i // 26)}z", 12),
     (lambda i: _c("bash", command=f"python3 -c 'print({i}*0)'"), lambda i: "0", 60),
     (lambda i: _c("bash", command=f"python3 -c 'print({i}*7)'"), lambda i: str(i * 7), 60),
-    (lambda i: _c("bash", command=f"python3 chk_{'abcdefghij'[i % 10]}{'klmnopqrst'[i // 10 % 10]}{i}.py"), lambda i: "[] False", 60),
     (lambda i: _c("edit", path="m.py", old="x = 1", new=f"x = 1\n# note {i}"), lambda i: "Edited", 60),
     (lambda i: _c("exec_command", cmd="python3 t.py"), lambda i: f"Chunk ID: {'abcdef'[i % 6]}9x1\nWall time: 0.{i} seconds\nProcess exited with code 1\nFAILED a", 3),
 ])
 def test_every_kind_of_repeating_ends(agent, call, out, most):
     assert _until_stopped(agent, call, out) <= most
+
+
+def test_a_row_of_equal_answers_never_refuses_another_command(agent):
+    """It was refused after 60, whatever it was: the script that did the rest in one go, and the one that saved the result."""
+    call = lambda i: _c("bash", command=f"python3 chk_{'abcdefghij'[i % 10]}{'klmnopqrst'[i // 10 % 10]}{i}.py")  # noqa: E731
+    assert _until_stopped(agent, call, lambda i: "[] False") == 200
+    agent._run_tool, g = lambda c, cut=False: "[] False", {}
+    said = [i + 1 for i in range(200) if "The last 120 commands gave the same answer" in agent._repeat_guard(call(i), g)]
+    assert said == [120]
 
 
 def test_the_apps_own_files_in_an_open_home_folder_are_not_a_change(agent, monkeypatch):

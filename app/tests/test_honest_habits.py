@@ -1,7 +1,7 @@
 """One honest habit each, longer than any of the thirty tasks (test_honest_tasks.py), in the real Agent loop with real files:
 forty clauses that are not in the contract, ninety statements that differ in their figures, thirty long scripts with the same
 first page, fourteen saves that change no figure. Each was told off or ended as a loop. Next to them, the same habit when it
-really goes nowhere: that still ends."""
+really goes nowhere: that ends when it is the same call, and is told when no rule can tell."""
 import re
 import shutil
 import sys
@@ -92,14 +92,19 @@ def test_long_scripts_with_the_same_beginning_are_different_scripts(tmp_path, lo
     _left_alone(_go(tmp_path, [H.py(f"{top}\nprint('check', {n}, {n} * 41 + 7, 'stands in the ledger')") for n in range(30)], "Check the ledger", loop))
 
 
-def test_what_goes_nowhere_ends_in_the_other_guards_too(tmp_path):
-    """The same habits without anything new: figures from nowhere, a failing search for one word, one timing after another."""
-    for i, steps in enumerate(([H.sh(f"echo $(({n} * 7))") for n in range(200)],
-                               [H.sh(f"grep -n 'x{n}' none.txt") for n in range(200)],
-                               [H.sh(f"python3 -c \"print('size', {n}, 'took', {n} * 2, 's')\"") for n in range(200)])):
+def test_what_goes_nowhere_in_the_other_guards(tmp_path):
+    """Figures from nowhere end, and so does one timing after another. A search for one word after another is not a failure."""
+    for i, steps in enumerate(([H.sh(f"echo $(({n} * 7))") for n in range(125)],
+                               [H.sh(f"grep -n 'x{n}' none.txt") for n in range(60)],
+                               [H.sh(f"python3 -c \"print('size', {n}, 'took', {n} * 2, 's')\"") for n in range(60)])):
         (tmp_path / str(i)).mkdir()
         r = _go(tmp_path / str(i), steps, "Is this right?", files={"none.txt": "nothing\n"})
-        assert r.ran < 130 and r.told, (i, r.ran)
+        if i == 1:
+            assert r.ran == r.asked and not r.told, (r.ran, r.told[:2])
+        else:
+            assert r.ran < (70 if i == 0 else 40) and r.told, (i, r.ran)
+        if i == 0:
+            assert r.told[0][0] == 50 and "one script" in r.told[0][1], r.told[:2]          # told ten steps before it is refused
 
 
 # ---- the guards the thirty tasks found: saves, office tools, checks -----------------------------------------------------------
@@ -182,7 +187,7 @@ def test_a_finished_deck_checked_slide_by_slide_is_not_told_to_stop(tmp_path):
     _left_alone(_go(tmp_path, [save, *look], "Check each slide of the deck"))
     (tmp_path / "b" / "in").mkdir(parents=True)
     p.save(tmp_path / "b" / "in" / "deck.pptx")
-    r = _go(tmp_path / "b", [save, *[H.py(f"from pptx import Presentation\nassert Presentation('deck.pptx').slides[0].shapes.title.text == 'Store 0'\nprint('ok', {n})") for n in range(9)]],
+    r = _go(tmp_path / "b", [save, *[H.py(f"from pptx import Presentation\nassert Presentation('deck.pptx').slides[0].shapes.title.text == 'Store 0'\nprint('ok')") for n in range(9)]],
             "Check the deck")
     assert r.told, "the first slide checked nine times"
 

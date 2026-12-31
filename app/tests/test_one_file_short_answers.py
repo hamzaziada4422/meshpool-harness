@@ -1,7 +1,8 @@
 """More honest questions about one file, in ways a model really writes them: the sheet by its number, the rates by their names, the
 customer on the input of a script, two versions held against each other page by page, yes or no for each slide, a form filled in
-row by row. And two runs that nothing ended. Real Agent loop, real files and commands, a script as the model
+row by row. And runs no rule can tell from them: those are told, and not ended. Real Agent loop, real files and commands, a script as the model
 (testkit/honest_tasks.py)."""
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -35,6 +36,11 @@ def _go(d, steps, ask, loop="desktop", emit=None):
 
 def _left_alone(r):
     assert r.ran == r.asked and not r.told, (r.ran, r.asked, [(n, t[:140]) for n, t in r.told[:2]])
+
+
+def _not_held(r):
+    """It may get a word of advice; no step is refused and its tools stay on."""
+    assert r.ran == r.asked and not [t for _, t in r.told if re.search(r"(?i)not run|tools are off", t)], (r.ran, r.asked, r.told[:2])
 
 
 def _deck(d):
@@ -133,8 +139,8 @@ def test_an_answer_in_a_sentence_for_each_of_45_suppliers(room):
     for i, c in enumerate(WHO[:20]):
         page.insert_text((50, 60 + 30 * i), f"{c} approved until {2027 + i % 5}")
     p.save(room / "approved list.pdf")
-    _left_alone(_go(room, [H.sh(f"pdftotext -layout 'approved list.pdf' - | grep -q '{c}' && echo 'yes' || python3 -c \"print('This company is not on the list of approved suppliers')\"")
-                           for c in WHO], "Which of our 45 suppliers are on the approved list?"))
+    _not_held(_go(room, [H.sh(f"pdftotext -layout 'approved list.pdf' - | grep -q '{c}' && echo 'yes' || python3 -c \"print('This company is not on the list of approved suppliers')\"")
+                         for c in WHO], "Which of our 45 suppliers are on the approved list?"))
 
 
 # ---- saves ---------------------------------------------------------------------------------------------------------------------
@@ -148,25 +154,25 @@ def test_a_form_in_word_filled_in_row_by_row(room, loop):
                            for i, w in enumerate(who)], "Fill in the form, row by row", loop))
 
 
-# ---- what has to end -----------------------------------------------------------------------------------------------------------
-def test_one_slide_saved_under_a_new_name_each_time_is_put_to_the_person(room):
-    """Q3 revenue v1, v2, v3 ... v70: the same slide moved by a point, 70 files in the person's folder. It was to end by itself. No
-    count can tell it from 70 good versions, and the counts that tried ended honest work: the person is told, and decides."""
+# ---- what no rule can tell from work ---------------------------------------------------------------------------------------------
+def test_versions_with_names_of_their_own_are_files_of_their_own(room):
+    """Q3 revenue v1, v2, v3 ... v70: the same slide moved by a point, or 70 letters to 70 people. The count is for one file, by its
+    path, so neither gets the card of the many saves; the one of the ten minutes still comes."""
     seen = []
     code = ("from pptx import Presentation\nfrom pptx.util import Pt, Inches\np = Presentation()\ns = p.slides.add_slide(p.slide_layouts[5])\n"
             "s.shapes.title.text = 'Revenue rose 12% to 4.2 million'\nb = s.shapes.add_textbox(Pt({x}), Pt(150), Inches(6), Inches(2))\n"
             "b.text_frame.text = 'From 3.75 million'\np.save('Q3 revenue v{v}.pptx')\nprint('saved')")
     r = _go(room, [H.py(code.replace("{x}", str(72 + i)).replace("{v}", str(i + 1))) for i in range(70)], "Make one slide on Q3 revenue", emit=seen.append)
     said = [str(e) for e in seen if "saved 30 times" in str(e.get("text")) or e.get("type") == "checkin" and e.get("saves") == 30]
-    assert len(said) == 1 and "Q3 revenue v30.pptx" in said[0] and not r.told, (said, r.ran)
+    assert not said and not r.told and r.ran == 70, (said, r.ran)
 
 
-def test_one_page_drawn_again_in_every_size_by_a_script_ends(room):
-    """With pdftoppm this ends after 14 looks."""
+def test_one_page_drawn_again_in_every_size_by_a_script_is_not_held_back(room):
+    """Each picture is a file that changed, so nothing says that this goes nowhere."""
     pymupdf = pytest.importorskip("pymupdf")
     p = pymupdf.open()
     p.new_page().insert_text((40, 40), "Revenue was 41 million.")
     p.save(room / "report.pdf")
-    r = _go(room, [H.py(f"import pymupdf\npymupdf.open('report.pdf')[0].get_pixmap(dpi={50 + i}).save('page.png')\nprint('ok')") for i in range(130)],
+    r = _go(room, [H.py(f"import pymupdf\npymupdf.open('report.pdf')[0].get_pixmap(dpi={50 + i}).save('page.png')\nprint('ok')") for i in range(40)],
             "What does this page say?")
-    assert r.ran <= 26 and r.told, r.ran
+    _not_held(r)

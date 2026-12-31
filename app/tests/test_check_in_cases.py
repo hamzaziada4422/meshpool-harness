@@ -569,6 +569,7 @@ def test_a_sound_unfinished_copy_is_offered_and_kept_only_when_asked(chat, A):  
     import openpyxl
     s = chat(_steps(lambda h: (h.say("The copy has the change."), h.end())[-1], COPY))
     was = (s.proj / "plan.xlsx").read_bytes()
+    wait_for(lambda: any(p.stat().st_size > 1000 for p in Path(s.agent.ws.__dict__.get("_scratch_dir") or s.proj / "none").glob("plan.xlsx")), 20, "the copy")
     s.choose("have")
     idle(s, 20)
     offer, = _said(s, "stopped_part")

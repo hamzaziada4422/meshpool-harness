@@ -23,6 +23,7 @@ from meshpool_harness.core.swallowed import swallowed
 
 
 
+ROW = 12                     # looks at one file in a row that show nothing new, before the first word of advice (_same_file_looks)
 _STILL = re.compile(r"\s*(?:Still working|Still reading the pages|The same request is already being built)")
 
 
@@ -559,18 +560,17 @@ class GuardsMixin:
             post = self.__dict__.pop("_sig_post", None)
             sig2 = post[1] if post and post[0] == id(c) and post[1] is not None else self._tree_sig()
             words = FL.said(nm, f.get("arguments", ""))[0]
-            looks = FL.reads(self.root, words)
-            # the same answer to a question that was not asked before is not the same answer again
-            asked = g.setdefault("asked", set())
-            q = (FL.ask(nm, words), self.ws.edits, self._tree_own)
+            # the same answer to another command about a file is not the same answer again
+            asked, q = g.setdefault("asked", set()), (key, self.ws.edits, self._tree_own)
+            looks = RP.looks_at_file(self.root, words)
             asks = looks and q not in asked
             asked.add(q)
             sq = g.get("sseq") or {}
             sq = {"sig": sig2, "h": h, "n": sq["n"] + (not asks)} if sq and sq.get("sig") == sig2 and sq.get("h") == h and sig2 is not None \
                 else {"sig": sig2, "h": h, "n": 1}
             g["sseq"] = sq
-            RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, self._tree_own), out, looks, looks and FL.nothing(words, out))
-            wnote += RP.equal_answers(g["long"], RP.many(getattr(self, "_asked_text", "")))
+            RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, self._tree_own), out, looks)
+            wnote += RP.row_note(g["long"], RP.many(getattr(self, "_asked_text", "")))
             # a note only: ten files converted all say "Done"
             if sq["n"] in (6, 12, 24) and not asks and RP.says_something(out):
                 wnote += ("\n[meshpool] Your last " + str(sq["n"]) + " commands gave the same result. If they are checks, they "
@@ -728,8 +728,8 @@ class GuardsMixin:
         # only checks count: a read or an assert, never a script that may itself write (`python make_letter.py 3`)
         looks = [c for c in after if re.search(r"\bassert\b|\bcheck|\bverify|load_workbook|Document\(|Presentation\(|"
                                                r"\bunzip\b|\bgrep\b|\bcat\b|\bhead\b", str(c.get("cmd", "")), re.I)]
-        # slide 1, slide 2, slide 3: only a check that was made before since the save counts
-        again = len(looks) - len({FL.ask("bash", str(c.get("cmd", ""))) for c in looks})
+        # slide 1, slide 2, slide 3 are three checks: only the same one, word for word, made again and again since the save counts
+        again = max(map([str(c.get("cmd", "")) for c in looks].count, (str(c.get("cmd", "")) for c in looks)), default=0)
         if again < cap or len(looks) != len(after) or any(c.get("code") not in (0, None) for c in after):
             return ""
         g["verify_capped"] = True
@@ -890,9 +890,10 @@ class GuardsMixin:
         """Step after step that only looks at the same Office or PDF file. "Slide 3 has too much text, make it lighter" on a slide
         with four words: a real model read the file 25 times in seven minutes, each time with a new command, changed
         nothing and said nothing (24 December 2026). New files and new commands are exploring, so no other guard saw it.
-        After six looks the model is told to change it or say what it found; much later tools go off and it answers.
-        outputs: what each call showed. Only the same question with nothing new in its answer counts (file_looks.py)."""
-        looked: dict = {}                                       # file -> what this step adds to its count
+        The same look again and again, with nothing new in its answer: after six the model is told to change the file or to say what
+        it found, and much later tools go off and it answers. Other looks that bring nothing new, one after the other, get a word
+        of advice and no more (file_looks.py). outputs: what each call showed."""
+        looked: dict = {}                                       # file -> what this step was: 2 new text, 1 a few words or shown once, 0 nothing new, -1 the same look
         try:
             files = None
             for i, c in enumerate(calls):
@@ -902,31 +903,34 @@ class GuardsMixin:
                 out = outputs[i] if outputs is not None and i < len(outputs) else None
                 if _waiting(c, out) or not FL.ENDS.search(raw):
                     continue
-                if self._SAVES.search(raw) and not FL.only_draws(raw):      # a script that writes the file, also one that stopped half
-                    g["looks"] = {}                         # way: that is work ("you looked in 6 steps" came for a deck that was not made yet)
+                if self._SAVES.search(raw):                     # a script that writes the file, also one that stopped half way: that is
+                    g["looks"], g["look_row"] = {}, {}          # work ("you looked in 6 steps" came for a deck that was not made yet)
                     continue
                 if files is None:
                     files = FL.there(self.root)
                     now = (tuple(sorted(x for v in files.values() for x in v)), self.ws.edits)
                     if g.get("look_sig", now) != now:           # a file was made or changed: that is work, not looking
-                        g["looks"], g["look_asked"], g["look_seen"], g["look_told"] = {}, {}, set(), {}
+                        g["looks"], g["look_row"], g["look_asked"], g["look_seen"], g["look_told"] = {}, {}, {}, {}, {}
                     g["look_sig"] = now
-                asked, q = g.setdefault("look_asked", {}), FL.ask(tool, raw, args)
-                times, last, was = asked.get(q, (0, "", ""))
-                new = FL.news(g.setdefault("look_seen", set()), raw, out or "", was)
-                asked[q] = (times + 1, str(c.get("id") or ""), FL.bare(out or "")[:FL._LONG].strip())
+                asked, q = g.setdefault("look_asked", {}), RP.call_key(tool, str(f.get("arguments", "") or ""))
+                times, last = asked.get(q, (0, ""))
+                asked[q] = (times + 1, str(c.get("id") or ""))
                 # meshpool itself shortened the answer the model had: it may ask once more, not for ever
                 gone = last and times < 4 and last not in RP.whole_answers(getattr(self, "messages", None) or [])
                 n = FL.name_in(raw, files)
-                looked[n] = min(looked.get(n, 1), 1 if not new and (times and not gone or FL.failed(tool, raw, out or "")) else -1 if new else 0)
+                # what was seen of this file: the second version of a lease is read for the few words that differ
+                new = FL.news(g.setdefault("look_seen", {}).setdefault(n, {}), raw, out or "")
+                what = 2 if new == 2 else -1 if times and not gone else 1 if new or FL.short(out or "") else 0
+                looked[n] = max(looked.get(n, -1), what)
         except Exception as e:  # noqa: BLE001 - it reads whatever a model wrote: a command it can't read must not end the turn
             swallowed(e, "agent.agent_guards._same_file_looks")
             return ""
         if not looked:
             return ""
-        looks, told = g.setdefault("looks", {}), g.setdefault("look_told", {})
+        looks, row, told = g.setdefault("looks", {}), g.setdefault("look_row", {}), g.setdefault("look_told", {})
         for n, d in looked.items():
-            looks[n] = max(0, looks.get(n, 0) + d)
+            looks[n] = max(0, looks.get(n, 0) + (1 if d == -1 else -1 if d == 2 else 0))
+            row[n] = 0 if d == 2 else row.get(n, 0) + (d == 0)
             if not looks[n]:
                 told.pop(n, None)
         if g.get("hard_wrap"):
@@ -947,6 +951,12 @@ class GuardsMixin:
                     "question, answer it now; if they asked for a change, make the smallest one that does it. If the file is not as they "
                     "describe it (the slide they call crowded has four words), do not look further: tell them what is there, say what you "
                     "suggest, and ask one short question.")
+        name = max(looked, key=lambda n: row[n])
+        n = row[name]
+        if looked[name] == 0 and n >= ROW and n % ROW == 0 and (n // ROW).bit_count() == 1:      # 12, 24, 48, 96
+            return (f"The last {n} looks at {name} showed nothing that was not shown before. If each is about another item, go on, best with all "
+                    "the rest in one script, and tell the user what you did not check. If not, make the change or answer. If the file is not as "
+                    "they describe it, tell them what is there and ask one short question.")
         return ""
 
     def _step_budget(self, g: dict) -> str:

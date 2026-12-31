@@ -1,10 +1,10 @@
-"""Looking at one file again and again ends, whatever the file is and however it is named; reading a long file part by
-part never does. The guard of test_same_file_looks_0053.py saw no PDF, took the words before an unquoted name for a part of
-it (`head -c 5 deck.pptx` and `head -c 6 deck.pptx` were two files, 120 looks), and stopped a model that read the slides or
-sheets of a file one at a time, once each."""
+"""The very same look at one file again and again ends, whatever the file is and however it is named; another look that shows
+nothing new gets a word of advice and is never refused; and reading a long file part by part gets neither. The guard of
+test_same_file_looks_0053.py saw no PDF, and stopped a model that read the slides or sheets of a file one at a time, once each."""
 import inspect
 import json
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -41,31 +41,52 @@ def _words(n):
 
 
 AGAIN = {
-    "a few more bytes": lambda i: (f"head -c {i + 5} deck.pptx", "PK\x03\x04" + "x" * i),
+    "a few more bytes": lambda i: (f"head -c {i + 5} deck.pptx", "PK\x03\x04\x14\x00\x06\x00" + "\ufffd" * i),
     "a few more lines of a PDF": lambda i: (f"pdftotext annual.pdf - | head -{i + 5}", "\n".join(_words(i + 5))),
-    "one page of a PDF": lambda i: (f"pdftotext -f 3 -l 3 annual.pdf - | head -{i % 9 + 12}", _part("page", 3)),
-    "a name with a space, no quotes": lambda i: (f"head -c {i + 5} Board update.pptx", "PK\x03\x04" + "x" * i),
-    "a name with a space, escaped": lambda i: (f"head -c {i + 5} annual\\ v2.pdf", "%PDF-1.7" + "x" * i),
-    "an Arabic name": lambda i: (f"head -c {i + 5} تقرير_الربع.pptx", "PK\x03\x04" + "x" * i),
+    "one page of a PDF": lambda i: (f"pdftotext -f 3 -l 3 annual.pdf - | head -{i + 12}", _part("page", 3)),
+    "a name with a space, no quotes": lambda i: (f"more +{i} Board update.pptx", _part("slide", 1)),
+    "a name with a space, escaped": lambda i: (f"more +{i} annual\\ v2.pdf", _part("page", 1)),
+    "an Arabic name": lambda i: (f"more +{i} تقرير_الربع.pptx", _part("page", 1)),
     "an Arabic name in quotes": lambda i: (f"pdftotext 'تقرير الربع.pdf' - | head -{i + 5}", "\n".join(_words(i + 5))),
     "a Windows path": lambda i: (f"more +{i} \"C:\\Users\\Mona Ali\\Docs\\annual.pdf\"", _part("page", 1)),
-    "a Mac path": lambda i: (f"head -c {i + 5} /Users/mona/Docs/annual.pdf", "%PDF-1.7" + "x" * i),
-    "capitals": lambda i: (f"head -c {i + 5} {'ANNUAL.PDF' if i % 2 else 'annual.pdf'}", "%PDF-1.7" + "x" * i),
+    "a Mac path": lambda i: (f"more +{i} /Users/mona/Docs/annual.pdf", _part("page", 1)),
+    "capitals": lambda i: (f"more +{i} {'ANNUAL.PDF' if i % 2 else 'annual.pdf'}", _part("page", 1)),
     "two looks in turn": lambda i: (f"pdftotext -f {3 + i % 2} -l {3 + i % 2} annual.pdf - | head -{40 + i}", _part("page", 3 + i % 2)),
-    "one slide": lambda i: (f"python3 -c \"p=Presentation('Board update.pptx'); print(p.slides[2].shapes[0].text, {i})\"", f"Q3 {i}"),
 }
 
 
 @pytest.mark.parametrize("name", AGAIN)
-def test_the_same_part_of_a_file_again_and_again_ends(agent, name):
+def test_looks_that_show_nothing_new_are_told_and_never_ended(agent, name):
+    """No rule can tell them from honest work, so the word comes at 12, 24 and 48 in a row, and the tools stay on."""
+    g = {}
+    said = [(i + 1, s) for i in range(60) if (s := _look(agent, g, *AGAIN[name](i)))]
+    assert not g.get("hard_wrap") and 2 <= len(said) <= 3, [n for n, _ in said]
+    assert said[0][0] <= 24 and all("showed nothing that was not shown before" in s and "go on" in s and "off" not in s for _, s in said), said[0]
+
+
+@pytest.mark.parametrize("name", AGAIN)
+def test_the_very_same_look_again_and_again_ends(agent, name):
     g, said = {}, []
     for i in range(40):
-        said.append(_look(agent, g, *AGAIN[name](i)))
+        said.append(_look(agent, g, *AGAIN[name](1)))
         if g.get("hard_wrap"):
             break
-    assert g.get("hard_wrap"), f"nothing stopped it in {len(said)} looks"
-    assert len(said) <= 20 and "Tools are off" in said[-1]
+    assert g.get("hard_wrap") and len(said) <= 20 and "Tools are off" in said[-1], len(said)
     assert any("changed nothing" in s for s in said[:-1]), "it was not told before its tools went off"
+
+
+def test_new_text_or_a_changed_file_begins_the_row_again(agent):
+    g, page = {}, lambda n, i: (f"pdftotext -f {n} -l {n} annual.pdf - | head -{40 + i}", _part("page", n))
+    for n in range(1, 9):
+        assert not any(_look(agent, g, *page(n, i)) for i in range(11)), n
+    for n in range(20):
+        (Path(agent.root) / "memo.docx").write_bytes(b"x" * (n + 2))
+        assert not any(_look(agent, g, *page(1, 100 * n + i)) for i in range(9)), n
+
+
+def test_forty_short_answers_that_are_all_the_same_are_not_a_row(agent):
+    g = {}
+    assert not any(_look(agent, g, f"python3 -c \"print(paid('ledger.xlsx', {n}))\"", "Paid") for n in range(200)) and not g.get("hard_wrap")
 
 
 ONCE = {
@@ -130,9 +151,9 @@ needs_pdftotext = pytest.mark.skipif(not shutil.which("pdftotext"), reason="pdft
 
 
 @needs_pdftotext
-def test_a_model_that_reads_one_page_for_ever_gets_to_its_answer(tmp_path, monkeypatch):
-    asked, final, _ = _run(tmp_path, monkeypatch, [f"pdftotext -f 3 -l 3 'annual report.pdf' - | head -c {900 + i}" for i in range(120)])
-    assert len(asked) <= 20, f"{len(asked)} looks at one page"
+def test_a_model_that_reads_one_page_again_and_again_is_told_so(tmp_path, monkeypatch):
+    asked, final, text = _run(tmp_path, monkeypatch, [f"pdftotext -f 3 -l 3 'annual report.pdf' - | head -c {900 + i}" for i in range(60)])
+    assert len(asked) == 60 and text.count("showed nothing that was not shown before") >= 2 and "Tools are off" not in text
     assert "Revenue is on page 3." in final
 
 

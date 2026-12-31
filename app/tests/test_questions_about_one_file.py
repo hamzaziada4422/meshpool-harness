@@ -1,7 +1,9 @@
-"""What makes two looks at one file two questions (agent/file_looks.ask): the customer, the slide, the rate they ask about, not
-how much of the answer they show. Real Agent loop, real files and commands, a script as the model (testkit/honest_tasks.py).
+"""Forty-five questions about one file, with a short answer each, are all asked, however the command is written; and the same look in
+other clothes is told, and never refused (agent/file_looks.py). Real Agent loop, real files and commands, a script as the model
+(testkit/honest_tasks.py).
 The habits come from the first review: 45 customers with one figure each were ended at 14 or 31."""
 import json
+import re
 import shutil
 import sys
 import time
@@ -13,7 +15,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "testkit"))
 import honest_tasks as H  # noqa: E402
 
 from meshpool_harness.agent import core  # noqa: E402
-from meshpool_harness.agent import file_looks as FL  # noqa: E402
 
 pytestmark = pytest.mark.skipif(not shutil.which("pdftotext") or not shutil.which("bash"), reason="needs pdftotext and bash")
 WHO = [f"{a} {b}" for a in ("Nile", "Delta", "Red Sea", "Sinai", "Cairo", "Giza", "Luxor", "Aswan", "Suez") for b in ("Foods", "Steel", "Textiles", "Cement", "Farms")]
@@ -102,13 +103,23 @@ HONEST = {
 }
 
 
+def _not_held(r):
+    """It may get a word of advice; no step is refused and its tools stay on."""
+    assert r.ran == r.asked and not [t for _, t in r.told if re.search(r"(?i)not run|tools are off", t)], (r.ran, r.asked, r.told[:2])
+
+
+# a script that says the same of each slide: what it reads stands in the script, and the note at 6, 12 and 24 lets it go on
+SAME = ("one script, a slide each, all in order", "one script that says it in a sentence", "a script and the environment")
+
+
 @pytest.mark.parametrize("loop", H.LOOPS)
 @pytest.mark.parametrize("name", HONEST)
 def test_forty_questions_with_short_answers_are_all_asked(files, tmp_path, monkeypatch, name, loop):
     if loop == "full" and name not in ("a balance each, openpyxl", "awk with a name", "one script, a slide each, all in order"):
         pytest.skip("the guards are the same in both loops: three habits go through both")
     r = _go(files, tmp_path, monkeypatch, HONEST[name], loop)
-    assert r.ran == r.asked and not r.told, (r.ran, r.asked, r.told[:2])
+    _not_held(r)
+    assert not r.told or name in SAME and all("If each did its own part of the work, go on" in t for _, t in r.told), r.told[:2]
 
 
 SEE = "from pptx import Presentation\ns = Presentation('deck.pptx').slides[2]\n"
@@ -125,17 +136,19 @@ ROUND = {
 
 
 @pytest.mark.parametrize("name", ROUND)
-def test_the_same_question_in_other_clothes_ends(files, tmp_path, monkeypatch, name):
-    r = _go(files, tmp_path, monkeypatch, ROUND[name])
-    assert r.ran < 90 and r.told, r.ran
+def test_the_same_question_in_other_clothes_is_told(files, tmp_path, monkeypatch, name):
+    r = _go(files, tmp_path, monkeypatch, ROUND[name][:125])
+    if name == "a script that only prints its number":       # what it reads stands in the script: main's count of 60 for one command
+        assert 60 <= r.ran < 70 and "Do the rest in one script" in r.told[-2][1], (r.ran, r.told[-2:])
+        return
+    _not_held(r)
+    assert r.told and re.search("showed nothing that was not shown before|differ only in numbers|gave the same answer", r.told[0][1]), r.told[:2]
 
 
-def test_the_size_of_one_box_in_every_unit_ends_too(files, tmp_path, monkeypatch):
-    """Another number in the command and another one in the answer: nothing tells it from the balance of one loan after the other, so
-    it ends late. "All 300 loans" in the request makes room for them."""
-    steps = [H.py(SEE + f"print(s.shapes[0].left / {i + 1}, s.shapes[0].top / {i + 1})") for i in range(260)]
-    assert _go(files, tmp_path / "a", monkeypatch, steps, ask="Slide 3 has too much text, make it lighter").ran <= 210
-    assert _go(files, tmp_path / "b", monkeypatch, steps, ask="Give me these for all 300 loans").ran == 260
+def test_the_size_of_one_box_in_every_unit_is_not_held_back(files, tmp_path, monkeypatch):
+    """Another number in the command and another one in the answer: nothing tells it from the balance of one loan after the other."""
+    _not_held(_go(files, tmp_path, monkeypatch, [H.py(SEE + f"print(s.shapes[0].left / {i + 1}, s.shapes[0].top / {i + 1})") for i in range(90)],
+                  ask="Slide 3 has too much text, make it lighter"))
 
 
 NO_WORD = [f"{a}{i}" for i in range(15) for a in ("alpha", "beta", "gamma", "delta", "omega", "sigma", "kappa", "theta", "zeta", "iota")]
@@ -148,39 +161,13 @@ NOTHING = {
 
 
 @pytest.mark.parametrize("name", NOTHING)
-def test_a_long_row_of_searches_that_find_nothing_ends_the_same_way_in_every_command(files, tmp_path, monkeypatch, name):
-    r = _go(files, tmp_path, monkeypatch, NOTHING[name], ask="What does it say about dividends?")
-    assert r.told[0][0] == 52 and "already had" in r.told[0][1], r.told[:2]          # told once with room for one script, then not run
-    assert r.ran < 72, r.ran
-
-
-@pytest.mark.parametrize("name", ["in", "awk"])
-def test_and_the_word_after_it_leaves_room_for_the_rest_in_one_script(files, tmp_path, monkeypatch, name):
-    rest = H.py(T + f"print([w for w in {NO_WORD[52:]!r} if w in t] or 'none of the other 98 words is there')")
-    r = _go(files, tmp_path, monkeypatch, [*NOTHING[name][:52], rest], ask="Which of these words are in the files?")
-    assert r.ran == 53 and len(r.told) == 1, (r.ran, r.told[:2])
-
-
-def test_what_is_one_question_and_what_is_two():
-    """A new question never counts against a run, whatever it answers: only what changes how the answer looks is left out."""
-    ask = lambda c: FL.ask("bash", H.py(c)[1]["command"])  # noqa: E731
-    sh = lambda c: FL.ask("bash", c)  # noqa: E731
-    read = "import pandas as pd\nd = pd.read_excel('a.xlsx')\n"
-    assert ask(read + "print(d.head(5))") == ask(read + "# again\nprint(d.head(50), 'try', 3)")
-    assert ask(read + "print(d.Cost.sum())") != ask(read + "print(d.Revenue.sum())")
-    assert ask(read + "x = 2024\nprint(d[d.Year == x])") != ask(read + "x = 2025\nprint(d[d.Year == x])")
-    assert ask(read + "print(value(wacc=.07, g=.02))") != ask(read + "print(value(wacc=.08, g=.02))")
-    assert sh("pdftotext a.pdf - | head -40") == sh("pdftotext a.pdf - | head -n 12  # more") == sh("echo 'again'; pdftotext a.pdf - | sed -n '1,90p'")
-    assert sh("pdftotext a.pdf - | sed -n '40,90p'") != sh("pdftotext a.pdf - | sed -n '90,140p'")
-    assert sh("echo 'Nile Foods' | python3 total.py") != sh("echo 'Delta Steel' | python3 total.py")
-    assert sh("N=INV7; pdftotext a.pdf - | grep -c \"$N\"") != sh("N=INV8; pdftotext a.pdf - | grep -c \"$N\"")
-    assert sh("pdftoppm -r 50 -f 1 -l 1 -png a.pdf p1") == sh("pdftoppm -r 90 -f 1 -l 1 -png a.pdf p2") != sh("pdftoppm -r 90 -f 2 -l 2 -png a.pdf p2")
-    assert sh("this is ( not a command") and sh("") == ""
-
-
-def test_a_name_in_a_loud_heading_is_not_a_comment():
-    """`grep '# 7' notes.pdf`: a # inside quotes is asked for."""
-    assert FL.ask("bash", "pdftotext a.pdf - | grep '# 7'") != FL.ask("bash", "pdftotext a.pdf - | grep '# 8'")
+def test_a_long_row_of_searches_that_find_nothing_is_never_refused(files, tmp_path, monkeypatch, name):
+    """The word of advice comes when they say so (False, None, 0); a command that prints nothing says nothing of a row."""
+    rest = H.py(T + f"print([w for w in {NO_WORD[125:]!r} if w in t] or 'none of the other 25 words is there')")
+    r = _go(files, tmp_path, monkeypatch, [*NOTHING[name][:125], rest], ask="What does it say about dividends?")
+    _not_held(r)
+    if name in ("in", "search", "grep -c"):
+        assert [n for n, t in r.told if "The last 120 commands gave the same answer" in t] == [120], r.told[:2]
 
 
 def test_a_command_with_many_names_is_read_quickly(tmp_path, monkeypatch):
@@ -197,7 +184,4 @@ def test_a_command_with_many_names_is_read_quickly(tmp_path, monkeypatch):
                 "python3 -c \"rows = [" + ", ".join(f"('C{i}', {i})" for i in range(9000)) + "]\" x.pdf"):
         t = time.perf_counter()
         a._same_file_looks([{"id": "1", "function": {"name": "bash", "arguments": json.dumps({"command": cmd})}}], {"t0": time.time()}, ["ok"])
-        FL.reads(d, cmd)
-        FL.nothing(cmd, cmd)
-        FL.ask("bash", cmd)
         assert time.perf_counter() - t < 1.5, cmd[:40]            # 0.1 s alone; this computer is shared

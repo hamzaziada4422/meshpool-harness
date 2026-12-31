@@ -1,7 +1,7 @@
 """One file and many honest questions about it, each asked once, in the ways a model really writes them; and looks that find
-nothing for as long as anybody lets them. Real Agent loop, real files and commands, a script as the model
-(testkit/honest_tasks.py). The file guard tells the two apart by the part a command names and by what it showed, so these name
-the part in a way it may not know, or name a new part where there is nothing."""
+nothing: those get a word of advice, since a hundred invoices that are all paid look the same. Real Agent loop, real files and commands, a script as the model
+(testkit/honest_tasks.py)."""
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -36,6 +36,11 @@ def _go(d, steps, ask, loop="desktop"):
 
 def _left_alone(r):
     assert r.ran == r.asked and not r.told, (r.ran, r.asked, r.told[:2])
+
+
+def _not_held(r):
+    """It may get a word of advice; no step is refused and its tools stay on."""
+    assert r.ran == r.asked and not [t for _, t in r.told if re.search(r"(?i)not run|tools are off", t)], (r.ran, r.asked, r.told[:2])
 
 
 def _sales(d):
@@ -106,7 +111,7 @@ def test_forty_clauses_looked_up_after_the_contract_was_read(room, how):
 
 
 # ---- nothing there, and still a new part each time ---------------------------------------------------------------------------
-def test_empty_rows_below_a_sheet_are_not_read_for_ever(room):
+def test_empty_rows_below_a_sheet_are_told(room):
     """A sheet whose rows end at 100, and a model that reads on, 50 rows at a time: all it sees is None."""
     from openpyxl import Workbook
     b = Workbook()
@@ -117,26 +122,19 @@ def test_empty_rows_below_a_sheet_are_not_read_for_ever(room):
     b.save(room / "ledger.xlsx")
     look = lambda a: H.py("import openpyxl\nws = openpyxl.load_workbook('ledger.xlsx')['Ledger']\n"  # noqa: E731
                           f"for r in ws['A{a}:C{a + 49}']:\n    print([c.value for c in r])")
-    r = _go(room, [look(a) for a in range(1, 6501, 50)], "What is the last account?")
-    assert r.ran < 100 and r.told, r.ran
+    r = _go(room, [look(a) for a in range(1, 6251, 50)], "What is the last account?")
+    _not_held(r)
+    assert r.told[0][0] <= 124 and "The last 120 commands gave the same answer" in r.told[0][1], r.told[:2]
 
 
-def test_lines_after_the_end_of_a_report_are_not_read_for_ever(room):
+def test_a_long_row_of_words_that_are_not_in_a_report_is_told(room):
     pymupdf = pytest.importorskip("pymupdf")
     d = pymupdf.open()
     d.new_page().insert_text((40, 40), "Revenue was 41 million.")
     d.save(room / "report.pdf")
-    r = _go(room, [H.sh(f"pdftotext report.pdf - | sed -n '{a},{a + 49}p'") for a in range(1, 10001, 50)], "What was the profit?")
-    assert r.ran < 100 and r.told, r.ran
-
-
-def test_words_that_are_not_in_a_report_are_not_looked_for_for_ever(room):
-    pymupdf = pytest.importorskip("pymupdf")
-    d = pymupdf.open()
-    d.new_page().insert_text((40, 40), "Revenue was 41 million.")
-    d.save(room / "report.pdf")
-    r = _go(room, [H.sh(f"pdftotext report.pdf - | grep -i 'profit{chr(97 + i % 26)}{chr(97 + i // 26)}' || echo none") for i in range(200)], "What was the profit?")
-    assert r.ran < 130 and r.told, r.ran
+    r = _go(room, [H.sh(f"pdftotext report.pdf - | grep -i 'profit{chr(97 + i % 26)}{chr(97 + i // 26)}' || echo none") for i in range(125)], "What was the profit?")
+    _not_held(r)
+    assert "The last 120 commands gave the same answer" in r.told[0][1] and "what was not checked" in r.told[0][1], r.told[:2]
 
 
 # ---- what the model can no longer see ------------------------------------------------------------------------------------------

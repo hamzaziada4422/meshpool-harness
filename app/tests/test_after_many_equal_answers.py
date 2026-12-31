@@ -1,6 +1,6 @@
 """Forty to seventy honest questions about one file, most of them answered "no", and then the file with the result: that save was
 refused, because "the last 60 commands all gave an answer you already had". And looks that ask for another line each time, written
-the way a shell writes them. Beside them one run that goes nowhere and that nothing ended. Real Agent loop, real files and commands,
+the way a shell writes them. Beside them one run that goes nowhere: it is told, and nothing is refused. Real Agent loop, real files and commands,
 a script as the model (testkit/honest_tasks.py)."""
 import shutil
 import sys
@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "testkit"))
 import honest_tasks as H  # noqa: E402
-from test_one_file_short_answers import _go, _left_alone, room  # noqa: E402, F401
+from test_one_file_short_answers import _go, _left_alone, _not_held, room  # noqa: E402, F401
 
 pytestmark = pytest.mark.skipif(not shutil.which("pdftotext") or not shutil.which("bash"), reason="needs pdftotext and bash")
 WHO = [f"{a} {b}" for a in ("Nile", "Delta", "Red Sea", "Sinai", "Cairo", "Giza", "Luxor", "Aswan", "Suez", "Tanta", "Qena", "Minya", "Benha", "Damietta")
@@ -61,8 +61,7 @@ def test_the_result_is_saved_after_a_row_of_equal_answers(room, job, loop):  # n
     assert r.ran == r.asked and (room / "notes.xlsx").exists(), (r.ran, r.told[-1:])
 
 
-def test_the_rest_in_one_script_as_it_was_told_to(room):  # noqa: F811
-    """Two refusals, then the model does what the refusal asked for: the rest in one script, then the file."""
+def test_the_rest_in_one_script(room):  # noqa: F811
     steps = _names(room, 62)
     rest = H.py(f"import subprocess\nt = subprocess.run(['pdftotext', 'statement.pdf', '-'], capture_output=True, text=True).stdout\nprint([c for c in {WHO[60:]!r} if c in t], 'rest checked')")
     r = _go(room, steps + [rest, SAVE], "Which of our suppliers are in the statement? Put the answer in notes.xlsx")
@@ -102,13 +101,14 @@ def test_forty_letters_with_a_number_in_brackets_are_forty_files(room):  # noqa:
     assert r.ran == 40 and not said, said
 
 
-def test_the_same_passage_a_little_longer_each_time_ends(room):  # noqa: F811
-    """print(t[k:k + 40]), then 41, 42 ... 339: one passage of a contract, 300 times."""
+def test_the_same_passage_a_little_longer_each_time_is_told(room):  # noqa: F811
+    """print(t[k:k + 60]), then 61, 62 ... 159: one passage of a contract, 100 times."""
     from docx import Document
     x = Document()
     for i in range(1, 61):
         x.add_paragraph(f"Clause {i}. The supplier delivers item {i * 13} by day {i % 28 + 1} and the buyer pays {i * 907} within {i % 30 + 10} days of the invoice.")
     x.save(room / "contract.docx")
-    r = _go(room, [H.py(f"from docx import Document\nt = ' '.join(p.text for p in Document('contract.docx').paragraphs)\nk = t.find('Clause 3')\nprint(t[k:k + {i + 40}])")
-                   for i in range(300)], "Clause 3 is too long, make it shorter")
-    assert r.told and r.ran <= 150, f"{r.ran} looks, told {len(r.told)} times"
+    r = _go(room, [H.py(f"from docx import Document\nt = ' '.join(p.text for p in Document('contract.docx').paragraphs)\nk = t.find('Clause 3')\nprint(t[k:k + {i + 60}])")
+                   for i in range(100)], "Clause 3 is too long, make it shorter")
+    _not_held(r)
+    assert r.told and r.told[0][0] <= 40 and "not shown before" in r.told[0][1], r.told[:2]

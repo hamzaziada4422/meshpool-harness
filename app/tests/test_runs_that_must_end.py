@@ -1,6 +1,6 @@
-"""The runs that go nowhere, in the real Agent loop with real commands and a script as the model: each ends by itself with one
-plain sentence, whatever the file is called and however it is named. Next to test_honest_tasks.py, which holds the runs
-that must not be ended. Before (3ed64b6c) a model looked at one PDF page 66 times, and at one deck 120 times."""
+"""The runs that go nowhere, in the real Agent loop with real commands and a script as the model. The same command again and again
+ends with one plain sentence. Another command each time that shows nothing new is told so and goes on: no rule can tell it from
+work, and the person has the card (agent/check_in.py). Next to test_honest_tasks.py, which holds the runs that must be left alone."""
 import re
 import shutil
 import sys
@@ -84,13 +84,17 @@ NAMES = {
 }
 
 
+# a few words with another figure in each, asked for in two ways in turn: no row of equal answers, so nothing is said
+UNTOLD = ("how large the words are",)
+# the same lines of the same text (repeats._lines), a file that is not there, and one script with another number: these end as before
+ENDS = {"one page over and over": 26, "one page, other words to ask for it": 26, "ten pages round and round": 60, "a letter wrong": 26, "a script that reads it": 70}
+
+
 @pytest.mark.parametrize("name", NAMES)
-def test_looking_at_the_same_thing_again_and_again_ends_with_an_answer(room, name):
-    r = _go(room, [NAMES[name](i) for i in range(120)])
-    # a script run with another number each time may ask about another customer each time: that ends after a row of equal answers
-    assert r.ran <= (68 if name == "a script that reads it" else 26), f"{r.ran} looks"
-    assert r.final.strip() == SAID                                     # the model's own answer, one plain sentence or two
-    assert any("changed nothing" in t or "Not run" in t or "all failed" in t or "already had" in t for _, t in r.told), "it was not told before its tools went off"
+def test_looking_at_the_same_thing_in_another_way_each_time_is_told(room, name):
+    r = _go(room, [NAMES[name](i) for i in range(125)])
+    assert r.final.strip() == SAID and (r.ran <= ENDS[name] if name in ENDS else r.ran == 125), (r.ran, r.told[-1:])
+    assert bool(r.told) == (name not in UNTOLD), r.told[:2]
 
 
 @pytest.mark.parametrize("loop", H.LOOPS)
@@ -146,9 +150,10 @@ TRIES = ["pdftotext {f} -", "pdftotext -raw {f} -", "pdfinfo {f}", "head -c {n} 
     ("accounts.xlsx", "What is the profit?", False), ("scan.pdf", "What does this page say?", False)])
 def test_a_file_that_cannot_be_read_ends_in_words(room, name, ask, ar):
     """Locked, cut off, empty, a PDF called .xlsx, a scan and no eyes: a weak model tries everything again and again. Without a
-    word when its tools are off it is asked twice more, and a workbook may be looked at longest (30)."""
+    word when its tools are off it is asked twice more, and a workbook may be looked at longest (30). Only what it
+    tries again word for word counts, so it takes a few tries more than when every look did."""
     r = _go(room, [H.sh(TRIES[i % len(TRIES)].format(f="'" + name + "'", n=40 + i)) for i in range(150)], ask, answer="الملف مقفل بكلمة سر. أرسل لي كلمة السر أو نسخة مفتوحة." if ar else "")
-    assert r.ran <= (70 if name.endswith("xlsx") else 50), f"{r.ran} tries"
+    assert r.ran <= (90 if name.endswith("xlsx") else 60), f"{r.ran} tries"
     shown = [str(e.get("text") or "") for e in r.events if e.get("type") in ("assistant", "error")]
     words = r.final if r.final.strip() and r.final.strip() != "(no reply)" else "\n".join(shown)
     assert len(words.strip()) > 20, shown
@@ -156,10 +161,10 @@ def test_a_file_that_cannot_be_read_ends_in_words(room, name, ask, ar):
         assert re.search("[\u0600-\u06ff]{3}", words), words
 
 
-def test_the_same_page_as_a_picture_in_every_size_ends(room):
-    """A model that can't see pictures asks for a sharper one, and a sharper one."""
-    r = _go(room, [H.sh(f"pdftoppm -r {50 + 5 * i} -f 1 -l 1 -png scan.pdf p{i}") for i in range(90)], "What does this page say?")
-    assert r.ran <= 26 and r.final.strip() == SAID and r.told
+def test_the_same_page_as_a_picture_in_every_size_is_not_held_back(room):
+    """A model that can't see pictures asks for a sharper one, and a sharper one: it prints nothing, so nothing is known of it."""
+    r = _go(room, [H.sh(f"pdftoppm -r {50 + 5 * i} -f 1 -l 1 -png scan.pdf p{i}") for i in range(40)], "What does this page say?")
+    assert r.ran == 40 and r.final.strip() == SAID and not r.told
 
 
 @pytest.mark.parametrize("ask, letters", [("اجعل الشريحة الثالثة أخف", "[\u0600-\u06ff]"), ("Make slide 3 lighter", "[a-z]")], ids=["ar", "en"])
@@ -171,7 +176,7 @@ def test_a_model_that_never_answers_in_words_is_answered_for(room, ask, letters)
     def post(base, key, body, stream, *x):
         i = next(n)
         return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": f"k{i}", "type": "function", "function": {
-            "name": "shell", "arguments": '{"command": ["bash", "-lc", "head -c %d \'عرض المجلس.pptx\'"]}' % (i + 4)}}]}, "finish_reason": "tool_calls"}], "usage": {}}, False
+            "name": "shell", "arguments": '{"command": ["bash", "-lc", "head -c 9 \'عرض المجلس.pptx\'"]}'}}]}, "finish_reason": "tool_calls"}], "usage": {}}, False
     a._post = post
     final = a.send(ask)
     assert next(n) <= 40 and re.search(letters + "{3}", final), final
