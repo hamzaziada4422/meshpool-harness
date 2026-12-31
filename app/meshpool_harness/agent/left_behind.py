@@ -3,7 +3,7 @@
 "Use 9% instead", after a model, a deck and a memo were made: the model was changed, the reply said "done", and the deck
 and the memo still said 8%. This reads the files only. A figure counts as changed when the same cell, or the same line
 of a document, held another number before this turn, and the old number is nowhere in that file any more. The same means the
-same words, or in a table the same row and column heads: where a row or a year came in between, nothing is said. A file is left behind when this chat made it, this turn did not write it, and it shows the old number and not the new one."""
+same words, or the same row and column heads: where a row or a year came in between, nothing is said. A file is left behind when this chat made it, this turn did not write it, and it shows the old number and not the new one."""
 from __future__ import annotations
 
 import os
@@ -66,6 +66,23 @@ def _figures(path) -> list:
     return _shown(FM.text_of(Path(path)))
 
 
+def _heads(path) -> dict:
+    """{cell: (its figure, the words left of it, the words above it)} of a workbook"""
+    from openpyxl.utils.cell import coordinate_to_tuple
+
+    from engines.forge.own_layout import raw_cells
+    figures, words = _cells(path), {}
+    for (sheet, at), v in raw_cells(path).items():
+        if (sheet, at) not in figures and not str(v).startswith("=") or v in range(1900, 2101):
+            words[(sheet, *coordinate_to_tuple(at))] = v
+    out = {}
+    for (sheet, at), v in figures.items():
+        r, c = coordinate_to_tuple(at)
+        out[(sheet, at)] = (v, next((words[k] for i in range(c - 1, 0, -1) if (k := (sheet, r, i)) in words), None),
+                            next((words[k] for i in range(r - 1, 0, -1) if (k := (sheet, i, c)) in words), None))
+    return out
+
+
 def _places(path) -> dict:
     """{where it stands: [the figures of each line there]} of a document. A line is known by its words, a cell of a table by the
     words left of it and above it too, a point of a chart by its series and category. Bare figures are nowhere."""
@@ -111,10 +128,11 @@ def _changes(before, after) -> list:
     Only pairs that are certain: a wrong one would tell the writer to put a wrong figure into the other files."""
     pairs = []
     if Path(after).suffix.lower() in _BOOK:
-        was, now = _cells(before), _cells(after)
-        # a small whole number (a year count, a row number) says nothing about another file
-        pairs = [((f"{v:,.10g}", v, 1e-9, None), (f"{now[k]:,.10g}", now[k], 1e-9, None))
-                 for k, v in was.items() if k in now and now[k] != v and (v != int(v) or abs(v) >= 1000)]
+        was, now = _heads(before), _heads(after)
+        for k, (v, *heads) in was.items():
+            # a small whole number (a year count, a row number) says nothing about another file
+            if k in now and now[k][0] != v and now[k][1:] == tuple(heads) and any(heads) and (v != int(v) or abs(v) >= 1000):
+                pairs.append(((f"{v:,.10g}", v, 1e-9, None), (f"{now[k][0]:,.10g}", now[k][0], 1e-9, None)))
     else:
         was, now = _places(before), _places(after)
         old = {round(f[1], 9) for lines in was.values() for line in lines for f in line}

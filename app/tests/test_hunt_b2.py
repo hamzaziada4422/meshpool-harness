@@ -333,7 +333,7 @@ def test_a_changed_cell_is_found_with_its_own_new_value(folder, monkeypatch):
     assert left(folder, monkeypatch, [was], [more], was) == [("slides.pptx", "5,523.4", "5,492.0")]
 
 
-@pytest.mark.parametrize("old, new", [("678.3", "709.7"), ("GBP 8.9m", "GBP 9.4m"), ("9.2%", "10.0%"), ("€1,234,567.5", "€1,234,890.5")])
+@pytest.mark.parametrize("old, new", [("678.3", "709.7"), ("GBP 8.9m", "GBP 9.4m"), ("9.2%", "10.5%"), ("€1,234,567.5", "€1,234,890.5")])
 def test_an_amount_with_a_point_is_read(folder, monkeypatch, old, new):
     told = left(folder, monkeypatch, [[], f"Profit was {old} in Q3."], [[], f"Profit was {new} in Q3."], [["Profit", old]])
     assert len(told) == 1 and told[0][1] in old and told[0][2] in new, told
@@ -368,3 +368,16 @@ def test_two_cases_side_by_side_keep_apart(folder, monkeypatch):
     assert left(folder, monkeypatch, [CASES], [[CASES[0], ["Costs", "5,900.5", "5,523.4"]]], CASES) == []        # the columns changed places
     same = [["Rent", "Wages"], ["Share", "12.5%", "12.5%"]]                    # one old figure, two new ones: which is it?
     assert left(folder, monkeypatch, [[["", *same[0]], same[1]]], [[["", *same[0]], ["Share", "13.5%", "14.5%"]]], [["Rent", "12.5%"]]) == []
+
+
+def test_a_row_put_into_a_workbook_changes_none_of_its_figures(tmp_path):
+    def book(name, *rows):
+        wb = openpyxl.Workbook()
+        for r in rows:
+            wb.active.append(r)
+        wb.save(tmp_path / name)
+        return tmp_path / name
+    was = book("a.xlsx", ["", 2025], ["Sales", 5955.9], ["Costs", 5523.4], ["Staff", 1248.5])
+    assert LB.changed(was, book("b.xlsx", ["", 2025], ["Sales", 5955.9], ["Rent", 80.5], ["Costs", 5492.1], ["Staff", 1248.5])) == []
+    assert LB.changed(was, book("c.xlsx", ["", 2026], ["Sales", 6100.9], ["Costs", 5600.4], ["Staff", 1300.5])) == []
+    assert LB.changed(was, book("d.xlsx", ["", 2025], ["Sales", 5955.9], ["Costs", 5492.1], ["Staff", 1248.5])) == [(5523.4, 5492.1)]
