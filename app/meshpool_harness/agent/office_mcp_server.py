@@ -4457,6 +4457,7 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
     if got.again:
         lines.append(f"Rebuilt slide{'s' if len(got.again) != 1 else ''} {', '.join(map(str, sorted(got.again)))} of {out.name}")
         lines += [f'Slide {n} had the title "{t}" before.' for n, t in sorted(got.was.items()) if t and t != title[n]]
+        lines += [f"Gone from slide {n}, so name it to the user: {'; '.join(lost)}." for n, lost in sorted(got.dropped.items())]
     went = sorted(n for n in got.shifted if n not in got.again)
     if went:
         lines.append(f"Moved in {out.name}: now slide{'s' if len(went) != 1 else ''} {', '.join(map(str, went))}")
