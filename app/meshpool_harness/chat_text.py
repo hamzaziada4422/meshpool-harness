@@ -73,6 +73,20 @@ def named_guides() -> dict:
     return {**guides(), **{n: base / n / "SKILL.md" for n in named if n not in guides()}}
 
 
+def _parts(name: str, text: str) -> dict:
+    """{file name: text} of one page. A command's output is shown whole up to MAX_TOOL_CHARS, after that without its middle, so a
+    longer page is cut between its sections into parts that name the next one."""
+    from meshpool_harness.core.tools import MAX_TOOL_CHARS
+    room, parts = MAX_TOOL_CHARS - 200, [""]              # 200: the line that names the next part, and what the command adds
+    for bit in re.split(r"^(?=## )", text, flags=re.M):
+        if parts[-1] and len(parts[-1]) + len(bit) > room:
+            parts.append("")
+        parts[-1] += bit
+    names = [name if i == 1 else f"{name}-{i}" for i in range(1, len(parts) + 1)]
+    return {n: part + (f'\nNot the end: go on with `cat "$TMPDIR/{then}.md"`\n' if then else "")
+            for n, part, then in zip(names, parts, [*names[1:], ""])}
+
+
 def lay_out(folder) -> None:
     """Puts the page parts, their guide and the finance guides into a chat's throwaway folder, where its scripts run."""
     import shutil
@@ -81,7 +95,8 @@ def lay_out(folder) -> None:
     shutil.copy(base.parent / "excel-model" / "sheet.py", folder)
     for name, f in {"slides": base / "SKILL.md", **named_guides()}.items():
         _, body = f.read_text(encoding="utf-8").split("\n---\n", 1)
-        (Path(folder) / f"{name}.md").write_text(body.lstrip("\n"), encoding="utf-8")
+        for part, words in _parts(name, body.lstrip("\n")).items():
+            (Path(folder) / f"{part}.md").write_text(words, encoding="utf-8")
 
 
 DCF = (" For a DCF follow the kit in order: fetch the financials, init and build, fill the open inputs from one research "
