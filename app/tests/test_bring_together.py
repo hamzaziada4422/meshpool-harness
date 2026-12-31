@@ -222,3 +222,20 @@ def test_a_plain_conversion_has_nothing_past_the_edge(tmp_path):
     BF.look_pdf(tmp_path / "board.pdf", "light")
     pdf_deck.make(tmp_path / "board.pdf", tmp_path / "board.pptx")
     assert core._off_slide_miss(tmp_path, 0) == ""
+
+
+# ---------------------------------------------------------------- what is promised about a changed file
+def test_undo_is_promised_only_where_it_works(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(O._CALL, "project", str(tmp_path / "work"), raising=False)
+    monkeypatch.setattr(O._CALL, "asked", None, raising=False)
+    kept = tmp_path / "home" / "runs" / "_uploads" / "chat-a1"
+    for folder in (tmp_path / "work", kept):
+        folder.mkdir(parents=True)
+        BF.plain_book(folder / "book.xlsx")
+    step = [{"op": "set_cell", "cell": "A1", "value": "Costs"}]
+    here = str(O.edit_office_file(str(tmp_path / "work" / "book.xlsx"), step, in_place=True))
+    there = str(O.edit_office_file(str(kept / "book.xlsx"), step, in_place=True))
+    assert "Undo in meshpool takes this change back" in here
+    assert "Changed" in there and "Undo does not cover it" in there and "takes this change back" not in there

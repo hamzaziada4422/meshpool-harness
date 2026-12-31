@@ -2790,6 +2790,15 @@ def _open_in(p: Path) -> tuple[str, str]:
     return "", ""
 
 
+def _undo_note(out: Path) -> str:
+    """What becomes of the file as it was. Undo covers the chat's folder; a file attached from elsewhere is changed in the copy meshpool
+    keeps, and the reply said "Undo takes this back", which it did not."""
+    if _in_project(out):
+        return "Undo in meshpool takes this change back; no backup copy is needed."
+    return ("This is the copy kept with the chat: Undo does not cover it, and the user's own file is as it was. Tell the user that the changed "
+            f"copy opens from {out.name} in their message.")
+
+
 def _in_project(p: Path) -> bool:
     try:
         root = _project().resolve()
@@ -3355,7 +3364,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     else:
         msg = f"{'Changed' if out == p else 'Saved a copy as'} {out}. "
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
-            msg += "Undo in meshpool takes this change back; no backup copy is needed. "
+            msg += _undo_note(out) + " "
     msg += "; ".join(done)
     if ext in (".xlsx", ".xlsm") and broken:
         msg += (f"\nBroken formula after this edit: {', '.join(broken[:8])}"
@@ -4529,7 +4538,7 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool):
         part.unlink(missing_ok=True)
         return _err(e, "change_file", f"Could not change {p.name}: "), True
     head = (f"Did not change {p.name} in place: {why}. Saved a copy as {out}; the original is unchanged."
-            if out != p else f"Changed {out}. Undo in meshpool takes this change back.")
+            if out != p else f"Changed {out}. {_undo_note(out)}")
     return head, res
 
 
