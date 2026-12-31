@@ -2008,6 +2008,8 @@ class Page:
         pr.set("bandRow", "0")
         if self.deck.rtl:
             pr.set("rtl", "1")
+            if not any(_MIRRORED in p.remarks for p in self.deck.pages):
+                self._remark(_MIRRORED)
         pr.find(qn("a:tableStyleId")).text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
         for c in range(nc):
             t.columns[c].width = Inches(cols[0][c])
@@ -2576,6 +2578,11 @@ def _figures(cells):
     full = [_plain(c).strip() for c in cells if _plain(c).strip() not in ("", "-", "–", "n/a")]
     return bool(full) and sum(bool(re.fullmatch(r"[^\w]{0,3}(?:[A-Z]{2,3}\s?)?[\d.,\s'\u202f]*\d[\d.,]*\s?[^\w\s]{0,2}\s?(?:x|m|mn|bn|k|pp|bps|%|pts)?\)?(?:, .*\d.*)?", c))
                               for c in full) >= 0.7 * len(full)
+
+
+# Seen in LibreOffice 24.2.7. A writer who trusts the picture would turn the columns round, and spoil them in PowerPoint.
+_MIRRORED = ("a drawn picture may show the columns of a table mirrored, the first one on the left: in PowerPoint the first column stands on the right, "
+             "so leave their order as it is")
 
 
 def _rule(cell, tag, width, color):
