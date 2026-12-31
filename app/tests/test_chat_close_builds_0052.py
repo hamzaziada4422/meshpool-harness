@@ -99,6 +99,7 @@ class Chat(Fake):
         super().__init__(state, **kw)
         self.id, self.agent, self.mcp, self.gs, self.lock, self.deleted = sid, agent, None, None, threading.RLock(), False
         self.events, self.queue = [], []
+        self._offered, self._turn_id = frozenset(), 0    # what Session.stop reads: the builds offered as a draft, and whose turn it is
 
     def emit(self, ev):
         self.events.append(ev)
