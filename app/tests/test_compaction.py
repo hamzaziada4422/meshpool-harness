@@ -1,6 +1,7 @@
 """A task that runs for hundreds of steps keeps its thread: older steps become a handoff note, the task and the recent
 messages stay word for word, and the conversation is always valid for the model."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -174,6 +175,21 @@ def test_one_long_pasted_text_leaves_the_earlier_rules_in_the_note(name):
     several = K.user_words(_said(RULE, *[f"{i} {paste}" for i in range(12)], "Send it to Marit."))
     assert RULE in several and "Send it to Marit." in several and "of 14 messages" in several.splitlines()[0]
     assert RULE in K.user_words(_said(RULE, paste), budget=1000)               # a model with a small window
+
+
+def test_a_long_brief_and_the_newest_change_request_keep_their_middle():
+    """A brief of 70 rules came down to 7 of them, though 6,800 characters of the note were free."""
+    brief = "Here are the house rules. " + " ".join(
+        f"{i}. Rule {i:02d}: the figure for site {i:02d} is capped at {i * 37 + 100} EUR and needs the owner's signature, else leave it out." for i in range(1, 91))
+    w = K.user_words(_said("start with site 1", brief, "ok, go on"))
+    assert 7500 < len(w) < 8300 and len(set(re.findall(r"Rule (\d\d):", w))) > 60 and "start with site 1" in w and "ok, go on" in w
+    changes = "Changes, please. " + " ".join(f"Page {i}: replace the old wording with the one agreed on Tuesday, and set the figure to {i * 1000 + 417:,} EUR." for i in range(1, 15))
+    small = [f"and now paragraph {i}, make it shorter and keep the tone, then show me the result again before you go on with the next one" for i in range(80)]
+    for after in ([], ["ok, go on"]):
+        w = K.user_words(_said(*small, changes, *after))
+        assert changes in w and "paragraph 79" in w and len(w) < 8300
+    w = K.user_words(_said("y7" * 9000, *small))                                 # an old paste takes a quarter at most from the short ones
+    assert len(re.findall(r"now paragraph", w)) >= 45 and len(w) < 8300
 
 
 def test_the_note_says_how_many_of_the_users_messages_are_missing_and_counts_on():

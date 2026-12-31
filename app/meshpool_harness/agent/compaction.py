@@ -75,9 +75,9 @@ def _words_before(previous: str) -> tuple[list, int]:
 
 def user_words(middle: list, previous: str = "", budget: int = 8000) -> str:
     """The user's own messages from the steps being summarized (corrections, added requirements, "use revision R2"),
-    word for word, with those an earlier note kept. When they do not all fit, the long ones are cut to their beginning
-    and end first, so that a pasted list never takes the room of the short ones; after that the newest are kept, and the
-    heading says how many of how many are there. Meshpool's own notes are not the user's words (MP-03)."""
+    word for word, with those an earlier note kept. When they do not all fit, the long ones share the room the short ones
+    leave, the newest first, each cut to its beginning and end; so a pasted list never takes the room of the short ones. After
+    that the newest are kept, and the heading says how many of how many are there. Meshpool's own notes are not the user's words (MP-03)."""
     said, before = _words_before(previous)
     total = before
     for m in middle:
@@ -90,28 +90,29 @@ def user_words(middle: list, previous: str = "", budget: int = 8000) -> str:
         total += 1
     if not said:
         return ""
-    share = max(200, budget // 8)                              # what a message that is cut may take
-    size = [min(len(t), share) for t in said]
-    room = budget - sum(n + 3 for n in size)
-    for i in sorted(range(len(said)), key=lambda i: len(said[i])):       # whole where there is room, the shortest first
-        if len(said[i]) - size[i] <= room:
-            room -= len(said[i]) - size[i]
-            size[i] = len(said[i])
-    keep = set(range(len(said)))
-    if room < 0:                                               # still too much: the newest, the cut ones in a quarter
-        cut = [i for i in keep if size[i] < len(said[i])]
-        left = budget - min(budget // 4, sum(size[i] + 3 for i in cut))
-        whole, keep = keep - set(cut), set()
-        for some in (whole, cut):
-            for i in sorted(some, reverse=True):
-                if size[i] + 3 <= left:
-                    keep.add(i)
-                    left -= size[i] + 3
-            left = budget - sum(size[i] + 3 for i in keep)
-    items, half = [], (share - len(USER_CUT)) // 2
-    for i in sorted(keep):
-        t = said[i]
-        items.append(t if size[i] == len(t) else t[:half] + USER_CUT + t[-half:])
+    share = max(200, budget // 8)                              # the least of a message that is cut
+    size = [len(t) for t in said]
+    long = [i for i in range(len(said) - 1, -1, -1) if size[i] > share]                      # the newest first
+    short = sum(size[i] + 3 for i in range(len(said)) if size[i] <= share)
+    # beside too many short ones: half for what was asked a moment ago ("ok, go on" may follow it), a quarter for old pastes
+    room = max(budget - short, budget // 2 if long and long[0] >= len(said) - 3 else budget // 4)
+    for i in long:                                             # each its beginning and its end, as far as that goes
+        size[i] = share if room >= share + 3 else 0
+        room -= size[i] and size[i] + 3
+    for i in long:                                             # what is left is theirs too: a brief, a list of changes
+        more = min(len(said[i]) - size[i], room) if size[i] else 0
+        size[i] += more
+        room -= more
+    left = budget - sum(size[i] + 3 for i in long if size[i])
+    for i in range(len(said) - 1, -1, -1):
+        if i not in long:
+            size[i] = size[i] if size[i] + 3 <= left else 0
+            left -= size[i] and size[i] + 3
+    items = []
+    for t, n in zip(said, size):
+        half = (n - len(USER_CUT)) // 2
+        if n:
+            items.append(t if n == len(t) else t[:half] + USER_CUT + t[-half:])
     if len(items) == total:
         head = (", newest last. Long ones are cut where it says so" if any(USER_CUT in t for t in items)
                 else ", word for word (newest last)")
