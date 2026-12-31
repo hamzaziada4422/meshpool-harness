@@ -153,6 +153,7 @@ class Colours:
                 by = int(change.get("val") or 0) / 100000
                 kind = etree.QName(change).localname
                 light = light * by if kind == "lumMod" else light + by if kind == "lumOff" else light
+                sat = min(1, sat * by) if kind == "satMod" else sat
             return "".join(f"{round(v * 255):02X}" for v in colorsys.hls_to_rgb(hue, min(1, max(0, light)), sat))
         return None
 

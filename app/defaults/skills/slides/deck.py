@@ -8,6 +8,7 @@ page is printed by save(), so a script never fails without saying so and never h
 import ast
 import bisect
 import collections
+import colorsys
 import contextlib
 import copy
 import datetime as dt
@@ -1781,12 +1782,17 @@ class Page:
         self._panels(box, box.cols(*[1] * len(items), gap=0.6 * GAP) if len(items) > 1 else [box],
                      [(str(it[0]), [str(x) for x in it[1:]]) for it in items], f"the panels {str(items[0][0])[:40]!r}")
 
-    def compare(self, box, options, rows, title="", pick=None):
+    def compare(self, box, options, rows, title="", pick=None, weights=()):
         """Options set side by side, for a decision: two to four option names, and rows of (criterion, answer, ...).
-        pick: the recommended option, by name or number (0 is the first), brought out with a tinted column and bold header."""
+        pick: the recommended option, by name or number (0 is the first), brought out with a tinted column and bold header.
+        weights: one for each row, [60, 40]; then every answer is a mark, 1 to 10 and the higher the better, up to eight options stand in the
+        rows, and their scores are worked out and sorted here."""
         title, rows = self._said(title), [self._said(list(r)) for r in rows]
         opts = [str(o) for o in options]
-        if not 2 <= len(opts) <= 4:
+        weights = list(weights) if isinstance(weights, (list, tuple, dict)) else [weights]
+        if weights and not 2 <= len(opts) <= 8:
+            raise ValueError(f'compare scores two to eight options and not {len(opts)}, such as p.compare(box, ["Buy", "Lease"], [("Cost", 8, 4), ("Risk", 6, 5)], weights=[60, 40])')
+        if not weights and not 2 <= len(opts) <= 4:
             raise ValueError('compare takes two to four options, such as p.compare(box, ["Buy", "Lease"], [("Cost", "EUR 0.4m", "EUR 0.6m")])')
         rows = [list(r) for r in rows]
         if not rows or any(len(r) != len(opts) + 1 for r in rows):
@@ -1800,10 +1806,15 @@ class Page:
                 picked = pick
             else:
                 raise ValueError(f'pick must be an option name or 0 to {len(opts) - 1} ({", ".join(opts)}), got {pick!r}')
-        self.table(box, [["", *map(_Name, opts)], *rows], title=title)
+        if weights:
+            self._scored(box, opts, rows, title, picked, weights)
+        else:
+            self.table(box, [["", *map(_Name, opts)], *rows], title=title)
         if not any(_AMOUNT.search(str(c)) for r in rows for c in r[1:]):
             self.parts[-1].what = self.parts[-1].what.replace("the table", "the comparison", 1)      # words need no source
         self.made[-1] = ("compare", box, {"options": opts, "rows": [["" if c is None else str(c) for c in r] for r in rows], "title": title, "pick": picked})
+        if weights:
+            return
         t = self.parts[-1].shapes[-1].table
         for j, name in enumerate(opts):
             c = j + 1
@@ -1969,6 +1980,84 @@ class Page:
         self._add("the headline figures", box, [s for r in rows for s in r[:2] if s is not None], high, put)
 
     # --------------------------------------------------------------------------------------------------- tables
+    def _scored(self, box, opts, rows, title, picked, weights):
+        """The table of compare(weights=..): the options one below the other, the best first, each mark on a tint as strong as it is high."""
+        try:
+            parts = [float(str(w).strip().rstrip("%")) for w in weights]
+        except ValueError:
+            parts = []
+        if len(parts) != len(rows) or not all(math.isfinite(w) and w >= 0 for w in parts) or not sum(parts):
+            raise ValueError(f"compare needs a weight for each of its {len(rows)} rows, in their order, such as weights=[60, 40] for two")
+        marks = []
+        for r in rows:
+            try:
+                got, = self._plotted("compare", opts, {str(r[0]): r[1:]}, "", "").values()
+            except ValueError:
+                got = [None]
+            if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in got):
+                raise ValueError(f'compare with weights works out a score, and "{_one_line(r[0])}" has an answer that is no mark: give each from 1 to 10, such as ("Cost", 8, 4)')
+            marks.append(got)
+        whole = sum(parts)
+        shares = [100 * w / whole for w in parts]
+        shown = [f"{w:.{0 if all(abs(x - round(x)) < 0.05 for x in shares) else 1}f}%" for w in shares]
+        if 80 <= whole <= 120 and abs(whole - 100) > 0.05:             # meant as percentages; 3, 2 and 1 are not
+            self._remark(f"the weights add up to {whole:g} and not to 100: the table shows them as {', '.join(shown)}")
+        highest = [max(got) for got in marks]
+        if min(map(min, marks)) < 0 or max(highest) > 10 >= min(highest):
+            self._remark("the marks do not stand on one scale, so the scores say little: give every answer from 1 to 10, the higher the better")
+        scores = [sum(w * got[i] for w, got in zip(shares, marks)) / 100 for i in range(len(opts))]
+        points = [f"{round(v + 1e-9, 1):.1f}" for v in scores]
+        order = sorted(range(len(opts)), key=lambda i: (-float(points[i]), i != picked, -scores[i]))
+        best = order[0]
+        if picked is not None and float(points[picked]) < float(points[best]):
+            self._remark(f"{_one_line(opts[picked])} is the pick, and {_one_line(opts[best])} scores higher ({points[best]} against {points[picked]}): say on the page why, or check the marks and weights")
+        own = _kit_tongue(self.deck, self.deck._story_title(self), " ".join([title, *(str(r[0]) for r in rows)]))
+        weight, score = {"fr": ("Poids", "Note"), "de": ("Gewicht", "Punkte"), "es": ("Peso", "Puntuación"), "ar": ("الوزن", "النتيجة")}.get(own, ("Weight", "Score"))
+        comma = any(re.search(r"\d,\d(?!\d\d)", str(v)) for r in rows for v in r[1:])                 # a writer of 7,5 reads 7,2
+        points, shown = ([v.replace(".", ",") for v in vs] if comma else vs for vs in (points, shown))
+        grid = [["", *(r[0] for r in rows), score], [weight, *shown, "100%"], *([_Name(opts[i]), *(r[i + 1] for r in rows), points[i]] for i in order)]
+        grid = [[str(v) if isinstance(v, (int, float)) else v for v in r] for r in grid]
+        first = min(0.4 * box.w, max(_wide(r[0], TABLE, True) for r in grid) + 0.3)
+        each = (box.w - first) / (len(rows) + 1)                         # the marks stand in even columns when their heads fit
+        even = each > 0.2 + max(_wide(w, TABLE, True) for v in grid[0] for w in _pieces(v))
+        self.table(box, grid, title=title, widths=[first, *[each] * (len(rows) + 1)] if even else None)
+        t = self.parts[-1].shapes[-1].table
+        low, high = min(map(min, marks)), max(highest)
+        loud = order.index(best if picked is None else picked) + 2
+
+        def reads(share):
+            behind = self.deck._hex(MAIN, share)
+            return _contrast(self.deck._hex(self.deck._on(MAIN, share)), behind) >= 4.6
+        top = next((share for share in (0.55, 0.5, 0.45, 0.4, 0.35) if reads(share)), 0.3)          # a near black house colour is no ground for ink at half
+        for i in range(len(grid)):
+            for c in range(len(grid[0])):
+                cell = t.cell(i, c)
+                par = cell.text_frame.paragraphs[0]
+                if c:
+                    cell.margin_left = cell.margin_right = Inches(0.04)
+                    par.alignment = PP_ALIGN.CENTER
+                color, bold = (MAIN if i == loud else INK), i in (0, loud) or c == len(grid[0]) - 1
+                if i == 1:
+                    color = self.deck._reads(TC.ACCENT_6)
+                if i > 1 and 0 < c < len(grid[0]) - 1:
+                    share = 0.08 + (top - 0.08) * ((marks[c - 1][order[i - 2]] - low) / (high - low) if high > low else 0.5)
+                    cell.fill.solid()
+                    self._tone(cell.fill, (MAIN, share))
+                    full, left = (colorsys.rgb_to_hls(*(int(code[k:k + 2], 16) / 255 for k in (0, 2, 4)))[2] for code in (self.deck._hex(MAIN), self.deck._hex(MAIN, share)))
+                    if full:                                 # a paler green is a calmer one and no turquoise
+                        etree.SubElement(cell._tc.tcPr.find(qn("a:solidFill"))[0], qn("a:satMod")).set("val", str(round(100000 * left / full)))
+                    color, bold = self.deck._on(MAIN, share), False
+                    for side in ("a:lnL", "a:lnR", "a:lnT", "a:lnB") if i > 2 else ("a:lnL", "a:lnR", "a:lnB"):        # the page shows between the tints
+                        _rule(cell, side, 38100, "bg1")
+                elif not i:
+                    _no_rule(cell, "a:lnB")
+                elif i == 1:
+                    _rule(cell, "a:lnB", 12700, "tx1")
+                else:
+                    _no_rule(cell, "a:lnB")
+                for run in par.runs:
+                    run.font.bold, run.font.color.theme_color = bold, self.deck._reads(color) if color == MAIN else color
+
     def table(self, box, rows, widths=None, total=False, mark=(), size=None, title=""):
         """rows[0] is the header. Columns of figures are set right by themselves. title: what it shows and its unit, when the
         header's first cell does not say it. total=True: the last row is the total. mark: numbers of the rows (header 0) to
@@ -4105,6 +4194,31 @@ def _speaks_last(k):
     return [c for c, _ in zip(itertools.cycle([MUTED, TC.ACCENT_6, DARK, _LIGHT]), range(k - 1))] + [MAIN]
 
 
+_SMALL_WORDS = {"en": "the and of to for by with from", "fr": "les des et du une au aux pour dans est sur", "de": "der die das und den dem ein eine mit für ist im zum zur",
+                "es": "el los las del una para con por se"}
+
+
+def _tongue(title, text):
+    """The language of a page where the kit adds a word of its own: "en", "fr", "de", "es" or "ar", and "" when in doubt. The title says whether
+    it is Arabic: an English page may quote Arabic, and the other way round."""
+    def arabic(t):
+        return sum(1 if _ARABIC.search(w) else -1 for w in re.findall(r"[^\W\d_]+", _plain(t))) > 0
+    words = re.findall(r"[^\W\d_]+", _plain(f"{title} {text}").casefold())
+    if arabic(title):
+        return "ar" if sum(w.startswith("ال") or w in ("في", "من", "على", "إلى") for w in words) > 1 else ""
+    found = sorted(((sum(w in small.split() for w in words), name) for name, small in _SMALL_WORDS.items()), reverse=True)
+    return found[0][1] if found[0][0] > 1 and found[0][0] > found[1][0] else ""
+
+
+def _kit_tongue(deck, title, *texts):
+    """The language of a word that the kit has to add: that of the title with the first of these texts that shows it, else with the titles of the
+    deck, and English when in doubt. A few letters tell Hebrew, Persian and Urdu, for which the kit has no words."""
+    texts = [*texts, " ".join([texts[-1], *(deck._story_title(p) for p in deck.pages)])]
+    if deck.rtl and re.search(r"[\u0600-\u06ff]", title):
+        return "en" if re.search(r"[پچژگکیےٹڈڑ]", f"{title} {texts[0]}") else "ar"
+    return next(filter(None, (_tongue(title, t) for t in texts)), "en")
+
+
 def _solid(fill, color):
     fill.solid()
     fill.fore_color.theme_color = color
@@ -4157,7 +4271,13 @@ _MIRRORED = ("a drawn picture may show the columns of a table mirrored, the firs
              "so leave their order as it is")
 
 
+def _no_rule(cell, tag):
+    for old in cell._tc.get_or_add_tcPr().findall(qn(tag)):
+        old.getparent().remove(old)
+
+
 def _rule(cell, tag, width, color):
+    _no_rule(cell, tag)
     pr = cell._tc.get_or_add_tcPr()
     ln = etree.Element(qn(tag))
     ln.set("w", str(width))
