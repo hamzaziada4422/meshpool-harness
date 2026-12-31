@@ -1884,7 +1884,8 @@ def _masked(d, boxes: list, k: float):
     out = [x for x in d.lines if not any(x.box[0] < b[2] and x.box[2] > b[0] and x.box[1] < b[3] and x.box[3] > b[1] for b in boxes)]
     for b in boxes:
         ImageDraw.Draw(im).rectangle(b, fill=(128, 128, 128))
-    return Drawn(im, out, d.only_picture, d.wordless, Counter("".join(x.text for x in out)))
+    figures = [x for x in d.figures if not any(x.box[0] < b[2] and x.box[2] > b[0] and x.box[1] < b[3] and x.box[3] > b[1] for b in boxes)]
+    return Drawn(im, out, d.only_picture, d.wordless, Counter("".join(x.text for x in out)), figures)
 
 
 def plan_on_last(got: Added) -> list:

@@ -31,6 +31,7 @@ SHARP = 2200                                          # pixels of the longer sid
 _INFILTER = "impress_pdf_import"
 _MIN_PT, _MAX_PT = 72.0, 4000.0                       # PowerPoint takes slides from 1 to 56 inches
 _MARKS = "%٪$€£¥"
+_POINTS = ".,٫٬/:-–"                                  # what holds a figure, a date, a ratio or a range together
 _NEAR = 0.6                                           # lines are the same line when their middles are this close, in heights
 
 
@@ -137,6 +138,7 @@ class Drawn:
     only_picture: bool = False
     wordless: bool = False                            # something is drawn on it, and none of it is text
     signs: Counter = field(default_factory=Counter)   # how often each letter, digit, % and currency sign stands on it
+    figures: list = field(default_factory=list)       # Line of each figure of two digits or more, as it is seen from left to right
 
 
 def _draw(page, fit: Fit, size) -> Drawn:
@@ -156,7 +158,8 @@ def _draw(page, fit: Fit, size) -> Drawn:
             box = (a * k, full.height - d * k, c * k, full.height - b * k)
             if text and box[2] > 0 and box[3] > 0 and box[0] < full.width and box[1] < full.height:
                 lines.append(Line(box, text))
-        signs = _signs(tp, fit, size)
+        signs, digits = _signs(tp, fit, size)
+        figures = [Line((a * k, full.height - d * k, c * k, full.height - b * k), text) for (a, b, c, d), text in _figures(digits)]
         bare = not lines and not _letters(tp.get_text_range() or "")
     finally:
         tp.close()
@@ -168,25 +171,46 @@ def _draw(page, fit: Fit, size) -> Drawn:
             x0, y0, x1, y1 = PL.obj_bounds(o)
             only = only or (x1 - x0) * (y1 - y0) >= 0.6 * area
     drawn = bare and not only and any(lo != hi for lo, hi in full.getextrema())
-    return Drawn(full, lines, only, drawn, signs)
+    return Drawn(full, lines, only, drawn, signs, figures)
 
 
-def _signs(tp, fit: Fit, size) -> Counter:
-    """LibreOffice keeps every letter it can read, so the count is the same on a good page whatever font or order it draws them in."""
+def _figures(digits: list) -> list:
+    """[(box, "1,350")] of the digits [(box, sign)], in the order they stand in from left to right. In points, up is more."""
+    out: list = []
+    for box, ch in sorted(digits, key=lambda x: x[0][0]):
+        for f in reversed(out[-40:]):
+            (a, b, c, d), said = f
+            tall = d - b if d - b > box[3] - box[1] else box[3] - box[1]
+            if -0.3 * tall < box[0] - c < 0.42 * tall and min(d, box[3]) - max(b, box[1]) > (0.6 * tall if ch.isdigit() and said[-1].isdigit() else -0.2 * tall):
+                f[0], f[1] = (a, min(b, box[1]) if ch.isdigit() else b, box[2], max(d, box[3]) if ch.isdigit() else d), said + ch
+                break
+        else:
+            if ch.isdigit():
+                out.append([box, ch])
+    return [(tuple(box), said.strip(_POINTS)) for box, said in out if sum(ch.isdigit() for ch in said) > 1]
+
+
+def _signs(tp, fit: Fit, size) -> tuple:
+    """(how many of each, [(box, digit, point or comma)]). LibreOffice keeps every letter it can read, so the count is the same on a good
+    page whatever font or order it draws them in."""
     import ctypes
 
     import pypdfium2.raw as raw
     out: Counter = Counter()
+    digits: list = []
     a, b, c, d = (ctypes.c_double() for _ in range(4))
     for i in range(min(tp.count_chars(), 40_000)):
         for ch in unicodedata.normalize("NFKC", chr(raw.FPDFText_GetUnicode(tp.raw, i) or 32)):
-            if ch.isalnum() or ch in _MARKS:
+            if ch.isalnum() or ch in _MARKS or ch in _POINTS:
                 raw.FPDFText_GetCharBox(tp.raw, i, a, b, c, d)
                 box = fit.put((a.value, c.value, b.value, d.value))
                 if 0 < box[0] + box[2] < 2 * size[0] and 0 < box[1] + box[3] < 2 * size[1]:      # not beside the slide
                     n = unicodedata.digit(ch, None)
-                    out[ch if n is None else str(n)] += 1
-    return out
+                    if n is not None or ch in _POINTS:
+                        digits.append((box, ch if n is None else str(n)))
+                    if ch not in _POINTS:
+                        out[ch if n is None else str(n)] += 1
+    return out, digits
 
 
 def _core(r) -> tuple:
@@ -280,6 +304,17 @@ def _other_words(old: Counter, new: Counter) -> bool:
     return any(ch.isdigit() or ch in _MARKS for ch in off) or sum(off.values()) > max(2, 0.02 * sum(old.values()))
 
 
+def _turned(old: list, new: list) -> bool:
+    """Whether a figure came back with its digits in another order: 24% as 42%, 2026 as 6202. The count of the digits is the same then.
+    Only a figure that stands in the place of the old one says so: figures move a little when their font is a wider one."""
+    for f in old:
+        a, b, c, d = f.box
+        here = [(min(c, g.box[2]) - max(a, g.box[0]), g.text) for g in new if min(d, g.box[3]) - max(b, g.box[1]) > -ROOM and min(c, g.box[2]) - max(a, g.box[0]) > 0.4 * (c - a)]
+        if here and f.text not in [t for _, t in here] and sorted(max(here)[1]) == sorted(f.text):
+            return True
+    return False
+
+
 def _text_fault(a, b, off, groups: list) -> str:
     """What is wrong with the words of the new page: gone, other, size, place, colour, crowded; "" when nothing is.
     off: how unlike each pixel is, for the whole page, so that what stands beside the words has its room too."""
@@ -358,17 +393,56 @@ def _crowded(pairs: list) -> bool:
     return bool(((now > ROOM) & (was < now / 2)).any())
 
 
+_FIGURE = re.compile(r"\d(?:[\d.,٫٬/:]*\d)?")
+
+
+def _right_figures(slide, page) -> bool:
+    """LibreOffice takes the digits of an Arabic line from the right when the file was printed by a browser: 24% was 42% on the slide. They
+    are put right from the page itself, whose order pdf_arabic knows. A line that isn't found there is left, and compare() sees it. The caller
+    holds pdfium_lock.LOCK."""
+    from meshpool_harness import pdf_arabic as A
+    from pptx.oxml.ns import qn
+    paras = [p for p in slide._element.iter(qn("a:p")) if A.ARABIC.search(said := "".join(t.text or "" for t in p.iter(qn("a:t")))) and re.search(r"\d\D?\d", said)]
+    right = [(_alphabet(line), _FIGURE.findall(line)) for line in A.page_text(page).splitlines() for line in line.split(A.WIDE)] if paras else []
+    done = False
+    for p in paras:
+        ts = [t for t in p.iter(qn("a:t")) if t.text]
+        said = "".join(t.text for t in ts)
+        letters, have = _alphabet(said), [(m.start(), m[0]) for m in _FIGURE.finditer(said)]
+        same = [f for w, f in right if len(f) == len(have) and w and sum((w & letters).values()) >= 0.8 * max(sum(w.values()), sum(letters.values()))
+                and sorted("".join(f)) == sorted("".join(x for _, x in have))]
+        if not same or any(f != same[0] for f in same):
+            continue                                  # not found, or two lines of the same words with other figures
+        now, chars = [x for _, x in have], list(said)
+        want = same[0] if all(sorted(x) == sorted(y) for x, y in zip(now, same[0])) else same[0][::-1]      # a range that was turned as a whole
+        if now == want or not all(sorted(x) == sorted(y) for x, y in zip(now, want)):
+            continue
+        for (at, x), y in zip(have, want):
+            chars[at:at + len(x)] = y
+        at = 0
+        for t in ts:
+            n = len(t.text)
+            t.text = "".join(chars[at:at + n])
+            at += n
+        done = True
+    return done
+
+
+def _alphabet(text: str) -> Counter:
+    return Counter(ch for ch in unicodedata.normalize("NFKC", text) if ch.isalpha())
+
+
 def compare(old: Drawn, new: Drawn) -> str:
     """Why the new page is not the old one, in a word, or "" when a person would call them the same. Room is given for what
     LibreOffice always does: everything a little lower, a missing font drawn in another one, thinner or wider."""
     import numpy as np
     a, b = np.asarray(old.image), np.asarray(new.image)
     if a.shape != b.shape:
-        new = Drawn(new.image.resize(old.image.size), new.lines, signs=new.signs)
+        new = Drawn(new.image.resize(old.image.size), new.lines, signs=new.signs, figures=new.figures)
         b = np.asarray(new.image)
     groups = _groups(old.lines, new.lines)
     off = np.maximum(_unlike(a, b), _unlike(b, a))
-    if fault := _text_fault(a, b, off, groups) or ("other" if _other_words(old.signs, new.signs) else ""):
+    if fault := _text_fault(a, b, off, groups) or ("other" if _other_words(old.signs, new.signs) or _turned(old.figures, new.figures) else ""):
         return fault
     for was, now in groups:                           # letters are judged above, by what they say, their size and colour
         off[_around(was + now, off.shape)] = 0
@@ -799,6 +873,10 @@ def _make(pdf: Path, tmp: Path, exe, ends: float, go_on) -> Made:
                 with PL.LOCK:
                     page = doc[i]
                     try:
+                        try:
+                            see = _right_figures(slide, page) or see
+                        except Exception as e:  # noqa: BLE001 - then compare() finds what is turned
+                            _note(e, "pdf_deck._right_figures")
                         things = _sheer_of(doc, page, fits[i])
                     finally:
                         page.close()
