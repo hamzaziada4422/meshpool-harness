@@ -86,7 +86,7 @@ def _given(b: Book, given: list, value) -> list:
     out = []
     for g in given:
         at, x = str(g.get("input") or ""), _at(b, g.get("input"))
-        if x is None or x.f is not None or x.key in b.areas or not (x.num or isinstance(x.v, _dt.date)):
+        if x is None or x.key in b.areas or not (x.given or x.f is None and isinstance(x.v, _dt.date)):
             what = "is worked out by a formula" if x is not None and (x.f or x.key in b.areas) else "is not a cell of this workbook with a figure"
             raise Refused(f"{at or 'A case without `input`'} {what}, so it is no input that can be moved. Name the cell where the figure is typed (excel_trace finds it).")
         name = effect._label(b, x)

@@ -205,7 +205,7 @@ class Tracer:
             elif cells and level >= depth:
                 mark, go = " (goes on)", False
                 stopped.append(y)
-            if y.typed:
+            if y.given:
                 typed[len(lines)] = y
             lines.append(pad + self.line(y) + mark)
             size += len(lines[-1]) + 1
@@ -231,7 +231,7 @@ class Tracer:
         for k, x in typed.items():
             first.setdefault(x.key, k)                         # a figure shown twice has its source once
         said = {k: S.source_of(self.b, typed[k]) for k in first.values()}
-        said = {k: s for k, s in said.items() if s or typed[k].key not in heads}         # a year over a column needs none
+        said = {k: s for k, s in said.items() if s or typed[k].f is None and typed[k].key not in heads}         # a year over a column needs none
         if not said:
             return lines
         if not any(said.values()):

@@ -580,6 +580,11 @@ class Cell:
         return self.f is None and self.num
 
     @property
+    def given(self) -> bool:
+        """A figure that hangs on no cell: a typed one, or one worked out of typed figures alone (=1200*12)."""
+        return self.num and (self.f is None or self.tree is not None and all(n[0] in "nou" or n[:2] == ("f", "SUM") for n in walk(self.tree)))
+
+    @property
     def link(self):
         """The one cell a formula only points at (=Inputs!C5), else None."""
         t = self.tree

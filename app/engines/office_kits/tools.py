@@ -572,7 +572,7 @@ def _lost(path: str, copy: str) -> str:
             "make the change there by hand if you want to keep it.") if lost else ""
 
 
-HOW_TO_FILL = ('To fill it, call excel_template again with values, {"Plan!C4": 1250}, and with sources, {"Plan!C4": "file, page, the words"}, for each figure that was read '
+HOW_TO_FILL = ('To fill it, call excel_template again with values, {"Plan!C4": 1250, "Plan!C5": "=1200*12"}, and with sources, {"Plan!C4": "file, page, the words"}, for each figure that was read '
                "somewhere.\n\n")
 
 

@@ -127,3 +127,23 @@ def test_a_new_figure_does_not_keep_the_source_of_the_old_one(tmp_path):
     assert not bad and "Lease of Maadi" in text and rent in text, text                       # no source given: the old one is named
     text, bad = D.office("excel_template", tmp_path, path="Club.xlsx", values={rent: 1200}, output="same.xlsx")
     assert not bad and "Lease of Maadi" not in text, text                                    # the same figure: its source still holds
+
+
+def test_a_figure_worked_out_of_typed_ones_keeps_its_source_and_can_be_a_case(tmp_path):
+    """31 Dec 2026: excel_template took "=1200+100" for a rent with its source; the trace then showed no source, and excel_cases called the cell a
+    formula that can't be moved and sent the agent to the trace, which ended at the same cell."""
+    rent, profit = _club(tmp_path)
+    assert '"=1200*12"' in D.office("excel_template", tmp_path, path="Club.xlsx")[0]         # the list says that a formula is taken
+    text, bad = D.office("excel_template", tmp_path, path="Club.xlsx", values={rent: "=1200+100"}, sources={rent: "Addendum of 3 March, page 2"}, output="new.xlsx")
+    assert not bad, text
+    text, bad = D.office("excel_trace", tmp_path, path="new.xlsx", cell=profit)
+    assert not bad and "=1200+100" in text and "Addendum of 3 March, page 2" in text and "EGP 1,200" not in text, text
+    text, bad = D.office("excel_cases", tmp_path, path="new.xlsx", result=profit, cases=[{"input": rent, "low": 1000, "high": 1500, "reason": "the two offers"}], output="cases.xlsx")
+    assert not bad and "is 27,600 today, 31,200 in the low case and 25,200 in the high case" in text and "not known" not in text, text
+    assert load_workbook(tmp_path / "cases.xlsx")["Inputs"][rent.partition("!")[2]].value == "=1200+100"
+
+
+def test_a_formula_that_reads_a_cell_is_still_no_input(tmp_path):
+    _, profit = _club(tmp_path)
+    text, bad = D.office("excel_cases", tmp_path, path="Club.xlsx", result=profit, cases=[{"input": "Plan!B4", "low": 1, "high": 2, "reason": "none"}])
+    assert bad and "worked out by a formula" in text, text
