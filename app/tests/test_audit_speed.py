@@ -4,6 +4,7 @@ import random
 import re
 import time
 import zipfile
+from datetime import date, timedelta
 
 import pytest
 from openpyxl import Workbook, load_workbook
@@ -100,10 +101,15 @@ def _blocks(n):
     return _sheets(Costs=rows)
 
 
-@pytest.mark.parametrize("layout", [_running, _links, _ledger, _loan, _wide, _blocks], ids=lambda f: f.__name__[1:])
+def _prices(n):
+    """A price for every day and its average over the last 14: one long line of dates, and a range in every row."""
+    return _sheets(Prices=[["Date", "Close, USD", "Average, 14 days, USD"], *[[date(2010, 1, 1) + timedelta(r), 50 + r * 7919 % 97 / 10, f"=AVERAGE(B{r - 13}:B{r})" if r > 14 else None] for r in range(2, n + 2)]])
+
+
+@pytest.mark.parametrize("layout", [_running, _links, _ledger, _loan, _wide, _blocks, _prices], ids=lambda f: f.__name__[1:])
 def test_a_formula_costs_the_same_in_a_longer_list(layout, tmp_path):
     """Eight times the rows. Before, a formula cost 13 times as much there in the wide rows, 8 in the links, 6 in the running total and 2.6 in the small
-    tables; the ledger and the loan are guards."""
+    tables; the ledger and the loan are guards. With prices by day one part of it cost 50 of the 74 seconds of 72,794 formulas (31 Dec 2026)."""
     cost = {}
     for n in (700, 5600):
         p = tmp_path / f"{n}.xlsx"

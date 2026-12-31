@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import re
 import time
+from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from datetime import date
 from functools import lru_cache
@@ -452,6 +453,7 @@ class Logic(Parts, More, Meaning, Beside):
             across = n[2] == n[4]
             spans[n[1], across][n[2] if across else n[3]][(n[3], n[5]) if across else (n[2], n[4])] += 1
         self._ends_of: dict = {}
+        self._along: dict = {}
         for x, fn, n in todo:
             self._years_missed(x, fn, n, spans)
         for t in self._tables("text", "case", "period"):
@@ -540,12 +542,15 @@ class Logic(Parts, More, Meaning, Beside):
         for t, ln, _ in b.place.get(cells[0].key, ()):
             if t.of != "period" or t.down == across:
                 continue
-            order = [i for i in t.order() if t.heads[i].period and i in ln.cells]
+            if (id(t), id(ln)) not in self._along:                 # once for a line: a moving average has a range for every row of a long list
+                self._along[id(t), id(ln)] = [i for i in t.order() if t.heads[i].period and i in ln.cells], {c.key for c in ln.cells.values()}
+            order, own = self._along[id(t), id(ln)]
             lo, hi = (n[3], n[5]) if across else (n[2], n[4])
             def over(first, last):
                 return swapped(x, n, n[2], first, n[4], last) if across else swapped(x, n, first, n[3], last, n[5])
-            used, left = [i for i in order if lo <= i <= hi], [i for i in order if not lo <= i <= hi]
-            if not left or len(used) < 2 or x.key in {c.key for c in ln.cells.values()}:
+            a, z = bisect_left(order, lo), bisect_right(order, hi)
+            used, left = order[a:z], order[:a] + order[z:]
+            if not left or len(used) < 2 or x.key in own:
                 return
             label = b.name(x) + " " + (b.named(x)[2].text if b.named(x)[2] is not None and not b.named(x)[2].period else "")
             ys = [y for y in W.years(label)]
@@ -559,7 +564,7 @@ class Logic(Parts, More, Meaning, Beside):
             if any(ch.isdigit() for ch in label) or any(p in W.norm(label) for p in _SOME):
                 return
             apart = {y.key for m in x.refs if m != n for y in b.inside(m)[:60]}
-            if any(ln.cells[i].key in apart for i in left) or fn == "AVERAGE" and (W.closing(label) or W.closing(ln.label)):
+            if apart and any(ln.cells[i].key in apart for i in left) or fn == "AVERAGE" and (W.closing(label) or W.closing(ln.label)):
                 return                                             # =B7+NPV(r,C7:L7): the first one is taken by itself; an average of balances is balance_averaged's to say
             if self._moves_along(x, n) or any(u.of == "period" and sum(1 for c in l2.cells.values() if c.tree is not None and _shape(c.tree) == _shape(x.tree)) >= 2 for u, l2, _ in b.place.get(x.key, ())):
                 return                                             # a running total, the last twelve months, each year of its own months
