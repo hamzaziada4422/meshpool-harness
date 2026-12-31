@@ -1240,22 +1240,26 @@ class Checkpoints:
 
     @contextlib.contextmanager
     def tool(self, name: str, args: dict, read_only: bool = False):
-        """Wrap one tool call (journal mode). See the module docstring."""
+        """Wrap one tool call (journal mode). See the module docstring. Yields a list that holds, once a shell command or
+        the like is over, the files that this call itself changed."""
+        did: list = []
         t = None if (self.mode != "journal" or read_only) else self._open_turn()
         if t is None:
-            yield
+            yield did
             return
         args = args if isinstance(args, dict) else {}
         if name in WRITE_TOOLS or name == "apply_patch":
             self._note_outside(t, name, args)
             with self._journal_paths(t, self._targets(name, args)):
-                yield
+                yield did
             return
         w = self._begin_window()
         try:
-            yield
+            yield did
         finally:
-            self._book(t, *self._end_window(w))
+            pre, post, *more = self._end_window(w)
+            did += [p for p in post if pre.get(p) != post[p]]
+            self._book(t, pre, post, *more)
             self._flush()
             self._save_cache()
 

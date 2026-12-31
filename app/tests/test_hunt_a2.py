@@ -370,3 +370,55 @@ def test_a_report_written_on_request_is_not_pushed_into_edits(shop):
     (shop.root / "prices.py").write_text('PRICES = {"croissant": 170}\n')
     line, back = shop("check the tests and report", "$printf 'one fails' > report.md", f"${RUN}", "The report is there.")
     assert back == [] and "report.md (new)" in line, line
+
+
+READS = ["python3 - <<'E'\nimport prices; print(prices.PRICES)\nE", "git log > /tmp/x_log", "cp prices.py /tmp/x_prices.py"]
+
+
+@pytest.mark.parametrize("last", READS)
+def test_a_command_that_wrote_no_file_of_the_turn_leaves_the_check_before_it(shop, last):
+    fix = SED + "; sed -i 's/== 180/== 190/' tests/test_prices.py"
+    line, back = shop("raise the croissant to 190 and tidy up", f"${fix}; rm old.txt", f"${RUN}", f"${last}", "Done.")
+    assert "Verified: pytest, 1 passed" in line and "old.txt (deleted)" in line and not back, line
+    line, _ = shop("raise it to 2000 and tidy up", "$sed -i 's/190/2000/' prices.py", f"${RUN}", f"${last}", "Done.", "Done.")
+    assert "1 failed" in line, line                                                # a failing one is not hidden either
+
+
+def test_a_change_after_the_check_still_makes_it_old(shop):
+    line, _ = shop("tidy up", f"${RUN}", f"${SED}", "Done.")
+    assert "nothing was run after the last change" in line, line
+    line, _ = shop("check the change", f"$printf 'A = 1\\n' > a.py; {RUN} > out.txt", "Done.")          # its own log is no change
+    assert "a.py (new)" in line and "out.txt (new)" in line and "nothing was run" not in line, line
+
+
+BUILD = "import pathlib\nfor p in ('dist', 'static'):\n    pathlib.Path(p, 'app.js').write_text('new')\n"
+
+
+@pytest.mark.parametrize("step", [["$python3 build.py", f"${RUN}"], [f"$python3 build.py && {RUN}"],
+                                  ["$printf new > dist/app.js", f"${RUN}"]])
+def test_output_a_build_wrote_again_makes_a_look_no_order_to_edit(shop, step):
+    (shop.root / "prices.py").write_text('PRICES = {"croissant": 170}\n')
+    (shop.root / "build.py").write_text(BUILD)
+    for d in ("dist", "static"):
+        (shop.root / d).mkdir()
+        (shop.root / d / "app.js").write_text("old")
+    line, back = shop("run the tests and tell me what fails", *step, "One test fails: it expects 180.")
+    assert back == [] and "static" not in line, line
+
+
+def test_what_a_checker_leaves_behind_is_no_change(shop):
+    leaves = [".ruff_cache/.gitignore", ".ruff_cache/0.1/18", "target/debug/a.o", ".coverage", "htmlcov/index.html", "app.tsbuildinfo"]
+    (shop.root / "check.py").write_text("import pathlib\nfor p in %r:\n    p = pathlib.Path(p)\n    p.parent.mkdir(parents=True, "
+                                        "exist_ok=True)\n    p.write_text(p.read_text() + 'x' if p.exists() else 'x')\n" % leaves)
+    for _ in range(2):                                                                 # new ones, then the same ones again
+        assert shop("run the tests and tell me what fails", "$python3 check.py", "All pass.") == ("", [])
+
+
+@pytest.mark.parametrize("cmd, path, named", [
+    ("sed -i 's/a/b/' src/*.py", "src/a.py", True), ("sed -i s/a/b/ *.py", "src/a.py", True), ("mv src/ lib/", "lib/a.py", True),
+    ("cd app && printf x > ./b.txt", "app/b.txt", True), ("python3 - <<'E'\nopen('out/b.txt','w')\nE", "out/b.txt", True),
+    ("ruff check .", ".ruff_cache/0.1/1", False), ("pytest tests", "tests/a.snap", False), ("rm -f data.py", "a.py", False),
+    ("ls *", "a.o", False)])
+def test_a_command_names_the_file_it_writes(cmd, path, named):
+    from meshpool_harness.agent import core as C
+    assert C._names_file(cmd, path) is named

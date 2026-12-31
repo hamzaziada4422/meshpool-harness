@@ -2501,6 +2501,17 @@ def _fails_of(c: dict) -> list:
 _FILE_WRITE_CMD = re.compile(r"\bsed\s+(?:-\w+\s+)*-\w*i|\btee\b|\bdd\b[^|;]*\bof=|\binstall\s+-m|\bcp\s|\bmv\s")
 
 
+def _names_file(cmd: str, path: str) -> bool:
+    """The command says which file it writes: by its name, a pattern (`*.py`), or the folder it copies or moves. A cache, a
+    report or a build's output that a checker leaves behind is named by nobody."""
+    p, words = Path(path), re.findall(r"[^\s'\"`=:;,()<>|&{}]+", cmd or "")
+    ends = {w.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] for w in words}
+    if p.name in ends or (_FILE_WRITE_CMD.search(cmd) and ends & set(p.parts[:-1])):
+        return True
+    return any(fnmatch.fnmatchcase(p.as_posix() if "/" in w else p.name, w.removeprefix("./"))
+               for w in words if re.search(r"[*?]", w) and re.search(r"\w", w))
+
+
 def _changes_things(call: dict) -> bool:
     """A tool call that may change files, run a command or reach out: anything not in READ_ONLY (office_task writes)."""
     name = str((call.get("function") or {}).get("name") or "")
@@ -7307,7 +7318,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         # script wrote is still this turn's work (QA report: a PDF the turn made was missing from Changed, 6/6)
         # what its shell commands did (sed -i, git rm, printf >), which the edit tools never saw
         code = (getattr(self, "profile", "") or "code") == "code"
-        shell = {p.replace("/", os.sep): st for p, st in (Agent._turn_changed(self) or [] if code else [])}
+        shell = {p.replace("/", os.sep): st for p, st in (Agent._shell_changed(self, deleted=True) if code else {}).items()}
         if not files and not made and not shell:
             return ""
         files = sorted(set(files) | set(made))
@@ -7340,8 +7351,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         more = f" and {len(rel) - 12} more" if len(rel) > 12 else ""
         after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits and c.get("kind") != "read"]
         if shell:            # the command that wrote the file is not the check of it, unless it ran a test after writing
-            n = max((i for i, c in enumerate(after) if any(PR.writes(x) or _FILE_WRITE_CMD.search(x)
-                                                           for x in PR._segments(c["cmd"]) if not _is_test_cmd(x))), default=-1)
+            mine = {r.replace(os.sep, "/") for r in rel}
+            n = max((i for i, c in enumerate(after) if mine & set(c.get("wrote") or ()) and not all(
+                _is_test_cmd(x) or T.read_only(x) for x in PR._segments(c["cmd"]))), default=-1)
             after = after[n if n >= 0 and _tests_after_own_edit(after[n]["cmd"]) else n + 1:]
         if after:
             real = [c for c in after if not _no_match(c["cmd"], c["code"], c.get("tail", ""))]
@@ -7371,22 +7383,27 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             check += "  \n**Independent check:** " + GR.receipt_line(rv)
         return f"**Changed:** {', '.join(parts)}{more}  \n**Checked:** {check}"
 
-    def _turn_changed(self) -> list | None:
-        """What the open turn did to the folder, by any tool (checkpoints.turn_changed); None when nothing can tell."""
+    def _shell_changed(self, deleted: bool = False) -> dict:
+        """{path: "added", "modified" or "deleted"} of what this turn's shell commands did to files they name (sed -i, git rm,
+        printf >), and with `deleted` of every file that is gone. {} when nothing can tell."""
         try:
             cp = getattr(self, "checkpoint", None)
-            return cp.turn_changed() if cp is not None else None
+            did = dict(cp.turn_changed() or ()) if cp is not None else {}
         except Exception:  # noqa: BLE001 - without it, the edit tools' own list decides as before
-            return None
+            return {}
+        ran = self.ws.commands[getattr(self.ws, "turn_cmd0", 0):] if did else []
+        named = {p for c in ran for p in c.get("wrote") or () if _names_file(c["cmd"], p)}
+        return {p: st for p, st in did.items() if p in named or deleted and st == "deleted"}
 
     def _changed_code(self) -> bool:
         """This turn changed or deleted a program file the person had. Whatever the request sounded like, a check that failed
-        after that is not left unsaid ("raise the price to 190 and check the tests" reads as a request to look)."""
-        did = self._turn_changed()
-        if did is None:
-            new = getattr(self.ws, "turn_new", ()) or ()
-            did = [(f, "modified") for f in getattr(self.ws, "turn_files", ()) or () if f not in new]
-        return any(st != "added" and Path(p).suffix.lower() in _CRITIC._CODE_EXT for p, st in did)
+        after that is not left unsaid ("raise the price to 190 and check the tests" reads as a request to look). What stands in
+        a build's folder is its output, not such a file."""
+        from meshpool_harness.checkpoints import SKIP_DIRS
+        new = getattr(self.ws, "turn_new", ()) or ()
+        did = [os.path.relpath(f, self.root) for f in getattr(self.ws, "turn_files", ()) or () if f not in new]
+        did += [p for p, st in self._shell_changed().items() if st != "added"]
+        return any(Path(p).suffix.lower() in _CRITIC._CODE_EXT and not set(Path(p).parts[:-1]) & SKIP_DIRS for p in did)
 
     _GATE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
 
@@ -10713,7 +10730,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             if allowed and not steer and name != "ask_user":   # an open question is not a step that ran
                 self._begun[cid] = (name, args, is_mcp)    # from here on it may have gone through (agent/outside.py)
             if cp_ctx and allowed and not steer:
-                cp_ctx.__enter__()
+                did = cp_ctx.__enter__()
                 cp_on = True
             if steer:
                 out, ok = steer, False
@@ -10923,6 +10940,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         finally:
             if cp_on:
                 cp_ctx.__exit__(None, None, None)
+                if did and len(self.ws.commands) > n_cmds0:
+                    self.ws.commands[-1]["wrote"] = list(did)      # which files this command itself changed (receipt)
                 if ok and not denied and (name == "bash_start" or (
                         name == "exec_command" and T.exec_session_id(locals().get("out")) is not None)):
                     cp.window_open()                    # the background process may still change files
