@@ -396,24 +396,24 @@ def _name(agent, p: Path) -> str:
 
 def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None:
     """A document, deck, sheet, PDF, image or chart the turn made, unless the turn already looked at it (view_output,
-    read_document) or an engine made and checked it. One file is drawn, the newest deck or PDF before the newest
-    of the others: a Word file and a workbook have the office check too. "docs": all documents, "others": those nobody looked at."""
+    read_document) or an engine made and checked it. The newest is drawn, whatever its kind: a turn also fetches files (a signed
+    lease, a supplier's deck), nothing here can tell those from its own work, and what it writes about them comes after them.
+    "docs": all documents, "others": those nobody looked at, which are named. "looked": the turn looked itself, nothing is drawn."""
     changed = _changed(agent, g) if changed is None else changed
     files = [p for p in changed if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
              and not p.name.startswith("~$") and not _NOT_UI.search(p.name)]
     if not files:
         return None
-    papers = {(p.parent, p.stem) for p in files if p.suffix.lower() in _DECKS | {".docx", ".doc", ".odt", ".rtf"}}
-    docs = [p for p in files if p.suffix.lower() in DOC_EXT                   # not the PDF saved beside its document: the same pages
-            and (p.suffix.lower() != ".pdf" or (p.parent, p.stem) not in papers)]
-    left = _unseen(agent, g, docs) if docs else [] if seen(agent, g, files) else files
-    if not left:                             # its author or the engine looked at it: no second model reads it too
+    papers = {(p.parent, p.stem): p for p in files if p.suffix.lower() in _DECKS | {".docx", ".doc", ".odt", ".rtf"}}
+    main = max(files, key=lambda p: (p.suffix.lower() in DOC_EXT, p.stat().st_mtime))
+    own = lambda p: papers.get((p.parent, p.stem), p) if p.suffix.lower() == ".pdf" else p  # noqa: E731 - the PDF saved beside its document: the same pages
+    main, docs = own(main), [p for p in files if p.suffix.lower() in DOC_EXT and own(p) == p]
+    since, looked = getattr(agent, "_turn_started", 0), seen(agent, g, files)
+    others = [p for p in _unseen(agent, g, docs) if (looked or p != main) and not _engine_built({"file": p}, since)]
+    others.sort(key=lambda p: (p.suffix.lower() in _DECKS, p.stat().st_mtime, p.name), reverse=True)       # the slides are named first
+    if looked and not others:                # its author or the engine looked at it: no second model reads it too
         return None                          # (the owner, 26 Dec 2026: no more reviewers)
-    left = [p for p in left if not _engine_built({"file": p}, getattr(agent, "_turn_started", 0))] or left
-    left.sort(key=lambda p: (p.suffix.lower() in _DECKS | {".pdf"}, p.stat().st_mtime, p.name), reverse=True)
-    main = left[0]
-    return {"file": str(main), "label": _name(agent, main), "files": files, "docs": docs,
-            "others": left[1:] if docs else []}
+    return {"file": str(main), "label": _name(agent, main), "files": files, "docs": docs, "others": others, "looked": looked}
 
 
 # ---------- rendering a web page -----------------------------------------------------------------------------------------
@@ -1341,9 +1341,12 @@ def _measured_line(kind: str, st: dict) -> str:
         bits.append("still open: " + _told(after, last))
     if not bits:
         bits.append("no problems found")
-    rest = st.get("unseen") or []                             # made in the same turn, and nobody saw their pages
-    left = f" Not checked: {len(rest)} file{'s were' if len(rest) > 1 else ' was'} not looked at: {_join(rest)}." if rest else ""
-    return f"Checked: {where}; " + "; ".join(bits) + "." + left
+    return f"Checked: {where}; " + "; ".join(bits) + "." + _left_out(st.get("unseen") or [])
+
+
+def _left_out(names: list) -> str:
+    """The documents of the same turn whose pages nobody saw."""
+    return f" Not checked: {len(names)} file{'s were' if len(names) > 1 else ' was'} not looked at: {_join(names)}." if names else ""
 
 
 def _told(xs: list, res: dict) -> str:
@@ -1687,6 +1690,11 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             st["done"] = True
             return False, final
         kind, target = st["kind"], st["target"]
+        others = [_name(agent, p) for p in target.get("others") or []]
+        if target.get("looked"):                      # the turn looked itself: nothing is drawn or sent back, the rest is named
+            st["done"] = True
+            line = "" if hand_over_now(agent, g) or _conversion_only(target, request_of(agent, g)) else _left_out(others).strip()
+            return False, _close(agent, final, line) if line else final
         if hand_over_now(agent, g):                   # "give me the file now": no more review rounds, it is delivered
             st["done"] = True
             g["claims_done"] = True
@@ -1704,7 +1712,7 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             return False, _close(agent, final, opens_line(target["files"]))
         if kind == "doc" and not st.get("rounds") and _engine_built(target, getattr(agent, "_turn_started", 0)):
             st["done"] = True                          # the valuation engine's own gate and MD rubric judged it
-            return False, _close(agent, final, opens_line(target["files"]))
+            return False, _close(agent, final, opens_line(target["files"]) + _left_out(others))
         if target.get("none"):
             st["done"] = True
             line = f"Checked: could not look at the page: {target['none']}."

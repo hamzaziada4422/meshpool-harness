@@ -15,7 +15,7 @@ def step(tool, **args):
     return {"tool": tool, "ok": True, **({"path": args["path"]} if "path" in args else {})}
 
 
-@pytest.mark.parametrize("names, steps, drawn", [
+@pytest.mark.parametrize("names, steps, unseen", [
     (("VAT.xlsx", "Memo.docx"), [step("mcp__meshpool_office__recalc_and_read", path="VAT.xlsx")], ["Memo.docx"]),
     (("Board.pptx", "Memo.docx"), [step("mcp__meshpool_browser__view_output", path="Board.pptx", pages="1-3")], ["Memo.docx"]),
     (("Board.pptx", "Memo.docx"), [step("mcp__meshpool_office__read_document", path="Memo.docx")], ["Board.pptx"]),
@@ -27,10 +27,11 @@ def step(tool, **args):
     (("Board.pptx", "Memo.docx"), [step("mcp__meshpool_browser__view_output", path="out/pages/page-1.png")], []),                  # whose page is not known
     (("Board.pptx", "Memo.docx"), [step("mcp__meshpool_browser__view_output")], [])],
     ids=["workbook recalculated", "deck viewed", "memo read", "a deck's text", "both", "made by the engine", "a longer name", "arabic", "its pages", "no path"])
-def test_a_look_counts_for_the_file_it_was_at(proj, tmp_path, names, steps, drawn):  # noqa: F811
+def test_a_look_counts_for_the_file_it_was_at(proj, tmp_path, names, steps, unseen):  # noqa: F811
+    """The files it was not at are named. Nothing is sent back about them: the turn may only have fetched them."""
     draw = A5.Drawn(tmp_path)
     _, line, _ = A5.look(proj, A5.files(proj, *names), draw, trace=[WRITE, *steps])
-    assert draw.names == drawn and "Not checked" not in line, line
+    assert ([x for x in names if x in line.partition("not looked at: ")[2]] or draw.names) == unseen, line
 
 
 @pytest.mark.parametrize("name", ["Q4. fixed costs.xlsx", "Still open: items.xlsx", "3. Fixed, still open: b.docx", "Not checked: x.docx"])
