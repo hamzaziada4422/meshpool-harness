@@ -484,3 +484,52 @@ def test_steps_after_the_roll_name_cells_where_they_are_then(tmp_path):
     p = make("appendix", tmp_path)
     edit(p, ROLL, {"op": "set_cell", "sheet": "Model", "cell": "E4", "value": -6})
     assert formulas(p)["Model", "E4"] == -6 and near(shown(p, "Model", "E5"), 133.1 * .3 - 6) and EB.names_cell("Model!E4", "Model", "E4")
+
+
+# ---------------------------------------------------------------- assumptions listed one under the other
+def listed(names=("Growth 2026", "Growth 2027", "Growth 2028"), after="Tax rate", ref=lambda k: f"In!$B${k}", named=False):
+    """Assumptions in a list, one row for each year, that a model across reads one after the other."""
+    from openpyxl.workbook.defined_name import DefinedName
+    rows = [["Assumption", "Value", "Source"], *[[n, v, f"Board paper {2025 + k}"] for k, (n, v) in enumerate(zip(names, (.08, .07, .06)))], [after, .25, "Law"], ["Mean growth", "=AVERAGE(B2:B4)", None]]
+    c = "BCDE"
+    m = [["USD m", "2025A", "2026E", "2027E", "2028E"], ["Sales", 100, *[f"={c[k]}2*(1+{ref(k + 2)})" for k in range(3)]], ["Tax", *[f"=-{x}2*0.2*In!$B$5" for x in c]]]
+    wb = AB.book(In=rows, M=m)
+    for k in range(3) if named else ():
+        wb.defined_names[f"growth_{2026 + k}"] = DefinedName(f"growth_{2026 + k}", attr_text=f"In!$B${k + 2}")
+    return wb
+
+
+@pytest.mark.parametrize("names,new", [(("Growth 2026", "Growth 2027", "Growth 2028"), "Growth 2029"), (("g_fy2026", "g_fy2027", "g_fy2028"), "g_fy2029"), (("Year 1", "Year 2", "Year 3"), "Year 4"),
+                                       (("نمو ٢٠٢٦", "نمو ٢٠٢٧", "نمو ٢٠٢٨"), "نمو ٢٠٢٩"), (("Croissance FY26E", "Croissance FY27E", "Croissance FY28E"), "Croissance FY29E")])
+def test_a_list_with_a_row_for_each_year_gets_the_new_year(tmp_path, names, new):
+    p = saved(tmp_path, listed(names))
+    msg = edit(p, ROLL)
+    f = formulas(p)
+    assert f["In", "A5"] == new and f["In", "B5"] == .06 and ("In", "C5") not in f and f["In", "A6"] == "Tax rate" and f["In", "B7"] == "=AVERAGE(B2:B5)"
+    assert f["M", "F2"] == "=E2*(1+In!$B$5)" and f["M", "F3"] == "=-F2*0.2*In!$B$6" and f["M", "B3"] == "=-B2*0.2*In!$B$6"
+    assert near(shown(p, "M", "F2"), 100 * 1.08 * 1.07 * 1.06 * 1.06) and names_cell(msg, "In", "B5")
+    edit(p, ROLL)
+    assert formulas(p)["M", "G2"] == "=F2*(1+In!$B$6)" and formulas(p)["In", "A7"] == "Tax rate"
+
+
+def test_a_name_for_each_year_gets_the_new_year(tmp_path):
+    p = saved(tmp_path, listed(ref=lambda k: f"growth_{2024 + k}", named=True))
+    msg = edit(p, {**ROLL, "periods": 2})
+    f = formulas(p)
+    assert f["M", "F2"] == "=E2*(1+growth_2029)" and f["M", "G2"] == "=F2*(1+growth_2030)" and snapshot(p)["names"]["growth_2030"].replace("$", "") == "In!B6" and "growth_2030" in msg
+    assert near(shown(p, "M", "G2"), 100 * 1.08 * 1.07 * 1.06 ** 3)
+
+
+def test_a_list_that_goes_further_than_the_model_is_read_on(tmp_path):
+    p = saved(tmp_path, listed(after="Growth 2029"))
+    msg = edit(p, ROLL)
+    f = formulas(p)
+    assert f["M", "F2"] == "=E2*(1+In!$B$5)" and f["In", "A5"] == "Growth 2029" and f["In", "B5"] == .25 and f["In", "A6"] == "Mean growth" and "row of its own" not in msg
+
+
+@pytest.mark.parametrize("names", [("Growth, first year", "Growth, next year", "Growth, then"), ("Shops", "Web", "Wholesale")])
+def test_the_new_period_never_reads_the_next_thing_in_a_list(tmp_path, names):
+    p = saved(tmp_path, listed(names))
+    msg = edit(p, ROLL)
+    f = formulas(p)
+    assert f["M", "F2"] == "=E2*(1+In!$B$4)" and f["In", "A5"] == "Tax rate" and "the last there is" in msg

@@ -87,7 +87,7 @@ def read(v) -> When | None:
 
 def named_in(text: str) -> list[When]:
     """Every period that words name: "Net 2025-2027", "Cash at the end of Q4 2026"."""
-    text = str(text).replace("_", " ")
+    text = re.sub(r"\b([^\W\d_]{2}\d{2})[AEFBPaefbp]\b", r"\1", str(text).replace("_", " "))         # FY27E as FY27
     ws, out = W.norm(text).split(), []
     for n in (3, 2, 1):
         for k in range(len(ws) - n + 1):
