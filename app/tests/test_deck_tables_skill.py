@@ -539,18 +539,24 @@ _ASKS = [["Step", "Days", "What we ask", "Owner"], ["Desk", "-5", "Two more desk
          ["Nurse", "-7", "Call list", "Matron"]]
 
 
+_QUOTE = [["Item", "Pieces", "Price", "Sum"], ["Towel", "10", "€4", "€40"], ["Sheet", "5", "€8", "€40"], ["Rug", "1", "€30", "€30"]]
+
+
 @pytest.mark.parametrize("rows, named", [
-    (_ASKS + [["Total", "-20", "", ""]], ""),
-    ([["البند", "المبلغ", "المسؤول"], ["إيجار", "٥٠٠", "ليلى"], ["كهرباء", "٢٠٠", "عمر"], ["الإجمالي", "٧٠٠", ""]], ""),
-    ([["Item", "Pieces", "Price", "Sum"], ["Towel", "10", "€4", "€40"], ["Sheet", "5", "€8", "€40"], ["Total", "15", "", "€80"]], ""),
-    ([["Region", "Share", "Lead"], ["North", "55%", "Ana"], ["South", "35%", "Ben"], ["All", "45%", ""]], ""),      # an average
-    (_ASKS[:2] + [["Lab", "-8", "Night shift", ""]] + _ASKS[3:] + [["Total", "-20", "", ""]], "'Owner' has empty cells in row 2."),
-    (_ASKS[:3] + [["Nurse", "-7", "", "Matron"]], "'What we ask' has empty cells in row 3"),             # a row like the others
-    (_ASKS[:2] + [["Lab", "", "Night shift", "Lab lead"]] + _ASKS[3:], "'Days' has empty cells in row 2"),
+    (_ASKS + [["Total", "-20", "", ""]], "'Owner' has empty cells in row 4"),
+    ([["البند", "المبلغ", "المسؤول"], ["إيجار", "٥٠٠", "ليلى"], ["كهرباء", "٢٠٠", "عمر"], ["الإجمالي", "٧٠٠", ""]], "'المسؤول'"),
+    (_QUOTE + [["Net", "", "", "€110"], ["VAT 19%", "", "", "€20.90"], ["Total", "", "", "€130.90"]], "'Pieces' has empty cells in rows 4, 5, 6"),
+    (_QUOTE + [["Total incl. VAT", "", "", "€130.90"]], "'Price' has empty cells in row 4"),
+    ([["Region", "Sales", "Lead"], ["Total", "90", ""], ["North", "50", "Ana"], ["South", "40", "Ben"]], "'Lead' has empty cells in row 1"),
+    (_ASKS[:2] + [["Lab", "", "Night shift", "Lab lead"]] + _ASKS[3:], "'Days' has empty cells in row 2"),      # a hole, perhaps
+    ([["Site", "Budget", "Owner"], ["Cairo", "50", "Ana"], ["Giza", "40", "Ben"], ["Luxor", "30", ""]], "'Owner' has empty cells in row 3"),
 ])
-def test_p24_says_nothing_about_the_empty_cells_of_a_total_and_still_names_a_hole(tmp_path, rows, named):
+def test_empty_cells_of_a_table_are_a_question_and_never_sent_back(tmp_path, rows, named):
     from engines.forge import visual_check as V
+    from engines.forge.findings import report
     out = []
     V._p24(1, Presentation(str(_hand_table(tmp_path / "t.pptx", rows))).slides[0], out)
-    said = " ".join(f["message"] for f in out if f["check"] == "empty_box" and "table column" in f["message"])
-    assert (named in said) if named else not said, said
+    said = [f for f in out if "table column" in f["message"]]
+    assert len(said) == 1 and named in said[0]["message"] and said[0]["message"].endswith("Is that on purpose?") and "Fill it" not in said[0]["message"]
+    assert said[0]["severity"] == "info"
+    assert report({"rules": {"P24": "warn"}, "failures": said}, said) == "Nothing to put right."
