@@ -2329,7 +2329,6 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
             if note:
                 print(note, file=sys.stderr)
             if output_last_message:
-                from pathlib import Path
                 Path(output_last_message).expanduser().write_text(front.answer(), encoding="utf-8")
             if json_out:
                 sys.__stdout__.write(json.dumps(front.result(failed), ensure_ascii=False, default=str) + "\n")

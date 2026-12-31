@@ -252,3 +252,14 @@ def test_try_again_never_sends_another_messages_picture(proj, monkeypatch):  # n
     for f in Path(s.attachments_dir()).glob("*.png"):
         f.unlink()
     assert not s._retry_images(at[0]), "gone: no picture rather than another one"
+
+
+# ---------- the terminal --------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("last", [False, True])
+def test_the_persons_hook_runs_when_the_terminal_ends(monkeypatch, proj, tmp_path, last):  # noqa: F811
+    from meshpool_harness.agent import extras as EXE
+    ran = []
+    monkeypatch.setattr(EXE, "run_hooks", lambda root, event, *a, **k: ran.append((Path(root), event)) or [])
+    kw = {"prompt": "how are costs?", "output_last_message": str(tmp_path / "last.txt")} if last else {}
+    start(monkeypatch, proj, **kw)
+    assert [r for r in ran if r[1] == "SessionEnd"] == [(proj, "SessionEnd")], ran
