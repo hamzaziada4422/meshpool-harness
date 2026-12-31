@@ -7401,9 +7401,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         a build's folder is its output, not such a file."""
         from meshpool_harness.checkpoints import SKIP_DIRS
         new = getattr(self.ws, "turn_new", ()) or ()
-        did = [os.path.relpath(f, self.root) for f in getattr(self.ws, "turn_files", ()) or () if f not in new]
-        did += [p for p, st in self._shell_changed().items() if st != "added"]
-        return any(Path(p).suffix.lower() in _CRITIC._CODE_EXT and not set(Path(p).parts[:-1]) & SKIP_DIRS for p in did)
+        did = [f for f in getattr(self.ws, "turn_files", ()) or () if f not in new]
+        did += [p for p, st in self._shell_changed().items() if st != "added" and not set(Path(p).parts[:-1]) & SKIP_DIRS]
+        return any(Path(p).suffix.lower() in _CRITIC._CODE_EXT for p in did)
 
     _GATE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
 
