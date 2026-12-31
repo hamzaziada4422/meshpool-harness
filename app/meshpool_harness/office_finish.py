@@ -387,7 +387,7 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
             kept = theirs(p, sent)[1] if sent else set()
             known = {x.get("where") for x in out["fails"] + out["tell"]}
             out["tell"] += [_typed_over(x, keep=True) for x in (slips(p, kept) if kept else []) if x["where"] not in known]
-            if light:                                 # (a file made on a message that isn't read as an order for a model, in French for one, is new all the same)
+            if light and LATE not in out["unchecked"]:      # (a file made on a message that isn't read as an order for a model, in French for one, is new all the same)
                 before = _before(p, sent, was, there)
                 _expert(p, out, None, words or request, edit=before != b"", old=before)
         except Exception as e:  # noqa: BLE001 - the other checks stand
