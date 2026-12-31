@@ -1349,6 +1349,8 @@ class Book:
 
     def _unit_of(self, x: Cell) -> tuple:
         name, unit_, _ = self.row_name(x.sheet, x.r, x.c)
+        if unit_ and x.f is not None and any(self._text(y) == unit_ and any(z.sheet == x.sheet and z.r == x.r for z in self.one.get(y.key, ())) for y in self.by_sheet[x.sheet][x.r].values()):
+            unit_ = ""                                             # =IF(D5="GBP thousand",C5*1000,C5): the unit is that of the figure as given, and the row works with it
         lab, k, head = self.named(x)
         own = W.unit(unit_) if unit_ else ""
         if not own and head is not None:
