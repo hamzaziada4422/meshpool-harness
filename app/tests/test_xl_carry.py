@@ -139,6 +139,8 @@ def test_names_rules_lists_merges_and_print_areas(tmp_path):
     ws = wb["Inputs"]
     assert wb.defined_names["Rate_of_tax"].attr_text == "Inputs!$B$4" and str(ws.merged_cells) == "D4:E4" and ws.print_area == "'Inputs'!$A$1:$B$6" and ws.freeze_panes == "B2"
     assert ws["A2"].hyperlink.target == "https://example.com/a?b=1&c=2" and ws.data_validations.dataValidation[-1].formula1 == '"Low,High"'
+    names = [t.name for t in PK.children(sheet_xml(p, "Inputs"))]
+    assert names == sorted(names, key=C._ORDER.get) and "<row" in PK.split_cells(sheet_xml(p, "Inputs"))[1]
     assert [r.dxf.fill.bgColor.rgb for cf in ws.conditional_formatting for r in cf.rules][-1] == "00FFC7CE"
 
 
@@ -168,6 +170,12 @@ def test_each_can_be_taken_away_again(tmp_path):
     ws = openpyxl.load_workbook(p)["Summary"]
     assert ws["B2"].comment is None and not ws.merged_cells and ws["A2"].hyperlink is None and "Note" not in now["xl/drawings/vmlDrawing1.vml"].decode()
     assert all(now[n] == was[n] for n in was if n not in ("xl/workbook.xml", "[Content_Types].xml", sheet_part(p, "Summary")))
+
+
+def test_cells_that_are_parted_again_moved_nothing(tmp_path):
+    p = book(tmp_path, cells('<row r="1"><c r="A1"><v>1</v></c><c r="B1"/></row><row r="2"><c r="A2"/><c r="B2"/></row>', '<mergeCells count="1"><mergeCell ref="A1:B2"/></mergeCells>'))
+    ok(p, lambda wb: wb["S"].unmerge_cells("A1:B2"), SHEET)
+    assert "mergeCell" not in sheet_xml(p, "S")
 
 
 def test_one_column_of_a_group_gets_its_own_width(tmp_path):
@@ -225,6 +233,37 @@ def test_the_order_of_calculation_loses_only_the_cell_without_a_formula(tmp_path
     assert len(left) == len(refs) - 1 and not any(a["r"] == "C2" and a.get("i") == "2" for a in left)
 
 
+def test_an_edit_after_an_edit(tmp_path):
+    """Heights stand among the cells, a cell under a merged one has no look openpyxl reads, a blank result stays blank: each made the second save give up."""
+    p = make("tracker", tmp_path)
+    say = [carry(p, change)[0] for change in (
+        lambda wb: setattr(wb["By type"].row_dimensions[3], "height", 33), lambda wb: wb.create_sheet("New"), lambda wb: wb["By type"].__setitem__("A3", None), lambda wb: wb["By type"].__setitem__("A3", "Rent"),
+        lambda wb: wb["By type"].merge_cells("F1:G2"), lambda wb: [setattr(c, "font", Font(size=14)) for r in wb["By type"]["F1:G2"] for c in r], lambda wb: wb["New"].__setitem__("B2", 1))]
+    assert all(g.ok for g in say), [g.why for g in say]
+    assert openpyxl.load_workbook(p)["By type"].row_dimensions[3].height == 33
+
+
+def test_what_stands_beside_the_cells_is_in_the_order_the_format_wants(tmp_path):
+    """Excel calls a sheet damaged whose elements stand in another order; the other programs don't mind."""
+    p = make("tracker", tmp_path)
+
+    def change(wb):
+        ws = wb.create_sheet("All")
+        ws["A1"] = 5
+        ws["A1"].comment, ws["A1"].hyperlink = Comment("x", "y"), "https://example.com"
+        ws.column_dimensions["A"].width, ws.freeze_panes, ws.print_options.gridLines, ws.page_setup.orientation = 30, "B2", True, "landscape"
+        ws.merge_cells("C1:D1")
+        ws.conditional_formatting.add("A1:A9", CellIsRule(operator="lessThan", formula=["0"], font=Font(bold=True)))
+        lst = DataValidation(type="whole", formula1="1", formula2="9")
+        lst.add("A1")
+        ws.add_data_validation(lst)
+        ws.auto_filter.ref, ws.protection.sheet, ws.oddFooter.center.text = "A1:A9", True, "Page &P"
+    got, _, _ = carry(p, change)
+    assert got.ok, got.why
+    names = [t.name for t in PK.children(sheet_xml(p, "All"))]
+    assert names == sorted(names, key=C._ORDER.get) and len(set(names)) == len(names) and {"cols", "mergeCells", "hyperlinks", "legacyDrawing", "sheetProtection", "headerFooter"} <= set(names)
+
+
 # ---------------------------------------------------------------- nothing changed, nothing written
 @pytest.mark.parametrize("name", EB.BOOKS)
 def test_an_untouched_workbook_is_the_same_bytes(tmp_path, name):
@@ -256,7 +295,7 @@ def test_what_it_doesnt_know_is_not_half_done(tmp_path, name, change):
     assert not got.ok and got.why and p.read_bytes() == data
 
 
-@pytest.mark.parametrize("fault", ["another value", "another cell lost", "a look lost", "a width lost"])
+@pytest.mark.parametrize("fault", ["another value", "another cell lost", "a look lost", "a width lost", "in the wrong place"])
 def test_a_fault_in_the_saver_is_caught_and_the_old_way_is_taken(tmp_path, monkeypatch, fault):
     """The new file is read back and compared: a fault planted in the writer never reaches the person's file, and the edit is done all the same."""
     p = make("appendix", tmp_path)
@@ -268,16 +307,18 @@ def test_a_fault_in_the_saver_is_caught_and_the_old_way_is_taken(tmp_path, monke
         monkeypatch.setattr(C._Edit, "_data", lambda *a: re.sub(r'<c r="B3".*?</c>', "", real(*a), count=1))
     elif fault == "a look lost":
         monkeypatch.setattr(C._Styles, "number", lambda self, look: 0)
+    elif fault == "in the wrong place":                              # openpyxl reads it all the same, Excel calls the file damaged
+        monkeypatch.setattr(C, "_put", lambda xml, name, new, order: PK.append(xml, new))
     else:
         monkeypatch.setattr(C._Edit, "_cols", lambda self, xml, *a: xml)
     step = {"another value": {"op": "set_cell", "sheet": "Inputs", "cell": "B2", "value": 1234}, "another cell lost": {"op": "set_cell", "sheet": "Inputs", "cell": "B2", "value": 1234},
-            "a look lost": {"op": "set_format", "sheet": "Inputs", "range": "B2", "bold": True}, "a width lost": {"op": "set_column_width", "sheet": "Inputs", "column": "A", "width": 41}}[fault]
+            "a look lost": {"op": "set_format", "sheet": "Inputs", "range": "B2", "bold": True}, "a width lost": {"op": "set_column_width", "sheet": "Inputs", "column": "A", "width": 41}, "in the wrong place": {"op": "set_column_width", "sheet": "Inputs", "column": "A", "width": 41}}[fault]
     was, b3 = p.read_bytes(), openpyxl.load_workbook(p)["Inputs"]["B3"].value
     wb, _ = XE.open_book(p)
     ws = wb["Inputs"]
     if fault == "a look lost":
         ws["B2"].font = Font(bold=True)
-    elif fault == "a width lost":
+    elif fault in ("a width lost", "in the wrong place"):
         ws.column_dimensions["A"].width = 41
     else:
         ws["B2"] = 1234

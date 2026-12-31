@@ -73,35 +73,47 @@ def _carry(before: bytes, wb, settled: bool):
     for old, new in renamed:
         _rename(k, old, new)
     grown = _new_sheets(k, wb)
-    a = _open(k.bytes() if k.changed() else before, settled)
+    a = _open(k.bytes() if k.changed() else before)
     if [s.title for s in a._sheets] != [s.title for s in wb._sheets]:
         raise NotCarried("a sheet is gone, or the sheets stand in another order")
     if a.epoch != wb.epoch:
         raise NotCarried("the dates count from another day")
-    ed = _Edit(k, a, wb, grown)
+    ed = _Edit(k, a, wb, grown, settled)
     ed.run()
     _check(k, wb, ed, settled)
     changed = {(t, _ref(*c)) for t, cells in ed.changed.items() for c in cells}
     return k, changed, {(t, _ref(*c)) for t, cells in ed.blank.items() for c in cells}
 
 
-def _open(data: bytes, settled: bool = False):
+def _open(data: bytes):
     import openpyxl
-    wb = openpyxl.load_workbook(io.BytesIO(data), rich_text=True)
-    if settled:
-        buf = io.BytesIO()
-        wb.save(buf)
-        wb = openpyxl.load_workbook(io.BytesIO(buf.getvalue()), rich_text=True)
-    return wb
+    return openpyxl.load_workbook(io.BytesIO(data), rich_text=True)
+
+
+def _face_of(wb, light: bytes, settled: bool) -> dict:
+    """What is known of `wb` beside its cells. settled: as openpyxl gives it after it saved the file once itself. `light` is the same file with few cells or none,
+    so that a big sheet isn't saved and read for it; what hangs on the cells is taken from `wb`."""
+    face = _face(wb)
+    if not settled:
+        return face
+    buf, again = io.BytesIO(), _open(light)
+    again.save(buf)
+    out = _face(_open(buf.getvalue()))
+    for ws in wb.worksheets:
+        out["sheet", ws.title] |= {x: face["sheet", ws.title][x] for x in ("rows", "links")}
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ what happened to the workbook since it was opened
 def remember(wb) -> None:
     """Notes the sheets' names and one cell of each row and column as they are on opening, so that a new name and moved cells are seen later."""
+    from openpyxl.cell.cell import MergedCell
     seen = []
     for ws in wb.worksheets:
         rows, cols = {}, {}
         for (r, c), cell in ws._cells.items():
+            if isinstance(cell, MergedCell):                # gone when the cells are parted, which moves nothing
+                continue
             if r not in rows:
                 rows[r] = cell
             if c not in cols:
@@ -351,31 +363,75 @@ def _spread(runs) -> list:
 
 
 def _check(k: PK.Package, wb, ed, settled: bool) -> None:
-    """Reads the new file back and holds it against the workbook in memory. Sheets whose part wasn't touched are the original's, already compared."""
-    parts = {s["name"]: s["part"] for s in k.sheets()}
-    same = {p for t, p in parts.items() if p not in k.changed()}
-    c = _open(k.bytes(without_cells=() if settled else same), settled)
-    if at := _first_difference(_face(c), ed.want):
+    """Reads the new file back and holds it against the workbook in memory. A sheet or a row whose text is the original's was compared already and isn't read again:
+    a big sheet in which one figure changed would take as long as opening it once more."""
+    from openpyxl.cell.cell import MergedCell
+    parts = {s["name"]: s["part"] for s in k.sheets() if s["kind"] == "worksheet"}
+    instead, seen = {}, {}
+    for title, part in parts.items():
+        head, new, tail = PK.split_cells(k.text(part))
+        if part in k.changed():
+            _well_built(title, PK.children(head + tail), PK.children("".join(PK.split_cells(ed.was[part])[::2])) if part in ed.was else ())
+        old = PK.split_cells(ed.was[part])[1] if part in ed.was else new
+        few, seen[title] = _other_rows(old, new, PK.prefix(head), {r for r, _ in ed.todo[title]} | {r for r, _ in ed.blank.get(title, ())})
+        instead[part] = (head + few + tail).encode()
+    light = k.bytes(instead)
+    c = _open(light)
+    now = _face_of(c, light, settled)
+    for title, rows in seen.items():                                # the heights of the rows that weren't read are the original's
+        mine = now["sheet", title]["rows"]
+        now["sheet", title]["rows"] = {**{r: x for r, x in ed.face["sheet", title]["rows"].items() if r not in rows}, **{r: x for r, x in mine.items() if r in rows}}
+    if at := _first_difference(now, ed.want):
         raise NotCarried(f"read back, {at} was another one")
     lc, lw = _Looks(c), _Looks(wb)
-    for ws in wb.worksheets:
-        if parts.get(ws.title) in same:
+    for title, rows in seen.items():
+        if not rows:
             continue
-        got, blank = c[ws.title]._cells, ed.blank.get(ws.title, set())
-        for at in got.keys() | ws._cells.keys():
-            x, y = got.get(at), ws._cells.get(at)
+        got, want, blank = c[title]._cells, wb[title]._cells, ed.blank.get(title, set())
+        for at in {at for cells in (got, want) for at in cells if at[0] in rows}:
+            x, y = got.get(at), want.get(at)
             p, q = _content(x, c.epoch), _content(y, wb.epoch)
             if at in blank and (q is None or q[0] not in ("f", "array", "table")):
                 q = None                                            # a result of an array, taken out to be worked out again
-            if not _same(p, q) or lc.key(getattr(x, "_style", None)) != lw.key(getattr(y, "_style", None)):
-                raise NotCarried(f"read back, {ws.title}!{_ref(*at)} was another one")
+            covered = isinstance(x, MergedCell)                     # openpyxl doesn't read the look of a cell under a merged one
+            if not _same(p, q) or not covered and lc.key(getattr(x, "_style", None)) != lw.key(getattr(y, "_style", None)):
+                raise NotCarried(f"read back, {title}!{_ref(*at)} was another one")
+
+
+def _well_built(title: str, now, was) -> None:
+    """The elements of a sheet stand in the order the format fixes, each once. openpyxl reads them in any order, Excel calls the file damaged."""
+    def faults(tags):
+        names = [t.name for t in tags]
+        places = [_ORDER.get(n, -1) for n in names]
+        return places != sorted(places), {n for n in names if n not in _ORDER}, {n for n in names if names.count(n) > 1 and n not in ("conditionalFormatting", "AlternateContent")}
+    if (new := faults(now)) != (False, set(), set()) and new != faults(was):
+        raise NotCarried(f"read back, what stands beside the cells of {title} was out of order")
+
+
+def _other_rows(old: str, new: str, p: str, worked_on: set) -> tuple[str, set]:
+    """(the rows of `new` whose text isn't the one in `old` or that were worked on, and those that hold a formula others lean on; the numbers of the first, rows
+    that are gone too)."""
+    def rows(data):
+        out, last = {}, 0
+        for m in re.finditer(rf"<{p}row(\s[^<>]*?)?(?:/>|>.*?</{p}row>)", data, re.S):
+            said = re.search(r"""\sr=["'](\d+)""", m[1] or "")
+            last = int(said[1]) if said else last + 1
+            if last in out:
+                raise NotCarried("a row stands in the sheet twice")
+            out[last] = m[0]
+        return out
+    if old == new and not worked_on:
+        return "", set()
+    a, b = rows(old), rows(new)
+    other = {r for r in a.keys() | b.keys() if a.get(r) != b.get(r)} | worked_on
+    return "".join(x if re.search(r"""^[^>]*\sr=["']""", x) else x.replace("row", f'row r="{r}"', 1) for r, x in b.items() if r in other or " ref=" in x), other
 
 
 def _first_difference(a, b, at: str = "") -> str:
     if a == b:
         return ""
     if isinstance(a, dict) and isinstance(b, dict):
-        return next((_first_difference(a.get(x), b.get(x), f"{at} {x if isinstance(x, str) else x[-1]}".strip()) for x in [*a, *b] if a.get(x) != b.get(x)), at)
+        return next((_first_difference(a.get(x), b.get(x), f"{at} {x[-1] if isinstance(x, tuple) else x}".strip()) for x in [*a, *b] if a.get(x) != b.get(x)), at)
     return at or "something"
 
 
@@ -523,8 +579,7 @@ def _children(xml: str, a: list, b: list, p: str, order: dict, merge=None) -> st
                 out += [_xml(y, p) for y in new[j1:j2]]
         if tags:
             for t in reversed(tags):
-                xml = xml[:t.start] + ("\0" if t is tags[0] else "") + xml[t.end:]
-            xml = xml.replace("\0", "".join(out), 1)
+                xml = xml[:t.start] + ("".join(out) if t is tags[0] else "") + xml[t.end:]
         else:
             xml = _put(xml, name, "".join(out), order)
     return xml
@@ -640,23 +695,28 @@ class _Styles:
 
 
 # ------------------------------------------------------------------------------------------------ the differences, written into the parts
+_PLAIN = (int, float, str, bool, type(None))
 _LOOK_ONLY = object()                                       # the cell shows the same in another look
 
 
 class _Edit:
-    def __init__(self, k: PK.Package, a, b, grown: bool = False):
+    def __init__(self, k: PK.Package, a, b, grown: bool = False, settled: bool = False):
         self.k, self.a, self.b = k, a, b
+        self.was = {s["part"]: k.text(s["part"]) for s in k.sheets() if s["kind"] == "worksheet"}
+        self.face = _face_of(a, k.bytes({n: "".join(PK.split_cells(x)[::2]).encode() for n, x in self.was.items()}) if settled else b"", settled)
         self.want = _face(b)                                # what the new file has to read like
         if grown:                                           # openpyxl counts the open sheet by its place; the one that was open stays open
             self.want["active"] = a._active_sheet_index
         self.la, self.lb = _Looks(a), _Looks(b)
+        self.like = all(list(getattr(a, x)) == list(getattr(b, x))[:len(getattr(a, x))] for x in ("_fonts", "_fills", "_borders", "_alignments", "_protections", "_number_formats")) and (
+            a._named_styles.names == b._named_styles.names[:len(a._named_styles)])      # the numbers of looks mean the same in both
         self.styles = _Styles(k)
         self.changed: dict[str, set] = {}                   # {sheet: {(row, column)} of another content}
         self.blank: dict[str, set] = {}                     # {sheet: {(row, column)} whose result was taken out}
         self.todo: dict[str, dict] = {}                     # {sheet: {(row, column): content, None or _LOOK_ONLY}}
 
     def run(self) -> None:
-        a, b = _face(self.a), self.want
+        a, b = self.face, self.want
         for x in ("calc", "lock", "code", "active", "properties"):
             if a[x] != b[x]:
                 raise NotCarried(f"the workbook's own settings ({x})")
@@ -684,6 +744,9 @@ class _Edit:
         todo, changed = {}, set()
         for at in was._cells.keys() | now._cells.keys():
             x, y = was._cells.get(at), now._cells.get(at)
+            if x is not None and y is not None and type(v := x._value) is type(w := y._value) and v == w and type(v) in _PLAIN and x.data_type == y.data_type and (
+                    x._style == y._style if self.like else self.la.key(x._style) == self.lb.key(y._style)):
+                continue                                    # nearly every cell: the same figure or words in the same look
             p, q = _content(x, self.a.epoch), _content(y, self.b.epoch)
             rich = _rich(y)
             if not _same(p, q) or rich is not None and rich != _rich(x):

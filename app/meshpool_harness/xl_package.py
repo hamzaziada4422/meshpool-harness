@@ -231,29 +231,35 @@ class Package:
         return next((s["part"] for s in self.sheets() if s["name"] == title), "")
 
     # ---------------------------------------------------------------- out again
-    def bytes(self, without_cells=()) -> bytes:
-        """The whole file. without_cells: sheets' parts whose cells are left out, for a reader that needs only the others."""
+    def bytes(self, instead: dict | None = None) -> bytes:
+        """The whole file. instead: {part: other content}, for a reader that needs only some of a sheet's cells."""
         buf = io.BytesIO()
-        self._write(buf, set(without_cells))
+        self._write(buf, instead or {})
         return buf.getvalue()
 
-    def _write(self, to, empty: set) -> None:
+    def _write(self, to, instead: dict) -> None:
         with zipfile.ZipFile(to, "w", zipfile.ZIP_DEFLATED) as z:
             for info in self._zip.infolist():
                 if info.filename in self._gone:
                     continue
-                data = self.read(info.filename)
-                z.writestr(copy(info), _no_cells(data) if info.filename in empty else data)      # writing notes the new place in it
+                z.writestr(copy(info), instead[info.filename] if info.filename in instead else self.read(info.filename))      # writing notes the new place in it
             for name, data in self._new.items():
                 if name not in self._names:
-                    z.writestr(name, _no_cells(data) if name in empty else data)
+                    z.writestr(name, instead.get(name, data))
 
     def save(self, path) -> None:
         Path(path).write_bytes(self.bytes())
 
 
-def _no_cells(data: bytes) -> bytes:
-    return re.sub(rb"(<(?:\w+:)?sheetData\b[^>]*>).*(</(?:\w+:)?sheetData>)", rb"\1\2", data, count=1, flags=re.S)
+def split_cells(xml: str) -> tuple[str, str, str]:
+    """A sheet's part before, in and after its cells."""
+    m = re.search(r"<((?:[\w.-]+:)?)sheetData(?:\s[^<>]*)?(/?)>", xml)
+    if not m:
+        raise ValueError("a sheet without cells in it")
+    if m[2]:
+        return xml[:m.end()], "", xml[m.end():]
+    end = xml.index(f"</{m[1]}sheetData>", m.end())
+    return xml[:m.end()], xml[m.end():end], xml[end:]
 
 
 def append(xml: str, new: str) -> str:
