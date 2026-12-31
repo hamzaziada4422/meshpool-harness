@@ -142,22 +142,34 @@ def _out_path(src: str, output: str | None, suffix: str, ext: str = "") -> str:
     if o.resolve() == s.resolve():
         raise ValueError(f"{o.name} is the input file; pass a different name in `output`. The original is never changed.")
     o.parent.mkdir(parents=True, exist_ok=True)
-    return str(_free(o, bool(output)))
+    return str(_free(o, bool(output), s))
 
 
-def _free(o: Path, named: bool) -> Path:
-    """This path, or "name (2).ext" beside it when a file stands there that this ask did not make."""
+_UNNAMED: dict = {}      # (chat, the turn's ask, source, default path) -> the path it got: a file made under a kit's own default name
+
+
+def _free(o: Path, named: bool, src: Path) -> Path:
+    """This path, or "name (2).ext" beside it when a file stands there that this ask did not make. What the same ask made from the same source
+    without a name goes into its file again: five what-ifs leave one copy."""
     from meshpool_harness.agent import office_mcp_server as S
     deck = o.suffix.lower() == ".pptx"
     if o.parent.parts[-2:] == (".meshpool", "kits") or ".meshpool-update" in o.name:       # the app's own working files are written anew
         return o
+    ask = str(getattr(S._CALL, "asked", None) or "").strip()
+    key = None if named or deck or not ask else (S._scope(), ask, str(src.resolve()), str(o.resolve()))
+    if key in _UNNAMED and S._mine_this_ask(_UNNAMED[key]):
+        return _UNNAMED[key]
     if o.exists() and not ((named or deck) and S._mine_this_ask(o) or deck and S._chat_made(o)):
         free = S._free(o)
         if deck and named:                                                     # the caller takes the name it gave for a deck of this chat, to be changed in place
             raise ValueError(f"{o.name} is there already and is not replaced. Call again with `output` {free.name}.")
         o = free
-    if (ask := str(getattr(S._CALL, "asked", None) or "").strip()):
+    if ask:
         S._WROTE.setdefault((S._scope(), ask), set()).add(str(o.resolve()))
+    if key:
+        _UNNAMED[key] = o
+        while len(_UNNAMED) > 200:
+            _UNNAMED.pop(next(iter(_UNNAMED)))
     return o
 
 
