@@ -11,6 +11,16 @@ def marked(tbl) -> bool:
     return pr is not None and pr.get("rtl") in ("1", "true")
 
 
+def turned_by_kit(name) -> bool:
+    """The deck kit (defaults/skills/slides/deck.py) writes the columns of its Arabic tables from the right itself and says so in the name."""
+    return str(name or "").endswith("from the right")
+
+
+def as_read(shape) -> list:
+    """The cells of a table, row by row, in the order a person reads them: the first column first, wherever it is drawn."""
+    return [list(r.cells)[::-1 if turned_by_kit(shape.name) else 1] for r in shape.table.rows]
+
+
 def turn(tbl) -> None:
     """The columns change places, with their widths, margins and lines."""
     def swap(el, one, two):

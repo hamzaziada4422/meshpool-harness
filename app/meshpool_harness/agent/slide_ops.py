@@ -541,7 +541,13 @@ def _translate(prs, o, ctx):
         _direction(p, rtl, locale)
         tbl = next((a for a in p.iterancestors() if a.tag == qn("a:tbl")), None)
         if tbl is not None and tbl.tblPr is not None:
-            tbl.tblPr.set("rtl", "1" if rtl else "0")
+            from engines.forge.rtl_table import turn, turned_by_kit
+            name = next((a for a in tbl.iterancestors() if a.tag == qn("p:graphicFrame")), None).nvGraphicFramePr.cNvPr
+            if turned_by_kit(name.get("name")) and not rtl:                  # it reads from the left now
+                turn(tbl)
+                name.set("name", "Table")
+            if not turned_by_kit(name.get("name")):
+                tbl.tblPr.set("rtl", "1" if rtl else "0")
         done += 1
     if not done:
         raise NotDone("translate: none of the words given are on those slides")

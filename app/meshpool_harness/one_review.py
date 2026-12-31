@@ -95,7 +95,8 @@ def _on_slide(shapes) -> list[str]:
         if sh.shape_type == 6:                              # a group
             out += _on_slide(sh.shapes)
         elif getattr(sh, "has_table", False) and sh.has_table:
-            out.append("TABLE: " + " ; ".join(" | ".join(c.text.strip() for c in r.cells) for r in sh.table.rows))
+            from engines.forge.rtl_table import as_read
+            out.append("TABLE: " + " ; ".join(" | ".join(c.text.strip() for c in cells) for cells in as_read(sh)))
         elif getattr(sh, "has_chart", False) and sh.has_chart:
             try:
                 from meshpool_harness.figures_match import shown_series
