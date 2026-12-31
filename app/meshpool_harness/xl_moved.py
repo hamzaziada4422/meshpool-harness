@@ -234,7 +234,8 @@ class _Edit:
         nth = self._steps()
         keys = sorted(self.changed, key=lambda k: (nth.get(k, len(self.steps)), self._order(k)))
         keys = [k for k in keys if k in self.was or k in self.now]
-        name = Tracer(b).name if b is not None else lambda x: ""
+        heads, tell = (b.headings(), Tracer(b).name) if b is not None else ({}, None)
+        name = lambda k: [] if tell is None or k not in b.cells or k in heads or isinstance(b.cells[k].v, str) and not number(self.was.get(k, (0, None))[1]) else tell(b.cells[k]).split(" / ")     # a heading has no name but itself
         runs = self._runs(keys, nth, self._shape)
         if len(runs) > LINES:                                          # too many for that: what lies together, whatever it holds
             wide = self._blocks([k for k in keys if k not in nth])
@@ -243,7 +244,7 @@ class _Edit:
         for run in runs[:LINES]:
             first, last = run[0], run[-1]
             at = place(*first) if len(run) == 1 else f"{place(*first)}:{letters(last[2])}{last[1]}"
-            words = [name(b.cells[k]).split(" / ") if b is not None and k in b.cells else [] for k in (first, last)]
+            words = [name(k) for k in (first, last)]
             called = " / ".join(w for w in words[0] if w and w in words[1])
             step = f"step {nth[first] + 1}: " if len(self.steps) > 1 and first in nth else ""
             out.append(f"  {step}{at}{f' [{called}]' if called else ''}: {self._told(run, b)}")
@@ -475,7 +476,7 @@ def _results(e: _Edit, b: Book) -> list[str]:
     if others:
         ends = [] if told else sorted((b.cells[k] for k in others if not b.is_read(k)), key=lambda x: e._order(x.key))[:3]
         out += [f"Moved with it: {'; '.join(_line(b, x, was[x.key], now(x.key)).strip() for x in ends)}"] if ends else []
-        per = Counter(k[0] for k in others - {x.key for x in ends})
+        per = Counter(sorted((k[0] for k in others - {x.key for x in ends}), key=list(b.sheets).index))
         out += [f"Other figures that moved: {', '.join(f'{n:,} on {s}' for s, n in per.most_common(5))}{f' and {len(per) - 5} more sheets' if len(per) > 5 else ''}"] if per else []
     out += _still(e, b, m, [x for x in main if known(x.key) and x.key not in moved and was[x.key] is not None], moved, was, now)
     out += _nothing_reads(e, b, m, was, now)
@@ -489,12 +490,17 @@ def _results(e: _Edit, b: Book) -> list[str]:
     return out
 
 
+def _named(b: Book, x: Cell) -> str:
+    at, label = place(*x.key), effect._label(b, x)
+    return at if label == at else f"{at} [{label}]"
+
+
 def _line(b: Book, x: Cell, old, new, there: bool = True) -> str:
     own, cur = b.unit(x)
     held = b.scale(x) if own not in ("pct", "x", "days", "count", "bps") else None
     unit = " ".join(t for t in (held[0], _SCALES.get(held[1], "")) if t) if held else {"x": "x", "days": "days"}.get(own, "")
     epoch = b.wb.epoch
-    text = f"  {place(*x.key)} [{effect._label(b, x)}]: "
+    text = f"  {_named(b, x)}: "
     if not there:
         return text + f"{figure(_dated(new, x.fmt, epoch), x.fmt)}{f' {unit}' if unit else ''} (new)"
     text += f"{figure(_dated(old, x.fmt, epoch), x.fmt)} -> {figure(_dated(new, x.fmt, epoch), x.fmt)}{f' {unit}' if unit else ''}"
@@ -539,7 +545,7 @@ def _still(e: _Edit, b: Book, m: Machine, main: list, moved: set, was: dict, now
         if not xs or len(out) == 3:
             continue
         seen |= {x.key for x in xs}
-        who = ", ".join(f"{place(*x.key)} [{effect._label(b, x)}] = {figure(x.v, x.fmt)}" for x in xs[:3]) + (f" and {len(xs) - 3} more" if len(xs) > 3 else "")
+        who = ", ".join(f"{_named(b, x)} = {figure(x.v, x.fmt)}" for x in xs[:3]) + (f" and {len(xs) - 3} more" if len(xs) > 3 else "")
         if isinstance(wall[0], tuple):
             t, f = (b.cells[k] for k in wall)
             why = f"{place(*t.key)} is a typed figure ({_exact(t.v, t.fmt)}), and {place(*f.key)} beside it is a formula that moved"
@@ -668,7 +674,7 @@ def _fails_now(e: _Edit, b: Book, was: dict, known) -> list[str]:
             continue
         labelled = x.key in mine or number(x.v) and (x.sheet in on or W._has(b.name(x), W.CHECK) or is_gap(b, x))
         (fails if labelled else turned).append(x)
-    say = lambda xs: "; ".join(f"{place(*x.key)} [{effect._label(b, x)}]: {figure(was[x.key], x.fmt)} -> {figure(x.v, x.fmt)}" for x in xs[:NAMED]) + (f" and {len(xs) - NAMED} more" if len(xs) > NAMED else "")
+    say = lambda xs: "; ".join(f"{_named(b, x)}: {figure(was[x.key], x.fmt)} -> {figure(x.v, x.fmt)}" for x in xs[:NAMED]) + (f" and {len(xs) - NAMED} more" if len(xs) > NAMED else "")
     turned = [x for x in turned if isinstance(x.v, str)]
     return ([f"Held before and fails now: {say(fails)}"] if fails else []) + ([f"Answers that turned: {say(turned)}"] if turned else [])
 
@@ -711,7 +717,7 @@ def _large(e: _Edit, size: str, closure) -> str:
     both = [k for k in rest - e.changed if k in e.was and k in e.now and e.was[k][1] is not None and e.now[k][1] is not None]
     moved = [k for k in both if not alike(e.was[k][1], e.now[k][1])]
     if moved:
-        out.append(f"Figures that moved with it: {len(moved):,} of the {len(both):,} that could rest on it ({', '.join(f'{s} {n:,}' for s, n in Counter(k[0] for k in moved).most_common(5))})")
+        out.append(f"Figures that moved with it: {len(moved):,} of the {len(both):,} that could rest on it ({', '.join(f'{s} {n:,}' for s, n in Counter(sorted(k[0] for k in moved)).most_common(5))})")
     say = lambda ks: ", ".join(f"{place(*k)} {figure(e.now[k][1])}" for k in sorted(ks, key=e._order)[:NAMED]) + (f" and {len(ks) - NAMED:,} more" if len(ks) > NAMED else "")
     turned = [k for k in moved if isinstance(e.now[k][1], str) and verdict(e.was[k][1]) is True and verdict(e.now[k][1]) is False]
     errors = [k for k in e.changed | rest if XC.is_error(e.now.get(k, (0, None))[1]) and not (k in e.was and (XC.is_error(e.was[k][1]) or e.was[k] == (True, None)))]

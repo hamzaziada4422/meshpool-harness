@@ -242,3 +242,8 @@ def test_the_reply_stands_when_the_report_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(xl_moved, "report", lambda *a: 1 / 0)
     p = make("appendix", tmp_path)
     assert "Inputs!B2 set" in edit(p, change("appendix", p))
+
+
+def test_a_new_heading_is_not_named_after_another(tmp_path):
+    msg = edit(make("appendix", tmp_path), {"op": "insert_columns", "sheet": "Model", "column": "E"}, put("Model", "E1", "Notes"), put("Model", "A2", "Sales"))
+    assert 'Model!E1: empty -> "Notes"' in msg and 'Model!A2: "Revenue" -> "Sales"' in msg
