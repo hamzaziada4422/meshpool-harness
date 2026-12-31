@@ -20,7 +20,7 @@ from engines.sheets import effect
 from engines.sheets.graph import Book, Cell
 from engines.sheets.trace import figure, key_of, place
 
-SECONDS = 60                                      # for the drivers, and again for the turning points
+SECONDS = 25                                      # for the drivers, and again for the turning points; what is left then is named
 MARK = "meshpool_cases"                           # the hidden name of the sheet, so that a second run takes the place of the first
 MOVERS, ALONE = 8, 5
 STEPS = (0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0, 9.0)

@@ -425,6 +425,8 @@ def _period_text(t: str) -> tuple | None:
 
 def period(v) -> tuple | None:
     """('Y', 2027), ('M', months), ('W', 3), ('D', day) for a heading that is a period and nothing else, else None."""
+    if type(v) is float:                                           # most of what a large workbook asks about
+        return ("Y", int(v)) if 1950 <= v <= 2100 and v.is_integer() else None
     if isinstance(v, (_dt.datetime, _dt.date)):
         return ("D", v.toordinal())
     if isinstance(v, bool) or v is None:

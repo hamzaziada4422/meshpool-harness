@@ -492,8 +492,8 @@ def excel_trace(path: str, cell: str, down: bool = False, depth: int | None = No
 
 
 def excel_whatif(path: str, sets: list, watch: str | None = None, output: str | None = None) -> tuple[str, bool]:
-    """Change inputs ("Inputs!C8=0.12") in a copy, recalculate both, report what moved. The copy is saved by openpyxl: what that leaves out
-    is said, and the file itself is never touched."""
+    """Change inputs ("Inputs!C8=0.12") in a copy, recalculate, report what moved. What the copy could not keep is said, and the file itself is
+    never touched."""
     if (e := _exists(path)):
         return e, True
     if not sets:
@@ -511,7 +511,7 @@ def excel_whatif(path: str, sets: list, watch: str | None = None, output: str | 
         args += ["--watch", watch]
     t, rc = _run(MODELMAP, args)
     if rc == 0:
-        t += f"\nChanged copy written to {out}" + _lost(path)
+        t += f"\nChanged copy written to {out}" + _lost(path, out)
     return _result(t, rc)
 
 
@@ -533,13 +533,15 @@ def excel_cases(path: str, cases: list, result: str | None = None, output: str |
             said = _recalc(made)
             shutil.copy(made, out)
             t += f"\nWritten to {out}. {Path(path).name} itself was not changed." + ("" if not said.startswith("recalc failed") else f" The copy holds no figures until Excel opens it: {said}")
-            t += _lost(path)
+            t += _lost(path, out)
     return _result(t, rc)
 
 
-def _lost(path: str) -> str:
+def _lost(path: str, copy: str) -> str:
+    """What stands in the file and no longer in the copy. A what-if that only changes a value keeps every part."""
     from meshpool_harness.agent.office_mcp_server import _xlsx_lost_parts
-    lost = _xlsx_lost_parts(Path(path))
+    kept = _xlsx_lost_parts(Path(copy))
+    lost = [x for x in _xlsx_lost_parts(Path(path)) if x not in kept]
     return (f"\nThe copy has lost its {', '.join(lost)}, which can't be kept here. Your own file still has them and was not touched: "
             "make the change there by hand if you want to keep it.") if lost else ""
 

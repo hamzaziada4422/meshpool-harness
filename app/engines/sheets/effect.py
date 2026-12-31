@@ -51,10 +51,6 @@ def outputs(b: Book, m=None) -> list:
     for k, qs in m.behind.items():
         for q in qs:
             into[q].add(k)
-    aims: dict = defaultdict(set)
-    for x in b.cells.values():
-        if x.typed and x.num and (kind := b.kind(x)) in W.RATIOS:
-            aims[kind].add(x.v)
     lines: dict = defaultdict(list)
     some = [x for x in b.formulas if x.sheet not in checks and x.key not in heads and high.get(x.key) and (x.num or _failed(x))]
     last = _last(b)
@@ -72,7 +68,7 @@ def outputs(b: Book, m=None) -> list:
         whole = _whole(b, x)
         step = not (end or face or whole or main and not front)
         score = 2.5 * face + (2.5 if x.key not in read or not plain else 1.0) * end + 2.0 * high[x.key] / top + 0.5 * (x.key in named) + 2.0 * (kind in _HEADLINE) + (kind in _RESULTS) + W.total(words) + 3.0 * whole + 1.5 * (plain and x.key not in read)
-        score -= 3.0 * (kind in W.RATIOS and any(math.isclose(v, x.v, rel_tol=1e-9) for v in aims.get(kind, ())) if x.num else 0)      # debt sized to a DSCR of 1.3x gives 1.3x back
+        score -= 3.0 * (x.num and kind in W.RATIOS and b.is_aim(x.v, kind))      # debt sized to a DSCR of 1.3x gives 1.3x back
         score -= 2.0 * (kind in _HEADLINE and any(b.kind(b.cells[k]) in ("eps", "per_share") for k in into[x.key] if k[0] == x.sheet and k in b.cells))
         score -= 1.5 * (kind in _HELPS) + 2.0 * (not lab) + 3.0 * (b.wb[x.sheet].sheet_state != "visible")
         lines[spot].append(((step, not (head is not None and head.case == "base"), -high[x.key], not end, x.c), (step, -score, b.sheets.index(x.sheet), x.r, x.c), x))

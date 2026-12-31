@@ -407,7 +407,10 @@ def test_parts_the_copy_loses_are_named_and_the_file_is_untouched(tmp_path):
         z.writestr("xl/slicers/slicer1.xml", "<slicers/>")
         z.writestr("xl/threadedComments/threadedComment1.xml", "<ThreadedComments/>")
     before = open(p, "rb").read()
-    text, bad = KT.excel_whatif(p, ["Inputs!B2=0.2"], output=str(tmp_path / "w.xlsx"))
+    text, bad = KT.excel_whatif(p, ["Inputs!B2=0.2"], output=str(tmp_path / "w.xlsx"))                  # a changed value: the copy keeps every part
+    with zipfile.ZipFile(tmp_path / "w.xlsx") as z:
+        assert not bad and "lost" not in text and {"xl/slicers/slicer1.xml", "xl/threadedComments/threadedComment1.xml"} <= set(z.namelist()), text
+    text, bad = KT.excel_whatif(p, ["Inputs!B2==0.1+0.1"], output=str(tmp_path / "w.xlsx"))              # a formula written in: openpyxl saves the copy
     assert not bad and "slicers" in text and "threaded comments" in text and "was not touched" in text, text
     assert open(p, "rb").read() == before
     assert "lost" not in _whatif(tmp_path, A.small(), ["Inputs!B2=0.2"])
