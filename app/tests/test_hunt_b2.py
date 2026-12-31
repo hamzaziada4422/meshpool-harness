@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from pptx.util import Inches
 
 from meshpool_harness import config as C
 from meshpool_harness import policy as POL
+from meshpool_harness.agent import honesty as HO
 from meshpool_harness.agent import left_behind as LB
 from meshpool_harness.agent import mcp as M
 from meshpool_harness.agent import office_mcp_server as S
@@ -381,3 +383,35 @@ def test_a_row_put_into_a_workbook_changes_none_of_its_figures(tmp_path):
     assert LB.changed(was, book("b.xlsx", ["", 2025], ["Sales", 5955.9], ["Rent", 80.5], ["Costs", 5492.1], ["Staff", 1248.5])) == []
     assert LB.changed(was, book("c.xlsx", ["", 2026], ["Sales", 6100.9], ["Costs", 5600.4], ["Staff", 1300.5])) == []
     assert LB.changed(was, book("d.xlsx", ["", 2025], ["Sales", 5955.9], ["Costs", 5492.1], ["Staff", 1248.5])) == [(5523.4, 5492.1)]
+
+
+# --------------------------------------------------------------- the corrected copy that has the name of the attachment
+
+@pytest.mark.parametrize("newer", ["chat", "sent"])
+def test_the_corrected_copy_of_an_attachment_is_read_beside_it(tmp_path, newer):
+    chat, up = tmp_path / "chat", tmp_path / "up"
+    (chat / "2024").mkdir(parents=True)
+    up.mkdir()
+    for at, (folder, figure) in enumerate([(chat / "2024", "44.4"), (up, "512.6"), (chat, "481.2")]):
+        (folder / "Costs.csv").write_text(f"Line,Q3\nFreight,{figure}\n")
+        os.utime(folder / "Costs.csv", (1000 + at, 1000 + at))
+    if newer == "sent":
+        os.utime(up / "Costs.csv", (5000, 5000))
+    (chat / "Notes.txt").write_text("Freight is in thousands.")
+    HO._SCAN.clear()
+    got = HO.source_texts(chat, [], [], [up / "Costs.csv"])
+    labels, first = [name for name, _ in got], ("481.2", "512.6") if newer == "chat" else ("512.6", "481.2")
+    assert all(figure in text for figure, (_, text) in zip((*first, "44.4"), got)), got
+    assert len(set(labels)) == 4 and labels[-1] == "Notes.txt" and "the newest" in labels[0] and "older" in labels[1], labels
+    assert ("chat's folder" in labels[0]) is (newer == "chat")
+    HO._SCAN.clear()
+    assert [n for n, _ in HO.source_texts(chat, [chat / "Costs.csv", chat / "2024" / "Costs.csv"], [], [up / "Costs.csv"])] == [
+        "Costs.csv", "Notes.txt"]                                             # a file this turn made is no source
+
+
+def test_an_attachment_and_its_exact_copy_are_read_once(tmp_path):
+    for folder in ("chat", "up"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "Costs.csv").write_text("Line,Q3\nFreight,512.6\n")
+    HO._SCAN.clear()
+    assert [n for n, _ in HO.source_texts(tmp_path / "chat", [], [], [tmp_path / "up" / "Costs.csv"])] == ["Costs.csv"]

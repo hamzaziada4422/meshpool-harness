@@ -255,6 +255,25 @@ def _unsaved_pictures(messages: list) -> int:
     return n
 
 
+def _by_path(root: Path, sent: list[Path], found: list[Path]) -> list[tuple[Path, str]]:
+    """The sent files, then the others, each with its label. A file in the folder with the name of a sent one is another file, often the
+    corrected copy: it comes beside it, the newer one first, and the labels tell them apart. The same bytes are read once."""
+    out, names = [], list(dict.fromkeys(p.name for p in sent))
+    for name in names:
+        group: dict[bytes, Path] = {}
+        same = list({os.path.realpath(p): p for p in sent + found if p.name == name}.values())
+        try:
+            for p in sorted(same, key=lambda p: -p.stat().st_mtime) if len(same) > 1 else []:
+                group.setdefault(p.read_bytes(), p)
+        except OSError:                                          # one can't be opened: each is tried and named as always
+            group = {}
+        files = list(group.values()) or same
+        for i, p in enumerate(files):
+            told = (name, "as sent") if p in sent else (os.path.relpath(p, root), "in the chat's folder")
+            out.append((p, name if len(files) == 1 else f"{told[0]} ({told[1]}{', older' if i else ', the newest'})"))
+    return out + [(p, p.name) for p in found if p.name not in names]
+
+
 def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] | None = None,
                  missed: list | None = None, drawn=()) -> list[tuple[str, str]]:
     """The user's files (not the deliverables), those they sent with a message first, and what the agent read from the
@@ -263,17 +282,16 @@ def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] 
     out, used = [], 0
     skip, drawn = {os.path.realpath(p) for p in skip}, {os.path.realpath(p) for p in drawn}      # by path: last year's Accounts.xlsx is another file
     sent = list(sent or [])
-    have = {p.name for p in sent}
-    found = [p for p in _candidates(Path(root)) if p.name not in have and os.path.realpath(p) not in skip]
+    found = [p for p in _candidates(Path(root)) if os.path.realpath(p) not in skip]
     if missed is not None:                                   # a site's many pages come last
-        more = [p for p in _candidates(Path(root), MORE_EXT) if p.name not in have and os.path.realpath(p) not in skip]
+        more = [p for p in _candidates(Path(root), MORE_EXT) if os.path.realpath(p) not in skip]
         found += sorted(more, key=lambda p: p.suffix.lower() in (".html", ".htm"))
-    cand = sent + found
-    left = [p.name for p in cand[MAX_SOURCES:] if os.path.realpath(p) not in drawn]
-    for p in cand[:MAX_SOURCES]:
+    cand = _by_path(Path(root), sent, found)
+    left = [p.name for p, _label in cand[MAX_SOURCES:] if os.path.realpath(p) not in drawn]
+    for p, label in cand[:MAX_SOURCES]:
         t, whole = read_source(p, 40000)
         if t.strip() and used < MAX_SOURCE_CHARS:
-            out.append((p.name, t))
+            out.append((label, t))
             used += len(t)
         elif t.strip():
             whole = False
