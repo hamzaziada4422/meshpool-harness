@@ -5,16 +5,20 @@ there is, or stop. The work goes on meanwhile: nothing ends because of the clock
 Real sessions and the real agent; the model is a script on this computer. The ten minutes are three seconds here."""
 import json
 import re
+import sys
 import threading
 import time
 from pathlib import Path
 
 import pytest
 
-from meshpool_harness import config as C
-from test_stop_hangs_up import serve  # noqa: F401
-from test_stop_now import _call, _said  # noqa: F401
-from test_ws09_turns import A, idle, mk, wait_for  # noqa: F401
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "testkit"))
+import honest_tasks as H  # noqa: E402
+
+from meshpool_harness import config as C  # noqa: E402
+from test_stop_hangs_up import serve  # noqa: E402,F401
+from test_stop_now import _call, _said  # noqa: E402,F401
+from test_ws09_turns import A, idle, mk, wait_for  # noqa: E402,F401
 
 UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
 ASKS = ["Fix the typo on slide 3 of board.pptx", "In plan.xlsx change cell B4 to 120", "Dans plan.xlsx, change la cellule B4 à 120",
@@ -199,10 +203,10 @@ def _says_nothing_untrue(s):
 
 
 @pytest.fixture
-def other():
+def other(tmp_path):
     """A second folder of the person's, added to the chat."""
-    o = Path.home() / "the other folder"
-    o.mkdir(parents=True, exist_ok=True)
+    o = tmp_path / "the other folder"
+    o.mkdir()
     return o
 
 
@@ -214,6 +218,8 @@ def test_a_workbook_saved_elsewhere_is_not_denied(chat, other, how, ask):
     Workbook().save(other / "rent.xlsx")
     s = chat(9, lambda n: PLACES[how](other) if n == 0 else None, after=1.5)
     s.agent.ws.extra_roots = [other]
+    if "office" in how:
+        s.agent.mcp = H.Office(other)                                      # meshpool's own office tools, in this process
     s.send(ask)
     _over(s)
     assert load_workbook((s.proj / "dist" if "dist" in how else other) / "rent.xlsx").active["B4"].value == 120
