@@ -5036,7 +5036,7 @@ class Session:
                 "effort": self.effort,
                 "style": self.style_id() or _default_style(), "incognito": bool(self.incognito),
                 "no_internet": bool(self.no_internet), "internet_off": self.internet_off(),
-                "worktree": meta.get("worktree") or None, "versions": meta.get("versions") or {},
+                "worktree": meta.get("worktree") or None, **_versions(meta),
                 "epoch": self.epoch, "turns": _own_turns(self.cp),
                 "checkpoints_note": self.cp.disabled if self.cp else "",
                 "events": evs, "total": since + len(raw) if since <= n else n,
@@ -5721,7 +5721,9 @@ def session_action(sid: str, act: str, b: dict) -> dict:
             u = s.revert(turn)
             undone = {**{k: list(u.get(k) or []) for k in ("deleted", "restored", "kept")}, "said": undo_message(u)[0]}
         if not b.get("keep_versions"):               # Undo or Edit: the earlier answers belonged to that message
-            vs = {k: v for k, v in (read_meta(s.id).get("versions") or {}).items() if k.isdigit() and int(k) < turn}
+            with s.lock:                             # the page's number for a message, not the checkpoint's: that runs ahead after an Undo
+                left = sum(1 for e in s.events if e.get("type") == "user" and not e.get("steer"))
+            vs = {k: v for k, v in (read_meta(s.id).get("versions") or {}).items() if k.isdigit() and int(k) <= left}
             write_meta(s.id, versions=vs)
         if undone is not None:                         # the app closes or refreshes a preview of these files
             return dict(s.view(since), undone=undone)
@@ -6132,6 +6134,13 @@ def _files_of(sid: str) -> dict:
     return out
 
 
+def _versions(meta: dict) -> dict:
+    """The earlier answers of a chat's messages for the page, each with the words it answered. One kept before those were
+    noted can belong to another message (Undo left it under its number), so it is not shown."""
+    asks = meta.get("versions_ask") or {}
+    return {"versions": {k: v for k, v in (meta.get("versions") or {}).items() if k in asks}, "versions_ask": asks}
+
+
 def thread_action(sid: str, body: dict) -> dict:
     act = body.get("action")
     if not exists(sid):
@@ -6149,8 +6158,13 @@ def thread_action(sid: str, body: dict) -> dict:
         if turn < 1 or not text.strip():
             raise ValueError("Give the reply's turn and text.")
         vs = {k: v for k, v in (read_meta(sid).get("versions") or {}).items() if k.isdigit() and int(k) < turn}
-        vs[str(turn)] = ((read_meta(sid).get("versions") or {}).get(str(turn)) or [])[-3:] + [text]
-        write_meta(sid, versions=vs)
+        had, was = (read_meta(sid).get("versions") or {}).get(str(turn)) or [], read_meta(sid).get("versions_ask") or {}
+        asks = {k: v for k, v in was.items() if k in vs}
+        if isinstance(body.get("ask"), str):          # the words it answered: the page shows it under these only
+            asks[str(turn)] = body["ask"][:2000]
+            had = had if was.get(str(turn)) == asks[str(turn)] else []       # answers to a message that stood here before
+        vs[str(turn)] = had[-3:] + [text]
+        write_meta(sid, versions=vs, versions_ask=asks)
     elif act in ("seen", "unseen"):                   # the blue dot: a finished chat nobody has opened yet
         write_meta(sid, unread=act == "unseen")
     elif act == "move":                               # into a project, or out of it (project_id empty)

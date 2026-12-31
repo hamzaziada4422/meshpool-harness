@@ -310,3 +310,49 @@ def test_the_deck_note_names_no_script_after_an_undo(folder, tmp_path, monkeypat
     turn(3, "Plan", "Staff and tax")
     assert SCRIPT in told()
     assert DS.MADE.count(DS.SCRIPT) == 1                         # note() takes this line out of MADE
+
+
+# 4.1-h8: an answer to another message is no earlier answer to this one
+
+def test_undo_takes_the_kept_answers_of_the_messages_it_took(env):
+    proj = env / "proj"
+    proj.mkdir()
+    s = _session(proj, [f"answer {k}" for k in range(12)])
+    try:
+        with API.LOCK:
+            API.LIVE[s.id] = s
+        _say(s, "one")
+        for _ in range(3):                                       # each Undo leaves the checkpoint's number one further ahead
+            _say(s, "two")
+            API.session_action(s.id, "revert", {"turn": s.cp.turns()[-1]["n"]})
+        _say(s, "two")
+        _say(s, "put the board date on the cover")
+        n = s.cp.turns()[-1]["n"]
+        assert n > 3
+        API.thread_action(s.id, {"action": "keep_version", "turn": 3, "text": "The date is there.", "ask": "put the board date on the cover"})
+        assert s.view(0)["versions"] == {"3": ["The date is there."]}
+        API.session_action(s.id, "revert", {"turn": n - 1})      # back to before "two": message 3 is gone too
+        assert s.view(0)["versions"] == {}
+        API.thread_action(s.id, {"action": "keep_version", "turn": 1, "text": "Kept.", "ask": "one"})
+        _say(s, "two again")
+        API.session_action(s.id, "revert", {"turn": s.cp.turns()[-1]["n"]})
+        assert s.view(0)["versions"] == {"1": ["Kept."]}         # an earlier message keeps its own
+        API.write_meta(s.id, versions={"1": ["whose?"]}, versions_ask={})
+        assert s.view(0)["versions"] == {}                       # from an older version: nobody knows whose it is
+        for text in ("First.", "Second."):
+            API.thread_action(s.id, {"action": "keep_version", "turn": 1, "text": text, "ask": "one"})
+        assert s.view(0)["versions"] == {"1": ["First.", "Second."]}
+    finally:
+        with API.LOCK:
+            API.LIVE.pop(s.id, None)
+        s.close()
+
+
+@pytest.mark.parametrize(("asked", "pager"), [("only the model", "2/2"), ("put the date on the cover", None)])
+def test_the_page_shows_an_earlier_answer_only_under_its_own_message(page, asked, pager):  # noqa: F811
+    _fake_chat(page)
+    page.evaluate("""asked => { S.cur.view = Object.assign(S.cur.view || {}, {versions: {1: ['The date is there.']}, versions_ask: {1: asked}}); S.cur.ready = true;
+        applyEv({type: 'user', text: 'only the model', i: 0}); applyEv({type: 'assistant', text: 'Capex is 4,500.', i: 1});
+        applyEv({type: 'turn_end', i: 2}); }""", asked)
+    page.wait_for_selector(".racts010 [data-ra=copy]")
+    assert page.evaluate("() => document.querySelector('.ver010 .vn')?.textContent ?? null") == pager

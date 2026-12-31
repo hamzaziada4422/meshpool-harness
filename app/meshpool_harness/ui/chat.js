@@ -410,7 +410,8 @@ function acts010(n, text, ei) {
   if (bad && !text) w.innerHTML = `<button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button>`;
   else w.innerHTML = `<button class="iconbtn" data-ra="copy" data-tip="${T("chat.copy_reply")}" data-tip-pos="above" aria-label="${T("chat.copy_reply")}">${ICON.copy}</button>${readHTML()}<button class="iconbtn" data-ra="check" data-tip="${T("chat.check_this")}" data-tip-pos="above" aria-label="${T("chat.check_this_label")}">${ICON.check2}</button><button class="iconbtn" data-ra="retry" data-tip="${T("chat.try_again")}" data-tip-pos="above" aria-label="${T("chat.try_again")}">${ICON.refresh}</button><button class="iconbtn" data-ra="up" data-tip="${T("chat.good")}" data-tip-pos="above" aria-label="${T("chat.good")}" aria-pressed="false">${ICON.good}</button><button class="iconbtn" data-ra="down" data-tip="${T("chat.not_good")}" data-tip-pos="above" aria-label="${T("chat.not_good")}" aria-pressed="false">${ICON.poor}</button><button class="iconbtn" data-ra="more" data-tip="${T("shell.more")}" data-tip-pos="above" aria-label="${T("shell.more")}" aria-haspopup="menu">${ICON.more}</button>`;
   f.appendChild(w);
-  const older = (S.cur?.view?.versions || {})[String(n)] || [];
+  const asked = S.cur?.view?.versions_ask?.[n];                       // the message those answers were to: another one can have its number now
+  const older = asked != null && asked !== ask010(userEv010(ei) || {text: S.cur.ask}) ? [] : (S.cur?.view?.versions || {})[String(n)] || [];
   const body = S.cur?.lastAi;
   const parts = body && said && said !== S.cur.lastText;                                  // an answer in several parts is copied whole
   let source = () => (parts ? said : body && S.cur?.lastAi === body && S.cur.lastText) || text || "", old = false;      // the Markdown of the answer that is shown
@@ -452,6 +453,8 @@ async function rewind010(ei) {
   renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); await poll(); panelFresh();
   return r;
 }
+// A message as its kept answers name it: its words without the lines about files, or its pictures when it has none.
+const ask010 = ue => ue ? (splitAtt(ue.text).text.trim() || (ue.images || []).join("\n")).slice(0, 2000) : "";
 const userEv010 = ei => typeof ei === "number" && threadLog().find(e => e.type === "user" && !e.steer && e.i === ei) || null;
 // The message goes again in place of the old one, with its files and pictures. What is typed or attached in the box
 // below stays there. A picture the chat no longer has: nothing is sent, and the message waits in the box.
@@ -488,7 +491,7 @@ async function retry010(ei, n) {
   if (!ue || !(ue.text || ue.images?.length)) return toast(T("chat.no_message"));
   const log = threadLog(), at = log.indexOf(ue), nextU = log.findIndex((e, i) => i > at && e.type === "user" && !e.steer);
   const reply = log.slice(at, nextU < 0 ? log.length : nextU).filter(e => e.type === "assistant" && !e.folded && (e.text || "").trim()).pop()?.text || "";
-  if (reply && n) { try { await post(`/api/threads/${S.cur.id}`, {action: "keep_version", turn: n, text: reply}); } catch (e) { /* the retry still runs */ } }
+  if (reply && n) { try { await post(`/api/threads/${S.cur.id}`, {action: "keep_version", turn: n, text: reply, ask: ask010(ue)}); } catch (e) { /* the retry still runs */ } }
   try {
     const r = await rewind010(ei), sp = splitAtt(ue.text || r.text || ""); feedback010("retry", n);
     const refs = refs010(sp), pics = pics010(ue.images, refs);
