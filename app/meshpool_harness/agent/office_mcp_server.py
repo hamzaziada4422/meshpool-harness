@@ -2712,13 +2712,17 @@ _XLSX_EXT_NAMES = {"{78C0D931-6437-407D-A8EE-F0AAD7539E65}": "data bars or other
                    "{A8765BA9-456A-4DAB-B4F3-ACF838C121DE}": "slicers",
                    "{3A4CF648-6AED-40F4-86FF-DC5316D8AED3}": "slicers"}
 _SHAPE = re.compile(rb"<(?:\w+:)?(?:sp|grpSp|cxnSp)[\s>/]")
+# The parts openpyxl writes again, and those that Excel makes anew by itself or that go with one of the names below.
+_KEPT_PARTS = re.compile(r"xl/(?:_rels/|worksheets/|chartsheets/|charts/|drawings/|media/|comments|tables/|pivottables/|pivotcache/|externallinks/|theme/|printersettings/|persons/|querytables/|embeddings/|"
+                         r"workbook\.xml|styles\.xml|sharedstrings\.xml|calcchain\.xml|metadata\.xml|vbaproject|volatiledependencies\.xml|activex/|customproperty|webextensions/)")
 _EXT_URI = re.compile(rb"<(?:\w+:)?ext\b[^>]*?\suri=\"(\{[^\"]+\})\"")
 
 
 def _xlsx_lost_parts(p: Path) -> list[str]:
-    """What an openpyxl load and save would drop from this workbook, in words for the user; [] when nothing.
-    openpyxl keeps cells, styles, charts, images and plain comments, but not shapes and text boxes, form controls,
-    slicers, timelines, threaded comments or the Excel 2010 extensions in a sheet (data bars, sparklines)."""
+    """What is lost when openpyxl writes this workbook anew, in words for the user; [] when nothing. An edit keeps all of it, since it is
+    made in the file's own parts (xl_carry); this counts only for a change that can't be made there, and for a tool that writes a copy itself.
+    openpyxl keeps cells, styles, charts, images and plain comments, but not shapes and text boxes, form controls, slicers, timelines,
+    threaded comments, the charts of Excel 2016, data connections, custom views or the Excel 2010 extensions in a sheet (data bars, sparklines)."""
     import zipfile
     found: list[str] = []
 
@@ -2740,11 +2744,21 @@ def _xlsx_lost_parts(p: Path) -> list[str]:
                     add("timelines")
                 elif low.startswith("xl/threadedcomments/"):
                     add("threaded comments")
+                elif low.startswith("xl/charts/chartex"):
+                    add("charts of Excel 2016 or later")
+                elif low == "xl/connections.xml":
+                    add("data connections")
+                elif low.startswith("xl/revisions/"):
+                    add("history of changes")
+                elif low.startswith("xl/") and not low.endswith("/") and not _KEPT_PARTS.match(low):
+                    add("parts that only another program reads")
                 elif low.startswith("xl/worksheets/sheet") and low.endswith(".xml"):
                     tail = b""                       # streamed: a big sheet is never held whole
                     with z.open(name) as f:
                         while chunk := f.read(1 << 20):
                             text = tail + chunk
+                            if b"customSheetViews>" in text:
+                                add("custom views")
                             if b"extLst" in text:
                                 for uri in _EXT_URI.findall(text):
                                     what = _XLSX_EXT_NAMES.get(uri.decode("ascii", "replace").upper())
@@ -3067,7 +3081,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     """Change an existing .docx, .xlsx or .pptx without rebuilding it: styles, formulas and layout stay. Works without
     LibreOffice. A file in the project folder is changed itself (the chat's Undo puts it back), unless in_place=false
     or `output` asks for a copy. A copy '<name> (edited).<ext>' is made instead when another app has the file open
-    (its lock file is next to it), when openpyxl would drop parts of the workbook, or for a file outside the project
+    (its lock file is next to it), when the change can't be made in the workbook's own parts and some would be lost, or for a file outside the project
     folder, which Undo does not cover. Maya's Flowers: the model left in_place out, the approval card said "Change
     Bouquet Price List.xlsx?", and a stray "(edited)" copy appeared while the file the user asked about stayed as it
     was."""
@@ -3381,6 +3395,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 wb.vba_archive = None
                 done.append(f"{out.name} is a plain workbook, so it has no macros ({p.name} keeps them)")
             carried = _carry_into(original, wb, part, out.suffix.lower() == ext)
+            done += [x for x in carried.said if not any(x in d for d in done)]
             if not carried.ok:
                 lost = _xlsx_lost_parts(p)
                 if lost and out.resolve() == p.resolve():    # never rewrite the user's own file without those parts
@@ -3442,8 +3457,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                f"as {out} instead, and {busy_name} is unchanged. Tell the user to close it there; if it is not open, "
                f"the lock file was left behind and can be deleted. ")
     elif kept_original:
-        msg = (f"Did not change {p.name} in place: the edit goes through openpyxl, which would drop its {what}. "
-               f"Saved a copy as {out} instead, and the original is unchanged. ")
+        msg = (f"Did not change {p.name} in place: this change can't be made inside the file as it is ({carried.why}), and writing it anew "
+               f"would lose its {what}. Saved a copy as {out} instead, and the original is unchanged. ")
     else:
         msg = f"{'Changed' if out == p else 'Saved a copy as'} {out}. "
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
@@ -3462,8 +3477,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 f"({abs(cut):,} {'fewer' if cut > 0 else 'more'}). Compare that with the part of the document you "
                 "changed and with what the user asked for, and give the real figure in your answer.")
     if lost:
-        msg += (f"\nThe copy lacks the original's {what} (openpyxl cannot keep them). Tell the user before the copy "
-                "replaces the original.")
+        msg += f"\nThe copy doesn't have the original's {what}. Tell the user before the copy replaces the original."
     for x in kept:
         msg += f"\n{x} Tell the user that in one sentence; there is nothing to fix."
     if scan:
@@ -4221,7 +4235,7 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool):
             carried = _carry_into(original, wb, part, settled=True)
             lost = [] if carried.ok else _xlsx_lost_parts(p)
             if lost and out == p:
-                why, made = f"openpyxl would drop its {', '.join(lost)}", part
+                why, made = f"this change can't be made inside the file as it is ({carried.why}), and writing it anew would lose its {', '.join(lost)}", part
                 out = _free(p.with_name(f"{p.stem} (edited){p.suffix}"))
                 part = _part_of(out)
                 os.replace(made, part)
