@@ -263,7 +263,31 @@ class Book:
         else:
             self.wb = opened(path)
         self.graph = Graph(self.wb, vals, limit=10 ** 9)
+        self.kept = self._from_the_file(vals) if self.fresh else []
+        if self.kept:
+            self.graph = Graph(self.wb, vals, limit=10 ** 9)
         self.graph.file = path
+
+    def _from_the_file(self, vals):
+        """The cells in a circle, or behind one, that end in an error here while the file holds their results: Excel settled them when its iteration was
+        on, or a program did. Those results go into `vals` again."""
+        lost = {x.key for x in self.graph.formulas if XC.is_error(x.v)}
+        lost &= set(Machine(self.graph, work=False).loops) if lost else set()
+        if not lost:
+            return []
+        had = saved_values(self.path, self.wb)
+        got = {k: c.value for k in sorted(lost) if had is not None and (c := had[k[0]]._cells.get(k[1:])) is not None and not XC.is_error(c.value)}
+        for (sheet, *at), v in got.items():
+            vals[sheet]._cells[tuple(at)] = _Value(v)
+        return list(got)
+
+    def as_saved(self):
+        """What is to be said of the results that were not worked out again, or ""."""
+        if not self.kept:
+            return ""
+        off = "" if getattr(self.wb.calculation, "iterate", None) else ", and iteration is switched off in the file"
+        return (f"{count(len(self.kept), 'result')} could not be worked out again here ({some((place(*k) for k in self.kept), 6)}): {'it rests' if len(self.kept) == 1 else 'they rest'} on a circular reference{off}. "
+                f"The {'figure' if len(self.kept) == 1 else 'figures'} shown for {'it is the one' if len(self.kept) == 1 else 'them are those'} the file was saved with")
 
     def typed(self, c):
         """A cell that holds a figure somebody typed: the cells an array formula or a data table fills look the same in the file."""
@@ -521,7 +545,8 @@ def cmd_map(a):
         sheet, heads, many = _list_of(b)
         w(f"- What it is: {f'{chr(34)}{title}{chr(34)}, ' if title else ''}a workbook without formulas ({count(len(B.wb.worksheets), 'sheet')}). Nothing in it is worked out, so it is a list or a page and no model."
           + (f" Its largest sheet, {sheet}, has {count(many, 'row')}" + (f" under {some(heads, 8)}" if heads else "") + "." if sheet and many else ""))
-    show = lambda x: figure(x.v, x.fmt)
+    show = lambda x: figure(x.v, x.fmt) + (" (as saved)" if x.key in as_saved else "")
+    as_saved = set(B.kept)
     none = not B.fresh and all(x.v is None for x in b.formulas)       # written by a program and never opened in Excel
     if D.outputs:
         first = D.answer or D.outputs[0]
@@ -545,6 +570,8 @@ def cmd_map(a):
         first.append(f"figures read from other workbooks ({some(sorted(files), 3)})")
     if first:
         w("- Look first at: " + "; ".join(first) + ".")
+    if B.kept:
+        w(f"- {B.as_saved()}.")
     if b.formulas and not B.fresh:
         w(f"- {'Not recalculated' if none else 'The values are those the file was saved with'}: {B.why.rstrip('.')}.")
     w("\nSheet roles are read from what the sheets do. This is a map and not a check: excel_audit looks for what is wrong.")
@@ -556,6 +583,8 @@ def cmd_map(a):
         w(f"- Formula errors after recalculation: {len(errs)}" + (" (" + some((f"{place(*k)} {b.cells[k].v}" for k in errs), 12) + ")" if errs else ""))
     else:
         w(f"- Formula errors: not known. Not recalculated, and the file holds no results: {B.why}" if none else f"- Formula errors in the saved values: {len(errs)}" + (" (" + some((f"{place(*k)} {b.cells[k].v}" for k in errs), 12) + ")" if errs else "") + f". Not recalculated: {B.why}")
+    if B.kept:
+        w(f"- Not worked out again: {some((place(*k) for k in B.kept), 12)}")
     if unknown:
         w(f"- No value here: {unknown}.")
     w(f"- Hidden sheets: {some(hidden, 20) or 'none'}")
@@ -723,6 +752,8 @@ def cmd_trace(a):
         sys.exit(text)
     if not B.fresh:
         text += "\n\nThe workbook could not be recalculated here: the values are those it was saved with."
+    elif B.kept:
+        text += f"\n\n{B.as_saved()}."
     print(text)
 
 

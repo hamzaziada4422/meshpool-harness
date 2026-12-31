@@ -782,3 +782,51 @@ def test_a_column_put_in_leaves_the_others_as_they_were(tmp_path):
 def test_a_line_with_a_new_name_is_still_compared(tmp_path):
     text = _diff(tmp_path, _lines(EIGHT, TENS), _lines(EIGHT[:3] + ["Another name"] + EIGHT[4:], TENS[:3] + [45] + TENS[4:]))
     assert re.search(r"Plan!C4\s+Another name\s+80 -> 90", text) and "moved after recalculation: 1" in text and "Not compared: 1" not in text, text
+
+
+# --------------------------------------------------------------------------- a circle that the file has settled and this computer can't
+def _loan(path, saved=True, iterate=None, more=()):
+    """Interest on the average of the opening and the closing balance. The closing is 789.47, and the file holds it."""
+    wb = Workbook()
+    w = wb.active
+    w.title = "Loan"
+    for r in (("Opening", 1000), ("Cash", 300), ("Interest", "=(B1+B4)/2*0.1"), ("Closing", "=B1-B2+B3"), ("Multiple", "=B4/100"), *more):
+        w.append(r)
+    wb.calculation.iterate = iterate
+    wb.save(path)
+    if saved:
+        c = 750 / 0.95
+        with zipfile.ZipFile(path) as z:
+            parts = {n: z.read(n) for n in z.namelist()}
+        xml = parts["xl/worksheets/sheet1.xml"].decode()
+        for at, v in {"B3": (1000 + c) / 20, "B4": c, "B5": c / 100}.items():
+            xml, n = re.subn(rf'(<c r="{at}"[^>]*><f>[^<]*</f>)<v\s*/?>(?:</v>)?', rf"\g<1><v>{v}</v>", xml)
+            assert n == 1, xml
+        parts["xl/worksheets/sheet1.xml"] = xml.encode()
+        with zipfile.ZipFile(path, "w") as z:
+            for n, data in parts.items():
+                z.writestr(n, data)
+    return str(path)
+
+
+def test_the_result_of_a_circle_is_shown_as_the_file_holds_it(tmp_path):
+    p = _loan(tmp_path / "l.xlsx")
+    text, bad = KT.excel_map(p)
+    first = _short(text)
+    assert not bad and "Loan!B5, Multiple = 7.89474 (as saved)" in first and "#VALUE!" not in text, text
+    assert "3 results could not be worked out again here (Loan!B3, Loan!B4, Loan!B5)" in first and "iteration is switched off" in first and "1 circular reference" in first, first
+    text, bad = KT.excel_trace(p, "Loan!B5")
+    assert not bad and "7.89" in text and "could not be worked out again" in text, text
+
+
+def test_a_circle_without_a_saved_result_and_an_error_outside_it_stay_errors(tmp_path):
+    text, _ = KT.excel_map(_loan(tmp_path / "l.xlsx", saved=False))
+    assert "as saved" not in text and "could not be worked out again" not in text and "with an error value" in text, text
+    text, _ = KT.excel_map(_loan(tmp_path / "m.xlsx", more=[("Wrong", "=B1/0")]))
+    assert "Loan!B6 #DIV/0!" in text and "3 results could not be worked out again" in text, text
+
+
+def test_a_workbook_that_works_out_says_nothing_of_saved_results(tmp_path):
+    text, _ = KT.excel_map(_loan(tmp_path / "l.xlsx", iterate=True))
+    assert "as saved" not in text and "could not be worked out again" not in text and "Loan!B5, Multiple = 7.89" in text, text
+    assert "as saved" not in _map(tmp_path, A.small())
