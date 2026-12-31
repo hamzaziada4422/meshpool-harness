@@ -65,7 +65,8 @@ def call_key(name: str, args: str, most: int = 2000) -> str:
 
 
 _SCRIPTS = re.compile(r"(?i)\.(?:py|sh|js|mjs|ts|rb|r|pl|ps1|bat|exe)$")
-_CLOCK = re.compile(r"\b(?:time|timeit|perf_counter|hyperfine|benchmark|bench)\b")
+# a clock in the command, not the word: "time to deliver" is a clause of a contract
+_CLOCK = re.compile(r"\b(?:timeit|perf_counter|hyperfine|benchmark|bench|time\.\w+\()|\b(?:import|from)\b[^\n;]*\btime\b|(?m:(?:^|[;&|(])\s*time\s+(?!=)\S)")
 _NAMED = re.compile(r"'([^'\n]+)'|\"([^\"\n]+)\"|((?:\\.|[^\s'\"|;&<>()=])+)")
 
 
@@ -229,8 +230,16 @@ def named_files(root, args) -> tuple:
 def still_there(messages: list, out: str) -> bool:
     """The model can still see this answer. A compaction shortens old answers: what is gone may be read again."""
     head = str(out)[:80].strip()
-    tools = [m for m in messages if isinstance(m, dict) and m.get("role") == "tool"]
-    return not head or not tools or any(head in str(m.get("content") or "") for m in tools)
+    tools = [str(m.get("content") or "") for m in messages if isinstance(m, dict) and m.get("role") == "tool"]
+    return not head or not tools or any(head in t for t in tools if not t.startswith(_CUT))
+
+
+_CUT = "[elided"                                 # core/loop._compact: of a shortened answer only its first lines are left
+
+
+def whole_answers(messages: list) -> set:
+    """The calls whose answers still stand in the chat as they were."""
+    return {m.get("tool_call_id") for m in messages if isinstance(m, dict) and m.get("role") == "tool" and not str(m.get("content") or "").startswith(_CUT)}
 
 
 def tiny_edit(name: str, args: dict) -> tuple[str, str]:

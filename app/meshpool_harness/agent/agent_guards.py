@@ -565,14 +565,17 @@ class GuardsMixin:
             words = FL.said(nm, f.get("arguments", ""))[0]
             looks = RP.looks_at_file(self.root, words)
             # rows 1 to 2,000, then 2,001 to 4,000: the same answer about other rows is not the same answer again
-            part = looks and FL.new_part(g.setdefault("long_parts", {}), words)
+            given, script = FL.script_args(self.root, words)
+            looks = looks or bool(given) and RP.looks_at_file(self.root, script)      # one script, one customer after another
+            asks = looks and FL.new_part(g.setdefault("long_parts", {}), words, given)
+            part = asks and FL.showed(words, out, FL.parts("bash", words, {})[0])                 # rows below the last one are other rows with nothing in them
             sq = g.get("sseq") or {}
-            sq = {"sig": sig2, "h": h, "n": sq["n"] + (not part)} if sq and sq.get("sig") == sig2 and sq.get("h") == h and sig2 is not None \
+            sq = {"sig": sig2, "h": h, "n": sq["n"] + (not asks)} if sq and sq.get("sig") == sig2 and sq.get("h") == h and sig2 is not None \
                 else {"sig": sig2, "h": h, "n": 1}
             g["sseq"] = sq
             RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, self._tree_own), out, looks, part)
             # a note only: ten files converted all say "Done". Not for a word that isn't in the file: "0" is the answer each time
-            if sq["n"] in (6, 12, 24) and not part and RP.says_something(out) and not FL.answered(nm, words, out):
+            if sq["n"] in (6, 12, 24) and not asks and RP.says_something(out) and not FL.answered(nm, words, out):
                 wnote += ("\n[meshpool] Your last " + str(sq["n"]) + " commands gave the same result. If they are checks, they "
                           "keep giving the same result: change approach or answer. If each did its own part of the work, go on.")
             sig = sig2
@@ -928,18 +931,23 @@ class GuardsMixin:
                     continue
                 failed = out is not None and bool(re.match(r"(?:ERROR: |\[exit [1-9]\d*\]|\[meshpool\] Not run)|"
                                                            r"(?s:.{0,200}?)Process exited with code (?!0\b)", str(out)))
-                made = FL.made_files(self.root, raw, g.get("t0", time.time())) if out is not None else []
+                look = None if out is None else FL.Look(
+                    tool, raw, args, out, failed, FL.made_files(self.root, raw, g.get("t0", time.time())), FL.script_args(self.root, raw)[0], str(c.get("id") or ""))
+                there = RP.whole_answers(getattr(self, "messages", None) or [])
                 for n in named:
                     st = g.setdefault("look_ground", {}).setdefault(n, {})
-                    was = looked.get(n, 1)
-                    looked[n] = min(was, FL.brings(st, tool, raw, args, out, failed, made) if out is not None else 1)
-        except OSError:
+                    if there and st.get("log") and st["log"][0].at not in there:
+                        FL.forget(st, there)
+                    looked[n] = min(looked.get(n, 1), FL.brings(st, look) if look else 1)
+        except Exception as e:  # noqa: BLE001 - it reads whatever a model wrote: a command it can't read must not end the turn
+            swallowed(e, "agent.agent_guards._same_file_looks")
             return ""
         if not looked:
             return ""
-        looks, told = g.setdefault("looks", {}), g.setdefault("look_told", {})
+        looks, told, steps = g.setdefault("looks", {}), g.setdefault("look_told", {}), g.setdefault("look_steps", {})
         for n, d in looked.items():
-            looks[n] = max(0, looks.get(n, 0) + d)
+            steps[n] = (steps.get(n, 0) if looks.get(n) else 0) + (d > 0)
+            looks[n] = max(0, round(looks.get(n, 0) + d, 1))
             if not looks[n]:
                 told.pop(n, None)
         if g.get("hard_wrap"):
@@ -950,12 +958,12 @@ class GuardsMixin:
         if n >= last:
             g["hard_wrap"] = True
             looks[name] = first + 4                             # if the turn goes on after its answer, it ends again a little later
-            return (f"You have looked at {name} in {n} steps that showed nothing new, and changed nothing. Tools are off now. Answer the "
+            return (f"You have looked at {name} in {steps[name]} steps that showed nothing new, and changed nothing. Tools are off now. Answer the "
                     "user: what the file really has where they pointed, what you would change, and one short question if you need their choice.")
         due = 2 if n >= first + 4 else 1 if n >= first else 0
         if due > told.get(name, 0):
             told[name] = due
-            return (f"You have looked at {name} in {n} steps that showed nothing new, and changed nothing. You know enough. If they asked "
+            return (f"You have looked at {name} in {steps[name]} steps that showed nothing new, and changed nothing. You know enough. If they asked "
                     "a question, answer it now; if they asked for a change, make the smallest one that does it. If the file is not as they "
                     "describe it (the slide they call crowded has four words), do not look further: tell them what is there, say what you "
                     "suggest, and ask one short question.")
