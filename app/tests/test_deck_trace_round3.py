@@ -57,7 +57,7 @@ QUARTERS = {"air.csv": "USD m,Q1 2025,Q2 2025,Q3 2025,Q4 2025\nRevenue,55.0,61.2
 def test_a_year_is_the_sum_of_its_quarters_and_never_one_of_them(here, say, state):
     t = _trace(QUARTERS, ("words", [say]))
     assert [x.state for x in t.found if x.item.cur] == [state], [(x.state, x.why) for x in t.found]
-    if state == "wrong":
+    if state == "differs":
         assert "257.6" in t.wrong[0].should and "line 2" in t.wrong[0].why
 
 
@@ -186,7 +186,7 @@ def test_the_second_amount_of_a_cell_is_not_called_wrong(here):
     """"247.7 / 231.0" under 2025: nothing says what the second is, and it was called a wrong 247.7."""
     _all_traced(_trace(PL, ("table", "Key figures, EUR m", [["", "2025"], ["Revenue", "247.7 / 231.0"], ["EBITDA", "44.6 / 41.2"]])))
     t = _trace(PL, ("table", "Key figures, EUR m", [["", "2025"], ["Revenue", "274.7 / 231.0"], ["EBITDA", "44.6 / 14.2"]]))
-    assert _states(t) == {"274.7": "wrong", "231.0": "traced", "44.6": "traced", "14.2": "untraced"}, _wrong(t)
+    assert _states(t) == {"274.7": "differs", "231.0": "traced", "44.6": "traced", "14.2": "untraced"}, _wrong(t)
 
 
 @pytest.mark.parametrize("over", [True, False])
@@ -205,7 +205,7 @@ def test_the_number_of_a_card_belongs_to_its_own_label(here, over, swap):
     K.write_files(here, PL)
     with D._books_open():
         t = D._trace(prs, [D._Source("pl.csv", "pl.csv")])
-    assert {x.state for x in t.found} == {"wrong" if swap else "traced"}, [(x.item.shown, x.item.label, x.state, x.why) for x in t.found]
+    assert {x.state for x in t.found} == {"differs" if swap else "traced"}, [(x.item.shown, x.item.label, x.state, x.why) for x in t.found]
 
 
 # ------------------------------------------------------------------------------- a row among hundreds, by its full name
@@ -329,9 +329,8 @@ SITES = {"mix.csv": "EUR m,Sales 2024,Sales 2025,EBITDA 2025\nLyon,81.0,88.4,9.7
 def test_a_table_in_the_wrong_unit_is_never_traced(here, unit):
     rows = [["", "Sales 2025", "EBITDA 2025"], ["Lyon", "88.4", "9.7"], ["Metz", "43.9", "4.1"]]
     t = _trace(SITES, ("table", f"Sales and EBITDA, {unit}", rows))
-    # another scale of the same money is proven, and other money is not: it may have been changed
-    # (9.7 and 4.1 have too few digits to be a slip of the scale for sure)
-    assert not t.traced and [x.item.shown for x in t.wrong] == (["88.4", "43.9"] if "EUR" in unit else []), [(x.item.shown, x.state, x.why) for x in t.found]
+    # another scale of the same money is another value, and other money cannot be compared
+    assert not t.traced and [x.item.shown for x in t.wrong] == (["88.4", "9.7", "43.9", "4.1"] if "EUR" in unit else []), [(x.item.shown, x.state, x.why) for x in t.found]
     _all_traced(_trace(SITES, ("table", "Sales and EBITDA, EUR m", rows)))
     _all_traced(_trace(SITES, ("table", "Sales and EBITDA, EUR k", [rows[0], ["Lyon", "88,400", "9,700"], ["Metz", "43,900", "4,100"]])))
 
@@ -376,7 +375,7 @@ def test_a_loss_is_the_result_below_zero(here):
 @pytest.mark.parametrize("say,state", [
     ("2025 wurden 8,9 Mio. Teile ausgeliefert", "traced"), ("2025 wurden 9,8 Mio. Teile ausgeliefert", "untraced"),
     ("Die Investitionen lagen 2024 bei 56,6 Mio. €", "traced"), ("Die Investitionen lagen 2024 bei 66,5 Mio. €", "untraced"),
-    ("لدينا 58 فرعا في 2025", "traced"), ("لدينا 85 فرعا في 2025", "untraced"), ("بلغت الإيرادات 342.0 مليون ريال في 2025", "traced"), ("بلغت الإيرادات 342.0 ألف ريال في 2025", "wrong"),
+    ("لدينا 58 فرعا في 2025", "traced"), ("لدينا 85 فرعا في 2025", "untraced"), ("بلغت الإيرادات 342.0 مليون ريال في 2025", "traced"), ("بلغت الإيرادات 342.0 ألف ريال في 2025", "differs"),
 ])
 def test_sentences_in_german_and_arabic(here, say, state):
     german = {"g.csv": "Mio. €,2023,2024,2025\nInvestitionen,51.2,56.6,60.1\nAusgelieferte Teile (Mio.),8.1,8.6,8.9\n"}
@@ -433,22 +432,22 @@ SURE = {"a.csv": "EUR m,2024,2025\nRevenue,231.0,247.7\nEBITDA,41.2,44.6\n"}
 
 
 @pytest.mark.parametrize("source,say,state", [
-    (SURE, "Revenue was EUR 274.7m in 2025", "wrong"),                                                # name, time, unit and money on both sides, and nothing else
-    (SURE, "Revenue was EUR 274.7m", "wrong"),                                                        # whichever of the two years is meant
+    (SURE, "Revenue was EUR 274.7m in 2025", "differs"),                                                # name, time, unit and money on both sides, and nothing else
+    (SURE, "Revenue was EUR 274.7m", "differs"),                                                        # whichever of the two years is meant
     (SURE, "Revenue reached a record EUR 274.7m in 2025", "untraced"),                                # the source says nothing of a record
     (SURE, "Revenue was EUR 274.7m in 2025, before the sale of the harbour site", "untraced"),
     (SURE, "Revenue in the north was EUR 274.7m in 2025", "untraced"),
     (SURE, "Revenue was 274.7 in 2025", "untraced"),
-    ({"n.md": "National brands have a margin of 29%.\n"}, "National brands have a margin of 24%", "wrong"),          # word for word, and another number
+    ({"n.md": "National brands have a margin of 29%.\n"}, "National brands have a margin of 24%", "differs"),          # word for word, and another number
     ({"n.md": "National brands have a margin of 29%, before discounts.\n"}, "National brands have a margin of 24%", "untraced"),
-    ({"n.md": "Gross margin: private label 38%, national brands 29%.\n"}, "Gross margin of national brands: 24%", "wrong"),          # a list whose every word belongs to one of its figures
+    ({"n.md": "Gross margin: private label 38%, national brands 29%.\n"}, "Gross margin of national brands: 24%", "differs"),          # a list whose every word belongs to one of its figures
 ])
 def test_only_a_complete_proof_calls_a_figure_wrong(here, source, say, state):
     """Three rounds each brought right figures called wrong in new wordings. No wording is listed here: a word that neither the name, the
     time nor the figure accounts for leaves the matter open."""
     t = _trace(source, ("words", [say]))
     assert [x.state for x in t.found] == [state], [(x.item.shown, x.state, x.why) for x in t.found]
-    assert state == "wrong" or "247.7" not in t.found[0].why or "not for sure" in t.found[0].why, t.found[0].why
+    assert state == "differs" or "247.7" not in t.found[0].why or "not for sure" in t.found[0].why, t.found[0].why
 
 
 def test_the_rows_of_one_table_that_do_not_make_its_total_accuse_nobody(here):

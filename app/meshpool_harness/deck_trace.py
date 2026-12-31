@@ -4,14 +4,14 @@ The script that makes a deck holds its own figures against its files when it sav
 another agent made, or that was changed by hand, never went through that. So the finished .pptx is read here, whoever made it,
 with the same reader and the same rules: deck.py is loaded from the app's own folder, and there is no second matcher.
 
-What this module decides is which files count as sources, and which of them may say that a figure is wrong:
+What this module decides is which files count as sources, and which of them may say that a figure has another value there:
 
 - may accuse: a file the script named (Deck.given), one the person sent or named by its full name, a workbook made in this turn
 - may accuse only when three figures of the deck stand in it under their own names: a file that merely lies in the folder
 - never accuse: the person's words, web pages read in this turn, text read from pictures, the older copy of a file this turn changed
 - no source at all: other decks in the folder, and notes the agent wrote itself (a figure is not right because it wrote it down twice)
 
-look() adds "figure:wrong" to the findings of a deck and leaves the count in f["figures"]. tell() is what the writer hears once of the
+look() adds "figure:differs" to the findings of a deck and leaves the count in f["figures"]. tell() is what the writer hears once of the
 figures that were not found. close() keeps the record with the chat's own files, never in the person's folder, and books the
 sentence under the reply (checks.traced). No model is called and nothing leaves the computer."""
 from __future__ import annotations
@@ -30,7 +30,7 @@ from collections import Counter, OrderedDict
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-RULE = "figure:wrong"
+RULE = "figure:differs"
 BOOKS = (".xlsx", ".xlsm")
 NOTES = (".md", ".markdown", ".txt", ".text", ".docx", ".docm", ".pptx", ".pptm", "")      # written in this turn: the agent's own words
 LYING = (*BOOKS, ".csv", ".tsv", ".docx", ".md", ".txt", ".pdf", ".html", ".htm", ".eml", ".msg", ".xls", ".ods", ".odt", ".rtf")
@@ -427,7 +427,7 @@ def _run(mod, prs, srcs: list, claims: list):
     tr = mod._trace(prs, [s.said(mod) for s in srcs], claims)
     known = Counter(x.fact.file for x in tr.found if _by_name(mod, x))
     strangers = {s.name for s in srcs if s.how == "folder" and s.accuse and known[s.name] < QUALIFIES}
-    if any(x.fact is not None and x.fact.file in strangers for x in tr.wrong):
+    if any(x.fact is not None and x.fact.file in strangers for x in tr.differs):
         for s in srcs:
             s.accuse = s.accuse and s.name not in strangers
         tr = mod._trace(prs, [s.said(mod) for s in srcs], claims)
@@ -469,10 +469,6 @@ def _trace_deck(mod, prs, got: _Found):
             tr.unread = [u for u in tr.unread if u[0] not in gone]
         by = {s.name: s for s in srcs}
         unread += [(n, why, bool(by.get(n) and by[n].named)) for n, why in tr.unread]
-        if any(named and "proves nothing" not in why for _, why, named in unread):
-            for x in tr.wrong:                                 # what a file that nobody here could read says of it is not known
-                if x.by in ("source", "rule"):
-                    mod._take_back(x, x.fact)
         return tr, srcs, unread
     finally:
         _MEMO.read = None
@@ -608,7 +604,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
     by = {s.name: s for s in srcs}
     pages = _pages(mod, prs, [x.item for x in tr.found])
     told_before = before.told
-    rows, wrong, tell, lines, differ = [], [], [], [], {}
+    rows, differs, tell, lines, differ = [], [], [], [], {}
     chat = " ".join(s.text or "" for s in srcs if s.how == "chat")
     for x in tr.found:
         k = _key(x.item)
@@ -627,24 +623,26 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
                 differ.setdefault(("", o.file), []).append(x.item.slide)
         rows.append({"slide": x.item.slide, "where": x.item.where, "figure": x.item.label, "shown": x.item.shown, "value": float(f"{x.item.value:.12g}"),
                      "unit": x.item.unit or x.item.cur, "period": x.item.period, "state": x.state, "by": x.by, "source": (s.path.name if s and s.path else f.file) if f else "",
-                     "path": str(s.path) if s and s.path else "", "place": _place(s, f), "quote": f.quote if f else "", "why": x.why or x.should if x.state != "wrong" else x.should,
+                     "path": str(s.path) if s and s.path else "", "place": _place(s, f), "quote": f.quote if f else "", "why": x.why or x.should if x.state != "differs" else x.should,
                      "others": [f"{o.file}: {o.quote} ({o.place})" for o in others][:4], "kind": s.how if s else ""})
         if said_then:
             rows[-1].update({n: said_then.get(n, "") for n in ("by", "source", "path", "place", "quote", "kind")})
-        if x.state == "wrong":
+        if x.state == "differs":
             said = f"Slide {x.item.slide}: {mod._wrong_said(x)}"
             newly = s is not None and s.path is not None and (s.how == "made" or _mtime(s.path) >= since - 1)
             if (stood or not before.known) and not newly:                # it stood there when this turn began, and its source is as it was
                 lines.append(f"{said}. This figure was there before this turn")
             else:
-                wrong.append({"message": said[:600], "slide": x.item.slide})
+                lines.append(said)
+                differs.append({"message": said[:600], "differs": {"slide": x.item.slide, "shown": x.item.shown, "name": _short(", ".join(y for y in (x.item.label or x.item.where, x.item.period if x.item.period not in (x.item.label or x.item.where) else "") if y)),
+                                "file": Path(s.path.name if s and s.path else f.file).name if f and x.by == "source" else "", "has": mod._worth_said(f) if f and x.by == "source" else x.should, "place": _place(s, f)}})
         elif x.state == "untraced":
             near = (getattr(x, "like", ()) or x.should or getattr(x, "doubt", None) or getattr(x, "remark", False)) and x.why or ""          # its digits or its name do stand in a source, or its rows add up to something else: say it, not that it is in none
             lines.append(f"Slide {x.item.slide}: the figure {x.item.shown} ({_short(x.item.label or x.item.where)}) was not found in a source" + (f" under this name: {near}" if near else ""))
             known_one = told_before[k] > 0
             told_before[k] -= known_one
             if before.known and not (stood or known_one):
-                tell.append({"slide": x.item.slide, "shown": x.item.shown, "label": _short(x.item.label or x.item.where), "told": _stands_in(x.item.shown, chat), "near": near[:240]})
+                tell.append({"slide": x.item.slide, "shown": x.item.shown, "label": _short(x.item.label or x.item.where), "told": _stands_in(x.item.shown, chat), "near": near[:240], "stands": getattr(x, "stands", False)})
     used = {x.fact.file for x in tr.found if x.fact}
     quiet = {n for n, _, _ in unread}
     usable = [s for s in srcs if s.name not in quiet or s.name in used]
@@ -653,11 +651,11 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
     unread = list(dict.fromkeys(unread))
     say = [n for n, _, named in unread if named or not all_found and not any(s.named for s in usable)]
     say = [n for n in say if "proves nothing" not in next(w for m, w, _ in unread if m == n)]
-    has_facts = bool(tr.traced or tr.wrong) or any(s.how != "chat" for s in usable)
-    return {"total": tr.total, "traced": len(tr.traced), "wrong": len(tr.wrong), "untraced": len(tr.untraced), "passed": tr.passed, "slides": list(tr.slides),
+    has_facts = bool(tr.traced or tr.differs) or any(s.how != "chat" for s in usable)
+    return {"total": tr.total, "traced": len(tr.traced), "differs": len(tr.differs), "untraced": len(tr.untraced), "passed": tr.passed, "slides": list(tr.slides),
             "open_slides": sorted({x.item.slide for x in tr.untraced}), "source": has_facts, "unread": [n for n in say if n not in some],
             "partly": [n for n in say if n in some], "why_unread": [[n, w] for n, w, _ in unread], "differ": [[sorted(set(v)), a, b] for (a, b), v in differ.items()],
-            "pages": [pages[n] for n in sorted(pages)], "ours": before.chats, "rows": rows, "fails": wrong, "tell": tell, "lines": lines, "rel": rel,
+            "pages": [pages[n] for n in sorted(pages)], "ours": before.chats, "rows": rows, "fails": differs, "tell": tell, "lines": lines, "rel": rel,
             "sources": [{"name": s.name, "path": str(s.path or ""), "kind": s.how, "may_accuse": s.accuse} for s in srcs]}
 
 
@@ -684,7 +682,7 @@ def _short(text: str, n: int = 70) -> str:
 # ---------- what the end of a turn calls -----------------------------------------------------------------------------------
 def look(report: dict, root, since: float, sent=(), words: str = "", heard=(), scope: str = "", was=None, there=(), kept=None, temp: str = "",
          turn=None, stopped=None) -> None:
-    """Traces every deck of the report. Adds a "figure:wrong" finding for each figure that is proved wrong, and the count in
+    """Traces every deck of the report. Adds a "figure:differs" finding for each figure that has another value in its source, and the count in
     f["figures"]. Never raises, but Stop goes through.
 
     sent: the files the person sent. words: their messages. heard: pages_read(). was(path): what a file held before this
@@ -697,7 +695,7 @@ def look(report: dict, root, since: float, sent=(), words: str = "", heard=(), s
     found = _unless_stopped(lambda: _look(decks, Path(root), float(since or 0), sent, str(words or ""), heard, scope, was, there, kept, temp, turn), stopped)
     for f, res in zip(decks, found):
         f["figures"] = res
-        f.setdefault("fails", []).extend({"rule": RULE, "message": x["message"], "scope": "content", "n": 1} for x in res.get("fails") or [])
+        f.setdefault("fails", []).extend({"rule": RULE, **x, "scope": "content", "n": 1} for x in res.get("fails") or [])
 
 
 def _look(decks: list, root: Path, since: float, sent, words: str, heard, scope: str, was, there, kept, temp: str, turn) -> list[dict]:
@@ -804,13 +802,16 @@ def recheck(report: dict | None, root, look_again, session_dir) -> bool:
 def tell(report: dict) -> str:
     """What the writer is told, once, of the figures that were not found ("" for none). What stood in the deck before this turn, what an
     earlier turn was told, and what the slides engine drew are left out."""
-    lines, more, unread, names, theirs, chat, near = [], 0, [], [], [], False, False
+    lines, more, unread, names, theirs, stand, chat, near, more_there = [], 0, [], [], [], [], False, False, 0
     for f in (report or {}).get("files") or []:
         g = f.get("figures") or {}
         if f.get("engine_built") or not g.get("tell"):
             continue
         said = [x for x in g["tell"] if x.get("told")]
-        rest = [x for x in g["tell"] if not x.get("told")]
+        there = [x for x in g["tell"] if x.get("stands") and not x.get("told")]
+        rest = [x for x in g["tell"] if not x.get("told") and not x.get("stands")]
+        stand += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']}): {x['near']}" for x in there[:12]]
+        more_there += max(0, len(there) - 12)
         lines += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" + (f": {x['near']}" if x.get("near") else "") for x in rest[:12]]
         near = near or any(x.get("near") for x in rest[:12])
         theirs += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" for x in said[:12]]
@@ -820,6 +821,9 @@ def tell(report: dict) -> str:
         names += [s["name"] for s in g["sources"] if s["kind"] != "chat" and s["name"] not in names]
     own = ["The numbers of these figures are in the person's message, so keep them. Only check that each stands beside the right name and unit, and name the person as the source:",
            *theirs] if theirs else []
+    if stand:
+        own += ["The numbers of these figures stand in a source, but under other words or beside another value. Check that each is the figure you mean, and name that source on the slide:",
+                *stand, *([f"- and {more_there} more"] if more_there else [])]
     if not lines:
         return "\n".join(own)
     looked = [*names[:6], *(["others"] if len(names) > 6 else []), *(["the person's message"] if chat else [])]
@@ -827,15 +831,15 @@ def tell(report: dict) -> str:
     if near and (names or chat):
         where += " under the name that they have on the slide"
     return "\n".join([f"These figures on the slides stand {where}, and no sum or assumption is stated for them:", *lines, *([f"- and {more} more"] if more else []), *unread[:4],
-                      "Look each one up. If it is wrong, correct it. If you worked it out, write how on the slide or in the source line. If it is an assumption or an "
-                      "estimate, say so there. If it is right and comes from somewhere else, name that. Never make up a source, and take out a figure that has none.", *own])
+                      "Look each one up. If you mistyped it, correct it. If you worked it out, write how on the slide or in the source line. If it is an assumption or an "
+                      "estimate, say so there. If it comes from somewhere else, name that. If you know none of this, ask the person where it comes from, or say on the slide that it is an assumption. Never make up a source.", *own])
 
 
 # ---------- the record and the line ----------------------------------------------------------------------------------------
 _HEAD = {"en": ["Slide", "Figure", "On the slide", "Value", "State", "Source file", "Place", "Quoted words", "Note"],
          "ar": ["الشريحة", "الرقم", "كما يظهر", "القيمة", "الحالة", "ملف المصدر", "الموضع", "نص المصدر", "ملاحظة"]}
-_STATE = {"en": {"traced": "traced", "wrong": "differs from its source", "untraced": "not traced"},
-          "ar": {"traced": "له مصدر", "wrong": "يختلف عن مصدره", "untraced": "دون مصدر"}}
+_STATE = {"en": {"traced": "traced", "differs": "differs from its source", "untraced": "not traced"},
+          "ar": {"traced": "له مصدر", "differs": "يختلف عن مصدره", "untraced": "دون مصدر"}}
 
 
 def record_name(rel: str) -> str:
@@ -875,7 +879,7 @@ def _write_record(folder: Path, rel: str, deck: str, g: dict) -> None:
     from meshpool_harness import fsio
     from meshpool_harness.filereply import language
     folder.mkdir(parents=True, exist_ok=True)
-    data = {"deck": deck, "at": time.strftime("%Y-%m-%d %H:%M:%S"), **{k: g[k] for k in ("total", "traced", "wrong", "untraced", "slides", "sha", "ours", "pages")},
+    data = {"deck": deck, "at": time.strftime("%Y-%m-%d %H:%M:%S"), **{k: g[k] for k in ("total", "traced", "differs", "untraced", "slides", "sha", "ours", "pages")},
             "sources": g["sources"], "not_read": [{"file": n, "why": w} for n, w in g["why_unread"]]}
     # one figure to a line: whoever looks up "14.7" gets the whole of it with that line
     rows = ",\n".join(json.dumps(r, ensure_ascii=False) for r in g["rows"])

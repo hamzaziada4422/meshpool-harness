@@ -849,5 +849,5 @@ def judge(c, trace):
             continue
         t = hits[0]
         left = [x for x in left if x is not t]
-        out.append(Judged(p, t.state, D._wrong_said(t) if t.state == "wrong" else f"{t.by}: {t.fact.file}, {t.fact.place}, {t.fact.quote[:90]}" if t.state == "traced" and t.fact else t.by or t.why, t.item.shown))
-    return out, [D._wrong_said(t) for t in left if t.state == "wrong"]
+        out.append(Judged(p, t.state, D._wrong_said(t) if t.state == "differs" else f"{t.by}: {t.fact.file}, {t.fact.place}, {t.fact.quote[:90]}" if t.state == "traced" and t.fact else t.by or t.why, t.item.shown))
+    return out, [D._wrong_said(t) for t in left if t.state == "differs"]

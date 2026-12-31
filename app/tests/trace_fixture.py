@@ -200,8 +200,8 @@ def saved(d, path):
 
 def all_traced(said):
     """How many figures save() says it traced, when it says that this is all of them; else 0."""
-    m = re.search(r"\bAll (\d+) figures traced|\b(\d+) of \2 figures traced", said)
-    return int(m[1] or m[2]) if m else 0
+    m = re.search(r"^(\d+) figures traced", said, re.M)
+    return int(m[1]) if m else 0
 
 
 def points_at(faults, *words, slide=None):

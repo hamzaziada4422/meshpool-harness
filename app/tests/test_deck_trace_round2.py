@@ -148,7 +148,7 @@ def test_a_column_of_numbers_of_rows_is_still_left_out(here, head, ids, first):
 @pytest.mark.parametrize("ours,theirs", [("Queue time hours", "Queue time, hours"), ("Queue time (hours)", "Queue time hours"), ("Queue time in hours", "Queue time hours"), ("Queue time hours", "Queue time hours")])
 def test_a_name_that_ends_in_its_unit_of_time(here, ours, theirs):
     files = {"s.csv": f'Measure,2024,2025\n"{theirs}",24.1,22.8\nAverage stay days,5.2,4.9\n'}
-    for shown, state in (("22.8", "traced"), ("28.2", "wrong")):
+    for shown, state in (("22.8", "traced"), ("28.2", "differs")):
         t = _trace(files, ("table", "Key figures", [["", "2024", "2025"], [ours, "24.1", shown], ["Average stay (days)", "5.2", "4.9"]]))
         assert [x.state for x in t.found] == ["traced", state, "traced", "traced"], [(x.item.shown, x.state, x.why) for x in t.found]
 
@@ -223,7 +223,7 @@ def test_one_wrong_point_of_a_running_total_is_not_traced(here, head):
 def test_a_figure_that_stands_in_the_year_of_its_heading(here):
     """"20" is part of "2026": Plant B was read as a sentence and counted for nothing."""
     t = _trace({"plants.csv": "Plant,Output 2026\nPlant A,30\nPlant B,20\n"}, ("table", "", [["Plant", "Output 2026"], ["Plant A", "20"], ["Plant B", "20"]]))
-    assert [x.state for x in t.found] == ["wrong", "traced"]
+    assert [x.state for x in t.found] == ["differs", "traced"]
 
 
 def test_a_workbook_cell_shown_in_thousands(here):
@@ -335,8 +335,8 @@ SCALES = {"a.csv": "Region,Sales EUR\nAlps,8412345.1\nCoast,10233410.5\nTotal,18
 
 
 @pytest.mark.parametrize("say,state", [
-    ("Total sales were €18.6m.", "traced"), ("Total sales were €18.65bn.", "wrong"), ("Sales in the Alps were €8.41bn.", "wrong"), ("Sales in the Alps were €8.41k.", "wrong"), ("Sales in the Alps were €8.41m.", "traced"),
-    ("We moved 20.9 million tonnes of grain in 2025.", "traced"), ("Grain, 2025: 20.9 thousand tonnes.", "wrong"), ("Occupancy was 76.8% in 2025.", "traced"), ("Occupancy was 76.3% in 2025.", "untraced"),
+    ("Total sales were €18.6m.", "traced"), ("Total sales were €18.65bn.", "differs"), ("Sales in the Alps were €8.41bn.", "differs"), ("Sales in the Alps were €8.41k.", "differs"), ("Sales in the Alps were €8.41m.", "traced"),
+    ("We moved 20.9 million tonnes of grain in 2025.", "traced"), ("Grain, 2025: 20.9 thousand tonnes.", "differs"), ("Occupancy was 76.8% in 2025.", "traced"), ("Occupancy was 76.3% in 2025.", "untraced"),
     ("The repeat rate was 111.7% in 2025.", "traced"), ("The repeat rate was 117.1% in 2025.", "untraced"), ("Net revenue retention was 108% in 2025.", "traced"), ("Net revenue retention was 118% in 2025.", "untraced"),
     ("The margin of Quay was 38.0%.", "traced"), ("Quay keeps 38.0% of its sales.", "untraced"), ("Quay keeps 43.0% of its sales.", "untraced"),
 ])
@@ -433,7 +433,8 @@ LIMITS = {"b.md": "The bank asks for a leverage below 3.0x; we stand at 2.4x. Oc
 
 def test_a_limit_is_not_what_it_is(here):
     t = _trace(LIMITS, ("words", ["Leverage stands at 3.0x.", "Occupancy is 80%.", "Sick leave is 5%."]))
-    assert not t.traced and not t.wrong, [(x.item.shown, x.state, x.why) for x in t.found]          # three sentences that no source has: one may be the reason for the other
+    assert not t.traced and [x.item.shown for x in t.differs] == ["3.0x", "80%"], [(x.item.shown, x.state, x.why) for x in t.found]
+    assert "2.4x" in D._wrong_said(t.differs[0]) and "76%" in D._wrong_said(t.differs[1])          # what it is, and not the limit; no source says how high the sick leave is
     t = _trace(LIMITS, ("words", ["Leverage stands at 2.4x.", "Occupancy is 76%.", "The limit for leverage is 3.0x.", "Sick leave may not pass 5%.", "Leverage is 2.4x, below the 3.0x the bank asks for."]))
     assert len(t.traced) == t.total, [(x.item.shown, x.state, x.why) for x in t.found]
 
@@ -497,7 +498,8 @@ def test_the_rest_of_a_column_says_its_year(here, head, cells, wrong):
 def test_a_title_that_names_the_goal_makes_no_goal_of_the_other_series(here, title):
     chart = lambda vaud: ("bars", title, ["Zurich", "Bern", "Vaud", "Ticino"], {"2025": [62.6, 72.5, vaud, 95.0], "Goal": [60, 60, 60, 60]})
     t = _trace(BANK, chart(69.6))                                # 0.669 without a percent sign: the bars beside it show how the table is written
-    assert not t.wrong and "69.6" not in [x.item.shown for x in t.traced]          # "ratio" is no word of the source: asked about, not accused
+    named = [x.item.shown for x in t.wrong]
+    assert named == ([] if "goal" in title or "target" in title else ["69.6"]) and "69.6" not in [x.item.shown for x in t.traced]          # beside a goal it is open which is meant
     t = _trace(BANK, chart(66.9))
     assert len(t.traced) == t.total == 5, [(x.item.shown, x.state, x.why) for x in t.found]
 
@@ -509,11 +511,10 @@ TIDY = {"s.csv": "Shop,Region,Year,Sales EUR k,Staff\nLeeds,North,2024,5100,14\n
 def test_neighbours_count_whatever_stands_over_the_table(here, title, lead):
     rows = lambda *v: ("table", title, [["Shop", "Sales 2024, EUR k", "Sales 2025, EUR k", "Staff 2025"], ["Leeds", "5,100", v[0], "17"], ["Dover", "4,100", v[1], "35"], ["Truro", "2,920", v[2], "22"]])
     text = [("words", [lead])] if lead else []
-    t = _pages(TIDY, [("Shops", [*text, rows("5,759", "4,347", "3,087")])])          # a whole year that differs has another basis
-    assert not t.wrong and [x.item.shown for x in t.untraced] == ["5,759", "4,347", "3,087"], [(x.item.shown, x.state, x.why) for x in t.found]
+    t = _pages(TIDY, [("Shops", [*text, rows("5,759", "4,347", "3,087")])])          # a whole year that differs: told, each with its own value
+    assert [x.item.shown for x in t.differs] == ["5,759", "4,347", "3,087"], [(x.item.shown, x.state, x.why) for x in t.found]
     t = _pages(TIDY, [("Shops", [*text, rows("5,759", "4,310", "3,050")])])
-    plain = title == "Sales by shop"                             # the others speak of something the source does not know, and then nothing is proven
-    assert [x.item.shown for x in (t.wrong if plain else t.untraced)] == ["5,759"], [(x.item.shown, x.state, x.why) for x in t.found]
+    assert [x.item.shown for x in t.wrong] == ["5,759"], [(x.item.shown, x.state, x.why) for x in t.found]
     t = _pages(TIDY, [("Shops", [*text, rows("5,722", "4,310", "3,050")])])
     assert len(t.traced) == t.total == 9, [(x.item.shown, x.state, x.why) for x in t.found]
 
@@ -625,7 +626,7 @@ COSTS = {"co.csv": "EUR k,2024,2025\nMaterials,41200,43900\nWages,28700,30150\nT
 
 
 @pytest.mark.parametrize("files,say,states", [
-    (HOTEL, "The average rate was EUR 142", ["traced"]), (HOTEL, "The average rate rose from EUR 131 to EUR 142", ["traced", "traced"]), (HOTEL, "The average rate was EUR 152 a night", ["wrong"]),
+    (HOTEL, "The average rate was EUR 142", ["traced"]), (HOTEL, "The average rate rose from EUR 131 to EUR 142", ["traced", "traced"]), (HOTEL, "The average rate was EUR 152 a night", ["differs"]),
     (GRID, "Load in the first quarter came to 1,150 GWh, of which wind gave 255 GWh", ["traced", "traced"]), (GRID, "Wind gave 255 GWh in the first quarter", ["traced"]), (GRID, "Load in Q1 was 1,150 GWh", ["untraced"]),
     (GRID, "Load over the season came to 1,150 GWh", ["untraced"]), (GRID, "Wind gave 60 GWh in April", ["traced"]), (GRID, "Wind gave 66 GWh in April", ["untraced"]),
 ])
@@ -645,8 +646,9 @@ def test_savings_so_far_are_a_running_total(here):
     ("EUR m", "What was paid in cash", {"Materials": [39.8, 42.7], "Wages": [28.7, 30.2], "Transport": [9.1, 9.0]}),
 ])
 def test_a_chart_of_something_else_with_a_few_equal_bars(here, title, page, rows):
+    """A plan is no actual figure. "Paid in cash" over the names and years of the source is told with both values: that is a fair question."""
     t = _trace(COSTS, ("bars", title, ["2024", "2025"], rows), title=page)
-    assert not t.wrong, [(x.item.shown, x.state, x.why) for x in t.wrong]
+    assert [x.item.shown for x in t.wrong] == ([] if "planned" in page else ["39.8", "42.7", "9.1", "9"]), [(x.item.shown, x.state, x.why) for x in t.found]
 
 
 def test_a_wrong_bar_beside_right_ones_is_still_named(here):

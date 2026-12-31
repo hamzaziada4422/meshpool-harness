@@ -33,7 +33,7 @@ def _none(t, state, *shown):
 ], ids=["a row is missing", "cash is taken off", "internal sales", "merger", "weighted score", "basket"])
 def test_a_total_that_its_rows_do_not_make_is_told_and_accuses_nobody(here, over, rows):
     t = _trace({"notes.md": "Notes of the meeting in May.\n"}, ("table", over, rows))
-    _none(t, "wrong")
+    _none(t, "differs")
 
 
 def test_a_total_that_its_rows_do_not_make_is_not_wrong(here):
@@ -56,7 +56,7 @@ PLANTS = {"p.xlsx": K.Book({"Plant Oslo": [["EUR m", 2024, 2025], ["Revenue", 88
     (PLANTS, [["", "2024", "2025"], ["Revenue", "231.0", "247.7"], ["EBITDA", "41.2", "44.6"]]),
 ], ids=["the file is a budget", "the sheet is a plant"])
 def test_a_source_that_calls_itself_something_else_accuses_nobody(here, files, rows):
-    _none(_trace(files, ("table", "Group, EUR m", rows)), "wrong")
+    _none(_trace(files, ("table", "Group, EUR m", rows)), "differs")
 
 
 @pytest.mark.parametrize("title,over", [
@@ -66,17 +66,24 @@ def test_a_source_that_calls_itself_something_else_accuses_nobody(here, files, r
 def test_a_table_about_a_rival_or_a_budget_is_neither_traced_nor_wrong(here, title, over, ebitda):
     t = _trace(ACCOUNTS, ("table", over, [["", "2024", "2025"], ["Revenue", "231.0", "247.7"], ["EBITDA", "41.2", ebitda]]), title)
     _none(t, "traced")
-    _none(t, "wrong")
+    _none(t, "differs")
 
 
-@pytest.mark.parametrize("over", ["To budget, EUR m", "Against budget, EUR m", "Gegen Budget, Mio. EUR", "With the new tariff, EUR m", "At constant exchange rates, EUR m", "Like for like, EUR m", "After the sale of the mill, EUR m",
-                                  "New tariff, EUR m", "The merged group, EUR m", "Nordic segment, EUR m", "Stress test, EUR m", "Chiffres retraités, Mio. EUR"])
+@pytest.mark.parametrize("over", ["To budget, EUR m", "Against budget, EUR m", "Gegen Budget, Mio. EUR", "After the sale of the mill, EUR m"])
 @pytest.mark.parametrize("ebitda", ["46.4", "51.0"])
-def test_a_table_under_a_title_that_is_not_understood_accuses_nobody(here, over, ebitda):
-    """46.4 is 44.6 with two digits in each other's place, and under "With the new tariff" 46.4 may still be right."""
+def test_a_table_against_a_budget_or_after_a_sale_is_not_the_actual_one(here, over, ebitda):
     t = _trace(ACCOUNTS, ("table", over, [["", "2024", "2025"], ["Revenue", "231.0", "247.7"], ["EBITDA", "41.2", ebitda]]))
-    _none(t, "wrong")
+    _none(t, "differs")
     assert t.found[-1].state == "untraced" and "accounts.csv, line 4" in t.found[-1].why, _said(t)          # and the writer still sees the line of the source
+
+
+@pytest.mark.parametrize("over", ["With the new tariff, EUR m", "At constant exchange rates, EUR m", "Like for like, EUR m", "New tariff, EUR m", "The merged group, EUR m",
+                                  "Nordic segment, EUR m", "Stress test, EUR m", "Chiffres retraités, Mio. EUR"])
+@pytest.mark.parametrize("ebitda", ["46.4", "51.0"])
+def test_a_table_under_a_title_that_is_not_understood_is_told_with_both_values(here, over, ebitda):
+    """The three figures beside it are the source's own. Whether the fourth differs on purpose nobody here knows: the sentence says what each has."""
+    t = _trace(ACCOUNTS, ("table", over, [["", "2024", "2025"], ["Revenue", "231.0", "247.7"], ["EBITDA", "41.2", ebitda]]))
+    assert [x.item.shown for x in t.differs] == [ebitda] and "44.6" in _wrong(t)[0] and "accounts.csv" in _wrong(t)[0], _said(t)
 
 
 def test_the_same_table_under_a_plain_title_is_traced_and_its_wrong_figure_is_named(here):
@@ -90,7 +97,7 @@ def test_a_share_worked_out_of_a_count_is_not_called_nought(here):
     """28 of 40 stores are 70%. The column "Stores" was taken for the share."""
     files = {"s.csv": "Region,Stores,Stores with a cafe\nNorth,40,28\nSouth,25,10\n"}
     t = _trace(files, ("table", "Stores", [["Region", "Stores", "With a cafe, %"], ["North", "40", "70%"], ["South", "25", "40%"]]))
-    _none(t, "wrong")
+    _none(t, "differs")
 
 
 # ------------------------------------------------------------------------------- 4, 14, 25, 26, 39: growth on other terms
@@ -100,7 +107,7 @@ GROWTH = {"g.csv": "EUR m,Q4 2024,Q3 2025,Q4 2025\nOnline,40.0,46.0,48.8\nShops,
 @pytest.mark.parametrize("over,head", [("Sales, EUR m", "Growth on the year"), ("Sales, EUR m", "Like for like"), ("Organic growth", "Change"), ("Sales at constant exchange rates, EUR m", "Change")])
 def test_growth_on_other_terms_accuses_nobody(here, over, head):
     t = _trace(GROWTH, ("table", over, [["", "Q3 2025", "Q4 2025", head], ["Online", "46.0", "48.8", "19%"], ["Shops", "88.0", "85.5", "-7%"]]))
-    _none(t, "wrong")
+    _none(t, "differs")
 
 
 def test_growth_on_the_same_quarter_of_the_year_before_is_not_wrong(here):
@@ -132,7 +139,7 @@ def test_a_word_of_the_person_is_never_called_wrong(here, chat, say):
     path = K.make(K.Case("one", "", "", {}, [("How the year went", [("words", [say])])], made="plain", source="Company figures"), os.getcwd())
     with D._books_open():
         t = D._trace(Presentation(str(path)), [D._Source("accounts.csv", "accounts.csv"), D._Source("the chat", text=chat, accuse=False, kind="chat")], ())
-    _none(t, "wrong")
+    _none(t, "differs")
 
 
 # ------------------------------------------------------------------------------- 6, 18: years that are told by a word
@@ -140,7 +147,7 @@ def test_a_word_of_the_person_is_never_called_wrong(here, chat, say):
 def test_columns_in_each_others_place_are_not_traced(here, head, right):
     files = {"c.csv": "EUR m,2024,2025\nRevenue,11.2,18.3\nCosts,9.1,12.7\n"}
     t = _trace(files, ("table", "Key figures, EUR m", [["", *head], ["Revenue", "11.2", "18.3"], ["Costs", "9.1", "12.7"]]))
-    _none(t, "wrong" if right else "traced")
+    _none(t, "differs" if right else "traced")
 
 
 @pytest.mark.parametrize("say", ["Revenue was EUR 18.3m last year and EUR 11.2m this year", "Revenue was EUR 11.2m"])
@@ -227,7 +234,7 @@ def test_a_step_that_is_not_that_of_the_row_is_not_traced(here, say):
 def test_costs_that_are_taken_off_accuse_nobody_whatever_their_sign(here):
     files = {"r.csv": "EUR m,2025\nRevenue,120.0\nMaterials,-48.0\nWages,-31.0\nOther income,2.5\nResult,43.5\n"}
     for rows in ([["Revenue", "120.0"], ["Materials", "48.0"], ["Wages", "31.0"], ["Other income", "2.5"], ["Result", "43.5"]], [["Revenue", "120.0"], ["Less materials", "48.0"], ["Less wages", "(31.0)"], ["Left over", "41.0"]]):
-        _none(_trace(files, ("table", "Result, EUR m", [["", "2025"], *rows])), "wrong")
+        _none(_trace(files, ("table", "Result, EUR m", [["", "2025"], *rows])), "differs")
 
 
 def test_a_difference_needs_both_of_its_figures_in_a_source(here):
@@ -287,11 +294,11 @@ def test_a_wrong_cell_of_a_row_that_two_sheets_have(here):
 ENERGY = {"p.xlsx": K.Book({"Mill": [["EUR thousand", 2023, 2024, 2025], ["Energy cost", 5210, 5940, 5380]]})}
 
 
-@pytest.mark.parametrize("say,state", [("Energy cost was EUR 5.4m", "traced"), ("Energy cost was EUR 4.5m", "wrong"), ("Energy cost was EUR 5.4bn", "wrong"), ("Energy cost was EUR 4.5m in 2025", "wrong"), ("Energy cost was EUR 5.9m", "untraced")])
+@pytest.mark.parametrize("say,state", [("Energy cost was EUR 5.4m", "traced"), ("Energy cost was EUR 4.5m", "differs"), ("Energy cost was EUR 5.4bn", "differs"), ("Energy cost was EUR 4.5m in 2025", "differs"), ("Energy cost was EUR 5.9m", "untraced")])
 def test_a_sentence_without_a_year_is_held_against_every_year(here, say, state):
     t = _trace(ENERGY, ("words", [say]), "The year in figures")
     assert [x.state for x in t.found] == [state], _said(t)
-    assert state != "wrong" or "5,380" in _wrong(t)[0], _wrong(t)
+    assert state != "differs" or "5,380" in _wrong(t)[0], _wrong(t)
 
 
 # ------------------------------------------------------------------------------- 19, 45, 46, 48: a reason that is true

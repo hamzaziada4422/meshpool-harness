@@ -79,7 +79,7 @@ def _csv(work, text=CSV, name="accounts.csv"):
 
 
 def _wrongs(report):
-    return [x["message"] for f in report["files"] for x in f["fails"] if x["rule"] == "figure:wrong"]
+    return [x["message"] for f in report["files"] for x in f["fails"] if x["rule"] == "figure:differs"]
 
 
 # ------------------------------------------------------------------------------- what is wrong goes back
@@ -99,7 +99,7 @@ def test_a_right_hand_made_deck_raises_nothing(home):
     _csv(work)
     _hand(work / "Year.pptx")
     report, told, line = _turn(work, "r2")
-    assert not _wrongs(report) and told == "" and "All 8 figures traced" in line
+    assert not _wrongs(report) and told == "" and "8 figures traced" in line
 
 
 def test_a_deck_of_the_script_is_judged_the_same(home, monkeypatch):
@@ -144,7 +144,7 @@ def test_two_decks_are_counted_apart(home):
     _hand(work / "Year.pptx")
     _hand(work / "Next.pptx", words="The coast took 37% of all loads")
     _, _, line = _turn(work, "r7")
-    assert "Year.pptx" in line and "Next.pptx" in line and "8 of 9 figures traced" in line and "All 8 figures traced" in line
+    assert "Year.pptx" in line and "Next.pptx" in line and "8 of 9 figures traced" in line and "8 figures traced" in line
 
 
 def test_two_chats_at_once_do_not_mix(home):
@@ -164,7 +164,7 @@ def test_two_chats_at_once_do_not_mix(home):
     [t.start() for t in ts]
     [t.join() for t in ts]
     assert not broke, broke
-    assert all("All 8 figures traced" in line and not wrong and n == 1 for line, wrong, n in lines.values()), lines
+    assert all("8 figures traced" in line and not wrong and n == 1 for line, wrong, n in lines.values()), lines
 
 
 # ------------------------------------------------------------------------------- who may accuse
@@ -175,7 +175,7 @@ def test_a_file_that_only_lies_in_the_folder_does_not_accuse(home):
     _csv(work, "EUR m,2025,2026\nRevenue,3.10,3.30\nEBITDA,0.40,0.50\nNet debt,1.00,0.90\nCapital spending,0.10,0.20\n", "other shop.csv")
     _hand(work / "Year.pptx")
     report, told, line = _turn(work, "r8")
-    assert not _wrongs(report) and "All 8 figures traced" in line
+    assert not _wrongs(report) and "8 figures traced" in line
 
 
 def test_a_lock_file_beside_the_workbook_is_no_source(home):
@@ -184,7 +184,7 @@ def test_a_lock_file_beside_the_workbook_is_no_source(home):
     (work / "~$accounts.xlsx").write_bytes(b"\x05Owner")
     _hand(work / "Year.pptx")
     _, _, line = _turn(work, "r9")
-    assert "All 8 figures traced" in line and "~$" not in line
+    assert "8 figures traced" in line and "~$" not in line
 
 
 # ------------------------------------------------------------------------------- the record
@@ -286,7 +286,7 @@ def test_the_person_is_told_which_slides_hold_a_wrong_figure(home, lang):
     _hand(work / "Year.pptx", BAD)
     report, _, _ = _turn(work, "r16")
     note = OF.answer_note(report, lang)
-    assert "Year.pptx" in note and "1" in note and "figure:wrong" not in note and bool(re.search("[\u0600-\u06ff]", note)) == (lang == "ar")
+    assert "Year.pptx" in note and "1" in note and "figure:differs" not in note and bool(re.search("[\u0600-\u06ff]", note)) == (lang == "ar")
 
 
 def test_look_never_raises(home):
@@ -312,7 +312,7 @@ def test_what_the_person_wrote_is_a_source_and_beats_the_file(home, ask):
     _csv(work)
     _hand(work / "Year.pptx", BAD, words=LINE)
     report, told, line = _turn(work, "w1", words=f"Make the deck. The coast took 37% of all loads. {ask}")
-    assert not _wrongs(report) and told == "" and "All 9 figures traced. Two sources differ on slide 1: the chat was used, not accounts.csv." in line, line
+    assert not _wrongs(report) and told == "" and "9 figures traced. Two sources differ on slide 1: the chat was used, not accounts.csv." in line, line
 
 
 def test_what_the_app_uses_of_deck_py_is_there():
@@ -399,7 +399,7 @@ def test_the_newer_copy_of_a_file_is_the_one_that_counts(home):
     book(work / "model.xlsx", [was[0], ["Revenue", 7.62, 8.94], *was[2:]])
     _hand(work / "Year.pptx")
     report, _, line = _turn(work, "w8", sent=(str(sent / "model.xlsx"),))
-    assert not _wrongs(report) and "All 8 figures traced" in line and "differ" not in line, line
+    assert not _wrongs(report) and "8 figures traced" in line and "differ" not in line, line
 
 
 def test_an_email_the_person_sent_is_read(home):
@@ -409,7 +409,7 @@ def test_an_email_the_person_sent_is_read(home):
     _csv(work)
     _hand(work / "Year.pptx", words=LINE)
     report, told, line = _turn(work, "w9", sent=("accounts.csv", "loads.eml"))
-    assert told == "" and "All 9 figures traced" in line, (line, _figures(report)["why_unread"])
+    assert told == "" and "9 figures traced" in line, (line, _figures(report)["why_unread"])
 
 
 def test_a_picture_is_read_on_this_computer_and_never_accuses(home, monkeypatch):
@@ -427,7 +427,7 @@ def test_a_picture_is_read_on_this_computer_and_never_accuses(home, monkeypatch)
     monkeypatch.setattr(ocr, "available", lambda: True)
     monkeypatch.setattr(ocr, "describe", lambda *a, **k: LINE + "\nRevenue 2026: 9.94")
     report, told, line = _turn(work, "w11", sent=("accounts.csv", "board.png"))
-    assert not _wrongs(report) and told == "" and "All 9 figures traced" in line and "could not be read" not in line, line
+    assert not _wrongs(report) and told == "" and "9 figures traced" in line and "could not be read" not in line, line
     row = next(r for r in _figures(report)["rows"] if r["shown"] == "37%")
     assert row["source"] == "board.png" and "picture" in row["place"]
 
@@ -516,10 +516,10 @@ def test_the_last_count_of_a_deck_is_the_one_that_stands(home):
     CK.traced("Year.pptx", 9, 8, [2], [2], lines=["Slide 2: the figure 37% was not found in a source"])
     CK.traced("Year.pptx", 9, 9)
     sm = CK.summary("l5")
-    assert "All 9 figures traced." in sm["line"] and "8 of 9" not in sm["line"] and not sm["details"]
+    assert "9 figures traced." in sm["line"] and "8 of 9" not in sm["line"] and not sm["details"]
 
 
-LINES = [(dict(total=43, done=43), "All 43 figures traced.", True),
+LINES = [(dict(total=43, done=43), "43 figures traced.", True),
          (dict(total=43, done=41, slides=[4, 7], open_slides=[4, 7]), "41 of 43 figures traced. Look at slides 4 and 7.", False),
          (dict(total=43, done=30, slides=[2, 3, 4, 5, 9, 12], open_slides=[2]), "30 of 43 figures traced. Look at slides 2-5, 9 and 12.", False),
          (dict(total=1, done=1), "The one figure is traced.", True),
@@ -528,7 +528,7 @@ LINES = [(dict(total=43, done=43), "All 43 figures traced.", True),
          (dict(total=43, done=0, source=False), "The figures were not traced: there was no source to compare them with.", False),
          (dict(total=43, done=0, source=False, unread=["a.xlsx"]), "The figures were not traced. a.xlsx could not be read.", False),
          (dict(total=43, done=43, unread=[f"{k}.xlsx" for k in "abcdef"]), "a.xlsx could not be read. b.xlsx could not be read. c.xlsx could not be read. 3 more files could not be read.", False),
-         (dict(total=43, done=43, partly=["a.pdf"]), "All 43 figures traced. a.pdf could only be read in part.", False),
+         (dict(total=43, done=43, partly=["a.pdf"]), "43 figures traced. a.pdf could only be read in part.", False),
          (dict(total=43, done=43, differ=[([2], "a.md", "b.md")]), "Two sources differ on slide 2: a.md was used, not b.md.", False)]
 
 
@@ -567,7 +567,7 @@ def test_two_decks_of_one_name_keep_two_records(home):
         _hand(work / d / "Year.pptx", BAD if d == "south" else ROWS)
     _, _, line = _turn(work, "k2", session=home / "session")
     assert sorted(x.name for x in (home / "session" / "figures").glob("*.json")) == ["north - Year.json", "south - Year.json"]
-    assert "north/Year.pptx: All 8 figures traced." in line and "south/Year.pptx: 7 of 8 figures traced." in line, line
+    assert "north/Year.pptx: 8 figures traced." in line and "south/Year.pptx: 7 of 8 figures traced." in line, line
 
 
 def test_an_arabic_deck_has_an_arabic_record(home):
@@ -577,7 +577,7 @@ def test_an_arabic_deck_has_an_arabic_record(home):
     _hand(work / "Year.pptx", [["الإيرادات", "7.6", "8.9"], ["صافي الدين", "3.1", "2.8"]], head=["مليون يورو", "2025", "2026"])
     _, _, line = _turn(work, "k3", session=home / "session")
     ws = openpyxl.load_workbook(home / "session" / "figures" / "Year.xlsx").active
-    assert ws.sheet_view.rightToLeft and ws["A1"].value == "الشريحة" and "All 4 figures traced" in line, line
+    assert ws.sheet_view.rightToLeft and ws["A1"].value == "الشريحة" and "4 figures traced" in line, line
 
 
 def test_the_deck_that_was_to_be_changed_does_not_accuse(home):
@@ -588,7 +588,7 @@ def test_the_deck_that_was_to_be_changed_does_not_accuse(home):
     _csv(work)
     _hand(work / "Year.pptx")
     report, _, line = _turn(work, "d1", sent=("accounts.csv", str(sent / "Year.pptx")))
-    assert not _wrongs(report) and "All 8 figures traced" in line, (_wrongs(report), line)
+    assert not _wrongs(report) and "8 figures traced" in line, (_wrongs(report), line)
 
 
 OTHER_PLACES = {"years swapped": [["Revenue", "8,940", "7,620"], ["EBITDA", "1,630", "1,210"], ["Net debt", "2,790", "3,080"]],
@@ -618,14 +618,29 @@ def test_a_right_deck_and_a_right_memo_are_both_said(home):
     FM.record([work / "model.xlsx"], [work / "memo.md", work / "Year.pptx"])
     assert "match the workbook" in CK.summary("p3")["line"]
     report, _, line = _turn(work, "p4", sent=("model.xlsx",))
-    assert not _wrongs(report) and "All 4 figures traced" in line
+    assert not _wrongs(report) and "4 figures traced" in line
 
 
-@pytest.mark.parametrize("slides, en, ar", [([3], "(slide 3)", "(الشريحة 3)"), ([4, 2, 2], "(slides 2 and 4)", "(الشرائح 2 و4)"), ([1, 12, 5], "(slides 1, 5 and 12)", "(الشرائح 1، 5 و12)")])
-def test_the_note_names_every_slide_once(home, slides, en, ar):
-    fails = [{"rule": "figure:wrong", "message": f"Slide {n}: Revenue, 2026: the slide says 8.8, a.csv says 8.94", "scope": "content", "n": 1} for n in slides]
-    report = {"files": [{"file": "Year.pptx", "tool": "check_deck", "fails": fails, "unchecked": [], "error": ""}]}
-    assert en in OF.answer_note(report, "en") and ar in OF.answer_note(report, "ar")
+def _report(*values):
+    return {"files": [{"file": "Year.pptx", "tool": "check_deck", "unchecked": [], "error": "", "fails": [
+        {"rule": "figure:differs", "message": f"Slide {n}: Revenue, 2026: the slide says {has}, a.csv says 8.94", "scope": "content", "n": 1,
+         "differs": {"slide": n, "shown": has, "name": "Revenue, 2026", "file": "a.csv", "has": "8.94", "place": "line 2"}} for n, has in values]}]}
+
+
+JUDGES = re.compile(r"(?i)wrong|error|mistake|incorrect|correct it|before you send|خطأ|خاطئ|صحّح|غلط")
+
+
+@pytest.mark.parametrize("values, en, ar", [
+    ([(3, "8.8")], ["slide 3 has 8.8 for Revenue, 2026, and a.csv has 8.94, line 2"], ["الشريحة 3", "8.8", "a.csv", "8.94"]),
+    ([(2, "8.8"), (4, "8.7")], ["slide 2 has 8.8", "slide 4 has 8.7"], ["الشريحة 2", "الشريحة 4"]),
+    ([(1, "8.8"), (2, "8.7"), (3, "8.6"), (5, "8.5")], ["slide 1 has 8.8", "slide 3 has 8.6", "one more figure"], ["الشريحة 1", "رقم آخر"]),
+    ([(n, "8.8") for n in range(1, 9)], ["slide 1 has 8.8", "5 more figures"], ["الشريحة 1", "(5)"]),
+])
+def test_the_note_says_which_slide_has_which_value_and_what_the_file_has(home, values, en, ar):
+    """No word on who is right: a figure may differ on purpose."""
+    for lang, want in (("en", en), ("ar", ar)):
+        note = OF.answer_note(_report(*values), lang)
+        assert all(x in note for x in want) and not JUDGES.search(note) and "\u2014" not in note, note
 
 
 # ------------------------------------------------------------------------------- the first review
