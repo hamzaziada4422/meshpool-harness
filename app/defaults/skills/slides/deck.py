@@ -2153,6 +2153,8 @@ class Page:
             for j, v in enumerate(s.values):
                 if v is not None and abs(v) < least:         # too thin to hold its figure: the table or the text has it
                     _no_label(s, j)
+                else:
+                    _finer_label(s, j, fmt, s.data_labels.position, inks[i][j] if stacked else INK)
         if limits and not stacked:
             self._after(self._part_of(ch), lambda b: self._clear_of_limits(ch, names, list(series.values()), k, inks, fmt, b))
         if marks and not old:
@@ -2185,7 +2187,7 @@ class Page:
         flat = [v for vs in series.values() for v in vs if v is not None]
         if flat:
             va.minimum_scale, va.maximum_scale, va.major_unit = _axis(min(flat), max(flat), fmt, low)
-            if all(float(f"{x * (100 if '%' in fmt else 1):.6g}").is_integer() for x in (va.minimum_scale, va.major_unit)):
+            if all(float(f"{x * _times_100(fmt):.6g}").is_integer() for x in (va.minimum_scale, va.major_unit)):
                 va.tick_labels.number_format = _minus(re.sub(r"0\.0+", "0", fmt))          # 8x beside the line, not 8.0x
             va.crosses = XL_AXIS_CROSSES.MINIMUM if va.minimum_scale > 0 else va.crosses
         k = len(series) - len(limits)
@@ -2223,7 +2225,7 @@ class Page:
             beside = any(0 <= g < 0.12 * (va.maximum_scale - va.minimum_scale) for g in gap) if flat else False  # a limit runs where it would stand
             lab.position = XL_LABEL_POSITION.RIGHT if beside else XL_LABEL_POSITION.BELOW if under else XL_LABEL_POSITION.RIGHT if s.name in near and s.name != ends[-1][1] else XL_LABEL_POSITION.ABOVE
             labels.append((i, last, lab.position))
-            _own_label(lab, fmt, True)
+            _own_label(lab, _finer(fmt, vals[last]), True)
         if marks:
             lines = list(series.values())
             self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *(asked[i:i + 1] if i is not None else ()))) for j, i in marks],
@@ -2334,6 +2336,7 @@ class Page:
             for own in s._element.findall(qn("c:dLbls") + "/" + qn("c:dLbl")):
                 own.getparent().remove(own)                      # of the layout before this one
             for j, v in enumerate(vs):
+                _finer_label(s, j, fmt, XL_LABEL_POSITION.OUTSIDE_END, INK)
                 if v and v > 0 and any(0 <= (x[0] - v) * tall / high <= 1.8 * _high(LABEL) for x in series[k:]) and v * tall / high > 2 * _high(LABEL):
                     lab = s.points[j].data_label
                     lab.position = XL_LABEL_POSITION.INSIDE_END
@@ -2609,9 +2612,7 @@ class Page:
 
     def _chart(self, box, kind, names, series, title, fmt, legend=True):
         series = series if isinstance(series, dict) else dict(series)
-        bad = [n for n, v in series.items() if len(v) != len(names)]
-        if bad:
-            raise ValueError(f"{bad[0]!r} has {len(series[bad[0]])} values for {len(names)} names")
+        _as_long(names, series)
         heads, top, head_at = self._head(box, title, "Chart title")
         if not title:
             self.fault('nobody can tell what the chart shows: give it title="EBITDA by site, € million"')
@@ -2744,6 +2745,12 @@ def _fill(par, text, size, color, bold):
                 run.font.color.theme_color = color
 
 
+def _as_long(names, series):
+    bad = next((n for n, v in series.items() if len(v) != len(names)), None)
+    if bad is not None:
+        raise ValueError(f"{bad!r} has {len(series[bad])} values for {len(names)} names")
+
+
 def _limits(series):
     """The series that hold one figure all along, beside others that move: a covenant, a minimum, a target."""
     flat = [n for n, v in series.items() if len(v) > 2 and None not in v and len(set(v)) == 1]
@@ -2763,9 +2770,22 @@ def _places(fmt):
     return len(m[1]) if m else 0
 
 
+def _times_100(fmt):
+    """What a number format makes of a figure: 0% writes 0.25 as 25%. In 0"%" the sign is only written."""
+    return 100 if "%" in _bare(fmt) else 1
+
+
+def _finer(fmt, v):
+    """The format, with the places that a figure needs which it would write as nothing: 0.1 beside 9 billion is no 0."""
+    x, n = abs(v or 0) * _times_100(fmt), _places(fmt)
+    if not x or round(x, n) or "{" in fmt or _DIVIDES.search(_bare(fmt)):
+        return fmt
+    return re.sub(r"0(?:\.0+)?(?![0#,.])", "0." + "0" * min(12, next((k for k in range(n, 12) if round(x, k)), 12)), fmt, count=1)
+
+
 def _say(fmt, v):
     """One figure as the chart's number format writes it, with every place it has: 3.75x, not 3.8x."""
-    v, n = v * (100 if "%" in fmt else 1), _places(fmt)
+    v, n = v * _times_100(fmt), _places(fmt)
     while n < 3 and abs(round(v, n) - v) > 1e-9:
         n += 1
     before, _, after = re.sub(r"[\"\\\\]", "", fmt.split(";")[0]).partition("0" if "#" not in fmt else "#")
@@ -2782,7 +2802,7 @@ def _axis(lo, hi, fmt, low=None):
     """(where the axis starts, where it ends, its step): about four steps, each a figure the format can write. It starts at
     zero unless every figure lies far from it, when the lines would be one flat band at the top."""
     start = low if low is not None else 0 if 0 <= lo < 0.5 * hi else lo - 0.3 * (hi - lo) if lo != hi else lo * (0.8 if lo > 0 else 1.2)
-    least = 10.0 ** -(_places(fmt) + (2 if "%" in fmt else 0))
+    least = 10.0 ** -(_places(fmt) + (2 if _times_100(fmt) > 1 else 0))
     want, step = max((hi - start) / 4, least), least
     for k in range(40):
         step = least * (1, 2, 5)[k % 3] * 10 ** (k // 3)
@@ -2820,6 +2840,16 @@ def _own_label(lab, fmt, bold=False):
     num.set("formatCode", _minus(fmt))
     num.set("sourceLinked", "0")
     dl.insert(1 + (dl.find(qn("c:layout")) is not None), num)
+
+
+def _finer_label(s, j, fmt, where, color):
+    """The figure of a point gets a format of its own where the one of the chart would write it as nothing."""
+    v = s.values[j]
+    if v and _finer(fmt, v) != fmt:
+        lab = s.points[j].data_label
+        lab.position = where
+        _own_label(lab, _finer(fmt, v))
+        lab.font.color.theme_color = color
 
 
 def _no_label(s, j):
