@@ -577,3 +577,16 @@ PLAN = {"plan.md": "# Works plan\n\nThe bank asks for a net debt below 3.5x EBIT
 def test_what_a_plan_says_of_today_counts(here, say, states):
     t = _trace(PLAN, ("words", [say]))
     assert [x.state for x in t.found] == states, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+CANTONS = {"b.csv": "Region,Income 2024 (CHF k),Income 2025 (CHF k),Costs 2025 (CHF k)\nZurich,148200,151900,95100\nBern,88100,86700,62900\nTotal,236300,238600,158000\n"}
+
+
+@pytest.mark.parametrize("say,found", [
+    ("Le chiffre d'affaires de Zurich atteint 151,9 millions de francs en 2025.", True), ("Les coûts de Berne sont de 62,9 millions de francs.", True), ("Der Ertrag in Bern liegt bei 86,7 Mio. CHF.", True),
+    ("بلغت تكاليف برن 62.9 مليون فرنك", True), ("Les coûts de Zurich sont de 62,9 millions de francs.", False), ("Les coûts de Berne sont de 86,7 millions de francs.", False),
+    ("Le chiffre d'affaires de Berne atteint 151,9 millions de francs.", False), ("Le chiffre d'affaires de Lausanne atteint 151,9 millions de francs.", False), ("Der Ertrag in Bern liegt bei 62,9 Mio. CHF.", False),
+])
+def test_a_statement_in_another_language_than_its_table(here, say, found):
+    t = _trace(CANTONS, ("words", [say]))
+    assert not t.wrong and bool(t.traced) is found, [(x.item.shown, x.state, x.why) for x in t.found]

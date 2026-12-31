@@ -5845,6 +5845,7 @@ def _trace(prs, sources, claims=()):
     _with_neighbours(out, known)
     _one_row_each(out)
     _signs_in_a_row(out)
+    _in_other_words(out, known)
     _wholes(out, known)
     _fit_each_other(out, known, pages, said)
     _from_the_page(out)
@@ -6478,6 +6479,40 @@ def _who_of_all(t, words, known):
                     _prove(t, "sum", f"{g.shown} of {f.shown}, {_file_said(f.file)}, {f.place}")
                     return True
     return False
+
+
+_ABROAD = {_stem(w): frozenset(map(_stem, english.split())) for words, english in (          # what a business counts, in the languages of the decks: only to trace, never to call wrong
+    ("chiffre affaires produits recettes revenus ertrag erträge umsatz erlöse einnahmen الإيرادات إيرادات الدخل المبيعات ventes", "income revenue sales turnover"),
+    ("coûts coût charges dépenses frais kosten aufwand ausgaben التكاليف تكاليف التكلفة المصروفات", "cost costs expenses expense charges spending"),
+    ("bénéfice résultat gewinn ergebnis الربح الأرباح", "profit result income"), ("effectif effectifs salariés employés collaborateurs mitarbeiter mitarbeitende beschäftigte الموظفين الموظفون موظف", "staff employees fte headcount people"),
+    ("clients client kunden العملاء عميل", "customers clients customer"), ("agences agence filialen filiale الفروع فرع", "branches branch sites offices"), ("lits betten أسرة سرير", "beds"),
+    ("magasins boutiques läden geschäfte المتاجر", "stores shops"), ("commandes aufträge bestellungen الطلبات", "orders"), ("dette dettes schulden الديون", "debt"), ("coefficient exploitation", "cost income ratio"),
+    ("part anteil الحصة", "share"), ("marge الهامش", "margin"), ("moyenne durchschnitt متوسط", "average"), ("ensemble gesamt insgesamt إجمالي الإجمالي المجموع", "total all"),
+    ("zurich zürich زيورخ", "zurich"), ("genève genf جنيف", "geneva"), ("berne برن", "bern"), ("bâle", "basel"), ("tessin", "ticino"), ("nord الشمال", "north"), ("sud süd süden الجنوب", "south"), ("est osten الشرق", "east"), ("ouest westen الغرب", "west"))
+    for w in words.split()}
+
+
+_COIN_WORDS = frozenset(map(_stem, "franc francs franken euro euros dollar dollars livre livres pfund pound pounds ريال درهم دولار يورو جنيه دينار فرنك".split()))
+
+
+def _in_other_words(out, known):
+    """"Le chiffre d'affaires de Zurich atteint 151,9 millions" over an English table: the figure is there, and its row and its column are named in French."""
+    for t in out:
+        x = t.item
+        if t.state != "untraced" or t.should or t.doubt or x.end not in ("", "of", "now") or x.words & _MOVES or _digits_that_count(x.raw) < 2 or not x.words & _ABROAD.keys():
+            continue
+        words, value = _sense(x.words, x.value)
+        got = {}
+        for f, theirs, _ in known.worth(x, value):
+            names = theirs - {f.period} - _FILL
+            if f.col < 0 or _when(x.period, f.period) < 2 or not names:
+                continue
+            means = lambda w, there: w in there or bool(_ABROAD.get(w, frozenset()) & there)
+            if all(means(w, names | f.more) for w in words - _FILL - _VERBS_LONG - _ANY_CASE - _SELF - _COIN_WORDS - x.more) and all(any(means(w, frozenset((n,))) for w in words | x.more) for n in names - _GENERAL if n not in f.more):
+                got[f.file, f.place] = f
+        if len(got) == 1 or got and len({(f.words, f.value) for f in got.values()}) == 1:
+            f = next(iter(got.values()))
+            _prove(t, "source", "", f)
 
 
 def _share_of_whole(x, of, known):
