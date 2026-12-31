@@ -268,7 +268,7 @@ def test_what_stands_beside_the_cells_is_in_the_order_the_format_wants(tmp_path)
 @pytest.mark.parametrize("name", EB.BOOKS)
 def test_an_untouched_workbook_is_the_same_bytes(tmp_path, name):
     got, was, now = carry(make(name, tmp_path), lambda wb: None)
-    assert got == (True, "", set(), [], set()) and was == now
+    assert got == (True, "", set(), [], set(), []) and was == now
 
 
 @pytest.mark.parametrize("name", EB.BOOKS)
