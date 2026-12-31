@@ -16,6 +16,7 @@ from collections import defaultdict
 from engines.sheets import words as W
 from engines.sheets.graph import MAX_CELLS, Book, Cell, _neat, is_check, terms, verdict, walk
 from engines.sheets.logic import Logic, copied, digits, in_a_list, show
+from meshpool_harness import xl_cells as XC
 from meshpool_harness.xl_eval import _AGG, Calc, Unsupported, XlError, _arith, _cmp, _each, _num, _Rng, _txt
 
 SECONDS = 15.0                            # for one workbook, all inputs together
@@ -769,7 +770,7 @@ class Shake(Logic):
                 del self.out[n:]
         n = len(self.m.lost)
         if n:
-            self.note = f"{n} of {len(self.b.formulas)} formulas could not be worked out here ({', '.join(sorted(self.m.odd)[:3])}), so nothing was moved through them"
+            self.note = f"{n} of {len(self.b.formulas)} formulas could not be worked out here ({', '.join(sorted(self.m.odd)[:3])}), so nothing was moved through them: {XC.cells_text([k[:1] + (self.b.cells[k].at,) for k in self.m.lost])}"
         self.note = "; ".join(t for t in (self.note, late) if t)
         return self.out
 
