@@ -448,14 +448,15 @@ class More:
             lab = b.row_name(sh, r, c)[0]
             if W.limit(lab) or W.actual(lab) or W.budget(lab) or W._has(lab, _SET):
                 continue
-            if x is None and r == min(rows):
-                continue                                           # the first line of a sheet, and no figure: its title
-            want, at, y = self._named_in_model(lab, sh, {n[1] for z in across for n in z.refs})
+            top = x is None and r == min(rows)                     # the first line of a sheet, and no figure: its title, unless it names one figure of one year
+            want, at, y = self._named_in_model(lab, sh, {n[1] for z in across for n in z.refs}) if not top or W.years(lab) else (None, "", None)
+            if top and want is None:
+                continue
             if x is None:
                 if any(sum(y.num or y.f is not None for y in rows.get(q, {}).values()) > 1 or q in near and self._label_of(sh, q, c)[:1] != self._label_of(sh, r, c)[:1] for q in (r - 1, r + 1)):
                     continue                                       # the heading of a table with several columns
                 if want is not None:
-                    self.say("output_empty", Cell(sh, r, c, None, None, "General"), "the result has a name and no figure", f"{'' if alone else 'The cells around it take theirs from the model, and '}{at[0].upper() + at[1:] if alone else at} holds it ({_exact(y.v, y)})", f"Write {want}", fix=want)
+                    self.say("output_empty", Cell(sh, r, c, None, None, "General"), "the result has a name and no figure", f"{'' if alone else 'The cells around it take theirs from the model, and '}{at[0].upper() + at[1:] if alone else at} holds it ({_exact(y.v, y)})", f"Write {want}", fix=want, level="question" if top else None)
                 elif ({r - 1, r + 1} <= {z.r for z in xs} and (W.kind(lab) or W.total(lab)) or {r - 1, r + 1} & {z.r for z in xs} and W.kind(lab) in _MEASURES) and self._label_of(sh, r, c) in [self._label_of(sh, q, c) for q in (r - 1, r + 1) if q in near]:
                     self.say("output_empty", Cell(sh, r, c, None, None, "General"), "the result has a name and no figure", "The results beside it have one", "Link it to the model, or take the line out", level="question")
                 continue
