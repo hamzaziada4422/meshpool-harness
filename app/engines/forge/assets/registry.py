@@ -39,7 +39,7 @@ from pathlib import Path
 
 from meshpool_harness.core.swallowed import swallowed
 
-from .. import kb
+from .. import apart, kb
 from . import ids as I
 from . import signature as SG
 
@@ -1975,9 +1975,13 @@ def ensure(wait: bool = False) -> bool:
     if built and _key_current():
         return True
 
-    def _run() -> None:
+    def _run(here: bool = True) -> None:
         try:
-            build()
+            if here:
+                build()
+            else:                                          # never slides read in a second thread: apart.py says why
+                apart.run("from engines.forge.assets import registry as RG\nRG.build()\n")
+                register_paths()
         except Exception as e:                          # noqa: BLE001 - the engine draws natively without it
             log.warning("asset registry could not be built: %s", e)
 
@@ -1987,7 +1991,7 @@ def ensure(wait: bool = False) -> bool:
     with _LOCK:
         t = _BG["thread"]
         if t is None or not t.is_alive():
-            t = threading.Thread(target=_run, name="asset-registry-build", daemon=True)
+            t = threading.Thread(target=_run, args=(False,), name="asset-registry-build", daemon=True)
             _BG["thread"] = t
             t.start()
             log.info("asset registry: build started in the background (%s)",
