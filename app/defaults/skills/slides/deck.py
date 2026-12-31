@@ -769,6 +769,8 @@ class Deck:
                 say(p.n, what, what)
         for n, what in _same_shape_remarks(pages, [p.n for p in self.pages if p.cover]):
             say(n, "shape", what)
+        if len(pages) >= 10 and not any(p.part for p in self.pages):
+            say(pages[0].n, "section", "put d.section() before each part: in a deck this long every page then says where the reader is")
         late = _answer_comes_late(self, pages)
         if late:
             say(late[0], "answer", f"the choice is open until slide {late[1]}: say the answer on the cover or on the first page after it")
@@ -975,6 +977,7 @@ class Deck:
         for p in pages:
             p._number_marks()
         self._point()
+        self._track()
         room = self._room(max((p.lines for p in pages), default=1))
         pages = [(p, p._slots()) for p in pages]
         read = {p for p in self.pages if p.read or W > H and any(kind in ("reasons", "case", "plan") for kind, _, _ in p.made)}      # pages to read, not to show
@@ -1047,6 +1050,52 @@ class Deck:
                 if hits:
                     return hits
         return []
+
+    def _track(self):
+        """In a deck of ten pages and more with sections, their names over each title, this one in the accent and each linked to where it begins.
+        One line: names too long for it end at their first comma or colon, and when that is not enough only this section is named, "3 of 8, Pricing"."""
+        at = {sl.slide_id: n for n, sl in enumerate(self.prs.slides, 1)}
+        for p in self.pages:
+            for x in p.tracker:
+                x._element.getparent().remove(x._element)
+            p.tracker = []
+        pages = sorted((p for p in self.pages if p.slide.slide_id in at and p.slide._element.get("show") not in ("0", "false")), key=lambda p: at[p.slide.slide_id])
+        parts = [p for p in pages if p.part]
+        if len(parts) < 2 or sum(not p.cover for p in pages) < 10:
+            return
+
+        def wide(name):
+            return _wide(name, SOURCE, True) + 0.16                                 # in bold, so that a name stands at one place on every page, and half of the air after it
+
+        def fits(names):
+            return sum(map(wide, names)) + 0.12 * (len(names) - 1) <= W - 2 * EDGE
+        full = [" ".join(_plain(p.part).split()) for p in parts]
+        cut = [re.split(r"\s*[,:;،؛](?:\s|$)", name)[0] or name for name in full]
+        names = full if fits(full) else cut if fits(cut) and len(set(cut)) == len(set(full)) else None
+        of = {"fr": "sur", "de": "von", "es": "de", "ar": "من"}.get(_kit_tongue(self, full[0], " ".join(full)), "of")
+        now = None
+        for p in pages:
+            now = parts.index(p) if p.part else now
+            if p.cover or names is None and now is None:
+                continue
+            if names:
+                said = list(zip(names, parts, range(len(parts))))
+            else:
+                place = f"{now + 1} {of} {len(parts)}"
+                comma = "،" if of == "من" else ","
+                said = [(next((t for t in (f"{place}{comma} {full[now]}", f"{place}{comma} {cut[now]}") if fits([t])), place), parts[now], now)]
+            x, boxes = EDGE, []
+            for name, _, _ in said:
+                boxes.append(Box(W - x - wide(name) if self.rtl else x, 0.17, wide(name), _high(SOURCE), self.rtl))
+                x += wide(name) + 0.12
+            strip = Box(min(b.x for b in boxes), 0.17, x - 0.12 - EDGE, _high(SOURCE))
+            if any(b.w * b.h < 0.5 * W * H and min(b.x + b.w, strip.x + strip.w) > max(b.x, strip.x) and min(b.y + b.h, strip.y + strip.h) > max(b.y, strip.y)
+                   for _, b in _things(p._own())):
+                continue                                                            # a logo or a band of the script's own stands there
+            for (name, to, k), b in zip(said, boxes):
+                sh = p._text(b, [name], SOURCE, self._reads(MAIN if k == now else TC.ACCENT_6), k == now, name="Tracker")
+                sh.click_action.target_slide = to.slide
+                p.tracker.append(sh)
 
     def _checked(self):
         """A check that breaks is told, it never stops the deck from being saved."""
@@ -2834,6 +2883,15 @@ def _tongue(title, text):
         return "ar" if sum(w.startswith("ال") or w in ("في", "من", "على", "إلى") for w in words) > 1 else ""
     found = sorted(((sum(w in small.split() for w in words), name) for name, small in _SMALL_WORDS.items()), reverse=True)
     return found[0][1] if found[0][0] > 1 and found[0][0] > found[1][0] else ""
+
+
+def _kit_tongue(deck, title, *texts):
+    """The language of a word that the kit has to add: that of the title with the first of these texts that shows it, else with the titles of the
+    deck, and English when in doubt. A few letters tell Hebrew, Persian and Urdu, for which the kit has no words."""
+    texts = [*texts, " ".join([texts[-1], *(deck._story_title(p) for p in deck.pages)])]
+    if deck.rtl and re.search(r"[\u0600-\u06ff]", title):
+        return "en" if re.search(r"[پچژگکیےٹڈڑ]", f"{title} {texts[0]}") else "ar"
+    return next(filter(None, (_tongue(title, t) for t in texts)), "en")
 
 
 def _page_word(rtl, text):

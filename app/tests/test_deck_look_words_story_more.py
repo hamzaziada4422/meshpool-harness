@@ -1,8 +1,10 @@
 """More of the executive summary, the tracker and the case: other inputs that would break the same way, and right decks that must stay silent."""
 
 import pytest
+from pptx.util import Inches
 
-from deck_look import named, save, saying, shapes
+from deck_look import named, opened, save, saying, shapes
+import deck as D
 from deck import Deck
 
 YEARS = ["2023", "2024", "2025", "2026"]
@@ -165,3 +167,87 @@ def test_the_first_claim_is_level_with_the_heading_of_the_panel(tmp_path):
     p.panel(b, "Close Leeds in June", "Offer every driver a place in Hull", head="What the board decides")
     save(d, tmp_path / "x.pptx")
     assert saying(p.slide, "Leeds loses money")[0].y == pytest.approx(saying(p.slide, "What the board decides")[0].y, abs=0.02)
+
+
+# ------------------------------------------------------------------------------------------------------------------ the tracker
+def _parts(names, n=12, **look):
+    d = Deck(**look)
+    each = n // len(names)
+    for i in range(n):
+        if i % each == 0 and i // each < len(names):
+            d.section(names[i // each])
+        _proof(d, f"Reason {i + 1} shows that Leeds has no future")
+    return d
+
+
+def _over(d, k):
+    return [s.text for s in named(d.pages[k].slide, "Tracker")]
+
+
+@pytest.mark.parametrize("names,want", [
+    (["The north: sales of all stores in the last ten years", "The north: costs of all stores in the last ten years", "The south, and what it would take to hold it until the end of 2030"],
+     "1 of 3, The north: sales of all stores in the last ten years"),                                     # cut, two of them would have one name
+    (["Der Markt und die Lage der Kunden im ganzen Norden des Landes", "Die Kosten der Standorte und der Weg zu einer besseren Marge", "Der Plan für die Jahre bis zum Ende des Vertrags mit der Stadt"],
+     "1 von 3, Der Markt und die Lage der Kunden im ganzen Norden des Landes")])
+def test_names_that_do_not_fit_become_a_place(tmp_path, names, want):
+    d = _parts(names, paper="A4")
+    save(d, tmp_path / "x.pptx")
+    assert _over(d, 1) == [want] and _over(d, -1)[0].startswith("3 ")
+
+
+def test_names_are_cut_at_their_first_comma_when_they_are_too_long(tmp_path):
+    d = _parts(["The offer: what the buyer wants to pay and what he leaves out", "Customers, contracts and what happens when the largest one leaves",
+                "People: the managers who stay and those who go with the seller", "The plan until 10:30 on the last day of 2028"])
+    save(d, tmp_path / "x.pptx")
+    assert _over(d, 1) == ["The offer", "Customers", "People", "The plan until 10:30 on the last day of 2028"]
+
+
+def test_a_logo_of_the_script_is_not_written_over(tmp_path):
+    d = _parts(["Summary", "The offer", "The plan"])
+    d.pages[1].slide.shapes.add_shape(1, Inches(0.6), Inches(0.1), Inches(1.4), Inches(0.3))               # where the names stand
+    d.pages[2].slide.shapes.add_shape(1, Inches(11.8), Inches(0.1), Inches(0.9), Inches(0.3))              # beside them
+    save(d, tmp_path / "x.pptx")
+    assert _over(d, 1) == [] and _over(d, 2) == _over(d, 3) == ["Summary", "The offer", "The plan"]
+
+
+def test_the_tracker_follows_the_deck_from_save_to_save(tmp_path):
+    d = _parts(["Summary", "The offer"], 10)
+    save(d, tmp_path / "a.pptx")
+    assert _over(d, 1) == ["Summary", "The offer"]
+    d.section("The plan")
+    _proof(d, "The plan needs two more months than we have")
+    save(d, tmp_path / "b.pptx")
+    assert _over(d, 1) == _over(d, -1) == ["Summary", "The offer", "The plan"]
+    for p in d.pages[1:4]:
+        p.slide._element.set("show", "0")                                             # eight pages are left
+    save(d, tmp_path / "c.pptx")
+    assert not any(named(p.slide, "Tracker") for p in d.pages)
+
+
+def test_pages_before_the_first_section_are_in_none(tmp_path):
+    d = Deck()
+    _proof(d, "We advise to close Leeds in June")
+    for i in range(10):
+        if i in (0, 5):
+            d.section(("The offer", "The plan")[i // 5])
+        _proof(d, f"Reason {i + 1} shows that Leeds has no future")
+    save(d, tmp_path / "x.pptx")
+
+    def bold(p):
+        return [s.text for s in named(p.slide, "Tracker") if s.shape.text_frame.paragraphs[0].runs[0].font.bold]
+    assert _over(d, 0) == ["The offer", "The plan"] and bold(d.pages[0]) == [] and bold(d.pages[2]) == ["The offer"] and bold(d.pages[-1]) == ["The plan"]
+
+
+def test_a_high_page_number_is_no_figure(tmp_path):
+    d = Deck()
+    d.figures({"loss": "EUR 9.1m"})
+    p = _page(d, "We advise to close Leeds in June")
+    p.reasons(p.body, (*TWO[0], "Leeds loses {loss} by reason 12"), TWO[1])
+    for i in range(12):
+        if i in (0, 6):
+            d.section("The loss" if not i else "The way out for EUR 7.7m")
+        _proof(d, f"Leeds loses {{loss}} by reason {i + 1}")
+    faults, _ = save(d, tmp_path / "x.pptx")
+    assert faults == [] and _references(p) == ["page 15"] and [n for n, what in d.notes if "15" in what or "7.7" in what] == [9]
+    assert [n for n in named(d.pages[2].slide, "Tracker") if "7.7" in n.text]
+    assert [x.slide for x in D._slide_items(opened(tmp_path / "x.pptx")) if "7.7" in x.shown] == [9]         # on its own page, not on the twelve that name it
