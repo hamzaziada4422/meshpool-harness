@@ -499,7 +499,10 @@ def _columns(head: list | None, body: list, form: list, width: int, st: Style) -
 def _records(head: list | None, body: list, width: int, st: Style) -> list[str]:
     """The table as "head: value" lines, one group for each row: for a window too narrow for its columns."""
     out: list[str] = []
-    for row in [r for r in body if r]:
+    rows = [r for r in body if r]
+    if head and not rows:                                 # a table of its head alone: the words are all there is
+        head, rows = None, [head]
+    for row in rows:
         out += [""] if out else []
         for i, c in enumerate(row):
             label = (head[i] if head else "").rstrip(" :")
