@@ -145,9 +145,17 @@ def _above_the_number(pdf, which) -> list:
     return [(x.size, x.crop((0, 0, x.width, x.height - 40)).tobytes()) for x in drawn]
 
 
+def _bad_pages(monkeypatch, *which) -> None:
+    """These pages come out badly. The covers here did so by themselves until the import kept what is see-through."""
+    real = PD._look
+    monkeypatch.setattr(O, "_READY", {})
+    monkeypatch.setattr(PD, "_look", lambda *a, **k: (lambda f: ({**f[0], **{n: "look" for n in which}}, *f[1:]))(real(*a, **k)))
+
+
 @pytest.mark.parametrize("look", ["light", "arabic"])
-def test_a_page_that_became_a_picture_keeps_its_words_in_the_pdf(proj, looks, look):
+def test_a_page_that_became_a_picture_keeps_its_words_in_the_pdf(proj, looks, look, monkeypatch):
     """Page 1 is a picture in the deck, so its slide has no words: with the second slide the PDF lost them too."""
+    _bad_pages(monkeypatch, 1)
     shutil.copyfile(looks[look], proj / "deck.pdf")
     for new in (NEW, {**TABLE, "after": 1}):
         said, failed = O.add_slides("deck.pdf", "x", new=[new])
@@ -370,7 +378,8 @@ def test_tidying_changes_nothing_that_is_seen(proj, make):
         assert off.histogram()[255] < a.width * a.height * 0.002, i + 1
 
 
-def test_pages_that_are_pictures_are_named_by_their_new_number(proj, looks):
+def test_pages_that_are_pictures_are_named_by_their_new_number(proj, looks, monkeypatch):
+    _bad_pages(monkeypatch, 1, 6)
     (proj / "deck.pdf").write_bytes(looks["light"].read_bytes())
     said, _ = O.add_slides("deck.pdf", "x", new=[NEW])
     assert "can't be edited: 1, 7." in said, said

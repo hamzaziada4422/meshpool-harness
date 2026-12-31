@@ -4181,14 +4181,29 @@ def _unknown_figures(items: list, known: str) -> list:
     def value(tok: str) -> float:
         num = re.sub(r"[^\d.]", "", tok).strip(".")
         return float(num) if num.count(".") < 2 and num else 0.0
+    scale = {"bn": 9, "b": 9, "billion": 9, "m": 6, "mn": 6, "million": 6, "k": 3}
+
+    def amounts(text: str, only: str = "") -> set:
+        """What each figure comes to in full: 2.6bn, and 2,600 where the text counts in millions, are one amount."""
+        text = text.translate(_DIGITS)
+        units = {scale[u.lower().rstrip("s")] for u in re.findall(r"(?<![\w.])(?:[A-Z]{3}|[$€£])\s?(bn|mn|m|k)\b|\b(billions?|millions?)\b", text) for u in u if u}
+        got = set()
+        for m in _FIG.finditer(only.translate(_DIGITS) or text):
+            word = re.search(r"[a-z]+\s*$", m[0].lower())
+            if value(m[0]) and not m[0].rstrip().endswith("%") and (word is None or word[0].strip() in scale):
+                got |= {(round(value(m[0]) * 10 ** p), word is None) for p in ([scale[word[0].strip()]] if word else units)}
+        return got
     have = {re.sub(r"[^\d.]", "", m[0]).rstrip(".") for m in _FIG.finditer(known.translate(_DIGITS))}
+    full = amounts(known)
     out = []
     for it in items:
         shown = [str(c) for row in it.table or [] for c in row] + it.body + [it.title]
         shown += [f"{v:,.10g}" for vs in (it.chart or {}).get("series", {}).values() for v in vs if v is not None]
+        whole = "\n".join([it.words, it.source, *shown])
         for m in _FIG.finditer("\n".join(shown).translate(_DIGITS)):
-            if _material(m[0]) and re.sub(r"[^\d.]", "", m[0]).rstrip(".") not in have and m[0].strip() not in out:
-                out.append(m[0].strip())
+            if _material(m[0]) and re.sub(r"[^\d.]", "", m[0]).rstrip(".") not in have and m[0].strip() not in out and not any(
+                    a == b and not (bare and also) for a, bare in amounts(whole, m[0]) for b, also in full):      # one of the two says its scale itself
+                out.append(m[0].strip().rstrip(","))
     here = {value(m[0]) for it in items for m in _FIG.finditer(it.words.translate(_DIGITS)) if m[0].strip() not in out}
     here |= {v for it in items for vs in (it.chart or {}).get("series", {}).values() for v in vs if v is not None and f"{v:,.10g}" not in out}
     here = sorted(here)[:60]                         # a difference, a sum, a share or a growth of known figures on the slide is known too
@@ -4308,12 +4323,16 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
             else:
                 first = _deck_of(src, sha, part, exe, ends, stopped)
             go_on()
-            got = DA.put(part, items)
+            loose = first.loose if first is not None else b""
+            if deck and DA.has_pictures(part) and (own := src if is_pdf else pdf if pdf and DA.sha_of(pdf) == sha else None):
+                loose = _deck_of(own, sha, tmp / "again.pptx", exe, ends, stopped).loose      # the look of pages that are pictures here
+            got = DA.put(part, items, loose)
             there = [f'"{t}" is already there as slide {n}.' for t, n in got.there]
             if not got.places:
                 return (f"Nothing to add: {' '.join(there)}\nSaved: {deck}\nTell the user where it is. To change it, send it with the same title and "
                         "the new content."), False
             if last:
+                pdf = DA.reordered(last, got.order, tmp / "last.pdf")
                 got.plan = DA.plan_on_last(got)
             go_on()
             drawn, faults, page = None, {}, tmp / "deck.pdf"
@@ -4336,7 +4355,7 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
         DA.remember(part, sha, DA.sha_of(page) if has_pdf else "", _chat())
         if stopped():
             return str(say("newslide.stopped", "Stopped, so no slide was added.")), True
-        printed = bool(got.stuck and pdf and DA.prints(pdf, got.stuck))
+        printed = bool(got.stuck and pdf and DA.prints(last or pdf, [(now if last else page, n) for page, now, n in got.stuck]))
         strange = _unknown_figures(items, f"{asked}\n{DA.words_of(part)}")
         stem = src.stem if is_pdf else src.stem.removesuffix(" (updated)")
         busy = bool(deck) and (not _in_project(deck) or bool(_open_in(deck)[0]))      # Undo can't put it back, or an app would write over it
@@ -4378,7 +4397,12 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
         lines.append(f"Rebuilt slide{'s' if len(got.again) != 1 else ''} {', '.join(map(str, sorted(got.again)))} of {out.name}")
     lines += [f"Saved: {out}"] + ([f"Saved: {page_out}"] if page_out else []) + there
     pages = PD._pages(sorted(got.places))
-    if len(got.places) == 1 and got.again:
+    if len(got.places) == 1 and got.shifted:
+        tell.append(say("newslide.shifted_moved", f'Slide {pages}, "{title[got.places[0]]}", now stands in its new place; on the other slides only the page numbers changed.',
+                        page=pages, title=title[got.places[0]]) if got.moved else
+                    say("newslide.shifted", f'Slide {pages}, "{title[got.places[0]]}", now stands in its new place, and the other slides are as they were.',
+                        page=pages, title=title[got.places[0]]))
+    elif len(got.places) == 1 and got.again:
         tell.append(say("newslide.again", f'Slide {pages}, "{title[got.places[0]]}", has the new content, and the other slides are as they were.',
                         page=pages, title=title[got.places[0]]))
     elif len(got.places) == 1:
@@ -4396,9 +4420,12 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
     if busy:
         tell.append(say("newslide.copy", "It is a copy; the deck you had is unchanged."))
     if got.plain:
-        tell.append(say("newslide.plain", "The pages have no titles to take the look from, so the new slide is plain."))
+        tell.append(say("newslide.plain", "The look of the other pages could not be taken over, so the new slide is plain."))
     if printed:
         tell.append(say("newslide.stuck", "Some later pages are pictures, so the page numbers printed on them did not change."))
+    if page_out and got.redrawn:
+        tell.append(say("newslide.redrawn", f"In the PDF these pages were drawn again from the deck, so small details may look different: {PD._pages(got.redrawn)}.",
+                        pages=PD._pages(got.redrawn)))
     if first is not None:
         now = {page + 1: i for i, (what, page) in enumerate(got.plan, 1) if what != "new"}      # a page's slide, now that there are new ones
         said = PD._words(first.pages, *([now.get(n, n) for n in x] for x in (first.pictures, first.scans, first.wordless, first.unsure)))
@@ -4412,7 +4439,7 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
     if got.under and not faults:
         lines.append(f'The other slides have a short line under the title, like "{got.under[:60]}". If one fits here, send the slide again with it as "subtitle".')
     if not faults:
-        lines.append("The slide is finished in the deck's own look. Do not edit it another way.")
+        lines.append("The slide is finished" + (", in a plain look" if got.plain else " in the deck's own look") + ". Do not edit it another way.")
     return "\n".join(lines), False
 
 
