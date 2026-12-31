@@ -3126,10 +3126,11 @@ class Page:
             _down([gf], y + top(step), max(least, h - top(step)))
             return top(step) + max(least, h - top(step))
         self._add(f"the chart {str(title)[:40]!r}", box, [*heads, gf], lambda step: top(step) + least, put, lambda step: top(step) + most, flex=True)
-        self.parts[-1].data = [str(n) for n in names], [(str(n), list(v)) for n, v in series.items()]          # for the numbers of the marks
+        self.parts[-1].data = _read_from_right([str(n) for n in names]), [(str(n), list(v)) for n, v in series.items()]          # for the numbers of the marks
         return ch
 
     def _new_chart(self, b, kind, names, series, title):
+        names = _read_from_right(names)
         gf = self.slide.shapes.add_chart(kind, Inches(b.x), Inches(b.y), Inches(b.w), Inches(b.h), _chart_data(names, series.items()))
         gf.name, ch = "Chart", gf.chart
         gf._element.nvGraphicFramePr.cNvPr.set("descr", f"{title or 'Chart'}. " + "; ".join(     # read out to people who can't see it
@@ -3445,6 +3446,12 @@ def _unpin(ch):
     man = ch._chartSpace.find(".//" + qn("c:plotArea") + "/" + qn("c:layout") + "/" + qn("c:manualLayout"))
     if man is not None:
         man.getparent().remove(man)
+
+
+def _read_from_right(names):
+    """The names of a chart. An Arabic line that starts with a figure gets the mark that says where to start: LibreOffice put the figure
+    at the end of it."""
+    return [re.sub(r"(?m)^(?=[\d(+\-\u2212][^\n]*[\u0600-\u06ff])", "\u200f", n) if isinstance(n, str) else n for n in names]
 
 
 def _write_under(ch, names, wide):
