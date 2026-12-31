@@ -635,7 +635,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
             else:
                 wrong.append({"message": said[:600], "slide": x.item.slide})
         elif x.state == "untraced":
-            near = (getattr(x, "like", ()) or x.should or getattr(x, "doubt", None)) and x.why or ""          # its digits or its name do stand in a source: say where, not that it is in none
+            near = (getattr(x, "like", ()) or x.should or getattr(x, "doubt", None) or getattr(x, "remark", False)) and x.why or ""          # its digits or its name do stand in a source, or its rows add up to something else: say it, not that it is in none
             lines.append(f"Slide {x.item.slide}: the figure {x.item.shown} ({_short(x.item.label or x.item.where)}) was not found in a source" + (f" under this name: {near}" if near else ""))
             known_one = told_before[k] > 0
             told_before[k] -= known_one

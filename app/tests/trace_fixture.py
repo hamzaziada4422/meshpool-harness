@@ -136,7 +136,7 @@ CASES = {
     "decimal_commas_in_french": dict(files={"comptes.csv": FR}, head=["M EUR", "2025", "2026"], rows=FR_ROWS, title="Chiffres clés, M EUR",
                                      bad=dict(rows=_but(FR_ROWS, Dette_nette={2: "8,1"})), shown="8,1", should="1,8"),
     "arabic_digits": dict(files={"accounts.csv": AR}, head=["مليون يورو", "٢٠٢٥", "٢٠٢٦"], rows=AR_ROWS, title="الأرقام الرئيسية، مليون يورو", rtl=True, say=AR_WORDS,
-                          page="تحسنت النتائج مقارنة بالخطة", bad=dict(rows=[*AR_ROWS[:1], ["الربح التشغيلي", "١٫٢", "٦٫١"], *AR_ROWS[2:]]), shown="٦٫١", should="1.6"),
+                          page="ارتفعت الإيرادات", bad=dict(rows=[*AR_ROWS[:1], ["الربح التشغيلي", "١٫٢", "٦٫١"], *AR_ROWS[2:]]), shown="٦٫١", should="1.6"),
     "lakh_as_millions": dict(files={"books.csv": LAKH}, head=["Rs m", "2025", "2026"], rows=LAKH_ROWS, title="Key figures, Rs m",
                              bad=dict(rows=_but(LAKH_ROWS, Revenue={2: "52"})), shown="52", should="52"),
     "axis_above_zero_and_a_limit": dict(
@@ -154,7 +154,7 @@ CASES = {
                                  say=_say("**Demand:** gross margin was 31% in 2026, as orders came back first in the north and then along the coast")),
     "names_and_dates_are_no_figures": dict(files={"accounts.csv": CSV}, rows=ROWS,
                                            say=_say("**Demand:** ISO 27001 was renewed on 14 March 2026; call +44 20 7946 0958 or see page 12 for the north")),
-    "arabic_deck_from_an_english_source": dict(files={"accounts.csv": CSV}, head=["مليون يورو", "2025", "2026"], rtl=True, say=AR_WORDS, page="تحسنت النتائج مقارنة بالخطة",
+    "arabic_deck_from_an_english_source": dict(files={"accounts.csv": CSV}, head=["مليون يورو", "2025", "2026"], rtl=True, say=AR_WORDS, page="ارتفعت الإيرادات",
                                                rows=[[a[0], *r[1:]] for a, r in zip(AR_ROWS, ROWS)], title="الأرقام الرئيسية، مليون يورو"),
     "the_person_said_it_in_the_chat": dict(files={"accounts.csv": CSV}, chat="We run 45 shops and want 60 by 2028.", rows=ROWS,
                                            say=_say("**Demand:** 45 shops today and 60 by 2028, first in the north and then along the coast")),
@@ -176,7 +176,7 @@ def deck_of(name, folder, wrong=False):
     write_files(folder, case["files"])
     d = Deck(rtl=case.get("rtl", False))
     d.given(*case["files"], text=case.get("chat", ""))
-    p = d.page(case.get("page", "The year held up against the plan"), source="Management accounts")
+    p = d.page(case.get("page", "The year held up"), source="Management accounts")
     a, b = p.body.cols(1, 1)
     for kind in ("line", "bars"):
         if kind in case:
