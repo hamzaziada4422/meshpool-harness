@@ -91,6 +91,9 @@
 .stepwarn{display:inline-flex;gap:8px;align-items:center;margin:8px 0 0;padding:4px 8px;border-radius:var(--r-s);background:var(--warn-bg);color:var(--warn);font-size:var(--fs-s);font-weight:500}
 .stepwarn svg{width:16px;height:16px;flex:none}.stepwarn small{font-size:inherit;color:var(--ink-2);overflow-wrap:anywhere}
 .chkline ul{margin:4px 0 0 20px;padding:0;color:var(--ink-3);font-size:var(--fs-xs)}
+.chkline .chkask{color:var(--ink-2)}.chkask svg{vertical-align:middle;margin-inline-start:4px;transition:transform var(--t-fast) var(--ease)}.chkline[open] .chkask svg{transform:rotate(180deg)}
+.chkline summary .chkrest{display:inline-flex;gap:8px;align-items:center}
+.chkline .chkq{margin:4px 0 0;padding-inline-start:24px;color:var(--ink-2);font-size:var(--fs-s);max-width:640px;overflow-wrap:anywhere}.chkline .chkq,.chkline .chkq li{unicode-bidi:isolate}
 .chkline .chksum{margin:4px 0 0 24px;color:var(--ink-3);font-size:var(--fs-xs);max-width:560px}
 .chk010{display:flex;gap:8px;align-items:center;color:var(--ink-3);font-size:var(--fs-xs);padding:2px 0}.chk010 svg{width:16px;height:16px}.chk010.ok svg{color:var(--ink-3)}.chk010.bad svg{color:var(--warn)}
 .schips{display:flex;flex-wrap:wrap;gap:8px}
@@ -401,7 +404,7 @@
 .firstcards .fcacts{display:flex;gap:8px;margin-top:8px}
 .pvmiss{margin:8px 0;font-size:13px}
 
-body.calm .chkwrap,body.calm .chk010,body.calm .goalcheck,body.calm .rev010,body.calm details.notedet.fold:not(.keep),body.calm .note.receipt{display:none}
+body.calm .chkwrap:not(.keep),body.calm .chkwrap .chkrest,body.calm .chk010,body.calm .goalcheck,body.calm .rev010,body.calm details.notedet.fold:not(.keep),body.calm .note.receipt{display:none}
 .dropzone{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:640px;margin:16px auto;padding:32px 24px;border:2px dashed var(--line);border-radius:var(--r-l);background:var(--surface);color:var(--ink-2);text-align:center;cursor:pointer}
 .dropzone b{color:var(--ink);font-size:var(--fs-l)}
 .dropzone:hover,.dropzone:focus-visible,.dropzone.over{border-color:var(--pool);background:var(--hover)}

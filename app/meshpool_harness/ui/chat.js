@@ -158,6 +158,18 @@ function under010(html, cls, f = foot010()) {
   }
   const d = document.createElement("div"); d.className = cls; d.innerHTML = html; box.appendChild(d); return d;
 }
+// "1 thing to confirm in plan.xlsx", in the language of the page (a chat in French keeps its French words)
+function askLine010(ev) {
+  const g = ev.confirm, n = g.reduce((k, x) => k + (x.n || 0), 0);
+  if (g[0].lang === "fr" && ev.count) return ev.count;
+  return T(g.length > 1 ? "chk.confirm_files" : n === 1 ? "chk.confirm_one" : "chk.confirm", {n, k: g.length, file: ltr(g[0].file)});
+}
+function askHtml010(g) {
+  const say = s => esc(s).replace(/`([^`]+)`/g, '<code dir="ltr">$1</code>');
+  const dir = `dir="${g.lang === "ar" ? "rtl" : "ltr"}"`;         // the language of the chat: a sentence starts with a cell, which says nothing of its direction
+  const p = s => `<p class="chkq" ${dir}>${say(s)}</p>`;
+  return (g.points?.length ? `${p(g.lead)}<ul class="chkq" ${dir}>${g.points.map(x => `<li>${say(x)}</li>`).join("")}</ul>` : "") + (g.lines || []).map(p).join("");
+}
 function ev010(ev) {
   if (!S.cur) return;
   if (ev.type === "user" && !ev.steer) { $$(".after010 .chips010").forEach(c => c.remove()); return; }   // next-step chips expire on the next message
@@ -171,7 +183,7 @@ function ev010(ev) {
   if (ev.type === "checks_line") {
     const c = S.cur;
     // U2: a chat saved by 0.0.23 also has "Checked · none of the steps worked": the warning on the answer says it
-    if (ev.warn && /none of the steps worked/i.test(ev.text || "") && c.lastAi?.previousElementSibling?.classList.contains("stepwarn")) return;
+    if (ev.warn && !ev.confirm && /none of the steps worked/i.test(ev.text || "") && c.lastAi?.previousElementSibling?.classList.contains("stepwarn")) return;
     if (ev.look && c.lastAi && c.lastAi.isConnected && c.lastText && c.lastText.includes(ev.look)) {
       const t = c.lastText.replace(ev.look, "").replace(/\n{3,}/g, "\n\n").trim();
       mdRender(c.lastAi, t); c.lastText = t;
@@ -180,8 +192,11 @@ function ev010(ev) {
     if (ev.update) { const f = foot010(); const box = f && f.parentElement?.querySelector(`:scope > .after010[data-for="${f.dataset.f010}"]`); box?.querySelectorAll(":scope > .chkwrap").forEach(n => n.remove()); }
     if (ev.warn && S.cur && S.cur.ready && typeof announce === "function") announce(ev.text);   // a warning is said, not only shown
     // "Checked · all good": a short muted line in the footer; what was looked at and found is in the fold
-    const openChk = ev.warn || /not checked|to look at/i.test(ev.text || "");   // M37: a warning shows its reason without a click; "all good" stays one quiet line
-    under010(`<details class="chkline${ev.warn ? " warn" : ""}"${openChk ? " open" : ""}><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(chkSay(ev.text))}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(chkSay(ev.summary))}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
+    const asks = ev.confirm || [], head = asks.length ? ev.head : ev.text, mark = ev.warn ? ICON.warn : ICON.check2;
+    const openChk = ev.warn && !(asks.length && document.body.classList.contains("calm")) || !ev.warn && /not checked|to look at/i.test(head || "");   // M37: a warning shows its reason without a click; "all good" stays one quiet line
+    // What is only unusual in a workbook, and the answer doesn't speak of: a count that opens to the sentences. In every mode, so with no names of checks in Chat mode (.chkrest).
+    const top = asks.length ? `${head ? `<span class="chkrest">${mark}${esc(chkSay(head))} ·</span>` : ""}<span class="chkask">${esc(askLine010(ev))}${ICON.chev}</span>` : `<span>${esc(chkSay(head))}</span>`;
+    under010(`<details class="chkline${ev.warn ? " warn" : ""}"${openChk ? " open" : ""}><summary>${asks.length ? "" : mark}${top}</summary>${asks.map(askHtml010).join("")}<div class="chkrest">${ev.summary && ev.summary !== head ? `<p class="chksum">${esc(chkSay(ev.summary))}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</div></details>`, asks.length ? "chkwrap keep" : "chkwrap"); return;
   }
   if (ev.type === "deck_preview") { deckResult010(ev); return; }    // the result card (below)
   if (ev.type === "task_receipt") {
@@ -774,7 +789,7 @@ function deckResult010(ev) {
   const d = under010(html, "deckres010"); if (!d) return;
   d.dataset.root = root; d.dataset.rel = rel; d.dataset.deck = String(ev.deck || ""); d._hid = hid;
   if (can && typeof pvOfficeNote === "function" && pvOfficeApp(rel)) { const note = () => pvOfficeNote(d, [pvOfficeApp(rel)], note); note(); }
-  $$(".chkwrap", d.parentElement).forEach(x => x.remove());     // its line is said here once, with the slides it is about
+  $$(".chkwrap", d.parentElement).forEach(x => x.matches(".keep") ? $$(".chkrest", x).forEach(r => r.remove()) : x.remove());     // its line is said here once, with the slides it is about; what there is to confirm in a workbook stays
   for (const [k, c] of cards) { clearInterval(c._tick); c.remove(); delete cur.deckCards[k]; }   // the progress card has done its job: one card per deck
   deckCovered010(d);
   // a deck just made or changed opens on the right, as slides to scroll through (not on a narrow window, where it would cover the chat)
