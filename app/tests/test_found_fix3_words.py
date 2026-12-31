@@ -77,7 +77,8 @@ def test_what_the_verb_asks_for_is_still_seen(text, want):
     "Remove the logo from deck.pptx in slides 4 and 5", "Which rows in sales.xlsx are doubled? Delete them", "I like the second table of plan.xlsx, move it up and change its title",
     "Mets à jour ventes.xlsx et dis-moi dans le chat ce qui a changé", "Kürze bericht.docx und nenn mir die Wortzahl in deiner Antwort", "Actualiza ventas.xlsx y dime en el chat qué cambió",
     "¿Puedes corregir el total en conciliacion.xlsx?", "حدث sales.xlsx وقولي في الشات إيه اللي اتغير", "غيري الرقم في recon.xlsx", "غير الرقم في recon.xlsx لـ 500", "عدلي العنوان في memo.docx",
-    "لو سمحت عدل recon.xlsx، وراجعيه بعدها", "يا أحمد عدل recon.xlsx، وقولي لما تخلص", "المجموع غلط في recon.xlsx، صححه"], ids=short)
+    "لو سمحت عدل recon.xlsx، وراجعيه بعدها", "يا أحمد عدل recon.xlsx، وقولي لما تخلص", "المجموع غلط في recon.xlsx، صححه",
+    "يا مدير عدل recon.xlsx", "أستاذ عدل recon.xlsx لو سمحت", "في recon.xlsx عدل المجموع، وراجع الباقي", "من فضلك صحح المبلغ في recon.xlsx، وراجعه", "افتح recon.xlsx وعدل المجموع"], ids=short)
 def test_a_wish_to_change_a_file_is_one(text):
     assert CAP.edits(text)
 
