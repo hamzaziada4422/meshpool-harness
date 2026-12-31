@@ -3349,6 +3349,8 @@ def _own_label(lab, fmt, bold=False):
     dl = lab._get_or_add_dLbl()
     dl.find(qn("c:showVal")).set("val", "1")
     lab.font.size, lab.font.bold = Pt(LABEL), bold
+    for old in dl.findall(qn("c:numFmt")):                       # labels are written again after every layout, and PowerPoint asks to repair two
+        dl.remove(old)
     num = etree.Element(qn("c:numFmt"))
     num.set("formatCode", _minus(fmt))
     num.set("sourceLinked", "0")

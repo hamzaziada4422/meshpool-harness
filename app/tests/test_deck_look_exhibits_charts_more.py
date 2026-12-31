@@ -411,3 +411,39 @@ def test_an_arabic_name_that_starts_with_a_figure_says_where_to_start(tmp_path):
         assert {round(i.value / 1e6) for i in _slide_items(_prs(slide)) if i.where.startswith("chart")} == {3, 4, 5, 6, 7}
     slide, _, _ = _exhibit(tmp_path, "bars", ["2024", "3 sites"], {"Value": [3, 4]}, title="Value, EUR m")
     assert [r[0] for r in workbook(charts(slide)[0])[1:]] == ["2024", "3 sites"]
+
+
+# ---------------------------------------------------------------------------------------------------- what PowerPoint opens
+ORDER = {
+    "dLbl": "idx delete layout tx numFmt spPr txPr dLblPos showLegendKey showVal showCatName showSerName showPercent showBubbleSize separator extLst",
+    "dLbls": "dLbl delete numFmt spPr txPr dLblPos showLegendKey showVal showCatName showSerName showPercent showBubbleSize separator showLeaderLines leaderLines extLst",
+    "catAx": "axId scaling delete axPos majorGridlines minorGridlines title numFmt majorTickMark minorTickMark tickLblPos spPr txPr crossAx crosses crossesAt auto lblAlgn lblOffset tickLblSkip "
+             "tickMarkSkip noMultiLvlLbl extLst",
+    "valAx": "axId scaling delete axPos majorGridlines minorGridlines title numFmt majorTickMark minorTickMark tickLblPos spPr txPr crossAx crosses crossesAt crossBetween majorUnit minorUnit dispUnits extLst",
+    "title": "tx layout overlay spPr txPr extLst", "plotArea": "layout barChart lineChart catAx valAx dTable spPr extLst",
+    "ser": "idx order tx spPr invertIfNegative marker dPt dLbls cat val smooth extLst"}
+
+
+@pytest.mark.parametrize("part,names,series,more", [
+    ("bars", ROWS, PAIRS, {"mark": ["Past deals", "Offer"]}), ("bars", YEARS, MIX, {"stacked": "100%", "mark": ["Rent"]}), ("bars", YEARS, {**MIX, "Budget": [20] * 4}, {"stacked": True}),
+    ("bars", YEARS, {"Revenue": [21, 24, 27, 31], "Budget": [24.5] * 4}, {}), ("line", YEARS, _many(3), {"mark": ["Leeds"]}), ("line", MONTHS, {"Leeds": [i % 5 for i in range(24)], "Hull": [3] * 24}, {}),
+    ("line", YEARS, _many(6), {"split": True, "mark": [("2024", "Leeds")]}), ("bars", MONTHS, {s: list(range(24)) for s in ("Leeds", "Hull")}, {"split": True})],
+    ids=["ranges", "100%", "stack and limit", "limit", "lines", "months", "split lines", "split months"])
+def test_the_parts_of_a_chart_stand_once_and_in_the_order_powerpoint_wants(tmp_path, part, names, series, more):
+    d = Deck()
+    p = d.page("The offer lies within two of the three ranges", source="Valuation, June 2026")
+    a, b = p.body.rows(3, 1)                                                                                       # laid out more than once
+    getattr(p, part)(a, names, series, title="Value, EUR m", **more)
+    p.bullets(b, "Past deals start above the offer", "It leaves room up to what listed peers cost", "Cash flow alone would allow more", head="Why")
+    p.numbered = True
+    save(d, tmp_path / "x.pptx")
+    for chart in charts(opened(tmp_path / "x.pptx").slides[0]):
+        for el in chart._chartSpace.iter():
+            name = str(el.tag).rpartition("}")[2]
+            if name in ORDER and "/chart}" in str(el.tag):
+                got = [str(x.tag).rpartition("}")[2] for x in el]
+                assert [ORDER[name].split().index(x) for x in got] == sorted(ORDER[name].split().index(x) for x in got), (name, got)
+                many = {"dLbl", "dPt", "ser", "barChart", "lineChart", "catAx", "valAx"}
+                assert all(got.count(x) == 1 for x in set(got) - many), (name, got)
+        places = [[val(x, "c:idx") for x in s.iter(qn("c:dLbl"))] for s in series_xml(chart)]
+        assert all(len(set(x)) == len(x) and x == sorted(x, key=int) for x in places)
