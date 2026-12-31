@@ -338,7 +338,7 @@ def test_the_sentences_are_there_in_both_languages():
     en, ar = (json.loads((strings / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
     import re
     keys = set(re.findall(r'say\("(newpage\.\w+)"', Path(PP.__file__).read_text(encoding="utf-8")))
-    assert len(keys) == 11
+    assert len(keys) == 12
     for k in keys:
         assert set(re.findall(r"\{(\w+)\}", en[k])) == set(re.findall(r"\{(\w+)\}", ar[k])) and "—" not in en[k] + ar[k], k
     said = PP.words(PP.Put(Path("a (updated).pdf"), [3], signed=True), "a.pdf", "", True)

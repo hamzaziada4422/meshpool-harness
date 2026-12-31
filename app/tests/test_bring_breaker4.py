@@ -102,6 +102,29 @@ def test_a_new_page_does_not_write_its_heading_on_the_band(proj, band, ink):
     assert not (dark and "strip" in said and "not on the new page" in said), said
 
 
+@pytest.mark.parametrize("ground, light", [((.953, .937, .902), True), ((.1, .15, .2), False)])
+def test_the_colour_behind_the_other_pages_is_taken_over_or_said_to_be_missing(proj, ground, light):
+    """A white page between cream ones, and nobody said so. On a dark one black words can't be read, so there it stays white."""
+    from reportlab.pdfgen import canvas
+
+    from meshpool_harness import pdfium_lock as PL
+    c = canvas.Canvas(str(proj / "lease.pdf"), pagesize=(595, 842))
+    for i in range(1, 6):
+        c.setFillColorRGB(*ground)
+        c.rect(0, 0, 595, 842, stroke=0, fill=1)
+        c.setFillColorRGB(*((0, 0, 0) if light else (1, 1, 1)))
+        c.setFont("Times-Roman", 11)
+        for k in range(30):
+            c.drawString(72, 687 - k * 15, f"The tenant of house {i} pays the rent on the first day of each month.")
+        c.showPage()
+    c.save()
+    said, failed = O.make_pdf("# Insurance\n\nThe landlord insures the building.", insert_into="lease.pdf", after=2)
+    assert not failed, said
+    with PL.document(proj / "lease (updated).pdf") as doc:
+        new, old = (doc[i].render(scale=1).to_pil().convert("RGB").getpixel((300, 700)) for i in (2, 1))
+    assert (new == old) is light and ("The other pages have a colour behind them, and the new page is white." in said) is not light, said
+
+
 # ---------------------------------------------------------------- right files
 def test_a_due_date_and_a_variance_are_not_called_totals(proj):
     import openpyxl
