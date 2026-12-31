@@ -1136,6 +1136,7 @@ def search_chats(query: str, limit: int = 8, this_chat: str = "") -> str:
 
 def _search_words(query: str, limit: int = 8, this_chat: str = "") -> str:
     from meshpool_harness.agent.core import SESSIONS
+    from meshpool_harness.finder import index as FI
     words = re.findall(r"\w{3,}", query.lower()) or [query.lower()]
     hits = []
     for p in SESSIONS.glob("*/session.json") if SESSIONS.exists() else []:
@@ -1153,16 +1154,7 @@ def _search_words(query: str, limit: int = 8, this_chat: str = "") -> str:
             pass
         if meta.get("deleted") or meta.get("incognito") or p.parent.name == this_chat:
             continue
-        texts = []
-        for m in d.get("messages") or []:
-            c = m.get("content")
-            if isinstance(c, list):
-                c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
-            if isinstance(c, str) and m.get("role") in ("user", "assistant"):
-                texts.append((m["role"], c.split("\n\n​")[0]))
-        for e in d.get("events") or []:
-            if e.get("type") in ("user", "assistant") and e.get("text"):
-                texts.append((e["type"], e["text"]))
+        texts = FI.chat_parts(p.parent, d)
         low = " ".join(t for _, t in texts).lower()
         score = sum(low.count(w) for w in words)
         if not score or not all(w in low for w in words[:3]):

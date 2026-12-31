@@ -6214,13 +6214,15 @@ def search(q: str) -> list:
     words = q.split()
     if not words:
         return []
+    from meshpool_harness.finder import index as FI
     hits = []
     quick = all(32 <= ord(c) < 127 for c in q) and not any(c in q for c in '"\\')     # plain ASCII text is never escaped in the saved JSON
     for p in SESSIONS.glob("*/session.json") if SESSIONS.exists() else []:
         if p.parent.name.startswith("sub-") or read_meta(p.parent.name).get("incognito"):
             continue                                     # a sub-agent's session, or a chat that leaves no trace
         try:
-            key = SS.stamp(p.parent)
+            page = p.with_name("transcript.jsonl")
+            key = (SS.stamp(p.parent), FI._stat(str(page)))
             hit = _RAW.get(str(p))
             if hit and hit[0] == key:
                 raw, low = hit[1], hit[2]
@@ -6230,6 +6232,8 @@ def search(q: str) -> list:
                     try:
                         low0 = p.read_text(encoding="utf-8", errors="replace").lower() + "\n" + \
                             str(read_meta(p.parent.name).get("title") or "").lower()
+                        if page.exists():
+                            low0 += page.read_text(encoding="utf-8", errors="replace").lower()
                         if not all(w in low0 for w in words):
                             continue
                     except OSError:
@@ -6240,6 +6244,8 @@ def search(q: str) -> list:
                     continue
                 if not isinstance(sd, dict):
                     continue
+                sd = {k: sd[k] for k in ("id", "title", "workdir", "updated") if k in sd} | {
+                    "events": [{"type": r, "text": t} for r, t in FI.chat_parts(p.parent, sd)]}      # what the page shows
                 raw = json.dumps(sd, ensure_ascii=False, default=str)
                 low = raw.lower()
                 if _RAW_BYTES[0] + 2 * len(raw) <= _RAW_CAP:      # keep the text of recent searches in memory, up to a cap
@@ -6262,15 +6268,7 @@ def search(q: str) -> list:
         title = read_meta(d["id"]).get("title") or nice_title(d.get("title") or "New chat")
         # Search what the user reads (titles, messages, replies), not the saved JSON around it.
         texts = [title]
-        for m in d.get("messages") or []:
-            c = m.get("content") if isinstance(m, dict) else None
-            if isinstance(c, list):
-                c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
-            if isinstance(c, str) and m.get("role") in ("user", "assistant"):
-                texts.append(c.split("\n\n\u200b")[0])
-        for e in d.get("events") or []:
-            if isinstance(e, dict) and e.get("type") in ("user", "assistant") and isinstance(e.get("text"), str):
-                texts.append(e["text"])
+        texts += [e["text"] for e in d.get("events") or []]
         shown = "\n".join(texts).lower()
         if not all(w in shown for w in words):
             continue
