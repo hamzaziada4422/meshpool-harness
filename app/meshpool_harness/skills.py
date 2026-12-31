@@ -317,7 +317,8 @@ for _name, _old in {
                "73079d9b0608a93eafa88bf88389a178ef296ec32de9de1dad0a488157552ceb",      # 0.0.55
                "6ee37ee9dbc87f4d07802cee0ed7c07484d4e958c583f5d6ff8b2bbc30880a4a",      # 0.0.56 and 0.0.57
                "0ad5db6fd0dffc13034f2b05e4cbbc3994e5a985ecc1a942f6190aa538a01eda",      # main after 0.0.57
-               "ec550e74aa6ce59a0fc58b9aa2e37a86bfecf721b5903d29a68aa7ba7bcd85fa"},     # the guide before figures by name and cell
+               "ec550e74aa6ce59a0fc58b9aa2e37a86bfecf721b5903d29a68aa7ba7bcd85fa",      # the guide before figures by name and cell
+               "3902836e7dca5571f548e700740769db0f0164d0b1da48058eccaaeadd6aa966"},     # the guide before the parts of a consulting deck
 }.items():
     REFRESHED_DEFAULTS.setdefault(_name, set()).update(_old)
 
