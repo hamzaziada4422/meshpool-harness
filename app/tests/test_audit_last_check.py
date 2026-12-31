@@ -242,7 +242,19 @@ def one_more_in_the_high_case():
     return book(Value=[["USD m", "Low", "Mid", "High"], ["EBITDA", 40, 40, 40], ["Multiple", 7, 8, 9.5], row("Enterprise value", "={c}2*{c}3", n=3), ["Net debt", -90, -90, -90], ["Earn-out", None, None, 15], ["Equity value", "=B4+B5", "=C4+C5", "=D4+D5+D6"]]), "Value!D7"
 
 
-@pytest.mark.parametrize("make", [final_dividend, december_peak, pay_deal, new_price_typed, large_repair, one_more_in_the_high_case], ids=lambda f: f.__name__)
+def rent_of_a_freehold():
+    """One shop pays its rent by the year and the others by the month."""
+    shops = [("North", 41, 12), ("South", 38, 12), ("Harbour", 260, None), ("Mill", 29, 12), ("Station", 55, 12), ("Park", 33, 12)]
+    return book(Shops=[["Shop", "Rent, USD k", "Payments", "Rent a year, USD k"], *[[n, r, m, f"=B{k}*C{k}" if m else f"=B{k}"] for k, (n, r, m) in enumerate(shops, 2)], ["Total", None, None, "=SUM(D2:D7)"]]), "Shops!D4"
+
+
+def costs_paid_by_the_tenant():
+    """One tenant pays the service costs himself; they are listed for the record."""
+    return book(Let=[["Unit", "Rent, USD k", "Service costs, USD k", "Income, USD k"], *[[n, r, c, f"=B{k}-C{k}" if n != "Dentist" else f"=B{k}"] for k, (n, r, c) in enumerate([("Cafe", 90, 11), ("Books", 120, 14), ("Dentist", 75, 8), ("Gym", 210, 32), ("Bank", 160, 19), ("Baker", 66, 7)], 2)],
+                     ["Total", None, None, "=SUM(D2:D7)"]]), "Let!D4"
+
+
+@pytest.mark.parametrize("make", [final_dividend, december_peak, pay_deal, new_price_typed, large_repair, one_more_in_the_high_case, rent_of_a_freehold, costs_paid_by_the_tenant], ids=lambda f: f.__name__)
 def test_what_is_unusual_is_a_question_without_a_repair(tmp_path, make):
     wb, where = make()
     found = A.check(tmp_path, wb)

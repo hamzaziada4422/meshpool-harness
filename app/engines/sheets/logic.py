@@ -110,7 +110,7 @@ class Logic(Parts, More, Meaning, Beside):
         """Note a finding. `fix`: the formula ("=...") or the value that belongs in the cell x, or a whole fix for another cell."""
         where = x.where if isinstance(x, Cell) else str(x)
         if rule in ("odd_one", "odd_row") and any(n[1] == x.sheet and n[2] <= x.r <= n[4] and n[3] <= x.c <= n[5] for n in x.refs):
-            rule, kind, said = "circular", None, f"Circular reference, {x.f[:60]} reads its own cell"      # a total that takes itself in is no slip of one cell to the reader
+            rule, kind, level, said = "circular", None, "fault" if fix is not None and not getattr(self.b.wb.calculation, "iterate", False) else level, f"Circular reference, {x.f[:60]} reads its own cell"      # a total that takes itself in, and the totals beside it don't
         if (rule, where) in self._seen:
             return
         self._seen.add((rule, where))
@@ -1854,7 +1854,7 @@ class Logic(Parts, More, Meaning, Beside):
                     y = xs[k - 1][1]
                     if not W.total(ln.label) and not W._has(ln.label, _MEMO) and _shape(x.tree, None) != "N" and len(_steps(x)) == len(_steps(y)) and not self._of_another_kind(x, y):   # with one more figure in it, a row can be meant so
                         turned = unsigned(x.tree) == unsigned(y.tree)
-                        self.say("odd_row", x, f"{x.f[:60]} is not worked out like the rows around it", f"{y.at} is {y.f[:60]}", "Use the same formula in every row" + (", or say that this row counts the other way" if turned else ""), level="question" if turned else None,
+                        self.say("odd_row", x, f"{x.f[:60]} is not worked out like the rows around it", f"{y.at} is {y.f[:60]}", "Use the same formula in every row" + (", or say that this row counts the other way" if turned else ""), level="question" if turned or _shape(x.tree) != _shape(y.tree) else None,
                                  fix=copied(x, y, next((z for _, z in xs if z is not y and shapes[z.key] == top), None)))
 
     def _slips(self) -> None:

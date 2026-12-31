@@ -88,7 +88,7 @@ class Beside:
         y, n = g["peers"][0], len(g["peers"])
         said = self._noted(x) or self._said_apart(x, x)
         same = x.tree is not None and self._form_of(x) == self._form_of(y)      # a formula of another shape is as often meant as not
-        sure = not said and x.tree is not None and (both and same or why == "less" and n >= 3 and g["all"])
+        sure = not said and same and both
         names = " and ".join(p.at for p in g["peers"][:2])
         kind = "typed over a formula" if x.tree is None else "formula unlike the rest of its row" if not g["down"] else "formula unlike the lines beside it"
         self.say("odd_row", x, f"{x.f[:70]} is not worked out like {names} beside it" if x.tree is not None else f"{self.show(x.v, x)} is typed, and {names} beside it {'is' if n == 1 else 'are'} worked out",
