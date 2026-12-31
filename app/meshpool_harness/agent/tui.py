@@ -717,7 +717,7 @@ class Terminal:
             self.scroll(rows)
         elif t == "checkin":                     # the same card as on the page; the work goes on
             self._flush_text()
-            rows = [f"{ev.get('mins')} min of work, and no file has changed yet. The work goes on; press Ctrl+C to stop it.",
+            rows = [f"{ev.get('mins')} min of work, and {'no change seen in ' + ev['file'] if ev.get('file') else 'no file has changed'} yet. The work goes on; press Ctrl+C to stop it.",
                     *[f"  {x}" for x in ev.get("tried") or []], str(ev.get("blocked") or "")]
             self.scroll([""] + ["  " + st.amber(x) for r in rows for x in R.wrap_inline(r, self.width - 4, Style(0))])
         elif t == "stopped_part" and not ev.get("kept"):

@@ -2,6 +2,7 @@
 in the way, and what each choice does when the model or the step does not end."""
 import os
 import re
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -147,15 +148,58 @@ def test_a_computer_that_slept_did_not_work(turn):
     assert len(w.cards_said()) == 1
 
 
-@pytest.mark.parametrize("name", ["plan.xlsx", "plan v2.xlsx", "outputs/plan.pdf"])
-def test_no_card_once_a_file_has_changed(turn, name):
-    w = turn("In plan.xlsx change cell B4 to 120")
+@pytest.mark.parametrize("name, ask", [("plan.xlsx", ""), ("plan v2.xlsx", ""), ("outputs/plan.pdf", " and save it as a PDF as well")])
+def test_no_card_once_a_file_has_changed(turn, name, ask):
+    w = turn("In plan.xlsx change cell B4 to 120" + ask)
     p = w.folder / name
     p.parent.mkdir(exist_ok=True)
     p.write_bytes(b"x")
     os.utime(p, (w.clock.now + 60, w.clock.now + 60))
     w.work(200)
     assert not w.cards_said()
+
+
+@pytest.mark.parametrize("name", ["check.pdf", "outputs/plan.pdf", "plan backup.xlsx", "rows.docx"])
+def test_a_preview_or_a_backup_beside_the_file_is_not_the_change(turn, name):
+    """plan.pdf from a look at the pages stood in the folder, plan.xlsx was as before, and nothing was said for an hour."""
+    w = turn("In plan.xlsx change cell B4 to 120")
+    w.look()
+    p = w.folder / name
+    p.parent.mkdir(exist_ok=True)
+    shutil.copyfile(w.folder / "plan.xlsx", p) if name.endswith(".xlsx") else p.write_bytes(b"x")
+    os.utime(p, (w.clock.now + 60, w.clock.now + 60))
+    w.work(11)
+    card, = w.cards_said()
+    assert card["file"] == "plan.xlsx"
+
+
+def test_a_file_that_a_command_saved_on_the_desktop_counts(turn, tmp_path):
+    w = turn("Change cell B4 in plan.xlsx to 120 and save it on my Desktop")
+    desk = tmp_path / "home" / "Desktop"
+    desk.mkdir(parents=True)
+    w.look()
+    w.step("bash", f"python3 -c \"wb.save('{desk}/plan.xlsx')\"")
+    (desk / "plan.xlsx").write_bytes(b"x")
+    os.utime(desk / "plan.xlsx", (w.clock.now + 60, w.clock.now + 60))
+    w.work(60)
+    assert not w.cards_said()
+
+
+def test_no_card_while_it_still_opens_the_persons_files(turn):
+    """The request says nothing of their number; the steps do."""
+    w = turn("Add the missing amounts to plan.xlsx")
+    for n in range(20):
+        (w.folder / f"statement {n}.pdf").write_bytes(b"%PDF-")
+        os.utime(w.folder / f"statement {n}.pdf", (1e9, 1e9))
+    w.look()
+    for n in range(20):
+        w.step("bash", f"pdftotext 'statement {n}.pdf' -")
+        w.work(3)
+    assert not w.cards_said()
+    for _ in range(9):                                   # and the same ones again is no new ground
+        w.step("bash", "pdftotext 'statement 3.pdf' -")
+        w.work(1)
+    assert len(w.cards_said()) == 1
 
 
 def test_a_script_it_wrote_is_not_the_change(turn):
@@ -262,6 +306,44 @@ def test_a_step_that_runs_and_a_model_that_does_not_answer(turn):
     assert re.search(r"model has not answered for 1[01] min", _card(q)["blocked"])
 
 
+HAVE = ["plan.xlsx", "board.pptx"]
+
+
+@pytest.mark.parametrize("ask, about", [
+    ("Good. Now make B5 130 too", "plan.xlsx"), ("now make B4 120", "plan.xlsx"), ("Change the title on slide 3 to 'Q4 results'", "board.pptx"),
+    ("Add a slide with the bridge", "board.pptx"), ("Edit the deck: change the title", "board.pptx"), ("الآن غيّر الخلية B5 إلى 130", "plan.xlsx")])
+def test_a_follow_up_without_a_name_is_about_the_file_the_chat_has(ask, about):
+    assert CI.small_change(ask, HAVE) and CI.the_file(ask, HAVE) == about
+    assert not CI.small_change(ask)                      # a chat that has no file
+
+
+@pytest.mark.parametrize("ask", ["What is B5?", "thanks", "Continue", "Make a deck about it", "Now write a memo on it", "Change the title in index.html",
+                                 "Now do the same for the other 12 files", "Research the peers and add a slide", "Fix the bug in the login page"])
+def test_nor_is_every_message_after_a_file_a_small_change(ask):
+    assert not CI.small_change(ask, HAVE)
+
+
+def test_a_follow_up_gets_its_card_and_names_the_file(turn):
+    w = turn("Good. Now make B5 130 too")
+    w.agent.messages += [{"role": "user", "content": "In plan.xlsx change cell B4 to 120"}, {"role": "assistant", "content": "B4 in plan.xlsx is now 120."}]
+    w.work(11)
+    card, = w.cards_said()
+    assert card["file"] == "plan.xlsx" and w._target()[1] == w.folder / "plan.xlsx"
+
+
+@pytest.mark.parametrize("ask, sure", [
+    ("make the header blue in report.docx", "yes"), ("make the title of deck.pptx bigger", "yes"), ("Make the header row bold in plan.xlsx", "yes"),
+    ("I need one more slide in deck.pptx about pricing", "maybe"), ("translate slide 4 of deck.pptx to Arabic", "maybe"),
+    ("Change the title of deck.pptx to 'Every market counts'", "yes"), ("Update the revenue for 2025 in model.xlsx to 12.4", "yes"),
+    ("Reformat all 60 slides of deck.pptx in our new brand", ""), ("Fix all the formulas in model.xlsx, there are 40 sheets", ""),
+    ("Update model.xlsx with the latest prices from the web for all 200 companies", ""), ("Translate board.pptx to French", ""),
+    ("Update every slide in board.pptx to the October numbers", ""), ("Fill in template.xlsx from the 12 PDFs", ""),
+    ("حدّث plan.xlsx بأسعار كل الشركات", ""), ("Mets à jour plan.xlsx avec les prix de toutes les sociétés", ""),
+    ("Make a deck from numbers.xlsx, the title should be Falcon", "")])
+def test_the_size_of_a_job_stands_in_its_words(ask, sure):
+    assert CI.small_change(ask) == sure
+
+
 def test_what_was_tried_is_counted_from_the_steps(turn):
     w = turn("In plan.xlsx change cell B4 to 120")
     for ok in (True, False, False):
@@ -272,7 +354,7 @@ def test_what_was_tried_is_counted_from_the_steps(turn):
     card = _card(w)
     assert card["tried"] == ["Tries to change or save a file: 3 (failed: 2)", "Files opened, listed or searched: 2",
                              "Pages read or searched on the web: 1"]
-    assert "nothing is saved" in card["blocked"]
+    assert card["blocked"] == "The change was tried, but it isn't in plan.xlsx yet."
     f = turn("In plan.xlsx change cell B4 to 120")
     for ok in (True, False, False, False):
         f.step("bash", "python3 fix.py", ok)

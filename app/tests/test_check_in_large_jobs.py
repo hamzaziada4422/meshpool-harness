@@ -44,3 +44,17 @@ def test_an_older_version_put_back_is_a_change(turn):  # noqa: F811
     shutil.copy2(w.folder / "old" / "plan.xlsx", w.folder / "plan.xlsx")
     w.work(12)
     assert not w.cards_said()
+
+
+def test_also_when_the_request_names_the_older_one(turn):  # noqa: F811
+    w = turn("Update plan.xlsx: put the version of old.xlsx back")
+    old = w.folder / "old.xlsx"
+    old.write_bytes(b"old")
+    os.utime(old, (1e9, 1e9))
+    w.look()
+    shutil.copy2(old, w.folder / "plan.xlsx")
+    w.work(12)
+    assert not w.cards_said()
+    q = turn("Update plan.xlsx: put the version of old.xlsx back")
+    q.work(12)
+    assert "file" not in q.cards_said()[-1]              # which of the two is meant is not known: none is named

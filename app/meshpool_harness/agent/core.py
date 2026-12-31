@@ -5691,6 +5691,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         done = threading.Event()
         self._last_ev_at = time.time()
         self.check_in = CI.Watch(self)
+        self.check_in.begin()
         threading.Thread(target=self._stall_watch, args=(done,), daemon=True, name="stall-watch").start()
         try:
             return self._turn_inner()

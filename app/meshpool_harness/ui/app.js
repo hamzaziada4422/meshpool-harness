@@ -2726,12 +2726,13 @@ function evStoppedPart(ev, cur, add) {
 }
 // A small change, and after ten minutes no file has changed (agent/check_in.py): what was tried, what is in the way, and
 // three choices. The work goes on while it stands, and nothing happens when nobody presses.
+const ciHead = (k, n, file) => file ? T(`checkin.${k}_file`, {n, name: MP_LANG === "ar" ? `\u2068${file}\u2069` : file}) : T("checkin." + k, {n});
 function evCheckin(ev, cur, add) {
   const tried = (ev.tried || []).map(x => `<li dir="auto">${esc(x)}</li>`).join("");
   const btns = ["keep", "have", "stop"].map(c => `<button class="btn" type="button" data-ci="${c}">${esc(T("checkin." + c))}</button>`).join("");
-  const n = add(`<p class="ci-head">${esc(T("checkin.head", {n: ev.mins}))}</p><b>${esc(T("checkin.tried"))}</b><ul>${tried}</ul>`
+  const n = add(`<p class="ci-head">${esc(ciHead("head", ev.mins, ev.file))}</p><b>${esc(T("checkin.tried"))}</b><ul>${tried}</ul>`
     + `<b>${esc(T("checkin.blocked"))}</b><p dir="auto">${esc(ev.blocked || "")}</p><div class="row">${btns}</div>`, "planbox checkin");
-  n.dataset.card = ev.id; n.dataset.mins = ev.mins; n.setAttribute("role", "status");
+  n.dataset.card = ev.id; n.dataset.mins = ev.mins; n.dataset.file = ev.file || ""; n.setAttribute("role", "status");
   $$("button", n).forEach(b => b.onclick = async () => {
     $$("button", n).forEach(x => { x.disabled = true; });
     try { await post(`/api/agent/${cur.id}/checkin`, {id: ev.id, choice: b.dataset.ci}); } catch (x) { toast(x.message, 5000); $$("button", n).forEach(y => { y.disabled = false; }); }
@@ -2742,7 +2743,7 @@ function checkinDone(id, choice) {
   const n = $$(".checkin", colEl()).find(x => x.dataset.card === id), row = n && n.querySelector(".row"); if (!row) return;
   row.hidden = true; row.className = "";
   const said = {keep: "checkin.kept", have: "checkin.asked", stop: "checkin.stopped"}[choice];
-  $(".ci-head", n).textContent = T("checkin.ended", {n: n.dataset.mins}) + (said ? " " + T(said) : "");
+  $(".ci-head", n).textContent = ciHead("ended", n.dataset.mins, n.dataset.file) + (said ? " " + T(said) : "");
 }
 function evInterrupted(ev, cur, add) {
   settleLive(cur); clearBusy(); clearRetry(); endLook(cur, "it was stopped");
