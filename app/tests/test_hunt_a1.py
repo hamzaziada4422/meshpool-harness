@@ -168,6 +168,9 @@ SENT_BACK = "[meshpool] Before you finish. Slide 2: text runs past its box."
     ([MEMO, STOCK], [ADDED + "and a deck of it"], "a deck;"),
     (["Fix the memo", "Continue where you left off."], [], "a document;"),            # it carries the memo on
     (["Fix the memo", ADDED + "and the workbook", "Continue where you left off."], [], ""),
+    (["Add a row for March to the workbook Stock.xlsx", "Raise the shelf price to 800 there, and say so in the memo"], [], ""),
+    (["Here is the stock workbook. Tidy the formats", "Change the shelves to 60 and write me a Word memo about it"], [], ""),
+    (["ارفع سعر الرف في ملف الإكسل", "غيّر الكمية إلى 60 واكتب مذكرة Word بذلك"], [], ""),
 ])
 def test_only_the_words_of_this_turn_make_an_edit_a_side_job(tmp_path, said, since, noted):
     import json

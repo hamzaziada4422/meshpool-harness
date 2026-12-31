@@ -7031,8 +7031,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             out = str(a.get("output") or "")
             if not kind or (out and os.path.basename(out) != os.path.basename(path)):
                 return ""                                   # saved as a copy: the person's file is as it was
-            # only this turn's words, with what was added while it runs: an earlier "fix the memo" made every later
-            # change to the stock list a side job
+            # only this turn's words, with what was added while it runs, say that another kind was asked for: an earlier
+            # "fix the memo" made every later change to the stock list a side job
             texts = [getattr(self, "_asked_text", "") or (getattr(self, "_user_said", None) or [""])[-1]]
             for m in reversed(getattr(self, "messages", None) or []):
                 if m.get("role") != "user":
@@ -7047,6 +7047,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             wanted = {self._OFFICE_KIND[e] for e in exts if e in self._OFFICE_KIND}
             if not wanted or kind in wanted or os.path.basename(path).lower() in names:
                 return ""
+            exts, names = TD.asked(getattr(self, "_user_said", None) or [])
+            if kind in {self._OFFICE_KIND.get(e) for e in exts} or os.path.basename(path).lower() in names:
+                return ""                                   # "raise the price there": the workbook was named before
             return (f"\n[meshpool] The user asked for a {' and a '.join(sorted(wanted))}; this changed "
                     f"{os.path.basename(path)}. If they asked for that change too, go on. If not, make no more changes "
                     f"to it, build the {' and the '.join(sorted(wanted))}, and say in your reply what you changed in "
