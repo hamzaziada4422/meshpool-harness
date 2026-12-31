@@ -2,7 +2,7 @@
 
     source testkit/swarm_env.sh
     python testkit/excel_size.py make big.xlsx                          60 tabs, 1,000,000 filled cells, 99,960 formulas, figures stored
-    python testkit/excel_size.py run big.xlsx whatif map cases          one after the other, each stopped at 8 GB or 600 seconds
+    python testkit/excel_size.py run big.xlsx whatif map cases template  one after the other, each stopped at 8 GB or 600 seconds
     python testkit/excel_size.py run big.xlsx whatif --gb 4 --sets "Inputs!B2=0.04"
 
 The limit acts like one: the programs are found by a mark in their environment, also those that a program left behind, their memory is added up
@@ -91,6 +91,7 @@ from engines.office_kits import tools as T
 kind, book, out, sets = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5:]
 t = time.monotonic()
 text, bad = (T.excel_whatif(book, sets, output=out) if kind == "whatif" else T.excel_map(book) if kind == "map" else T.excel_trace(book, "Summary!B60") if kind == "trace" else
+             T.excel_template(book, {s.split("=")[0]: float(s.split("=")[1]) for s in sets}, output=out) if kind == "template" else
              T.excel_cases(book, [{"input": s.split("=")[0], "low": 0.0, "high": 0.02, "reason": "a test of the time it takes"} for s in sets], "Summary!B60", out))
 print(f"{kind}: {time.monotonic() - t:.1f} s{' FAILED' if bad else ''}\\n{text[:1500]}")"""
 

@@ -373,3 +373,17 @@ def test_a_cell_beside_no_label_of_a_form_stays_empty(cell, tmp_path):
     from engines.sheets import fill_in as F
     got = F.write(_form(tmp_path / "t.xlsx", bold=["A1"]), {cell: 98765, "Report!B6": 5}, str(tmp_path / "a.xlsx"), check=False)
     assert [x["cell"] for x in got["not_placed"]] == [cell], got
+
+
+def test_the_search_for_garbage_is_on_again_afterwards(tmp_path, monkeypatch):
+    """It is off while a workbook is held, which took a third of the time with a million cells."""
+    import gc
+    from engines.sheets import fill_in as F
+    seen, real = [], F.Template
+    monkeypatch.setattr(F, "Template", lambda p: seen.append(gc.isenabled()) or real(p))
+    F.write(template(tmp_path / "t.xlsx"), {"Plan!C4": 5000}, str(tmp_path / "out.xlsx"), check=False)
+    assert gc.isenabled()
+    with pytest.raises(ValueError):
+        F.read(tmp_path / "t.txt")
+    assert gc.isenabled()
+    assert seen == [False, False]
