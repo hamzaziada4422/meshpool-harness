@@ -18,6 +18,7 @@ import bisect
 import json
 import os
 import re
+import unicodedata
 from pathlib import Path
 
 from meshpool_harness.agent.picture_rule import _asks_something, own, say
@@ -76,6 +77,14 @@ def _flat(text: str) -> str:
     return " ".join(re.sub(r"[\u201c\u201d\u201e\u00ab\u00bb\"\\]", " ", text).replace("\u2019", "'").lower().split())
 
 
+def _western(text: str) -> str:
+    """Its digits and the signs between them as 1,800.50, letter for letter: "١٬٨٠٠٫٥٠" is the same figure."""
+    if text.isascii():
+        return text
+    text = "".join(str(unicodedata.digit(c)) if c.isdecimal() else c for c in text)
+    return re.sub(r"(?<=\d)[\u066c\u060c](?=\d{3}(?!\d))", ",", re.sub(r"(?<=\d)\u066b(?=\d)", ".", text))
+
+
 def left_out(agent, g: dict) -> tuple[list, list]:
     """(quoted words, figures) of the message that no call of this turn holds and no result showed."""
     start = g.get("msg0", 0)
@@ -99,10 +108,12 @@ def left_out(agent, g: dict) -> tuple[list, list]:
         bare = ask
         for n in _named(agent):
             bare = re.sub(re.escape(n), " ", bare, flags=re.I)
-        have = {x.rstrip(".,").replace(",", "") for x in re.findall(r"\d[\d.,]*", text)}
-        for f in _FIGURE.findall(_QUOTED.sub(" ", bare)):
-            f = f.rstrip(".,")
-            n = f.replace(",", "")
+        have = {x.rstrip(".,").replace(",", "") for x in re.findall(r"\d[\d.,]*", _western(text))}
+        bare = _QUOTED.sub(" ", bare)
+        for m in _FIGURE.finditer(_western(bare)):
+            n = m.group().rstrip(".,")
+            f = bare[m.start():m.start() + len(n)]                    # as the person wrote it
+            n = n.replace(",", "")
             try:
                 share = f"{float(n) / 100:g}"
             except ValueError:
