@@ -15,6 +15,7 @@ from tests.edit_books import edit, formulas, names_cell, refused, shown, snapsho
 from tests.test_excel_like import like, near, saved, segments
 
 A, B, C = "Segment A", "Segment B", "Segment C"
+D = "Segment D"
 V = {A: (100, .1, 5), B: (50, .05, 7), C: (None, None, None)}                          # start, growth, price: the new one's are not known yet
 
 
@@ -86,6 +87,43 @@ def named(it):
     return wb
 
 
+def titled(it):
+    """A heading, its lines and its own total, and the sum of those totals."""
+    rows = [["USD", 2026, 2027], []]
+    for k, x in enumerate(it):
+        o = 3 + 5 * k
+        rows += [[x], ["Sales", V[x][0], f"=B{o + 1}*1.1"], ["Costs", *[f"=-{c}{o + 1}*Rate!$B$1" for c in "BC"]], [f"{x} total", *[f"=SUM({c}{o + 1}:{c}{o + 2})" for c in "BC"]], []]
+    return AB.book(P=[*rows, ["All", *["=" + "+".join(f"{c}{6 + 5 * k}" for k in range(len(it))) for c in "BC"]]], Rate=[["Rate", .4]])
+
+
+def years(it):
+    """Three years to each under one merged heading, and the total of each year."""
+    n, at = len(it), lambda k, j: L(2 + 3 * k + j)
+    wb = AB.book(P=[["USD", *[y for x in it for y in (x, None, None)], "All", None, None], ["Line", *[2026, 2027, 2028] * (n + 1)],
+                    ["Sales", *[y for k, x in enumerate(it) for y in (V[x][0], f"={at(k, 0)}3*1.1", f"={at(k, 1)}3*1.1")], *["=" + "+".join(f"{at(k, j)}3" for k in range(n)) for j in range(3)]],
+                    ["Costs", *[f"=-{L(2 + j)}3*0.4" for j in range(3 * n)], *["=" + "+".join(f"{at(k, j)}4" for k in range(n)) for j in range(3)]]])
+    for k in range(n + 1):
+        wb["P"].merge_cells(start_row=1, end_row=1, start_column=2 + 3 * k, end_column=4 + 3 * k)
+    return wb
+
+
+def best(it):
+    """Cells that show its name since it sold most: they are no line of its own."""
+    n = len(it)
+    return AB.book(P=[["Name", "Sales", "Price", "Value"], *[[x, V[x][0], V[x][2], f"=B{r}*C{r}"] for r, x in enumerate(it, 2)], ["Total", f"=SUM(B2:B{n + 1})", f"=D{n + 2}/B{n + 2}", f"=SUM(D2:D{n + 1})"],
+                      ["Most", f"=MAX(B2:B{n + 1})"], ["Who", f"=INDEX(A2:A{n + 1},MATCH(B{n + 3},B2:B{n + 1},0))"]], Front=[["Who sold most", f"=P!B{n + 4}"], ["Sales", f"=P!B{n + 2}"]])
+
+
+def sheet_and_inputs(it):
+    """A sheet of its own that reads its line among the inputs, and two lines on the group's sheet."""
+    n = len(it)
+
+    def unit(x, r):
+        return [[x], ["Line", 2026, 2027], ["Sales", V[x][0], f"=B3*(1+Inputs!$B${r})"], ["Tax", *[f"=-{c}3*Inputs!$B${n + 2}" for c in "BC"]], ["Net", *[f"={c}3+{c}4" for c in "BC"]]]
+    return AB.book(Inputs=[["Growth", "Value"], *[[x, V[x][1]] for x in it], ["Tax rate", .2]], **{x: unit(x, r) for r, x in enumerate(it, 2)},
+                   Group=[["USD", 2026, 2027], *[[x, *[f"='{x}'!{c}5" for c in "BC"]] for x in it], ["Net", *[f"=SUM({c}2:{c}{n + 1})" for c in "BC"]], ["Sales", *["=" + "+".join(f"'{x}'!{c}3" for x in it) for c in "BC"]]])
+
+
 def through_sheets(it):
     """A sheet for each, summed through them all."""
     def unit(x):
@@ -100,12 +138,22 @@ def across(it):
                         ["Check", f"=SUMPRODUCT(B2:{last}2,B3:{last}3)-{L(n + 2)}4"]])
 
 
-SHAPES = {f.__name__: f for f in (linked, summed_on, table, waterfall, merged, repeated, worded, named, through_sheets, across)}
+SHAPES = {f.__name__: f for f in (linked, summed_on, table, waterfall, merged, repeated, worded, named, titled, years, best, sheet_and_inputs, through_sheets, across)}
 LAST = {"linked", "waterfall"}                                                        # each goes on from the one before, so the new one comes last
 
 
 def cells(p) -> dict:
     return {(ws.title, c.coordinate): c.value for ws in openpyxl.load_workbook(p) for row in ws.iter_rows() for c in row if c.value is not None}
+
+
+def test_the_heading_that_repeats_the_case_is_no_place_for_it(tmp_path):
+    wb = pick(side('=IF($B$1="High",D{r},C{r})', "High"), '"Base,High"')
+    wb["Model"]["A5"], wb["Model"]["B5"] = "Case shown", "=Inputs!B1"
+    wb.create_sheet("Front").append(["=Inputs!B1", "=Model!C3"])
+    p = saved(tmp_path, wb)
+    was = {k: v for k, v in cells(p).items() if k[0] != "Inputs"}
+    edit(p, like("High", "Low"))
+    assert {k: v for k, v in cells(p).items() if k[0] != "Inputs"} == was
 
 
 @pytest.mark.parametrize("shape", SHAPES)
@@ -121,6 +169,17 @@ def test_the_same_when_the_first_one_is_named(tmp_path, shape):
     p = saved(tmp_path, SHAPES[shape]([A, B]))
     edit(p, like(A, C))
     SHAPES[shape]([A, B, C] if shape in LAST else [A, C, B]).save(tmp_path / "want.xlsx")
+    assert cells(p) == cells(tmp_path / "want.xlsx")
+
+
+@pytest.mark.parametrize("shape", [k for k in SHAPES if k not in ("named", "best")])
+def test_the_same_twice(tmp_path, shape):
+    """Two more, one after the other: the second time there are three to learn from."""
+    V[D], order = (None, None, None), [A, B, C, D]
+    p = saved(tmp_path, SHAPES[shape]([A, B]))
+    edit(p, like(B, C))
+    edit(p, like(C, D))
+    SHAPES[shape](order).save(tmp_path / "want.xlsx")
     assert cells(p) == cells(tmp_path / "want.xlsx")
 
 

@@ -251,6 +251,7 @@ class _Find:
         self.sib_sheets: dict = {}                    # {title, casefolded: the name of the other one}
         self.kin: dict = {}                           # {name, as norm reads it: as it is written} of the others
         self.mentions: list = []                      # labels that name it and were left
+        self.asked: dict | None = None                # {(sheet, axis, line): the empty positions that formulas read}
         self.ledgers: list = []                       # sheets that are a list of entries
         self.told: list = []
         self.trees: dict = {}
@@ -263,7 +264,11 @@ class _Find:
 
     def label(self, cell) -> str:
         x = self.b.cells.get(self.was.get(id(cell)))
-        return self.b.name(x)[:60] if x is not None else ""
+        if x is None:
+            t, r, c = self.was.get(id(cell), ("", 0, 0))
+            g = self.lines.get((t, "row"))
+            return next((g.text(r, k).strip()[:60] for k in range(c - 1, 0, -1) if g.text(r, k)), "") if g is not None else ""
+        return self.b.name(x)[:60]
 
     def say(self, cells) -> str:
         """Inputs!B4 (Growth), Model!B4:D4."""
@@ -384,6 +389,9 @@ class _Find:
             near = self._near()
             raise Refused(f"no label in the workbook says {self.like!r}" + (f"; the nearest is {near!r}" if near else "") + ". Name one that is there, as it is written")
         chosen = self._chosen()
+        exact, inside = ([(ws, c) for ws, c in got if not self._picked(c, chosen)] for got in (exact, inside))
+        if not exact and not inside and not self.new_sheets:
+            raise Refused(f"{self.like!r} only stands where it is picked, and no row, column or sheet is called that")
         for ws, c in exact:
             if id(c) in chosen:
                 continue
@@ -446,6 +454,23 @@ class _Find:
             out.add(k)
         return out
 
+    def _picked(self, cell, chosen: set) -> bool:
+        """It shows the name since a formula or a switch picked it (the one that sold most, the case in the heading), so nothing there is its own."""
+        for _ in range(20):
+            raw = _raw(cell.value)
+            if id(cell) in chosen or not R._is_formula(raw):
+                return id(cell) in chosen
+            node = self.tree(raw)
+            if node is None or _calls(node):
+                return True
+            read = [ref for *_, ref in self.scan(raw, cell.parent.title, cell.row) if isinstance(ref, Ref)]
+            of = [x[0] for ref in read for by in [next((by for t, by in self.cells.items() if t.casefold() == ref.sheet.casefold()), {})] for x in [by.get(_box(ref)[:2])]
+                  if x is not None and isinstance(x[1], str) and self.rx.search(x[1])]
+            if len(of) != 1:
+                return bool(of)
+            cell = of[0]
+        return True
+
     def _fixed(self, node: Node | None, host: str):
         """The one filled cell that a formula names with two $."""
         m = R._REFS.fullmatch(str(node).strip()) if node is not None else None
@@ -490,7 +515,21 @@ class _Find:
         """Nothing but a label stands on the line, or the headings of periods beside it."""
         lo, hi = self._region(g, line, lane)
         rest = [x for p, x in g.by.get(line, {}).items() if lo <= p <= hi and p != lane]
-        return all(self._period(ws, c) for c, _ in rest)
+        return all(self._period(ws, c) for c, _ in rest) and (bool(rest) or not self._asked(ws, g.axis, line, lane))
+
+    def _asked(self, ws, axis: str, line: int, lane: int) -> list:
+        """The empty cells of a line that formulas read already: its figures are still to come, so its label is no heading."""
+        if self.asked is None:
+            self.asked = {}
+            for home, c, text in self.formulas():
+                for m in R._REFS.finditer(text):
+                    if not m.group("skip") and m.group("r1") and not m.group("r2"):
+                        ref = Ref(m, home.title)
+                        r, k = ref.r[0][1], ref.c[0][1]
+                        if (r, k) not in self.cells.get(ref.sheet, {}):
+                            for a, x, y in (("row", r, k), ("col", k, r)):
+                                self.asked.setdefault((ref.sheet, a, x), set()).add(y)
+        return sorted(q for q in self.asked.get((ws.title, axis, line), ()) if q > lane)
 
     def _period(self, ws, cell) -> bool:
         """The heading of a period: a year, a month, a date over its column."""
@@ -835,6 +874,16 @@ class _Find:
                 if q not in mine and q not in its and not any(x > q for x in its):
                     p.hi = q - 1
                 q += 1
+            reach = []                                                               # its own figures may still be missing: as far as the others go without a gap
+            for s in p.sibs:
+                its, q = {q for k in range(s, s + p.sizes[s]) for q in g.by.get(k, {})}, p.lane
+                while q + 1 in its:
+                    q += 1
+                reach.append(q)
+            p.hi = max(p.hi, min(reach))
+        for k in range(p.a, p.b + 1):
+            if g.by.get(k, {}).keys() <= {p.lane}:
+                p.hi = max([p.hi, *self._asked(p.ws, p.axis, k, p.lane)])
 
     # ---------------------------------------------------------------- do they belong together
     def _together(self, exact: list) -> None:
@@ -987,6 +1036,8 @@ class _Put(_Find):
         self.numbers: dict = {}                       # {(sheet, row, column): the numbers a switch cell picks the others and the named one by}
         self.last, self.summed, self.keyed = False, set(), set()       # last: it goes in behind all others of its kind, because their order counts
         self.case = self._is_case()
+        for p in [*self.places, *self.new_sheets]:
+            self._hollow(p)
         for p in self.places:
             self._chained(p)
             for c in self._own(p):
@@ -1015,6 +1066,26 @@ class _Put(_Find):
                 p.free = free
             if not free:
                 self._cut(ps, ps[0].at)
+
+    def _hollow(self, p) -> None:
+        """Cells the named one should have a typed figure in and has none yet, as the others do or since formulas read them: the new one waits for it, too."""
+        at = set()
+        if isinstance(p, Place):
+            g = self.lines[p.ws.title, p.axis]
+            for k in range(p.a, p.b + 1):
+                mine = g.by.get(k, {})
+                at |= {p.key(k, q) for s in p.sibs if k - p.a < p.sizes[s] for q, (c, v) in g.by.get(s + k - p.a, {}).items()
+                       if p.lo <= q <= p.hi and q not in mine and isinstance(v, (int, float)) and not R._is_formula(_raw(c.value))}
+                at |= {p.key(k, q) for q in self._asked(p.ws, p.axis, k, p.lane) if q <= p.hi and mine}
+        else:
+            for t, by in self.cells.items():
+                if t.casefold() in self.sib_sheets:
+                    at |= {k for k, (c, v) in by.items() if k not in self.cells[p.title] and isinstance(v, (int, float)) and not R._is_formula(_raw(c.value))}
+        ws = p.ws if isinstance(p, Place) else p
+        for r, c in sorted(at):
+            cell = ws.cell(r, c)
+            if not isinstance(cell, MergedCell) and cell.value is None:
+                self.what[id(cell)], self.was[id(cell)], self.first[id(cell)] = ("empty", None), (ws.title, r, c), cell
 
     def _own(self, p: Place) -> list:
         """The filled cells of the named one on a place."""
