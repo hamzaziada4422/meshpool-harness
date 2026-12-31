@@ -9,7 +9,6 @@ import threading
 import urllib.parse
 from pathlib import Path
 
-from openpyxl import load_workbook
 
 DIGITS = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
 FILLER = "The parties keep the premises in good repair and tell each other of any damage. Clause {n} says nothing else about the matter at hand."
