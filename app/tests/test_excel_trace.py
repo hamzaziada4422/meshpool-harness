@@ -397,3 +397,45 @@ def test_an_error_value_names_no_cell_and_heads_no_table():
     for at in ("D8", "F10", "G15"):
         x = next(x for x in b.cells.values() if x.where == f"Model!{at}")
         assert "#" not in b.called(x) and "20" in b.called(x), (at, b.called(x))
+
+
+def _named(rows, cell):
+    """The names excel_trace and excel_map give, for rows of one sheet."""
+    def make():
+        from openpyxl import Workbook
+        wb = Workbook()
+        for row in rows:
+            wb.active.append(row)
+        return wb
+    return make, f"Sheet!{cell}"
+
+
+# name: (rows, the cell to trace, the names it must have, a name it must not have)
+ROWS_CALLED = {
+    "a number stored as text": ([[None, "FY25", "FY26", "FY27"], ["Sales", 100, 110, "=C2*1.1"], ["COGS", -60, "-65", "=D2*-0.6"], ["Profit", "=B2+B3", "=C2+C3", "=D2+D3"]],
+                                "D4", ("D3  [COGS / FY27]",), "[-65"),
+    "every way of writing it": ([[None, "FY25", "FY26", "FY27"], ["Sales", "1,000", "12%", "=3*4"], ["COGS", "(60)", "-65", "=D2*-0.6"], ["Rent", "$5", "٦٥", "=D2*2"], ["Profit", 1, 2, "=D2+D3+D4"]],
+                                "D5", ("D2  [Sales", "D3  [COGS", "D4  [Rent"), "[12%"),
+    "a code beside the words": ([["Line", "Code", "Amount"], ["Sales", "4000", 100], ["Rent", "5000", 20], ["Total", None, "=C2-C3"]], "C4", ("C2  [Sales", "C3  [Rent"), "[4000"),
+    "a code and nothing else": ([["Code", "FY25", "FY26"], ["4000", 5, "=B2*2"], ["5000", 6, "=B3*2"], ["Total", "=B2+B3", "=C2+C3"]], "C4", ("C2  [4000 / FY26]", "C3  [5000 / FY26]"), "[]"),
+    "Units": ([["Input", "Value"], ["Price", 10], ["Units", 1000], ["Growth", .05], ["Sales", "=B2*B3*(1+B4)"]], "B5", ("B2  [Price]", "B3  [Units]", "B4  [Growth]"), "[]"),
+    "Units in years": ([["", 2026, 2027], ["Price", 10, 11], ["Units", 1000, 1100], ["Sales", "=B2*B3", "=C2*C3"]], "C4", ("C2  [Price / 2027]", "C3  [Units / 2027]"), "[]"),
+    "a unit beside the name": ([["", "", 2026, 2027], ["Price", "EGP", 10, 11], ["Volume", "units", 1000, 1100], ["Sales", "EGP", "=C2*C3", "=D2*D3"]], "D4", ("D2  [Price / 2027]", "D3  [Volume / 2027]"), "[units"),
+}
+
+
+@pytest.mark.parametrize("case", ROWS_CALLED)
+def test_a_row_is_called_by_its_words(case, tmp_path):
+    """31 Dec 2026: "D5 [-65 / FY27e]", because the figure beside it was stored as text, and a row called "Units" had no name."""
+    rows, cell, names, never = ROWS_CALLED[case]
+    make, at = _named(rows, cell)
+    make().save(tmp_path / "m.xlsx")
+    text, bad = KT.excel_trace(str(tmp_path / "m.xlsx"), at)
+    assert not bad and all(n in text for n in names) and never not in text, text
+
+
+def test_the_map_calls_a_row_by_its_words_too(tmp_path):
+    make, _ = _named(ROWS_CALLED["a number stored as text"][0][:3], "D3")
+    make().save(tmp_path / "m.xlsx")
+    text, bad = KT.excel_map(str(tmp_path / "m.xlsx"))
+    assert not bad and "Sheet!D3, COGS, FY27" in text and "Sheet!D3 | COGS, FY27 |" in text, text

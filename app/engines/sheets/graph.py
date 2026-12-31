@@ -1153,7 +1153,7 @@ class Book:
         return dict(out)
 
     def label(self, x: Cell) -> str:
-        """The name of a cell's row: the nearest words to its left that are not a unit."""
+        """The name of a cell's row: the nearest words to its left that are not a unit or a number stored as text."""
         return self.row_name(x.sheet, x.r, x.c)[0]
 
     def name(self, x: Cell) -> str:
@@ -1170,23 +1170,15 @@ class Book:
         key = (sh, r, k, after, first < c)                         # the cells between the same words have one name
         if key in self._labels:
             return self._labels[key]
-        name = unit_ = ""
-        rest = []
-        for _, t in reversed(words[:k]):
-            if W.unit(t):
-                unit_ = unit_ or t
-            elif not name:
-                name = t
-            else:
-                rest.append(t)
-        if rest and first < c and (own := self._row_key(sh, r, [c for c, t in words[:k] if not W.unit(t)])):
+        left, right = [t for _, t in reversed(words[:k])], [t for _, t in words[after:]]
+        unit_ = next((t for t in (*left, *right) if W.unit(t)), "")
+        near = left if first < c else [*left, *right]               # a sheet written from right to left
+        names = sorted((t for t in near if not W.unit(t)), key=W.written_number)                # "-65" names a row only where no words do
+        name, rest = names[0] if names else "", names[1:] if first < c else []
+        own = [(q, W.written_number(t)) for q, t in words[:k] if not W.unit(t)]
+        if rest and (own := self._row_key(sh, r, [q for q, n in own if not n]) or self._row_key(sh, r, [q for q, _ in own])):
             rest = [name] + [t for t in rest if t != own]
             name = own
-        for _, t in words[after:]:
-            if not unit_ and W.unit(t):
-                unit_ = t
-            elif not first < c:                                    # a sheet written from right to left
-                name = t if not name else name
         self._labels[key] = (name, unit_, " ".join(rest))
         return self._labels[key]
 
