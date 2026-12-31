@@ -8,6 +8,7 @@ from pathlib import Path
 
 import openpyxl
 import pytest
+from docx import Document
 from pptx import Presentation
 from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
 from pptx.enum.chart import XL_CHART_TYPE
@@ -15,6 +16,7 @@ from pptx.util import Inches
 
 from meshpool_harness import config as C
 from meshpool_harness import policy as POL
+from meshpool_harness.agent import left_behind as LB
 from meshpool_harness.agent import mcp as M
 from meshpool_harness.agent import office_mcp_server as S
 from meshpool_harness.harnesses.acp import office_extra
@@ -268,3 +270,101 @@ def test_a_label_that_is_not_the_figure_of_its_bar_stops_the_change_only_on_a_hi
         assert text in give({"Sales": [4.5, 5.3]}, fails=True)
         labelled(folder, {1: text})
         assert text in give({"Sales": [4.5, 5.3]})
+
+
+# ----------------------------------------------------------------------- a figure changed in one file and not in another
+
+HEADS = ["GBP thousands", "Q2", "Q3"]
+ROWS = [["Sales", "5,955.9", "6,201.7"], ["Costs", "5,244.9", "5,523.4"], ["Staff", "1,210.0", "1,248.0"]]
+
+
+def memo(path, rows, *words):
+    d = Document()
+    for x in words:
+        d.add_paragraph(x)
+    t = d.add_table(0, len(rows[0]) if rows else 1)
+    for r in rows:
+        for c, v in zip(t.add_row().cells, r):
+            c.text = v
+    d.save(path)
+    return path
+
+
+def slide(path, rows):
+    prs = Presentation()
+    t = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_table(len(rows), len(rows[0]), 0, 0, Inches(6), Inches(3)).table
+    for i, r in enumerate(rows):
+        for j, v in enumerate(r):
+            t.cell(i, j).text = v
+    prs.save(path)
+
+
+class Record:
+    """The chat's own record: the memo was written in this turn, the slides before it."""
+    def turn_written(self):
+        return ["memo.docx"]
+
+    def was(self, p):
+        return b""
+
+
+def left(folder, monkeypatch, before, after, deck) -> list:
+    """What is said when the memo went from `before` to `after` and the slides hold `deck`."""
+    from meshpool_harness import xl_keep
+    old = memo(folder / "memo.docx", *before).read_bytes()
+    monkeypatch.setattr(xl_keep, "before_turn", lambda cp, p: old)
+    memo(folder / "memo.docx", *after)
+    slide(folder / "slides.pptx", deck)
+    return [(x["file"], x["shows"], x["new"]) for x in LB.find(folder, Record())]
+
+
+def but(row, col, value) -> list:
+    rows = [HEADS, *map(list, ROWS)]
+    rows[row][col] = value
+    return rows
+
+
+def test_a_changed_cell_is_found_with_its_own_new_value(folder, monkeypatch):
+    was = [HEADS, *ROWS]
+    for deck in (was, [["Costs in the third quarter", "5,523.4"]]):
+        assert left(folder, monkeypatch, [was], [but(2, 2, "5,492.0")], deck) == [("slides.pptx", "5,523.4", "5,492.0")]
+    assert left(folder, monkeypatch, [was], [but(1, 1, "5,900.1")], was) == [("slides.pptx", "5,955.9", "5,900.1")]
+    more = [HEADS, ["Rent", "80.5", "81.5"], *but(2, 2, "5,492.0")[1:]]                     # a row came in above it
+    assert left(folder, monkeypatch, [was], [more], was) == [("slides.pptx", "5,523.4", "5,492.0")]
+
+
+@pytest.mark.parametrize("old, new", [("678.3", "709.7"), ("GBP 8.9m", "GBP 9.4m"), ("9.2%", "10.0%"), ("€1,234,567.5", "€1,234,890.5")])
+def test_an_amount_with_a_point_is_read(folder, monkeypatch, old, new):
+    told = left(folder, monkeypatch, [[], f"Profit was {old} in Q3."], [[], f"Profit was {new} in Q3."], [["Profit", old]])
+    assert len(told) == 1 and told[0][1] in old and told[0][2] in new, told
+
+
+CASES = [["GBP thousands", "Base", "High"], ["Costs", "5,523.4", "5,900.5"]]
+
+
+@pytest.mark.parametrize("after, deck", [
+    ([HEADS, ROWS[0], ["Rent", "80.5", "81.5"], *ROWS[1:]], None),                                    # an inserted row
+    ([HEADS, ROWS[0], ["Rent", "80.5", "81.5"], ROWS[2]], None),                                      # one row for another
+    ([HEADS, ROWS[2], ROWS[0], ROWS[1]], None),                                                       # another order
+    ([["GBP thousands", "Q3", "Q4"], ["Sales", "6,201.7", "6,400.2"], ["Costs", "5,523.4", "5,610.9"]], None),       # a quarter on
+    ([["GBP thousands", "Q4", "Q1"], ["Sales", "6,400.2", "6,500.1"], ["Costs", "5,610.9", "5,700.3"]], None),       # two quarters on
+    (but(2, 2, "5,492.0"), [["Costs", "Old", "New"], ["Q3", "5,523.4", "5,492.0"]]),                  # both cases on the slide
+])
+def test_nothing_is_said_where_no_pair_is_certain(folder, monkeypatch, after, deck):
+    assert left(folder, monkeypatch, [[HEADS, *ROWS]], [after], deck or [HEADS, *ROWS]) == []
+
+
+@pytest.mark.parametrize("before, after", [
+    ("Sales were 1,200.5 in 2025.", "Sales were 1,300.5 in 2026."), ("Costs rose from 5,000.5 to 5,400.5.", "Costs rose from 5,400.5 to 5,900.5."),
+    ("The rate is 2.1 now.", "The rate is 3.1 now."), ("1,200.5", "80.5")])
+def test_a_later_year_or_a_figure_without_words_is_no_change(folder, monkeypatch, before, after):
+    deck = [["Chapter 2.1", "1,200.5", "5,000.5"]]
+    assert left(folder, monkeypatch, [[], before], [[], after], deck) == []
+
+
+def test_two_cases_side_by_side_keep_apart(folder, monkeypatch):
+    both = [CASES[0], ["Costs", "5,492.0", "5,850.5"]]
+    assert left(folder, monkeypatch, [CASES], [both], CASES) == [("slides.pptx", "5,523.4", "5,492.0")]
+    assert left(folder, monkeypatch, [CASES], [[CASES[0], ["Costs", "5,900.5", "5,523.4"]]], CASES) == []        # the columns changed places
+    same = [["Rent", "Wages"], ["Share", "12.5%", "12.5%"]]                    # one old figure, two new ones: which is it?
+    assert left(folder, monkeypatch, [[["", *same[0]], same[1]]], [[["", *same[0]], ["Share", "13.5%", "14.5%"]]], [["Rent", "12.5%"]]) == []

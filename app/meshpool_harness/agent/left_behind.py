@@ -2,8 +2,8 @@
 
 "Use 9% instead", after a model, a deck and a memo were made: the model was changed, the reply said "done", and the deck
 and the memo still said 8%. This reads the files only. A figure counts as changed when the same cell, or the same line
-of a document, held another number before this turn, and the old number is nowhere in that file any more. A file is left
-behind when this chat made it, this turn did not write it, and it shows the old number and not the new one."""
+of a document, held another number before this turn, and the old number is nowhere in that file any more. The same means the
+same words, or in a table the same row and column heads: where a row or a year came in between, nothing is said. A file is left behind when this chat made it, this turn did not write it, and it shows the old number and not the new one."""
 from __future__ import annotations
 
 import os
@@ -17,26 +17,38 @@ from meshpool_harness.core.swallowed import swallowed
 EXT = (".xlsx", ".xlsm", ".docx", ".pptx")
 _BOOK = (".xlsx", ".xlsm")
 _FIGURE = re.compile(r"(?<![\w.,])\d[\d,.\u00a0\u202f]*\d(?:\s?%)?|(?<![\w.,])\d(?:\s?%)?")
+_WORD = re.compile(r"[^\W\d_]")
+_AFTER, _BEFORE = re.compile(r"[^\W\d_]*"), re.compile(r"(?:[$€£¥]|\b[A-Z]{3})\s?$")
 MANY = 12                                     # more figures than this is new data, not a changed assumption
 
 
+def _read(m, text: str):
+    """(as written, value, half of its last digit, unit) of one match of _FIGURE, or None. A bare whole number is a count, and
+    3.2 in a sentence may be a chapter: with a point it needs three figures, a unit (8.9m, GBP 8.9) or % beside it."""
+    raw = m.group().strip()
+    num, pct = raw.rstrip("% \u00a0\u202f"), raw.endswith("%")
+    num = re.sub(r"[\u00a0\u202f]", "", num)
+    unit = "%" if pct else (_AFTER.match(text, m.end()).group() or (_BEFORE.search(text[max(0, m.start() - 6):m.start()]) or [""])[0].strip())
+    if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", num):
+        num = num.replace(",", "")
+    elif re.fullmatch(r"\d+,\d+", num):
+        num = num.replace(",", ".")               # 8,5 % on a French page
+    elif not pct and not (re.fullmatch(r"\d+\.\d+", num) and (unit or _long(float(num)))):
+        return None
+    if not re.fullmatch(r"\d+(\.\d+)?", num):
+        return None
+    by = 100 if pct else 1
+    return raw, float(num) / by, 0.5 * 10 ** -len(num.partition(".")[2]) / by, unit
+
+
+def _long(v: float) -> bool:
+    """Three figures or more: seldom the same number by chance."""
+    return len(f"{abs(v):.10f}".rstrip("0").replace(".", "").lstrip("0")) > 2
+
+
 def _shown(text: str) -> list:
-    """(as written, value, half of its last digit) for each percentage and amount. A bare whole number is a count."""
-    out = []
-    for m in _FIGURE.finditer(text or ""):
-        raw = m.group().strip()
-        num, pct = raw.rstrip("% \u00a0\u202f"), raw.endswith("%")
-        num = re.sub(r"[\u00a0\u202f]", "", num)
-        if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", num):
-            num = num.replace(",", "")
-        elif re.fullmatch(r"\d+,\d+", num):
-            num = num.replace(",", ".")               # 8,5 % on a French page
-        elif not pct:
-            continue
-        if re.fullmatch(r"\d+(\.\d+)?", num):
-            by = 100 if pct else 1
-            out.append((raw, float(num) / by, 0.5 * 10 ** -len(num.partition(".")[2]) / by))
-    return out
+    """What _read gives for each percentage and amount in a text."""
+    return [x for m in _FIGURE.finditer(text or "") for x in [_read(m, text)] if x]
 
 
 def _is(shown: tuple, v: float) -> bool:
@@ -50,27 +62,88 @@ def _cells(path) -> dict:
 
 def _figures(path) -> list:
     if Path(path).suffix.lower() in _BOOK:            # a cell is compared as it is, not as it is shown
-        return [(f"{v * 100:g}%" if abs(v) < 1 else f"{v:,g}", v, 1e-9) for v in _cells(path).values()]
+        return [(f"{v * 100:g}%" if abs(v) < 1 else f"{v:,.10g}", v, 1e-9, None) for v in _cells(path).values()]
     return _shown(FM.text_of(Path(path)))
 
 
-def changed(before, after) -> list:
-    """(old, new) for each figure that is another one now, the old one gone from the whole file."""
+def _places(path) -> dict:
+    """{where it stands: [the figures of each line there]} of a document. A line is known by its words, a cell of a table by the
+    words left of it and above it too, a point of a chart by its series and category. Bare figures are nowhere."""
+    out: dict = {}
+
+    def put(text, *where):
+        for line in text.splitlines():
+            if got := _shown(line):
+                words = _FIGURE.sub(lambda m: "#" if _read(m, line) else m.group(), line).strip()
+                if _WORD.search(" ".join((*where, words))):
+                    out.setdefault((*where, words), []).append(got)
+
+    def table(t):
+        above: dict = {}
+        for row in t.rows:
+            cells = [c.text for c in row.cells]
+            for i, text in enumerate(cells):
+                put(text, next((x for x in cells[:i] if x.strip() and not _shown(x)), ""), above.get(i, ""))
+                if text.strip() and not _shown(text):
+                    above[i] = text
+    if Path(path).suffix.lower() == ".docx":
+        import docx
+        d = docx.Document(str(path))
+        put("\n".join(p.text for p in d.paragraphs))
+        for t in d.tables:
+            table(t)
+        return out
+    from pptx import Presentation
+    for sh in (sh for slide in Presentation(str(path)).slides for sh in slide.shapes):
+        if sh.has_text_frame:
+            put(sh.text_frame.text)
+        elif getattr(sh, "has_table", False) and sh.has_table:
+            table(sh.table)
+        elif getattr(sh, "has_chart", False) and sh.has_chart:
+            for plot in sh.chart.plots:
+                for s, name, v in ((s, c, v) for s in FM.shown_series(plot) for c, v in zip(plot.categories, s.values) if v is not None):
+                    out.setdefault((s.name, str(name)), []).append([(f"{v:,.10g}", v, 1e-9, "")])
+    return out
+
+
+def _changes(before, after) -> list:
+    """(old figure, new figure) as _read gives them, for each one that is another now, the old one gone from the whole file.
+    Only pairs that are certain: a wrong one would tell the writer to put a wrong figure into the other files."""
     pairs = []
     if Path(after).suffix.lower() in _BOOK:
         was, now = _cells(before), _cells(after)
         # a small whole number (a year count, a row number) says nothing about another file
-        pairs = [(v, now[k]) for k, v in was.items() if k in now and now[k] != v and (v != int(v) or abs(v) >= 1000)]
+        pairs = [((f"{v:,.10g}", v, 1e-9, None), (f"{now[k]:,.10g}", now[k], 1e-9, None))
+                 for k, v in was.items() if k in now and now[k] != v and (v != int(v) or abs(v) >= 1000)]
     else:
-        def lines(p):
-            return [(_FIGURE.sub("#", x), _shown(x)) for x in FM.text_of(Path(p)).splitlines() if x.strip()]
-        old = dict(lines(before))
-        for words, new in lines(after):
-            if len(old.get(words) or []) == len(new):
-                pairs += [(a[1], b[1]) for a, b in zip(old.get(words) or [], new) if a[1] != b[1]]
+        was, now = _places(before), _places(after)
+        old = {round(f[1], 9) for lines in was.values() for line in lines for f in line}
+        for where, lines in now.items():
+            first = was.get(where) or []
+            if [len(x) for x in first] != [len(x) for x in lines]:
+                continue                                   # one more or one less: which is which?
+            alone = len(lines) == 1 and len(lines[0]) == 1
+            pairs += [(a, b) for x, y in zip(first, lines) for a, b in zip(x, y)
+                      if a[1] != b[1] and a[3] == b[3] and (alone or round(b[1], 9) not in old)]     # "from 5 to 6" may have moved on
     here = _figures(after)
-    pairs = [p for p in dict.fromkeys(pairs) if not any(abs(f[1] - p[0]) < 1e-9 for f in here)]
+    to: dict = {}
+    for a, b in pairs:
+        to.setdefault(round(a[1], 9), set()).add(round(b[1], 9))
+    pairs = list({(a[1], a[3]): (a, b) for a, b in pairs if len(to[round(a[1], 9)]) == 1
+                  and not any(abs(f[1] - a[1]) < 1e-9 for f in here)}.values())
     return pairs if len(pairs) <= MANY else []
+
+
+def changed(before, after) -> list:
+    """(old, new) for each figure that _changes is certain of."""
+    return [(a[1], b[1]) for a, b in _changes(before, after)]
+
+
+def _same(f: tuple, old: tuple) -> bool:
+    """Whether a figure of another file is the old one: its value and its unit, and not a short number that is there by chance."""
+    if f[3] == old[3]:
+        return _is(f, old[1]) and (f[3] != "" or _long(f[1]))
+    return _is(f, old[1]) and not (f[3] and old[3]) and ("%" in (f[3], old[3]) or _long(f[1]))
 
 
 def _others(root, cp, wrote: set) -> list:
@@ -97,7 +170,7 @@ def find(root, cp) -> list:
             old = Path(tmp) / f"{i}{p.suffix}"
             old.write_bytes(data)
             try:
-                pairs += [(a, b, p.name) for a, b in changed(old, p)]
+                pairs += [(a, b, p.name) for a, b in _changes(old, p)]
             except Exception as e:  # noqa: BLE001 - a file that does not open is told by its own check
                 swallowed(e, "left_behind.changed")
     out = []
@@ -108,9 +181,9 @@ def find(root, cp) -> list:
             swallowed(e, "left_behind.figures")
             continue
         for a, b, where in pairs:
-            hit = next((f for f in has if _is(f, a) and not _is(f, b)), None)
-            if hit and not any(_is(f, b) for f in has):    # both figures: a table of cases
-                new = f"{b * 100:g}%" if hit[0].endswith("%") else f"{b:,g}"
+            hit = next((f for f in has if _same(f, a) and not _is(f, b[1])), None)
+            if hit and not any(_is(f, b[1]) for f in has):    # both figures: a table of cases
+                new = f"{b[1] * 100:.10g}%" if hit[0].endswith("%") > b[0].endswith("%") else b[0]
                 out.append({"file": p.name, "shows": hit[0], "new": new, "in": where})
                 break
     return out
