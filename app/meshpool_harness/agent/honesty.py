@@ -23,9 +23,14 @@ from pathlib import Path
 from meshpool_harness.core.deliver import OFFICE_PART_RX
 
 DELIVERABLE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
-SOURCE_EXT = (".pdf", ".docx", ".docm", ".doc", ".odt", ".rtf", ".pages", ".xlsx", ".xlsm", ".xls", ".xlsb", ".ods", ".numbers",
-              ".csv", ".tsv", ".txt", ".md", ".pptx", ".ppt", ".odp", ".eml", ".msg", ".html", ".htm",
-              ".png", ".jpg", ".jpeg", ".webp", ".heic", ".tif", ".tiff")
+# Their own tables and documents: only a figure in one of these is held against a figure the person states (conflicts). A page, a mail
+# or anything else may be about somebody else, or be what they want changed: it can only show where a figure comes from.
+OWN_EXT = (".pdf", ".docx", ".docm", ".doc", ".odt", ".rtf", ".pages", ".xlsx", ".xlsm", ".xltx", ".xls", ".xlsb", ".ods", ".numbers",
+           ".csv", ".tsv", ".txt", ".md", ".pptx", ".ppt", ".odp", ".png", ".jpg", ".jpeg", ".webp", ".heic", ".tif", ".tiff")
+# Files whose figures come from nobody's papers: programs and their settings, fonts, sound and video, drawings nothing here opens
+_NO_SOURCE = frozenset("""py js mjs cjs ts tsx jsx java c h cc cpp hpp cs go rs rb php sh bash zsh bat cmd ps1 swift kt lua pl r m vue svelte css scss sass less
+    lock map ini cfg conf env toml pyc pkl ico icns cur ttf otf woff woff2 eot exe dll so dylib msi pkg deb rpm apk class wasm o a lib bin dat tmp bak
+    dwg dwf psb ai indd sketch fig xd eps cdr skp rvt mobi azw3""".split())
 _SKIP_DIRS = {".git", ".meshpool", ".run", "node_modules", "__pycache__", ".venv", "venv"}
 MAX_FIGURES = 60
 MAX_SOURCES = 24                # files read for one check
@@ -192,25 +197,44 @@ def _skip_dir(name: str) -> bool:
             or low.endswith((".egg-info", ".venv", "-venv")))
 
 
+def _is_source(p: Path) -> bool:
+    """Every kind of file docread can open, or could if it were unpacked or saved another way. A name nobody knows
+    (bank.ofx, statement.940) counts when there is text in it."""
+    from meshpool_harness import docread, transcribe
+    from meshpool_harness import docread_more as MORE
+    ext = p.suffix.lower()
+    if ext in OWN_EXT or ext in docread.DOC_EXT | docread.IMAGE_EXT | MORE.READS | MORE.ARCHIVE:
+        return True
+    if ext[1:] in _NO_SOURCE or transcribe.is_media(p):
+        return False
+    return ext in MORE.SAY or ext in MORE.TEXT or bool(ext) and not MORE.is_binary(MORE.head_of(p) or b"\0" * 9, p.name)
+
+
 def _candidates(root: Path) -> list[Path]:
-    """Source files up to three levels deep, never entering node_modules, hidden folders or virtual environments."""
+    """Source files up to three levels deep, never entering node_modules, hidden folders or virtual environments. Their
+    tables and documents first; a folder full of pages or exports does not push those out."""
     key = str(root)
     if key in _SCAN:
         return _SCAN[key]
-    found, visited = [], 0
+    found, rest, visited = [], [], 0
     try:
         for cur, dirs, files in os.walk(root):
             visited += 1
             depth = len(Path(cur).relative_to(root).parts)
             dirs[:] = sorted(d for d in dirs if not _skip_dir(d)) if depth < 2 and visited < MAX_SCAN_DIRS else []
             for f in sorted(files):
-                if f.lower().endswith(SOURCE_EXT) and not f.startswith((".", "~$")):     # ~$: Word's note that a file is open
+                if f.startswith((".", "~$")):                                # ~$: Word's note that a file is open
+                    continue
+                if f.lower().endswith(OWN_EXT):
                     found.append(Path(cur) / f)
+                elif len(rest) < MAX_CANDIDATES and _is_source(Path(cur) / f):
+                    rest.append(Path(cur) / f)
             if len(found) >= MAX_CANDIDATES:
                 break
     except OSError:
         pass
-    found = sorted(found)[:MAX_CANDIDATES]
+    rest.sort(key=lambda p: (p.suffix.lower() in (".html", ".htm"), p))                      # a site's many pages come last
+    found = (sorted(found) + rest)[:MAX_CANDIDATES]
     _SCAN[key] = found
     return found
 
@@ -553,6 +577,8 @@ def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005) ->
         if not said:
             continue
         for fname, text in sources:
+            if not str(fname).lower().endswith(OWN_EXT):
+                continue
             have = _metric_values(text, metric)
             if not have:
                 continue
