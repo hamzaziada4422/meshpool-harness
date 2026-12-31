@@ -17,8 +17,10 @@ from pathlib import Path
 
 from meshpool_harness import xl_package as PK
 from meshpool_harness.core.swallowed import swallowed
+from meshpool_harness.xl_eval import Unsupported, XlError
 
 SECONDS = 20                            # for all the tables of a workbook
+_FAILS = (XlError, Unsupported, RecursionError, ValueError, TypeError, IndexError, KeyError, ZeroDivisionError, OverflowError, AttributeError)
 
 
 def right(source, made) -> dict:
@@ -71,34 +73,50 @@ def _all(source, made) -> tuple[dict, dict]:
                 c0, r0, c1, r1 = _box(v.ref)
                 tables.append((ws.title, v, r0, c0, r1, c1))
                 own.setdefault(ws.title, set()).update((r, c) for r in range(r0, r1 + 1) for c in range(c0, c1 + 1))
-    after = xl_carry.rests_on(wb, own, set())
+    after = xl_carry.rests_on(wb, own, set(), alone=True)            # what could read one: worked out again, and a cell of a table that has no figure stops it
     vals, out, ends = {}, {}, time.monotonic() + SECONDS
+    known: dict = {}
     for title, v, r0, c0, r1, c1 in tables:
         places = {(r, c) for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)}
         try:
-            vals.setdefault(title, {}).update(_one(wb, wv, title, v, (r0, c0, r1, c1), after, ends))
-        except (xl_eval.Unsupported, xl_eval.XlError, RecursionError, ValueError, TypeError, IndexError, KeyError, ZeroDivisionError, OverflowError, AttributeError) as e:
+            got = _one(wb, wv, title, v, (r0, c0, r1, c1), (after, own, known), ends)
+            vals.setdefault(title, {}).update(got)
+            known |= {(title, _name(r, c)): x for (r, c), x in got.items()}
+        except _FAILS as e:
             swallowed(e, "xl_tables.right")
             out.setdefault(title, set()).update(places)
-    lost = xl_carry.rests_on(wb, out, set()) if out else {}
-    calc = xl_eval.Calc(wb, wv)
-    rest = [(t, at) for t, them in after.items() for at in them if at not in own.get(t, ()) and at not in lost.get(t, ())]
+    rest = [(t, at) for t, them in after.items() for at in them if at not in own.get(t, ())]
     for t, at in rest:
         _put(wv, t, at, None)
-    for t, them in vals.items():
-        for (r, c), x in them.items():
-            calc.over[t, _name(r, c)] = x
+    calc = _case(wb, wv, own, known)
     for t, at in rest:
         try:
             if time.monotonic() > ends:
                 raise xl_eval.Unsupported("time")
             vals.setdefault(t, {})[at] = _value(calc, t, _name(*at))
-        except (xl_eval.Unsupported, RecursionError, ValueError, TypeError, IndexError, KeyError, ZeroDivisionError, OverflowError, AttributeError) as e:
+        except _FAILS as e:
             swallowed(e, "xl_tables.rest")
             out.setdefault(t, set()).add(at)
-    for t, them in lost.items():
-        out.setdefault(t, set()).update(at for at in them if at not in own.get(t, ()))
     return vals, out
+
+
+def _case(wb, wv, own: dict, known: dict):
+    """A calculator that takes a cell of a what-if table only when its figure is known, never the one LibreOffice wrote there."""
+    from meshpool_harness import xl_eval
+
+    class Case(xl_eval.Calc):
+        def cell(self, sheet, addr):
+            if (sheet, addr) in known:
+                return known[sheet, addr]
+            if sheet in own and _place(addr) in own[sheet]:
+                raise xl_eval.Unsupported("a what-if table without a figure")
+            return super().cell(sheet, addr)
+    return Case(wb, wv)
+
+
+def _place(ref: str) -> tuple:
+    from openpyxl.utils.cell import coordinate_to_tuple
+    return coordinate_to_tuple(ref)
 
 
 def _name(r: int, c: int) -> str:
@@ -132,7 +150,7 @@ def _value(calc, title: str, ref: str):
     return v
 
 
-def _one(wb, wv, title: str, table, box: tuple, after: dict, ends: float) -> dict:
+def _one(wb, wv, title: str, table, box: tuple, others: tuple, ends: float) -> dict:
     """{(row, column): result} of one table. A row input cell takes the figures above it, a column input cell those on its left."""
     from meshpool_harness import xl_carry, xl_eval
     r0, c0, r1, c1 = box
@@ -140,21 +158,22 @@ def _one(wb, wv, title: str, table, box: tuple, after: dict, ends: float) -> dic
     two, across = yes(table.dt2D), yes(table.dtr)
     if min(r0, c0) < 2 or yes(table.del1) or yes(table.del2) or not table.r1 or two and not table.r2:
         raise xl_eval.Unsupported("a table without its input cell")
-    from openpyxl.utils.cell import coordinate_to_tuple
+    after, own, known = others
     inputs = [x.replace("$", "") for x in ((table.r1, table.r2) if two else (table.r1,))]
-    live = xl_carry.rests_on(wb, {title: {coordinate_to_tuple(x) for x in inputs}}, set())
+    live = xl_carry.rests_on(wb, {title: {_place(x) for x in inputs}}, set(), alone=True)
     top, left = [(r0 - 1, c) for c in range(c0, c1 + 1)], [(r, c0 - 1) for r in range(r0, r1 + 1)]
     corners = [(r0 - 1, c0 - 1)] if two else left if across else top
     edges = top + left if two else top if across else left
-    if any(at in after.get(title, ()) for at in corners + edges) or any(at in live.get(title, ()) for at in edges):
-        raise xl_eval.Unsupported("a table that rests on a table")
     given = {at: wv[title].cell(*at).value for at in edges}
     shown = {at: wv[title].cell(*at).value for at in corners}
-    kept = [(t, at, c._value) for t, them in live.items() for at in them if (c := wv[t]._cells.get(at)) is not None]
+    again = {(t, at) for them_ in (live, after) for t, them in them_.items() for at in them}
+    kept = [(t, at, c._value) for t, at in again if (c := wv[t]._cells.get(at)) is not None]
     for t, at, _ in kept:
         _put(wv, t, at, None)
     try:
-        calc = xl_eval.Calc(wb, wv)
+        calc = _case(wb, wv, own, known)
+        if any(not _same(_value(calc, title, _name(*at)), given[at]) for at in edges if given[at] is not None):
+            raise xl_eval.Unsupported("not the edge LibreOffice has")
         for at in corners:
             if not _same(_value(calc, title, _name(*at)), shown[at]):
                 raise xl_eval.Unsupported("not the result LibreOffice has")

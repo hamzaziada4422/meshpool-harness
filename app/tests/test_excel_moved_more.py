@@ -6,7 +6,7 @@ import openpyxl
 import pytest
 
 from tests import audit_books as AB
-from tests.edit_books import as_excel, change, edit, make, names_cell, stored
+from tests.edit_books import as_excel, change, edit, make, names_cell, shown, stored
 from tests.test_excel_moved import NOTHING, STILL, put
 
 
@@ -262,10 +262,12 @@ def test_a_new_line_is_told_in_one_line(tmp_path):
     assert re.search(r"Invoices!D33 \[Total.*\]: =SUM\(D2:D31\), which gave 6855 -> =SUM\(D2:D32\), which gives 7195", msg), msg
 
 
-def test_a_what_if_table_is_not_compared(tmp_path):
-    """LibreOffice gives each of its cells the same figure when it converts a file: 60, 60, 60 for 5, 10 and 15% of 600."""
-    msg = edit(make("arrays", tmp_path), put("S", "B2", 600))
-    assert "what-if table S!B9:B11" in msg and "60" not in msg.split("stood there:")[1].split("\n", 2)[2] and not STILL.search(msg), msg
+def test_a_what_if_table_is_told_as_one(tmp_path):
+    """Its figures are 5, 10 and 15% of the loan: 25, 50, 75 before and 30, 60, 90 now. LibreOffice alone gives 60, 60, 60 when it converts the file."""
+    p = make("arrays", tmp_path)
+    msg = edit(p, put("S", "B2", 600))
+    assert "What-if table S!B9:B11: 3 of its 3 figures moved" in msg and "60" not in msg.split("stood there:")[1].split("\n", 2)[2] and not STILL.search(msg), msg
+    assert [shown(p, "S", f"B{r}") for r in (9, 10, 11)] == pytest.approx([30, 60, 90])
 
 
 def test_a_function_only_excel_knows_is_no_new_error(tmp_path):

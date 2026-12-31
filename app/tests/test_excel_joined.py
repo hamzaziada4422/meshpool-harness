@@ -112,6 +112,33 @@ def test_a_what_if_table_is_right_after_an_edit(tmp_path):
     assert shown(p, "L", "D3 D4 D5 E9") == pytest.approx([10, 20, 40, 70])
 
 
+def test_a_what_if_table_nobody_here_can_work_out_has_no_figure(tmp_path):
+    """Its formula asks INFO(), which the calculator for the cases doesn't know. Excel's own figures would stay in the file, and it is said."""
+    p = grid(tmp_path / "table.xlsx")
+    wb = openpyxl.load_workbook(p)
+    wb["L"]["B5"] = '=B3-B4+0*LEN(INFO("numfile"))'
+    wb.save(p)
+    text, bad = O.recalc_and_read("table.xlsx", cells=["L!D3:D5", "T!B6:D7"], save=True)
+    assert not bad and "Not worked out here: L!D3, L!D4, L!D5, L!E9, a what-if table" in text, text
+    assert shown(p, "L", "D3 D4 D5 E9") == [None] * 4 and shown(p, "T", "B6 D7") == [32, 60] and "object at" not in text
+
+
+def test_a_what_if_table_in_a_model_with_a_switch(tmp_path):
+    """The case is found with OFFSET, a line with INDIRECT, and what else gives a new result each time or finds cells by OFFSET stays as LibreOffice has it."""
+    p = book(tmp_path / "s.xlsx", Inputs={"A1": "Case", "B1": 2, "A3": "Growth", "B3": "=OFFSET(C3,0,B1-1)", "C3": .1, "D3": .2, "E3": .3, "A4": "Sales", "B4": 100},
+             Out={"A1": "Next", "B1": "=Inputs!B4*(1+Inputs!B3)", "A2": "Same", "B2": '=INDIRECT("inputs!B4")*(1+OFFSET(Inputs!C3,0,Inputs!B1-1))'},
+             Rest={"A3": "Day", "B3": '=TEXT(TODAY(),"yyyy")&CELL("row",A3)', "B4": '=OFFSET(A1,2,0)&INFO("numfile")*0'})
+    wb = openpyxl.load_workbook(p)
+    ws = wb["Inputs"]
+    ws["H1"], ws["G2"], ws["G3"], ws["G4"], ws["I1"], ws["J2"] = "=Out!B1", 1, 2, 3, "=Out!B2", "=OFFSET(H1,3,0)"
+    ws["H2"] = DataTableFormula(ref="H2:I4", dt2D=False, dtr=False, r1="B1")
+    wb.save(p)
+    text, _ = O.recalc_and_read("s.xlsx", cells=["Rest!B3", "Rest!B4"], save=True)
+    assert "Not worked out" not in text, text
+    assert shown(p, "Inputs", "H1 H2 H3 H4 I2 I3 I4 J2") == pytest.approx([120, 110, 120, 130, 110, 120, 130, 130]), text
+    assert shown(p, "Rest", "B3")[0].endswith("3") and shown(p, "Rest", "B4")[0].startswith("Day")
+
+
 # ------------------------------------------------------------------------------------------------ what stretches
 @pytest.mark.parametrize("axis, op, how, start, end", [("col", {"op": "insert_columns", "column": "E"}, "", 3, 6), ("col", {"op": "delete_columns", "column": "E"}, "", 3, 4),
                                                        ("col", {"op": "insert_columns", "column": "E"}, ' editAs="oneCell"', 3, 5), ("col", {"op": "insert_columns", "column": "B"}, "", 4, 6),

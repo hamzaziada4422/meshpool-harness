@@ -4461,15 +4461,19 @@ _KEY_ROW = re.compile(r"(?i)value per share|per share|share price|target price|e
 
 
 def _recalculated(p: Path, tmp: str) -> tuple[str | None, str]:
-    """(path of the recalculated copy in tmp, "") or (None, why it could not be made). One recalculation path for
+    """(path of the recalculated copy in tmp, what could not be worked out in it) or (None, why it could not be made). One recalculation path for
     every office tool: engines.sheets.qa.recalc (the kept LibreOffice, its content cache, one deadline)."""
     from engines.sheets.qa import recalc
+    from openpyxl.utils import get_column_letter
+
     from meshpool_harness import office_runtime, xl_tables
+    from meshpool_harness import xl_cells as XC
     from meshpool_harness.lo_run import RunFailed
     try:
         made = recalc(str(p), tmp)
-        xl_tables.right(p, made)
-        return made, ""
+        places = [f"{XC.quote_sheet(t)}!{get_column_letter(c)}{r}" for t, them in xl_tables.right(p, made).items() for r, c in sorted(them)]
+        return made, (f"Not worked out here: {', '.join(places[:6])}{f' and {len(places) - 6} more' if len(places) > 6 else ''}, a what-if table or what reads one. "
+                      "Excel does it when it opens the file; say so when you use them." if places else "")
     except (RunFailed, subprocess.TimeoutExpired) as e:
         return None, f"LibreOffice could not recalculate the workbook: {e}"
     except RuntimeError as e:
@@ -4594,7 +4598,7 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
         vals = load_workbook(made, data_only=True)
         stored = _store_results(p, made, forms) if save else ""
     lines = [f"Recalculated by LibreOffice{'' if save else ' (the file itself is unchanged)'}: {p.name}",
-             XC.error_report(XC.error_cells(vals), forms=forms)]   # first: an error cell makes every value it feeds wrong
+             XC.error_report(XC.error_cells(vals), forms=forms), *([why] if why else [])]   # first: an error cell makes every value it feeds wrong
     note = XC.lint_report(lint)
     if note:
         lines.append(note)

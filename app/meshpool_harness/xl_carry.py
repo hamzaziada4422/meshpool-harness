@@ -1486,6 +1486,7 @@ def _with_box(vml: str, row: int, col: int, comment) -> str:
 
 # ------------------------------------------------------------------------------------------------ results that could rest on the change
 _ANYWHERE = re.compile(r"(?<![\w.])(?:INDIRECT|OFFSET)\s*\(|\)\s*:|:\s*[^\W\d][\w.]*\s*\(|(?:'[^'\[\]]*:[^']*'|[^\W\d][\w.]*:[^\W\d][\w.]*)!", re.I)
+_BY_TEXT = re.compile(r"(?<![\w.])INDIRECT\s*\(|(?:'[^'\[\]]*:[^']*'|[^\W\d][\w.]*:[^\W\d][\w.]*)!", re.I)
 _EACH_TIME = re.compile(r"(?<![\w.])(?:NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY|CELL|INFO)\s*\(", re.I)          # another result at every calculation, whatever changed
 _BY_SIZE = re.compile(r"(?<![\w.])(?:SUMIF|AVERAGEIF)\s*\(", re.I)
 _ROW = re.compile(r"((?<![\w.\\'])\$?[A-Za-z]{1,3}\$?)\d+(?![\w.\\(!'])")
@@ -1510,6 +1511,10 @@ class _Reads:
                 self.boxes.setdefault(ws.title.casefold(), []).append(box)
         self.words = {n for _, n in self.names} | self.tables.keys()
         self.kinds: dict = {}
+
+    def by_text(self, text: str, used: set) -> bool:
+        """The formula, or a name it uses, finds a cell by a text or runs through several sheets: it can read any sheet."""
+        return any(_BY_TEXT.search(x) for x in (text, *(v for (_, n), v in self.names.items() if n in used)))
 
     def _kind(self, bare: str) -> tuple:
         """(may read any cell, gives another result each time, takes its size from another range, the names in it) of a formula. The same all the way down a column."""
@@ -1559,9 +1564,10 @@ class _Reads:
         return areas, used, any_cell
 
 
-def rests_on(wb, changed: dict, names: set, other: bool = False) -> dict:
+def rests_on(wb, changed: dict, names: set, other: bool = False, alone: bool = False) -> dict:
     """{sheet: {(row, column)}} of the cells whose result could rest on the changed cells ({sheet: {(row, column)}}) or names; when in doubt, it does.
-    other: something else changed that a formula made of text could reach (a sheet's name)."""
+    other: something else changed that a formula made of text could reach (a sheet's name). alone: only what can rest on these cells: not what gives another result
+    each time, and of the formulas that find their cells by OFFSET those that look on a sheet where something rests on them."""
     from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
     if not (changed or names or other):
         return {}
@@ -1570,6 +1576,7 @@ def rests_on(wb, changed: dict, names: set, other: bool = False) -> dict:
     tall: dict = {}                       # (sheet, column): [(first row, last row, formula)]
     wide: dict = {}                       # sheet: [(first row, first column, last row, last column, formula)]
     hit = []
+    loose: dict = {}                      # sheet: [formula] that can read any cell of it (alone)
     for ws in wb.worksheets:
         s = ws.title.casefold()
         for at, c in ws._cells.items():
@@ -1590,6 +1597,10 @@ def rests_on(wb, changed: dict, names: set, other: bool = False) -> dict:
                 continue
             i = len(cells)
             cells.append(out)
+            if alone and (anywhere or "" in used) and not reads.by_text(getattr(v, "text", v), used):
+                for t in {a[0] for a in areas} if anywhere else ():
+                    loose.setdefault(t, []).append(i)
+                anywhere, used = False, used - {""}
             if anywhere or "" in used or used & names or at in changed.get(ws.title, ()):
                 hit.append(i)
             for t, r0, c0, r1, c1 in areas:
@@ -1616,7 +1627,7 @@ def rests_on(wb, changed: dict, names: set, other: bool = False) -> dict:
             if x in seen:
                 continue
             seen.add(x)
-            hit += near.pop(x, ())
+            hit += near.pop(x, ()) + loose.pop(s, []) if s in loose else near.pop(x, ())
             for key, inside in ((s, c), lambda e: e[0] <= r <= e[1]), (s, lambda e: e[0] <= r <= e[2] and e[1] <= c <= e[3]):
                 table = tall if isinstance(key, tuple) else wide
                 if key in table:

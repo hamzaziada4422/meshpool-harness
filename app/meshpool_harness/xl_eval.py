@@ -480,6 +480,10 @@ class Calc:
             return self._rowcol(name)
         if name in ("ISERROR", "ISERR", "ISNA"):
             return self._iserror(name)
+        if name == "OFFSET":
+            return self._offset()
+        if name == "INDIRECT":
+            return self._indirect()
         args = []
         if self._peek()[1] != ")":
             while True:
@@ -513,6 +517,43 @@ class Calc:
         if not m:
             raise Unsupported(name)
         return float(int(m[2]) if name == "ROW" else _col(m[1]))
+
+    def _offset(self):
+        k, v = self._peek()
+        dest = self.names.get(v.upper()) if k == "ident" else v if k == "ref" else None
+        if not dest:
+            raise Unsupported("OFFSET")
+        self._eat()
+        sh, rng = _split_ref(dest, self.sheet)
+        nums = []
+        while self._peek()[1] == ",":
+            self._eat()
+            nums.append(None if self._peek()[1] in (",", ")") else int(_num(self._scalar(self._expr()))))
+        self._eat(")")
+        a, _, b = rng.partition(":")
+        m, n = (re.fullmatch(r"([A-Za-z]+)(\d+)", x) for x in (a, b or a))
+        if not m or not n or len(nums) < 2:
+            raise Unsupported("OFFSET")
+        nums += [None] * (4 - len(nums))
+        r0, c0 = int(m[2]) + (nums[0] or 0), _col(m[1]) + (nums[1] or 0)
+        h, w = (int(n[2]) - int(m[2]) + 1 if nums[2] is None else nums[2]), (_col(n[1]) - _col(m[1]) + 1 if nums[3] is None else nums[3])
+        if not h or not w or min(r0, c0, r0 + h + (h < 0), c0 + w + (w < 0)) < 1:
+            raise XlError("#REF!")
+        (r0, r1), (c0, c1) = sorted((r0, r0 + h - (1 if h > 0 else -1))), sorted((c0, c0 + w - (1 if w > 0 else -1)))
+        from openpyxl.utils import get_column_letter as L
+        return self._ref_values(sh, f"{L(c0)}{r0}" if (r0, c0) == (r1, c1) else f"{L(c0)}{r0}:{L(c1)}{r1}")
+
+    def _indirect(self):
+        text = _txt(self._scalar(self._expr())).strip()
+        if self._peek()[1] == ",":                                 # the other way to write an address
+            raise Unsupported("INDIRECT")
+        self._eat(")")
+        dest = self.names.get(text.upper()) or text
+        sh, rng = _split_ref(dest, self.sheet)
+        sh = next((t for t in self.wf.sheetnames if t.casefold() == sh.casefold()), sh)
+        if not re.fullmatch(r"[A-Za-z]{1,3}\d+(?::[A-Za-z]{1,3}\d+)?", rng):
+            raise Unsupported("INDIRECT") if "[" in dest or ":" in rng else XlError("#REF!")
+        return self._ref_values(sh, rng)
 
     def _iserror(self, name):
         keep = self.i

@@ -208,7 +208,7 @@ def range_text(fws, vws, rng: str, *, values_note: str = "", formula_cap: int = 
                     groups[key][2].append(f"{col_letter(c)}{r}")
                 line.append(show(v) if v is not None else "(no value)")
             else:
-                line.append(show(v if v is not None else f))
+                line.append(show(v if v is not None else "(no value)" if hasattr(f, "ref") else f))      # an array formula or a what-if table
         rows.append(line)
     out = []
     if values_note:
