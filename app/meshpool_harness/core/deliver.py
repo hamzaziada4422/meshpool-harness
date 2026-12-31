@@ -518,7 +518,7 @@ def strings(v) -> str:
 
 
 def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=(),
-                   past=(), given=(), calls: str = "") -> list[str]:
+                   past=(), given=(), calls: str = "", removed=()) -> list[str]:
     """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files; `asked`: the
     person's message this turn (a .txt or .json is checked only when it asked for one). A bare name with spaces
     ("Q3 Priorities - Team Meeting (2).pptx" in bold) is matched by its tail ("2).pptx"), so the words before it are
@@ -526,9 +526,11 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
     that a delivered file of the same kind stands for is not missing (_without_drafts). `since`: when the turn began;
     `earlier`: names of the files this chat delivered before it (_exists_somewhere); `past`: the rows of those it wrote
     itself, for a name the reply says one of them was built under ("I built deck.pptx first", _ON_THE_WAY). `given`
-    (given_names) and `calls`: the person's own files are there, wherever they are kept (_theirs)."""
+    (given_names) and `calls`: the person's own files are there, wherever they are kept (_theirs). `removed`: the files a
+    step of this turn deleted or moved (checkpoints.turn_removed); that they are gone is what the reply reports."""
     root = Path(root)
     known = {str(m.get("name", "")).lower() for m in made}
+    away = {_loose(str(r)) for r in removed or ()}
     try:
         out, looked = [], set()
         for nm, longer, shown in _whole_names(list(_claims(reply))):
@@ -537,6 +539,8 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
             if shown.lower() in looked or any(_base(x) == _base(shown) and _base(x) in (x.lower(), shown.lower()) for x in out):
                 continue                         # the same file named again, with its folder or without
             looked.add(shown.lower())
+            if away and any(_loose(c) in away for c in (nm, *longer, shown)):
+                continue
             if not (any(_exists_somewhere(c, root, known, since, earlier) for c in (nm, *longer))
                     or _theirs((nm, *longer, shown), given, calls, since)):
                 out.append(shown)

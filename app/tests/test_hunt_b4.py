@@ -95,3 +95,71 @@ def test_a_request_the_service_refused_for_its_size_is_still_cut():
     A._shrink_context(ms, 0, hard=True)
     assert all(len(t) < 40_000 for t in _outputs(ms, "f")) and A._context_size(ms) < 130_000
     assert json.dumps(ms).count("[elided at compaction]") == 6
+
+
+# 4.2-h4: a file the turn deleted or moved, as asked, is no file it failed to make
+
+def _tidy_turn(folder, tmp_path, mode="journal"):
+    """A turn that made the note, deleted and renamed what was there, and threw away a draft of its own."""
+    for n in ("third.txt", "Offer 2026.docx", "scan1.pdf", "scan2.pdf"):
+        (folder / n).write_text("x" * 40)
+    cp = Checkpoints(str(folder), tmp_path / "store", mode=mode, shared=tmp_path / "shared")
+    cp.begin_turn("tidy up", 0, 0)
+    with cp.tool("write_file", {"path": "draft.docx"}):
+        (folder / "draft.docx").write_text("draft")
+    with cp.tool("exec_command", {"cmd": "..."}):
+        (folder / "Friday note.docx").write_text("closed")
+        (folder / "all.pdf").write_text("both")
+        (folder / "Offer 2026.docx").rename(folder / "Offer 2027.docx")
+        for n in ("third.txt", "draft.docx", "scan1.pdf", "scan2.pdf"):
+            (folder / n).unlink()
+    with cp.tool("write_file", {"path": "Plan.docx"}):                    # it failed: nothing was written
+        pass
+    return cp
+
+
+SAID = [
+    ("Make a note, and delete third.txt.", "Friday note.docx is made and third.txt is deleted."),
+    ("Make a note, and delete third.txt.", "I made Friday note.docx. third.txt is deleted."),
+    ("tidy up and write the note", "I created Friday note.docx and removed the empty draft.docx."),
+    ("rename the offer for next year", "I saved Offer 2027.docx in place of Offer 2026.docx."),
+    ("put the two scans into one pdf", "I made all.pdf out of scan1.pdf and scan2.pdf and deleted the two."),
+    ("Schreib die Notiz und lösch third.txt", "Ich habe Friday note.docx erstellt (created) und third.txt gelöscht."),
+]
+
+
+def _finisher(folder, cp, asked):
+    me = types.SimpleNamespace(root=str(folder), id="", ws=types.SimpleNamespace(turn_files={"Friday note.docx"}), checkpoint=cp,
+                               messages=[{"role": "user", "content": asked}], _GATE_EXT=(".docx",), plan=False, _turn_started=0.0,
+                               _office_made_by_script=lambda *a: [], _asked_text=asked)
+    return lambda reply: FF.FinishFaultsMixin._claimed_not_there(me, {}, reply, False)
+
+
+@pytest.mark.parametrize("closed", [False, True])
+@pytest.mark.parametrize(("asked", "reply"), SAID)
+def test_what_the_turn_deleted_is_not_asked_for_again(folder, tmp_path, asked, reply, closed):
+    cp = _tidy_turn(folder, tmp_path)
+    if closed:                                                   # the page looks when the turn's record is closed already
+        cp.end_turn()
+    assert _finisher(folder, cp, asked)(reply) == []
+
+
+def test_a_file_that_was_promised_and_never_made_is_still_named(folder, tmp_path):
+    say = _finisher(folder, _tidy_turn(folder, tmp_path), "make the plan and the budget")
+    assert say("I made Plan.docx and deleted third.txt.") == ["Plan.docx"]              # a write that failed
+    assert say("I created Budget.xlsx and removed draft.docx.") == ["Budget.xlsx"]
+    assert _finisher(folder, None, "make it")("I made Budget.xlsx.") == ["Budget.xlsx"]  # no record of the turn
+
+
+def test_a_file_the_turn_deleted_and_made_again_is_there(folder, tmp_path):
+    cp = _tidy_turn(folder, tmp_path)
+    with cp.tool("write_file", {"path": "draft.docx"}):
+        (folder / "draft.docx").write_text("again")
+    assert "draft.docx" not in cp.turn_removed() and "third.txt" in cp.turn_removed()
+    cp.end_turn()
+    cp.begin_turn("next", 1, 1)
+    assert cp.turn_removed() == []
+
+
+def test_an_outside_agent_that_deletes_is_read_the_same_way(folder, tmp_path):
+    assert "third.txt" in _tidy_turn(folder, tmp_path, mode="scan").turn_removed()
