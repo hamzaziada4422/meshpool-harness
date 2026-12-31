@@ -35,7 +35,7 @@ def wanted(text: str) -> list[str]:
     """The kinds of file the message asks meshpool to make, or []."""
     try:
         from meshpool_harness import capabilities as CAP
-        return [c for c in CAP.needs(str(text or "")) if c in KINDS]
+        return [c for c in CAP.needs(CAP._ATTACHED.sub(" ", str(text or ""))) if c in KINDS]      # what is attached is there already
     except Exception:  # noqa: BLE001 - never blocks a turn
         return []
 

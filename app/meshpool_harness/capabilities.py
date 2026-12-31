@@ -75,11 +75,22 @@ SEP = "\n\n​"                       # notes only the model sees follow this (p
 # rules above and below. They only ever add: what the message gives as it is written stays (needs, edits). A row is
 # (English, pattern); the first row that fits wins. Written as one writes them: _fold() takes accents off both sides.
 _FILM = r"(?! (?:vom|von|für|fürs|auf|am|aufs|zum)(?: \w+){0,2} (?:handy\w*|smartphone|display|tablet|fenster|pool|teich|backblech|salat|abdecken|einpacken))"      # to stick on a phone
+_FILE_NOUN = r"(?:fichier|document|doc|classeur|datei|dokument|kopie|archivo|documento|copia|hoja)"
 _LATIN = [
+    # where the result goes: the file that is named stays as it is (edits)
+    ("in a new file", rf"(?:dans|en|in|als|comme) (?:(?:une?|ein\w{{0,2}}) )?(?:nouve(?:au|lle|l)|neue\w?|nuev[oa]|autre|andere\w?|separate\w?|eigene\w?|otr[oa]) {_FILE_NOUN}|(?:dans|en) una? {_FILE_NOUN} (?:nuev[oa]|separe|a part|aparte)"),
+    ("in your reply", r"(?:dans|en|in) (?:ta|votre|la|tu|su|deiner|der|ihrer|eurer) (?:reponse|respuesta|antwort)|(?:dans le|en el|im) chat"),
     # "don't make a file"; "I want to know"; a summary of a file is an answer, not that file once more
     ("don't make a file", r"ne (?:fais|cree|genere|redige|produis)[rsz]? pas (?:de |d'|un )?(?:nouveau )?(?:fichier|document)s?|sans (?:creer|faire) de fichiers?|"
                           r"(?:mach|erstell|schreib)e? (?:mir )?keine? (?:neuen? )?(?:datei|dokument)(?:en|e)?|no (?:hagas|crees|generes|escribas) (?:un |ningun )?(?:archivo|documento)s?"),
-    ("want to know", r"(?:je |j'|on |ich |wir |me )?(?:veux|veut|veulent|voudrais|aimerais|möchten?|will|wollen|quier(?:o|e|en)|quisiera|gustaria)(?: \w+){0,2} (?:savoir|comprendre|wissen|verstehen|saber|entender)"),
+    # what to do with a file, or that one does something with it oneself: "je fais quoi ?", "je fais une présentation demain", "mach dir keine Sorgen"
+    ("do", r"(?:dois |doit |peux |vais )?fai(?:s|t|re|sons) quoi|(?:que|quoi|qu'est-ce qu(?:e |'))(?: ?(?:dois|puis|peut|faut|doit|veux)(?:-\w+)?| ?(?:je|on|tu|nous)(?: \w+)?)? ?fai(?:s|t|re)(?! (?:une?|des|un)\b)|"
+           r"(?:je (?:fais|prepare|redige|cree)|j'ecris)(?!-)|fai(?:s|re|tes) (?:bonne|mauvaise|belle|une? bonne|une? mauvaise) (?:presentation|figure|impression)|"
+           r"was (?:(?:soll|kann|muss|darf|sollen|konnen|konnten|koennen|wollen) )?(?:(?:ich|man|wir|du) )?mach(?:e|en|t|st)?|was (?:soll|kann|muss|darf|sollen|können) (?:ich|man|wir) [^.,;:?!\n]{1,60}? machen|ich (?:mache|schreibe|erstelle)|mach(?:e|en|t)? (?:dir|euch|ihnen|sie sich|uns) (?:\w+ )?(?:keine?n?|nichts|nix)|"
+           r"(?<!tengo )(?<!tienes )(?<!tenemos )(?<!hay )que (?:(?:puedo|debo|podemos|debemos|tengo que|hay que|se puede) )?hac(?:er|es)(?! (?:una?|el|la|los|las)\b)"),
+    # one that is posted
+    ("post", r"(?:envi|mand|recib|recog)(?:ar|ir|er) (?:una |la |mi )?carta(?: \w+)? certificada|(?:envoyer|poster|recevoir) (?:une |la |ma )?lettre (?:en )?recommande\w*|(?:necesit|quier)\w+ (?:firmar|leer|abrir|recoger|encontrar|imprimir|revisar|entender)"),
+    ("want to know", r"(?:je |j'|on |ich |wir |me )?(?:veux|veut|veulent|voudrais|aimerais|möchten?|will|wollen|quier(?:o|e|en)|quisiera|gustaria)(?: \w+){0,2} (?:savoir|comprendre|wissen|verstehen|saber|entender)|(?:ich |wir )(?:will|wollen|möchten?) [^.,;:?!\n]{1,60}? (?:verstehen|wissen|lesen)"),
     ("", r"(?:resumes?|resumen(?:es)?|zusammenfassung(?:en)?|syntheses?)(?: (?:de|du|del|des|von|der|vom|zu|zum|sobre))?(?: d'| l'| (?:ce|cet|cette|ces|la|le|les|el|los|las|dem|den|das|"
          r"dies\w{1,2}|este|esta|mon|ma|mi|notre|unser\w{0,2}|mein\w{0,2}) )\w+|(?:resumes?|resumen|zusammenfassung|synthese) (?:de|du|del|des|von|vom|zum|sobre) \w+"),
     ("did", r"(?:j'ai|tu as|on a|(?:nous )?avons|(?:vous )?avez|ils ont)(?: deja| bien)? (?!besoin)\w+e"),
@@ -129,10 +140,16 @@ _LATIN = [
     ("how to", r"comment(?= (?:je |on |tu )?\w+(?:er|re|ir)\b| (?:dois|puis|peut|est)-)|wie(?= (?:schreib|mach|erstell|verfass|kann|soll|bereit|funktionier))|como(?= (?:escrib|hag|hac|pued|deb|se |cre|prepar|redact))"),
     ("explain", r"expli(?:que[rz]?|ca|came)(?:-(?:moi|nous))?|erklär(?:e|en)?"), ("why", r"pourquoi|warum|wieso|por que"), ("where", r"ou (?:est|sont)|wo (?:ist|sind|steht)|donde"),
     ("what is", r"(?:que|was|quel(?:le)?s?|cual(?:es)?) (?:est|sont|ist|sind|steht|bedeutet|es|son|dit|dice|significa)|qu'est-ce qu\w{1,2}"),
+    ("like", r"comme|wie|como|igual que|genauso wie|selon le modele de"),
 ]
 _AR_SAID = [                                            # may carry "and", "so" in front, and who it is for behind
     ("don't make a file", r"(?:لا|ما|بدون|من غير) ?(?:ما )?ت?(?:عمل|كتب|سوي|نشي|انشاء)\w{0,2} (?:لي )?(?:اي )?ملف(?:ات)?|متعمل\w{0,3} (?:اي )?ملف(?:ات)?"),
-    ("want to know", r"(?:عايز|عاوز|محتاج|اريد|ابغي|ابغا|ابي|ودي|حاب)\w{0,2}(?: ان)? [ان]?(?:عرف|فهم|قرا|شوف|سال|راجع|تاكد)\w{0,2}"),
+    ("in a new file", r"(?:(?:في|الي|ك) ?)?(?:ملف|نسخة|مستند|وثيقة) (?:جديد|منفصل|مستقل|اخر|تاني)ة?"),
+    ("in your reply", r"(?:هنا )?(?:في|ب) ?(?:ال)?(?:رد(?:ك|كم)?|اجابت?ك?|جوابك|شات|محادثة|دردشة)(?!\.\w)"),
+    ("change", r"(?:(?:من ال)?ممكن|يمكن\w{0,3}|تقدر\w?|تستطيع\w?|بامكانك|ارجو|يرجي|برجاء|الرجاء|رجاء)(?: منك)? (?:تعديل|تغيير|تصحيح|تحديث|اضافة|حذف|استبدال|تنسيق|اختصار)"),
+    # "what do I do with ...?"
+    ("do", r"[اتن]?(?:عمل|سوي|كتب)(?: (?:فيه?ا?|معاه?ا?|بيه?ا?|انا|دلوقتي))? (?:ايه|ايش|شو|وش|ازاي)|(?:ايه|ايش|شو|وش|ماذا) (?:ممكن |لازم |المفروض |راح |بدي |اقدر )?[اتن](?:عمل|سوي|كتب)"),
+    ("want to know", r"(?:عايز|عاوز|محتاج|اريد|ابغي|ابغا|ابي|ودي|حاب|بد|نفس)\w{0,2}(?: ان)? [ان]?(?:عرف|فهم|قرا|شوف|سال|راجع|تاكد)\w{0,2}"),
     ("", r"(?:ملخص|تلخيص|لخص)\w{0,3}(?: (?:عن|من))?(?: (?:هذا|هذه))? \w+"),
     ("make", r"(?:ارجو|يرجي|برجاء|الرجاء|ممكن|يمكن\w{0,3}|تقدر\w?|تستطيع\w?|مطلوب|عايز\w?|عاوز\w?|اريد|محتاج\w{0,2})(?: منك)? (?:اعداد|كتابة|انشاء|تصميم|تجهيز|تحضير|عمل)"),
     ("write", r"[اتن]كتب"), ("make", r"(?<!انا )[اتن]عمل(?! (?:في|لدي|مع)\b)|[تن]?(?:جهز|صمم)|(?<!من )[تن]?حضر(?! (?:ال)?(?:اجتماع|جلسة|حفل))|[اتن]نشيء?|ن?سوي?|تسوي(?!ه)|صغ|ابني?(?= ?لي)|"
@@ -153,6 +170,7 @@ _AR_THING = [                                           # may carry "and", "with
     ("function", r"دالة|فنكشن|كلاس|استعلام"),
 ]
 _AR_REST = [
+    ("like", r"(?:مثل|زي)(?! ما\b)|(?:ب?نفس|علي) (?:ال)?(?:شكل|تنسيق|نمط|غرار|طريقة)|شبه"),
     ("attached", r"(?:ال)?مرفق(?:ة|ات)?"), ("based on", r"بناء علي"), ("from", r"من"), ("about", r"عن|علي"), ("in", r"في"), ("the", r"هذا|هذه"), ("one", r"واحدة?"),
     ("3", r"ثلاثة?|تلات|اربعة?|خمسة?|ستة?|سبعة?|ثماني?ة?|تسعة?|عشرة?"),
     ("how to", r"ازاي|شلون|كيف(?:ية)?(?! (?:ال)?(?:حال|صحة|اخبار))"), ("explain", r"(?:اشرح|وضح)(?:ي|لي)?"), ("why", r"ليه|ليش|لماذا"),
@@ -189,6 +207,12 @@ _RAPPORT = re.compile(r"(?<!par )(?<!quel est le )(?<!quoi le )(?<!vois pas le )
 _FRENCH = re.compile(r"(?<!\w)(?:une?|les?|des|du|de|pour|avec|ce|mon|notre|moi|fais|redige[rz]?)(?!\w)", re.I)
 
 
+# "ترجمة", a translation, is no "translate" ("ترجم"), but asked for politely it is: "ممكن ترجمة letter.docx". Its last letter tells, before _fold.
+_AR_NOUN = re.compile(r"(?<!\w)((?:(?:من ال)?ممكن|يمكن\w{0,3}|تقدر\w?|تستطيع\w?|بإ?ا?مكانك|[أا]رجو|يرجى|برجاء|الرجاء|رجاء)(?: منك)? )?(?<!\w)[وفبكل]{0,2}(?:ال)?ترجم(?:ة|ات)(?!\w)")
+_TRANSLATION = re.compile(r"\btranslation(?: (?!in\b|from\b)\w+){0,4}? ([\w()-]+\.(?:xlsx?|xlsm|docx?|pptx?)(?!\w))")
+_OPINION = re.compile(r"(?<!\w)(?:راجع|راي\w*|هل|دقيق\w?|دقه|صحيح\w?|قيم|افحص|ملاحظات\w*)(?!\w)")
+
+
 @functools.lru_cache(maxsize=8)
 def _english(t: str) -> str:
     """t with the words of the tables above in English: "Rédige un rapport Word" is "write one report Word". Of a very
@@ -197,6 +221,7 @@ def _english(t: str) -> str:
     t = re.sub(r"(?<=\w{3})(?<!résum)(?<!resum)ée?s?(?!\w)", "ed", unicodedata.normalize("NFC", t))     # "j'ai préparé" is done, "prépare" is asked
     for verb, en in (("حول", "convert"), ("غير", "change")):               # with its sign the verb, not "about" or "not"
         t = re.sub(rf"(?<!\w)[وف]?{verb[:2]}\u0651[\u064b-\u0650]?{verb[2]}(?=ها?|ي|لي|\s)", f" {en} ", t)
+    t = _AR_NOUN.sub(lambda m: f"{m[1] or ''}{'ترجم' if m[1] else ' translation'}", t)
     t = "\n" + _fold(t)
     if _FRENCH.search(t):
         t = _RAPPORT.sub("report", t)
@@ -205,7 +230,7 @@ def _english(t: str) -> str:
     if not _AR_CODE.search(t):
         for en, rx in _ALSO_RX.items():
             t = rx.sub(rf"\1 {en}", t)
-    return t
+    return t if _OPINION.search(t) else _TRANSLATION.sub(r"translation of \1", t)
 
 
 # A word, then name characters, then an office extension. The match may start only where a run of name characters
@@ -226,8 +251,19 @@ def edits(text: str) -> bool:
     return _edits(t) or _edits(_english(t)) and not _QUESTION.search(_english(t))
 
 
+# "A memo like last quarter.docx and a translation of the letter": that file is the pattern for a new one. Not "I'd like plan.xlsx sorted".
+_LIKE = re.compile(r"(?<!\w)(?<!d )(?:like|same (?:form|format|style|layout|structure|look) as)(?: (?!(?:" + _EDIT.pattern[3:-3].strip("()") + r")\b)[^\s,;:،؛]+){0,6}?"
+                   r" [^\s,;:،؛]*\.(?:xlsx?|xlsm|docx?|pptx?)(?!\w)", re.I)
+# The result goes somewhere else than into the file: "add in your reply the five best customers of sales.xlsx", "put a summary of it in a message"
+_ELSEWHERE = re.compile(r"\bin (?:your|the|this) (?:reply|answer|response|chat)\b|\.(?:xlsx?|xlsm|docx?|pptx?)\b[^.\n]* in (?:one )?(?:letter|presentation|memo|report|word document|powerpoint|slides)"
+                        r"(?!\w)(?! *\.\w)(?!(?: [\w()-]+){1,3}\.\w)|"
+                        r"\b(?:document|excel|spreadsheet|presentation|powerpoint) (?:nouveau|neu|nuevo|جديده?)(?!\w)", re.I)
+
+
 def _edits(t: str) -> bool:
-    return bool(_FILE.search(t) and _EDIT.search(t) and not _NEW.search(t))
+    if not (_FILE.search(t) and _EDIT.search(t)) or _NEW.search(t) or _ELSEWHERE.search(t):
+        return False
+    return bool(_FILE.search(_LIKE.sub(" ", t)))
 
 
 # A file the user already has, named by its type: "the PDF in this folder", "my Excel file from the bank". Not a file
@@ -269,6 +305,7 @@ def _strip_named(t: str) -> str:
 
 _INPUT_NAMED = re.compile(r"\b(?:on|from|of|about|using|based on|for|summari[sz]ing|analy[sz]ing|convert|turn|export)\s+(?:the\s+|my\s+|this\s+|"
                           r"that\s+|attached\s+)?(?:file\s+)?\w[\w()-]*\.(?:xlsx?|xlsm|docx?|pptx?|pdf|csv)(?![\w])", re.I)
+_POINTED = re.compile(r"(?<!\w)@[^@\n]{1,200}?\.(?:xlsx?|xlsm|docx?|pptx?|pdf|csv)(?!\w)", re.I)              # "@Documents/Q3 letter.pdf" is one they have
 # "a deck from the attached pdf", "a memo based on my Excel file": the type of a file the user has, not one to make
 _INPUT_TYPE = re.compile(r"\b(?:on|from|of|about|using|based on|summari[sz]ing|analy[sz]ing)\s+(?:the|this|that|my|attached|"
                          r"your|their|our)\s+(?:attached\s+)?(?:" + "|".join(_STRONG.values()) + r")\b"
@@ -312,20 +349,30 @@ def _no_file(t: str) -> bool:
 _CODE_TO_WRITE = re.compile(r"\b(?:make|write|need|give me)(?: me)?(?: (?:one|a|the))?(?: \w+)? functions?\b", re.I)
 # Asked for with no verb: the message opens with how many slides or pages ("one slide with a chart", "a two-page memo on
 # the lease"), or, in another language, with "presentation about". Not when it goes on to say something of them.
-_LEAD = re.compile(r"^\W*(?:(?:please|just|a),? )*(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|single|\d{1,2})[- ](?:\w+ )?(?:slides?|"
+_LEAD = re.compile(r"^\W*(?:(?:please|just|a),? )*(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|single|\d{1,2})[- ](?:\w+ )?(?:slides?(?! (?:rules?|projectors?|doors?|locks?|switch\w*|phones?|valves?|whistles?)\b)|"
                    r"page (?:reports?|memos?|letters?|documents?|briefs?|proposals?))|slides? one|(?:one )?(?:presentation|power ?point|word document|spreadsheet)(?= about))"
                    r" (?:\w+ )?(?:with|on|about|for|showing|that shows?|in|avec|mit|con|من|فيه?ا?)(?!\w)"
                    r"(?!.*(?:\?|؟|\b(?:is|are|was|were|has|have|had|does|do|did|can|not|\w+n't|\w*crash\w*|fail\w*|look\w*|est|sont|ist|sind|es|son|ne|nicht|no|مش|لا)\b))", re.I)
 # ... nor when the slides are those of a web page ("3 slides in the carousel with autoplay"): that is code
 _WEB = re.compile(r"\b(?:[ck]ar+[ou]+ss?el+s?|swiper|sliders?|hero (?:section|banner|image)|react|vue|svelte|angular|next\.?js|jsx|css|html|dom|div|tailwind|"
-                  r"javascript|typescript|lazy[- ]?load\w*|auto[- ]?play\w*|login form|buttons?|navbar|breakpoints?|pagination|viewport|swipe|on (?:mobile|desktop)(?=\W*(?:$|[\n,.;]))|"
+                  r"javascript|typescript|lazy[- ]?load\w*|auto[- ]?play\w*|login form|buttons?|navbar|breakpoints?|pagination|viewport|swipe|on (?:mobile|desktop|hover|click|scroll|load)(?=\W*(?:$|[\n,.;]))|"
                   r"in (?:the|our|my) (?:\w+ )?(?:page|website|site|component|section|banner|modal|gallery))\b|سلايدر|كاروسيل", re.I)
 # "put this in a Word document": the type named with "in" is asked for, in another language too
 _INTO = re.compile(r"\bput\b[^.?!\n]{0,60}\bin (?:one )?(?:word document|excel|power ?point)\b", re.I)
 
 
+# "5 slides on the React migration for the board": what follows "on" and "about" is the subject, and a board or a chart is no web page. Those words
+# are of a page only where they say where the slides stand or how they move.
+_SUBJECT = re.compile(r"\bslides? (?:\w+ )?(?:on(?! (?:mobile|desktop|hover|click|load|scroll|swipe)\b)|about|showing|that shows?)\b|\bfor (?:the|our|my|a) (?:\w+ ){0,2}(?:board|committee|c[efot]o|investors?|management|team|"
+                      r"meeting|client|customers?|partners?|council|shareholders?)\b|\bslides? (?:\w+ )?with (?:an?|the) (?:\w+ )?(?:chart|graph|table|diagram|timeline|map)\b", re.I)
+_ON_PAGE = re.compile(r"\b(?:in|inside|into) (?:the|our|my|an?) (?:[\w-]+ ){0,2}(?:[ck]ar+[ou]+ss?el+s?|swiper|slider|page|website|site|component|section|banner|modal|gallery|dom|div)\b|"
+                      r"\bin (?:react|vue|svelte|angular|html|css|jsx)\b|\bon (?:the|our|my) (?:[\w-]+ ){0,2}(?:carousel|swiper|slider|gallery)\W*(?:$|[\n,.;]|with\b)|"
+                      r"\bwith (?:[\w-]+ ){0,3}(?:auto[- ]?play|lazy[- ]?load\w*|swipe|pagination|arrows|dots)\b(?! (?:test|results?|figures|numbers|data|performance|usage))|\bon (?:mobile|desktop)\W*(?:$|[\n,.;])", re.I)
+_RESULTS = re.compile(r"^\W*(?:\w+ )?slides?(?: \w+)?, (?:our|my|the) [^,.:;?!\n]{0,60}\b(?:results|figures|numbers|sales|plans?|strategy|budget|performance|update|overview|story)\b(?!.*\b(?:is|are|was|were|not|\w+n't)\b)", re.I)
+
+
 def _lead(t: str) -> bool:
-    return bool(_LEAD.search(t)) and not _WEB.search(t)
+    return bool(_LEAD.search(t) or _RESULTS.search(t)) and not (_ON_PAGE.search(t) if _SUBJECT.search(t) or _RESULTS.search(t) else _WEB.search(t))
 
 
 def needs(text: str) -> list[str]:
@@ -343,7 +390,7 @@ def _needs(t: str) -> list[str]:
         return []
     make = bool(_MAKE.search(t)) or _lead(t)
     derived = [_EXT_CAP[m.group(1).lower()] for m in _DERIVED.finditer(t)] if make else []
-    t = _INPUT_TYPE.sub(" ", _INPUT_NAMED.sub(" ", t)) if make else _strip_named(t)
+    t = _INPUT_TYPE.sub(" ", _INPUT_NAMED.sub(" ", _POINTED.sub(" ", t))) if make else _strip_named(t)
     t = _SENT.sub(" ", t)
     if not make:
         t = _HAVE.sub(" ", t)
