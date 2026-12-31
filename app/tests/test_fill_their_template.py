@@ -321,3 +321,55 @@ def test_a_figure_given_as_words_is_a_figure_where_a_formula_works_with_it(tmp_p
     F.write(str(tmp_path / "t.xlsx"), {"Report!B1": "1,250", "Report!B4": "0012345"}, str(tmp_path / "a.xlsx"), check=False)
     ws = load_workbook(tmp_path / "a.xlsx")["Report"]
     assert ws["B1"].value == 1250 and ws["B4"].value == "0012345"
+
+
+# ------------------------------------------------------------------------------------------- formulas, and forms of labels
+@needs_office
+def test_a_formula_goes_into_a_cell_that_waits_for_a_figure(tmp_path):
+    """31 Dec 2026: two read figures added, and a ratio of two cells of the template, were refused."""
+    from engines.sheets import fill_in as F
+    out = tmp_path / "out.xlsx"
+    got = F.write(template(tmp_path / "t.xlsx"), {"Plan!C4": "=5120+430", "Plan!C5": "=C4*0.6", "Plan!D4": "=SUM(C4:C5)", "Plan!D5": 100}, str(out))
+    assert got["not_placed"] == [] and len(got["placed"]) == 4 and not got["errors"], got
+    ws, now = load_workbook(out)["Plan"], load_workbook(out, data_only=True)["Plan"]
+    assert (ws["C4"].value, ws["C5"].value) == ("=5120+430", "=C4*0.6") and [now[c].value for c in ("C4", "C5", "D4")] == [5550, 3330, 8880]
+    assert D.worked(out)["Plan"]["C6"].value == 2220
+    assert ws["C4"].number_format == "#,##0"
+
+
+@pytest.mark.parametrize("values, why", [({"Plan!C4": "=C6*2"}, "circle"), ({"Plan!C4": "=C4+1"}, "circle"), ({"Plan!C4": "=D4+1", "Plan!D4": "=C4+1"}, "circle"), ({"Plan!C4": "=Costs!B2"}, "Costs"),
+                                         ({"Plan!C4": '=HYPERLINK("http://x","y")'}, "SUM"), ({"Plan!C4": "=A4*2"}, "words"), ({"Plan!C4": "=5120+"}, "formula"), ({"Plan!C4": '="a"&"b"'}, "SUM"), ({"Plan!C6": "=1+1"}, "a formula stands there")])
+def test_a_formula_that_would_not_work_is_refused(values, why, tmp_path):
+    from engines.sheets import fill_in as F
+    got = F.write(template(tmp_path / "t.xlsx"), {**values, "Plan!E5": 5}, str(tmp_path / "out.xlsx"), check=False)
+    assert got["not_placed"][-1]["cell"] == list(values)[-1] and why in got["not_placed"][-1]["why"], got["not_placed"]
+
+
+@needs_office
+def test_a_formula_that_ends_in_an_error_is_told(tmp_path):
+    from engines.sheets import fill_in as F
+    got = F.write(template(tmp_path / "t.xlsx"), {"Plan!C4": 10, "Plan!C5": 0, "Plan!D4": "=C4/C5", "Plan!D5": 1}, str(tmp_path / "out.xlsx"))
+    assert any(e.startswith("Plan!D4") for e in got["errors"]), got
+
+
+def _form(path, bold=()):
+    src = _saved(path, [["Borrower"], ["Unit"], ["Year end"], [], ["Line", 2026, 2027], ["Sales", None, None], ["Costs", None, None], ["Profit", "=B6-B7", "=C6-C7"]])
+    wb = load_workbook(src)
+    for at in bold:
+        wb["Report"][at].font = Font(bold=True)
+    wb.save(src)
+    return src
+
+
+def test_the_head_of_a_form_is_filled_beside_its_labels(tmp_path):
+    """31 Dec 2026: "Borrower:" was taken and "Borrower" was not."""
+    from engines.sheets import fill_in as F
+    got = F.write(_form(tmp_path / "t.xlsx"), {"Report!B1": "Nile Mills", "Report!B2": "EGP thousand", "Report!B3": "31 December", "Report!B6": 5}, str(tmp_path / "a.xlsx"), check=False)
+    assert got["not_placed"] == [] and load_workbook(tmp_path / "a.xlsx")["Report"]["B2"].value == "EGP thousand", got
+
+
+@pytest.mark.parametrize("cell", ["Report!C1", "Report!F2", "Report!B4", "Report!B9", "Report!D6", "Report!B1"])
+def test_a_cell_beside_no_label_of_a_form_stays_empty(cell, tmp_path):
+    from engines.sheets import fill_in as F
+    got = F.write(_form(tmp_path / "t.xlsx", bold=["A1"]), {cell: 98765, "Report!B6": 5}, str(tmp_path / "a.xlsx"), check=False)
+    assert [x["cell"] for x in got["not_placed"]] == [cell], got

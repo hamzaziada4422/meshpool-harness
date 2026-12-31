@@ -22,13 +22,17 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE, MergedCell
 from openpyxl.utils.cell import coordinate_to_tuple
 
 from engines.sheets import words as W
-from engines.sheets.graph import Book, Cell, is_check, letters, ties, verdict
+from engines.sheets.graph import Book, Cell, is_check, letters, ties, verdict, walk
 from engines.sheets.qa import _blue
 from engines.sheets.trace import key_of
 from meshpool_harness import numnorm as N, xl_values as XV
 
 KINDS = {".xlsx": "sheet", ".xlsm": "sheet.macroEnabled", ".xltx": "template", ".xltm": "template.macroEnabled"}
 WIDE = 4000                               # a range of more cells than this names no blank cell to fill
+
+
+class Formula(str):
+    """A formula for a cell. All other words that begin with "=" stay words."""
 
 
 # ------------------------------------------------------------------------------------------------ what there is to fill
@@ -45,6 +49,7 @@ class Template:
         except Exception as e:  # noqa: BLE001 - one sentence, not openpyxl's words
             raise ValueError(f"{Path(path).name} can't be opened as an Excel workbook ({type(e).__name__}). It may be damaged or locked with a password.") from None
         self.places: dict = {}                                 # (sheet, row, column) -> what stands there
+        self.new: dict = {}                                    # the formulas that are to be written: {(sheet, row, column): Cell}
         self.heads = {h.cell.key for side in (self.b.head_rows, self.b.head_cols) for hs in side.values() for g in hs.values() for h in g.values() if h.period}
         read = self._read_blanks()
         for sh in self.b.sheets:
@@ -195,6 +200,8 @@ class Template:
             what = self._what(Cell(*k, None, None, "General"))
             if what["heading"] and not self.b.wb[k[0]].protection.sheet:
                 return k, value, ""                            # words in a column for words: remarks, an explanation
+        if here is None and x is None and self._beside_label(k):
+            return k, value, ""
         if here is None:
             if x is None:
                 what = self._what(Cell(*k, None, None, "General"))
@@ -210,6 +217,9 @@ class Template:
         if offers:
             hit = next((o for o in offers if o.casefold() == str(value).strip().casefold()), None)
             return (k, N.parse(hit).value if N.looks_like_number(hit) and not isinstance(value, str) else hit, "") if hit is not None else (None, None, f"its dropdown offers only {', '.join(offers[:12])}")
+        if isinstance(value, str) and value.startswith("=") and not isinstance(here.get("value"), str):
+            why = self._formula(k, value)
+            return (None, None, why) if why else (k, Formula(value), "")
         if isinstance(value, float) and not math.isfinite(value):
             return None, None, f"{value} is no figure: give it as a plain number"
         if isinstance(value, str) and (here.get("period") or "value" in here and not isinstance(here["value"], str) or here.get("format", "General") not in ("General", "@")
@@ -221,6 +231,59 @@ class Template:
                 return None, None, f"\"{value[:40]}\" can be read as more than one figure: give it as a plain number, without marks for thousands"
             value = num.value / 100 if num.percent else num.value
         return k, value, ""
+
+
+    def _beside_label(self, k: tuple) -> bool:
+        """The empty cell right of a label in the head of a form: "Borrower | ", "Unit | ", under or over another such line and in no table."""
+        sh, r, c = k
+        ws, rows = self.b.wb[sh], self.b.by_sheet[sh]
+
+        def label(q: int):
+            """The one text of a row, when the cell of our column is the next to it."""
+            ys = {id(y): y for at, y in rows.get(q, {}).items() if at < c and y.v is not None}
+            y = next(iter(ys.values()), None)
+            end = next((m.max_col for m in ws.merged_cells.ranges if (m.min_row, m.min_col) == (q, y.c)), y.c) if y is not None else 0
+            return y if len(ys) == 1 and end == c - 1 and self.b._text(y) and W.unit(y.v) != "money" and not any(at > c for at in rows[q]) and q not in self.b.head_rows.get(sh, {}) else None
+        y = label(r)
+        if y is None or ws.protection.sheet or self.b.header(sh, r, c) is not None or isinstance(ws._cells.get((r, c)), MergedCell):
+            return False
+        bold = lambda y: bool(getattr(ws._cells[y.r, y.c].font, "b", False))
+        return any((z := label(q)) is not None and z.c == y.c and bold(z) == bold(y) for q in (r - 1, r + 1))
+
+    def _formula(self, k: tuple, text: str) -> str:
+        """Why a formula can't stand in a cell, "" when it can: it adds, takes off, multiplies and divides figures and cells of the workbook that hold
+        figures or wait for one, and none of them hangs on the cell itself."""
+        x = Cell(*k, text, None, "General")
+        try:
+            x.tree = self.b.read(x)[0]
+        except Exception:  # noqa: BLE001 - whatever the parser stumbles over
+            return f"\"{text[:60]}\" can't be read as a formula of this workbook"
+        nodes = list(walk(x.tree))
+        if any(n[0] not in "nrouf" or n[0] == "f" and n[1] != "SUM" or n[0] in "ou" and n[1] not in ("+", "-", "*", "/", "^", "%") for n in nodes):
+            return "a formula here holds figures, cells, + - * / ^ and SUM, nothing else"
+        x.refs = tuple(n for n in nodes if n[0] == "r")
+        for n in x.refs:
+            if n[1] not in self.b.by_sheet:
+                return f"the workbook has no sheet {n[1]}"
+            y = self.b.cells.get(n[1:4]) if n[2:4] == n[4:6] else None
+            if y is not None and isinstance(y.v, str) and y.f is None:
+                return f"{y.where} holds words, not a figure"
+        if any(self._holds(n, at) for at in self.below([k]) for n in x.refs):
+            return "the formula would go round in a circle: one of its cells hangs on this one"
+        self.new[k] = x
+        return ""
+
+    @staticmethod
+    def _holds(n: tuple, at: tuple) -> bool:
+        return n[1] == at[0] and n[2] <= at[1] <= n[4] and n[3] <= at[2] <= n[5]
+
+    def below(self, keys: list) -> set:
+        """These cells and all that hang on them, the new formulas too."""
+        out, more = set(keys), set(keys)
+        while more:
+            more = ({x.key for x in self.b.after(list(more))} | {at for at, x in self.new.items() if any(self._holds(n, k) for n in x.refs for k in out)}) - out
+            out |= more
+        return out
 
 
 def two_ways(text: str) -> bool:
@@ -312,7 +375,7 @@ def write(path, values: dict, out, labels: dict | None = None, sources: dict | N
     blank = [p["cell"] for k, p in t.places.items() if p.get("blank") and k not in put]
     return {"xlsx": str(out), "placed": placed, "labels": named, "not_placed": refused, "blank": blank, "sources": said,
             "old_sources": {f"{k[0]}!{letters(k[2])}{k[1]}": " ".join(y.v.split()) for k, y in olds.items()},
-            **_after(t.b, out, [k for k, p in t.places.items() if p.get("blank") and k not in put], check)}
+            **_after(t, out, [k for k, p in t.places.items() if p.get("blank") and k not in put], check)}
 
 
 def _old_source(b: Book, k: tuple) -> Cell | None:
@@ -406,6 +469,8 @@ class _Xml:
 
     def _one(self, attrs: str, kind: str, text: str) -> str:
         p = self.p
+        if kind == "f":
+            return f"<{p}c{attrs}><{p}f>{escape(text)}</{p}f></{p}c>"
         if kind == "s":
             return f'<{p}c{attrs} t="inlineStr"><{p}is><{p}t xml:space="preserve">{escape(text)}</{p}t></{p}is></{p}c>'
         return f'<{p}c{attrs}{chr(32) + "t=" + chr(34) + "b" + chr(34) if kind == "b" else ""}><{p}v>{text}</{p}v></{p}c>'
@@ -429,6 +494,15 @@ class _Xml:
         return n
 
 
+    def first_results(self, cells: dict) -> None:
+        """The results of formulas that have only just been written: {(row, column): value}."""
+        p = self.p
+        for (r, c), v in cells.items():
+            kind, text = ("e" if v.startswith("#") else "str", v) if isinstance(v, str) else _stored(v)
+            self.xml = re.sub(rf'(<{p}c\b[^>]*?\br="{letters(c)}{r}"[^>]*?)>(<{p}f>[^<]*</{p}f>)(?=</{p}c>)',
+                              lambda m: m[1] + (f' t="{kind}"' if kind != "n" else "") + f">{m[2]}<{p}v>{escape(text)}</{p}v>", self.xml, count=1)
+
+
 def _same(v, stored: str, attrs: str) -> bool:
     if v is None:
         return False
@@ -450,6 +524,8 @@ def _col(a: str) -> int:
 
 def _stored(v, since_1904: bool = False) -> tuple:
     """(kind, text) of a value as a cell stores it."""
+    if isinstance(v, Formula):
+        return "f", v[1:]
     if isinstance(v, bool):
         return "b", str(int(v))
     if isinstance(v, (int, float)):
@@ -478,7 +554,7 @@ def _put(path, put: dict, out, b: Book) -> None:
         for sh, cells in by_sheet.items():
             x = _Xml(z.read(parts[sh]).decode("utf-8-sig"))
             links = {at: a for at, (kind_, _) in cells.items() if kind_ == "s" and (a := _unlinked(b, sh, *at)) is not None}
-            x.put(cells, {**{at: a for at, (kind_, _) in cells.items() if kind_ == "n" and (a := _beside(b, sh, *at))}, **{at: a for at, a in links.items() if a}})
+            x.put(cells, {**{at: a for at, (kind_, _) in cells.items() if kind_ in "nf" and (a := _beside(b, sh, *at))}, **{at: a for at, a in links.items() if a}})
             x.unlink([f"{letters(c)}{r}" for r, c in links])
             new[parts[sh]] = x.xml
         new["xl/workbook.xml"] = _recalculates(z.read("xl/workbook.xml").decode("utf-8-sig"))
@@ -538,19 +614,20 @@ def _recalculates(xml: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ what it works out to
-def _after(b: Book, out, blank: list, check: bool) -> dict:
+def _after(t: Template, out, blank: list, check: bool) -> dict:
     """The errors and the failing checks of the filled workbook, recalculated. What only waits for a cell that is still blank is counted apart."""
     from engines.sheets.qa import values_or_why
-    if not b.formulas:
+    b, formulas = t.b, [*t.b.formulas, *t.new.values()]
+    if not formulas:
         return {"errors": [], "checks": [], "waiting": 0, "why": ""}
     wb, why = values_or_why(str(out)) if check else (None, "")
     at = {ws.title: wb.worksheets[k]._cells for k, ws in enumerate(b.wb.worksheets) if k < len(wb.worksheets)} if wb is not None else {}       # by position: LibreOffice cuts long names
     now: dict = {sh: {} for sh in b.sheets}
-    for x in b.formulas:
+    for x in formulas:
         now[x.sheet][x.r, x.c] = getattr(at.get(x.sheet, {}).get((x.r, x.c)), "value", None)
-    waits = {x.key for x in b.after(blank)}
+    waits = t.below(blank)
     errors, checks, waiting = [], [], 0
-    for x in b.formulas if wb is not None else ():
+    for x in formulas if wb is not None else ():
         v = now[x.sheet][x.r, x.c] = XV.own_error(x.f, now[x.sheet][x.r, x.c])
         x.v = v
         bad = isinstance(v, str) and v.startswith("#") and v in XV._ERRORS
@@ -566,7 +643,8 @@ def _after(b: Book, out, blank: list, check: bool) -> dict:
         for sh, cells in now.items():
             if cells and sh in parts:
                 x = _Xml(z.read(parts[sh]).decode("utf-8-sig"))
-                if x.results(cells):
+                x.first_results({at: v for at, v in cells.items() if (sh, *at) in t.new and v is not None})
+                if x.results(cells) or any(k[0] == sh for k in t.new):
                     new[parts[sh]] = x.xml
     if new:
         _save(out, new, out)
