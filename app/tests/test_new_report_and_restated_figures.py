@@ -222,3 +222,13 @@ def test_the_audit_finds_nothing_wrong_and_the_trace_leads_to_the_page(tmp_path)
     assert not bad and "Nothing wrong found" in text, text
     line = next(x for x in KT.excel_trace(str(tmp_path / "new.xlsx"), "Results!C6")[0].splitlines() if "AR 2025.pdf" in x)
     assert "page 14" in line and "11,300" in line, line
+
+
+@needs_office
+def test_an_empty_file_is_spread_and_one_with_figures_is_brought_up_to_date(tmp_path):
+    import test_statements_to_their_own_lines as T
+    from engines.sheets import new_report as N
+    got = N.bring_in([P.report(bs=None)], T.theirs(tmp_path / "ours.xlsx"), str(tmp_path / "a.xlsx"), T.MAP)
+    assert "As printed" in load_workbook(tmp_path / "a.xlsx").sheetnames and got["made"]
+    got = N.bring_in([_new()], _model(tmp_path / "m.xlsx"), str(tmp_path / "b.xlsx"))
+    assert "Changes" in load_workbook(tmp_path / "b.xlsx").sheetnames and got["changes"]

@@ -224,6 +224,42 @@ def read(path) -> dict:
     return {"file": Path(path).name, "sheets": t.b.sheets, "fill": fill}
 
 
+def as_text(got: dict) -> str:
+    """What read() found, a line for each row of cells side by side."""
+    out, runs = [], []
+    for p in got["fill"]:
+        sh, _, at = p["cell"].rpartition("!")
+        r, c = coordinate_to_tuple(at)
+        same = (sh, r, p["label"], p.get("unit"), p["format"], "blank" in p, tuple(p.get("choices", ())))
+        if runs and runs[-1][0] == same and runs[-1][1][-1][0] == c - 1:
+            runs[-1][1].append((c, p))
+        else:
+            runs.append((same, [(c, p)]))
+    for (sh, r, label, unit, fmt, blank, choices), cells in runs:
+        a, z = cells[0][0], cells[-1][0]
+        heads = [str(p.get("period") or p.get("heading") or "") for _, p in cells]
+        out.append(f"{sh}!{letters(a)}{r}{f':{letters(z)}{r}' if z != a else ''}  {label}" + (f" | {', '.join(heads)}" if any(heads) else "") + (f" | {unit}" if unit else "") + (f" | {fmt}" if fmt != "General" else "")
+                   + (f" | one of: {', '.join(choices[:12])}" if choices else "") + (" | empty" if blank else f" | now {', '.join(str(p['value']) for _, p in cells)}"))
+    n, empty = len(got["fill"]), sum("blank" in p for p in got["fill"])
+    return (f"{got['file']}: {empty} empty cell{'s' * (empty != 1)} to fill and {n - empty} that hold{'s' * (n - empty == 1)} an input already.\n" + "\n".join(out)) if n else f"{got['file']} has no cell that waits for a figure."
+
+
+def told(got: dict) -> str:
+    """What write() did, in sentences."""
+    out = [f"{len(got['placed'])} value{'s' * (len(got['placed']) != 1)} placed. Every other part of the file is as it was."]
+    if got["not_placed"]:
+        out.append("Not placed: " + "; ".join(f"{x['cell']}, {x['why']}" for x in got["not_placed"]) + ".")
+    if n := len(got["blank"]):
+        out.append(f"Still empty: {', '.join(got['blank'][:30])}{f' and {n - 30} more' if n > 30 else ''}." + (f" {got['waiting']} result{'s wait' if got['waiting'] != 1 else ' waits'} for them." if got["waiting"] else ""))
+    if got["errors"]:
+        out.append("These formulas end in an error now: " + ", ".join(got["errors"][:20]) + ".")
+    if got["checks"]:
+        out.append("These checks of the file fail now: " + ", ".join(got["checks"][:20]) + ".")
+    if got["sources"]:
+        out.append("The template has no column for sources; say them in your answer: " + "; ".join(f"{k}: {v}" for k, v in got["sources"].items()) + ".")
+    return "\n".join([*out, *([got["why"]] if got["why"] else [])])
+
+
 # --------------------------------------------------------------------------------------------------------- filling it
 def write(path, values: dict, out, labels: dict | None = None, sources: dict | None = None, check: bool = True) -> dict:
     """The template with the values written in and nothing else touched. labels: {cell: new words} for titles, names and typed years. sources:

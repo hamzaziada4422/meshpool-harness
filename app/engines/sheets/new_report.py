@@ -235,3 +235,16 @@ def _changes(ws, got: dict, results: list, r: O.Report, clean: bool, folder: Pat
     table("Main results", results, ("Result", "", "Before", "Now", "Change", "Cell", "", ""))
     for c, w in zip("ABCDEFGH", (40, 10, 16, 16, 14, 20, 48, 40)):
         ws.column_dimensions[c].width = w
+
+
+def bring_in(fins: list, workbook, out, map: dict | None = None) -> dict:
+    """The reports in the person's own workbook: one that holds figures for printed years is brought up to date with the newest report, an empty one
+    is filled (own_lines.spread)."""
+    t, fins = F.Template(workbook), sorted((f for f in fins if f.years), key=lambda f: -max(f.years))
+    if not fins:
+        raise ValueError("No statement with years was read, so there is nothing to bring in.")
+    r = O.Report(fins[0])
+    given = {O.SC.fold(k) for k in map or {}}
+    if any(x is not None and x.typed and (r.find(label) or O.SC.fold(label) in given) for label, _, _, x in _own(t, max(fins[0].years))[0]):
+        return update(workbook, fins[0], out, map)
+    return O.spread(fins, workbook, out, map)
