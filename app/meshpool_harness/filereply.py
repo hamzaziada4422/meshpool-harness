@@ -705,3 +705,14 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
             if line not in said:
                 out.append(line)
     return " ".join(out[:4])
+
+
+_SAID: list = []
+
+
+def names_a_problem(reply) -> bool:
+    """Whether problems() stands in a reply: what is said under it can't say then that no problem was found. The deck had words over words,
+    and the PDF made from it "no problems found", in one answer."""
+    if not _SAID:
+        _SAID.append(re.compile("|".join(re.escape(x).replace(r"\{f\}", r"[^\n]{1,200}?").replace(r"\{at\}", r"[^\n]{0,300}?") for w in _SAY.values() for x in w)))
+    return bool(_SAID[0].search(str(reply or "")))

@@ -558,6 +558,9 @@ def open_doubt(reply) -> bool:
     paras = [p.strip() for p in re.split(r"\n\s*\n", str(reply or "")) if p.strip()]
     if not paras:
         return False
+    from meshpool_harness.filereply import names_a_problem
+    if names_a_problem(reply):                         # the end-of-turn check named an open fault in the reply itself
+        return True
     last = paras[-1]
     return last.rstrip("*_ )\"'").endswith("?") or bool(_DOUBT.search(last)) or bool(_DOUBT.search(paras[0]))
 
@@ -629,6 +632,9 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     cline = str(sm.get("line") or "").strip()
     if not look and not cline:
         return "", ""
+    from meshpool_harness.filereply import names_a_problem
+    if any(names_a_problem(r) for r in (reply if isinstance(reply, (list, tuple)) else [reply])):      # a clean look at one file is no word on the others
+        look = re.sub(r"(?i)^(Checked)(?: as [^:]+)?: (?:found nothing to fix|no problems found)\.", r"\1 it.", re.sub(r"(?i); (?:no problems found|found nothing to fix)(?=\.)", "", look))
     full = (merge_line(look, cline, reply=reply) if look and cline else "") or " ".join(x for x in (look, cline) if x)
     fixed = still = 0
     named: list = []                                   # what is still open, by name (Maya, round 4: "1 to look at" said
