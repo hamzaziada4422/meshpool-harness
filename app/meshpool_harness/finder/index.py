@@ -160,7 +160,7 @@ def _chat_parts(d: dict) -> list[tuple[str, str]]:
 def chat_parts(folder: Path, d: dict) -> list[tuple[str, str]]:
     """What the chat's page shows (transcript.jsonl), in order: `d`, the saved conversation, holds only a summary of the
     beginning once a long chat was shortened. What only `d` has is added: the first messages of a chat too long for its
-    transcript, and what was said later in the terminal."""
+    transcript, and what was said in the terminal by an older version, also in between."""
     from meshpool_harness import session_store as SS
     from meshpool_harness.agent import compaction as K
     kept = _chat_parts(d)
@@ -170,10 +170,15 @@ def chat_parts(folder: Path, d: dict) -> list[tuple[str, str]]:
         shown = []
     if not shown:
         return kept
-    there = {t for _, t in shown}
-    both = [i for i, (_, t) in enumerate(kept) if t in there] or [len(kept)]
-    first, last = ([p for p in some if not p[1].startswith(K.MARK)] for some in (kept[:both[0]], kept[both[-1] + 1:]))
-    return first + shown + last
+    there = {t: i for i, (_, t) in reversed(list(enumerate(shown)))}
+    more: dict = {}                                            # what only `d` has, by the place on the page it stands before
+    at = 0
+    for part in kept:
+        if part[1] in there:
+            at = max(at, there[part[1]] + 1)
+        elif not part[1].startswith(K.MARK):
+            more.setdefault(at, []).append(part)
+    return [p for i in range(len(shown) + 1) for p in (*more.get(i, ()), *shown[i:i + 1])]
 
 
 def _file_text(p: Path) -> str:

@@ -528,3 +528,15 @@ def test_a_chat_too_long_for_its_page_keeps_its_first_messages_in_the_search(see
     SS.TranscriptLog(A.SESSIONS / "c-long").append([{"type": "user", "text": "More."}, {"type": "assistant", "text": "Fine."}])
     d = A.SESSIONS / "c-long"
     assert [t for _, t in I.chat_parts(d, SS.read(d))] == ["The first rule is teal.", "Yes.", "More.", "Fine."]
+
+
+def test_what_was_said_in_the_terminal_between_two_messages_of_the_page_stays_in_the_search(seeded):
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.finder import index as I
+    _chat("c-mid", "Mixed", "Page one.", "Ok.", "The terminal says kumquat.", "Ok.", "Page two.", "Done.", "Persimmon too.", "Ok.")
+    d = A.SESSIONS / "c-mid"
+    SS.TranscriptLog(d).append([{"type": t, "text": x} for t, x in (("user", "Page one."), ("assistant", "Ok."), ("user", "Page two."), ("assistant", "Done."))])
+    A.list_dirty()
+    assert [t for _, t in I.chat_parts(d, SS.read(d))] == ["Page one.", "Ok.", "The terminal says kumquat.", "Page two.", "Done.", "Persimmon too."]
+    for q in ("kumquat", "persimmon"):
+        assert [h["id"] for h in A.search(q)] == ["c-mid"]
