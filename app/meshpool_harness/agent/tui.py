@@ -85,7 +85,7 @@ COMMANDS = [
     ("git", "[stage|unstage|commit|push|pull|switch|branch]", "Git status, staging, commits and branches"),
     ("pr", "[N|open|merge N|ready N|comment N|diff N]", "pull requests on GitHub: list, details, open, merge"),
     ("ci", "[rerun [RUN_ID]]", "this branch's checks, workflow runs and deployments"),
-    ("doctor", "", "find problems in settings, hooks, rules, MCP servers, skills and sub-agents"),
+    ("doctor", "", "find problems in the settings files and on this computer"),
     ("agents", "", "saved sub-agents (agents/*.md)"),
     ("btw", "<question>", "a quick side question; not added to the conversation"),
     ("add-dir", "<folder>", "let the agent read and edit in another folder too"),
@@ -663,6 +663,14 @@ class Terminal:
                 self.p(st.dim(f"{tag}: {ev.get('text') or ev.get('status', '')}"))
         elif t == "status":
             self.p(st.dim("  " + ev["text"]))
+        elif t == "search_rest":                    # every web search rests: until when, and what avoids it
+            from meshpool_harness.web import rest_line
+            self._flush_text()
+            self.p(st.dim("  " + rest_line(ev)))
+        elif t == "stronger_model":                 # a deck or a financial model on an economy model (core/build_model.py)
+            from meshpool_harness.core.build_model import line
+            self._flush_text()
+            self.p(st.dim("  " + line(ev)))
         elif t == "plan":
             self._plan(ev.get("entries") or [])
         elif t == "usage":
@@ -1982,6 +1990,7 @@ class Session(SharedCommands, GitCommands):
     def cmd_doctor(self, arg):
         from meshpool_harness import doctor as DR
         st = self.term.st
+        self.term.p(st.dim("  Looking at your settings files and this computer. This takes up to 15 seconds."))
         text, code = DR.report(str(self.agent.root))
         for line in text.splitlines():
             self.term.p("  " + (st.red(line) if line.startswith("error") else st.amber(line) if line.startswith("warning")

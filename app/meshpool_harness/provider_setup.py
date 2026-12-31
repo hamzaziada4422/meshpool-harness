@@ -539,6 +539,8 @@ def save(base_url: str, api_key=None, wire: str = "auto", default_model: str = "
             vals[k] = ""                                 # like its api-version: never sent with another key
     if changed and (C.read().get("MH_SUBAGENT_MODEL") or "").strip():
         vals["MH_SUBAGENT_MODEL"] = ""                  # named a model of the old endpoint
+    if changed and (C.read().get("MH_BUILD_MODEL") or "").strip():
+        vals["MH_BUILD_MODEL"] = ""                     # so did the model for decks
     C.write(vals)                                        # one atomic replace of the settings file
     for k, v in vals.items():                            # Meshpool's own copy from now on: a later
         if v:                                            # load_into_env(override=True) must not take these

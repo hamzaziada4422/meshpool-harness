@@ -85,7 +85,9 @@ HELP = {
     "uninstall": "Usage: meshpool uninstall\nRemove the terminal install: the meshpool command, its private Python and "
                  "packages. Your settings, key, chats and usage stay where they are.",
     "doctor": "Usage: meshpool doctor [FOLDER] | --failures [--days N] [--json]\nFind problems in settings, hooks, rules, "
-              "MCP server lists, skills and sub-agents. --failures lists the failures meshpool recorded on this "
+              "MCP server lists, skills and sub-agents, then look at this computer: LibreOffice, scanned pages, disk space, "
+              "the model service and web search, one line each. It makes no paid call, takes up to 15 seconds, and exits "
+              "with 1 only for an error in the files. --failures lists the failures meshpool recorded on this "
               "computer (LibreOffice, MCP servers, harnesses, engines, the app), grouped, most important first.",
 }
 TOPICS = {

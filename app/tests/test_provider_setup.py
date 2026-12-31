@@ -223,10 +223,13 @@ def test_save_keeps_key_when_omitted_and_never_returns_it(home, servers):
 def test_save_clears_old_picker_cache_and_subagent_model(home, servers):
     from meshpool_harness.ui import workbench as W
     o = servers("openai")
-    C.write({"MH_SUBAGENT_MODEL": "old-endpoint-model"})
+    C.write({"MH_SUBAGENT_MODEL": "old-endpoint-model", "MH_BUILD_MODEL": "old-endpoint-model"})
     W._MODELS.update(t=9e12, key="x", rows=[{"id": "old"}], error="")
     PS.save(o.url + "/v1", "sk-good-key-1234", "openai", "gpt-a", allow_custom=True)
-    assert W._MODELS["rows"] == [] and C.read()["MH_SUBAGENT_MODEL"] == ""
+    assert W._MODELS["rows"] == [] and C.read()["MH_SUBAGENT_MODEL"] == "" == C.read()["MH_BUILD_MODEL"]
+    C.write({"MH_BUILD_MODEL": "gpt-b"})                                       # the same endpoint again: the choice stays
+    PS.save(o.url + "/v1", None, "openai", "gpt-a", allow_custom=True)
+    assert C.read()["MH_BUILD_MODEL"] == "gpt-b"
 
 
 def test_existing_settings_still_work(home, monkeypatch):

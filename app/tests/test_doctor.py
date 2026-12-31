@@ -18,16 +18,22 @@ def home(tmp_path, monkeypatch):
     return h
 
 
+@pytest.fixture()
+def files_only(monkeypatch):
+    """Only the part about the files: what doctor says about the computer itself is in test_doctor_machine.py."""
+    monkeypatch.setattr(DR, "machine", lambda root=".": [])
+
+
 def _problems(root):
     return [(r["level"], r["problem"]) for r in DR.check(root)]
 
 
-def test_a_clean_setup_has_no_problems(home, tmp_path):
+def test_a_clean_setup_has_no_problems(home, files_only, tmp_path):
     text, code = DR.report(tmp_path)
     assert code == 0 and "No problems" in text
 
 
-def test_broken_files_are_reported(home, tmp_path):
+def test_broken_files_are_reported(home, files_only, tmp_path):
     (home / "meshpool.config").write_text("MH_MODEL=x\nnot a setting line\nFOO=1\n")
     (home / "hooks.json").write_text(json.dumps({"PreToolUse": [{"matcher": "bash"}],
                                                  "BeforeEverything": [{"command": "x"}],
@@ -78,7 +84,7 @@ def test_shipped_skills_are_valid_yaml():
         assert isinstance(yaml.safe_load(t[3:t.find("\n---", 3)]), dict), f
 
 
-def test_cli_doctor(home, tmp_path, capsys):
+def test_cli_doctor(home, files_only, tmp_path, capsys):
     from meshpool_harness import cli
     assert cli.main(["doctor", str(tmp_path)]) == 0
     assert "No problems" in capsys.readouterr().out

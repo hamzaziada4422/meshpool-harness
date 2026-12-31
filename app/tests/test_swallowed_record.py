@@ -4,6 +4,7 @@ import errno
 import inspect
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -25,7 +26,6 @@ SECRET = f"cannot open /home/amal/Salaries 2026.xlsx for amal@example.com with {
 @pytest.fixture(autouse=True)
 def _off(monkeypatch):
     monkeypatch.delenv("MH_DEBUG", raising=False)
-    getattr(SW, "_forget", lambda: None)()                                 # (a clean start, where there is a way to)
 
 
 def _mine(where):
@@ -152,3 +152,173 @@ def test_it_keeps_no_error_alive():
     del e
     gc.collect()
     assert ref() is None and _mine("rec.alive")
+
+
+# ---- the same fault by other ways in: text where a name or a number is expected ----------------------------------------
+
+def _shown():
+    return json.dumps(SW.recent(), ensure_ascii=False) + DG.report().split("Last ")[0]
+
+
+def test_an_error_number_that_is_a_text_or_a_persons_number():
+    for no in ("Amal Hassan", 29801011234567, -5, True, 28.0, None):
+        _raise(OSError(no, "x"), "rec.number")
+    got = _mine("rec.number")                                              # (Python makes a PermissionError of True)
+    assert [r["errno"] for r in got] == [None] * len(got) and sum(r["count"] for r in got) == 6
+    assert "Amal Hassan" not in _shown() and "29801011234567" not in _shown()
+
+
+@pytest.mark.parametrize("folder", ["/home/amal/engines/", "/home/amal/رواتب/meshpool_harness/", "C:\\Users\\amal\\engines\\", "engines/", ""])
+def test_a_persons_script_in_a_folder_named_like_ours(folder):
+    try:
+        exec(compile("1/0", folder + "Salaries.py", "exec"), {})
+    except ZeroDivisionError as e:
+        SW.swallowed(e, "rec.lookalike")
+    assert all(r["file"] == "" and r["line"] == 0 for r in _mine("rec.lookalike")) and _mine("rec.lookalike")
+    assert "Salaries" not in _shown() and "رواتب" not in _shown()
+
+
+@pytest.mark.parametrize("where", ["amal@example.org", "/home/amal/رواتب.xlsx", "C:\\Users\\amal\\Salaries.xlsx", "Amal Hassan could not",
+                                   "رواتب", "read " + KEY, 5, b"amal", ("amal",)])
+def test_a_place_that_is_not_a_name_is_left_out(where):
+    _raise(TypeError("a"), where)
+    r = SW.recent()[0]
+    assert r["where"] == "" and r["error"] == "TypeError"
+    assert "amal" not in str(r).lower()
+
+
+def test_the_name_stays_and_what_was_put_behind_it_goes():
+    _raise(ValueError("a"), "engines.research.dossier._chat_json[amal@example.org]")
+    _raise(ValueError("a"), f"rec.with.{'k' * 30}", key="k" * 30)
+    _raise(ValueError("a"), "rec.short.key", key="e")                       # a stub of a key hides nothing
+    assert _mine("rec.short.key")
+    _raise(type("رواتب", (Exception,), {})("a"), "rec.class")
+    assert _mine("engines.research.dossier._chat_json") and "kkkk" not in _shown() and "amal@" not in _shown()
+    assert _mine("rec.class")[0]["error"] == "" and "رواتب" not in _shown()
+
+
+# ---- right inputs, and every place the app has -------------------------------------------------------------------------
+
+def _sources():
+    for top in ("meshpool_harness", "engines"):
+        for f in sorted((APP / top).rglob("*.py")):
+            yield f, f.read_text(encoding="utf-8")
+
+
+def test_every_place_in_the_app_is_named_in_the_report():
+    """The removers go over the report too: "refresh_token: OSError" would lose its error."""
+    names = {n for _, t in _sources() for n in re.findall(r"\bswallowed\(\w+, *\"([^\"]+)\"[,)]", t)}
+    assert len(names) > 500
+    names, lost = sorted({n.split(" ")[0] for n in names} | {"core.chatgpt.refresh_token", "ui.account_api.api_key"}), []
+    for i in range(0, len(names), SW.KINDS):
+        for n in names[i:i + SW.KINDS]:
+            _raise(OSError(errno.ENOSPC, "x"), n)
+        text = DG.report()
+        lost += [n for n in names[i:i + SW.KINDS] if f"\n{n}, OSError ENOSPC, 1 time, " not in text]
+    assert not lost
+
+
+def test_every_small_door_passes_the_error_on():
+    n = 0
+    for f, t in _sources():
+        for name, door in re.findall(r"^(?=def (\w+)\(\w+[^,()]*, where[^,()]*\))(def .*?)(?=^\S|\Z)", t, re.S | re.M):
+            if "core.swallowed" in door:
+                ns = {}
+                exec("from __future__ import annotations\n" + door, ns)
+                n += 1
+                _raise(ValueError("a"), f"rec.every.{n}", note=ns[name])
+                assert SW.recent()[0]["where"].endswith(f"rec.every.{n}"), (f, door)      # (one puts its module before it)
+    assert n > 90
+
+
+def test_a_call_without_a_place_does_not_stop_the_work(tmp_path, monkeypatch):
+    """The slide library calls it like that: a labels file that can't be read ended in a TypeError."""
+    from engines.forge.assets import registry as RG
+    monkeypatch.setattr(RG, "_LABELS", dict(RG._LABELS, key=None))
+    monkeypatch.setattr(RG, "label_paths", lambda: [tmp_path])              # there, and no file
+    assert RG.labels() == {}
+    r = SW.recent()[0]
+    assert r["file"] == "engines/forge/assets/registry.py" and r["line"] and r["where"] == "" and r["errno"] == errno.EISDIR
+
+
+def test_with_the_debug_setting_it_is_written_and_kept(monkeypatch, capsys):
+    monkeypatch.setenv("MH_DEBUG", "1")
+    _raise(ValueError("bad chart"), "rec.debug")
+    assert capsys.readouterr().err == "[swallowed] rec.debug: ValueError: bad chart\n"
+    assert _mine("rec.debug")[0]["count"] == 1
+
+
+# ---- cost, locks, other processes --------------------------------------------------------------------------------------
+
+def test_a_hundred_thousand_calls_from_several_threads():
+    err = []
+    for i in range(80):
+        try:
+            raise ValueError(str(i))
+        except ValueError as e:
+            err.append(e)
+    spent = []
+
+    def go(k):
+        t0 = time.thread_time()
+        for i in range(12_500):
+            SW.swallowed(err[(i + k) % 80], f"rec.load.{(i + k) % 80}")
+        spent.append(time.thread_time() - t0)
+    ts = [threading.Thread(target=go, args=(k,)) for k in range(8)]
+    [t.start() for t in ts]
+    [t.join(60) for t in ts]
+    assert len(spent) == 8 and len(SW.recent()) == 50
+    each = sum(spent) / 100_000 * 1e6
+    print(f"{each:.1f} microseconds a call")
+    assert each < 100                                                       # about 3 when the computer is free
+
+
+def test_an_object_that_is_cleaned_up_while_the_record_is_open():
+    """A finaliser runs in whatever thread happens to be there, also in the middle of a call here."""
+    done = []
+
+    def go():
+        with SW._LOCK:
+            _raise(ValueError("a"), "rec.again")
+            done.append(1)
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    t.join(10)
+    assert done
+
+
+JOB = """
+import sys
+sys.path.insert(0, %r)
+from meshpool_harness.agent.office_jobs import guard_from_env
+from meshpool_harness.core.swallowed import swallowed
+guard_from_env()
+for i in range(5000):
+    try:
+        raise OSError(28, "cannot save /home/amal/رواتب.xlsx for amal@example.org with %s")
+    except OSError as e:
+        swallowed(e, "rec.job")
+for i in range(1000):
+    swallowed(ValueError(str(i)), "rec.job.many_%%d" %% i)
+print("built")
+"""
+
+
+@pytest.mark.parametrize("job", [True, False])
+def test_a_build_leaves_its_own_with_its_trace(tmp_path, job):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MH_JOB")}
+    if job:
+        env["MH_JOB_OUT"] = str(tmp_path)
+    out = subprocess.run([sys.executable, "-c", JOB % (str(APP), KEY)], capture_output=True, text=True, timeout=60, env=env, cwd=tmp_path)
+    assert out.stdout.strip() == "built", out.stderr[-500:]
+    f = tmp_path / "trace.jsonl"
+    if not job:
+        assert not f.exists()
+        return
+    text = f.read_text(encoding="utf-8")
+    rows = [r for r in map(json.loads, text.splitlines()) if r["kind"] == "swallowed"]
+    mine = [r for r in rows if r["where"] == "rec.job"]
+    assert [r["count"] for r in mine] == [1, 10, 100, 1000]                 # not 5000 lines
+    assert mine[0]["error"] == "OSError" and mine[0]["errno"] == 28 and mine[0]["first"] <= mine[-1]["last"]
+    assert len(rows) == 200
+    assert not re.search(r"amal|رواتب|cannot save|mk-", text)

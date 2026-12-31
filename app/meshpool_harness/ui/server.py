@@ -547,6 +547,8 @@ def onboard(body: dict) -> dict:
                 MH_API_VERSION=(r.get("api_version") or "") if kind in ("azure-classic", "azure-foundry") else "")
     if (C.read().get("MH_SUBAGENT_MODEL") or "").strip() and not PS._same_endpoint(used, PV.key_base()):
         vals["MH_SUBAGENT_MODEL"] = ""                   # named a model of the old endpoint
+    if (C.read().get("MH_BUILD_MODEL") or "").strip() and not PS._same_endpoint(used, PV.key_base()):
+        vals["MH_BUILD_MODEL"] = ""                      # so did the model for decks
     C.write(vals)
     HR.apply_env(vals)
     return {"ok": True, "base_url": used, **({"spend": spend} if spend else {}), **({"no_credit": True} if r.get("no_credit") else {})}
@@ -2008,7 +2010,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not hasattr(s_.agent, "side_question"):
                     raise ValueError("Side questions work with meshpool's own agents.")
                 return self._send(200, {"answer": s_.agent.side_question(str(self._json().get("question") or ""))})
-            m = re.fullmatch(r"/api/agent/([\w-]+)/(model|plan|goal|undo_plan|revert|route|harness|style|effort|internet)", u.path)
+            m = re.fullmatch(r"/api/agent/([\w-]+)/(model|build_model|plan|goal|undo_plan|revert|route|harness|style|effort|internet)", u.path)
             if m:
                 return self._send(200, A.session_action(m.group(1), m.group(2), self._json()))
             m = re.fullmatch(r"/api/agent/([\w-]+)/(rewind|fork)", u.path)     # back to a message / a new chat from it
