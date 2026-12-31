@@ -71,8 +71,8 @@ def test_european_thousands_beside_a_rate_with_a_decimal_comma_are_not_stated_as
 
 @pytest.mark.parametrize("title", ["Q1 results", "Statement of account", "Version 3", "Payment records"])
 def test_a_title_line_does_not_silence_the_dates_below_it(proj, title):
-    BF._save(proj / "t.xlsx", {"S": [[title], ["Date", "Amount"], ["03/04/2026", 5], ["05/06/2026", 6], ["07/08/2026", 9]]})
-    assert "day or the month first" in str(docread.extract(proj / "t.xlsx"))
+    BF._save(proj / "t.xlsx", {"S": [[title], ["Date", "Amount"], ["25/04/2026", 5], ["05/06/2026", 6], ["07/28/2026", 9]]})
+    assert "with the month first" in str(docread.extract(proj / "t.xlsx"))
 
 
 def test_a_closed_quote_that_holds_a_pasted_table_is_one_cell(proj):

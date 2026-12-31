@@ -766,7 +766,8 @@ def _heads(g: Grid, r: int, c: int) -> list[str]:
 
 
 def _dates(columns: dict[str, list[str]], real: dict | None = None) -> list[str]:
-    """columns: {name: its texts}. Day or month first: said when nothing in the file settles it, or when both are in one column."""
+    """columns: {name: its texts}. Day or month first: said when both are in one column. A column where every day is up to the 12th gets
+    no note: a heading, a title, a month beside it or the run of the dates can say the order, and nothing here can prove that none does."""
     kinds, out = {}, []
     for name, texts in columns.items():
         got = [(int(m[1]), int(m[3]), t) for t in texts if (m := _DATE.fullmatch(t))]
@@ -774,7 +775,6 @@ def _dates(columns: dict[str, list[str]], real: dict | None = None) -> list[str]
         if got:
             kinds[name] = (next((t for a, b, t in got if a > 12), ""), next((t for a, b, t in got if b > 12), ""),
                            next((t for a, b, t in got if a <= 12 and b <= 12 and a != b), ""), len(got))
-    settled = any(bool(a) != bool(b) for a, b, *_ in kinds.values())
     for name, (day, month, open_, n) in kinds.items():
         days = [d for d in (real or {}).get(name, [])]
         if day and month:
@@ -783,8 +783,6 @@ def _dates(columns: dict[str, list[str]], real: dict | None = None) -> list[str]
         elif day and not open_ and len(days) > 1 and n > 1 and all(d.day <= 12 for d in days):
             out.append(f"{NOTE}{name} has some dates as text, all with a day after the 12th, like \"{day.strip()}\", and real dates only up to the "
                        "12th: the real ones may have had their day and month swapped when the file was opened]")
-        elif open_ and not day and not month and not settled:
-            out.append(f"{NOTE}dates in {name}, like \"{open_.strip()}\", can have the day or the month first: nothing in the file settles it]")
     return out
 
 

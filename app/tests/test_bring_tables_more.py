@@ -244,9 +244,10 @@ def test_numbering_rates_and_three_decimals_are_not_open(tmp_path, rows):
 
 @pytest.mark.parametrize("text, note", [
     ("site;lat;lon\nCairo;30.044;31.235\nTanta;30.788;31.000\n", ""), ("site;lat\nCairo;30,044\nTanta;30,788\n", ""),
-    ("shop;KWD\nA;1.250\nB;2.375\n", ""), ("Item;Text\n1.100;Dig\n1.200;Fill\n", ""), ("m,score\nA,3-1-20\nB,2-2-20\n", ""),
-    ("shop;sales\nA;1.250\nB;2.375\n", ""), ("shop;sales\nA;1.250\nB;2.375,50\nC;2,375.50\n", "can be read as"), ("d,x\n03/04/2026,1\n04/05/2026,2\n", "day or the month first"),
-    ("Paid,x\n3-1-20,1\n2-2-20,2\n", "day or the month first")])
+    ("shop;KWD\nA;1.250\nB;2.375\n", ""), ("Item;Text\n1.100;Dig\n1.200;Fill\n", ""), ("m,score\nA,3-1-20\nB,2-2-20\n", ""), ("m,score\nA,3-14-20\nB,14-2-20\n", ""),
+    ("shop;sales\nA;1.250\nB;2.375\n", ""), ("shop;sales\nA;1.250\nB;2.375,50\nC;2,375.50\n", "can be read as"), ("d,x\n03/04/2026,1\n04/05/2026,2\n", ""),
+    ("Paid,x\n3-1-20,1\n2-2-20,2\n", ""),
+    ("Paid,x\n3-14-20,1\n14-2-20,2\n", "with the month first")])
 def test_the_heading_of_a_csv_settles_its_figures_and_dates(tmp_path, text, note):
     (tmp_path / "t.csv").write_text(text)
     notes = " ".join(_notes(docread.extract(tmp_path / "t.csv")))
@@ -330,8 +331,8 @@ def test_only_a_figure_with_one_reading_settles_another(tmp_path, rows, open_):
 @pytest.mark.parametrize("title, head, dates", [
     ("Ledger", "Date", True), ("Version 3", "Posted", True), ("Score sheet", "Due", True), ("Results", "Score", False), ("March", "Size", False)])
 def test_the_heading_right_above_says_what_a_column_holds(tmp_path, title, head, dates):
-    text = _read(lambda p: BF._save(p, {"S": [[title], [head, "Amount"], ["03/04/2026", 5], ["05/06/2026", 6]]}), tmp_path)
-    assert ("day or the month first" in text) is dates, text
+    text = _read(lambda p: BF._save(p, {"S": [[title], [head, "Amount"], ["25/04/2026", 5], ["05/26/2026", 6]]}), tmp_path)
+    assert ("with the month first" in text) is dates, text
 
 
 def test_a_title_does_not_make_the_figures_below_it_codes(tmp_path):

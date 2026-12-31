@@ -24,11 +24,28 @@ def _notes(text: str) -> list[str]:
 
 
 @pytest.mark.parametrize("dates, said", [
-    (("03/04/2026", "05/06/2026", "11/12/2026"), True), (("03/04/2026", "25/06/2026"), False), (("04/25/2026", "05/06/2026"), False),
+    (("03/04/2026", "25/06/2026", "06/25/2026"), True), (("03/04/2026", "05/06/2026", "11/12/2026"), False), (("03/04/2026", "25/06/2026"), False), (("04/25/2026", "05/06/2026"), False),
     (("2026-03-04", "2026-04-05"), False)])
 def test_a_date_that_could_be_day_or_month_first_is_said(tmp_path, dates, said):
+    """Only when the column itself is written both ways."""
     text = _read(lambda p: BF.text_dates(p, dates), tmp_path, "d.csv")
     assert bool(_notes(text)) is said, text
+
+
+@pytest.mark.parametrize("rows", [
+    *([["Invoice", head, "Paid"], ["A1", "03/04/2026", "yes"], ["A2", "05/06/2026", "no"], ["A3", "07/08/2026", "no"]] for head in (
+        "Date (DD/MM/YYYY)", "Date (MM/DD/YYYY)", "dd-mm-yyyy", "Date (day/month/year)", "D/M/Y", "JJ/MM/AAAA", "TT.MM.JJJJ", "يوم/شهر/سنة", "Date")),
+    [["All dates are day/month/year", "", ""], ["Invoice", "Date", "Paid"], ["A1", "03/04/2026", "yes"], ["A2", "05/06/2026", "no"]],
+    [["Invoice", "Date", "Date ISO"], ["A1", "03/04/2026", "2026-04-03"], ["A2", "05/06/2026", "2026-06-05"]],
+    [["Invoice", "Date", "Month"], ["A1", "03/04/2026", "April"], ["A2", "05/06/2026", "June"]],
+    [["Month start", "Paid"], *([f"01/{m:02d}/2026", "yes"] for m in range(1, 8))],
+    [["Invoice", "Date"], ["A1", "03/04/2026"], ["All dates are day first", ""]]])
+def test_dates_up_to_the_12th_are_not_called_open(tmp_path, rows):
+    """The note said "nothing in the file settles it" under a heading that did. What can settle it has no end, so nothing is said."""
+    csv = _read(lambda p: p.write_text("\n".join(",".join(row) for row in rows) + "\n", encoding="utf-8"), tmp_path, "d.csv")
+    book = _read(lambda p: BF._save(p, {"S": rows}), tmp_path)
+    assert "03/04/2026" in csv + book or "01/04/2026" in csv + book
+    assert not _notes(csv) and not _notes(book), csv + book
 
 
 @pytest.mark.parametrize("body, line", [
