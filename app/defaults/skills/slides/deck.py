@@ -3067,6 +3067,8 @@ class Page:
         over = stacked and not across and not whole and k > 1 and len({round(h, 6) for h in heights}) > 1 and all((v or 0) >= 0 for vs in series.values() for v in vs)
         if over:                                         # the height of the whole stack, as a figure over it
             series["Total"] = heights
+        if across and mark and not old:
+            names = _names_in_lines(names, 0.4 * box.w - 0.15)
         ch = self._chart(box, kind, names, series, title, fmt)
         marks = self._marked(mark, names, asked, [*list(series.values())[:len(asked) - len(limits)], *([] for _ in limits)], None if old else 5)
         plot = ch.plots[0]
@@ -3161,6 +3163,7 @@ class Page:
         fmt = fmt or _fits_all({"": [v for v in [*lows, *highs, *limits.values()] if v is not None]})
         say = fmt.format if "{" in fmt else lambda v: _say(_finer(fmt, v), v)
         arab = bool(re.search(r"[\u0600-\u06ff]", str(what)))
+        names = _names_in_lines(names, 0.4 * box.w - 0.15)
         said = [f"{what}{'، ' if arab else ', '}{x}" for x in (("الأعلى", "الأدنى") if arab else ("high", "low"))]
         ch = self._chart(box, XL_CHART_TYPE.BAR_CLUSTERED, names, {said[0]: highs, said[1]: lows}, title, fmt, legend=False)
         part, plot, va = self._part_of(ch), ch.plots[0], ch.value_axis
@@ -3200,7 +3203,7 @@ class Page:
             more = {n: 1.15 * ring * sum(1 for _, j, i in dots if j is None and i == 1 + k) for k, n in enumerate(limits)}
             size = {n: _wide(w, LABEL, True) + 0.05 + more[n] for n, w in words.items()}
             over = max(_high(LABEL), ring if any(more.values()) else 0) + 0.06 if limits else 0.05
-            left = min(0.4 * b.w, max((_wide(bit, LABEL) for n in names for bit in str(n).split("\n")), default=0) + 0.15)
+            left = min(0.6 * b.w, max((_wide(bit, LABEL) for n in names for bit in str(n).split("\n")), default=0) + 0.15)
             wide, tall = b.w - left - 0.05, b.h - over - 0.05
             at_row = {j: sum(1 for _, x, i in dots if (0 if x is None else x) == j and (x is not None or i == 0)) for j in range(rows)}
             wordy = [(None if v is None else _wide(say(v), LABEL) + gap) for v in highs], [(None if v is None else _wide(say(v), LABEL) + gap) for v in lows]
@@ -3332,6 +3335,7 @@ class Page:
             s.smooth = False
             s.format.line.width = Pt(2.75)
             self._tone(s.format.line, color)
+            _dots_between_gaps(s, color, self._tone)
             for j in range(len(names)):
                 if ((j, i) in points or (j, None) in points and i >= len(limits)) and s.values[j] is not None:
                     dot = s.points[j].marker
@@ -3370,6 +3374,8 @@ class Page:
         rows = math.ceil(n / per)
         cells = [b for _ in range(rows) for b in box.cols(*[1] * per, gap=gap)][:n]
         cw, size = cells[0].w, LABEL + 2
+        if lying:
+            names = _names_in_lines(names, 0.45 * cw - 0.12)
         if cw < 1.7:
             self.fault("the small charts are too narrow to read: give them a wider box")
         small, frames, kind = [], [], XL_CHART_TYPE.LINE if lines else XL_CHART_TYPE.BAR_CLUSTERED if lying else XL_CHART_TYPE.COLUMN_CLUSTERED
@@ -3378,7 +3384,7 @@ class Page:
             small.append(self._text(Box(b.x, box.y, cw, tall, box.rtl), [x], size, INK, True, name="Heading"))
             frames.append(self._new_chart(Box(b.x, box.y, cw, 1), kind, names, {x: vs}, f"{x}: {title}"))
         made = [f.chart for f in frames]
-        least = lambda step: top(step) + rows * (tall + (0.24 * len(names) if lying else 0.95)) + gap * (rows - 1)        # noqa: E731
+        least = lambda step: top(step) + rows * (tall + (0.24 * sum(1 + n.count("\n") for n in names) if lying else 0.95)) + gap * (rows - 1)        # noqa: E731
         most = lambda step: top(step) + rows * (tall + max(1.6, 0.9 * cw)) + gap * (rows - 1)                            # noqa: E731
         self._add(f"the charts {str(title)[:40]!r}", box, [*heads, *small, *frames], least, lambda *_: 0.0, most, flex=True)
         part = self.parts[-1]
@@ -3401,6 +3407,7 @@ class Page:
                 s.smooth = False
                 s.format.line.width = Pt(2.25)
                 self._tone(s.format.line, color if not self._swallowed(color) else INK)
+                _dots_between_gaps(s, color if not self._swallowed(color) else INK, self._tone)
                 for j in own:
                     if vs[j] is not None:
                         dot = s.points[j].marker
@@ -3453,7 +3460,7 @@ class Page:
                 _down([frame], at + tall, row - tall)
             high = row - tall
             if lying:
-                left = min(0.45 * cw, max((_wide(bit, LABEL) for x in names for bit in str(x).split("\n")), default=0) + 0.12)
+                left = min(0.6 * cw, max((_wide(bit, LABEL) for x in names for bit in str(x).split("\n")), default=0) + 0.12)
                 spot, long, room = (left, 0.02, cw - left - 0.02, high - 0.04), cw - left - 0.02, max(wide, default=0) + 0.1
             else:
                 under, _ = _names_under(names, (cw - 0.1) / max(1, len(names)))
@@ -3490,7 +3497,7 @@ class Page:
         part, va, drawn = self._part_of(ch), ch.value_axis, list(ch.plots[0].series)
         said, label, top = [str(s.name) for s in drawn], _high(LABEL), va.maximum_scale
         last = [max((j for j, v in enumerate(vs) if v is not None), default=None) for vs in lines]
-        words = [said[i] if i < limits else f"{said[i]} {_say(_finer(fmt, lines[i][j]), lines[i][j])}" if j is not None else "" for i, j in enumerate(last)]
+        words = [said[i] if i < limits else _name_and_figure(said[i], _say(_finer(fmt, lines[i][j]), lines[i][j])) if j is not None else "" for i, j in enumerate(last)]
         size = [_wide(w, LABEL, i in loud) + 0.1 for i, w in enumerate(words)]
         now = {}                                             # {line: (where its words stand, how far they are moved up)}
 
@@ -3532,7 +3539,7 @@ class Page:
             lab.position = where
             _own_label(lab, _finer(fmt, lines[i][j]), i in loud or not name)
             if name or up:
-                _name_label(lab, i >= limits, -up / b.h, name)
+                _name_label(lab, i >= limits, -up / b.h, said[i] if name else "")
             if name:
                 lab.font.color.theme_color = self.deck._reads(MAIN) if inks[i] == MAIN else INK
 
@@ -3903,7 +3910,7 @@ class Page:
 
         def place(b):
             key = math.ceil(sum(0.4 + _wide(s.name, LABEL) for s in ch.plots[0].series) / b.w) * 1.5 * _high(LABEL) if ch.has_legend else 0
-            left = min(0.4 * b.w, max(max(_wide(bit, LABEL) for bit in str(n).split("\n")) for n in names) + 0.15)
+            left = min(0.6 * b.w, max(max(_wide(bit, LABEL) for bit in str(n).split("\n")) for n in names) + 0.15)
             wide, tall = b.w - left - 0.05, b.h - key - 0.1
             ring = max(0.16, min(_ring() / 72, 0.95 * tall / rows * (1 if stacked else max(thick, 0.7 / k))))
             sums = [[sum(v for v in c if v and s * v > 0) for c in zip(*bars)] if stacked else [s * max((s * v for v in c if v is not None), default=0) for c in zip(*bars)] for s in (1, -1)]
@@ -4053,7 +4060,7 @@ class Page:
         ends, ticks = [], []                                 # of each axis: (low, high), and the figures written at it
         for k, (words, ax) in enumerate(zip(axes, (ch.category_axis, ch.value_axis))):
             vs = [p[k] for p in at]
-            own = fmt if k and fmt and "{" not in fmt else _fits_all({"": vs})
+            own = fmt if k and fmt and "{" not in fmt else "0" if _all_years(vs) else _fits_all({"": vs})
             low, high, unit, out = _point_axis(words, vs, own, bool(corners))
             if out is not None:
                 self._remark(f'"{_one_line(words)}" says how far the axis runs, and {_one_line(names[out])} stands at {vs[out]:g}: correct the one or the other')
@@ -4159,7 +4166,7 @@ class Page:
                 for old in s._element.findall(qn("c:dLbls") + "/" + qn("c:dLbl")):
                     old.getparent().remove(old)              # of the layout before this one
                 if j in got:
-                    _point_name(s, got[j], size, j in marks, self.deck._on(hues[j]) if got[j] == XL_LABEL_POSITION.CENTER else INK)
+                    _point_name(s, got[j], size, j in marks, self.deck._on(hues[j]) if got[j] == XL_LABEL_POSITION.CENTER else INK, b.h)
             for old in told:
                 self.remarks.remove(old)
             told[:] = [f"there is no room for the name of {_some([_one_line(names[j]) for j in lost])}: give the chart the whole width, shorten the names, or show fewer points"] if lost else []
@@ -4655,7 +4662,7 @@ class Page:
         gf = self.slide.shapes.add_chart(kind, Inches(b.x), Inches(b.y), Inches(b.w), Inches(b.h), _chart_data(names, series.items()))
         gf.name, ch = "Chart", gf.chart
         gf._element.nvGraphicFramePr.cNvPr.set("descr", f"{title or 'Chart'}. " + "; ".join(     # read out to people who can't see it
-            f"{s}: " + ", ".join(f"{n} {round(v, 2):g}" for n, v in zip(names, vs) if v is not None)
+            f"{s}: " + ", ".join(f"{_one_line(n)} {round(v, 2):g}" for n, v in zip(names, vs) if v is not None)
             for s, vs in series.items() if s not in ("Below", "Label"))[:900])
         ch.font.size = Pt(LABEL)
         ch.font.color.theme_color = INK
@@ -4682,9 +4689,14 @@ class Page:
             if lay is None:
                 lay = etree.Element(qn("c:layout"))
                 ch.legend._element.find(qn("c:legendPos")).addnext(lay)
+            for old in list(lay):                            # a legend is written again when the chart gets another height
+                lay.remove(old)
             man = etree.SubElement(lay, qn("c:manualLayout"))
             for k, v in (("xMode", "edge"), ("yMode", "edge"), ("x", "0.004"), ("y", "0.012")):
                 etree.SubElement(man, qn("c:" + k)).set("val", v)
+        for ser in ch._chartSpace.iterfind(".//" + qn("c:lineChart") + "/" + qn("c:ser")):
+            if ser.find(f"{qn('c:spPr')}/{qn('a:ln')}/{qn('a:noFill')}") is not None:         # the numbers of the marks and the sum over a stack
+                _not_in_legend(ch, ser)
 
     def picture(self, box, path, about=""):
         """A picture inside the box, never stretched. about: what it shows, for people who can't see it."""
@@ -4934,6 +4946,18 @@ def _dashed(s):
     s.format.line.color.theme_color = INK
 
 
+def _dots_between_gaps(s, color, tone):
+    """A figure with a gap before and after it: no line reaches it, so it is a dot."""
+    vs = [None, *s.values, None]
+    for j in range(len(vs) - 2):
+        if vs[j + 1] is not None and vs[j] is None and vs[j + 2] is None:
+            dot = s.points[j].marker
+            dot.style, dot.size = XL_MARKER_STYLE.CIRCLE, 7
+            dot.format.fill.solid()
+            tone(dot.format.fill, color)
+            dot.format.line.fill.background()
+
+
 def _own_label(lab, fmt, bold=False):
     """The figure of one point, for a point that has its label in a place of its own."""
     lab.has_text_frame = False
@@ -4991,6 +5015,12 @@ def _axis_name(axis, lines, upright, x, y, rtl):
     _title_at(axis.axis_title, x, y)
 
 
+def _names_in_lines(names, room):
+    """The names beside bars that lie down, a longer one in lines that fit this room. The programs break a long name each in its own way and
+    take the room for it from the bars, and what the kit lays over them would stand beside its place."""
+    return ["\n".join(x for part in str(n).split("\n") for x in (_in_lines(part, LABEL, room) if _wide(part, LABEL) > room else [part])) for n in names]
+
+
 def _in_lines(text, size, width):
     """The words of a text in lines of this width. A line keeps the space at its end, so that the words stay apart for who reads the file."""
     out = []
@@ -5002,15 +5032,29 @@ def _in_lines(text, size, width):
     return [line + " " * (i < len(out) - 1) for i, line in enumerate(out)]
 
 
-def _name_label(lab, figure, down, name=True):
+def _name_and_figure(name, figure):
+    """"Leeds 12" at the end of a line, and "Phase 2: 12" where the name ends in a figure itself."""
+    return f"{name}{_after_name(name)}{figure}"
+
+
+def _after_name(name):
+    return ": " if re.search(r"\d\W*$", name) else " "
+
+
+def _name_label(lab, figure, down, name=""):
     """The label of a point says the name of its series too, and stands so far lower (a share of the chart) than its place."""
     dl = lab._get_or_add_dLbl()
-    dl.find(qn("c:showSerName")).set("val", str(int(name)))
+    dl.find(qn("c:showSerName")).set("val", str(int(bool(name))))
     dl.find(qn("c:showVal")).set("val", str(int(figure)))
     gap = etree.Element(qn("c:separator"))
-    gap.text = " "
+    gap.text = _after_name(name)
     dl.find(qn("c:showBubbleSize")).addnext(gap)
     dl.find(qn("c:txPr") + "/" + qn("a:bodyPr")).set("wrap", "none")
+    _moved(dl, down)
+
+
+def _moved(dl, down):
+    """The label stands so far lower (a share of the chart) than its place."""
     if dl.getparent().find(qn("c:extLst")) is None:                # or a label that is moved is tied to its point by a line
         dl.getparent().append(parse_xml('<c:extLst xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:ext uri="{CE6537A1-D6FC-4f65-9D91-7224C49458BB}" '
                                         'xmlns:c15="http://schemas.microsoft.com/office/drawing/2012/chart"><c15:showLeaderLines val="0"/></c:ext></c:extLst>'))
@@ -5066,6 +5110,11 @@ def _see_through(ch):
 
 _ENDS_SAID = re.compile(r"(?<![\w.,])([-\u2212]?\d+(?:\.\d+)?)\s?%?\s?(?:to|-|\u2013|\u2014|bis|à|a|إلى|الى)\s?([-\u2212]?\d+(?:\.\d+)?)(?![\w]|[.,]\d)")
 _SIZE_SAID = re.compile(r"(?i)\b(?:sizes?|sized|dots?|bubbles?|circles?|areas?|größe|kreise?|blasen?|taille|bulles?|cercles?|tamaño|círculos?|burbujas?)\b|حجم|دائرة|دوائر|فقاع")
+
+
+def _all_years(vs):
+    """Whether these are the years in which something opened: 2019, and not 2,019."""
+    return all(1900 <= v <= 2100 and v == int(v) for v in vs)
 
 
 def _point_axis(words, vs, fmt, halves):
@@ -5130,6 +5179,8 @@ def _beside(p, r, wide, high, inside):
     (x, y), p = p, XL_LABEL_POSITION
     out = {p.RIGHT: (x + r + 0.06, y - high / 2, x + r + 0.06 + wide, y + high / 2), p.LEFT: (x - r - 0.06 - wide, y - high / 2, x - r - 0.06, y + high / 2),
            p.ABOVE: (x - wide / 2, y + r + 0.03, x + wide / 2, y + r + 0.03 + high), p.BELOW: (x - wide / 2, y - r - 0.03 - high, x + wide / 2, y - r - 0.03)}
+    up = high / 2 + 0.03                                         # beside a point in the corner of the axes there is room only over the line
+    out |= {(w, up): (l, d + up, r_, u + up) for w, (l, d, r_, u) in list(out.items())[:2]}
     return {p.CENTER: (x - wide / 2, y - high / 2, x + wide / 2, y + high / 2), **out} if inside and wide <= 1.7 * r else out
 
 
@@ -5167,8 +5218,9 @@ def _free_places(asked, taken, cuts, area, first):
     return now, sorted(lost)
 
 
-def _point_name(s, where, size, bold, color):
-    """The label of a point is the name of its series."""
+def _point_name(s, where, size, bold, color, tall):
+    """The label of a point is the name of its series. where: its place, or (its place, how many inches it is moved up). tall: the chart."""
+    where, up = where if isinstance(where, tuple) else (where, 0)
     lab = s.points[0].data_label
     lab.position = where
     lab.font.size, lab.font.bold, lab.font.color.theme_color = Pt(size), bold, color
@@ -5176,6 +5228,8 @@ def _point_name(s, where, size, bold, color):
     dl.find(qn("c:showVal")).set("val", "0")
     dl.find(qn("c:showSerName")).set("val", "1")
     dl.find(qn("c:txPr") + "/" + qn("a:bodyPr")).set("wrap", "none")
+    if up:
+        _moved(dl, -up / tall)
 
 
 def _pin(ch, x, y, w, h):
@@ -5602,10 +5656,12 @@ def _line_plot(ch):
 
 
 def _not_in_legend(ch, ser):
+    legend, idx = ch._chartSpace.find(".//" + qn("c:legend")), ser.find(qn("c:idx")).get("val")
+    if any(x.get("val") == idx for x in legend.iterfind(qn("c:legendEntry") + "/" + qn("c:idx"))):
+        return
     gone = etree.Element(qn("c:legendEntry"))
-    etree.SubElement(gone, qn("c:idx")).set("val", ser.find(qn("c:idx")).get("val"))
+    etree.SubElement(gone, qn("c:idx")).set("val", idx)
     etree.SubElement(gone, qn("c:delete")).set("val", "1")
-    legend = ch._chartSpace.find(".//" + qn("c:legend"))
     (legend.findall(qn("c:legendEntry")) or [legend.find(qn("c:legendPos"))])[-1].addnext(gone)
 
 
@@ -8657,7 +8713,7 @@ def _chart_seen(space, title, comma):
         name = "" if _NO_NAME.fullmatch(r["name"]) else r["name"]
         ser = _heading(name)
         unsaid = r["kind"] == "points" and not (across if r.get("across") else axes)
-        if unsaid and vals and all(1900 <= v <= 2100 and v == int(v) for v in vals.values()):
+        if (unsaid or r.get("across")) and vals and _all_years(vals.values()):
             continue                                             # years along an axis
         if r["kind"] == "points":                                # what a dot says is named by the axis it is read from
             name = ", ".join(h.text for h in [ser, *(across if r.get("across") else axes)] if h.text)
