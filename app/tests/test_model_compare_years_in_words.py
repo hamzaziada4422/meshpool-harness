@@ -34,3 +34,24 @@ def test_the_right_page_is_right(page):
 def test_the_years_changed_places(page):
     passed_over = [r["name"] for r in _rows(PAGES[page]("2024", "2025")) if r["state"] == "right" and not r["look"]]
     assert not passed_over, passed_over
+
+
+UNSAID = {"this year and last year": "| EGP thousand | This year | Last year |", "heads without a year": "| EGP thousand | A | B |", "no word at all": "| EGP thousand | | |"}
+
+
+@pytest.mark.parametrize("head", UNSAID)
+@pytest.mark.parametrize("a, b", [("2025", "2024"), ("2024", "2025")])
+def test_a_page_that_does_not_say_its_years_is_one_to_look_at(head, a, b):
+    text = UNSAID[head] + "\n|---|---|---|\n" + "\n".join(f"| {n} | {V[n + ' ' + a]:,.0f} | {V[n + ' ' + b]:,.0f} |" for n in NAMES)
+    assert all(r["state"] == "right" and r["look"] for r in _rows(text)), _rows(text)
+
+
+def test_two_years_and_two_amounts_that_no_word_ties_together_are_to_be_looked_at():
+    text = "In EGP thousand, between 2024 and 2025 " + ", ".join(f"{n} moved {V[n + ' 2025']:,.0f} against {V[n + ' 2024']:,.0f}" for n in NAMES[:1]) + "."
+    rows = [r for r in _rows(text) if r["name"].startswith("Total assets")]
+    assert all(r["state"] == "right" and r["look"] for r in rows), rows
+
+
+@pytest.mark.parametrize("text, year", [("By Dec 25 we need it", set()), ("Dec-25", {"2025"}), ("31/12/24", {"2024"}), ("Dec'24", {"2024"}), ("a decision in Dec 25 stores", set())])
+def test_a_day_is_not_read_as_a_year(text, year):
+    assert MC._years(MC._full_years(text)) == year

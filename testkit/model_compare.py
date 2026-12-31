@@ -41,6 +41,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -245,7 +246,7 @@ def _rows(block: list[str]) -> list[tuple[bool, str]]:
     for ln in block:
         if not re.fullmatch(r"\|[\s:|-]*\|?", ln.strip()):
             cells = re.split(r"(?<!\\)\|", ln.strip().strip("|"))
-            rows.append([re.sub(r"\s*\[=.*\]$", "", c.strip()).strip() for c in cells])      # docread puts a cell's formula behind its value
+            rows.append([_full_years(re.sub(r"\s*\[=.*\]$", "", c.strip()).strip()) for c in cells])      # docread puts a cell's formula behind its value
 
     def is_amount(c: str) -> bool:                           # a number, its unit and next to nothing else; a year or FY32 is a head
         c, left = _plain(c), _plain(c)
@@ -284,12 +285,39 @@ def _lines(text: str) -> list[tuple[str, bool, str]]:
         if re.match(r"\[(?:first )?\d+ .*\]$", ln):            # docread's own remarks
             continue
         ln = re.sub(r"^\s*(?:[-*•>#]+|\d{1,2}[.)])\s+", "", ln).strip()
+        ln = _full_years(ln)
         out += [(head, True, s) for s in re.split(r"(?<=[.!?؟])\s+(?=\D)|[;؛]\s*", ln) if s.strip()]
     return out
 
 
 def _clauses(line: str) -> list[str]:
     return [line, *(c for c in re.split(r"(?<!\d)[,،]\s|,\s(?=\D)|\s(?:and|but|while|so)\s|\s[—–]\s", line) if c and c != line)]
+
+
+# Dec-25, Dec'25 anywhere, and Dec 25 or 31/12/25 as all there is in a cell: a year. "By Dec 25" in a sentence is a day
+_MONTH = (r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|janv|f[ée]vr?|mars|avr|mai|juin|juil|ao[ûu]t|d[ée]c|m[äa]rz|okt|dez)[a-z]*\.?")
+_SHORT = re.compile(rf"(?<!\w)({_MONTH})\s?[-'’]\s?(\d\d)(?![\d\w])", re.IGNORECASE)
+_HEAD = re.compile(rf"\s*(?:({_MONTH})\s+|\d{{1,2}}[./-]\d{{1,2}}[./-])(\d\d)\s*", re.IGNORECASE)
+# a year said without its number
+_SAID = re.compile(r"\b(?:this|last|prior|previous|current) (?:fiscal |financial )?(?:year|fy|period)\b|\b(?:cette ann[ée]e|l['’]ann[ée]e derni[èe]re|vorjahr\w*|"
+                   r"(?:dieses|letztes) jahr|cy|py)\b|(?:السن[ةه]|العام|الفتر[ةه]) (?:الحالي|الماضي|السابق)[ةه]?", re.IGNORECASE)
+
+
+def _full_years(s: str) -> str:
+    s = _SHORT.sub(r"\1 20\2", s)
+    m = _HEAD.fullmatch(s)
+    return f"{m[1] or ''} 20{m[2]}".strip() if m else s
+
+
+def _beside(line: str, n: dict) -> str:
+    """The year said beside one amount of a sentence: "892,940 in 2024", "in 2024 it was 892,940"; "" when that isn't plain."""
+    s, year = _plain(line), r"(?:fy\s?)?((?:19|20)\d\d)(?!\d)"
+    said = r"(?:in|for|at|by|during|en|im|في|عام|سن[ةه])"
+    after = re.match(rf"[\d.,'’]*\d\)?\s*(?:(?:{_SC}|{_CU})\s*)*(?:\(\s*|{said}\s+(?:(?:the|end|of|year|fiscal|عام|سن[ةه])\s+)*){year}", s[n["at"]:], re.IGNORECASE)
+    if after:
+        return after[1]
+    before = re.search(rf"(?<!\w){said}\s+(?:(?:the|end|of|year|fiscal|عام|سن[ةه])\s+)*{year}[^\d]*$", s[:n["at"]], re.IGNORECASE)
+    return before[1] if before else ""
 
 
 def _years(s: str) -> set[str]:
@@ -307,13 +335,16 @@ def figures(text: str, key: dict) -> list[dict]:
     """What a text says about each figure of a case's key: right, wrong or missing ("in words" when the key gives no number).
 
     right    a number that reads as the figure (rounded, cut off, in another unit or another country's writing) stands with some of its
-             words, or anywhere when it has five digits or more (four with a unit); not under another year than the figure's
+             words, or anywhere when it has five digits or more (four with a unit); not under or beside another year than the figure's
     wrong    a line that says the figure's name and nothing else gives one other number, and no line with the whole name gives the right one
-    missing  neither, or EGP 1,073 for EGP 1,073 thousand (a bare 1,073 is right, and one to look at). "look" then has the lines with its name and another number; for a right figure too, since two places can disagree"""
+    missing  neither, or EGP 1,073 for EGP 1,073 thousand (a bare 1,073 is right, and one to look at). "look" then has the lines with its name and another number; for a right figure too, since two places can disagree, or
+             since the page doesn't say plainly which of its years the number is for ("last year", two amounts and two years)"""
     lines = [(h, whole, ln, _tokens(ln), _numbers(ln)) for h, whole, ln in _lines(text)]
     small = [(h, whole, c, _tokens(c), _numbers(c)) for h, whole, ln, _, ns in lines if ns for c in _clauses(ln)]
     said_scale = bool(re.search(rf"(?<![^\W\d])(?:{_SC})(?!\w)|(?:{_CU})\s?(?:m|k|bn)(?!\w)|[,'’]000\b", _plain(text or ""), re.IGNORECASE))
     named = [(f, _tokens(f["name"])) for f in key["figures"] if isinstance(f["value"], (int, float))]
+    label = lambda ln: re.split(r"[|:]", ln)[0].strip().lower()  # noqa: E731
+    undated = Counter(label(ln) for _, whole, ln, _, ns in lines if whole and len(ns) == 1 and not _years(ln))
     out = []
     for f in key["figures"]:
         row = {"name": f["name"], "want": f"{f['value']} {f.get('unit') or ''}".strip(), "state": "missing", "said": "", "look": []}
@@ -326,10 +357,18 @@ def figures(text: str, key: dict) -> list[dict]:
         inside = [{v for v, _ in n["read"]} for n in _numbers(f["name"])]
         own = set().union(*inside)
         years, strict, bare = _years(f["name"]), False, []
+        sure, unsure = False, []
         words = {w for w in name if w not in GENERIC and not re.fullmatch(r"y\d{4}", w)}
         for _, _, ln, toks, ns in lines:
             if len(ns) == 1 and years and (under := _years(ln)) and not years & under:
                 continue                                     # last year's column: whatever stands there is no figure of this year
+            open_ = False                                    # which year this line's numbers are for is not plain
+            if years:
+                many = len(ns) > 1 and len(_years(ln)) > 1
+                at = [(n, _beside(ln, n) if many else "") for n in ns]
+                ns = [n for n, y in at if not y or y in years]
+                open_ = (many and any(not y for _, y in at) or bool(_SAID.search(_plain(ln))) and not years & _years(ln)
+                         or len(ns) == 1 and not _years(ln) and undated[label(ln)] > 1)
             share, mine = len(name & toks), own & {v for n in ns for v, _ in n["read"]}
             known, loose = words & toks or (name and name <= toks), mine or {w for w in name & toks if w[1:].isdigit() is False}
             if any(((known and (n["digits"] >= (2 if n["kind"] else 3) or share >= 2 or share * 2 > len(name)) or loose and n["digits"] >= 3 and n["kind"])
@@ -340,8 +379,11 @@ def figures(text: str, key: dict) -> list[dict]:
                     if any(n["cur"] for n in ns):            # EGP 1,073,195 for EGP 1,073,195 thousand: another amount
                         continue
                 whole_name = bool(name) and name <= toks
-                if row["state"] != "right" or whole_name:
-                    row["state"], row["said"], strict = "right", ln[:200], whole_name
+                if open_:
+                    unsure.append(ln[:200])
+                if row["state"] != "right" or whole_name and not open_ or not sure and not open_:
+                    row["state"], row["said"], strict = "right", ln[:200], whole_name and not open_
+                sure = sure or not open_
                 if strict:
                     break
         for h, whole, c, toks, ns in small:
@@ -359,7 +401,7 @@ def figures(text: str, key: dict) -> list[dict]:
             elif not (others and (len(rest) == 1 or any(_match(n, g, c) == "yes" for g in others for n in rest))) and c[:200] != row["said"] and c[:200] not in row["look"] and len(row["look"]) < 3:
                 row["look"].append(c[:200])
         if row["state"] != "wrong":                          # no thousand and no million anywhere: a person looks at it
-            row["look"] = list(dict.fromkeys([*bare, *row["look"]]))[:3]
+            row["look"] = list(dict.fromkeys([*([] if sure else unsure), *bare, *row["look"]]))[:3]
         if row["state"] == "wrong":                          # said once, not a second time as something to check
             row["look"] = []
     return out
