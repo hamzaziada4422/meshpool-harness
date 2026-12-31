@@ -719,7 +719,16 @@ const PV_SOURCE = (() => {
   return new RegExp(`\\b(?:(?:from|based on|out of)\\s+${w}{0,4}?|(?:using|with|in|of)\\s+(?:the|this|that|these|those|my|our|attached)\\s+${w}{0,3}?|(?:this|that|these|those|attached|uploaded)\\s+${w}{0,2}?`
     + `|(?:summari[sz]e|read|analy[sz]e|review|explain|check|compare|turn|convert|open|look at)\\s+${w}{0,3}?)${kind}`, "gi");
 })();
-const pvAskText = s => splitAtt(s).text.replace(PV_SOURCE, " ");
+// `there`: files that are there already. Their names say nothing about the kind of file wished for ("Make a PDF of Prices.xlsx").
+const pvAskText = (s, there = []) => {
+  const names = [...new Set(there.flatMap(p => [String(p), String(p).split(/[\\/]/).pop()]))].filter(Boolean).sort((a, z) => z.length - a.length);
+  let text = splitAtt(s).text.normalize("NFC");
+  for (const n of names) text = text.replace(new RegExp(n.normalize("NFC").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), " . ");
+  return text.replace(PV_SOURCE, " ");
+};
+// Attached, read, changed before or by this turn, or in the folder and named (`there`, workbench.own_changes). Not what this turn made.
+const pvThere = (cur, t) => [...pvAttached(cur), ...(cur.read || []), ...(t?.there || []),
+  ...(cur.view?.turns || []).flatMap(x => (x.changed || []).filter(c => x !== t || c.status !== "added").map(c => c.path))];
 // `paths` are the row's cards. A deck with its own result card and a file saved outside the chat's folder have their card
 // elsewhere, and count as made. A reply that named such a file and has none (cur.lost) says so without a checkpoint, and
 // then a deck the turn only read (cur.read) is not the one that was made.
@@ -728,7 +737,7 @@ function pvExpectNote(cur, foot, turn, paths) {
   for (let e = foot.nextElementSibling; e && !e.classList.contains("turnfoot"); e = e.nextElementSibling) if (e.classList.contains("pvmiss")) { n = e; break; }
   const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
   const lost = x => (cur.lost || []).some(p => x.have.test(p));
-  const asked = pvAskText(cur.ask);
+  const asked = pvAskText(cur.ask, pvThere(cur, t));
   const want = PV_EXPECT.find(x => x.ask.test(asked) && (t || lost(x)));       // only once the turn's files are known (its checkpoint)
   const made = [...paths.filter(p => !(want && lost(want) && (cur.read || []).includes(p))), ...(cur.xmade || []), ...(typeof deckResults010 === "function" ? deckResults010(foot) : [])];
   const missing = want && !made.some(p => want.have.test(p)) && (lost(want) || (cur.view?.state || "") !== "working");

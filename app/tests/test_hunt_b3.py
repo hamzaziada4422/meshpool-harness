@@ -171,3 +171,40 @@ def test_an_english_text_is_read_as_before():
     text = "Q3 2025: revenue $1,234.5 million, up 12.5%, 3 of 5 sites, 7.5x, slides 3,4, 14 May 2026, -4.2 and 5 000 (12,345)."
     old, new = parse_numbers(text), HO._numbers(text)
     assert [(n.value, n.raw, n.unit, n.decimals, n.scale) for n in old] == [(n.value, n.raw, n.unit, n.decimals, n.scale) for n in new]
+
+
+# --------------------------------------------------------------------------- a file's name is no wish for a file of its kind
+
+PDF = {"path": "Preise.pdf", "name": "Preise.pdf", "size": 9, "inside": True, "abs": "/x/Preise.pdf"}
+
+
+@pytest.mark.parametrize("ask, there, want", [
+    ("Mach mir aus Preise.xlsx ein PDF", ["Preise.xlsx"], ""), ("Fais-moi un PDF à partir de Preise.xlsx", ["Preise.xlsx"], ""),
+    ("Schreib einen Brief zu den Preisen in Preise.xlsx", ["Preise.xlsx"], ""), ("Wie Preise.xlsx, aber als CSV", ["Preise.xlsx"], ""),
+    ("Make a PDF of Preise.xlsx", ["Preise.xlsx"], ""), ("Save Board deck.pptx as a PDF", ["Board deck.pptx"], ""),
+    ("Make a PDF of ./prices/PREISE.XLSX", ["prices/Preise.xlsx"], ""), ("Make a PDF of K\u00e4se.xlsx", ["Ka\u0308se.xlsx"], ""),
+    ("Update plan.xlsx with the new prices", ["plan.xlsx"], ""),
+    ("Make me a workbook", ["Preise.xlsx"], "no_excel"), ("Make a PDF of Preise.xlsx and a new spreadsheet", ["Preise.xlsx"], "no_excel"),
+    ("From model.xlsx a deck please", ["model.xlsx"], "no_slide"), ("Save the numbers as plan.xlsx", ["Preise.xlsx"], "no_excel")])
+def test_the_name_of_a_file_that_is_there_is_no_wish(page, ask, there, want):
+    got = page.evaluate("([a, there]) => (PV_EXPECT.find(x => x.ask.test(pvAskText(a, there))) || {key: ''}).key", [ask, there])
+    assert got == (want and "turn." + want)
+
+
+@pytest.mark.parametrize("ask, turn, want", [
+    ("Make a PDF of Preise.xlsx", {"there": ["Preise.xlsx"]}, ""), ("Make me a workbook", {}, "No Excel file was made"),
+    ("Save the prices as Preise.xlsx", {}, "No Excel file was made")])
+def test_a_pdf_of_a_workbook_has_no_line_about_excel(page, monkeypatch, ask, turn, want):
+    monkeypatch.setattr(CARDS, "ASK", ask)
+    turns = [{"n": 1, "changed": [{"path": "Preise.pdf", "status": "added"}], **turn}]
+    got = CARDS._play(page, "t-h5-" + str(len(ask)), {"files": [PDF], "broken": [], "missing": []}, turns=turns)
+    assert (want in got["miss"]) if want else got["miss"] == "", got
+
+
+def test_the_page_is_told_which_named_files_were_there(tmp_path):
+    for n in ("Preise.xlsx", "plan.xlsx", "other.xlsx"):
+        (tmp_path / n).write_bytes(b"x")
+    turn = {"n": 1, "title": "Make a PDF of preise.xlsx and save the numbers as plan.xlsx",
+            "changed": [{"path": "plan.xlsx", "status": "added"}]}
+    assert WB.own_changes([turn], tmp_path)[0]["there"] == ["Preise.xlsx"]
+    assert "there" not in WB.own_changes([dict(turn, title="Make me a workbook")], tmp_path)[0]

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -1852,7 +1853,27 @@ def own_changes(turns: list, root) -> list:
             keep.append(c)
         keep = _one_card_each(keep)
         out.append(dict(t, changed=keep) if len(keep) != len(ch) else t)
+        if there := _named_and_there(str(t.get("title") or ""), ch, root):
+            out[-1] = dict(out[-1], there=there)
     return out
+
+
+def _named_and_there(title: str, changed: list, root) -> list[str]:
+    """The files at the top of the folder that the request names and this turn did not make: names, not a kind of file the
+    person wants ("Make a PDF of Prices.xlsx" was followed by "No Excel file was made")."""
+    if root is None or "." not in title:
+        return []
+    made = {_plain(str(c.get("path") or "")) for c in changed if c.get("status") == "added"}
+    said = _plain(title)
+    try:
+        with os.scandir(root) as it:
+            return [e.name for e in it if "." in e.name[1:] and (n := _plain(e.name)) in said and n not in made and e.is_file()][:20]
+    except OSError:
+        return []
+
+
+def _plain(name: str) -> str:
+    return unicodedata.normalize("NFC", name).lower()
 
 
 def _exists(root: Path, rel: str) -> bool:
