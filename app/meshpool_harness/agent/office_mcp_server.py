@@ -3258,7 +3258,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     start = openpyxl.utils.cell.coordinate_from_string(str(
                         o.get("start") or o.get("cell") or o.get("range") or "A1").split(":")[0].replace("$", "").upper())
                     c0, r0 = openpyxl.utils.column_index_from_string(start[0]), start[1]
-                    kept, under, notes, wrote = [], [], [], []
+                    stay, under, notes, wrote = [], [], [], []
                     for i, vals in enumerate(XH.block(o.get("values") or [])):
                         for j, v in enumerate(vals if isinstance(vals, list) else [vals]):
                             cell = ws.cell(row=places.view(ws).row(r0 + i), column=c0 + j)
@@ -3267,7 +3267,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                                     under.append(f"{cell.coordinate} ({str(v)[:30]})")
                                 continue
                             if _is_formula(cell.value) and not _is_formula(v) and not o.get("replace_formula"):
-                                kept.append(cell.coordinate)
+                                stay.append(cell.coordinate)
                                 continue
                             notes += XE.put(ws, cell, v)
                             wrote.append(cell)
@@ -3275,8 +3275,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     if under:
                         errors.append(f"{ws.title}: {', '.join(under[:6])} not written: a merged cell covers it. Its text "
                                       "belongs in the merged cell's first cell")
-                    if kept:
-                        errors.append(f"{ws.title}: {', '.join(kept[:6])} hold formulas and were left as they were; "
+                    if stay:
+                        errors.append(f"{ws.title}: {', '.join(stay[:6])} hold formulas and were left as they were; "
                                       "pass replace_formula=true if the user wants them gone")
                     errors += XH.sentences([n for n in notes if n.kind == "left"])
                     done.append(f"{ws.title}: {len(o.get('values') or [])} row(s) written from {start[0]}{start[1]}")
@@ -3353,7 +3353,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     if _bad_sheet_name(name):
                         errors.append(f"add_sheet: {_bad_sheet_name(name)}")
                         continue
+                    rtl = bool(wb.worksheets) and all(w.sheet_view.rightToLeft for w in wb.worksheets)
                     fresh.append(wb.create_sheet(name))
+                    if rtl:                                   # a workbook that runs right to left goes on so
+                        fresh[-1].sheet_view.rightToLeft = True
                     XR.moves(wb).append(("sheet", name))
                     done.append(f"added sheet {name!r}")
                 elif op == "delete_sheet":
