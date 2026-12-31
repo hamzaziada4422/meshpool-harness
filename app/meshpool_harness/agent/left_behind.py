@@ -19,21 +19,24 @@ _BOOK = (".xlsx", ".xlsm")
 _FIGURE = re.compile(r"(?<![\w.,])\d[\d,.\u00a0\u202f]*\d(?:\s?%)?|(?<![\w.,])\d(?:\s?%)?")
 _WORD = re.compile(r"[^\W\d_]")
 _AFTER, _BEFORE = re.compile(r"[^\W\d_]*"), re.compile(r"(?:[$€£¥]|\b[A-Z]{3})\s?$")
+_SIGN = {"$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY"}
+_DECIMAL = re.compile(r"[-+(\u2212]?\d+\.\d+\)?")
 MANY = 12                                     # more figures than this is new data, not a changed assumption
 
 
 def _read(m, text: str):
-    """(as written, value, half of its last digit, unit) of one match of _FIGURE, or None. A bare whole number is a count, and
-    3.2 in a sentence may be a chapter: with a point it needs three figures, a unit (8.9m, GBP 8.9) or % beside it."""
+    """(as written, value, half of its last digit, unit) of one match of _FIGURE, or None. A bare whole number is a count,
+    and a bare 14.30 or 4.12 may be a time, a date or a clause: neither is read."""
     raw = m.group().strip()
     num, pct = raw.rstrip("% \u00a0\u202f"), raw.endswith("%")
     num = re.sub(r"[\u00a0\u202f]", "", num)
     unit = "%" if pct else (_AFTER.match(text, m.end()).group() or (_BEFORE.search(text[max(0, m.start() - 6):m.start()]) or [""])[0].strip())
+    unit = _SIGN.get(unit, unit)
     if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", num):
         num = num.replace(",", "")
     elif re.fullmatch(r"\d+,\d+", num):
         num = num.replace(",", ".")               # 8,5 % on a French page
-    elif not pct and not (re.fullmatch(r"\d+\.\d+", num) and (unit or _long(float(num)))):
+    elif not pct:
         return None
     if not re.fullmatch(r"\d+(\.\d+)?", num):
         return None
@@ -66,6 +69,13 @@ def _figures(path) -> list:
     return _shown(FM.text_of(Path(path)))
 
 
+def _head(words, v: float):
+    """The words beside a cell, without the cell's own figure: "Discount rate (8%)" beside 0.08 is the same row at 9%."""
+    if not isinstance(words, str):
+        return words
+    return _FIGURE.sub(lambda m: "#" if (f := _read(m, words)) and _is(f, v) else m.group(), words)
+
+
 def _heads(path) -> dict:
     """{cell: (its figure, the words left of it, the words above it)} of a workbook"""
     from openpyxl.utils.cell import coordinate_to_tuple
@@ -78,7 +88,7 @@ def _heads(path) -> dict:
     out = {}
     for (sheet, at), v in figures.items():
         r, c = coordinate_to_tuple(at)
-        out[(sheet, at)] = (v, next((words[k] for i in range(c - 1, 0, -1) if (k := (sheet, r, i)) in words), None),
+        out[(sheet, at)] = (v, next((_head(words[k], v) for i in range(c - 1, 0, -1) if (k := (sheet, r, i)) in words), None),
                             next((words[k] for i in range(r - 1, 0, -1) if (k := (sheet, i, c)) in words), None))
     return out
 
@@ -95,13 +105,16 @@ def _places(path) -> dict:
                 if _WORD.search(" ".join((*where, words))):
                     out.setdefault((*where, words), []).append(got)
 
+    def figure(x):
+        return _shown(x) or _DECIMAL.fullmatch(x.strip())
+
     def table(t):
         above: dict = {}
         for row in t.rows:
             cells = [c.text for c in row.cells]
             for i, text in enumerate(cells):
-                put(text, next((x for x in cells[:i] if x.strip() and not _shown(x)), ""), above.get(i, ""))
-                if text.strip() and not _shown(text):
+                put(text, next((x for x in cells[:i] if x.strip() and not figure(x)), ""), above.get(i, ""))
+                if text.strip() and not figure(text):
                     above[i] = text
     if Path(path).suffix.lower() == ".docx":
         import docx
@@ -118,7 +131,7 @@ def _places(path) -> dict:
             table(sh.table)
         elif getattr(sh, "has_chart", False) and sh.has_chart:
             for plot in sh.chart.plots:
-                for s, name, v in ((s, c, v) for s in FM.shown_series(plot) for c, v in zip(plot.categories, s.values) if v is not None):
+                for s, name, v in ((s, c, v) for s in FM.shown_series(plot) for c, v in zip(plot.categories, s.values) if v is not None and abs(v) >= 1000):
                     out.setdefault((s.name, str(name)), []).append([(f"{v:,.10g}", v, 1e-9, "")])
     return out
 

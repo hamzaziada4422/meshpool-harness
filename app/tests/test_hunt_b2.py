@@ -341,10 +341,34 @@ def test_a_changed_cell_is_found_with_its_own_new_value(folder, monkeypatch):
     assert left(folder, monkeypatch, [was], [more], was) == [("slides.pptx", "5,523.4", "5,492.0")]
 
 
-@pytest.mark.parametrize("old, new", [("678.3", "709.7"), ("GBP 8.9m", "GBP 9.4m"), ("9.2%", "10.5%"), ("€1,234,567.5", "€1,234,890.5")])
-def test_an_amount_with_a_point_is_read(folder, monkeypatch, old, new):
-    told = left(folder, monkeypatch, [[], f"Profit was {old} in Q3."], [[], f"Profit was {new} in Q3."], [["Profit", old]])
-    assert len(told) == 1 and told[0][1] in old and told[0][2] in new, told
+@pytest.mark.parametrize("old, new, there", [("9.2%", "10.5%", "9.2%"), ("€1,234,567.5", "€1,234,890.5", "€1,234,567.5"),
+                                             ("EUR 1,250,000", "EUR 1,300,000", "€1,250,000"), ("$1,250,000", "$1,300,000", "USD 1,250,000")])
+def test_an_amount_with_its_unit_is_the_same_however_the_unit_is_written(folder, monkeypatch, old, new, there):
+    told = left(folder, monkeypatch, [[], f"Profit was {old} in Q3."], [[], f"Profit was {new} in Q3."], [["Profit", there]])
+    assert len(told) == 1 and told[0][1] in there and told[0][2] in new, told
+    if "%" not in old:                                                                     # another currency is another amount
+        there = f"GBP {there.strip('€USD ')}"
+        assert left(folder, monkeypatch, [[], f"Profit was {old}."], [[], f"Profit was {new}."], [["Profit", there]]) == []
+
+
+@pytest.mark.parametrize("old, new, there", [("Dinner starts at 14.30", "Dinner starts at 15.30", "14.30 Coffee break"),
+                                             ("Offer due 15.01", "Offer due 22.01", "Board meets 15.01"),
+                                             ("See clause 4.12 on notice", "See clause 4.13 on notice", "Rate card: 4.12 per box"),
+                                             ("Profit was 678.3", "Profit was 709.7", "We have 678.3 FTE")])
+def test_a_bare_number_with_a_point_may_be_a_time_a_date_or_a_clause(folder, monkeypatch, old, new, there):
+    assert left(folder, monkeypatch, [[], old], [[], new], [[there]]) == []
+
+
+def test_a_row_whose_label_holds_its_own_figure_is_the_same_row(tmp_path):
+    def book(name, *rows):
+        wb = openpyxl.Workbook()
+        for r in rows:
+            wb.active.append(r)
+        wb.save(tmp_path / name)
+        return tmp_path / name
+    was = book("a.xlsx", ["Discount rate (8%)", 0.08], ["Case 5%", 5523.4], ["Case 6%", 5611.9])
+    assert LB.changed(was, book("b.xlsx", ["Discount rate (9%)", 0.09], ["Case 5%", 5523.4], ["Case 6%", 5611.9])) == [(0.08, 0.09)]
+    assert LB.changed(was, book("c.xlsx", ["Discount rate (8%)", 0.08], ["Case 6%", 5611.9], ["Case 7%", 5700.1])) == []
 
 
 CASES = [["GBP thousands", "Base", "High"], ["Costs", "5,523.4", "5,900.5"]]
