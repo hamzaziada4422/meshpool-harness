@@ -3593,7 +3593,7 @@ def _periods_in(s):
                     continue
                 said = f"{a}-{m['b']}"                           # 2026-03 is a month
             else:
-                said = f"{a}-{b}"
+                said = f"{a}-{b}" if int(a) < int(b) else a      # "2025/2024" over two columns or two amounts: the newer one first, and no span
         elif m["iy"] or m["dy"]:
             y, mon = _year4(m["iy"] or m["dy"]), int(m["im"] or m["dm"])
             said = f"{y}-{mon:02d}" if 1 <= mon <= 12 else y
@@ -3637,7 +3637,7 @@ _NO_WORD = frozenset("""the a an of in on at to by for from with and or as our w
  today earlier previous prior year yearly annual annually annum month monthly figure figures key value values amount number data item items actual actuals company will would can could may might did does do so if when while which who
  what how much many up into out within across between both all any one two three first second last next n
  fin début ende anfang nombre anzahl عدد نهاية بداية
- le la les un une des du de et en au aux par pour sur est sont était avec dans ce cette nos notre plus moins environ an ans année contre atteint atteignent
+ le la les un une des du de et en au aux passe passent par pour sur est sont était avec dans ce cette nos notre plus moins environ an ans année contre atteint atteignent
  der die das den dem ein eine einer von im am zu mit und auf für ist sind war waren wir unser etwa rund jahr um gegen betrug beträgt erreicht erreichte
  في من على إلى الى عن مع أن ان هو هي هذا هذه كان كانت بلغ بلغت وصل وصلت التي الذي حوالي نحو سنة عام سنويا لكل مقابل و""".split())
 _LIMITING = re.compile(r"(?i)(?<!\w)(?:excl|incl|without|before|after|net|gross|only|except|adjusted|underlying|like-for-like|hors|sans|ohne|vor|nach|باستثناء|بدون|قبل|بعد)")
@@ -3733,6 +3733,8 @@ def _heading(text):
         elif cur and not scale and (m := _ODD_SCALE.search(s)) and m[1].lower() not in ("incl", "excl", "approx", "ca", "est", "avg", "max", "min", "tot"):
             unit = "?" + m[1].lower()
         rest = _blank(s, spans)
+        if periods:                                              # "2025 (previous year)", "2025, last year in brackets": how the column is laid out, and no name
+            rest = re.sub(r"(?i)\(\s*(?:vs\.?\s+)?(?:" + _EARLIER.pattern[4:] + r")\s*\)|[,;]\s*(?:" + _EARLIER.pattern[4:] + r"|(?:19|20)\d\d)?\s*in (?:brackets|parentheses|klammern)(?!\w)", lambda m: " " * len(m[0]), rest)
         words = _words_in(rest) | {p[3] for p in periods if p[3]}
         if _WORD_IN.search(rest):
             periods = _closing(_level(text), periods)
@@ -3857,6 +3859,8 @@ def _prose(text, comma=0, heads=(), lead=(), near=()):
         a += len(re.match(r"\s*(?:(?:[-*•–]|\(?\d{1,2}[.)])\s+)?", s[a:b])[0])
         if re.search(r"\d", s[a:b]):
             got = _sentence(whole[a:b], s[a:b], comma, heads, lead, near, over)
+            if out and len(got) == 1 and s[:a].rstrip().endswith(";") and got[0].period and not got[0].words - _FILL and got[0].unit == out[-1].unit and _curs_agree(got[0].cur, out[-1].cur):
+                got[0].words, got[0].more = out[-1].words - _MOVES or out[-1].words, got[0].more | out[-1].more          # "2025 revenue: EUR 247.7m; 2024: EUR 231.0m"
             if out and got and _IT_IS.match(s[a:b]) and got[0].words <= over | _FILL and got[0].unit == out[-1].unit and _curs_agree(got[0].cur, out[-1].cur):          # "leverage below 3.0x; we stand at 2.4x"
                 got[0].words = _of_what(out[-1]) or got[0].words
             out += got
@@ -3886,6 +3890,9 @@ _BELONGS = re.compile(r"(?i)\s*(?:of|des?|du|der|von|من)\s")
 _MOVED = re.compile(r"(?i)(?<!\w)(?:grew|grows?|rose|risen|rises?|rising|increase[ds]?|gain(?:s|ed)|widen(?:s|ed)?|narrow(?:s|ed)|shr[aiu]nks?|fell|fall(?:s|en|ing)?|decline[ds]?|decrease[ds]?|drop(?:s|ped)?|improve[ds]?|climb(?:s|ed)?|moves?|moved|goes|went|came|ترتفع|يرتفع|تنخفض|ينخفض|stieg|gestiegen|sank|gesunken|augmenté|progressé|baissé|reculé|passé|ارتفع\w*|انخفض\w*|تراجع\w*|زاد\w*)(?!\w)")
 _FROM = re.compile(r"(?i)(?<!\w)(?:from|von|de|من)\s*$")
 _MEAN_OR_SUM = re.compile(r"(?i)(?<!\w)(?:averag\w*|mean|add(?:s|ed|ing)? up|in all|altogether|total(?:s|led|ed)?|cumulat\w*|durchschnitt\w*|moyenne|insgesamt|متوسط|مجموع)(?!\w)")
+# what stands in brackets behind an amount is mostly the year before: "EUR 247.7m (2024: EUR 231.0m)", "247.7 (231.0)" under "2025 (2024)"
+_EARLIER = re.compile(r"(?i)(?<!\w)(?:(?:the |in the )?(?:previous|prior|last|preceding) (?:financial |fiscal )?(?:year|period|quarter|month)(?:'s)?(?: figures?| values?)?|(?:the |a |one )?year (?:before|earlier|ago)|p\.?y\.?|l\.?y\.?|(?:im |des )?vorjahr\w*|v\.?j\.?|n-1|"
+                      r"l'année précédente|année précédente|exercice précédent|l'an dernier|un an (?:plus tôt|avant)|a[nñ]o anterior|anno precedente)(?!\w)|(?:السنة|العام) (?:السابقة?|الماضية?)|قبل (?:عام|سنة)")
 _YEAR_BEFORE = re.compile(r"(?i)^\s*(?:(?:a|one|the) year (?:earlier|before|ago)|(?:in the |the )?(?:previous|prior|last) year|un an plus tôt|l'année précédente|im vorjahr|قبل عام|العام السابق)")
 _OR_SO = re.compile(r"(?i)\s*(?:or|i\.e\.|that is|equal to|equivalent to|oder|soit|أي)(?!\w)")
 _LEVEL_AT = re.compile(r"(?i)(?<!\w)(?:up|down|back) (?:to|at|from)\s*$")
@@ -3899,6 +3906,40 @@ _AIM = re.compile(r"(?i)\bto (?:reach|hit|get to)\b|(?<!\w)(?:has|have|had|needs
 _BY_HOW_MUCH = re.compile(r"(?i)(?<!\w)(?:by|um|de|d'|d'environ|بمقدار|بنحو|بـ)\s*(?:about |around |nearly |some |rund |etwa |environ )?(?:" + _CUR_ANY + r"\s?)?$")
 _UP_BY = re.compile(r"(?i)\s*(?:up|down|more|less|higher|lower|mehr|weniger|de plus|de moins|أكثر|أقل)(?!\w)")
 _UP_TO = re.compile(r"(?i)(?<!\w)(?:up to|until|till|through|to|by|to the end of|bis|bis ende|jusqu'(?:à|en|au)|jusqu'à fin|à fin|fin|حتى|لغاية|حتى نهاية)\s*(?:the\s+)?(?:end\s+of\s+|fin\s+|ende\s+)?$")
+
+
+def _a_year_before(period):
+    m = re.fullmatch(r"(\d{4})((?: [QH]\d|-\d\d)?)", period)
+    return f"{int(m[1]) - 1}{m[2]}" if m else ""
+
+
+def _both_times(h):
+    """The second time a heading names: 2024 of "2025 (2024)", "2025 / 2024" and "2025 (previous year)"; "" when it names one, None when its
+    brackets say something else, as in "EUR m (USD m)"."""
+    text = _level(h.text)
+    times = list(dict.fromkeys(m for a, b, *_ in _periods_in(text) for m in re.findall(_YEAR, text[a:b])))
+    if len(times) == 2:
+        return times[1]
+    if times and _EARLIER.search(text):
+        return _a_year_before(h.period)
+    return None if re.search(r"\([^()]*[^\W\d_][^()]*\)", _blank(text, [p[:2] for p in _periods_in(text)])) else ""
+
+
+def _beside_it(x, p, s, hole, bare, periods, near):
+    """An amount alone in brackets behind the amount p: ("2024", "") when it is that of the year before for sure, ("2024" or "", "aside")
+    when only its place says so, or None for anything else in the brackets."""
+    rest = _EARLIER.sub(" ", bare[hole[0] + 1:hole[1] - 1])
+    if re.search(r"\w", re.sub(r"(?i)(?<!\w)(?:in|vs\.?|versus|against|from|after|up|down|im|en|gegen|nach|contre|FY)(?!\w)", " ", rest)) or re.search(r"[^\W\d_]", re.sub(r"(?i)(?<!\w)(?:in|im|en|for|the|year|FY|jahre?|of|at|end|في|عام)(?!\w)", " ", bare[p.end:hole[0]])):
+        return None
+    if x.unit and x.unit != p.unit or x.cur and not _curs_agree(x.cur, p.cur) or p.raw and not 0.2 <= abs((x.raw * (x.scale or p.scale or 1)) / (p.raw * (p.scale or 1))) <= 5:
+        return None                                              # "EUR 316.7m (1.08)" is a rate, "USD 342m (EUR 317m)" the same in other money
+    told = next((q[2] for q in periods if hole[0] < q[0] < hole[1]), "")
+    if told:
+        return told, ""
+    if _EARLIER.search(s[hole[0]:hole[1]]):
+        return None, ""                                          # that of the year before, whatever year that is
+    over = [t for h in near if h.text and re.search(r"\d|\(", h.text) and (t := _both_times(h)) != ""]
+    return (over[0], "") if over and over[0] else (None, "aside") if not over else ("", "aside")
 
 
 def _sentence(whole, s, comma, heads, lead, near, over):
@@ -3961,7 +4002,7 @@ def _sentence(whole, s, comma, heads, lead, near, over):
     beside = frozenset(w for h in near for w in h.words)
     around = [*near, *lead, *([said] if said else []), *heads]
     whole_of, parts = frozenset(), False                         # "the budget is EUR 52.6m, including 21.3m for glass and 7.8m for heating"
-    out, last, first, subject, counts = [], frozenset(), frozenset(), frozenset(), False
+    out, last, first, subject, counts, seen_of = [], frozenset(), frozenset(), frozenset(), False, []          # seen_of: the amount of each in out
     for i, ((lo, hi, against, hole, weak), mine, kept) in enumerate(zip(clauses, mine_of, counted)):
         every = words(lo, hi, hole)
         if not kept:
@@ -4022,7 +4063,7 @@ def _sentence(whole, s, comma, heads, lead, near, over):
             own = own | (before - said.words if counts else before) | beside or (said.words if said else own)
             if _AIM.search(s[max(lo, max((y.end for y in mine if y.end <= x.start), default=lo)):x.start]) or x.linked and x.start in moved and _HAS_TO_MOVE.search(s[lo:x.start]):
                 own = own | {"target"}
-            after = next((p for p in periods if p[0] >= x.end and _LINKS_TO.fullmatch(s[x.end:p[0]])), None)
+            after = next((p for p in periods if p[0] >= x.end and inside(p[0]) == hole and _LINKS_TO.fullmatch(s[x.end:p[0]])), None)
             ahead = next((p for p in reversed(periods) if p[1] <= x.start and re.fullmatch(r"[\s:,(]*", s[p[1]:x.start])), None)
             level_only = ends_there - base if not (_MOVED.search(s[lo:hi]) and not (level and x.unit not in ("%", "pp")) or _MEAN_OR_SUM.search(s[lo:hi]) or x.unit in ("%", "pp") and any(p[0] >= x.end and _SINCE_TIME.fullmatch(s[x.end:p[0]].strip() + " ") for p in periods)) else set()
             if loose and (x.unit not in ("%", "pp") or level or not any(p[0] >= x.end and re.fullmatch(r"\s*[^\W\d_]+\s+(?:(?:of|the|its|dem|der|das|le|la)\s+)?", s[x.end:p[0]]) for p in periods) and not own & _MOVES and not _MOVED.search(s[lo:x.start])) and not _MEAN_OR_SUM.search(s[lo:hi]) and not (_MOVED.search(s[lo:x.start]) and not level and not _LEVEL_AT.search(s[max(lo, x.start - 40):x.start])):
@@ -4052,11 +4093,22 @@ def _sentence(whole, s, comma, heads, lead, near, over):
                 period = till[0][2]                              # "Sales up to June 2025": no sales of June
             if x.unit == "%" and _KEEPS.search(s[lo:x.start]) and _OF_SALES.match(s, x.end):
                 own = (own - _KEPT) | {"margin"}                 # "Alps keeps 38% of its sales" is its margin
+            held = found[found.index(x) - 1] if hole and len(mine) == 1 and found.index(x) and out else None
+            aside = _beside_it(x, held, s, hole, bare, periods, near) if held is not None and held.start < hole[0] and any(held is y for y in seen_of) else None
+            if not hole and out and seen_of and re.fullmatch(r"\s*/\s*", s[seen_of[-1].end:x.start]) and (then := next((t for h in around if (t := _both_times(h))), "")):
+                held, aside = seen_of[-1], (then, "")            # "Revenue 2025/2024: EUR 247.7m / EUR 231.0m"
+            if aside:                                            # its name, and its unit when it has none, are those of the amount before the brackets
+                first_one = out[next(k for k, y in enumerate(seen_of) if y is held)]
+                own, period = (first_one.words - _MOVES or first_one.words) | {kinds[p] for p in (aside[0],) if kinds.get(p)}, _a_year_before(first_one.period) if aside[0] is None else aside[0]
+                seen_of.append(x)
+                x = replace(x, unit=x.unit or held.unit, cur=x.cur or held.cur, scale=x.scale or held.scale)
+            else:
+                seen_of.append(x)
             value, step, unit, cur = _priced(x.raw, x.step, x.unit, x.cur, x.scale, near, heads if near else [said] if said and is_list and (said.scale or said.cur) else (), "")
             if parts:
                 own = own - _INCLUDING - whole_of or own
             out.append(_Seen(own, (more | before | (whole_of if parts else frozenset())) - own, " ".join(whole[lo:hi].split())[:120], " ".join(whole[x.start:x.end].split()), value, x.raw, step, unit, cur, period,
-                             i, len(out), " ".join(whole.split())[:200], "" if x.start in moved and _HAS_TO_MOVE.search(s[lo:x.start]) else ("now" if x.linked else "was") if x.start in moved else "till" if till else "" if x.start in apart else "high" if x.linked else "low" if any(p is x and y.linked for p, y in zip(mine, mine[1:])) else
+                             i, len(out), " ".join(whole.split())[:200], aside[1] if aside else "" if x.start in moved and _HAS_TO_MOVE.search(s[lo:x.start]) else ("now" if x.linked else "was") if x.start in moved else "till" if till else "" if x.start in apart else "high" if x.linked else "low" if any(p is x and y.linked for p, y in zip(mine, mine[1:])) else
                              "of" if any(p.end <= x.start and (m := _PART_OF.search(masked, p.end)) and m.end() == x.start and x.start - p.end < 40 and p.unit == x.unit not in ("%", "x") and _curs_agree(p.cur, x.cur)
                                          and len(masked[p.end:m.start()].split()) < 3 for p in found) else ""))
         last = every
@@ -6785,7 +6837,7 @@ def _judged(x, known, page, times, deck_words, said):
     for f, theirs, v in known.about(words, x.more, x.unit):
         level = _when(x.period, f.period)
         ends = x.end.replace("now", "").replace("till", ""), f.end.replace("now", "").replace("till", "")          # what it came to is the figure itself, what it was is not
-        held = _stands(x, value, f, v) if level and not (x.end not in ("", "till") and f.end not in ("", "till") and x.end != f.end) else ""
+        held = _stands(x, value, f, v) if level and not (x.end not in ("", "till", "aside") and f.end not in ("", "till", "aside") and x.end != f.end) else ""
         if held == "other" and x.end != "was" and not x.period and _was_before(f.quote, f.shown) and f.col < 0 and not f.period and not _was_before(x.said, x.shown):
             continue                                             # "EUR 142 a night, up from EUR 131": the rate is the first, and the second says nothing against it
         if held:
