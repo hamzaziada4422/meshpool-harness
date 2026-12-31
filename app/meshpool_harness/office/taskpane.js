@@ -496,7 +496,7 @@ if (typeof document !== "undefined") (function () {
     return st;
   }
   function say(text) { const w = statusEl().querySelector(".wt"); if (w.textContent !== text) w.textContent = text; }
-  const STEP_WORDS = [[/^(read_document|read_file|read_financials|excel_map|view_output|read_range|get_selection)$/, "Reading your file"],
+  const STEP_WORDS = [[/^(read_document|read_file|read_financials|document_grid|document_tables|excel_map|view_output|read_range|get_selection)$/, "Reading your file"],
     [/web_search$|^search_web$/, "Searching the web"], [/(^|_)(web_fetch|fetch_url)$/, "Reading a page"],
     [/^(fetch_financials|research_pack|market_data)$/, "Pulling company data"],
     [/^(recalc_and_read|excel_audit|check_workbook)$/, "Checking the numbers"], [/^(check_deck)$/, "Checking the slides"],

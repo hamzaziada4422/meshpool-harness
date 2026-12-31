@@ -2024,11 +2024,11 @@ const WK = s => TW("work.", s) ?? s;
 const CHK_KEYS = Object.keys(window.MP_STRINGS?.en || {}).filter(k => k.startsWith("chk.")).sort((a, b) => MP_STRINGS.en[b].length - MP_STRINGS.en[a].length);
 const chkSay = s => MP_LANG === "en" || !s ? s : CHK_KEYS.reduce((x, k) => x.split(MP_STRINGS.en[k]).join(T(k)), String(s)).replace(/, and (?=[\u0600-\u06ff])/g, "، و").replace(/, (?=[\u0600-\u06ff])/g, "، ").replace(/; /g, "؛ ").replace(/(\d) and (\d)/g, "$1 و$2");
 const STATUS_TOOL = [
-  [/^(read_document|read_file|read_financials|excel_map|read_pdf|read_spreadsheet|docread|view_output|read_range)$/, "Reading your file"],
+  [/^(read_document|read_file|read_financials|document_grid|document_tables|excel_map|read_pdf|read_spreadsheet|docread|view_output|read_range)$/, "Reading your file"],
   [/^(web_search|search_web)$|web_search$/, "Searching the web"], [/(^|_)(web_fetch|fetch_url|browser_open)$/, "Reading a page"],
   [/^(web_research)$|web_research$/, "Researching"], [/^make_image$/, T("pic.making")],
   [/^(fetch_financials|research_pack|market_data|peers|get_quote)$/, "Pulling company data"],
-  [/^(recalc_and_read|excel_audit|check_workbook|excel_whatif|excel_diff)$/, "Checking the numbers"],
+  [/^(recalc_and_read|excel_audit|check_workbook|excel_whatif|excel_diff|excel_cases)$/, "Checking the numbers"], [/^excel_template$/, "Working on the file"],
   [/^(check_deck|deck_check)$/, "Checking the slides"], [/^(check_document)$/, "Checking the document"],
   [/^(make_deck)$/, "Drafting slides"], [/^(add_slides|revise_slides)$/, "Updating the slides"], [/^find_icon$/, "Choosing icons"],
   [/^(make_pdf)$/, "Making the PDF"], [/^(make_document|word_edit)$/, "Writing the document"],
