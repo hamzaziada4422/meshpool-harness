@@ -791,7 +791,13 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
             for f in frames:                          # a table must render inside its own frame
                 if f["role"] != "table":
                     continue
-                mine = [t for t in tspans if f["x"] - tol <= (t[0] + t[2]) / 2 <= f["x"] + f["w"] + tol and t[1] >= f["y"] - tol]
+                def holds(sh, t):
+                    return any(norm(p)[:14] in norm(sh["text"] or "").replace("|", "") for p in t[4].splitlines() if norm(p))
+                # what stands in the frame of another table is a row of that one, unless the words are found in this one only
+                mine = [t for t in tspans if f["x"] - tol <= (t[0] + t[2]) / 2 <= f["x"] + f["w"] + tol and t[1] >= f["y"] - tol
+                        and not any(g is not f and g["role"] == "table" and g["x"] - tol <= (t[0] + t[2]) / 2 <= g["x"] + g["w"] + tol
+                                    and g["y"] - tol <= (t[1] + t[3]) / 2 <= g["y"] + g["h"] + tol
+                                    and (holds(g, t) or not holds(f, t)) for g in frames)]
                 if mine and max(t[3] for t in mine) > f["y"] + f["h"] + tol:
                     outside.append(f"table rows run {max(t[3] for t in mine) - f['y'] - f['h']:.2f}in past the table frame")
             for a in boxes:                           # and table text must not collide with any other text

@@ -227,3 +227,40 @@ def test_brackets_in_an_arabic_chart_are_no_overlap_and_labels_that_touch_are(tm
                    ("Sales (EGP m)", ["Cairo (main)", "Tanta", "Mansoura"], T.COLUMN_CLUSTERED, None),
                    ("Cairo (main)", abc, T.LINE, "Tanta (north)"), ("القاهرة (الرئيسي)", abc, T.LINE, "طنطا (الشمال)"))
     assert [n for n, words in said.items() if words] == [5, 6], said
+
+
+# ---------- two tables, one above the other -----------------------------------------------------------------------------
+def _tables(folder, *tables):
+    """What the check says of words that run past their place, for plain tables: (left, top, height, text of a cell)."""
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    from meshpool_harness import office_finish as F
+    p = Presentation()
+    s = p.slides.add_slide(p.slide_layouts[6])
+    for left, top, high, text in tables:
+        t = s.shapes.add_table(4, 3, Inches(left), Inches(top), Inches(4 if left > 1 or len(tables) > 2 else 8), Inches(high)).table
+        for r in range(4):
+            for k in range(3):
+                t.cell(r, k).text = f"{text} {r}{k}"
+    p.save(folder / "Tables.pptx")
+    got = F.check_file(folder, "Tables.pptx")
+    assert not got["unchecked"] and not got["error"]
+    return [f["message"] for f in got["fails"] if "after rendering, text runs past its box" in f["message"]]
+
+
+LONG_CELL = "A long text that needs several lines in a narrow cell of this table"
+
+
+@needs_office
+@pytest.mark.parametrize("tables, named", [
+    ([(1, 1, 1.6, "Upper"), (1, 4, 1.6, "Lower")], False),
+    ([(1, 1, 1.6, "Same"), (1, 4, 1.6, "Same")], False),
+    ([(0.5, 0.5, 1.6, "One"), (0.5, 2.7, 1.6, "Two"), (0.5, 5, 1.6, "Three"), (5, 1, 1.6, "Beside")], False),
+    ([(1, 1, 1.6, "المدينة"), (1, 4, 1.6, "الفرع")], False),
+    ([(1, 1, 1.6, LONG_CELL), (1, 2.6, 3.5, "Lower")], True),                 # its rows run into the frame of the one below
+    ([(1, 1, 0.4, LONG_CELL), (1, 5.4, 1.6, "Lower")], True),
+    ([(1, 1, 0.4, LONG_CELL)], True),
+])
+def test_a_table_below_is_not_counted_as_rows_of_the_one_above(tmp_path, tables, named):
+    assert bool(_tables(tmp_path, *tables)) is named
