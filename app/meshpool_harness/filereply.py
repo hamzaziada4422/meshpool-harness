@@ -623,8 +623,6 @@ _SAY = {
     "text": ("Some text on the slides of {f} runs past its box.", "بعض النصوص في شرائح «{f}» تتجاوز إطارها."),
     "over": ("On a slide of {f}, some words are printed over others. Move them apart before you send it.",
              "في إحدى شرائح «{f}» كلمات مطبوعة فوق كلمات أخرى. باعد بينها قبل إرسال الملف."),
-    "hard": ("Some words on a slide of {f} are hard to read. Look at its slides before you send it.",
-             "بعض الكلمات في إحدى شرائح «{f}» صعبة القراءة. راجع الشرائح قبل إرساله."),
     "chart": ("A chart in {f} and the text beside it do not agree.", "يوجد رسم بياني في «{f}» لا يتفق مع النص المجاور له."),
     "value": ("The valuation in {f} is not settled yet: an assumption behind it still needs your decision.",
               "التقييم في «{f}» غير نهائي بعد: ما زال أحد افتراضاته يحتاج إلى قرارك."),
@@ -646,6 +644,9 @@ _SAY = {
     "seen": ("I could not look at how {f} turned out on this computer. Look through it before you send it.",
              "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله."),
 }
+_SAY["hard"] = ("Some words on a slide of {f} are hard to read. Look at its slides before you send it.",
+                "بعض الكلمات في إحدى شرائح «{f}» صعبة القراءة. راجع الشرائح قبل إرساله.",
+                "Des mots sont difficiles à lire dans une diapositive de {f}. Regardez ses diapositives avant l'envoi.")
 _BY_RULE = {"X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6": "loop", "X7": "total", "X13": "links", "X14": "total",
             "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "P38": "total", "P42": "maybe", "P43": "against", "md:W6": "two", "md:W7": "total", "md:W14": "part",
             "md:W16": "part", "sheets:error_literal": "errors", "sheets:formula_no_value": "errors", "dcf:assumption_unexplained": "why",
