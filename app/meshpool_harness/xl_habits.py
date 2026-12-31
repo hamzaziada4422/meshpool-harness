@@ -118,7 +118,7 @@ def _side(ws, r: int, c: int, axis: str = "row") -> list:
 def _model(ws, cell) -> list:
     """The two figures an empty cell goes on from, the nearest first: those beside it, where its row is one thing in several periods or cases."""
     row = _side(ws, cell.row, cell.column)
-    if not row or row[0].number_format != row[1].number_format or not _by_row(ws, cell, row):
+    if not row or not any(x.has_style for x in row) or row[0].number_format != row[1].number_format or not _by_row(ws, cell, row):
         return []
     col = _side(ws, cell.row, cell.column, "col")
     return [] if col and row[0].number_format == "General" != col[0].number_format == col[1].number_format else row
@@ -499,9 +499,8 @@ def _signs(ws, cell, v, old) -> Note | None:
         return None
     where = f"{ws.title}!{cell.coordinate}"
     row = [x for x in _line(ws, cell.row, cell.column) if _num(x.value) and x.value and not percent(x.number_format)]
-    if row and _by_row(ws, cell, row):
-        same = [x for x in row if x.value * v < 0]
-        if len(same) == len(row) and (len(row) > 1 or _num(old) and old * v < 0):
+    if row:
+        if all(x.value * v < 0 for x in row) and (len(row) > 1 or _num(old) and old * v < 0) and _by_row(ws, cell, row):
             word, other = ("negative", "positive") if row[0].value < 0 else ("positive", "negative")
             return Note("look", where, f"is {other}", f"and the other figures of its row are {word} ({', '.join(f'{x.coordinate} {shown(x.value)}' for x in row[:3])}): check the sign. It was written as given")
         return None
@@ -516,7 +515,7 @@ def _size(ws, cell, v) -> Note | None:
         return None
     row = [x for x in _line(ws, cell.row, cell.column) if _num(x.value) and x.value and not percent(x.number_format)]
     sizes = [abs(x.value) for x in row]
-    if len(sizes) < 2 or max(sizes) > 30 * min(sizes) or not _by_row(ws, cell, row) or min(sizes) / 300 < abs(v) < 300 * max(sizes):
+    if len(sizes) < 2 or max(sizes) > 30 * min(sizes) or min(sizes) / 300 < abs(v) < 300 * max(sizes) or not _by_row(ws, cell, row):
         return None
     return Note("look", f"{ws.title}!{cell.coordinate}", f"is {shown(v)}", f"and the other figures of its row lie between {shown(min(sizes))} and {shown(max(sizes))}: check the unit. It was written as given")
 
