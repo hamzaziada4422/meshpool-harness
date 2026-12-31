@@ -1112,7 +1112,7 @@ def _sheet_state(ws) -> str:
 def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
     from meshpool_harness import sheet_notes as SN, xl_notes
     notes = _comments(p)
-    book = _book(p, vals)
+    book = _book(p, vals, forms)
     said = rows <= SHEET_ROWS                           # more rows are asked for by the search index only: it wants the words
     names = vals.sheetnames
     listed = [n + (f" ({_sheet_state(vals[n])})" if _sheet_state(vals[n]) else "") for n in names]
@@ -1159,6 +1159,7 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
                     s = f"{s} [{f}]" if s else f"[{f}]"
                 cells.append(s)
             table.append(cells)
+        grid.whole = not more
         while table and not any(table[-1]):
             table.pop()
         marks = _marks(book, name) if said else SN.Marks()
