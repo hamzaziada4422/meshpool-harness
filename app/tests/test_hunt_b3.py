@@ -187,7 +187,7 @@ PDF = {"path": "Preise.pdf", "name": "Preise.pdf", "size": 9, "inside": True, "a
     ("Update plan.xlsx with the new prices", ["plan.xlsx"], ""),
     ("Make me a workbook", ["Preise.xlsx"], "no_excel"), ("Make a PDF of Preise.xlsx and a new spreadsheet", ["Preise.xlsx"], "no_excel"),
     ("From model.xlsx a deck please", ["model.xlsx"], "no_slide"), ("Save the numbers as plan.xlsx", ["Preise.xlsx"], "no_excel")])
-def test_the_name_of_a_file_that_is_there_is_no_wish(page, ask, there, want):
+def test_the_name_of_a_file_that_is_there_is_no_wish(page, ask, there, want):  # noqa: F811
     got = page.evaluate("([a, there]) => (PV_EXPECT.find(x => x.ask.test(pvAskText(a, there))) || {key: ''}).key", [ask, there])
     assert got == (want and "turn." + want)
 
@@ -195,7 +195,7 @@ def test_the_name_of_a_file_that_is_there_is_no_wish(page, ask, there, want):
 @pytest.mark.parametrize("ask, turn, want", [
     ("Make a PDF of Preise.xlsx", {"there": ["Preise.xlsx"]}, ""), ("Make me a workbook", {}, "No Excel file was made"),
     ("Save the prices as Preise.xlsx", {}, "No Excel file was made")])
-def test_a_pdf_of_a_workbook_has_no_line_about_excel(page, monkeypatch, ask, turn, want):
+def test_a_pdf_of_a_workbook_has_no_line_about_excel(page, monkeypatch, ask, turn, want):  # noqa: F811
     monkeypatch.setattr(CARDS, "ASK", ask)
     turns = [{"n": 1, "changed": [{"path": "Preise.pdf", "status": "added"}], **turn}]
     got = CARDS._play(page, "t-h5-" + str(len(ask)), {"files": [PDF], "broken": [], "missing": []}, turns=turns)
