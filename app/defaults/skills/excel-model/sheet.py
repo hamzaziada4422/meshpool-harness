@@ -705,7 +705,7 @@ class Sheet:
         return t.at("Result", 0)
 
     def grid(self, title, formula, down, across, format="", result=None, steps=2):
-        """Outcomes over two inputs that follow them: down and across are (name, the cell of the input, the step). The middle is today's value, the others
+        """Outcomes over two inputs that follow them: down and across are (name, the cell of the input, the step: a figure or a cell). The middle is today's value, the others
         a step more or less; "[name]" in the formula is the value of that axis. result: the cell of the result, which the middle is checked against.
         Every cell is an ordinary formula that works the result out anew. Returns the cell in the middle."""
         (n1, c1, s1), (n2, c2, s2), size, t_ = down, across, 2 * steps + 1, self.book._t
@@ -715,6 +715,7 @@ class Sheet:
         if odd := set(re.findall(r"\[([^\[\]]+)\]", formula)) - {n1, n2}:
             raise KeyError(f"{title}: [{odd.pop()}] is no axis of this grid; its axes are {[n1, n2]}")
         c1, c2 = c1.lstrip("="), c2.lstrip("=")
+        s1, s2 = (f"={x.strip().lstrip('=')}" if isinstance(x, str) else x for x in (s1, s2))
         top = self.row + bool(title)
         k1, k2 = top + size + 1, top + size + 2                                # the steps stand under the grid, to be changed
         rows = [[None] * (size + 1) for _ in range(size)] + [[_label(f"{n1}, {t_('step')}"), s1], [_label(f"{n2}, {t_('step')}"), s2]]
