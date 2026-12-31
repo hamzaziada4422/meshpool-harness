@@ -1414,6 +1414,68 @@ def rests_on(wb, changed: dict, names: set, other: bool = False) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ after the results were worked out
+def work_out(out, got: Carried, before: bytes, notes: list) -> None:
+    """The results that were taken out, worked out again (xl_values.fill). A formula LibreOffice doesn't know (an add-in's, a company's own) that has nothing to do with
+    the change kept its result; what is worked out here reads that result, not LibreOffice's #NAME?."""
+    import shutil
+    import tempfile
+
+    from meshpool_harness import fsio
+    from meshpool_harness import xl_values as XV
+    if not got.blank:
+        return
+    k, held = PK.Package(Path(out).read_bytes()), {}
+    for sheet in k.sheets():
+        if sheet["kind"] == "worksheet":
+            xml = k.text(sheet["part"])
+            now, cells = _held(xml, {ref for t, ref in got.blank if t == sheet["name"]})
+            if cells:
+                held[sheet["part"]] = cells
+                k.write(sheet["part"], now)
+    if not held:
+        XV.fill(out, before=before, notes=notes)
+        return
+    tmp = Path(tempfile.mkdtemp(prefix="meshpool-held-"))
+    try:
+        copy = tmp / Path(out).name
+        k.save(copy)
+        if not XV.fill(copy, before=before, notes=notes):
+            return
+        done = PK.Package(copy.read_bytes())
+        for part, cells in held.items():
+            p = re.escape(PK.prefix(done.text(part)))
+            done.write(part, re.sub(_ONE.format(p=p), lambda m, cells=cells: cells.get(PK.attrs(m[2] or "").get("r"), m[0]), done.text(part), flags=re.S))
+        fsio.atomic_write_bytes(Path(out), done.bytes())
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _held(xml: str, blank: set) -> tuple[str, dict]:
+    """(the sheet with the formulas LibreOffice doesn't know as plain results, {cell: its XML as it was}), without those in `blank`."""
+    from html import unescape
+
+    from meshpool_harness import xl_cells as XC
+    p, cells, groups, needed = re.escape(PK.prefix(xml)), {}, set(), set()
+    formula = re.compile(rf"<{p}f(\s[^<>]*)?(?:/>|>([^<]*)</{p}f>)")
+    for m in re.finditer(_ONE.format(p=p), xml, re.S):              # formulas filled down share the text of the first
+        if (f := formula.search(m[3] or "")) and (a := PK.attrs(f[1] or "")).get("t") == "shared":
+            if f[2] and XC.unknown_functions("=" + unescape(f[2])):
+                groups.add(a.get("si"))
+            if PK.attrs(m[2] or "").get("r") in blank:
+                needed.add(a.get("si"))
+
+    def sub(m):
+        f, ref = formula.search(m[3] or ""), PK.attrs(m[2] or "").get("r")
+        if not f or not ref or ref in blank or not re.search(rf"<{p}v(?:\s[^<>]*)?>[^<]", m[3]):
+            return m[0]
+        a = PK.attrs(f[1] or "")
+        if a.get("t") == "shared" and (a.get("si") not in groups or f[2] and a.get("si") in needed) or a.get("t") != "shared" and not (f[2] and XC.unknown_functions("=" + unescape(f[2]))):
+            return m[0]
+        cells[ref] = m[0]
+        return m[0].replace(f[0], "", 1)
+    return re.sub(_ONE.format(p=p), sub, xml, flags=re.S), cells
+
+
 def finish(out, got: Carried) -> int:
     """How many results taken out by the save are still missing. Those of an array's or a data table's cells are read from a calculated copy; if any is left,
     the file says that its results are to be worked out when it is opened, so that nobody sees a blank or an old one."""

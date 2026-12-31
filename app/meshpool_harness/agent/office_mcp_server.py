@@ -2770,15 +2770,17 @@ def _carry_into(original: bytes, wb, part, same_kind: bool = True, settled: bool
     return xl_carry.save(original, wb, part, settled=settled)
 
 
-def _finish_results(out: Path, carried) -> None:
-    """After the results were worked out: those still missing are worked out when the file is opened."""
-    if carried is None or not carried.ok:
-        return
+def _work_out(out: Path, carried, original: bytes, notes: list) -> None:
+    """The results the saver took out are worked out again; those still missing then are worked out when the file is opened."""
     from meshpool_harness import xl_carry
+    try:
+        xl_carry.work_out(out, carried, original, notes)
+    except Exception as e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
+        swallowed(e, "office.work_out")
     try:
         xl_carry.finish(out, carried)
     except Exception as e:  # noqa: BLE001 - the edit itself stands
-        swallowed(e, "office.finish_results")
+        swallowed(e, "office.work_out.finish")
 
 
 def _open_in(p: Path) -> tuple[str, str]:
@@ -3354,11 +3356,13 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         # openpyxl saves formulas without their results: read back mid-turn, every formula looked blank (live Apple
         # DCF run, Dec 2026: the model read "Value per share [=dcf_per_share]" with no value and kept editing)
         try:
-            from meshpool_harness import xl_values
-            xl_values.fill(out, before=original, notes=kept)
+            if carried is not None and carried.ok:
+                _work_out(out, carried, original, kept)
+            else:
+                from meshpool_harness import xl_values
+                xl_values.fill(out, before=original, notes=kept)
         except Exception as _e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
             swallowed(_e, "edit_office_file.fill")
-        _finish_results(out, carried)
         scan = _workbook_scan(out)                  # that was a recalculation: every error cell and broken formula
     what = ", ".join(lost)
     if busy:
@@ -4157,10 +4161,8 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool):
         if not isinstance(e, Exception):
             raise
         return _err(e, "change_file", f"{'Did' if isinstance(e, (ValueError, KeyError, TypeError)) else 'Could'} not change {p.name}: "), True
-    if carried is not None and carried.ok and carried.blank:
-        from meshpool_harness import xl_values
-        xl_values.fill(out, before=original)
-        _finish_results(out, carried)
+    if carried is not None and carried.ok:
+        _work_out(out, carried, original, [])
     head = (f"Did not change {p.name} in place: {why}. Saved a copy as {out}; the original is unchanged."
             if out != p else f"Changed {out}. Undo in meshpool takes this change back.")
     return head, res

@@ -368,6 +368,19 @@ def test_a_result_that_doesnt_stays(formula):
     assert not _rests(formula)
 
 
+def test_a_formula_only_excel_knows_holds_its_result_for_those_that_read_it(tmp_path):
+    """Price and Fees come from an add-in and were filled down, so all but the first lean on its text; the ones beside them read them. A change of the units leaves
+    the prices alone, and the values come out from them, not from the #NAME? LibreOffice gives."""
+    if EB.no_uno():
+        pytest.skip(EB.no_uno())
+    p = book(tmp_path, cells("".join(f'<row r="{r}"><c r="A{r}"><v>{r}</v></c><c r="B{r}"><f t="shared" ' + ('ref="B1:B3" si="0">BDP("X"&amp;A1,"PX")</f>' if r == 1 else 'si="0"/>') + f'<v>{r * 100}</v></c>'
+                                     f'<c r="C{r}"><v>2</v></c><c r="D{r}"><f>B{r}*C{r}</f><v>{r * 200}</v></c></row>' for r in (1, 2, 3))))
+    was = cell_xml(p, "S")
+    msg = edit(p, {"op": "set_range", "sheet": "S", "start": "C2", "values": [[5], [5]]})
+    now, vals = cell_xml(p, "S"), openpyxl.load_workbook(p, data_only=True)["S"]
+    assert [vals[f"D{r}"].value for r in (1, 2, 3)] == [200, 1000, 1500] and all(now[f"B{r}"] == was[f"B{r}"] for r in (1, 2, 3)) and "#NAME?" not in msg
+
+
 # ---------------------------------------------------------------- the file as a package
 def test_the_package_keeps_what_it_doesnt_write(tmp_path):
     p = make("rich", tmp_path)
