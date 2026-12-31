@@ -3235,21 +3235,26 @@ class Page:
     def _own_total(self, names, series):
         """((name, figures) of the total that the writer gives for a stack, or None; the parts). It is the total when it is the sum of the others
         within 1% or what rounding does, or more than that, as when small parts are left out. Its figures stand as they are given: where they are not the sum, that is said and nothing is changed."""
-        for n in [n for n in series if len(series) > 2 and _TOTAL_NAME.fullmatch(_level(n))]:
+        for n in [n for n in series if len(series) > 2 and (_TOTAL_NAME.match(_level(n)) or re.search(r"(?i)\btotals?\W*$", _level(n)))]:
             parts = {m: vs for m, vs in series.items() if m != n}
             _as_long(names, series)
             both = [(str(names[j]), v, sum(vs[j] or 0 for vs in parts.values())) for j, v in enumerate(series[n]) if v is not None]
             unit = 10.0 ** -max((_digits_after(v) for vs in series.values() for v in vs if v is not None), default=0)
+            sure = _TOTAL_NAME.fullmatch(_level(n))              # "Total cost" is the sum only when it is as much as the parts
             near = 0.51 * unit * (len(parts) + 1)                # each of them may have been rounded
             say = (lambda v: f"{v:,.6g}" if abs(v) < 1e5 else f"{v:,.0f}")
             off = [f"{say(v)} for {_one_line(name)}, where the parts add up to {say(rest)}" for name, v, rest in both if abs(v - rest) > near]
-            if both and all(abs(v - rest) <= max(0.011 * abs(rest), near) or v > rest > 0 for _, v, rest in both):
+            if not _TOTAL_NAME.match(_level(n)):                 # "Cost total": who reads the file takes a hidden series of that name for the ground of a bridge
+                if both and all(abs(v - rest) <= max(0.011 * abs(rest), near) for _, v, rest in both):
+                    self._remark(f'"{_one_line(n)}" is the sum of the other parts and stands on top of them: call it Total, and it stands over the column as its sum')
+                continue
+            if both and all(abs(v - rest) <= max(0.011 * abs(rest), near) or v > rest > 0 and sure for _, v, rest in both):
                 if off:
                     far = any(v - rest > max(0.011 * abs(rest), near) for _, v, rest in both)
                     self._remark(f'"{_one_line(n)}" says {off[0]}' + (f" (and {len(off) - 1} more like it)" if len(off) > 1 else "")
                                  + (": show what is missing as a part of its own, such as Other" if far else ": look at both, or say what is left out"))
                 return (n, list(series[n])), parts
-            if both and all(v >= max(abs(vs[j] or 0) for vs in parts.values()) for j, v in enumerate(series[n]) if v is not None):
+            if sure and both and all(v >= max(abs(vs[j] or 0) for vs in parts.values()) for j, v in enumerate(series[n]) if v is not None):
                 self._remark(f'"{_one_line(n)}" says {off[0]}, so it is drawn as one more part on top of them: if it is their sum, correct it, and if it is a part, give it a fuller name')
         return None, series
 
@@ -7160,7 +7165,9 @@ _ROOM_LEFT = {"reasons": "say under each claim what proves it, in a sentence or 
               "table": "say beside the table what follows from it, or join it with another page"}
 
 
-_A_DATE = re.compile(rf"(?<!\w)(?:{_MONTH})(?!\w)|\bQ[1-4]\b|\b20\d\d\b|"
+_A_DATE = re.compile(rf"(?<!\w)(?:{_MONTH})(?!\w)|\b[QHTS][1-4]\b|\b20\d\d-[01]\d\b|"
+                     r"(?i:(?:^|\b(?:in|by|of|end|mid|early|late|year|from|since|until|before|after|half|spring|summer|autumn|winter|en|fin|d[ée]but|mi|d['’]ici|ende|anfang|mitte|bis|ab|"
+                     r"finales de|para|في|نهاية|بداية|منتصف|قبل|بعد|عام|سنة|حتى)[ -])20\d\d\W*$)|"
                      r"(?i:\b(?:now|today|tonight|tomorrow|immediately|at once|asap|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:days?|weeks?|months?|quarters?|years?)(?![-\u2010\u2011])|"
                      r"maintenant|aujourd['’]hui|demain|(?:lun|mar|mercre|jeu|vendre|same)di|dimanche|jours?|semaines?|mois|trimestre|ann[ée]e|"
                      r"jetzt|sofort|heute|morgen|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|tag(?:e|en)?|wochen?|monat(?:e|en|s)?|quartal|jahr(?:e|en|es)?|"

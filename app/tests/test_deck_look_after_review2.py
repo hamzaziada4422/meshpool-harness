@@ -42,6 +42,15 @@ def test_a_total_that_is_the_sum_as_it_is_rounded_is_not_remarked_on(tmp_path):
     assert faults == remarks == []
 
 
+def test_a_total_with_a_word_more_is_not_added_to_its_own_parts(tmp_path):
+    """"Total cost" was drawn as a part, under a total of the kit twice as high."""
+    parts = {"Rent": [3.4, 3.1, 3.0], "Pay": [6.4, 7.2, 8.1]}
+    for name, values, told in (("Total cost", [9.9, 10.4, 11.1], 0), ("Cost total", [9.9, 10.4, 11.1], 1), ("Total Energies", [2, 3, 4], 0)):
+        slide, faults, remarks, got = _page(tmp_path, lambda p, a: p.bars(a, YEARS, {**parts, name: values}, title="Cost, EUR m", stacked=True))        # noqa: B023
+        assert faults == [] and len([r for r in remarks if "call it Total" in r]) == told
+        assert ("19.7" in {v for _, v in got}) is (name == "Cost total") and all(f"{v:.1f}" in {x for n, x in got if n.startswith(name) or name in n} for v in values)
+
+
 def test_a_total_with_a_part_left_out_does_not_stand_on_the_stack_as_a_part(tmp_path):
     """It was drawn on top of its own parts, under a total of the kit: 2,100 for a cost of 1,200."""
     slide, faults, remarks, got = _stack(tmp_path, [1200, 1300, 1400])
@@ -126,8 +135,8 @@ def test_judgements_without_a_source_are_asked_who_gave_the_marks(tmp_path):
 
 # ------------------------------------------------------------------------------------------------------------- steps
 WHEN = [("Now", "12 May", "Friday"), ("Before Friday", "Within two weeks", "By 31 January"), ("This week", "Today", "Next month"), ("Avant vendredi", "Sous deux semaines", "31 janvier"),
-        ("Day 1", "Day 30", "Day 90"), ("Sofort", "Bis Freitag", "3.5."), ("12.05", "14.06.", "20/07")]
-NEVER = [("Version 1.2", "Version 1.3", "Version 2.0"), ("1.1", "1.2", "2.1"), ("Phase 1", "Phase 2", "Phase 3"), ("Step 1", "Step 2", "Step 3"), ("Release 12.05", "Release 12.06", "Release 12.07")]
+        ("Day 1", "Day 30", "Day 90"), ("Sofort", "Bis Freitag", "3.5."), ("12.05", "14.06.", "20/07"), ("2027", "End of 2027", "H1 2028")]
+NEVER = [("Version 1.2", "Version 1.3", "Version 2.0"), ("1.1", "1.2", "2.1"), ("Phase 1", "Phase 2", "Phase 3"), ("2025 budget", "2026 budget", "2027 budget"), ("Step 1", "Step 2", "Step 3"), ("Release 12.05", "Release 12.06", "Release 12.07")]
 
 
 @pytest.mark.parametrize("when", WHEN + NEVER, ids=lambda w: w[0])
