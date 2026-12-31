@@ -51,6 +51,7 @@ INK, PAPER, DARK, TINT, MAIN, MARK, MUTED, GOOD, BAD = (TC.TEXT_1, TC.BACKGROUND
 COLORS = {"ink": "22282B", "dark": "183A37", "tint": "EEF2F1", "main": "1F6F68", "mark": "C8553D", "muted": "A3ADB0",
           "good": "4C8C5A", "bad": "B5473C", "soft": "566166"}
 _THEMED = {"ink": INK, "dark": DARK, "tint": TINT, "main": MAIN, "mark": MARK, "muted": MUTED, "good": GOOD, "bad": BAD, "soft": TC.ACCENT_6}
+_PALE, _LIGHT = (MUTED, 0.65), (MAIN, 0.5)                  # paler ones: a colour and how much of it is left on the page
 _SLOT = {"ink": "dk1", "dark": "dk2", "tint": "lt2", "main": "accent1", "mark": "accent2", "muted": "accent3",
          "good": "accent4", "bad": "accent5", "soft": "accent6"}
 # Widths of Calibri's letters in thousandths of the type size: text is measured here, on any computer, fonts or not.
@@ -2100,11 +2101,12 @@ class Page:
             ch.category_axis.reverse_order = True
         rows, points = {i for j, i in marks if j is None}, {(j, i) for j, i in marks if j is not None}
         pick = {j for j, _ in points} if k == 1 else set()
-        order = [MAIN] if k == 1 else ([MAIN, MUTED, DARK, MARK, TC.ACCENT_6, GOOD][:k] if stacked else ([MUTED, TC.ACCENT_6, DARK][:k - 1] + [MAIN]))
+        order = [MAIN] if k == 1 else ([MAIN, MUTED, DARK, _PALE, TC.ACCENT_6, _LIGHT] if stacked else _speaks_last(k))
         order = [order[i % len(order)] for i in range(k)]
         if k > 1 and rows:                                   # whole series are what matters: they take the accents, the rest the greys
-            loud, quiet = itertools.cycle([MAIN, DARK, MARK, GOOD]), itertools.cycle([MUTED, TC.ACCENT_6])
+            loud, quiet = itertools.cycle([MAIN, DARK, _LIGHT]), itertools.cycle([MUTED, TC.ACCENT_6, _PALE])
             order = [next(loud if i in rows else quiet) for i in range(k)]
+        inks = []                                            # for a figure that stands inside its bar
         for i, s in enumerate(plot.series):
             hue = self.deck._hue(s.name) if k > 1 else None  # a series that is an option keeps that colour in the whole deck
             color = MUTED if pick else order[i] if hue is None else hue
@@ -2114,17 +2116,20 @@ class Page:
                 hues = {j: hue for j, hue in enumerate(map(self.deck._hue, names)) if hue is not None}
                 color = MUTED if hues else color             # a bar that is no option must not look like one
                 own.update(hues)                             # wins over mark: the option keeps its colour
+            inks.append([self.deck._on(*_shared(own.get(j, color))) for j in range(len(names))])
             self._paint(s.format, color)
             for j, hue in own.items():
                 self._paint(s.points[j].format, hue)
             for j in range(len(names)) if k > 1 else ():
                 if ((j, i) in points or (j, None) in points) and s.values[j] is not None:
                     self._paint(s.points[j].format, color, 2)
-            _labels(s, fmt, XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END, self.deck._on(color) if stacked else INK)
+            _labels(s, fmt, XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END, self.deck._on(*_shared(color)) if stacked else INK)
             least = 0.24 * max(map(abs, heights), default=0) / max(0.5, box.h - 1.3) if stacked and not across else 0
             for j, v in enumerate(s.values):
                 if v is not None and abs(v) < least:         # too thin to hold its figure: the table or the text has it
                     _no_label(s, j)
+        if limits and not stacked:
+            self._after(self._part_of(ch), lambda b: self._clear_of_limits(ch, names, list(series.values()), k, inks, fmt, b))
         if marks and not old:
             bars = list(series.values())
             ends = [self._bar_end(bars, k, stacked, j, i, say, over) for j, i in marks]
@@ -2159,10 +2164,10 @@ class Page:
                 va.tick_labels.number_format = _minus(re.sub(r"0\.0+", "0", fmt))          # 8x beside the line, not 8.0x
             va.crosses = XL_AXIS_CROSSES.MINIMUM if va.minimum_scale > 0 else va.crosses
         k = len(series) - len(limits)
-        order = [INK] * len(limits) + [MUTED, TC.ACCENT_6, DARK, GOOD][:k - 1] + [MAIN]
+        order = [INK] * len(limits) + _speaks_last(k)
         rows, points = {i for j, i in marks if j is None}, {(j, i) for j, i in marks if j is not None}
         if rows - set(range(len(limits))):                   # whole lines are what matters: they take the accents, the rest one grey
-            loud = itertools.cycle([MAIN, DARK, MARK, GOOD])
+            loud = itertools.cycle([MAIN, DARK, _LIGHT])
             order = [INK if i < len(limits) else next(loud) if i in rows else MUTED for i in range(len(series))]
         ends = sorted((next((v for v in reversed(vs) if v is not None), 0), n) for n, vs in list(series.items())[len(limits):])
         near = {n for (a, m), (b, o) in zip(ends, ends[1:]) if b - a < 0.12 * (va.maximum_scale - va.minimum_scale) for n in (m, o)} if flat else set()
@@ -2173,12 +2178,13 @@ class Page:
             color = next((c for c in (color, DARK) if not self._swallowed(c)), INK)         # a line has no outline that could save it
             s.smooth = False
             s.format.line.width = Pt(2.75)
-            s.format.line.color.theme_color = color
+            self._tone(s.format.line, color)
             for j in range(len(names)):
                 if ((j, i) in points or (j, None) in points and i >= len(limits)) and s.values[j] is not None:
                     dot = s.points[j].marker
                     dot.style, dot.size = XL_MARKER_STYLE.CIRCLE, 9
-                    _solid(dot.format.fill, color)
+                    dot.format.fill.solid()
+                    self._tone(dot.format.fill, color)
                     dot.format.line.fill.background()
             if i < len(limits):
                 _dashed(s)
@@ -2192,14 +2198,7 @@ class Page:
             beside = any(0 <= g < 0.12 * (va.maximum_scale - va.minimum_scale) for g in gap) if flat else False  # a limit runs where it would stand
             lab.position = XL_LABEL_POSITION.RIGHT if beside else XL_LABEL_POSITION.BELOW if under else XL_LABEL_POSITION.RIGHT if s.name in near and s.name != ends[-1][1] else XL_LABEL_POSITION.ABOVE
             labels.append((i, last, lab.position))
-            lab.has_text_frame = False
-            dl = lab._get_or_add_dLbl()
-            dl.find(qn("c:showVal")).set("val", "1")
-            lab.font.size, lab.font.bold = Pt(LABEL), True
-            num = etree.Element(qn("c:numFmt"))
-            num.set("formatCode", _minus(fmt))
-            num.set("sourceLinked", "0")
-            dl.insert(1 + (dl.find(qn("c:layout")) is not None), num)
+            _own_label(lab, fmt, True)
         if marks:
             lines = list(series.values())
             self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *(asked[i:i + 1] if i is not None else ()))) for j, i in marks],
@@ -2261,11 +2260,20 @@ class Page:
 
     def _swallowed(self, color):
         """Whether the page swallows a line or a bar of this colour."""
-        return _contrast(self.deck._hex(color), self.deck._paper) < 1.6
+        return _contrast(self.deck._hex(*_shared(color)), self.deck._paper) < 1.6
+
+    def _tone(self, form, color):
+        """Gives a fill or a line a colour of the theme, a paler one as (colour, how much of it is left)."""
+        color, share = _shared(color)
+        to = form.fore_color if hasattr(form, "fore_color") else form.color
+        to.theme_color = color
+        if share < 1:
+            to.brightness = (1 - share) * (1 if _lum(self.deck._paper) > 0.18 else -1)
 
     def _paint(self, form, color, outline=0):
         """Fills a bar or a part of one. outline: points of ink around what is marked; a bar that the page swallows gets a thin one."""
-        _solid(form.fill, color)
+        form.fill.solid()
+        self._tone(form.fill, color)
         if outline or self._swallowed(color):
             form.line.width = Pt(outline or 0.75)
             form.line.color.theme_color = INK
@@ -2292,6 +2300,20 @@ class Page:
             place(Box(*(Emu(v).inches for v in (frame.left, frame.top, frame.width, frame.height))))
             return got
         part.put = both
+
+    def _clear_of_limits(self, ch, names, series, k, inks, fmt, b):
+        """A figure over a column goes inside it where the line of a limit would run through it."""
+        _, tall = self._plot_size(ch, names, b)
+        high = 1.15 * max([0, *(v for vs in series for v in vs if v is not None)])
+        for s, vs, ink in zip(ch.plots[0].series, series[:k], inks):
+            for own in s._element.findall(qn("c:dLbls") + "/" + qn("c:dLbl")):
+                own.getparent().remove(own)                      # of the layout before this one
+            for j, v in enumerate(vs):
+                if v and v > 0 and any(0 <= (x[0] - v) * tall / high <= 1.8 * _high(LABEL) for x in series[k:]) and v * tall / high > 2 * _high(LABEL):
+                    lab = s.points[j].data_label
+                    lab.position = XL_LABEL_POSITION.INSIDE_END
+                    _own_label(lab, fmt)
+                    lab.font.color.theme_color = ink[j]
 
     def _part_of(self, ch):
         return next(p for p in self.parts for x in p.shapes if x.name == "Chart" and x.chart._chartSpace is ch._chartSpace)
@@ -2488,7 +2510,7 @@ class Page:
                 s.format.fill.background()
             else:
                 for j, sp in enumerate(spans):
-                    _solid(s.points[j].format.fill, DARK if sp[4] else GOOD if sp[5] else BAD)
+                    self._paint(s.points[j].format, DARK if sp[4] else GOOD if sp[5] else BAD)
             if s.name == "Label":
                 for j, sp in enumerate(spans):
                     lab = s.points[j].data_label
@@ -2763,6 +2785,18 @@ def _dashed(s):
     s.format.line.color.theme_color = INK
 
 
+def _own_label(lab, fmt, bold=False):
+    """The figure of one point, for a point that has its label in a place of its own."""
+    lab.has_text_frame = False
+    dl = lab._get_or_add_dLbl()
+    dl.find(qn("c:showVal")).set("val", "1")
+    lab.font.size, lab.font.bold = Pt(LABEL), bold
+    num = etree.Element(qn("c:numFmt"))
+    num.set("formatCode", _minus(fmt))
+    num.set("sourceLinked", "0")
+    dl.insert(1 + (dl.find(qn("c:layout")) is not None), num)
+
+
 def _no_label(s, j):
     dl = s.points[j].data_label._get_or_add_dLbl()
     for old in list(dl)[1:]:
@@ -2911,6 +2945,15 @@ def _as_lines(ch, n, total=""):
         _labels(s, total, XL_LABEL_POSITION.ABOVE, INK)
         s.data_labels.font.bold = True
         _not_in_legend(ch, s._element)
+
+
+def _shared(color):
+    return color if isinstance(color, tuple) else (color, 1.0)
+
+
+def _speaks_last(k):
+    """The colours of k series of which the last one speaks: the accent for it, greys for the others."""
+    return [c for c, _ in zip(itertools.cycle([MUTED, TC.ACCENT_6, DARK, _LIGHT]), range(k - 1))] + [MAIN]
 
 
 def _solid(fill, color):
