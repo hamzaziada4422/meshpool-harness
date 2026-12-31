@@ -833,6 +833,7 @@ class Roll:
         self.wb = wb
         self.carried, self.reads, self.stays, self.ranges, self.told = {}, {}, {}, {}, []
         self.names: dict = {}
+        self.grown: set = set()                       # the powers the last period had, 1.1^3, which are one more in the new one
         self.rows: list = []                          # the rows put in because each period has one
         self.values, self.unknown = worked_out(wb)
         self.before = {id(ws._cells[r, c]): v for ws in wb.worksheets for (t, r, c), v in self.values.items() if t == ws.title and (r, c) in ws._cells}
@@ -985,6 +986,7 @@ class Roll:
         """Every timeline of the group up to `goal`, one step further than it was."""
         for ln in group:
             _plan(self.b, ln, goal)
+        self.grown = set()
         active = [ln for ln in group if ln.plan]
         if not active:
             return False
@@ -1564,7 +1566,7 @@ class Roll:
                             text = text[:x] + to + text[y:]
                         elif src is not None:
                             self.told.append(f"{b} is the last there is for {self.say(src, self.label(src))}, so the new period reads it, too")
-                    out[i] = _counts_on(was, text, s, new)
+                    out[i] = _counts_on(was, text, s, new, self.grown if src is not None else None)
                 continue
             for axis in ("col", "row"):
                 for n, e in enumerate(ref.ends(axis)):
@@ -1672,7 +1674,7 @@ def _inside(less: str, more: str) -> bool:
     return bool(re.search(rf"(?<![\w$!.:]){re.escape(a)}(?![\w$:(.])", more))
 
 
-def _counts_on(was: str, now: str, s: Col, new: Col) -> str:
+def _counts_on(was: str, now: str, s: Col, new: Col, grown: set | None = None) -> str:
     """Numbers and texts between the references: ^1, ^2 goes on to ^3, and "2026", "2027" to "2028"; anything else stays."""
     a, z = _TOKENS.split(was), _TOKENS.split(now)
     for i in range(1, len(z), 2):
@@ -1682,6 +1684,8 @@ def _counts_on(was: str, now: str, s: Col, new: Col) -> str:
         if re.fullmatch(r"\d+(\.\d+)?", x) and re.fullmatch(r"\d+(\.\d+)?", y) and z[i][0] not in '"[':
             if float(y) - float(x) == 1:
                 z[i] = f"{float(y) + 1:g}"
+                if grown is not None and z[i - 1].rstrip(" (-").endswith("^") and y.isdigit():
+                    grown.add(int(y))
         elif (w := P.read(y)) is not None and w.kind == s.at.kind and w.end == s.at.end and (got := P.text_on(y, w, w._replace(end=w.end + new.at.end - s.at.end))):
             z[i] = z[i].replace(y, got)
     return "".join(z)
@@ -1708,6 +1712,9 @@ def _verdicts(b: Book, values: dict) -> dict:
     return out
 
 
+_POWER = re.compile(r"(\^\s*\(?\s*-?\s*)(\d+)(?=\s*(?:[-+*/),;&<>=]|$))")
+
+
 def _raise_counts(text: str, counts: set, only_power: bool) -> str:
     """The formula with a typed number of periods raised by one: ^(1/5), )/5 or, where only_power is off, any number that stands alone."""
     if only_power:
@@ -1723,10 +1730,16 @@ class _More:
     """The parts of a Roll that come after the new periods are in."""
 
     def powers(self, n: int) -> bool:
-        """A yearly growth over all the periods, =(B9/B10)^(1/5)-1, is over one more now that what it reads has moved to the end."""
+        """A yearly growth over all the periods, =(B9/B10)^(1/5)-1, is over one more now that what it reads has moved to the end; and a terminal value brought
+        back by 1.1^5 is brought back by one more, where the periods count to 5 the same way or 5 of them are forecast."""
         from openpyxl.worksheet.formula import ArrayFormula
         seen, todo, done = set(), [self._key(c) for c, _ in self.reads.values()], False
         after = {*todo, *self.b.after([k for k in todo if k in self.b.cells])} if todo else set()
+        far = set(self.grown)
+        for ln in self.group:
+            same = ln.of(ln.last.key)[:-1]
+            plan = [c for c in same if not W.actual(self._marks(ln, c))]
+            far |= {k for k in ({len(plan)} if len(plan) < len(same) else {n, n - 1}) if k >= 3 and k * ln.last.at.span != 12}        # not (1+r)^12, a year of months
         for key in after:
             key = getattr(key, "key", key)
             cell = self.wb[key[0]]._cells.get(key[1:])
@@ -1734,7 +1747,7 @@ class _More:
             if id(cell) in seen or not R._is_formula(text) or "^" not in text:
                 continue
             seen.add(id(cell))
-            new = _raise_counts(text, {n, n - 1} - {1, 0}, True)
+            new = _POWER.sub(lambda m: m[1] + str(int(m[2]) + (int(m[2]) in far)), _raise_counts(text, {n, n - 1} - {1, 0}, True))
             if new != text and not (self.home(self.b.cells[key], self.group) if key in self.b.cells else None):
                 if isinstance(cell.value, ArrayFormula):
                     cell.value.text = new
@@ -2228,7 +2241,8 @@ def roll(wb, step: dict) -> list[str]:
         raise Refused("`periods` is 0 and no actuals are given, so there is nothing to do")
     run = _Run(wb)
     left = run.look(None, step)
-    out = [f"{ln.title} ({_says(ln).partition(' goes ')[2]})" for ln in left if ln.title not in {g.title for g in run.group} and _heavy(run.b, ln)]
+    out = [ln.title + (f", {'row' if ln.axis == 'col' else 'column'} {R.name_of(_OTHER[ln.axis], ln.heads[0])}" if any(g.title == ln.title for g in run.group) else "") + f" ({_says(ln).partition(' goes ')[2]})"
+           for ln in left if _heavy(run.b, ln)]
     goal = _target(run.group, None if periods == 0 and to else periods, to)
     run.old = {id(x) for ln in run.group for k, v in ln.kinds.items() if v == "tied" for c in ln.cols for d in ln.offs for x in [ln.cell(k, c.pos + d)] if x is not None}
     period, given = run.asked(step, run.group) if wants else (None, [])

@@ -533,3 +533,30 @@ def test_the_new_period_never_reads_the_next_thing_in_a_list(tmp_path, names):
     msg = edit(p, ROLL)
     f = formulas(p)
     assert f["M", "F2"] == "=E2*(1+In!$B$4)" and f["In", "A5"] == "Tax rate" and "the last there is" in msg
+
+
+# ---------------------------------------------------------------- a terminal value and its typed power
+@pytest.mark.parametrize("power,new", [("^3", "^4"), ("^(3)", "^(4)"), ("^(3-0.5)", "^(4-0.5)")])
+def test_a_terminal_value_is_brought_back_from_the_new_end(tmp_path, power, new):
+    c = "BCD"
+    m = [["", 2026, 2027, 2028, "Terminal"], ["Cash flow", 10, "=B2*1.1", "=C2*1.1", "=D2*1.02"], ["Value", *[f"={x}2/1.08{power.replace('3', str(k))}" for k, x in enumerate(c, 1)], f"=E2/(0.08-0.02)/1.08{power}"]]
+    p = saved(tmp_path, AB.book(M=m, S=[("Terminal value today", f"=M!D2*1.02/(0.08-0.02)/1.08{power}"), ("Cube", "=2^3"), ("Value", "=SUM(M!B3:E3)")]))
+    msg = edit(p, ROLL)
+    f = formulas(p)
+    assert f["M", "E3"] == f"=E2/1.08{new}" and f["M", "F3"] == f"=F2/(0.08-0.02)/1.08{new}" and f["S", "B1"] == f"=M!E2*1.02/(0.08-0.02)/1.08{new}" and f["S", "B2"] == "=2^3" and names_cell(msg, "M", "F3")
+    back = eval(new.replace("^", ""))  # noqa: S307 - the power as typed above
+    flows = [10 * 1.1 ** k for k in range(4)]
+    whole = sum(v / 1.08 ** (back - 3 + k) for k, v in enumerate(flows)) + flows[-1] * 1.02 / .06 / 1.08 ** back
+    assert near(shown(p, "S", "B3"), whole)
+    edit(p, ROLL)
+    assert formulas(p)["S", "B1"].endswith(power.replace("3", "5")) and formulas(p)["M", "G3"].endswith(power.replace("3", "5"))
+
+
+@pytest.mark.parametrize("n,heads,f", [(12, MONTHS, "=(1+M!M2/M!L2-1)^12-1"), (4, QUARTERS, "=(M!E2/M!D2)^4-1"), (5, YEARS, "=M!F2^2")])
+def test_a_power_that_isnt_a_count_of_the_periods_stays(tmp_path, n, heads, f):
+    wb = small([("A year at this pace", f)], n, heads[:n])
+    for c in wb["M"][1][1:]:
+        c.number_format = "mmm-yy"
+    p = saved(tmp_path, wb)
+    edit(p, ROLL)
+    assert formulas(p)["S", "B1"].partition("^")[2] == f.partition("^")[2] and L(n + 2) + "2" in formulas(p)["S", "B1"]
