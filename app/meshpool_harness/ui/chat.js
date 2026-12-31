@@ -193,7 +193,8 @@ function ev010(ev) {
     if (ev.warn && S.cur && S.cur.ready && typeof announce === "function") announce(ev.text);   // a warning is said, not only shown
     // "Checked · all good": a short muted line in the footer; what was looked at and found is in the fold
     const asks = ev.confirm || [], head = asks.length ? ev.head : ev.text, mark = ev.warn ? ICON.warn : ICON.check2;
-    const openChk = ev.warn && !(asks.length && document.body.classList.contains("calm")) || !ev.warn && /not checked|to look at/i.test(head || "");   // M37: a warning shows its reason without a click; "all good" stays one quiet line
+    let openChk = ev.warn || /not checked|to look at/i.test(head || "");   // M37: a warning shows its reason without a click; "all good" stays one quiet line
+    if (asks.length && document.body.classList.contains("calm")) openChk = false;      // Chat mode shows the count alone: the reason isn't in view there, so nothing opens by itself
     // What is only unusual in a workbook, and the answer doesn't speak of: a count that opens to the sentences. In every mode, so with no names of checks in Chat mode (.chkrest).
     const top = asks.length ? `${head ? `<span class="chkrest">${mark}${esc(chkSay(head))} ·</span>` : ""}<span class="chkask">${esc(askLine010(ev))}${ICON.chev}</span>` : `<span>${esc(chkSay(head))}</span>`;
     under010(`<details class="chkline${ev.warn ? " warn" : ""}"${openChk ? " open" : ""}><summary>${asks.length ? "" : mark}${top}</summary>${asks.map(askHtml010).join("")}<div class="chkrest">${ev.summary && ev.summary !== head ? `<p class="chksum">${esc(chkSay(ev.summary))}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</div></details>`, asks.length ? "chkwrap keep" : "chkwrap"); return;
