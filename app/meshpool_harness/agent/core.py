@@ -7020,7 +7020,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         if getattr(self, "profile", "") != "work" or short != "edit_office_file":
             return ""
         try:
-            from meshpool_harness.agent import tidy as TD
+            from meshpool_harness.agent import sendback as SB, tidy as TD
             if not TD.enabled():
                 return ""
             a = json.loads((c.get("function") or {}).get("arguments") or "{}")
@@ -7031,7 +7031,18 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             out = str(a.get("output") or "")
             if not kind or (out and os.path.basename(out) != os.path.basename(path)):
                 return ""                                   # saved as a copy: the person's file is as it was
-            texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
+            # only this turn's words, with what was added while it runs: an earlier "fix the memo" made every later
+            # change to the stock list a side job
+            texts = [getattr(self, "_asked_text", "") or (getattr(self, "_user_said", None) or [""])[-1]]
+            for m in reversed(getattr(self, "messages", None) or []):
+                if m.get("role") != "user":
+                    continue
+                t = m.get("content")
+                t = t if isinstance(t, str) else " ".join(str(p.get("text") or "") for p in t or [] if isinstance(p, dict))
+                if t.startswith("[Added by the user"):
+                    texts.append(t.partition("]")[2])
+                elif not SB.is_note(t) and t.split("\u200b")[0].strip() not in self._FOLLOW_UPS:
+                    break                                       # the message this turn, or the one it carries on, began with
             exts, names = TD.asked(texts)
             wanted = {self._OFFICE_KIND[e] for e in exts if e in self._OFFICE_KIND}
             if not wanted or kind in wanted or os.path.basename(path).lower() in names:

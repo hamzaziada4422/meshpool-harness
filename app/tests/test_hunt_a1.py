@@ -147,3 +147,36 @@ def test_a_folder_the_person_chose_is_left_alone(A, tmp_path):  # noqa: F811
     f = _fork(A, s)
     _delete(A, s.id)
     assert not A.read_meta(f).get("scratch") and (Path(s.workdir) / "list.csv").is_file()
+
+
+# ---------- "The user asked for a document; this changed <workbook>" ----------------------------------------------------
+MEMO, STOCK = "Fix the typo in the memo", "Now the stock count: add a steel shelf, 60 pieces at 750"
+ADDED = "[Added by the user while you were working] "
+SENT_BACK = "[meshpool] Before you finish. Slide 2: text runs past its box."
+
+
+@pytest.mark.parametrize("said, since, noted", [
+    ([MEMO, STOCK], [], ""),                                                          # this turn names no kind of file
+    ([MEMO, ADDED + "and a line in the Word file", STOCK], [], ""),
+    (["صحّح الخطأ في المذكرة (Word)", "ثم أضف رفًا إلى الجرد"], [], ""),
+    ([MEMO, "Now make a deck about it"], [], "a deck;"),                              # the kind of this turn, not the memo's
+    ([MEMO], [], "a document;"),
+    ([MEMO], [ADDED + "and put it in the workbook too"], ""),                         # added while it works
+    ([MEMO], [ADDED + "and put it in the workbook too", SENT_BACK], ""),
+    ([MEMO], [[{"type": "text", "text": ADDED + "and put it in the workbook too"}]], ""),
+    ([MEMO, STOCK], [ADDED + "and a deck of it"], "a deck;"),
+    (["Fix the memo", "Continue where you left off."], [], "a document;"),            # it carries the memo on
+    (["Fix the memo", ADDED + "and the workbook", "Continue where you left off."], [], ""),
+])
+def test_only_the_words_of_this_turn_make_an_edit_a_side_job(tmp_path, said, since, noted):
+    import json
+
+    from meshpool_harness.agent import core as K
+    a = K.Agent(str(tmp_path), profile="work", emit=lambda e: None)
+    for t in said:
+        if not t.startswith(ADDED):
+            a._asked_text, a._user_said = a._ask_behind(t), [*(getattr(a, "_user_said", None) or []), t]
+        a.messages += [{"role": "user", "content": t}, {"role": "assistant", "content": "Done."}]
+    a.messages += [{"role": "user", "content": t} for t in since]
+    note = a._scope_note("edit_office_file", {"function": {"arguments": json.dumps({"path": "Stock.xlsx", "operations": []})}})
+    assert (f"The user asked for {noted}" in note) if noted else note == ""
