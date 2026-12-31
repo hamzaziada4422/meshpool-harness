@@ -227,6 +227,12 @@ class Rows:
             return False                                           # another formula, and nothing else in the file says that the two are alike: a rate beside two sums
         return bool(reads) and all(q in one and one[q].num for q in reads[:20])
 
+    @staticmethod
+    def _stock_at_end(x: Cell, tree: tuple) -> bool:
+        """The year column of members, joiners, leavers: the year opens with the first month and closes with the last, beside lines that are added up."""
+        n = next((m for m in walk(tree) if m[0] == "r" and m[7]), None)
+        return n is not None and x.tree is not None and x.tree[0] == "r" and x.tree[1:4] in ((n[1], n[2], n[3]), (n[1], n[4], n[5]))
+
     def _at_the_end(self, run: list, down: bool) -> list:
         """The first or the last line of a list, when its other columns are worked out like those of the lines beside it."""
         out = []
@@ -249,7 +255,7 @@ class Rows:
             fed = [z for n in walk(tree) if n[0] == "r" for z in self.b.inside(n)[:6]]
             if any(n[0] == "r" and not self.b.inside(n) for n in walk(tree)):
                 continue                                           # nothing stands where it would read: the line starts here
-            if not kept or not fed or not all(z.num for z in fed) or x.tree is None and self._drives(x, fix):
+            if not kept or not fed or not all(z.num for z in fed) or x.tree is None and self._drives(x, fix) or self._stock_at_end(x, tree):
                 continue
             if x.tree is None:
                 out.append({"x": x, "i": i, "of": "typed", "said": f"{self.show(x.v, x)} is typed where the lines beside it have a formula", "why": f"{a[1].at} is {a[1].f[:60]}, and the rest of this line is worked out like that one",

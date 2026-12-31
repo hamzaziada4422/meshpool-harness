@@ -228,7 +228,19 @@ def falling_due():
                       ["Cash and undrawn lines", 920], ["Falling due so far", None, *[f"=SUM($C$4:{c}4)" for c in "CDEFG"]]])
 
 
-@pytest.mark.parametrize("make", [loss_levels, numbered, falling_due], ids=lambda f: f.__name__)
+def members(order=(0, 1, 2, 3)):
+    """The half year opens with January and closes with June; what comes and goes is added up."""
+    c, at = "BCDEFG", {k: n for n, k in enumerate(order, 2)}
+    rows = [["Members, opening", 1200, *[f"={p}{at[3]}" for p in c[:5]], f"=B{at[0]}"], ["Joined", 90, 85, 97, 88, 91, 79, f"=SUM(B{at[1]}:G{at[1]})"],
+            ["Left", *[f"=-{k}{at[0]}*0.04" for k in c], f"=SUM(B{at[2]}:G{at[2]})"], ["Members, closing", *[f"={k}{at[0]}+{k}{at[1]}+{k}{at[2]}" for k in c], f"=G{at[3]}"]]
+    return book(Months=[["People", "Jan 2026", "Feb 2026", "Mar 2026", "Apr 2026", "May 2026", "Jun 2026", "Half year"], *[rows[k] for k in order]])
+
+
+def members_closing_first():
+    return members((3, 0, 1, 2))
+
+
+@pytest.mark.parametrize("make", [loss_levels, numbered, falling_due, members, members_closing_first], ids=lambda f: f.__name__)
 def test_no_needless_question(tmp_path, make):
     assert A.told(check(tmp_path, make())) == []
 
