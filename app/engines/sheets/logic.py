@@ -411,7 +411,7 @@ class Logic(Parts, More, Meaning, Sense):
         return "read" if ways(y) <= set().union(*(ways(z) for z in like)) else ""
 
     def _lists_missed(self, todo: list) -> None:
-        """The average, the median, the lowest or the highest of a list that leaves out a line which the figures beside it take in."""
+        """The average, the median, the lowest or the highest of a list, or its total on another sheet, that leaves out a line."""
         b = self.b
         down = [(x, fn, n) for x, fn, n in todo if n[2] != n[4] and n[3] == n[5]]
         by = defaultdict(list)
@@ -420,7 +420,8 @@ class Logic(Parts, More, Meaning, Sense):
         told = {f["where"] for f in self.out}
         for xs in by.values():
             for x, fn, n in xs:
-                if fn not in _STATS or x.where in told or W._has(b.name(x), _SOME + _WITHOUT) or any(t.of == "period" and t.down for y in b.inside(n)[:1] for t, _, _ in b.place.get(y.key, ())):
+                away = fn == "SUM" and n[1] != x.sheet and n[4] - n[2] >= 3      # a total on another sheet than its list
+                if not (fn in _STATS or away) or x.where in told or W._has(b.name(x), _SOME + _WITHOUT) or any(t.of == "period" and t.down for y in b.inside(n)[:1] for t, _, _ in b.place.get(y.key, ())):
                     continue
                 own = n[2], n[4]
                 near = Counter((m[2], m[4]) for z, g, m in xs if z is not x and (z.c == x.c and m[3] == n[3] and abs(z.r - x.r) <= 8 or z.r == x.r and m[3] - z.c == n[3] - x.c) and max(m[2], n[2]) <= min(m[4], n[4]))
@@ -429,6 +430,8 @@ class Logic(Parts, More, Meaning, Sense):
                 def cell(r):
                     y = rows.get(r, {}).get(n[3])
                     return y if y is not None and y.num and not is_check(y) and y.key != x.key else None
+                if away:
+                    k = 0
                 if k and own != best and near[own] < k and best[0] <= own[0] and own[1] <= best[1]:
                     left = [y for r in range(best[0], best[1] + 1) if not own[0] <= r <= own[1] for y in [cell(r)] if y is not None]
                     if left:

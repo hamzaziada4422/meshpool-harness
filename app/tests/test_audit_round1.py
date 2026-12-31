@@ -372,3 +372,20 @@ def test_a_price_that_copies_the_company_above_is_asked_about(tmp_path):
     assert [f for f in got["findings"] if f["level"] != "style"] == [], text
     got, text = _report(tmp_path, A.plant(comps(), ("Comps", "B7", "=B6")))
     assert [f["where"] for f in got["findings"]] == ["Comps!B7"], text
+
+
+@pytest.mark.parametrize("table", [True, False], ids=["table", "plain"])
+def test_a_total_on_another_sheet_that_leaves_out_one_line_of_the_list_is_asked_about(tmp_path, table):
+    from openpyxl.worksheet.table import Table
+    amount = "=Orders[[#This Row],[Boxes]]*Orders[[#This Row],[Price]]" if table else "=B{r}*C{r}"
+    def orders():  # noqa: E306
+        wb = book(Orders=[["Order", "Boxes", "Price", "Amount"], *[[f"N{k}", 10 + k, 5 + k % 3, amount.format(r=k + 1)] for k in range(1, 9)]],
+                  Sum=[["Item", "Value"], ["Boxes", "=SUM(Orders[Boxes])" if table else "=SUM(Orders!B2:B9)"], ["Amount", "=SUM(Orders!D2:D9)"], ["Price for each box", "=B3/B2"],
+                       ["Amount without N8", "=SUM(Orders!D2:D8)"], ["First four orders", "=SUM(Orders!D2:D5)"]])
+        if table:
+            wb["Orders"].add_table(Table(displayName="Orders", ref="A1:D9"))
+        return wb
+    got, text = _report(tmp_path, orders())
+    assert [f for f in got["findings"] if f["level"] != "style"] == [], text
+    got, text = _report(tmp_path, A.plant(orders(), ("Sum", "B3", "=SUM(Orders!D2:D8)")))
+    assert [(f["where"], f["fix"]["formula"]) for f in got["findings"]] == [("Sum!B3", "=SUM(Orders!D2:D9)")], text
