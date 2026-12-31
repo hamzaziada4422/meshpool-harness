@@ -85,6 +85,21 @@ def test_a_label_a_span_and_a_mixed_cell_are_drawn_as_they_were(pg, text, piece,
     assert drawn(pg, LAST, piece) == [seen], html
 
 
+@pytest.mark.parametrize("text", ["أي العرضين أفضل؟", "Which of the two offers is better?", "قارن Q3 مع الموازنة\nThen write one page"], ids=["arabic", "english", "both"])
+def test_the_persons_message_stands_on_one_side_live_and_when_the_chat_is_opened_again(pg, text):
+    """An Arabic message in the English page was sent on the right and stood on the left after a restart: the side came from the first
+    words in it, "Just now" while the chat is live and the message itself afterwards. Its text still begins at its own side."""
+    seen = []
+    for ready in (True, False):
+        _fake_chat(pg)
+        pg.evaluate("""([text, ready]) => { document.querySelectorAll(".msg-user").forEach(n => n.remove()); S.cur.view = S.cur.view || {}; S.cur.ready = ready;
+            applyEv({type: 'user', text, i: 0}); applyEv({type: 'user', text, i: 1, steer: true}); }""", [text, ready])
+        seen += pg.evaluate("""() => [...document.querySelectorAll('#col .msg-user')].map(m => { const a = m.getBoundingClientRect(), b = m.querySelector('.b').getBoundingClientRect();
+            return b.left - a.left > a.right - b.right ? 'right' : 'left'; })""")
+    want = "left" if pg.evaluate("document.documentElement.dir") == "rtl" else "right"
+    assert seen == [want] * 4, seen
+
+
 # ---------- the cells of a table -----------------------------------------------------------------------------------------------------------
 CELLS = ("المبيعات:\n\n| الفرع مع اسم طويل جدا حتى آخر السطر | فعلي | الفرق |\n|---|---:|---|\n| سموحة | 640 | -180 |\n| **الإجمالي** | **-890** | **+410** |\n| *الصافي* | 5 | -4.2% |\n"
          "| [رابط](https://example.com) | 5 | *-7* |\n| TRF 55 المنار للتوريدات | 5 | 0 |\n| `R-1` المخزن | 5 | 0 |\n| ***معا*** | 5 | 0 |\n")
