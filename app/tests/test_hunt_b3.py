@@ -160,6 +160,15 @@ def test_a_figure_that_can_be_read_two_ways_is_not_doubted_when_one_fits(tmp_pat
     assert asked(tmp_path, monkeypatch, answer) == []
 
 
+@pytest.mark.parametrize("answer, asked_about", [
+    ("Bergkäse mit 20 % MwSt.: 29,88 €.", []), ("Mountain cheese with 20% VAT: €29.88.", []), ("Bergkäse mit 10 % Rabatt: 22,41 €", []),
+    ("Le Bergkäse avec 20 % de TVA : 29,88 €", []), ("جبن الجبل مع ضريبة ٢٠٪: ٢٩٫٨٨ يورو", []), ("Of the 24.90, 20% is €4.98.", []),
+    ("Without the 20% VAT the cheese is €20.75.", []), ("Cheese €29.88 and wine €13.80 with 20% VAT, together €43.68.", []),
+    ("Bergkäse mit 20 % MwSt.: 28,99 €.", ["28,99"]), ("Mountain cheese with VAT: €29.88.", ["€29.88"])])
+def test_a_price_with_a_percentage_the_answer_states_follows_from_the_file(tmp_path, monkeypatch, answer, asked_about):
+    assert asked(tmp_path, monkeypatch, answer, (("Bergkäse", 24.9), ("Wein", 11.5))) == asked_about
+
+
 def test_a_source_written_the_german_or_french_way_holds_the_same_figures(tmp_path, monkeypatch):
     rows = (("Käse", "48.210,40 €"), ("Wein", "27 643,10 €"), ("Miete", "₹1,50,000"))
     assert asked(tmp_path, monkeypatch, "Cheese EUR 48,210.40, wine EUR 27,643.10, rent 150,000.", rows) == []
