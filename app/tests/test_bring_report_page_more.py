@@ -377,3 +377,33 @@ def test_a_lost_line_is_more_than_an_edge(proj):
         c[part] = 255
         assert PP._far(a, c)
     assert PP._far(a, np.roll(a, 4, axis=0))
+
+
+ABOUT = ["what changed", "costs cut last year", "revenue split by country", "prices changed since June", "KPIs updated to June", "jobs cut", "margin split",
+         "staff moved to Cairo", "what is out", "sites closed and gone", "the products we removed"]
+
+
+@pytest.mark.parametrize("about", ABOUT)
+@pytest.mark.parametrize("word", ["on", "about", "with"])
+def test_the_words_behind_add_a_slide_are_its_topic(about, word):
+    """"Cut", "changed" and "split" behind "add a slide on" say what the slide is about, not what to do to it."""
+    from meshpool_harness import office_intent as OI
+    for verb in ("add", "insert", "please include"):
+        assert OI.new_slides(f"{verb} a slide {word} {about}") and OI.new_pages(f"{verb} a page {word} {about}") and OI.new_pages(f"{verb} a section {word} {about}")
+
+
+@pytest.mark.parametrize("text", [
+    "I need three slides deleted", "I want two slides merged", "I need two slides on costs merged into one", "I want a slide on costs to be deleted",
+    "The deck must have two slides at most", "there could be a slide missing", "there must be one slide too many", "the deck should have a clearer first slide",
+    "open the deck with a different first slide", "the deck should have a better last slide", "the deck must have ten slides in total"])
+def test_a_wish_for_the_slides_there_are_is_no_new_slide(text):
+    from meshpool_harness import office_intent as OI
+    assert not OI.new_slides(text)
+
+
+@pytest.mark.parametrize("text", [
+    "I need a slide on costs cut last year", "there should be a slide on revenue split by country", "open the deck with a slide on pricing",
+    "the deck should have a closing slide", "start the deck with an agenda slide", "I need a new first slide", "I want a slide showing at most three prices"])
+def test_a_slide_wished_for_is_a_new_one(text):
+    from meshpool_harness import office_intent as OI
+    assert OI.new_slides(text)

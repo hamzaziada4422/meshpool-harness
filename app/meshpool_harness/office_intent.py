@@ -451,26 +451,34 @@ _REVISE_THING = re.compile(
 # New slides for the deck ("add a slide on pricing", "add two slides about hiring") are add_slides, not a revision. What makes
 # a slide new is the little word before it ("a", "another", "one more", "new") or, in Arabic, that it has no "the": "add a
 # slide", "I need another slide", "put in a pricing slide". "The slide on pricing", "slide 3" and "each slide" are there already.
-# "two slides merged into one", "a slide deleted": slides that are there. "Two slides made" and "added" are new ones.
-_DONE_TO = (r"(?!\s+(?:(?:on|about|with) \w+ )?(?:(?:to )?(?:be|get|being) |all |both )?(?:deleted|removed|dropped|merged|combined|joined|swapped|switched|reordered|re-?arranged|moved|cut|"
-            r"hidden|split|shortened|simplified|translated|fixed|corrected|cleaned|changed|updated|edited|revised|reworked|redone|redesigned|resized|renamed|restyled|exported|printed|checked|gone|out|off|shorter|longer|lighter|darker|bigger|smaller|simpler|clearer)\b|\s+by slide\b)")
-_SLIDE_END = _DONE_TO + r"(?![\w'])(?![\s#-]*[\d٠-٩])(?!\s+(?:numbers?|deck|pack|show|master|transitions?|titles?|notes?|layouts?|size)\b)(?!-\w)"
+# "I need two slides merged into one", "I want a slide deleted": slides that are there. "Two slides made" and "added" are new ones, and so
+# is every slide after "add": what stands behind it is what the new one is about ("add a slide on costs cut last year").
+_DONE = (r"(?:deleted|removed|dropped|merged|combined|joined|swapped|switched|reordered|re-?arranged|moved|cut|hidden|split|shortened|simplified|translated|fixed|corrected|cleaned|"
+         r"changed|updated|edited|revised|reworked|redone|redesigned|resized|renamed|restyled|exported|printed|checked|gone|out|off|shorter|longer|lighter|darker|bigger|smaller|simpler|clearer)")
+_DONE_TO = (rf"(?!\s+(?:(?:to )?(?:be|get|being) |all |both )?{_DONE}\b|\s+(?:on|about|with) \w+ (?:(?:to )?(?:be|get|being) {_DONE}|(?:merged|combined|joined) in(?:to)?)\b)")
+_AFTER = r"(?![\w'])(?![\s#-]*[\d٠-٩])(?!\s+by slide\b)(?!\s+(?:numbers?|deck|pack|show|master|transitions?|titles?|notes?|layouts?|size)\b)(?!-\w)"
+_SLIDE_END = _DONE_TO + _AFTER
+_NEW_SLIDE = r"slides?" + _AFTER
+# "two slides at most", "a slide missing": how many there are, not one to make
+_COUNTED = r"(?!\s+(?:at (?:the )?(?:very )?most|max(?:imum)?|tops|or (?:less|fewer)|in (?:total|all)|missing|too (?:many|few)|long)\b)"
 _NEXT = r"(?!(?:to|on|onto|in|into|of|for|from|with|at|under|each|every|all|both|this|that|these|those|slides?)\b)[\w&'%-]+"
+# a slide the deck has, wished better: "the deck should have a clearer first slide"
+_WISHED = r"(?!(?<!new )(?<!another )(?<!extra )(?:first|different|better|clearer|cleaner|nicer|stronger|simpler|shorter|lighter|darker|bolder|bigger|smaller)\b)" + _NEXT
 _NEW = r"(?:an?|one|two|three|some|a (?:few|couple of)|another|(?:one |two |three |a few |some )?(?:more|extra|additional|new|further)|an? (?:extra|additional|new|further|second))"
 _PUT = r"(?:in|also|me|us|please|just|quickly|maybe|back|there)"
 _ADD_WORD = r"(?:add(?:ing)?|insert(?:ing)?|append(?:ing)?|includ(?:e|ing))"
 _ADD_EN = re.compile(
-    rf"\b{_ADD_WORD}(?:\W+{_PUT})*(?!\W+(?:the|my|our|your|these|those|all|his|her|their)\W+slides\b)(?:\W+(?!no\b){_NEXT}){{0,5}}?\W+(?<!\w-)slides?{_SLIDE_END}|"                              # add (two pricing) slides
+    rf"\b{_ADD_WORD}(?:\W+{_PUT})*(?!\W+(?:the|my|our|your|these|those|all|his|her|their)\W+slides\b)(?:\W+(?!no\b){_NEXT}){{0,5}}?\W+(?<!\w-){_NEW_SLIDE}|"                              # add (two pricing) slides
     rf"\b{_ADD_WORD}(?:\W+{_PUT})*\W+(?:an?|another|(?:an? )?new)\W+slide[\s#-]*\d+(?!\w)(?!\s+(?:titles?|notes?|numbers?|layouts?)\b)|"             # "a slide 4": its place
-    rf"\bas (?:an?|another|one) (?:new|extra|additional|separate|second|further|more) slide{_SLIDE_END}|"
-    rf"\b(?:extend|expand|complete|finish|end|close|open|start|begin|round off|top off)(?:ing)? (?:the|this|that|my|our|it)(?: [\w-]+)?(?: off)? with\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
-    rf"\bfollow(?:ed)? (?:\w+ ){{0,3}}?(?:slide \d+ |slide |it |that |this )(?:up )?(?:with|by)\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
-    rf"\b(?:way|possible) to (?:get|have)\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
+    rf"\bas (?:an?|another|one) (?:new|extra|additional|separate|second|further|more) slide{_AFTER}|"
+    rf"\b(?:extend|expand|complete|finish|end|close|open|start|begin|round off|top off)(?:ing)? (?:the|this|that|my|our|it)(?: [\w-]+)?(?: off)? with\W+{_NEW}(?:\W+{_WISHED}){{0,3}}?\W+(?<!\w-){_NEW_SLIDE}|"
+    rf"\bfollow(?:ed)? (?:\w+ ){{0,3}}?(?:slide \d+ |slide |it |that |this )(?:up )?(?:with|by)\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-){_NEW_SLIDE}|"
+    rf"\b(?:way|possible) to (?:get|have)\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-){_NEW_SLIDE}|"
     rf"\bslides (?:as (?:they are|is)|unchanged|untouched|alone|the same)\b[^.!?\n]{{0,25}}?\b{_ADD_WORD}(?:\W+{_PUT})*\W+(?:(?:one|another)(?: more| new)?|a new one|another one) (?:about|on|for|with|showing)\b|"
     rf"\b(?:put|throw|slip|drop|squeeze|fit|stick|work)(?:ting|ing)?(?:\W+{_PUT})*\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
     rf"\b(?:needs?|wants?|would like|'d like|give|(?:can|could|may|let'?s|should) (?:i|we|you)? ?(?:have|get|do|use)|(?:is|are) missing|misses|lacks|want to see|"
     rf"there (?:should|must|ought to|has to|needs to|could) be|(?:should|must|ought to|has to|needs to|could) (?:have|include|contain))"
-    rf"(?:\W+(?:{_PUT}|to (?:add|have|see|make)|it to have))*\W+(?!one\W+(?!more|extra|additional|new|further)){_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
+    rf"(?:\W+(?:{_PUT}|to (?:add|have|see|make)|it to have))*\W+(?!one\W+(?!more|extra|additional|new|further)){_NEW}(?:\W+{_WISHED}){{0,3}}?\W+(?<!\w-)slides?{_COUNTED}{_SLIDE_END}|"
     # "make a slide" alone may be a deck of one: it is this deck's when it says "another", or names the deck
     rf"\b(?:make|create|do|build|write|draft|prepare|design)(?:\W+{_PUT})*\W+(?:another|(?:an? |one |two |three |some |a few )?(?:more|extra|additional|new|further))"
     rf"(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
@@ -582,9 +590,16 @@ def adds_slides(text: str, deck="") -> bool:
 
 # A page for a PDF that is there: the same ways to ask, with a page (or what fills one: an appendix, a clause) for the slide. "Add
 # page numbers", "add a page break" and "add a table to page 3" are something else.
-_PAGE_END = _DONE_TO + (r"(?![\w'])(?!\s+by\s+page)(?!\s+(?:i|we) (?:should|must|need to|have to|ought to)\b)(?!\s+(?:references?|refs?|summar(?:y|ies)|overview|memo|numbers?|numbering|breaks?|borders?|headers?|footers?|titles?|margins?|colou?rs?|size|count|layouts?|setup|orientation|order|ranges?)\b)(?!-\w)")
-_PAGE = (rf"(?:(?:one[- ]page )?(?:pages?(?![\s#-]*[\d٠-٩]){_PAGE_END}|(?<=new )page(?= \d)|summary(?= (?:to|in|into|for|at|on)\b))|cover (?:sheet|letter)s?(?!\w)|"
-         rf"(?:appendix|appendices|annex(?:es|ures?)?|addend(?:um|a)|schedules?|clauses?|sections?){_PAGE_END})")
+_AFTER_PAGE = (r"(?![\w'])(?!\s+by\s+page)(?!\s+(?:i|we) (?:should|must|need to|have to|ought to)\b)(?!\s+(?:references?|refs?|summar(?:y|ies)|overview|memo|numbers?|numbering|breaks?|borders?|headers?|footers?|titles?|margins?|colou?rs?|size|count|layouts?|setup|orientation|order|ranges?)\b)(?!-\w)")
+_PAGE_END = _DONE_TO + _AFTER_PAGE
+
+
+def _page(end: str) -> str:
+    return (rf"(?:(?:one[- ]page )?(?:pages?(?![\s#-]*[\d٠-٩]){end}|(?<=new )page(?= \d)|summary(?= (?:to|in|into|for|at|on)\b))|cover (?:sheet|letter)s?(?!\w)|"
+            rf"(?:appendix|appendices|annex(?:es|ures?)?|addend(?:um|a)|schedules?|clauses?|sections?){end})")
+
+
+_PAGE = _page(_PAGE_END)
 _FR_PAGE = r"(?:pages?(?! de garde num)|annexes?|clauses?|sections?)(?!\w)(?![\s#-]*\d)"
 _AR_PAGE = (r"(?:صفح(?:ه|ات|تين)|(?:ملحق|ملاحق|غلاف|بند(?:ين)?|بنود|قسم(?:ين)?)|pages?)" + _PAGE_END + r"(?![\s#-]*[\d٠-٩])(?!\s*رقم)")
 _NOT_A_PAGE = re.compile(r"(?<!\w)(?:و|ب|ل)?(?:ال)?(?:ارقام|رقم|ترقيم|فاصل|فواصل|حدود|هوامش|هامش|راس|تذييل|عنوان|عناوين|اخر|اول|نفس|كل|جميع|هذه|هاي|هذي)\s+(?:ال|لل)?صفح\w+")
@@ -600,8 +615,8 @@ def _of_pages(rx: re.Pattern, noun: str, page: str) -> re.Pattern:
                                                              "proposal|policy|statement|study)"), rx.flags)
 
 
-_PAGES = (_of_pages(_ADD_EN, "slides?" + _SLIDE_END, _PAGE), _of_pages(_ADD_FR, _FR_SLIDE, _FR_PAGE), _of_pages(_ADD_AR, _AR_SLIDE, _AR_PAGE))
-_PAGES = (re.compile(_PAGES[0].pattern.replace("slide" + _SLIDE_END, _PAGE), _PAGES[0].flags), *_PAGES[1:],
+_PAGES = (_of_pages(_of_pages(_ADD_EN, _NEW_SLIDE, _page(_AFTER_PAGE)), "slides?" + _SLIDE_END, _PAGE), _of_pages(_ADD_FR, _FR_SLIDE, _FR_PAGE), _of_pages(_ADD_AR, _AR_SLIDE, _AR_PAGE))
+_PAGES = (re.compile(_PAGES[0].pattern.replace("slides?" + _COUNTED + _SLIDE_END, _PAGE).replace("slide" + _SLIDE_END, _PAGE).replace("slide" + _AFTER, _page(_AFTER_PAGE)), _PAGES[0].flags), *_PAGES[1:],
           re.compile(rf"\b{_ADD_WORD}(?:\W+{_PUT})*\W+(?:an?|another|(?:an? )?new)\W+page \d+ (?:about|on|with|for|showing)\b", re.I))
 # "Give me a one page summary", "make me a page of notes on this": something to read, not a page of the document
 _TO_READ = re.compile(r"\b(?:give|get|show|send|tell|write|make|do|create|prepare) (?:me|us)\W+(?:an?|one|two|some|a few)\W+(?!(?:new |extra |additional |further )(?:page|section|clause|appendix|annex|schedule)s?(?! of notes| of key| of highlights))"
