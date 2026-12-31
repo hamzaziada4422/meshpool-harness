@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as _dt
 import importlib.util
 import math
+import re
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -141,7 +142,11 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         return s
 
     D = effect.drivers(b, m, SECONDS, answer=x)
-    s.movers = D.inputs[:MOVERS]
+    begins = _begins(b, m, x)
+    over = [d for d in D.inputs if all(_closed(b, begins, y) and all(c.x is not y for c in cases) for y in d.cells)]
+    s.movers = [d for d in D.inputs if d not in over][:MOVERS]
+    if over:
+        s.notes.append("Not moved, because they stand in a period before the first one that is worked out: " + ", ".join(f"{d.label} ({place(*d.cells[0].key)}), {figure(d.now, d.cells[0].fmt)}" for d in over) + ".")
     if D.choices:
         s.notes.append("Not moved, because a case is chosen there: " + ", ".join(f"{label} ({place(*c.key)}), now {figure(c.v)}" for c, label, _ in D.choices) + ".")
     if D.unknown:
@@ -156,6 +161,36 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         s.turns.append(Turn(y, effect._label(b, y), value_, why))
     _against(s, f)
     return s
+
+
+def _mark(head) -> str:
+    """What stands behind the year of a heading: the A of 2026A."""
+    got = re.search(r"\d\s*([^\W\d]+)\W*$", head.text)
+    return got[1].casefold() if got else ""
+
+
+def _begins(b: Book, m, x: Cell) -> dict:
+    """{(sheet, kind of period): the heading of the first period in which something behind the result is worked out, sums of that period alone aside}."""
+    out: dict = {}
+    for key in m._lead(frozenset([x.key])):
+        z = b.cells.get(key)
+        h = b.named(z)[2] if z is not None and z.f is not None else None
+        if h is None or not h.period or (at := (z.sheet, h.period[0])) in out and h.period >= out[at].period:
+            continue
+        reads = {k.period for w in b.reads(z) if (k := b.named(w)[2]) is not None and k.period and k.period[0] == h.period[0]}
+        if any(p > h.period for p in reads):                                   # a result of the years beside it has no year of its own
+            continue
+        if any(p < h.period for p in reads) or re.sub(r"(?i)\bSUM\b|\$?[A-Z]{1,3}\$?\d+|[-+=(),:;\s]", "", z.f):
+            out[at] = h
+    return out
+
+
+def _closed(b: Book, begins: dict, y: Cell) -> bool:
+    """A typed figure of a period that is over: it stands before the first one that is worked out, and the two headings are marked apart, such as
+    2026A and 2027. Without such a mark it may be the first year of the plan."""
+    head = b.named(y)[2]
+    first = begins.get((y.sheet, head.period[0])) if head is not None and head.period else None
+    return first is not None and head.period < first.period and _mark(head) != _mark(first)
 
 
 class _Dark(Exception):
@@ -305,7 +340,11 @@ def write(wb, s: Study) -> str:
     t = (lambda w: AR.get(w, w)) if rtl else (lambda w: w)
     book = K.Book(font=home.cell(s.x.r, s.x.c).font.name or "Calibri", rtl=rtl)
     book.wb = wb
-    show = lambda v: "-" if v is None else figure(v, s.x.fmt)
+    main = [v for v in (s.base, s.low, s.high) if v is not None]
+    out = s.x.fmt if s.x.fmt and s.x.fmt != "General" else K._format(main, "number")
+    if len({K._shown(v, out) for v in main}) < len(set(main)):               # two that differ don't read the same
+        out = max((K._whole(float(f"{v:.6g}"), out) for v in main), key=len)
+    show = lambda v: "-" if v is None else K._shown(v, out)
     sh = book.sheet(t("Cases"), t("{0}: {1} today, {2} in the low case and {3} in the high case").format(s.label, *(show(v) for v in (s.base, s.low, s.high))),
                     t("In the low case every input below has its low value, in the high case its high one. All else is as in the workbook."))
     ws = sh.ws
@@ -324,7 +363,6 @@ def write(wb, s: Study) -> str:
                     ws.cell(tb.first + i, c + 1).number_format = fmt
                     sh.wide[c] = max(sh.wide[c], len(K._shown(r[c], fmt)) + 2.5)
         return tb
-    out = s.x.fmt if s.x.fmt and s.x.fmt != "General" else K._format([v for v in (s.base, s.low, s.high) if v is not None], "number")
     body = [([c.label, c.x, c.low, c.x.v, c.high, c.reason], dict.fromkeys((2, 3, 4), form(c.x, c.low, c.x.v, c.high))) for c in s.cases]
     tb = rows(["Input", "Cell", "Low", "Now", "High", "Reason"], [*body, ([s.label, s.x, s.low, s.base, s.high, ""], dict.fromkeys((2, 3, 4), out))], t("Low and high case"), mark=[s.label])
     # figures of a day, and the live cells that they have to fit
@@ -339,7 +377,7 @@ def write(wb, s: Study) -> str:
                {2: form(d.cells[0], d.now, d.tried), 3: form(d.cells[0], d.now, d.tried), 4: step}) for d in s.movers], t("What it depends on most, one input moved at a time"))
     if s.turns:
         body = [([y.label, y.x, y.x.v, y.value if y.value is not None else y.why.capitalize()], dict.fromkeys((2, 3), form(y.x, y.x.v, None if y.value is None else float(f"{y.value:.4g}")))) for y in s.turns]
-        tb = rows(["Input", "Cell", "Now", "Has to be"], body, t("What it takes to reach {0}, one input alone").format(show(s.limit)))
+        tb = rows(["Input", "Cell", "Now", "Has to be"], body, t("What it takes to reach {0}, one input alone").format(figure(s.limit, s.x.fmt)))
         for r in range(tb.first - 1, tb.last + 1):
             if isinstance(ws.cell(r, 4).value, str) and r >= tb.first:         # words where the others have a figure run over the empty cells beside them
                 ws.cell(r, 4).alignment = K.Alignment(horizontal="right" if rtl else "left", vertical="top", indent=1)
