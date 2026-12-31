@@ -122,6 +122,20 @@ def test_a_root_or_power_without_a_usable_value_is_none(how):
     assert deck._safe_sum(how) is None
 
 
+@pytest.mark.parametrize("how", [
+    "100 + 10000 * (1 - 3 * (1 / 9) ** 0.5) ** (1 / 12)", "100 + (3 * (1 / 9) ** 0.5 - 1) ** 0.5", "100 + 10000 * (2 - (2 ** 0.5) ** 2) ** (1 / 12)",
+    "100 + 10000 * (1000000 * 1.05 - 1000000 * (1.05 ** (1 / 12)) ** 12) ** (1 / 4)"])
+def test_the_root_of_what_a_root_left_over_is_nothing(how):
+    assert deck._safe_sum(how) == 100
+
+
+@pytest.mark.parametrize("how, value", [
+    ("(0.02 * 0.018 * 0.021 * 0.019 * 0.02 * 0.022 * 0.018 * 0.02 * 0.019 * 0.021 * 0.02 * 0.018) ** (1 / 12)", 0.0196272),
+    ("((1 / 50) ** 12) ** (1 / 12)", 0.02), ("(0.02 ** 52) ** (1 / 52)", 0.02), ("100 * (0.01 ** 40) ** 0", 100), ("20000000.01 - 20000000", 0.01)])
+def test_the_mean_of_many_small_rates_is_not_nothing(how, value):
+    assert deck._safe_sum(how) == pytest.approx(value, rel=1e-5)
+
+
 def test_a_root_that_does_not_come_out_even_still_works():
     assert abs(deck._safe_sum("2 ** 0.5") - 2 ** 0.5) < 1e-15 and deck._safe_sum("(-8) ** 0.5") is None
 
