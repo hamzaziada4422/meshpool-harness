@@ -1,13 +1,18 @@
 """Faults the standing hunt found in edits of workbooks and decks, round 1: each test does what the person did."""
 from __future__ import annotations
 
+import sys
 import zipfile
+from pathlib import Path
 
 import openpyxl
 import pytest
 from pptx import Presentation
 
 from meshpool_harness.agent import office_mcp_server as S
+
+sys.path.insert(0, str(Path(S.__file__).parents[2] / "defaults" / "skills" / "slides"))
+from deck import Deck  # noqa: E402
 
 
 @pytest.fixture
@@ -113,3 +118,34 @@ def test_a_slide_made_after_one_was_deleted_is_the_right_one(folder, steps, want
     assert titles(folder / "d.pptx") == [f"Slide {i}" for i in want]
     names = zipfile.ZipFile(folder / "d.pptx").namelist()
     assert len(names) == len(set(names))
+
+
+def own_deck(folder):
+    """A deck of meshpool's own slide kit: a cover, a divider and two pages."""
+    d = Deck()
+    d.cover("Shop plan 2027", "For the board")
+    d.section("Where we stand")
+    for title in ("Sales rose in every shop", "Costs held"):
+        p = d.page(title)
+        p.bullets(p.body, "One", "Two")
+    d.save(str(folder / "own.pptx"))
+
+
+@pytest.mark.parametrize("after", [None, 0, 1, 2, 3])
+def test_a_slide_added_to_a_deck_of_our_own_is_a_page_not_a_cover(folder, after):
+    own_deck(folder)
+    edit("own.pptx", {"op": "add_slide", "after": after, "title": "What to pack", "body": "One mailer\nOne label"})
+    new = next(s for s in Presentation(folder / "own.pptx").slides if s.shapes.title.text == "What to pack")
+    assert new.slide_layout.name == "Page"
+    assert "One mailer\nOne label" in [s.text_frame.text for s in new.shapes if s.has_text_frame]
+
+
+@pytest.mark.parametrize("beside, want", [
+    ("Title Slide", "Title and Content"), ("Section Header", "Title and Content"), ("Title Only", "Title and Content"),
+    ("Two Content", "Two Content")])
+def test_the_layout_of_a_slide_added_to_an_ordinary_deck(folder, beside, want):
+    prs = Presentation()
+    prs.slides.add_slide(next(x for x in prs.slide_layouts if x.name == beside)).shapes.title.text = "First"
+    prs.save(folder / "d.pptx")
+    edit("d.pptx", {"op": "add_slide", "title": "What to pack", "body": "One mailer"})
+    assert Presentation(folder / "d.pptx").slides[1].slide_layout.name == want

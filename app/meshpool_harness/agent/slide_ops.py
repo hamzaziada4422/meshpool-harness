@@ -379,17 +379,28 @@ def _new_slide(prs, layout):
     return slide
 
 
+def _page_layout(prs, after: int):
+    """The layout of an ordinary page after slide `after`: that slide's own when it holds a title and a body, else the
+    first that does, else that of the closest slide with a title (its body becomes a text box). Never a cover or a
+    divider while there is another: a subtitle is no body."""
+    def holds(x):
+        return {"title" if ph.get("type") == "title" else "body" for _e, ph in _holders(x.shapes._spTree)
+                if ph.get("type", "obj") in ("title", "obj", "body")}
+    pages = [x for x in _layouts(prs) if x._element.get("type") not in ("title", "secHead") and "title" in holds(x)]
+    slides = list(prs.slides)
+    near = [s.slide_layout for s in slides[:after][::-1] + slides[after:]]
+    full = [x for x in pages if {"title", "body"} <= holds(x)]
+    if near and near[0] in full:
+        return near[0]
+    return next(iter(full + [x for x in near if x in pages] + pages + _layouts(prs)))
+
+
 def _add_slide(prs, o, ctx):
     total = len(prs.slides)
     after = total if o.get("after") is None else int(o["after"])
     if not 0 <= after <= total:
         raise NotDone(f"no slide {after}: the deck has {total}")
-    both = lambda x: {"title", "body"} <= {_kind(ph) for _e, ph in _holders(x.shapes._spTree)}   # noqa: E731
-    if o.get("layout"):
-        layout = _find_layout(prs, o["layout"])
-    else:
-        near = prs.slides[max(after - 1, 0)].slide_layout if total else None
-        layout = near if near is not None and both(near) else next((x for x in _layouts(prs) if both(x)), _layouts(prs)[0])
+    layout = _find_layout(prs, o["layout"]) if o.get("layout") else _page_layout(prs, after)
     slide = _new_slide(prs, layout)
     filled = []
     for want, value, top, height in (("title", o.get("title"), 0.05, 0.18), ("body", o.get("body"), 0.27, 0.65)):
