@@ -157,14 +157,18 @@ def RowMap(at: int, n: int) -> Map:                   # noqa: N802 - it was a cl
 
 
 def _move(text: str, host: str | None, sheet: str, rows: Map, tops=None) -> str:
-    """`text` with its references to `sheet` moved. tops: (old, new) first row (or column) of the area a colour rule or a
-    drop-down covers on that sheet: its rows without a $ count from there."""
+    """`text` with its references to `sheet` moved. tops: what tops() says of the area a colour rule or a drop-down covers
+    on that sheet: its rows without a $ count from the first of them."""
     by_col, d = rows.axis == "col", (tops[1] - tops[0]) if tops else 0
 
     def ends(a: int, fixed_a, b: int, fixed_b):
+        if tops and tops[2:] and not (fixed_a and fixed_b):
+            same = _alike(rows, tops, a, fixed_a, b, fixed_b)
+            if same is not False:
+                return same
         if tops and not (fixed_a and fixed_b):
             got = [v + d if not fixed else (rows.one(v) or rows.at) for v, fixed in ((a, fixed_a), (b, fixed_b))]
-            return got if all(1 <= v <= rows.end for v in got) else None
+            return got if all(1 <= v <= rows.end for v in got) else rows.span(a, b)       # off the sheet: as the first cell reads it
         return rows.span(a, b)
 
     def sub(m):
@@ -191,14 +195,34 @@ def _move(text: str, host: str | None, sheet: str, rows: Map, tops=None) -> str:
                 got = ends(c1, marks[0], c2, marks[1])
                 return pre + (f"{'$' * marks[0]}{get_column_letter(got[0])}{m.group('a1')}{r1}:"
                               f"{'$' * marks[1]}{get_column_letter(got[1])}{m.group('a2')}{r2}" if got else BROKEN)
-            c = c1 + d if tops and not marks[0] else rows.one(c1)
+            c = (ends(c1, None, c1, None) or [None])[0] if tops and not marks[0] else rows.one(c1)
             return pre + (f"{'$' * marks[0]}{get_column_letter(c)}{m.group('a1')}{r1}" if c and 1 <= c <= rows.end else BROKEN)
         if r2:
             got = ends(r1, m.group("a1"), r2, m.group("a2"))
             return pre + (f"{m.group('c1')}{m.group('a1')}{got[0]}:{m.group('c2')}{m.group('a2')}{got[1]}" if got else BROKEN)
-        r = r1 + d if tops and not m.group("a1") else rows.one(r1)
+        r = (ends(r1, None, r1, None) or [None])[0] if tops and not m.group("a1") else rows.one(r1)
         return pre + (f"{m.group('c1')}{m.group('a1')}{r}" if r and 1 <= r <= rows.end else BROKEN)
     return _REFS.sub(sub, text)
+
+
+def _alike(rows: Map, tops, a: int, fixed_a, b: int, fixed_b):
+    """Where a..b goes, read from the first cell of an area, when it goes the same way for every cell of the area: each cell
+    reads what it read before. None when all of them lose it, False when they disagree and no one text is right for all."""
+    top, new, pieces = tops
+    turns = [x for t in (rows.at, rows.last + 1) for x in (t - top, *(t - v for v in (a, b)))]
+    got = set()
+    for lo, hi in pieces:
+        for k in {lo - top, hi - top, *(x for t in turns for x in (t - 1, t) if lo - top <= x <= hi - top)}:
+            to = rows.one(top + k)
+            if to is None:
+                continue                                                             # this cell of the area went out
+            x, y = a + (0 if fixed_a else k), b + (0 if fixed_b else k)
+            if x > y:
+                return False
+            now = rows.span(x, y)
+            got.add(now and (now[0] - (0 if fixed_a else to - new), now[1] - (0 if fixed_b else to - new)))
+    one = got.pop() if len(got) == 1 else False
+    return one if not one or all(1 <= v <= rows.end for v in one) else False
 
 
 def _resheet(text: str, old: str, new: str | None, order=()) -> str:
@@ -412,6 +436,12 @@ def _top(sqref, axis: str = "row") -> int:
     return min((_side(p, axis)[0] for p in str(sqref).split()), default=1)
 
 
+def tops(sqref, rows: Map) -> tuple:
+    """(its first row or column, the same after the move, [(first, last) of each piece]) of the area of a colour rule or a drop-down."""
+    old, new = _top(sqref, rows.axis), _area(str(sqref), rows)
+    return old, _top(new, rows.axis) if new else old, [_side(p, rows.axis) for p in str(sqref).split()]
+
+
 def shift_rows(wb, ws, at: int, n: int) -> tuple[int, list[str]]:
     """Insert n empty rows before row `at` (n > 0), or delete -n rows from it: `shift` with rows."""
     return shift(wb, ws, "row", at, n)
@@ -434,12 +464,8 @@ def shift(wb, ws, axis: str, at: int, n: int) -> tuple[int, list[str]]:
     counts = xl_counts.Counts(wb, ws, rows)
 
     def fn(text, host, cell, sqref):
-        tops = None
-        if sqref is not None and _same(host, title):
-            new, old = _area(str(sqref), rows), _top(sqref, axis)
-            tops = (old, _top(new, axis) if new else old)
         text = counts.fix(text, host, cell)
-        return _move(cut.fix(text, host, cell), host, title, rows, tops)
+        return _move(cut.fix(text, host, cell), host, title, rows, tops(sqref, rows) if sqref is not None and _same(host, title) else None)
     held = {(w and w.title, k): d for w in (None, *wb.worksheets) for k, d in (w or wb).defined_names.items() if BROKEN not in str(d.attr_text)}
     changed = each_formula(wb, fn)
     lost = [k for (_, k), d in held.items() if BROKEN in str(d.attr_text)]
