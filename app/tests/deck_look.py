@@ -148,6 +148,8 @@ class Colours:
             base = c.get("val").upper() if c.tag == qn("a:srgbClr") else c.get("lastClr") if c.tag == qn("a:sysClr") else self.slot[self.map.get(c.get("val"), c.get("val"))]
             import colorsys
             r, g, b = (int(base[i:i + 2], 16) / 255 for i in (0, 2, 4))
+            for tint in (int(x.get("val")) / 100000 for x in c.findall(qn("a:tint"))):      # mixed as light is: black at 75% is 898989, the grey of Office's own covers
+                r, g, b = (((v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) * tint + 1 - tint) ** (1 / 2.4) * 1.055 - 0.055 for v in (r, g, b))
             hue, light, sat = colorsys.rgb_to_hls(r, g, b)
             for change in c:
                 by = int(change.get("val") or 0) / 100000

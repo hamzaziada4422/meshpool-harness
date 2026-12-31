@@ -8,6 +8,7 @@ page is printed by save(), so a script never fails without saying so and never h
 import ast
 import bisect
 import collections
+import colorsys
 import contextlib
 import copy
 import datetime as dt
@@ -15,12 +16,14 @@ import decimal
 import difflib
 import functools
 import hashlib
+import io
 import itertools
 import json
 import math
 import os
 import re
 import tempfile
+import zipfile
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
@@ -34,6 +37,7 @@ from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+from pptx.oxml import parse_xml
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
@@ -42,9 +46,25 @@ W, H, EDGE, GAP = 13.333, 7.5, 0.6, 0.35
 TITLE, HEAD, HEAD_LOW, BODY, MID, MIN, TABLE, TABLE_MID, TABLE_MIN, LABEL, SOURCE, FIGURE, COVER = 24, 18, 16, 18, 16, 14, 16, 14, 12, 12, 10, 28, 40
 AIR, TALL = 24, 1.8           # points between paragraphs at most, and how far the rows of a table may spread, when the page has room
 ASKED = 1                     # the step of the type sizes a script's boxes are read at: 16 points for words
+SPLIT, UNIT = 0.35, 1.0       # between what stands side by side; and how much larger than on a screen the small things are that hold type, such as a circle with a number
 # A screen, and a sheet that is printed and read in the hand: a teaser, a fact sheet, a tear sheet.
-_SCREEN = dict(W=W, H=H, EDGE=EDGE, GAP=GAP, TITLE=TITLE, HEAD=HEAD, HEAD_LOW=HEAD_LOW, BODY=BODY, MID=MID, MIN=MIN, TABLE=TABLE, TABLE_MID=TABLE_MID, TABLE_MIN=TABLE_MIN, AIR=AIR, TALL=TALL, ASKED=ASKED, LABEL=LABEL, SOURCE=SOURCE, FIGURE=FIGURE, COVER=COVER)
-_SHEET = dict(W=8.27, H=11.69, EDGE=0.7, GAP=0.28, TITLE=18, HEAD=12, HEAD_LOW=12, BODY=11, MID=10, MIN=10, TABLE=10, TABLE_MID=10, TABLE_MIN=9, AIR=14, TALL=1.35, ASKED=0, LABEL=9, SOURCE=8, FIGURE=24, COVER=30)
+_SCREEN = dict(W=W, H=H, EDGE=EDGE, GAP=GAP, TITLE=TITLE, HEAD=HEAD, HEAD_LOW=HEAD_LOW, BODY=BODY, MID=MID, MIN=MIN, TABLE=TABLE, TABLE_MID=TABLE_MID, TABLE_MIN=TABLE_MIN, AIR=AIR, TALL=TALL, ASKED=ASKED, LABEL=LABEL, SOURCE=SOURCE, FIGURE=FIGURE, COVER=COVER, SPLIT=SPLIT, UNIT=UNIT)
+_SHEET = dict(W=8.27, H=11.69, EDGE=0.7, GAP=0.28, TITLE=18, HEAD=12, HEAD_LOW=12, BODY=11, MID=10, MIN=10, TABLE=10, TABLE_MID=10, TABLE_MIN=9, AIR=14, TALL=1.35, ASKED=0, LABEL=9, SOURCE=8, FIGURE=24, COVER=30, SPLIT=0.35, UNIT=1.0)
+# A wall or a large room: nothing but the source under 24 points, so a page holds about half as much.
+_WALL = dict(W=W, H=H, EDGE=0.6, GAP=0.4, TITLE=34, HEAD=28, HEAD_LOW=26, BODY=28, MID=26, MIN=24, TABLE=28, TABLE_MID=26, TABLE_MIN=24, AIR=30, TALL=1.8, ASKED=1, LABEL=24, SOURCE=14, FIGURE=48, COVER=54, SPLIT=0.5, UNIT=1.7)
+
+
+def _sizes(w, h, wall=False):
+    """The sizes of type and the margins for a page of any size. Type grows with the page and shrinks to 0.8 at most, on a wall not at all:
+    a page half as wide again but no higher holds more, not larger words."""
+    usual = _WALL if wall else _SCREEN if w >= h else _SHEET
+    down, across = h / usual["H"], w / usual["W"]
+    by = max(1.0 if wall else 0.8, min(down, across) if w < h else min(down, (down + across) / 2))
+    by = 1.0 if abs(by - 1) < 0.02 else by
+    keep = dict(W=w, H=h, TALL=usual["TALL"], ASKED=usual["ASKED"])
+    return {**{k: v * by if k in ("EDGE", "GAP", "SPLIT", "UNIT") else round(v * by) for k, v in usual.items()}, **keep}
+
+
 INK, PAPER, DARK, TINT, MAIN, MARK, MUTED, GOOD, BAD = (TC.TEXT_1, TC.BACKGROUND_1, TC.TEXT_2, TC.BACKGROUND_2, TC.ACCENT_1,
                                                        TC.ACCENT_2, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_5)
 COLORS = {"ink": "22282B", "dark": "183A37", "tint": "EEF2F1", "main": "1F6F68", "mark": "C8553D", "muted": "A3ADB0",
@@ -61,7 +81,9 @@ _WIDTH = {c: w for w, cs in {
 # Other fonts against Calibri, and how much wider their bold is.
 _WIDER = {"arial": (1.12, 1.09), "helvetica": (1.12, 1.09), "segoe ui": (1.1, 1.09), "tahoma": (1.1, 1.15), "aptos": (1.08, 1.06), "georgia": (1.12, 1.13),
           "trebuchet ms": (1.08, 1.07), "verdana": (1.29, 1.14), "century gothic": (1.2, 1.05), "cambria": (1.02, 1.07), "times new roman": (1.02, 1.06)}
-_font = {"wider": (1.0, 1.03), "high": (1.2, 1.2)}      # of the deck that is being made. high: a line of words and a line of a title, in sizes of type
+# Fonts whose own lines are higher than those of others (1.2): in a company's file such lines are set closer, so that a page holds what was measured.
+_HIGHER = {"segoe ui": 1.33, "open sans": 1.36, "noto sans": 1.36, "poppins": 1.5, "nunito": 1.36, "avenir next": 1.37, "ibm plex sans": 1.3, "dm sans": 1.3, "source sans": 1.26}
+_font = {"wider": (1.0, 1.03), "high": (1.2, 1.2), "own": 1.2}      # of the deck that is being made. high: a line of words and a line of a title, in sizes of type; own: that of the font
 _ARABIC = re.compile(r"[\u0590-\u08ff\ufb1d-\ufefc]")
 # marks over and under a letter, and the signs that only say which way a line runs: a title with all its vowel marks was counted twice as long
 _NO_WIDTH = re.compile(r"[\u0300-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u061c\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e4\u06e7\u06e8\u06ea-\u06ed\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufe00-\ufe0f]")
@@ -146,17 +168,17 @@ class Box:
     h: float
     rtl: bool = False
 
-    def cols(self, *parts, gap=GAP):
+    def cols(self, *parts, gap=None):
         """Side by side: cols(3, 2) is two boxes, 3 to 2. In a right-to-left deck the first is on the right."""
-        x, out = self.x, []
+        x, out, gap = self.x, [], SPLIT if gap is None else gap
         for w in _shares(self.w, parts[::-1] if self.rtl else parts, gap):
             out.append(Box(x, self.y, w, self.h, self.rtl))
             x += w + gap
         return out[::-1] if self.rtl else out
 
-    def rows(self, *parts, gap=GAP):
+    def rows(self, *parts, gap=None):
         """One under the other: rows(1, 3)."""
-        y, out = self.y, []
+        y, out, gap = self.y, [], SPLIT if gap is None else gap
         for h in _shares(self.h, parts, gap):
             out.append(Box(self.x, y, self.w, h, self.rtl))
             y += h + gap
@@ -450,17 +472,31 @@ _NO_SPACE = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\u
 
 class Deck:
     """Deck(colors={"main": "7A3E2B"}, font="Calibri"): the look, set once in the theme. Right to left when rtl=True.
-    paper="A4" or "Letter": upright sheets to print, with type for reading in the hand."""
+    paper="A4" or "Letter": upright sheets to print, with type for reading in the hand. paper="wall": large type for a wall or a big room.
+    template="their.pptx": the look of a company's own file, its size, colours, fonts, layouts and logo, and none of its slides. The file
+    stays as it is. colors= then only for a colour that is not to be theirs."""
 
-    def __init__(self, colors=None, font="Calibri", rtl=False, paper=""):
-        globals().update({**_SHEET, **({"W": 8.5, "H": 11.0} if str(paper).lower() == "letter" else {})} if paper else _SCREEN)
-        self.prs, self.rtl, self.font, self.pages, self.faults, self.notes = Presentation(), rtl, font, [], [], []
+    def __init__(self, colors=None, font="Calibri", rtl=False, paper="", template=""):
+        kind = str(paper or "").strip().lower()
+        prs, used = _their_deck(template) if template else (Presentation(), None)
+        size = (prs.slide_width / 914400, prs.slide_height / 914400) if template else (W, H)
+        if template and kind not in ("", "wall") and size[0] >= size[1]:
+            raise ValueError(f'the pages of template="{os.path.basename(os.fspath(template))}" lie across, and paper="{paper}" stands upright: leave paper= out, or give a template that stands upright')
+        globals().update(_sizes(*size, kind == "wall") if template else _WALL if kind == "wall" else {**_SHEET, **({"W": 8.5, "H": 11.0} if kind == "letter" else {})} if paper else _SCREEN)
+        self.prs, self.rtl, self.font, self.pages, self.faults, self.notes = prs, rtl, font, [], [], []
         self._figs, self._fig_norms, self._given, self._figures_called = _Figures(), {}, [], False
         self.story, self.hues, self.material = None, {}, []       # outline(), options(), given()
         self.colors = {**COLORS, **{k: str(v).lstrip("#").upper() for k, v in (colors or {}).items() if k in COLORS}}
-        self._paper = "FFFFFF"
+        self._paper, self._swap = "FFFFFF", {}                    # the page; colours that the theme of a company does not have
+        self._stand, self._frames = [], {}                        # what stands on each page of a company, and the places of the title and the line under it on its layouts
+        _font.update(wider=_WIDER.get(font.lower(), (1.0, 1.03)), high=(1.3, 1.45) if rtl else (1.2, 1.2), own=1.2)
+        if template:
+            self._their_look(used, colors or {})
+            return
         self.prs.slide_width, self.prs.slide_height = Inches(W), Inches(H)
-        _font.update(wider=_WIDER.get(font.lower(), (1.0, 1.03)), high=(1.3, 1.45) if rtl else (1.2, 1.2))
+        self._top = Box(EDGE, 0.45, W - 2 * EDGE, 2 * _high(TITLE, True), rtl)       # the place of the title, room for two lines
+        self._area = Box(EDGE, 0, W - 2 * EDGE, H - 0.75, rtl)                       # how far to the sides and down a page may be filled
+        self._foot = Box(EDGE + (0.8 if rtl else 0), H - 0.55, W - 2 * EDGE - 0.8, 0.34, rtl)      # the source, beside the number of the page
         self._theme()
         self._layouts()
 
@@ -843,7 +879,7 @@ class Deck:
         for ph in master.placeholders:
             kind = ph.placeholder_format.type
             if "TITLE" in str(kind):
-                _place(ph, Box(EDGE, 0.45, W - 2 * EDGE, 2 * _high(TITLE, True)))
+                _place(ph, self._top)
                 body = ph._element.txBody.find(qn("a:bodyPr"))
                 for k, v in {"anchor": "t", "lIns": "0", "rIns": "0", "tIns": "0", "bIns": "0"}.items():
                     body.set(k, v)
@@ -875,15 +911,193 @@ class Deck:
                     _style(ph, COVER, over, side, "b")
                 else:
                     _place(ph, Box(EDGE + 0.3, H * 0.31 + 1.65, W - 2 * EDGE - 1.2, 0.9))
-                    _style(ph, 18, over, side, "t")
+                    _style(ph, round(18 * UNIT), over, side, "t")
             if lay.name != "Page":
                 fill = lay.background.fill
                 fill.solid()
                 fill.fore_color.theme_color = DARK
+        self._lays = {lay.name: lay for lay in self.prs.slide_layouts}
+
+    def _their_look(self, used, asked):
+        """The look of a company's file: its size, colours, fonts and layouts. The title goes where the file has it, what stands on every page
+        is kept clear of, and a part takes the nearest colour of the theme, or one worked out from it, where the theme has none for that use:
+        a third accent is seldom a grey, nor a fourth the green of a rise. asked: colours the script gives, unless they are the kit's own."""
+        self._lays = _their_layouts(self.prs, used)
+        page = self._lays["Page"]
+        look, title = _Look(page), _holds(page)["title"][0]
+        fonts = [el.get("typeface") or "Calibri" for el in (look.theme.find(".//" + qn(f"a:{k}Font") + "/" + qn("a:latin")) for k in ("minor", "major")) if el is not None] or ["Calibri"]
+        self.font = fonts[0]
+        # The font of a company is often not on the computer that draws the pages, and the one that takes its place is a wide one. Room to spare
+        # is better than a line too many, so its letters are taken for as wide as those.
+        plain = {"calibri": (1.0, 1.03), "carlito": (1.0, 1.03), **dict.fromkeys(("georgia", "garamond", "palatino"), (1.27, 1.1)), **{k: v for k, v in _WIDER.items() if k != "georgia"}}
+        known = [next((w for name, w in plain.items() if f.lower().startswith(name)), (1.16, 1.09)) for f in fonts]
+        _font.update(wider=tuple(map(max, *known, (0, 0))), own=max(next((x for name, x in _HIGHER.items() if f.lower().startswith(name)), 1.2) for f in fonts))
+        how = look.type(title)
+        if 0.8 * TITLE <= how["size"] <= 1.2 * TITLE:
+            globals()["TITLE"] = round(how["size"])
+        two, stand = 2 * _high(TITLE, True), look.standing(Box(0, 0, W, H))
+
+        # the title
+        own = _inside(title, how)
+        if own.w < 0.4 * W:                                                            # a title at the side of the page: across the top it is a sentence of two lines, not of six
+            own = Box(EDGE, 0.45, W - 2 * EDGE, two)
+        y = max(0.15, own.y + {"ctr": (own.h - two) / 2, "b": own.h - two}.get(how["anchor"], 0.0))
+        rules = [t for t in stand if t.w > 0.5 * own.w and t.h < 0.1 and own.y + 0.5 * own.h < t.y < y + two and t.x < own.x + own.w and t.x + t.w > own.x]
+        y = max(0.15, min([y, *(t.y - two - 0.04 for t in rules)]))                    # a line under their title stays under it
+        top = Box(own.x, y, own.w, two, self.rtl)
+        top = _clear(top, [t for t in stand if t.w < 0.5 * top.w and _common(t, top) < 0.8 * top.w * top.h], "x")
+        self._top = top if top.w > 0.4 * W else Box(own.x, y, own.w, two, self.rtl)
+
+        # the number of the page, and the source beside it
+        numbers = _holds(page)["number"] or [ph for ph in look.master.placeholders if "SLIDE_NUMBER" in str(ph.placeholder_format.type)]
+        at = Box(*(x / 914400 for x in (numbers[0].left, numbers[0].top, numbers[0].width, numbers[0].height))) if numbers and numbers[0].left is not None else None
+        by, high = max(1.0, UNIT if UNIT < 1.5 else 1.0), max(0.34, 2 * _high(SOURCE))
+        if at is None:
+            at = Box(EDGE if self.rtl else W - EDGE - 0.6, H - 0.52 * by, 0.6, 0.28)
+        free = _clear(at, [t for t in stand if _common(t, at) < 0.8 * at.w * at.h], "x")      # a number half under their logo moves beside it
+        moved, at = free.w >= 0.4 and free != at, free if free.w >= 0.4 else at
+        body = next((ph for ph in look.master.placeholders if "BODY" in str(ph.placeholder_format.type) and ph.left is not None and ph.width > 0.5 * self.prs.slide_width), None)
+        wide = _inside(body, look.type(body)) if body is not None else Box(EDGE, 0, W - 2 * EDGE, 0)
+        left, right = wide.x, wide.x + wide.w
+        left, right = self._top.x if abs(left - self._top.x) < 0.3 else left, right if abs(right - own.x - own.w) > 0.3 else own.x + own.w
+        low = [at.y + at.h / 2 - high / 2] * (at.y > 0.8 * H) + [H - 0.55 * by]
+        for y in [*low, *sorted((t.y - high - 0.06 for t in stand if t.y > 0.8 * H), reverse=True)]:
+            y = min(y, H - high - 0.03)
+            strip = Box(left, y, right - left, high, self.rtl)
+            near = [t for t in [*stand, at] if _common(t, strip) < 0.8 * strip.w * strip.h]
+            foot = _clear(strip, [t for t in near if t.w < 0.5 * strip.w], "x", 0.1)
+            if foot.w > 0.4 * W and not any(_common(replace(t, y=t.y - 0.01, h=t.h + 0.02), foot) for t in near if t.w >= 0.5 * strip.w):
+                self._foot = foot
+                break
+        else:
+            self._foot = Box(left, low[0], right - left, high, self.rtl)
+
+        # what is left for the page
+        end = min(self._foot.y - 0.2 * by, wide.y + wide.h if wide.y + wide.h > 0.75 * H else H)
+        self._area = Box(left, 0, right - left, end, self.rtl)
+        room = Box(left, self._top.y + _high(TITLE, True) + 0.7 * GAP, right - left, end - self._top.y - _high(TITLE, True) - 0.7 * GAP)
+        self._stand = [t for t in stand if _common(t, room) < 0.8 * room.w * room.h]
+        self._their_colors(look, look.behind(self._room(1)), how["color"], {k: v for k, v in asked.items() if k in COLORS and self.colors[k] != COLORS[k]})
+
+        for lay in self.prs.slide_layouts:                                             # the title in the two lines that were measured, and in letters as they are written
+            for name in [k for k, x in self._lays.items() if x is lay and (k == "Page" or lay is not page)][:1]:
+                its, view = _holds(lay), look if name == "Page" else _Look(lay)
+                ph = its["title"][0]
+                style = view.type(ph)
+                align = "ctr" if style["align"] == "ctr" else "r" if self.rtl else "l"
+                if name == "Page":
+                    box, size, anchor = self._top, TITLE, "t"
+                else:
+                    box, anchor = _inside(ph, style), style["anchor"]
+                    size = min(round(style["size"]), round(1.1 * COVER))
+                    size = next((s for s in range(size, HEAD, -1) if 2 * _high(s, True) <= box.h + 0.02), HEAD)
+                sides = (style["sides"][0], style["sides"][2]) if name == "Page" else (0.0, 0.0)      # the box of a title lies on that of their other pages
+                _dress(ph, box, size, align, anchor, self.rtl, view, self._told_apart(view, style["color"], view.behind(box)), sides=sides)
+                self._frames[name] = box, size, align, sides
+                for words in its["words"][:1] if name != "Page" else ():
+                    style = view.type(words)
+                    box, size = _inside(words, style), min(round(style["size"]), round(24 * UNIT))
+                    align = "ctr" if style["align"] == "ctr" else "r" if self.rtl else "l"
+                    _dress(words, box, size, align, style["anchor"], self.rtl, view, self._told_apart(view, style["color"], view.behind(box)), False)
+                    self._frames[name] += (box, size)
+        for name in ("Cover", "Section"):                                              # one layout for both, or none of its own
+            other = next((k for k in ("Page", "Cover") if self._lays[k] is self._lays[name]), name)
+            self._frames.setdefault(name, self._frames[other])
+
+        if not _holds(page)["number"]:
+            new = copy.deepcopy(numbers[0]._element) if numbers else parse_xml(
+                '<p:sp xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:nvSpPr><p:cNvPr id="9002" name="Slide number"/>'
+                '<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldNum" sz="quarter" idx="12"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p>'
+                '<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr/><a:t>1</a:t></a:fld></a:p></p:txBody></p:sp>')
+            page.shapes._spTree.append(new)
+        number = _holds(page)["number"][0]
+        if not numbers or moved or _contrast(look.type(number)["color"] or "808080", look.behind(at) or self._paper) < 4.5:
+            behind = look.behind(at) or self._paper
+            color = self.colors["soft"] if _contrast(self.colors["soft"], behind) >= 4.5 else max(("000000", "FFFFFF"), key=lambda c: _contrast(c, behind))
+            _dress(number, at, SOURCE, "ctr" if numbers and look.type(number)["align"] == "ctr" else "r", "ctr", False, look, color, False)
+            fill = number._element.find(".//" + qn("a:defRPr") + "/" + qn("a:solidFill"))
+            for own in number._element.iterfind(".//" + qn("a:fld") + "/" + qn("a:rPr")):      # LibreOffice draws a page number in the master's colour
+                for old in list(own):
+                    own.remove(old)
+                own.set("sz", str(SOURCE * 100))
+                own.append(copy.deepcopy(fill))
+        usual = self.prs.part._element.find(qn("p:defaultTextStyle"))                  # a text box takes from here what it doesn't say itself
+        for el in list(usual.iter()) if usual is not None else ():
+            if isinstance(el.tag, str) and re.fullmatch(r"lnSpc|spcBef|spcAft|bu\w+", etree.QName(el).localname):
+                el.getparent().remove(el)
+
+    def _told_apart(self, look, color, behind):
+        """None when words of this colour read well on what is behind them, or nobody can tell; else the one of the company's four plain colours that reads best."""
+        if behind is None or color is None or _contrast(color, behind) >= 4.5:
+            return None
+        best = max(("tx1", "bg1", "tx2", "bg2"), key=lambda n: _contrast(look.scheme(n) or behind, behind))
+        return look.scheme(best) if _contrast(look.scheme(best) or behind, behind) >= 4.5 else max(("000000", "FFFFFF"), key=lambda c: _contrast(c, behind))
+
+    def _their_colors(self, look, paper, title, asked):
+        """What each colour of the kit is in the theme of a company, on its light or dark page."""
+        if paper is None:                                                              # a photograph behind the page: their title says whether it is a dark one
+            paper = "FFFFFF" if _lum(title or "000000") < 0.4 else "1A1A1A"
+
+        def on(color):
+            return _contrast(color, paper)
+        s = look.scheme
+        ink = next((c for c in (s("tx1"), s("bg1")) if c and on(c) >= 4.5), max(("000000", "FFFFFF"), key=on))
+        accents = [c for c in (s(f"accent{i}") for i in range(1, 7)) if c]
+        main = next((c for c in accents if on(c) >= 1.3), ink)
+        rest = [c for c in accents if c != main]
+        tint = next((c for c in (s("bg2"),) if c and 1.04 <= on(c) <= 1.4 and _contrast(ink, c) >= 7), _mixed(paper, ink, 0.06 if _lum(paper) > 0.18 else 0.1))
+        grey = [c for c in rest if _sat(c) <= 0.2]
+        soft = next((c for c in grey if _contrast(c, paper) >= 4.5 <= _contrast(c, tint) and on(c) < 0.75 * on(ink)), None) or next(
+            c for c in (_mixed(paper, ink, k / 100) for k in range(60, 101, 4)) if min(_contrast(c, paper), _contrast(c, tint)) >= 4.5 or c == ink)
+        dark = next((c for c in (s("tx2"), s("bg2")) if c and on(c) >= 4.5), ink)
+
+        def of(hues, usual):
+            """The accent of this hue, else the usual colour, moved towards the ink until it can be seen."""
+            got = next((c for c in rest if _sat(c) >= 0.25 and on(c) >= 1.8 and any(lo <= _hue_of(c) <= hi for lo, hi in hues)), None)
+            return got or next(c for c in (_mixed(usual, ink, k / 10) for k in range(11)) if on(c) >= 3 or c == ink)
+        got = {"ink": ink, "dark": dark, "tint": tint, "main": main, "soft": soft, "muted": next((c for c in grey if 1.6 <= on(c) <= 4), None) or _mixed(paper, ink, 0.36),
+               "mark": next((c for c in rest if on(c) >= 2 and _sat(c) > 0.2), None) or of((), COLORS["mark"]),
+               "good": of(((85, 170),), COLORS["good"]), "bad": of(((0, 18), (345, 360)), COLORS["bad"])}
+        self.colors, self._paper = {**got, **{k: self.colors[k] for k in asked}}, paper
+        names = {**_SLOT, "ink": "tx1", "dark": "tx2", "tint": "bg2"}
+        self._swap = {names[k]: c for k, c in self.colors.items() if s(names[k]) != c}
+        if s("bg1") != paper:
+            self._swap["bg1"] = paper
+
+    def _paint(self, root):
+        """Writes a colour that the company's theme does not have, or has under another name, as it is. The others stay tied to the theme."""
+        for el in list(root.iter(qn("a:schemeClr"))) if self._swap else ():
+            code = self._swap.get(el.get("val"))
+            if code:
+                new = OxmlElement("a:srgbClr")
+                new.set("val", code)
+                for how in list(el):
+                    new.append(how)
+                el.getparent().replace(el, new)
+
+    def _paint_pages(self):
+        for p in self.pages if self._swap else ():
+            own = {x._element for x in p._own()} if not p.cover else {x._element for x in p.slide.shapes}
+            for sh in p.slide.shapes:
+                if sh._element not in own and not sh.is_placeholder:
+                    self._paint(sh._element)
+                    for x, _ in _things([sh]):
+                        if getattr(x, "has_chart", False) and x.has_chart:
+                            self._paint(x.chart._chartSpace)
 
     def _add(self, layout, title):
-        lay = next(x for x in self.prs.slide_layouts if x.name == layout)
+        lay = self._lays[layout]
         sl = self.prs.slides.add_slide(lay)
+        if self._frames:
+            own = lay._element.find(qn("p:clrMapOvr"))                  # a layout with a map of colours of its own hands it to its pages, as PowerPoint does
+            if own is not None and own.find(qn("a:overrideClrMapping")) is not None:
+                old = sl._element.find(qn("p:clrMapOvr"))
+                if old is not None:
+                    sl._element.replace(old, copy.deepcopy(own))
+            keep = [] if layout == "Page" or lay is self._lays["Page"] else [ph.placeholder_format.idx for ph in _holds(lay)["words"][:1]]
+            for ph in list(sl.placeholders):                            # an empty box for a picture or a date is of no use to anybody
+                if ph.placeholder_format.idx and ph.placeholder_format.idx not in keep:
+                    ph._element.getparent().remove(ph._element)
         sl.shapes.title.text_frame.text = _held(title)          # measured held, so written held: no "EGP" / "95m"
         return sl
 
@@ -891,6 +1105,8 @@ class Deck:
     def cover(self, title, under="", layout="Cover"):
         title, under = self._said(title), self._said(under)
         sl = self._add(layout, title)
+        if self._frames:
+            return self._their_cover(sl, title, under, self._frames[layout], layout)
         for ph in list(sl.placeholders):
             if ph.placeholder_format.idx:
                 if under:
@@ -905,18 +1121,50 @@ class Deck:
             self._even(sl.shapes.title, title, COVER, self._cover_box())
         return page
 
+    def _their_cover(self, sl, title, under, frame, layout):
+        """A cover on the company's own layout: the title in its place and size, smaller where that place is small."""
+        (box, size, align, sides), rest = frame[:4], frame[4:]
+        page, first = Page(self, sl, cover=True), size
+
+        def fits(s, most):
+            return _lines(title, s, box.w, True) <= most and _lines(title, s, box.w, True) * _high(s, True) <= box.h + 0.02
+        size = next((s for most in (2, 3) for s in range(first, max(MIN, round(0.6 * first)) - 1, -1) if fits(s, most)), None)
+        if size is None:
+            page.fault("the title is too long for its place on this layout: shorten it")
+            size = max(MIN, round(0.6 * first))
+        if size != first:
+            _type(sl.shapes.title, size)
+        if _lines(title, size, box.w, True) == 2:
+            self._even(sl.shapes.title, title, size, box, align == "ctr", sides)
+        words = next((ph for ph in sl.placeholders if ph.placeholder_format.idx), None)
+        if words is not None and not under:
+            words._element.getparent().remove(words._element)
+        elif words is not None:
+            words.text_frame.text = _held(under)
+            place, size = rest
+            smaller = next((s for s in range(size, LABEL - 1, -1) if _lines(under, s, place.w) * _high(s) <= place.h + 0.02), LABEL)
+            if smaller != size:
+                _type(words, smaller)
+        elif under:                                                                     # a layout with no place for a second line
+            look = _Look(self._lays[layout])
+            place = Box(box.x, box.y + box.h + 0.1, box.w, 2 * _high(MID), self.rtl)
+            behind = look.behind(place) or self._paper
+            color = self._told_apart(look, self.colors["soft"], behind) or self.colors["soft"]
+            page._text(place, [under], MID, RGBColor.from_string(color), align=PP_ALIGN.CENTER if align == "ctr" else None)
+        return page
+
     def _cover_box(self):
         """The place of a title of two lines. It ends where the line under it begins, however high the lines are."""
         high = max(1.5, 2 * _high(COVER, True))
         return Box(EDGE + 0.3, H * 0.31 + 1.5 - high, W - 2 * EDGE - 1.2, high)
 
-    def _even(self, shape, title, size, box):
+    def _even(self, shape, title, size, box, middle=False, sides=(0.0, 0.0)):
         """Two lines of about the same length, not one long line and a stray word."""
         w = box.w
         while w > 0.6 * box.w and _lines(title, size, w - 0.1, True) == 2:
             w -= 0.1
         w = min(box.w, w + 0.02 * box.w)
-        _place(shape, Box(box.x + (box.w - w if self.rtl else 0), box.y, w, box.h))
+        _place(shape, Box(box.x + ((box.w - w) / 2 if middle else box.w - w if self.rtl else 0) - sides[0], box.y, w + sum(sides), box.h))
 
     def section(self, title, under=""):
         """A page that opens a part of the deck. In a deck of ten pages and more, every page then says in which part the reader is."""
@@ -934,22 +1182,24 @@ class Deck:
         if notes:
             sl.notes_slide.notes_text_frame.text = str(notes)
         page = Page(self, sl)
-        page.lines, page.source = _lines(title, TITLE, W - 2 * EDGE, True), str(source or "")
+        page.lines, page.source = _lines(title, TITLE, self._top.w, True), str(source or "")
         if page.lines > 2:
             page.fault("the title takes more than two lines: shorten it")
         elif page.lines == 2:
-            self._even(sl.shapes.title, title, TITLE, Box(EDGE, 0.45, W - 2 * EDGE, 2 * _high(TITLE, True)))
+            self._even(sl.shapes.title, title, TITLE, self._top, *((self._frames["Page"][2] == "ctr", self._frames["Page"][3]) if self._frames else ()))
         page.body = self._room(page.lines)
         if source:
-            page._text(Box(EDGE + (0.8 if self.rtl else 0), H - 0.55, W - 2 * EDGE - 0.8, 0.34, self.rtl), [str(source)], SOURCE,
-                       color=self._reads(TC.ACCENT_6), name="Source", anchor=MSO_ANCHOR.MIDDLE)
-            if _lines(source, SOURCE, W - 2 * EDGE - 0.8) > 2:
+            behind = _Look(self._lays["Page"]).behind(self._foot) if self._frames else None
+            page._text(self._foot, [str(source)], SOURCE, color=self._reads(TC.ACCENT_6, RGBColor.from_string(behind) if behind else PAPER), name="Source", anchor=MSO_ANCHOR.MIDDLE)
+            if _lines(source, SOURCE, self._foot.w) > 2:
                 page.fault("the source line is too long: name the files or documents and the date, the rest belongs in the notes")
         return page
 
     def _room(self, lines):
-        top = 0.45 + min(2, lines) * _high(TITLE, True) + 0.7 * GAP
-        return Box(EDGE, top, W - 2 * EDGE, H - 0.75 - top, self.rtl)
+        top = self._top.y + min(2, lines) * _high(TITLE, True) + 0.7 * GAP
+        room = Box(self._area.x, top, self._area.w, self._area.h - top, self.rtl)
+        clear = _clear(room, self._stand)
+        return clear if clear.w * clear.h > 0.4 * room.w * room.h else room
 
     def profile(self, title, figures, about, reasons, chart=None, table=None, more=None, steps=(), source=""):
         """A company on one page: a teaser, a fact sheet, a tear sheet. figures: three or four, as for numbers(). about, reasons
@@ -992,6 +1242,7 @@ class Deck:
         with _books_open():
             self._checked()
         self._track()                                        # after the checks: names on every page say nothing about any of them, and would be read on each
+        self._paint_pages()
         about = self.prs.core_properties                  # File > Info said "Steve Canny, 2013", from the library's own blank file
         about.title = _plain(self.pages[0].slide.shapes.title.text_frame.text)[:250] if self.pages and self.pages[0].slide.shapes.title else ""
         about.author = about.last_modified_by = about.comments = about.keywords = ""
@@ -1064,14 +1315,15 @@ class Deck:
             p.tracker = []
         pages = sorted((p for p in self.pages if p.slide.slide_id in at and p.slide._element.get("show") not in ("0", "false")), key=lambda p: at[p.slide.slide_id])
         parts = [p for p in pages if p.part]
-        if len(parts) < 2 or sum(not p.cover for p in pages) < 10:
+        above = self._top.y - 0.28 * max(1.0, SOURCE / _SCREEN["SOURCE"])            # 0.17 on a screen
+        if len(parts) < 2 or sum(not p.cover for p in pages) < 10 or above < 0.05:
             return
 
         def wide(name):
             return _wide(name, SOURCE, True) + 0.16                                 # in bold, so that a name stands at one place on every page, and half of the air after it
 
         def fits(names):
-            return sum(map(wide, names)) + 0.12 * (len(names) - 1) <= W - 2 * EDGE
+            return sum(map(wide, names)) + 0.12 * (len(names) - 1) <= self._top.w
         full = [" ".join(_plain(p.part).split()) for p in parts]
         cut = [re.split(r"\s*[,:;،؛](?:\s|$)", name)[0] or name for name in full]
         names = full if fits(full) else cut if fits(cut) and len(set(cut)) == len(set(full)) else None
@@ -1087,13 +1339,13 @@ class Deck:
                 place = f"{now + 1} {of} {len(parts)}"
                 comma = "،" if of == "من" else ","
                 said = [(next((t for t in (f"{place}{comma} {full[now]}", f"{place}{comma} {cut[now]}") if fits([t])), place), parts[now], now)]
-            x, boxes = EDGE, []
+            x, boxes = 0.0, []
             for name, _, _ in said:
-                boxes.append(Box(W - x - wide(name) if self.rtl else x, 0.17, wide(name), _high(SOURCE), self.rtl))
+                boxes.append(Box(self._top.x + (self._top.w - x - wide(name) if self.rtl else x), above, wide(name), _high(SOURCE), self.rtl))
                 x += wide(name) + 0.12
-            strip = Box(min(b.x for b in boxes), 0.17, x - 0.12 - EDGE, _high(SOURCE))
+            strip = Box(min(b.x for b in boxes), above, x - 0.12, _high(SOURCE))
             if any(b.w * b.h < 0.5 * W * H and min(b.x + b.w, strip.x + strip.w) > max(b.x, strip.x) and min(b.y + b.h, strip.y + strip.h) > max(b.y, strip.y)
-                   for _, b in _things(p._own())):
+                   for b in [*self._stand, *(b for _, b in _things(p._own()))]):
                 continue                                                            # a logo or a band of the script's own stands there
             for (name, to, k), b in zip(said, boxes):
                 sh = p._text(b, [name], SOURCE, self._reads(MAIN if k == now else TC.ACCENT_6), k == now, name="Tracker")
@@ -1769,7 +2021,7 @@ class Page:
             self.dots = n
 
     def _add(self, what, slot, shapes, high, put, most=None, flex=False):
-        if slot.x < -0.01 or slot.y < -0.01 or slot.x + slot.w > W + 0.01 or slot.y + slot.h > H - 0.55:
+        if slot.x < -0.01 or slot.y < -0.01 or slot.x + slot.w > W + 0.01 or slot.y + slot.h > self.deck._foot.y:
             self.fault(f"{what} leaves the page or runs into the source line")
         put(0, slot.y, slot.h)
         self.parts.append(Part(what, slot, shapes, high, put, most, flex))
@@ -2009,13 +2261,13 @@ class Page:
         self.numbered, self.read = self.numbered or numbered, self.read or numbered and W > H
         if numbered and len(points) > 4:
             self.fault(f"{len(points)} points are too many for a panel: keep the three that matter")
-        pad, close, apart = 0.22 if W > H else 0.16, 8 / 72, 0.75                    # close, apart: between two points, at least and at most
+        pad, close, apart = 0.22 * UNIT if W > H else 0.16, 8 / 72, 0.75                    # close, apart: between two points, at least and at most
         inner = Box(box.x + pad, box.y + pad, box.w - 2 * pad, max(0.2, box.h - 2 * pad), box.rtl)
         back = self._plain_shape(MSO_SHAPE.RECTANGLE, box, TINT, "Panel")
         heads, top, head_at = self._head(inner, head, behind=TINT)
         said = [self._text(inner, [t], BODY, self.deck._on(TINT)) for t in points]
         sizes, n, dots = [BODY, MID, MIN], len(points), {}
-        shapes, wide, side = [back, *heads, *said], *((0.25, 0.38) if W > H else (0.2, 0.3))         # wide: of a circle; side: from its edge to the words
+        shapes, wide, side = [back, *heads, *said], *((0.25 * UNIT, 0.38 * UNIT) if W > H else (0.2, 0.3))         # wide: of a circle; side: from its edge to the words
 
         def tall(step):
             return [_lines(t, sizes[step], inner.w - side * (k in dots)) * _high(sizes[step]) for k, t in enumerate(points)]
@@ -2078,7 +2330,7 @@ class Page:
         if len(rows) < 2:
             raise ValueError(f"give two to four reasons, or use p.text(): {example}")
         self.made.append(("reasons", box, {"items": [[*words, ""][:2] for words, _ in rows]}))
-        n, side = len(rows), 0.6 if W > H else 0.45                                 # side: from the edge to the words, the place of the number
+        n, side = len(rows), 0.6 * UNIT if W > H else 0.45                                 # side: from the edge to the words, the place of the number
         if n > 4:
             self.fault(f"{n} reasons are too many: group them, a reader keeps four")
         claims, sizes, close = [HEAD, HEAD_LOW, MIN], [MID, MIN, MIN], 0.3 if W > H else 0.24          # close: between two reasons at least
@@ -2478,7 +2730,7 @@ class Page:
             self.fault(f"{len(figs)} headline figures are too many to read at a glance: show the last step or the three that matter, and the rest in a table")
         for what in _strip_faults(cells, signs):
             self.fault(what)
-        n, step = len(figs), 0.42 if W > H else 0.34                               # step: the place of a sign
+        n, step = len(figs), 0.42 * UNIT if W > H else 0.34                               # step: the place of a sign
         wide = [step if k in before else GAP for k in range(1, n)]                 # between two figures
         w = (box.w - sum(wide)) / n
         under = upright or n > 1 and w < ((1.9 if W > H else 1.5) if before else 1.3)
@@ -2981,7 +3233,7 @@ def _entries(items, box, example):
 
 
 def _indent():
-    return 0.25 if W > H else 0.18
+    return 0.25 * UNIT if W > H else 0.18
 
 
 def _tall(paras, size, width, space):
@@ -3039,16 +3291,16 @@ def _style(ph, size, color, side, anchor):
 
 def _spaced(ppr, title=False):
     """The line spacing that _high() counts with, as a share of the font's own line, so it holds when somebody changes the size of type."""
-    if _font["high"][bool(title)] > 1.2:
+    if abs(_font["high"][bool(title)] - _font["own"]) > 0.01:
         for old in ppr.findall(qn("a:lnSpc")):
             ppr.remove(old)
         own = etree.Element(qn("a:lnSpc"))
-        etree.SubElement(own, qn("a:spcPct")).set("val", str(round(_font["high"][bool(title)] / 1.2 * 100000)))
+        etree.SubElement(own, qn("a:spcPct")).set("val", str(round(_font["high"][bool(title)] / _font["own"] * 100000)))
         ppr.insert(0, own)
 
 
 def _fill(par, text, size, color, bold):
-    if _font["high"][0] > 1.2:
+    if abs(_font["high"][0] - _font["own"]) > 0.01:
         _spaced(par._p.get_or_add_pPr())
     cell = par._p.getparent().getparent().tag == qn("a:tc")
     for i, bit in enumerate(re.split(r"\*\*(.+?)\*\*", _held(text, not cell))):
@@ -3215,6 +3467,420 @@ def _rule(cell, tag, width, color):
     order = ["lnL", "lnR", "lnT", "lnB"]
     at = sum(1 for el in pr if etree.QName(el).localname in order and order.index(etree.QName(el).localname) < order.index(tag[2:]))
     pr.insert(at, ln)
+
+
+# ------------------------------------------------------------------------------------------------ a company's own file
+_PML = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"
+_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+
+
+def _their_deck(path):
+    """The company's file as the ground of a new deck, without its slides. It is read once and never written to. A file that is no use says
+    so in one sentence, with what to do."""
+    path = os.path.expanduser(os.fspath(path))
+    name = re.split(r"[\\/]", path.rstrip("\\/"))[-1]
+    again = "open it in PowerPoint, save it as a presentation (.pptx) and give that file"
+
+    def no(why):
+        return ValueError(f'template="{name}" {why}')
+    if name.startswith("~$"):
+        raise no("is only the sign of PowerPoint that the file is open: give the file of the same name without the ~$")
+    if os.path.isdir(path):
+        raise no("is a folder: give the .pptx file in it")
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except FileNotFoundError:
+        raise no("is not there: check the folder and the name, or leave template= out") from None
+    except OSError as e:
+        raise no(f"cannot be opened ({e.strerror or 'the system refused'}): close it elsewhere, or give a copy of it") from None
+    if data[:8] == bytes.fromhex("D0CF11E0A1B11AE1"):
+        raise no("is locked with a password: open it in PowerPoint, take the password off under File, Info, save it and give it again"
+                 if "EncryptedPackage".encode("utf-16-le") in data else f"is in the old format of PowerPoint: {again}")
+    if b"%PDF" in data[:1024]:
+        raise no("is a PDF, which has pages and no layouts: give the PowerPoint file it was made from")
+    if data[:2] != b"PK":
+        raise no("is empty: give the .pptx file again" if not data.strip(b"\0 \r\n") else "is no PowerPoint file: give the company's .pptx file")
+    damaged = "is damaged and cannot be read: open it in PowerPoint, let it repair the file, save it and give it again"
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            names = set(z.namelist())
+            kinds = z.read("[Content_Types].xml").decode("utf-8", "replace") if "[Content_Types].xml" in names else ""
+            main = re.search(r"application/vnd\.(?:openxmlformats-officedocument\.presentationml|ms-powerpoint)\.(?:presentation|template|slideshow|addin)(?:\.macroEnabled)?\.main\+xml", kinds)
+            if main is None:
+                raise no(f"is not in the format of PowerPoint: {again}" if "mimetype" in names or not kinds or re.search(r"(?i)\.(?:pptx|potx|ppsx|odp|key)$", name) and "ml.sheet" not in kinds and "ml.document" not in kinds
+                         else "is no PowerPoint file: give the company's .pptx file")
+            if any(b"purl.oclc.org/ooxml" in z.read(n) for n in names if n.endswith("ppt/presentation.xml")):
+                raise no("is saved as a Strict Open XML presentation: open it in PowerPoint, save it as a usual presentation (.pptx) and give that file")
+            if main.group() != _PML:                          # a template, a show, or a file with macros: the new deck is a presentation without them
+                out = io.BytesIO()
+                with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as new:
+                    for n in z.namelist():
+                        new.writestr(n, kinds.replace(main.group(), _PML) if n == "[Content_Types].xml" else z.read(n))
+                data = out.getvalue()
+        prs = Presentation(io.BytesIO(data))
+        used = _emptied(prs)
+        w, h = prs.slide_width / 914400, prs.slide_height / 914400
+    except ValueError as e:
+        if str(e).startswith("template="):
+            raise
+        raise no(damaged) from None
+    except Exception:                                         # whatever a broken file makes the readers of it say
+        raise no(damaged) from None
+    if not len(prs.slide_layouts) or min(w, h) < 2:
+        raise no(f"has no page layouts to work with: {again}")
+    return prs, used
+
+
+def _emptied(prs):
+    """Takes out everything of the file but its look: slides and notes, the names of its sections and shows, the lists of titles, people and
+    comments, a picture of page 1, the footers typed for one meeting, and masters that came along with pages pasted in from elsewhere.
+    Returns how often each layout was used, by the name of its part."""
+    part, root, used, whose = prs.part, prs.part._element, collections.Counter(), collections.Counter()
+    for slide in prs.slides:
+        used[str(slide.slide_layout.part.partname)] += 1
+        whose[str(slide.slide_layout.slide_master.part.partname)] += 1
+    masters = list(prs.slide_masters)
+    ours = max(masters, key=lambda m: whose[str(m.part.partname)])                       # the first one when none is used more
+    for m in list(root.find(qn("p:sldMasterIdLst"))):
+        if part.related_part(m.get(_R + "id")) is not ours.part:
+            m.getparent().remove(m)
+    stay = ("sldMasterIdLst", "notesMasterIdLst", "sldIdLst", "sldSz", "notesSz", "embeddedFontLst", "kinsoku", "defaultTextStyle")
+    for el in list(root):
+        if not isinstance(el.tag, str) or etree.QName(el).localname not in stay:
+            root.remove(el)
+        elif el.tag == qn("p:sldIdLst"):
+            for x in list(el):
+                el.remove(x)
+    held = {v for el in root.iter() for k, v in el.attrib.items() if k.startswith(_R)}
+    for rid, rel in list(part.rels.items()):
+        if rid not in held and rel.reltype.rsplit("/", 1)[-1] not in ("theme", "tableStyles"):
+            part.rels.pop(rid)
+    package = part.package
+    for rid, rel in list(package._rels.items()):
+        if rel.reltype != RT.OFFICE_DOCUMENT:
+            package._rels.pop(rid)
+    parts = [ours.part, *(lay.part for lay in ours.slide_layouts)]
+    parts += [rel.target_part for rel in part.rels.values() if rel.reltype == RT.NOTES_MASTER]
+    for own in parts:
+        for rid, rel in list(own.rels.items()):
+            kind = rel.reltype.rsplit("/", 1)[-1]
+            if kind in ("slide", "notesSlide", "tags", "customXml", "comments") or rel.is_external and not re.match(r"(?i)https?:", rel.target_ref):
+                for el in [x for x in own._element.iter() if isinstance(x.tag, str) and rid in [v for k, v in x.attrib.items() if k.startswith(_R)]]:
+                    if el.tag == qn("a:blip"):
+                        el.attrib.pop(_R + "link")
+                    else:
+                        el.getparent().remove(el)
+                own.rels.pop(rid)
+        for lst in list(own._element.iter(qn("p:custDataLst"))):
+            if not len(lst):
+                lst.getparent().remove(lst)
+        for sp in own._element.iter(qn("p:sp")):
+            ph = sp.find(".//" + qn("p:ph"))
+            if ph is not None and ph.get("type") in ("ftr", "dt", "hdr"):
+                for t in sp.iter(qn("a:t")):
+                    t.text = ""
+    return used
+
+
+def _named_color(name):
+    try:
+        from PIL import ImageColor
+        return "%02X%02X%02X" % ImageColor.getrgb(re.sub("^dk", "dark", re.sub("^lt", "light", re.sub("^med", "medium", name))))[:3]
+    except (ImportError, ValueError):
+        return None
+
+
+def _mixed(a, b, share):
+    """RRGGBB of the first colour with so much of the second in it."""
+    return "".join(f"{round((1 - share) * int(a[i:i + 2], 16) + share * int(b[i:i + 2], 16)):02X}" for i in (0, 2, 4))
+
+
+def _sat(color):
+    r, g, b = (int(color[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    return colorsys.rgb_to_hls(r, g, b)[2] if 0.06 < (max(r, g, b) + min(r, g, b)) / 2 < 0.97 else 0.0
+
+
+def _inside(ph, how):
+    """Where the words of a placeholder may stand: its box without the space it keeps at its edges. A file that some other program wrote may
+    name no place for it: then the usual one."""
+    left, top, right, low = how["sides"]
+    if None in (ph.left, ph.top, ph.width, ph.height):
+        kind = str(ph.placeholder_format.type)
+        return Box(EDGE, 0.55 * H, W - 2 * EDGE, 0.2 * H) if "BODY" in kind or "SUBTITLE" in kind else Box(EDGE, 0.3 * H if "CENTER" in kind else 0.45, W - 2 * EDGE, 0.2 * H if "CENTER" in kind else 0.8)
+    x, y, w, h = (v / 914400 for v in (ph.left, ph.top, ph.width, ph.height))
+    return Box(x + left, y + top, max(0.5, w - left - right), max(0.2, h - top - low))
+
+
+def _dress(ph, box, size, align, anchor, rtl, look, color=None, title=True, sides=(0.0, 0.0)):
+    """Sets how a placeholder of a company's layout holds its words, and leaves the rest of it as it is: font, weight, and colour unless one is
+    given. box: the place of the words; sides: the space beside them that belongs to the placeholder."""
+    _place(ph, Box(box.x - sides[0], box.y, box.w + sum(sides), box.h))
+    body = ph._element.txBody
+    pr = body.find(qn("a:bodyPr"))
+    for k, v in {"anchor": anchor, "lIns": str(Inches(sides[0])), "rIns": str(Inches(sides[1])), "tIns": "0", "bIns": "0", "wrap": "square"}.items():
+        pr.set(k, v)
+    for auto in [x for x in pr if etree.QName(x).localname.endswith("utofit") or etree.QName(x).localname.endswith("AutoFit")]:
+        pr.remove(auto)
+    lst = body.find(qn("a:lstStyle"))
+    if lst is None:
+        lst = etree.Element(qn("a:lstStyle"))
+        pr.addnext(lst)
+    lvl = lst.find(qn("a:lvl1pPr"))
+    if lvl is None:
+        lvl = etree.Element(qn("a:lvl1pPr"))
+        lst.insert(1 if lst.find(qn("a:defPPr")) is not None else 0, lvl)
+    for k, v in {"marL": "0", "indent": "0", "algn": align, "rtl": "1" if rtl else "0"}.items():
+        lvl.set(k, v)
+    for old in [x for x in lvl if re.fullmatch(r"lnSpc|spcBef|spcAft|bu\w+", etree.QName(x).localname)]:
+        lvl.remove(old)
+    parts = []
+    for tag, kind, val in (("a:lnSpc", "a:spcPct", round(100000 * _font["high"][title] / _font["own"])), ("a:spcBef", "a:spcPts", 0), ("a:spcAft", "a:spcPts", 0)):
+        parts.append(etree.Element(qn(tag)))
+        etree.SubElement(parts[-1], qn(kind)).set("val", str(val))
+    for i, x in enumerate([*parts, etree.Element(qn("a:buNone"))]):
+        lvl.insert(i, x)
+    run = lvl.find(qn("a:defRPr"))
+    if run is None:
+        run = etree.Element(qn("a:defRPr"))
+        lvl.insert(len([x for x in lvl if x.tag != qn("a:extLst")]), run)
+    run.set("sz", str(size * 100))
+    run.set("cap", "none")
+    if color:
+        for old in [x for x in run if etree.QName(x).localname.endswith("Fill")]:
+            run.remove(old)
+        fill = etree.Element(qn("a:solidFill"))
+        name = next((n for n in ("tx1", "bg1", "tx2", "bg2") if look.scheme(n) == color), None)
+        etree.SubElement(fill, qn("a:schemeClr" if name else "a:srgbClr")).set("val", name or color)
+        run.insert(1 if run.find(qn("a:ln")) is not None else 0, fill)
+
+
+def _hue_of(color):
+    return 360 * colorsys.rgb_to_hls(*(int(color[i:i + 2], 16) / 255 for i in (0, 2, 4)))[0]
+
+
+class _Look:
+    """The look of one layout of a company's file: what each of its colours is, what lies behind a place, and what stands there already."""
+
+    def __init__(self, layout):
+        self.layout, self.master = layout, layout.slide_master
+        theme = self.master.part.part_related_by(RT.THEME)
+        self.theme = etree.fromstring(theme.blob, etree.XMLParser(resolve_entities=False, no_network=True))
+        self.slots = {}
+        for el in self.theme.find(".//" + qn("a:clrScheme")):
+            if isinstance(el.tag, str) and len(el):
+                self.slots[etree.QName(el).localname] = self._one(el[0], {}) or "808080"
+        own = layout._element.find(qn("p:clrMapOvr") + "/" + qn("a:overrideClrMapping"))
+        self.map = dict((self.master._element.find(qn("p:clrMap")) if own is None else own).attrib)
+        self.shapes = []                                        # what stands on every page, from the back to the front
+        for part in ([] if layout._element.get("showMasterSp") in ("0", "false") else [self.master]) + [layout]:
+            self.shapes += [(sh, b, part) for sh, b in _things(x for x in part.shapes if not x.is_placeholder) if sh._element.find(".//" + qn("p:cNvPr")).get("hidden") not in ("1", "true")]
+
+    def scheme(self, name):
+        return self.slots.get(self.map.get(name, name))
+
+    def _one(self, el, slots=None, ph=None):
+        """RRGGBB of one colour element, with what makes it lighter or darker."""
+        kind, val = etree.QName(el).localname, el.get("val") or ""
+        if kind == "srgbClr":
+            code = val.upper()
+        elif kind == "sysClr":
+            code = el.get("lastClr") or ("FFFFFF" if val == "window" else "000000")
+        elif kind == "schemeClr":
+            code = ph if val == "phClr" else self.scheme(val)
+        elif kind == "prstClr":
+            code = _named_color(val)
+        elif kind == "scrgbClr":
+            code = "".join(f"{round(255 * (min(1, max(0, int(el.get(k, '0').rstrip('%')) / 100000)) ** (1 / 2.2))):02X}" for k in "rgb")
+        elif kind == "hslClr":
+            code = "".join(f"{round(255 * v):02X}" for v in colorsys.hls_to_rgb(int(el.get("hue", 0)) / 21600000, int(el.get("lum", 0)) / 100000, int(el.get("sat", 0)) / 100000))
+        else:
+            code = None
+        if not code or not re.fullmatch(r"[0-9A-Fa-f]{6}", code):
+            return None
+        for how in el:
+            by, kind = int(re.sub(r"[^\d-]", "", how.get("val") or "") or 0) / 100000, etree.QName(how).localname
+            if kind in ("lumMod", "lumOff"):
+                hue, light, sat = colorsys.rgb_to_hls(*(int(code[i:i + 2], 16) / 255 for i in (0, 2, 4)))
+                light = light * by if kind == "lumMod" else light + by
+                code = "".join(f"{round(255 * v):02X}" for v in colorsys.hls_to_rgb(hue, min(1, max(0, light)), sat))
+            elif kind in ("tint", "shade"):
+                by, light = min(1, max(0, by)), []                                     # mixed as light is, not as numbers: three quarters of black are a middle grey
+                for v in (int(code[i:i + 2], 16) / 255 for i in (0, 2, 4)):
+                    v = (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) * by + (1 - by if kind == "tint" else 0)
+                    light.append(v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055)
+                code = "".join(f"{round(255 * v):02X}" for v in light)
+        return code.upper()
+
+    def color(self, el, ph=None):
+        """RRGGBB of the first colour in this element, None when it has none."""
+        found = None if el is None else next((x for x in el.iter() if isinstance(x.tag, str) and etree.QName(x).localname.endswith("Clr")), None)
+        return None if found is None else self._one(found, ph=ph)
+
+    def fill(self, holder, part, ph=None):
+        """(whether it is filled, RRGGBB of the filling): a shaded one by its middle, a picture by its average. None: no telling."""
+        for el in holder:
+            kind = etree.QName(el).localname if isinstance(el.tag, str) else ""
+            if kind == "noFill":
+                return False, None
+            if kind == "solidFill":
+                own = next(iter(el), None)
+                thin = own is not None and next((int(a.get("val")) for a in own.iter(qn("a:alpha"))), 100000) < 50000
+                return not thin, None if thin else self.color(el, ph)
+            if kind == "gradFill":
+                stops = [c for c in (self.color(gs, ph) for gs in el.iter(qn("a:gs"))) if c]
+                return True, "".join(f"{round(sum(int(c[i:i + 2], 16) for c in stops) / len(stops)):02X}" for i in (0, 2, 4)) if stops else None
+            if kind == "pattFill":
+                return True, self.color(el.find(qn("a:bgClr")), ph)
+            if kind == "grpFill":
+                return True, None
+            if kind == "blipFill":
+                return self._picture(el, part)
+        return False, None
+
+    def _picture(self, el, part):
+        try:
+            from PIL import Image
+            with Image.open(io.BytesIO(part.part.related_part(el.find(qn("a:blip")).get(_R + "embed")).blob)) as im:
+                r, g, b, a = im.convert("RGBA").resize((16, 16)).resize((1, 1)).getpixel((0, 0))
+            return (True, f"{r:02X}{g:02X}{b:02X}") if a > 200 else (a > 60, None)
+        except Exception:                                      # a drawing in a format that only Office reads
+            return True, None
+
+    def ground(self):
+        """RRGGBB of the page itself."""
+        for part in (self.layout, self.master):
+            bg = part._element.find(qn("p:cSld") + "/" + qn("p:bg"))
+            if bg is None:
+                continue
+            if bg.find(qn("p:bgPr")) is not None:
+                got = self.fill(bg.find(qn("p:bgPr")), part)
+                return got[1] if got[0] else self.scheme("bg1")
+            ref = bg.find(qn("p:bgRef"))
+            if ref is not None:
+                base, at = self.color(ref), int(ref.get("idx") or 0) - 1001
+                kinds = self.theme.find(".//" + qn("a:bgFillStyleLst"))
+                if kinds is not None and 0 <= at < len(kinds):
+                    got = self.fill([kinds[at]], self.master, base)
+                    return got[1] or base
+                return base or self.scheme("bg1")
+        return self.scheme("bg1") or "FFFFFF"
+
+    def filled(self, sh, part):
+        pr = sh._element.find(qn("p:spPr"))
+        if sh._element.tag == qn("p:pic"):
+            return self.fill(sh._element.iterchildren(qn("p:blipFill")), part)
+        if pr is None:
+            return False, None
+        if any(isinstance(x.tag, str) and etree.QName(x).localname.endswith("Fill") for x in pr):
+            return self.fill(pr, part)
+        ref = sh._element.find(qn("p:style") + "/" + qn("a:fillRef"))
+        return (True, self.color(ref)) if ref is not None and ref.get("idx") != "0" else (False, None)
+
+    def behind(self, box):
+        """RRGGBB of what lies behind this place, None when it is a picture nobody can tell the colour of."""
+        color = self.ground()
+        for sh, b, part in self.shapes:
+            if _common(b, box) >= 0.7 * box.w * box.h:
+                full, own = self.filled(sh, part)
+                color = own if full else color
+        return color
+
+    def standing(self, box):
+        """The boxes of what is to be seen on every page and must not be drawn over: a logo, a line, a band, a fixed text. What lies behind
+        most of this box is its ground."""
+        out = []
+        for sh, b, part in self.shapes:
+            line = sh._element.find(qn("p:spPr") + "/" + qn("a:ln"))
+            ref = sh._element.find(qn("p:style") + "/" + qn("a:lnRef"))
+            drawn = line is not None and line.find(qn("a:noFill")) is None and any(etree.QName(x).localname.endswith("Fill") for x in line if isinstance(x.tag, str)) \
+                or line is None and ref is not None and ref.get("idx") != "0"
+            words = getattr(sh, "has_text_frame", False) and sh.text_frame.text.strip()
+            if (self.filled(sh, part)[0] or drawn or words or sh._element.tag == qn("p:graphicFrame")) and _common(b, box) < 0.8 * box.w * box.h:
+                out.append(b)
+        return out
+
+    def type(self, ph):
+        """How the words of a placeholder look: its own list of styles, that of the master's, and the master's for titles or for words."""
+        kind = str(ph.placeholder_format.type)
+        same = next((x for x in self.master.placeholders if ("TITLE" in str(x.placeholder_format.type) and "SUB" not in str(x.placeholder_format.type)) == ("TITLE" in kind and "SUB" not in kind)
+                     and ("SLIDE_NUMBER" in str(x.placeholder_format.type)) == ("SLIDE_NUMBER" in kind)), None)
+        both = [x._element for x in (ph, same) if x is not None]
+        styles = self.master._element.find(qn("p:txStyles"))
+        usual = None if styles is None else styles.find(qn("p:titleStyle" if "TITLE" in kind and "SUB" not in kind else "p:otherStyle" if "SLIDE_NUMBER" in kind else "p:bodyStyle"))
+        levels = [x for x in [*(e.find(qn("p:txBody") + "/" + qn("a:lstStyle") + "/" + qn("a:lvl1pPr")) for e in both if e.find(qn("p:txBody")) is not None),
+                              None if usual is None else usual.find(qn("a:lvl1pPr"))] if x is not None]
+        runs = [x for x in (lvl.find(qn("a:defRPr")) for lvl in levels) if x is not None]
+        if "SLIDE_NUMBER" in kind:                              # the number has colours of its own in its field
+            runs[:0] = [r for e in both[:1] for r in e.iterfind(".//" + qn("a:fld") + "/" + qn("a:rPr"))]
+        bodies = [x for x in (e.find(qn("p:txBody") + "/" + qn("a:bodyPr")) for e in both) if x is not None]
+
+        def first(els, key, usual):
+            return next((e.get(key) for e in els if e.get(key) is not None), usual)
+        sides = [int(first(bodies, k, d)) / 914400 for k, d in (("lIns", 91440), ("tIns", 45720), ("rIns", 91440), ("bIns", 45720))]
+        solid = next((x for x in (r.find(qn("a:solidFill")) for r in runs) if x is not None), None)
+        return dict(size=int(first(runs, "sz", 1800)) / 100, color=self.color(solid) if solid is not None else self.scheme("tx1"), align=first(levels, "algn", "l"),
+                    anchor=first(bodies, "anchor", "t"), sides=sides, upright=first(bodies, "vert", "horz") == "horz")
+
+
+def _common(a, b):
+    """The area that two boxes share, in square inches."""
+    return max(0.0, min(a.x + a.w, b.x + b.w) - max(a.x, b.x)) * max(0.0, min(a.y + a.h, b.y + b.h) - max(a.y, b.y))
+
+
+def _clear(box, things, ways="xy", by=0.12):
+    """The largest part of this box that keeps clear of those things. ways="x": only from the sides."""
+    for _ in range(60):
+        hit = next((t for t in things if min(box.x + box.w, t.x + t.w + by) - max(box.x, t.x - by) > 0.001 and min(box.y + box.h, t.y + t.h + by) - max(box.y, t.y - by) > 0.001), None)
+        if hit is None:
+            break
+        cuts = [replace(box, x=hit.x + hit.w + by, w=box.x + box.w - hit.x - hit.w - by), replace(box, w=hit.x - by - box.x)]
+        if "y" in ways:
+            cuts += [replace(box, y=hit.y + hit.h + by, h=box.y + box.h - hit.y - hit.h - by), replace(box, h=hit.y - by - box.y)]
+        box = max(cuts, key=lambda c: max(0.0, c.w) * max(0.0, c.h))
+    return box
+
+
+def _holds(layout):
+    """The placeholders of a layout by what they are for: "title", "number", "small" (date and footer), "words", "other"."""
+    out = collections.defaultdict(list)
+    for ph in layout.placeholders:
+        kind = str(ph.placeholder_format.type)
+        out["words" if "SUBTITLE" in kind else "title" if "TITLE" in kind else "number" if "SLIDE_NUMBER" in kind else "small" if re.search("DATE|FOOTER|HEADER", kind)
+            else "words" if "BODY" in kind else "other"].append(ph)
+    return out
+
+
+def _their_layouts(prs, used):
+    """{"Page", "Cover", "Section"}: a layout with a title and nothing else, or the closest there is, and those that open a deck and a part of it."""
+    w, h, all_ = prs.slide_width, prs.slide_height, list(prs.slide_layouts)
+
+    def often(lay):
+        return used[str(lay.part.partname)]
+
+    def shown(lay):
+        return next(iter(_holds(lay)["title"]), None)
+
+    def at_top(lay):
+        ph = shown(lay)
+        return ph is not None and None not in (ph.top, ph.width) and ph.top < 0.4 * h and ph.width > 0.4 * w and _Look(lay).type(ph)["upright"]
+
+    def kind(lay):
+        return lay._element.get("type")
+    pages = [x for x in all_ if at_top(x) and kind(x) not in ("title", "secHead")] or [x for x in all_ if shown(x) is not None]
+    if pages:
+        page = min(pages, key=lambda x: (len(_holds(x)["words"]) + len(_holds(x)["other"]), kind(x) != "titleOnly", -often(x)))
+    else:
+        page = next((x for x in all_ if kind(x) == "blank"), all_[-1])
+        sp = etree.fromstring('<p:sp xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:nvSpPr>'
+                              '<p:cNvPr id="9001" name="Title"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/>'
+                              '<a:lstStyle/><a:p><a:endParaRPr/></a:p></p:txBody></p:sp>')
+        page.shapes._spTree.append(parse_xml(etree.tostring(sp)))
+        _place(shown(page), Box(EDGE, 0.45, w / 914400 - 2 * EDGE, 0.8))
+    covers = [x for x in all_ if shown(x) is not None and kind(x) == "title"]
+    cover = max(covers, key=often) if covers else page
+    parts = [x for x in all_ if shown(x) is not None and kind(x) == "secHead"]
+    return {"Page": page, "Cover": cover, "Section": max(parts, key=often) if parts else cover}
 
 
 # ------------------------------------------------------------------------------- the sum between headline figures
