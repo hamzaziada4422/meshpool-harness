@@ -374,7 +374,7 @@ def _md_line(raw: str, width: int, st: Style, state: MdState) -> list[str]:
 _LONG = 24                         # a word longer than this (a link, a path) may be broken over two lines; no figure is
 _PROSE = 12                        # a column of sentences is not made narrower than this
 _KEEP = "\ue000"                   # stands for the space inside "1 234 567" while a cell is wrapped
-_FIGURE = re.compile(r"[^\w]*(?:[A-Z]{1,3}\s?)?\d[\d.,\s\u066b\u066c]*[^\w]*\w{0,3}[^\w]*")
+_FIGURE = re.compile(r"[^\w]*(?:[A-Z]{1,3}\s?)?\d(?:[\d.,\s\u066b\u066c]*\d)?[^\w]*(?:\w{1,3}[^\w]*)?")       # no two parts take the same marks
 
 
 def table_end(width: int, st: Style, state: MdState) -> list[str]:
