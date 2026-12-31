@@ -6,6 +6,7 @@ import io
 import json
 import re
 import sys
+import time
 import types
 import unicodedata
 from pathlib import Path
@@ -172,6 +173,20 @@ def test_an_english_text_is_read_as_before():
     text = "Q3 2025: revenue $1,234.5 million, up 12.5%, 3 of 5 sites, 7.5x, slides 3,4, 14 May 2026, -4.2 and 5 000 (12,345)."
     old, new = parse_numbers(text), HO._numbers(text)
     assert [(n.value, n.raw, n.unit, n.decimals, n.scale) for n in old] == [(n.value, n.raw, n.unit, n.decimals, n.scale) for n in new]
+
+
+def test_a_long_pasted_list_is_read_in_one_pass_with_every_other_reading():
+    """5,000 lines pasted in the chat: 42 s at the end of the turn, because each figure was held against every other one."""
+    row = "2026-03-04;Site {0};{0};580,690;1.234;75 854,05;12 345\n"
+    one = [[[o.value for o in w] for w in n.other] for n in HO._numbers(row.format(7))]
+    assert one[-4:] == [[[580690]], [[1.234]], [[75, 854, 5]], [[12, 345]]]
+    began = time.process_time()
+    got = HO._numbers("".join(row.format(7) for _ in range(4000)))
+    assert time.process_time() - began < 8                                       # about 1 s; the old way took minutes
+    assert [[[o.value for o in w] for w in n.other] for n in got] == one * 4000
+    began = time.process_time()
+    HO._numbers("123 " * 10000)                                                  # counts in one line, no figure with a comma among them
+    assert time.process_time() - began < 3
 
 
 # --------------------------------------------------------------------------- a file's name is no wish for a file of its kind

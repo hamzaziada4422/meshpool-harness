@@ -40,9 +40,9 @@ _CUR = r"(?:[$€£¥]|\b(?:USD|EUR|GBP|JPY|CHF)\b)"
 _SPACED = re.compile(r"(?<![\w.,])\d{1,3}(?:(['\u2019\u00a0\u2009\u202f ])\d{3})(?:\1\d{3})*(?:[.,]\d+)?(?!\d|[.,]\d)")
 _POINTED = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)+(?!\d)")
 # what only a text with decimal commas writes: 1.234,50 or 75 854,05, 17,5 beside a currency or a %, and 1.234 € or 1 234 €
-_COMMAS = re.compile(r"(?<![\w.,])\d{1,3}(?:([.'\u2019\u00a0\u2009\u202f ])\d{3})(?:\1\d{3})*,\d{1,2}(?!\d|[.,]\d)|"
+_COMMAS = re.compile(r"(?<![\w.,])\d{1,3}(?:([.'\u2019\u00a0\u2009\u202f ])\d{3})(?:\1\d{3}){0,6},\d{1,2}(?!\d|[.,]\d)|"
                      rf"(?<![\w.,])\d+,\d{{1,2}}(?!\d|[.,]\d)\s?(?:{_CUR}|%)|{_CUR}\s?-?\d+,\d{{1,2}}(?!\d|[.,]\d)|"
-                     rf"(?<![\w.,])[1-9]\d{{0,2}}(?:([. ])\d{{3}})(?:\2\d{{3}})*\s?{_CUR}")
+                     rf"(?<![\w.,])[1-9]\d{{0,2}}(?:([. ])\d{{3}})(?:\2\d{{3}}){{0,6}}\s?{_CUR}")
 _DM = r"(?<![\w.,])(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\."
 _DATE = re.compile(_DM + r"(?:\d{4}|\d\d)(?![\w]|[.,]\d)")
 _DAY = re.compile(_DM + r"(?!\d)")
@@ -97,10 +97,17 @@ def _numbers(text: str, keep_years: bool = False) -> list:
     if commas:
         plain = _DAY.sub(lambda m: " " * len(m.group()), plain)
     out, others = (_parsed(text, _as_read(plain, c), keep_years) for c in (commas, not commas))
-    for n in out:
+    k = 0                                                     # both lists run from left to right: one pass over the two, because
+    for n in out:                                             # a pasted list of 20,000 figures held up the end of a turn for 42 s
         a, b = n.at
-        whole = [o for o in others if o.at[0] <= a and b <= o.at[1] and o.value != n.value]
-        parts = [o for o in others if a <= o.at[0] and o.at[1] <= b] if " " in text[a:b] else []
+        while k < len(others) and others[k].at[1] <= a:
+            k += 1
+        j = k
+        while j < len(others) and others[j].at[0] < b:
+            j += 1
+        here = others[k:j]
+        whole = [o for o in here if o.at[0] <= a and b <= o.at[1] and o.value != n.value]
+        parts = [o for o in here if a <= o.at[0] and o.at[1] <= b] if " " in text[a:b] else []
         n.other = [[o] for o in whole] + ([parts] if len(parts) > 1 else [])
     return out
 
