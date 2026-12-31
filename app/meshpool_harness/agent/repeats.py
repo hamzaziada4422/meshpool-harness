@@ -121,11 +121,15 @@ def _seen(at: tuple, before: list) -> bool:
     return any((s := min(at[1], b) - max(at[0], a) + 1) * 3 > 2 * n or n < 10 and 2 * s >= n for a, b in before)
 
 
-def note_run(st: dict, key: str, state, out: str, looks: bool = False, part: bool = False) -> None:
+_ROWS = re.compile(r"\bsed\s+-n\s+\W{0,3}(\d+)(?:,(\d+))?p\b")
+ROOM = 8                     # so many commands after the word about it: enough to do the rest in one script
+
+
+def note_run(st: dict, key: str, state, out: str, looks: bool = False, nothing: bool = False) -> None:
     """Remember a command that ran: how often this one ran since a file last changed, how often the same command with
     other numbers gave the same kind of answer, and how often any command gave the very same answer. An answer that is full of new
-    figures, or that brings one out of a file (looks) or is about rows, a page or a sheet not asked about before (part), counts for a
-    tenth: page 61 of a list of statements is not the 61st time."""
+    figures, that brings one out of a file (looks), or that is about lines of it not read before, counts for a tenth: page 61 of a list
+    of statements is not the 61st time. nothing: it says that nothing is there, in whatever words: that is one and the same answer."""
     if st.get("state") != state:
         st.clear()
         st["state"] = state
@@ -134,16 +138,42 @@ def note_run(st: dict, key: str, state, out: str, looks: bool = False, part: boo
     kind = (re.sub(r"\d+", "#", key), hashlib.md5(re.sub(r"\d+", "#", clean).encode("utf-8", "replace")).hexdigest())
     if st.get("kind") != kind:
         st["kind"], st["kind_n"], st["figures"] = kind, 0, set()
+    rows, m = st.setdefault("rows", set()), _ROWS.search(key)
+    part = looks and not nothing and m is not None and m.groups() not in rows
+    if m:
+        rows.add(m.groups())
     new = set(_FIGURE.findall(clean)) - st["figures"] - set(_FIGURE.findall(key))
     st["figures"] |= new
-    st["kind_n"] += 0.1 if len(new) >= FULL or looks and new or part else 1
+    # a figure or two and no word (the width of one box in 300 units, or the balance of 200 loans): a third, so it ends at 200
+    bare = looks and 0 < len(new) < FULL and not re.search(r"[^\W\d_]{2}", re.sub(r"\[exit \d+\]", "", clean))
+    st["kind_n"] += (0.3 if bare and not part else 0.1) if not nothing and (len(new) >= FULL or looks and new) or part else 1
     look, at = _lines(key)
     if at:
         was = st.setdefault("lines", {}).setdefault(look, [])
         was[:] = [*was, at] if _seen(at, was) else [at]
-    same = same_but_for_time(clean) if says_something(clean) else ""
-    st["same_n"] = st.get("same_n", 0) + (0.1 if part else 1) if same and st.get("same") == same else 1
-    st["same"] = same
+    same = "nothing" if nothing else same_but_for_time(clean) if says_something(clean) else ""
+    # one page found by every part of a name, and in between nothing: other questions, and no word that was not there before. A short
+    # answer ("paid", "4,200") is not of that kind: it is true of another item each time
+    text, texts = hash(same) if len(clean.split()) >= 8 else 0, st.setdefault("texts", set())
+    old = nothing or text in texts
+    if text:
+        texts.add(text)
+    if same and (st.get("same") == same or old and st.get("old")):
+        st["same_n"] += 0.1 if part else 1
+    else:
+        st["same_n"], st["said"] = 1, False
+    st["same"], st["old"] = same, old
+
+
+def equal_answers(st: dict, most: int) -> str:
+    """A word to the model some steps before long_run refuses the next one, so that it can do what is left in one script. Without
+    that room the script was refused too."""
+    n = int(st.get("same_n", 0))
+    if n < most - ROOM or st.get("said"):
+        return ""
+    st["said"] = True
+    return (f"\n[meshpool] The last {n} commands all gave an answer you already had. If there is more to check, check all of the rest in one script "
+            "now. If not, answer.")
 
 
 def many(asked: str) -> int:
@@ -171,7 +201,7 @@ def long_run(st: dict | None, key: str, state, most: int = MANY) -> str:
         return (f"this command has run {most} times with only its numbers changed, and the answers differ only in numbers. Do the "
                 "rest in one script, or answer with what you have.")
     if st.get("same_n", 0) >= most:
-        return f"the last {most} commands all gave the same answer and no file changed. Do the rest in one script, or answer."
+        return f"the last {int(st['same_n'])} commands all gave an answer you already had, and no file changed. Answer with what you have."
     return ""
 
 

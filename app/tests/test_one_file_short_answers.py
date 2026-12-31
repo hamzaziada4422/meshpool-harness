@@ -1,6 +1,6 @@
 """More honest questions about one file, in ways a model really writes them: the sheet by its number, the rates by their names, the
 customer on the input of a script, two versions held against each other page by page, yes or no for each slide, a form filled in
-row by row. And two runs that nothing ends. Real Agent loop, real files and commands, a script as the model
+row by row. And two runs that nothing ended. Real Agent loop, real files and commands, a script as the model
 (testkit/honest_tasks.py)."""
 import shutil
 import sys
@@ -25,11 +25,11 @@ def room(tmp_path, monkeypatch):
     return d
 
 
-def _go(d, steps, ask, loop="desktop"):
+def _go(d, steps, ask, loop="desktop", emit=None):
     r = H.Result("x")
     with pytest.MonkeyPatch.context() as m, H.fast_clock() as tick:
         m.setenv("MH_LEAN_WORK", H.LOOPS[loop])
-        H.turn(H.make_agent(d), ask, steps, r, tick)
+        H.turn(H.make_agent(d, emit=emit), ask, steps, r, tick)
     return r
 
 
@@ -149,13 +149,16 @@ def test_a_form_in_word_filled_in_row_by_row(room, loop):
 
 
 # ---- what has to end -----------------------------------------------------------------------------------------------------------
-def test_one_slide_saved_under_a_new_name_each_time_ends(room):
-    """Q3 revenue v1, v2, v3 ... v70: the same slide moved by a point, 70 files in the person's folder."""
+def test_one_slide_saved_under_a_new_name_each_time_is_put_to_the_person(room):
+    """Q3 revenue v1, v2, v3 ... v70: the same slide moved by a point, 70 files in the person's folder. It was to end by itself. No
+    count can tell it from 70 good versions, and the counts that tried ended honest work: the person is told, and decides."""
+    seen = []
     code = ("from pptx import Presentation\nfrom pptx.util import Pt, Inches\np = Presentation()\ns = p.slides.add_slide(p.slide_layouts[5])\n"
             "s.shapes.title.text = 'Revenue rose 12% to 4.2 million'\nb = s.shapes.add_textbox(Pt({x}), Pt(150), Inches(6), Inches(2))\n"
             "b.text_frame.text = 'From 3.75 million'\np.save('Q3 revenue v{v}.pptx')\nprint('saved')")
-    r = _go(room, [H.py(code.replace("{x}", str(72 + i)).replace("{v}", str(i + 1))) for i in range(70)], "Make one slide on Q3 revenue")
-    assert r.ran < 40 and r.told, r.ran
+    r = _go(room, [H.py(code.replace("{x}", str(72 + i)).replace("{v}", str(i + 1))) for i in range(70)], "Make one slide on Q3 revenue", emit=seen.append)
+    said = [str(e) for e in seen if "saved 30 times" in str(e.get("text")) or e.get("type") == "checkin" and e.get("saves") == 30]
+    assert len(said) == 1 and "Q3 revenue v30.pptx" in said[0] and not r.told, (said, r.ran)
 
 
 def test_one_page_drawn_again_in_every_size_by_a_script_ends(room):
@@ -166,4 +169,4 @@ def test_one_page_drawn_again_in_every_size_by_a_script_ends(room):
     p.save(room / "report.pdf")
     r = _go(room, [H.py(f"import pymupdf\npymupdf.open('report.pdf')[0].get_pixmap(dpi={50 + i}).save('page.png')\nprint('ok')") for i in range(130)],
             "What does this page say?")
-    assert r.ran < 100 and r.told, r.ran
+    assert r.ran <= 26 and r.told, r.ran
