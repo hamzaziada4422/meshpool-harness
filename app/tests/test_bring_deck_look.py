@@ -157,10 +157,11 @@ def test_a_line_every_slide_has_under_its_title_is_not_put_on_a_new_one(proj, li
         assert abs(there.top - mine.top) < 3 * 12700
 
 
-@pytest.mark.parametrize("foot, kept", [("Strictly private and confidential", True), ("Example Bank credit review, November 2026", True), ("Draft for the committee", True),
-                                        ("Source: company accounts", False), ("EGP m, unaudited", False), ("المصدر: القوائم المالية", False)])
-def test_the_foot_of_the_deck_is_kept_and_a_source_or_a_unit_is_not(foot, kept):
-    assert DA._claims(foot) is not kept
+@pytest.mark.parametrize("foot, kept", [("Strictly private and confidential", True), ("Example Bank credit review, November 2026", True), ("EGP m, unaudited", True),
+                                        ("Source: company accounts", False), ("المصدر: القوائم المالية", False)])
+def test_the_foot_of_the_deck_is_kept_and_a_source_is_not(foot, kept):
+    """A unit is kept too since review round 3, and named in the answer (test_bring_slide_look.py): no list of words told units from names."""
+    assert (DA._CITES.match(foot) is None) is kept
 
 
 def test_a_foot_line_is_on_the_new_slide(proj):
@@ -184,7 +185,8 @@ def test_the_look_is_taken_from_pages_that_are_pictures(proj, monkeypatch):
         assert r.font.size.pt == pytest.approx(28, abs=1) and sum(r.font.color.rgb) == pytest.approx(0x1A + 0x2B + 0x3D, abs=4) and t.left / 12700 == pytest.approx(50, abs=4)
         words = [x.text_frame.text.strip() for x in s.shapes if x.has_text_frame]
         assert "Strictly private and confidential" in words and str(3 + again) in words
-        assert any(x.has_text_frame and x._element.find(".//" + qn("a:alpha")) is not None and x.width > prs.slide_width * 0.9 for x in s.shapes), "the band"
+        band, there = (_page(proj / "deck (updated).pdf", k)[1][150, 440] for k in (1, 2 + again))      # since round 3 a picture of what is on every page
+        assert np.abs(band - there).max() <= 8 and band.min() < 250, "the band"
         O._READY.clear()
     assert pdf.is_file()
 

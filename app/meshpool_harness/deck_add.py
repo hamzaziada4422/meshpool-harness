@@ -23,7 +23,7 @@ from pathlib import Path
 from pptx.oxml.ns import qn
 
 K = 12700                                             # EMU in a point
-MARK = "added:"                                       # p:cSld name of a slide made here: added:<content>:<title>
+MARK = "added:"                                       # p:cSld name of a slide made here: added:<content>:<title>:<the "after" it was sent with>
 PAGE = "page:"                                        # p:cSld name of a slide that is a page of the PDF: page:<what stands on it>
 FROM = "meshpool-pdf:"                                # the deck's identifier: which PDF it was made from
 MOST = 12                                             # slides in one call
@@ -31,6 +31,8 @@ KINDS = ("column", "bar", "stacked_column", "stacked_bar", "line", "area", "pie"
 SHAPE = ('new=[{"after": 3, "title": "<what the slide says, one line>", "body": ["<short line>", "<short line>"], '
          '"chart": {"kind": "column", "categories": ["<name>", "<name>"], "series": {"<what is measured, unit>": [12, 34]}}, '
          '"source": "<where the figures are from>"}]')
+# modes of the ground: the shapes of the other slides, a picture of what is the same on all pages, or nothing but a white page
+SHAPES, PICTURE, BARE = "shapes", "picture", "bare"
 MANY = 300                                            # characters of a slide that the list of slides shows
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _AR = re.compile(r"[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufefc]")
@@ -43,6 +45,10 @@ class Unclear(Exception):
     """What was sent can't be put on a slide; str() tells the model what to change."""
 
 
+class NoRoom(Unclear):
+    """These slides have no place that a title fits in: other words would not help, a plainer slide does."""
+
+
 # ---------------------------------------------------------------- what the model sends
 @dataclass
 class Item:
@@ -53,6 +59,7 @@ class Item:
     table: list | None = None                         # rows of texts, the first is the header
     source: str = ""
     under: str = ""                                   # the line under the title, in a deck that has one
+    without: list = field(default_factory=list)       # lines of the other slides that don't fit this one: "EGP m"
 
     @property
     def words(self) -> str:
@@ -62,8 +69,26 @@ class Item:
     @property
     def mark(self) -> str:
         """The place is not part of it: the same slide sent twice is the same slide."""
-        whole = json.dumps([self.title, self.body, self.chart, self.table, self.source, *([self.under] if self.under else [])], ensure_ascii=False, sort_keys=True)
-        return f"{MARK}{_sha(whole)}:{_sha(_plain(self.title))}"
+        whole = json.dumps([self.title, self.body, self.chart, self.table, self.source, *([self.under] if self.under else []), *([self.without] if self.without else [])],
+                           ensure_ascii=False, sort_keys=True)
+        return f"{MARK}{_sha(whole)}:{_sha(_plain(self.title) or self.title)}"
+
+
+@dataclass
+class Made:
+    """What the name of a slide says when it was made here."""
+    mark: str
+    title: str
+    after: int | None = None
+    told: bool = False                                # whether it says with which `after` it was sent
+
+
+def _made(name: str) -> Made | None:
+    if not name.startswith(MARK):
+        return None
+    bits = name.split(":")
+    after = bits[3] if len(bits) > 3 else ""
+    return Made(":".join(bits[:3]), bits[2] if len(bits) > 2 else "", int(after) if after.isdigit() else None, len(bits) > 3)
 
 
 def _sha(text: str) -> str:
@@ -178,6 +203,8 @@ def read(new) -> list:
             after = None                              # "end"
         it = Item(title, after, [b for b in body if b], source=" ".join(str(x.get("source") or "").split()))
         it.under = " ".join(str(_first(x, "subtitle", "subheading", "under") or "").split())
+        without = x.get("leave_out") or []
+        it.without = [str(w) for w in (without if isinstance(without, list) else [without]) if str(w).strip()]
         it.chart = _chart(x["chart"]) if x.get("chart") else None
         it.table = _table(x["table"]) if x.get("table") else None
         if not title:
@@ -188,6 +215,10 @@ def read(new) -> list:
         if not (it.body or it.chart or it.table):
             raise Unclear(f'The slide "{title}" has only a title. Give body (a list of short lines), chart or table with it.')
         out.append(it)
+    twice = [t for t, k in Counter(it.mark.rsplit(":", 1)[-1] for it in out).items() if k > 1]
+    if twice:                                         # the title is how a slide is found again
+        name = next(it.title for it in out if it.mark.endswith(twice[0]))
+        raise Unclear(f'Two of the slides have the title "{name}". Give each its own title, or send only one of them.')
     return out
 
 
@@ -320,11 +351,17 @@ def _titles(pages: list, W: float, H: float) -> dict:
     same = Counter(_plain(t.text) for p in pages for t in {_plain(x.text): x for x in p if x.kind == "text"}.values())
     out = {}
     for i, p in enumerate(pages):
-        c = [t for t in p if t.kind == "text" and len(_plain(t.text)) > 1 and t.box[1] < H / 3 and t.pt >= 12]
+        panels = _panels(p, W, H)
+
+        def in_panel(t) -> bool:
+            return any(b[0] - 2 <= t.box[0] and t.box[2] <= b[2] + 0.02 * W for b in panels)
+        c = [t for t in p if t.kind == "text" and len(_plain(t.text)) > 1 and (t.box[1] < H / 3 or t.box[1] < 0.8 * H and in_panel(t)) and t.pt >= 12]
         c = [t for t in c if not (len(pages) > 2 and same[_plain(t.text)] > len(pages) / 2)] or [t for t in c if t.box[1] < 0.2 * H]
         if c:
             top = max(t.pt for t in c)
-            big = sorted((t for t in p if t.kind == "text" and t.pt >= top - 0.6 and t.box[1] < H / 3 and t.text.strip()), key=lambda t: t.box[1])
+            inside = in_panel(max((t for t in c if t.pt == top), key=lambda t: -t.box[1]))
+            big = sorted((t for t in p if t.kind == "text" and t.pt >= top - 0.6 and (in_panel(t) if inside else t.box[1] < H / 3) and t.text.strip()),
+                         key=lambda t: t.box[1])
             rows: list = []
             for t in big:
                 if rows and abs(t.box[1] - rows[-1][0].box[1]) < 0.5 * t.pt:
@@ -338,6 +375,48 @@ def _titles(pages: list, W: float, H: float) -> dict:
             out[i] = replace(lead, box=(min(t.box[0] for t in one), min(t.box[1] for t in one), max(t.box[2] for t in one), max(t.box[3] for t in one)),
                              text=" ".join(words), parts=[x for row in rows for x in row])
     return out
+
+
+def _panel(t: Thing, W: float, H: float) -> bool:
+    """A strip down one side of the page."""
+    return t.tall >= 0.6 * H and t.wide <= 0.4 * W and (t.box[0] <= 0.02 * W or t.box[2] >= 0.98 * W)
+
+
+def _panels(page: list, W: float, H: float) -> list:
+    """The boxes of the coloured strips down a side of this page, also of one that came in pieces."""
+    side = [t for t in page if t.kind == "shape" and t.fill and t.wide <= 0.4 * W and (t.box[0] <= 0.02 * W or t.box[2] >= 0.98 * W)]
+    whole = [t.box for t in side if _panel(t, W, H)]
+    return whole or [t.box for t in (_joined(side) if 1 < len(side) <= 300 else []) if _panel(t, W, H)]
+
+
+def _joined(things: list) -> list:
+    """The things of a frame, with the pieces of one area as one: LibreOffice makes a band with a colour that changes along it into
+    dozens of thin strips, and each of them looked like a logo beside the title."""
+    out, pieces = [], []
+    for t in things:
+        (pieces if t.kind == "shape" and t.fill else out).append(t)
+    seen: dict = {}                                   # every page has the same ones
+    for t in pieces:
+        seen.setdefault((tuple(round(v) for v in t.box), t.fill), t)
+    if len(seen) > 600:
+        return [*out, *seen.values()]
+    left = [replace(t) for t in seen.values()]
+    done = False
+    while not done:
+        done, rest = True, []
+        for t in left:
+            for o in rest:
+                a, b = o.box, t.box
+                gap = max(a[0], b[0]) - min(a[2], b[2]), max(a[1], b[1]) - min(a[3], b[3])
+                like = sum(abs(int(o.fill[i:i + 2], 16) - int(t.fill[i:i + 2], 16)) for i in (0, 2, 4)) <= 60
+                if max(gap) <= 2 and like:
+                    o.box, o.fill = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])), t.fill      # the next one is like its neighbour
+                    done = False
+                    break
+            else:
+                rest.append(t)
+        left = rest
+    return [*out, *left]
 
 
 def _lum(c: str) -> float:
@@ -394,6 +473,13 @@ def _look(prs, loose=None) -> Look:
     rtl = sum(len(_AR.findall(t.text)) for i in every for t in pages[i]) > sum(len(re.findall(r"[A-Za-z]", t.text)) for i in every for t in pages[i])
     title_top = statistics.median(t.box[1] for t in here) if here else 0.06 * H
     title_end = title_top + (title.pt * 1.25 if title else 0.06 * H)
+    down = {i: _panels(pages[i], W, H) for i in ordinary}
+    strips = list({tuple(round(v) for v in q): q for i in ordinary for q in down[i]}.values())
+    panels = [q for i in ordinary for q in down[i]
+              if q[0] - 2 <= titles[i].box[0] and titles[i].box[2] <= q[2] + 0.02 * W]
+    panel = panels[0] if len(panels) >= max(1, 0.6 * n) else None      # the titles stand in a strip down one side, so the content starts at the top
+    if panel is not None:
+        title_end = 0.06 * H
     side = "r" if rtl else "l"
     if n >= 2:
         def spread(pick):
@@ -406,6 +492,10 @@ def _look(prs, loose=None) -> Look:
     elif here and abs((here[0].box[0] + here[0].box[2]) / 2 - W / 2) < 0.01 * W:
         side = "ctr"
     _frame(pages, ordinary, titles, W, H, title_end)
+    for q in strips if n > 1 else []:                 # a strip that came in pieces: all of them are the deck's
+        if sum(any(_near(q, o) for o in down[i]) for i in ordinary) >= max(2, 0.6 * n):
+            for t in (t for i in ordinary if any(_near(q, o) for o in down[i]) for t in pages[i] if not t.keep and t.kind == "shape" and t.fill):
+                t.keep = q[0] - 2 <= t.box[0] and t.box[2] <= q[2] + 2 and q[1] - 2 <= t.box[1] and t.box[3] <= q[3] + 2 and t.wide >= 0.9 * (q[2] - q[0])
     shift = _numbers(pages, ordinary, H) if not any(_unread(s) for s in borrowed.values()) else None
     if shift is not None:
         for i in range(len(pages)):
@@ -416,7 +506,8 @@ def _look(prs, loose=None) -> Look:
     under = _under(pages, ordinary, titles, {id(t) for t in content}, title_end, W, H, side)
     subs = {id(t) for t in under.values()}
     content = [t for t in content if id(t) not in subs]
-    frame = [t for i in ordinary for t in pages[i] if t.keep and not (t.wide >= 0.9 * W and t.tall >= 0.9 * H)]
+    frame = [t for t in _joined([t for i in ordinary for t in pages[i] if t.keep and not (t.wide >= 0.9 * W and t.tall >= 0.9 * H)])
+             if not (t.wide >= 0.9 * W and t.tall >= 0.9 * H)]
     inside = {id(t) for t in content}
     texts = {i: [t for t in pages[i] if id(t) in inside] for i in ordinary}
     body = _body([x for i, x in texts.items() if not _LEGAL.search(titles[i].text)], rtl, H) or _body(list(texts.values()), rtl, H)
@@ -426,11 +517,11 @@ def _look(prs, loose=None) -> Look:
     # the margins
     lefts, rights = [t.box[0] for t in content if t.wide < W], [t.box[2] for t in content if t.wide < W]
     m = (statistics.median(t.box[0] for t in here) if side == "l" else W - statistics.median(t.box[2] for t in here) if side == "r" else
-         _share(lefts, 0.1) if lefts else 0.05 * W) if here else 0.05 * W
+         _share(lefts, 0.1) if lefts else 0.05 * W) if here and panel is None else 0.05 * W
     other = max(0.03 * W, min(m, W - _share(rights, 0.9) if side != "r" and rights else _share(lefts, 0.1) if side == "r" and lefts else m))
     L, R = (other, W - m) if side == "r" else (m, W - other)
     for t in frame:                                   # a panel down one side
-        if t.tall >= 0.6 * H and t.wide <= 0.35 * W:
+        if _panel(t, W, H):
             L, R = (max(L, t.box[2] + 0.02 * W), R) if t.box[0] < W / 2 else (L, min(R, t.box[0] - 0.02 * W))
     if R - L < 0.4 * W:
         L, R = 0.05 * W, 0.95 * W
@@ -444,6 +535,8 @@ def _look(prs, loose=None) -> Look:
     # the title's room: beside a logo that stands on its line, above the rule under it or inside its band
     a, b = L, R
     for t in frame:
+        if t.kind == "shape" and any(t.box[0] < x.box[2] and x.box[0] < t.box[2] and t.box[1] < x.box[3] and x.box[1] < t.box[3] for x in here):
+            continue                                  # titles stand on it
         if t.wide < 0.5 * W and t.box[1] < title_end - 2 and t.box[3] > title_top + 2 and t.tall < 0.5 * H:
             a, b = (a, min(b, t.box[0] - 0.012 * W)) if t.box[0] + t.box[2] > W else (max(a, t.box[2] + 0.012 * W), b)
     if side == "ctr":
@@ -455,6 +548,9 @@ def _look(prs, loose=None) -> Look:
             low = min(low, t.box[1] - 2)              # the rule under the titles
         elif t.box[1] <= title_top <= t.box[3]:
             low = min(low, t.box[3] - 4)              # the band they stand in
+    if panel is not None:
+        a, b = min(t.box[0] for t in here), panel[2] - max(0.012 * W, 0.5 * (min(t.box[0] for t in here) - panel[0]))
+        low = min([0.9 * H, *(t.box[1] - 0.02 * H for t in frame if t.box[1] > title_top + 0.1 * H and t.box[0] < panel[2] and t.box[2] > panel[0])])
     feet = [t.pt for t in frame if t.kind == "text" and t.box[1] > 0.7 * H and t.pt]
     marks = Counter(t.text.strip()[:1] for t in content if t.kind == "text" and re.match(r"\s*[•●▪◦‣■]", t.text))
     return Look((W, H), pages, ordinary, rtl, side, title, title_top, body, statistics.median(feet) if feet else 9.0, (L, T, R, B), (a, b, low),
@@ -492,16 +588,7 @@ def _under(pages: list, ordinary: list, titles: dict, inside: set, title_end: fl
     return found if len(found) >= max(2, 0.6 * len(ordinary)) else {}
 
 
-# "EGP million, unaudited", "Source: company accounts": it says something about the figures of its own slide
-_CLAIMS = re.compile(r"(?:(?:in|all|figures?|amounts?|values?|numbers?|egp|usd|eur|gbp|sar|aed|kwd|qar|[$€£%]|m|mn|bn|k|millions?|billions?|thousands?|0{3}s?|units?|tonnes?|"
-                     r"un|pre|audited|unaudited|estimated?|estimates|indicative|provisional|preliminary|actuals?|forecasts?|budget|en|milliers|millions|milliards|"
-                     r"مليون|ملايين|مليار|الف|ألف|آلاف|جنيه|دولار|ريال|درهم|مدققة|غير|مراجعة|تقديري|تقديرية|بال|بالمليون|بالألف|المبالغ|الأرقام)\W*)+")
-_CITES = re.compile(r"\W*(?:sources?|note|المصدر|المصادر|مصدر|ملاحظة)\s*[:：]", re.I)
-
-
-def _claims(text: str) -> bool:
-    t = " ".join(text.split()).lower()
-    return bool(re.search(r"\w", t) and _CLAIMS.fullmatch(re.sub(r"^\W+|['’()]", "", t)) or _CITES.match(t))
+_CITES = re.compile(r"\W*(?:sources?|note|المصدر|المصادر|مصدر|ملاحظة)\s*[:：]", re.I)      # it says where the figures of its own slide are from
 
 
 def _behind(t: Thing, W: float, H: float) -> bool:
@@ -532,9 +619,9 @@ def _frame(pages: list, ordinary: list, titles: dict, W: float, H: float, title_
         t = things[0]
         if k < need:
             continue
-        if t.kind == "text" and (_claims(t.text) or t.box[1] >= title_end - 0.01 * H and t.box[1] < 0.3 * H):
+        if t.kind == "text" and (_CITES.match(t.text) or t.box[1] >= title_end - 0.01 * H and t.box[1] < 0.3 * H):
             continue                                  # what stands under a title is about that slide, though every slide has the same
-        strip = t.tall >= 0.6 * H and t.wide <= 0.35 * W and (t.box[0] <= 0.02 * W or t.box[2] >= 0.98 * W)
+        strip = t.tall >= 0.6 * H and t.wide <= 0.4 * W and (t.box[0] <= 0.02 * W or t.box[2] >= 0.98 * W)
         above = t.box[3] <= title_end + 0.06 * H and t.box[1] < title_end + 0.045 * H
         if strip or above:
             for x in things:
@@ -770,6 +857,15 @@ def _write(slide, box: tuple, lines: list, look: Look, pt: float, ink: str, font
                 etree.SubElement(r, qn("a:t")).text = piece
 
 
+def _whole_words(text: str, wide: float, font: str, bold: bool, most: float, least: float) -> float:
+    """The largest size at which the longest word fits in one line; 0 when none does: a word that breaks in the middle is no title."""
+    from engines.forge.common import font_file, text_width_in
+    path = font_file(font, bold)[0]
+    longest = max((text_width_in(w, 100, path) * 72 / 100 for w in text.split()), default=0)      # for each point of size
+    size = min(most, int(2 * 0.95 * wide / longest) / 2) if longest else most
+    return size if size >= least else 0
+
+
 def _fit(lines: list, wide: float, tall: float, font: str, bold: bool, most: float, least: float, gap: float) -> tuple:
     """(size, height, fits) of these paragraphs in a box, in points."""
     from engines.forge import edits as E
@@ -816,11 +912,17 @@ class Added:
     order: list = field(default_factory=list)         # for each slide where it stood before, from 0; None for a new one
     redrawn: list = field(default_factory=list)       # pages of the new PDF, from 1, that are the person's own but came from the deck
     under: str = ""                                   # what stands under the titles of this deck, when a new slide has nothing there
+    titles: dict = field(default_factory=dict)        # new slide, from 1: its title
+    lines: dict = field(default_factory=dict)         # new slide, from 1: the lines of the other slides that it has too
+    models: dict = field(default_factory=dict)        # new slide, from 1: the slides, from 0, that it should look like
+    grounds: set = field(default_factory=set)         # SHAPES, PICTURE, BARE: what the new slides stand on
+    off: list = field(default_factory=list)           # new slides, from 1, that don't look like the others or can't be read (check)
 
 
-def put(deck: Path, items: list, loose: bytes = b"") -> Added:
+def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, source: tuple | None = None) -> Added:
     """The new slides in the deck, which is changed only when all of them could be made. Raises Unclear with what to shorten.
-    loose: the deck before its bad pages became pictures (pdf_deck.Made.loose)."""
+    loose: the deck before its bad pages became pictures (pdf_deck.Made.loose). ground: SHAPES, PICTURE or BARE.
+    source: (a PDF of these pages, whether it is the one made last time, which has a page for each slide): for the pictures."""
     import io
 
     from pptx import Presentation
@@ -828,50 +930,87 @@ def put(deck: Path, items: list, loose: bytes = b"") -> Added:
     from engines.forge import merge as MG
     prs, save = MG.open_deck(deck)
     marks = [(s._element.cSld.get("name") or "") for s in prs.slides]
+    was_made = [_made(m) for m in marks]
     look = _look(prs, Presentation(io.BytesIO(loose)) if loose else None)
     n = len(marks)
-    there, todo = [], []
+    page_no: list = []                                # of each slide: its page in the person's PDF
+    for m in was_made:
+        page_no.append(None if m else sum(x is not None for x in page_no))
+    there, todo, tail = [], [], {}
     for it in items:
-        if it.mark in marks and it.after in (None, marks.index(it.mark), marks.index(it.mark) + 1):
-            there.append((it.title, marks.index(it.mark) + 1))
-            continue
-        same = next((k for k, m in enumerate(marks) if m.startswith(MARK) and m.rsplit(":", 1)[-1] == it.mark.rsplit(":", 1)[-1]), None)
+        content, title = it.mark, it.mark.rsplit(":", 1)[-1]
+        alike = [k for k, m in enumerate(was_made) if m and m.title == title]
+        same = next((k for k in alike if was_made[k].mark == content), alike[0] if alike else None)
         if it.after is not None and it.after > n:
             raise Unclear(f"after is {it.after}, but the deck has {n} slides. Use 0 for the front, up to {n} for the end, or leave it out.")
-        todo.append((n - _closing(look) if it.after is None else it.after, it, same))
+        # sent again: it stays, unless it is wanted behind another slide than last time and doesn't stand there
+        old = was_made[same] if same is not None else None
+        stays = old is not None and (it.after is None or old.told and it.after == old.after or it.after in (same, same + 1))
+        if stays and old.mark == content:
+            there.append((it.title, same + 1))
+            todo.append((it, same, True, True))
+        else:
+            todo.append((it, same, stays, False))
     ids = list(prs.slides._sldIdLst)
     whole = {id(x) for x, s, m in zip(ids, prs.slides, marks) if m.startswith(PAGE) and m == _stands(s)}
     old = {id(x): i for i, x in enumerate(ids)}       # where each slide stood
-    page_of, k = {}, 0
-    for i, m in enumerate(marks):
-        if not m.startswith(MARK):
-            page_of[id(ids[i])], k = k, k + 1
-    made, last, model_of, shifted, was_at = [], {}, {}, [], {}
-    for at, it, same in todo:
-        stays = same is not None and (it.after is None or it.after in (same, same + 1))      # sent again: in its place, or where it is wanted now
-        base = ids[same] if stays else ids[at - 1] if at else None
-        model = _model(look, (same if stays else at) or 1)
-        slide = _blank(prs, look, model, None if model is None else list(prs.slides._sldIdLst).index(ids[model]), SO)
+    page_of = {id(x): p for x, p in zip(ids, page_no) if p is not None}
+    made, model_of, shifted, was_at, lines, grounds = [], {}, [], {}, {}, {}
+    order, now, gone = list(ids), {}, []
+    added = {id(x) for x, m in zip(ids, was_made) if m}
+    fresh = {}
+    # All of them are made first, behind the last slide. The old ones go when all are there: python-pptx names a slide by how many
+    # there are, and one taken off in between made two slides of one name, of which only the last was kept.
+    for it, same, stays, done in todo:
+        if done:
+            continue
+        at = (same if stays else n - _closing(look) if it.after is None else it.after) or 1
+        model = _model(look, at)
+        dress = _like(look, model)
+        how = PICTURE if ground == SHAPES and model in look.borrowed and source else ground
+        if how == PICTURE:
+            dress = _pictured(prs, source, page_no, look, model, dress, grounds) if source and model is not None else None
+            if dress is None:
+                how, dress = BARE, _like(look, model)
+        if how == BARE:
+            dress = _bare(dress)
+        slide = _blank(prs, look, model, SO, how, grounds.get(model))
+        lines[id(slide)] = _said_everywhere(slide, look, model, it)
         new_id = prs.slides._sldIdLst[-1]
-        lst = prs.slides._sldIdLst
-        lst.remove(new_id)
-        after = last.get(id(base), base)              # several after one slide keep the order they were sent in
-        while after is not None and after not in list(lst):
-            after = last[id(after)]
-        lst.insert(0 if after is None else list(lst).index(after) + 1, new_id)
-        last[id(base)] = new_id
-        if same is not None:
-            old_one, before = ids[same], list(lst).index(ids[same])
-            if not stays:
-                last.setdefault(id(old_one), lst[before - 1] if before else None)
-                shifted.append(new_id)
-            prs.part.drop_rel(old_one.rId)
-            lst.remove(old_one)
-            was_at[id(new_id)] = same
-        slide._element.cSld.set("name", it.mark)
-        made.append((new_id, slide, it, _fill(slide, it, _like(look, model)), same is not None))
+        after = it.after if it.after is not None else old_after(was_made, same)
+        slide._element.cSld.set("name", f"{it.mark}:{'' if after is None else after}")
+        made.append((new_id, slide, it, _fill(slide, it, dress), same is not None, dress, how))
         model_of[id(new_id)] = model
-    order = list(prs.slides._sldIdLst)
+        fresh[id(it)] = new_id
+        added.add(id(new_id))
+        if same is not None:
+            was_at[id(new_id)] = same
+            gone.append(ids[same])
+            if stays:
+                order[order.index(ids[same])] = now[id(ids[same])] = new_id
+            else:
+                shifted.append(new_id)
+    for it, same, stays, done in todo:                # then each to its place
+        if done or stays:
+            if it.after is not None:
+                tail[it.after] = ids[same] if done else fresh[id(it)]
+            continue
+        at = n - _closing(look) if it.after is None else it.after
+        base = now.get(id(ids[at - 1]), ids[at - 1]) if at else None
+        spot = order.index(base) + 1 if at else 0
+        one = tail.get(it.after)                      # several behind one slide keep the order they were sent in
+        if one is not None and one in order[spot:] and all(id(x) in added for x in order[spot:order.index(one)]):
+            spot = order.index(one) + 1
+        order.insert(spot, fresh[id(it)])
+        tail[it.after] = fresh[id(it)]
+    lst = prs.slides._sldIdLst
+    order = [x for x in order if not any(x is g for g in gone)]
+    for x in list(lst):
+        lst.remove(x)
+    for x in order:
+        lst.append(x)
+    for x in gone:
+        prs.part.drop_rel(x.rId)
     places = {id(x): i for i, x in enumerate(order)}
     grown = len(order) - n
     moved, stuck, plan, slides, changes = 0, [], [], list(prs.slides), {}
@@ -894,8 +1033,13 @@ def put(deck: Path, items: list, loose: bytes = b"") -> Added:
         if hit:
             changes[i] = hit
         plan.append(("new", 0) if page is None else ("number", page) if hit else ("old", page))
-    got = Added([places[id(x)] + 1 for x, *_ in made], [places[id(x)] + 1 for x, *_, again in made if again],
-                there, moved, plan, stuck, look.title is None, {places[id(x)] + 1: a for x, _, _, a, _ in made}, changes)
+    got = Added([places[id(x)] + 1 for x, *_ in made], [places[id(x)] + 1 for x, _, _, _, again, *_ in made if again],
+                there, moved, plan, stuck, look.title is None or any(how == BARE for *_, how in made), {places[id(x)] + 1: a for x, _, _, a, *_ in made}, changes)
+    got.titles = {places[id(x)] + 1: it.title for x, _, it, *_ in made}
+    got.lines = {places[id(x)] + 1: lines[id(s)] for x, s, *_ in made if lines[id(s)]}
+    got.models = {places[id(x)] + 1: [places[id(ids[i])] for i in sorted(look.ordinary, key=lambda i: abs(i - (model_of[id(x)] or 0))) if id(ids[i]) in places][:4]
+                  for x, *_, how in made if how != BARE}
+    got.grounds = {how for *_, how in made}
     got.shifted = [places[id(x)] + 1 for x in shifted]
     got.order = [was_at.get(id(x), old.get(id(x))) for x in order]
     if not made:
@@ -903,9 +1047,44 @@ def put(deck: Path, items: list, loose: bytes = b"") -> Added:
     if look.under is not None and not any(_unread(s) for s in look.borrowed.values()) and any(not it.under for _, _, it, *_ in made):
         got.under = look.under.text.strip()
     stamp(prs, {i for i, x in enumerate(order) if id(x) in whole})      # a page number that went up is no change to the page
+    _all_there(prs, items, len(order))
     save(deck)
-    _parts(deck, [(places[id(x)] + 1, it, area, _like(look, model_of[id(x)])) for x, _, it, area, _ in made])
+    _parts(deck, [(places[id(x)] + 1, it, area, dress) for x, _, it, area, _, dress, _ in made])
     return got
+
+
+def old_after(was_made: list, same: int | None) -> int | None:
+    return was_made[same].after if same is not None else None
+
+
+def _all_there(prs, items: list, n: int) -> None:
+    """Before it is saved: every slide that was sent is in the deck once, and no two parts of the file have one name."""
+    from meshpool_harness.pdf_deck import DeckError
+    from meshpool_harness.said import say
+    names = [_made(s._element.cSld.get("name") or "") for s in prs.slides]
+    parts = [str(p.partname) for p in prs.part.package.iter_parts()]
+    if len(names) != n or len(set(parts)) != len(parts) or any(sum(bool(m) and m.mark == it.mark for m in names) != 1 for it in items):
+        raise DeckError(say("newslide.not_whole", "No slide was added, because the new slides did not all come out. The deck is as it was."), again=True)
+
+
+def _said_everywhere(slide, look: Look, model: int | None, it: Item) -> list:
+    """The lines of the other slides that the new one has too, without the page number. Which of them are about the figures of one slide
+    ("EGP m") nobody can tell from the outside: they are named in the answer, and `leave_out` takes them off."""
+    if model is None:
+        return []
+    off = {_plain(w) or w.strip() for w in it.without}
+    things = _things(slide)
+    numbers = {id(t) for t in _number_things(things, model, look.shift, look.size[1])} if look.shift is not None else set()
+    out = []
+    for t in things:
+        said = " ".join(t.text.split())
+        if not said or id(t) in numbers:
+            continue
+        if (_plain(said) or said) in off:
+            t.el.getparent().remove(t.el)
+        elif said not in out and (_plain(said) or re.search(r"[$€£%]", said)):
+            out.append(said)
+    return out
 
 
 def _renumber(things: list, was: int, now: int, total: int, new_total: int) -> list:
@@ -934,20 +1113,141 @@ def _renumber(things: list, was: int, now: int, total: int, new_total: int) -> l
     return hits
 
 
-def _blank(prs, look: Look, model: int | None, at: int | None, SO):
-    """A copy of the model slide, which stands at `at` now, with only the deck's frame left on it."""
-    if model is None:
+def _bare(look: Look) -> Look:
+    """A white page with dark words, in the deck's own fonts and colours where they can be read on it."""
+    def dark(t):
+        return replace(t, ink=t.ink if t.ink and contrast(t.ink, "FFFFFF") >= 4.5 else "222222") if t is not None else None
+    L, T, R, B = look.area
+    W, H = look.size
+    L, R = min(L, 0.08 * W), max(R, 0.92 * W)
+    return replace(look, title=dark(look.title), body=dark(look.body), under=dark(look.under), ground="FFFFFF", title_top=0.07 * H, title_span=(L, R, 0.21 * H),
+                   area=(L, 0.24 * H, R, min(B, 0.92 * H)), hues=[c for c in look.hues if contrast(c, "FFFFFF") >= 2])
+
+
+def _pictured(prs, source: tuple, page_no: list, look: Look, model: int, dress: Look, kept: dict) -> Look | None:
+    """The look with the colour the picture has where the content goes; the picture itself is put into kept."""
+    if model not in kept:
+        pdf, last = source
+        kept[model] = _what_is_the_same(pdf, {i: i if last else page_no[i] for i in look.ordinary if last or page_no[i] is not None}, look, model)
+    if kept[model] is None:
+        return None
+    ground = kept[model][1]
+    hues = [c for c in look.hues if contrast(c, ground) >= 1.5]
+    return replace(dress, ground=ground, hues=hues or [c for t in (look.title, look.body) if t is not None and (c := t.ink) and contrast(c, ground) >= 1.5][:1])
+
+
+def _what_is_the_same(pdf, pages: dict, look: Look, model: int) -> tuple | None:
+    """(picture as pdf_deck places it, its colour where the content goes): the model's page with only what is the same on most ordinary
+    pages and stands behind or around the content, drawn by the PDF itself. Words are not part of it. None when there is no telling."""
+    import ctypes
+
+    import numpy as np
+    import pypdfium2 as P
+    import pypdfium2.raw as raw
+
+    from meshpool_harness import pdf_deck as PD, pdfium_lock as PL
+    if model not in pages:
+        return None
+    W, H = look.size
+    near = sorted(pages, key=lambda i: abs(i - model))[:12]
+    foot, head = 0.86 * H, look.title_top + (look.title.pt * 1.25 if look.title is not None else 0.06 * H) + 0.06 * H
+
+    def paint(o) -> tuple:
+        """What it is and where it stands, in points of the slide; "" for words."""
+        x0, y0, x1, y1 = PL.obj_bounds(o)
+        x0, y0, x1, y1 = fit.put((x0, y0, x1, y1))
+        box = (max(0, x0), max(0, H - y1), min(W, x1), min(H, H - y0))
+        kind = o.type
+        if kind == raw.FPDF_PAGEOBJ_TEXT:
+            return "", box
+        if kind == raw.FPDF_PAGEOBJ_IMAGE:
+            size = raw.FPDFImageObj_GetImageDataRaw(o.raw, None, 0)
+            buf = (ctypes.c_ubyte * size)() if size else b""
+            if size:
+                raw.FPDFImageObj_GetImageDataRaw(o.raw, buf, size)
+            return hashlib.sha1(bytes(buf)).hexdigest(), box
+        if kind == raw.FPDF_PAGEOBJ_FORM:             # the same only when all that is in it is
+            n = raw.FPDFFormObj_CountObjects(o.raw)
+            inner = []
+            for k in range(min(n, 500)):
+                x = raw.FPDFFormObj_GetObject(o.raw, k)
+                a, b, c, d = (ctypes.c_float() for _ in range(4))
+                raw.FPDFPageObj_GetBounds(x, a, b, c, d)
+                if raw.FPDFPageObj_GetType(x) == raw.FPDF_PAGEOBJ_TEXT:
+                    return "", box                    # words are written on the slide, or left off it
+                inner.append((raw.FPDFPageObj_GetType(x), *(round(v.value) for v in (a, b, c, d))))
+            return f"form {hash(tuple(inner))}", box
+        r, g, b, a = (ctypes.c_uint() for _ in range(4))
+        solid = raw.FPDFPageObj_GetFillColor(o.raw, r, g, b, a)
+        return f"{kind} {(r.value, g.value, b.value, a.value) if solid else ''}", box
+
+    def around(box) -> bool:
+        x0, y0, x1, y1 = box
+        wide, tall = x1 - x0, y1 - y0
+        return (wide >= 0.9 * W and tall >= 0.1 * H or y1 <= head or y0 >= foot or tall >= 0.6 * H and wide <= 0.35 * W and (x0 <= 0.02 * W or x1 >= 0.98 * W))
+    with PL.LOCK:
+        doc = P.PdfDocument(Path(pdf).read_bytes())
+        try:
+            if max(pages.values()) >= len(doc):
+                return None
+            shown = []
+            for i in range(len(doc)):
+                pg = doc[i]
+                shown.append(PD._shown(pg))
+                pg.close()
+            size, fits = PD._fits(shown)
+            votes: Counter = Counter()
+            boxes: dict = defaultdict(list)
+            for i in near:
+                fit, page = fits[pages[i]], doc[pages[i]]
+                seen = set()
+                for o in page.get_objects(max_depth=1):
+                    what, box = paint(o)
+                    if what:
+                        k = next((k for k in boxes[what] if _near(k[1], box, 2)), None)
+                        if k is None:
+                            k = (len(boxes[what]), box)
+                            boxes[what].append(k)
+                        seen.add((what, k))
+                votes.update(seen)
+                page.close()
+            need = max(2, 0.6 * len(near))
+            fit, page = fits[pages[model]], doc[pages[model]]
+            for o in list(page.get_objects(max_depth=1)):
+                what, box = paint(o)
+                k = next((k for k in boxes[what] if _near(k[1], box, 2)), None) if what else None
+                whole = box[2] - box[0] >= 0.9 * W and box[3] - box[1] >= 0.9 * H
+                if k is None or not around(box) or not (votes[(what, k)] >= need or len(near) == 1 and whole):
+                    page.remove_obj(o)
+            picture = PD._picture_of(page, fit, size)
+            shot = np.asarray(PL.page_image(page, scale=300 / max(page.get_width(), page.get_height())))
+            page.close()
+        finally:
+            doc.close()
+    L, T, R, B = look.area
+    h, w = shot.shape[:2]
+    part = shot[int(T / H * h):max(int(T / H * h) + 1, int(B / H * h)), int(L / W * w):max(int(L / W * w) + 1, int(R / W * w))]
+    colour = np.median(part.reshape(-1, 3), axis=0).astype(int)
+    return picture, "".join(f"{v:02X}" for v in colour)
+
+
+def _blank(prs, look: Look, model: int | None, SO, how: str = SHAPES, ground: tuple | None = None):
+    """A copy of the model slide with only the deck's frame left on it, behind the last slide."""
+    if model is None or how == BARE:
         slide = prs.slides.add_slide(prs.slides[0].slide_layout if len(prs.slides) else prs.slide_layouts[0])
         for s in list(slide.shapes):
             s._element.getparent().remove(s._element)
+        for t in _number_things(look.pages[model], model, look.shift, look.size[1]) if model is not None and look.shift is not None else []:
+            if t.ink and contrast(t.ink, "FFFFFF") >= 3 and t.el.find(".//*[@" + qn("r:id") + "]") is None:
+                slide.shapes._spTree.append(copy.deepcopy(t.el))
         return slide
-    if model in look.borrowed:
-        return _from_pieces(prs, look, model)
+    if how == PICTURE or model in look.borrowed:
+        return _from_pieces(prs, look, model, ground if how == PICTURE else None)
     keep = [k for k, t in enumerate(look.pages[model]) if t.keep]
     # put at the end first: the slides before it keep their numbers
-    SO._duplicate_slide(prs, {"slide": at + 1}, {})
+    SO._duplicate_slide(prs, {"slide": model + 1}, {})
     lst = prs.slides._sldIdLst
-    x = lst[at + 1]
+    x = lst[model + 1]
     lst.remove(x)
     lst.append(x)
     slide = prs.slides[len(lst) - 1]
@@ -966,18 +1266,24 @@ def _blank(prs, look: Look, model: int | None, at: int | None, SO):
     return slide
 
 
-def _from_pieces(prs, look: Look, model: int):
-    """The frame of a page that is only a picture in this deck, from the same page in pieces."""
+def _from_pieces(prs, look: Look, model: int, picture: tuple | None = None):
+    """The frame of a page that is only a picture in this deck, from the same page in pieces. picture: what is behind the words, drawn by
+    the PDF; then only the words come from the pieces."""
     import io
-    of = look.borrowed[model]
-    slide = _blank(prs, look, None, None, None)
-    if (ground := of._element.cSld.find(qn("p:bg"))) is not None:
+    of = look.borrowed.get(model) or prs.slides[model]
+    slide = _blank(prs, look, None, None)
+    if picture is not None:
+        from meshpool_harness.pdf_deck import _as_picture
+        data, *at = picture[0]
+        _as_picture(slide, prs, (io.BytesIO(data.getvalue()), *at), "")
+        slide.shapes[0].name = "Background"
+    elif (ground := of._element.cSld.find(qn("p:bg"))) is not None:
         for old in slide._element.cSld.findall(qn("p:bg")):
             slide._element.cSld.remove(old)
         slide._element.cSld.insert(0, copy.deepcopy(ground))
     tree = slide.shapes._spTree
     for t in look.pages[model]:
-        if t.keep and not (t.text.strip() and _unread(of)):
+        if t.keep and not (t.text.strip() and _unread(of)) and (picture is None or t.text.strip()):
             tree.append(copy.deepcopy(t.el))
     for e in list(slide._element.iter()):
         for k, v in list(e.attrib.items()):
@@ -1020,10 +1326,14 @@ def _fill(slide, it: Item, look: Look) -> dict:
     a, b, low = look.title_span
     k = look.size[1] / 540
     room = max(low - look.title_top, tpt * 1.3)
-    got = E.fit_text(it.title, (b - a) / 72, room / 72, tfont, tbold, tpt, max(12 * k, 0.72 * tpt), title=True)
-    if not got["fits"] or got["lines"] > 3:
-        fit = int(len(it.title) * room / (got["height_in"] * 72) * 0.9)
-        raise Unclear(f'The title "{it.title}" is too long for this deck\'s title place. Say it in at most {max(20, fit)} letters.')
+    most = 3 if b - a > 0.35 * look.size[0] else 10   # in a panel down one side a title has more lines
+    size = _whole_words(it.title, b - a, tfont, tbold, tpt, max(12 * k, 0.72 * tpt))
+    got = E.fit_text(it.title, (b - a) / 72, room / 72, tfont, tbold, size, max(12 * k, 0.72 * tpt), title=True) if size else None
+    if got is None or not got["fits"] or got["lines"] > most:
+        fit = int(len(it.title) * min(room / (got["height_in"] * 72), most / got["lines"]) * 0.9) if got else 0
+        if fit < 20:                                  # a title like "Price holds at 12.4" has to fit; where it doesn't, the place is wrong and not the words
+            raise NoRoom(f'The title "{it.title}" is too long for this deck\'s title place. Say it in fewer words.')
+        raise Unclear(f'The title "{it.title}" is too long for this deck\'s title place. Say it in at most {fit} letters.')
     tall = got["height_in"] * 72
     top = min(look.title_top, max(4 * k, low - tall))
     _write(slide, (a, top, b, top + tall), [it.title], look, got["size_pt"], tink, tfont, tbold, look.side, name="Title")
@@ -1590,7 +1900,7 @@ def plan_on_last(got: Added) -> list:
 
 
 def check(pdf, drawn, got: Added, trust: bool, go_on=lambda: None) -> tuple:
-    """({new slide: what a reader would see wrong}, plan): an old page that no longer looks like the PDF's, because the person
+    """({new slide: what a reader would see wrong}, plan); got.off: those that need another ground, not other words. An old page that no longer looks like the PDF's, because the person
     changed its slide, is taken from the deck. trust: the deck was made a moment ago and compared then."""
     from meshpool_harness import pdf_deck as PD, pdfium_lock as PL
     faults, plan, numbers = {}, list(got.plan), {at: [c[0] for c in cs] for at, cs in got.numbers.items()}
@@ -1604,10 +1914,15 @@ def check(pdf, drawn, got: Added, trust: bool, go_on=lambda: None) -> tuple:
             go_on()
             if at + 1 in got.places:
                 with PL.LOCK:
-                    p = new[at]
-                    s, f = PD._fits([PD._shown(p)])
-                    if why := _seen(PD._draw(p, f[0], s), got.areas.get(at + 1, {}).get("words"), PD.LONG / max(s)):
-                        faults[at + 1] = why
+                    s, f = PD._fits([PD._shown(new[at])])
+                    now = PD._draw(new[at], f[0], s)
+                    area = got.areas.get(at + 1, {}).get("words")
+                    like = [PD._draw(new[i], f[0], s) for i in got.models.get(at + 1, []) if i < len(new)]
+                why = _unlike_the_others(now, like, area, PD.LONG / max(s)) or _hard_to_read(now)
+                if why:
+                    got.off.append(at + 1)
+                if why := why or _seen(now, got.titles.get(at + 1, "")):
+                    faults[at + 1] = why
             elif kind != "new" and page < len(fits):
                 with PL.LOCK:
                     s, f = PD._fits([PD._shown(new[at])])
@@ -1625,8 +1940,50 @@ def check(pdf, drawn, got: Added, trust: bool, go_on=lambda: None) -> tuple:
     return faults, plan
 
 
-def _seen(d, area, k: float) -> str:
-    """What is wrong on the drawn slide: words over each other, or off the page."""
+def _unlike_the_others(now, others: list, area: tuple | None, k: float) -> str:
+    """Whether the ground of the new slide is the one of the slides beside it. What is the same on all of those must be on the new one too,
+    around the content and, where nothing is written, behind it."""
+    import numpy as np
+    pages = [np.asarray(o.image).astype(np.int16) for o in others if o.image.size == now.image.size]
+    if not pages:
+        return ""
+    new = np.asarray(now.image).astype(np.int16)
+    same = np.max(pages, axis=0) - np.min(pages, axis=0)
+    same = same.max(2) <= 12
+    if len(pages) == 1:                               # nobody can tell ground from content on one page: only its rim is compared
+        rim = max(4, round(0.02 * min(new.shape[:2])))
+        same[rim:-rim, rim:-rim] = False
+    for x in now.lines:
+        same[max(0, int(x.box[1]) - 4):int(x.box[3]) + 5, max(0, int(x.box[0]) - 4):int(x.box[2]) + 5] = False
+    off = np.abs(new - pages[0]).max(2) > 40
+    inside = np.zeros(same.shape, bool)
+    if area is not None:
+        L, T, R, B = (round(v * k) for v in area)
+        inside[max(0, T):max(0, B), max(0, L):max(0, R)] = True
+    for part, most in ((same & ~inside, 0.04), (same & inside, 0.75)):      # a chart or a table covers much of the inside
+        if part.sum() > 0.01 * part.size and (off & part).sum() > most * part.sum():
+            return "what is behind the words does not look like that of the other slides"
+    return ""
+
+
+def _hard_to_read(d) -> str:
+    """Pale words on a pale ground."""
+    import numpy as np
+
+    from meshpool_harness import pdf_deck as PD
+    image = np.asarray(d.image)
+    for x in d.lines:
+        if len(x.text) > 2 and x.tall >= 6 and (seen := PD._ink(image, [x])):
+            part = image[PD._around([x], image.shape)].reshape(-1, 3).astype(np.int16)
+            far = np.abs(part - seen[0]).max(1)
+            ink = part[far >= max(1, 0.9 * far.max())].mean(0)
+            if contrast(*("".join(f"{int(v):02X}" for v in c) for c in (ink, seen[0]))) < 1.6:
+                return "some words can hardly be told from what is behind them"
+    return ""
+
+
+def _seen(d, title: str = "") -> str:
+    """What is wrong on the drawn slide: words over each other, off the page, or a word of the title in two lines."""
     W, H = d.image.size
     lines = [x for x in d.lines if len(x.text) > 0]
     if any(x.box[0] < -2 or x.box[1] < -2 or x.box[2] > W + 2 or x.box[3] > H + 2 for x in lines):
@@ -1636,4 +1993,12 @@ def _seen(d, area, k: float) -> str:
             w, h = min(a.box[2], b.box[2]) - max(a.box[0], b.box[0]), min(a.box[3], b.box[3]) - max(a.box[1], b.box[1])
             if w > 4 and h > 0.45 * min(a.tall, b.tall) and w > 0.15 * min(a.box[2] - a.box[0], b.box[2] - b.box[0]):
                 return "some words stand over each other"
+    rows: dict = defaultdict(list)
+    for x in lines:
+        at = next((y for y in rows if abs(y - (x.box[1] + x.box[3]) / 2) < 0.4 * x.tall), (x.box[1] + x.box[3]) / 2)
+        rows[at].append(x)
+    said = ["".join(x.text for x in sorted(r, key=lambda x: x.box[0])) for r in rows.values()]
+    for w in re.findall(r"[A-Za-z0-9]{3,}", title):
+        if not any(w in x for x in said) and any(x.endswith(w[:k]) and y.startswith(w[k:]) for k in range(1, len(w)) for x in said for y in said if x is not y):
+            return "a word of the title is broken in the middle"
     return ""

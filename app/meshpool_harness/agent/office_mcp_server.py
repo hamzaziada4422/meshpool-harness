@@ -4328,29 +4328,44 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
             loose = first.loose if first is not None else b""
             if deck and DA.has_pictures(part) and (own := src if is_pdf else pdf if pdf and DA.sha_of(pdf) == sha else None):
                 loose = _deck_of(own, sha, tmp / "again.pptx", exe, ends, stopped).loose      # the look of pages that are pictures here
-            got = DA.put(part, items, loose)
-            there = [f'"{t}" is already there as slide {n}.' for t, n in got.there]
-            if not got.places:
-                return (f"Nothing to add: {' '.join(there)}\nSaved: {deck}\nTell the user where it is. To change it, send it with the same title and "
-                        "the new content."), False
-            if last:
-                pdf = DA.reordered(last, got.order, tmp / "last.pdf")
-                got.plan = DA.plan_on_last(got)
-            go_on()
-            drawn, faults, page = None, {}, tmp / "deck.pdf"
-            try:
-                drawn = PD._waiting(lambda: DA.draw(part, tmp, ends, exe), go_on)
-                faults, plan = DA.check(pdf, drawn, got, first is not None, go_on)
-                if not (pdf and DA.write_pdf(pdf, drawn, got, page, plan, go_on)):
-                    shutil.copyfile(drawn, page)
-            except PD.DeckError as e:
-                if e.said_key == "newslide.stopped":
-                    raise
-                swallowed(e, "office_mcp_server.add_slides")
-            except Exception as e:  # noqa: BLE001 - the deck is there; only its PDF is not
-                swallowed(e, "office_mcp_server.add_slides")
-                if drawn is not None:
-                    shutil.copyfile(drawn, page)
+            before_it, page = part.read_bytes(), tmp / "deck.pdf"
+            grounds = [DA.SHAPES, DA.PICTURE, DA.BARE]           # the first on which the new slides look like the others and can be read
+            for ground in grounds:
+                part.write_bytes(before_it)
+                drawn, faults, then = None, {}, pdf
+                try:
+                    got = DA.put(part, items, loose, ground, (pdf, bool(last)) if pdf else None)
+                except DA.NoRoom:
+                    if ground == grounds[-1]:
+                        raise
+                    continue
+                there = [f'"{t}" is already there as slide {n}.' for t, n in got.there]
+                if not got.places:
+                    return (f"Nothing to add: {' '.join(there)}\nSaved: {deck}\nTell the user where it is. To change it, send it with the same title and "
+                            "the new content."), False
+                if ground == DA.PICTURE and DA.PICTURE not in got.grounds:
+                    continue                                     # there was no telling what is the same on the pages
+                if last:
+                    then = DA.reordered(last, got.order, tmp / "last.pdf")
+                    got.plan = DA.plan_on_last(got)
+                go_on()
+                try:
+                    drawn = PD._waiting(lambda: DA.draw(part, tmp, ends, exe), go_on)
+                    faults, plan = DA.check(then, drawn, got, first is not None, go_on)
+                    if got.off and ground != grounds[-1] and time.monotonic() < ends:
+                        continue
+                    if not (then and DA.write_pdf(then, drawn, got, page, plan, go_on)):
+                        shutil.copyfile(drawn, page)
+                except PD.DeckError as e:
+                    if e.said_key == "newslide.stopped":
+                        raise
+                    swallowed(e, "office_mcp_server.add_slides")
+                except Exception as e:  # noqa: BLE001 - the deck is there; only its PDF is not
+                    swallowed(e, "office_mcp_server.add_slides")
+                    if drawn is not None:
+                        shutil.copyfile(drawn, page)
+                break
+            pdf = then
         except PD.DeckError as e:
             return f"{e}" + (" Call add_slides once more." if e.again else ""), True
         has_pdf = page.is_file()
@@ -4384,7 +4399,7 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                            "be written to and that the file is not open in another program.", name=out.name)), True
     # ---- what is said
     fresh = [n for n in got.places if n not in got.again]
-    title = {n: it.title for n, it in zip(got.places, [i for i in items if i.title not in [t for t, _ in got.there]])}
+    title = got.titles
     lines, tell = [], []
     runs: list = []                                  # review_loop reads "at slide N" for each run, look.py "as slides ..." of all of them:
     for n in sorted(fresh):                          # with one of the two, faults of the person's own last slide were sent to be mended
@@ -4423,6 +4438,11 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
         tell.append(say("newslide.copy", "It is a copy; the deck you had is unchanged."))
     if got.plain:
         tell.append(say("newslide.plain", "The look of the other pages could not be taken over, so the new slide is plain."))
+    copied = {t: None for ls in got.lines.values() for t in ls}
+    if copied:
+        shown = ", ".join(f'"{t[:80]}"' for t in list(copied)[:6])
+        tell.append(say("newslide.lines", f"It also has the lines that stand on the other slides: {shown}.", lines=shown) if len(got.places) == 1 else
+                    say("newslide.lines_more", f"They also have the lines that stand on the other slides: {shown}.", lines=shown))
     if printed:
         tell.append(say("newslide.stuck", "Some later pages are pictures, so the page numbers printed on them did not change."))
     if page_out and got.redrawn:
@@ -4438,6 +4458,9 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
     if strange and not faults:
         lines.append(f"Not in the user's message or the deck: {', '.join(strange[:8])}. If they are not from the user's files or a source you read, ask the user, and "
                      "send the slide again with the same title.")
+    if copied and not faults:
+        lines.append('If one of those lines is not true of a new slide (another unit, year or source), send the slide again with the same title and '
+                     f'"leave_out": ["{next(iter(copied))[:80]}"].')
     if got.under and not faults:
         lines.append(f'The other slides have a short line under the title, like "{got.under[:60]}". If one fits here, send the slide again with it as "subtitle".')
     if not faults:
