@@ -2433,6 +2433,7 @@ class Workspace:
             p = subprocess.Popen(args, shell=shell, cwd=cwd or self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  stdin=subprocess.DEVNULL if not stdin_pipe else subprocess.PIPE, text=True, errors="replace",
                                  encoding=encoding, **kw)
+            _proctree.number(p, held)
         finally:
             _proctree.unmark(held)
         _BG_ALL.add(p)                                   # killed at exit too if this process ends mid-command
@@ -2528,7 +2529,11 @@ class Workspace:
                                      "watch": watch})
             if why:
                 try:
-                    if os.name == "nt":
+                    if why == "stopped":         # asked first, and never a window the person may be typing in
+                        _proctree.end_command(p)
+                        if p.poll() is None:     # the command is that window: it goes on, the turn does not
+                            break
+                    elif os.name == "nt":
                         from meshpool_harness import winjob
                         winjob.terminate(p)      # first the command's own job: nothing it started can stay behind
                         subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True,
@@ -2775,6 +2780,7 @@ class Workspace:
             p = subprocess.Popen(args, shell=shell, cwd=self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                  stdin=subprocess.DEVNULL, text=True, errors="replace",
                                  encoding="utf-8" if os.name == "nt" else None, **kw)
+            _proctree.number(p, mark)
         finally:
             _proctree.unmark(mark)
         _BG_ALL.add(p)

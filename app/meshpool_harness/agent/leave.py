@@ -37,37 +37,73 @@ def _helpers(agent) -> list:
             for c in list(d.children.values()) if c.get("agent") is not None]
 
 
-def still_running(agent, since: float, until: float | None = None) -> list[str]:
-    """The names of the programs of this turn that could not be ended (one that runs as another user, one that hangs on a drive)."""
+def _runs(e: dict) -> bool:
+    return e["p"].poll() is None or ("th" not in e and "end" not in e)       # (or only what it started runs)
+
+
+def _programs(a, since: float, until: float | None) -> tuple[list, list]:
+    """(the programs of this agent's commands of the turn, those that may belong to an earlier one): proctree.started_in, and what a
+    command it moved to the background has under it."""
     from meshpool_harness import proctree
-    out = []
+    ws = a.ws
+    mine, unsure = proctree.started_in(ws.__dict__.get("_scratch_dir") or "", since, until)
+    have = {p.pid for p in mine}
+    for e in [*list((ws.__dict__.get("_bg") or {}).values()), *list((ws.__dict__.get("_xs_map") or {}).values())]:
+        if _runs(e) and since <= e["t0"] < (until or e["t0"] + 1):
+            mine += [p for p in proctree.members(e["p"]) if p.pid not in have]
+    return mine, unsure
+
+
+def still_running(agent, since: float, until: float | None = None) -> tuple[list[str], list[str]]:
+    """(the names of the programs of this turn that go on, the names of those left open because the person may be typing in them). The
+    first are one that runs as another user, one that hangs on a drive, one that may belong to an earlier turn."""
+    from meshpool_harness import proctree
+    on, open_ = [], []
     for a in [*_helpers(agent), agent]:
         try:
-            out += [f"{p.name()} ({p.pid})" for p in proctree.started_in(a.ws.__dict__.get("_scratch_dir") or "", since, until)]
+            mine, unsure = _programs(a, since, until)
+            shown = {p.pid: p for p in proctree.windows(mine)}
+            open_ += [f"{p.name()} ({p.pid})" for p in shown.values() if p.ppid() not in shown]
+            on += [f"{p.name()} ({p.pid})" for p in [*mine, *unsure] if p.pid not in shown]
         except Exception as e:  # noqa: BLE001 - it has just ended, or it can't be read
             swallowed(e, "agent.leave.still_running")
-    return out
+    return list(dict.fromkeys(on)), list(dict.fromkeys(open_))
 
 
-def end_programs(agent, since: float, until: float | None = None) -> None:
-    """End every program this agent started between since and until, with everything those started: a command, one it
-    moved to the background, one that left its command's group, and a LibreOffice. What an earlier turn started (the
+def end_programs(agent, since: float, until: float | None = None) -> int:
+    """One pass at ending every program this agent started between since and until, with everything those started: a command, one
+    it moved to the background, one that left its command's group, and a LibreOffice. Each is asked first and ended a second
+    later; returns how many still ran. A window the person may be typing in stays open, and what an earlier turn started (the
     preview server the person asked for) goes on. Never raises."""
     from meshpool_harness import lo_shared, proctree
+    n = 0
     for a in [*_helpers(agent), agent]:
         try:
-            a._abort_live()                              # the model request, if one is open
-            ws = a.ws
-            for e in [*list((ws.__dict__.get("_bg") or {}).values()), *list((ws.__dict__.get("_xs_map") or {}).values())]:
-                runs = e["p"].poll() is None or ("th" not in e and "end" not in e)       # (or only what it started runs)
-                if runs and since <= e["t0"] < (until or e["t0"] + 1):
-                    proctree.kill_tree(e["p"])
-            own = ws.__dict__.get("_scratch_dir")        # every command has it as its temporary folder, and holds a file in it open
+            n += proctree.end(_programs(a, since, until)[0])
+            own = a.ws.__dict__.get("_scratch_dir")
             if own:
-                proctree.kill_started_in(own, since, until)
                 lo_shared.end_for(own, since, until)
         except Exception as e:  # noqa: BLE001 - Stop never fails
             swallowed(e, "agent.leave.end_programs")
+    return n
+
+
+def end_all(agent, since: float, until: float | None = None, secs: float = 5.0) -> None:
+    """end_programs until a pass finds nothing twice in a row (a program that keeps starting more), for so many seconds at most."""
+    end, none = time.monotonic() + secs, 0
+    while none < 2 and time.monotonic() < end:
+        none = 0 if end_programs(agent, since, until) else none + 1
+        time.sleep(0.1)
+
+
+def close_requests(agent) -> None:
+    """Close the model requests of the turn that is being stopped. Only while the turn has the agent: after that, the open request
+    is the next message's."""
+    for a in [*_helpers(agent), agent]:
+        try:
+            a._abort_live()
+        except Exception as e:  # noqa: BLE001 - Stop never fails
+            swallowed(e, "agent.leave.close_requests")
 
 
 def mark(agent) -> dict:

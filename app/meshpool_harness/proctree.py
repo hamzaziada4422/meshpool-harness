@@ -237,66 +237,132 @@ def _began(p) -> float:
 
 
 MARK = ".meshpool-run"       # a file every command of a chat holds open, in the chat's temporary folder
+_RUNS: dict = {}             # a command's own number -> (the chat's temporary folder, when it started)
+_HELD: dict = {}             # the marks of commands that are just starting: file descriptor -> number
 
 
 def mark_kw(folder) -> dict:
-    """Popen keyword arguments that let the program hold the chat's mark open (POSIX). What it starts holds it too, also with an
-    emptied environment, a temporary folder of its own or a session of its own. Close "pass_fds" with unmark after the start."""
+    """Popen keyword arguments that let the program hold a mark in the chat's temporary folder open (POSIX), with the command's own
+    number in its name. What it starts holds it too, also with an emptied environment, a temporary folder of its own or a session
+    of its own. After the start: number(p, kw), and unmark(kw)."""
     if os.name == "nt" or not folder:                        # Windows: the command's job has everything it ever started
         return {}
+    import secrets
+    n = 2 ** 62 + secrets.randbits(61)
     try:
-        return {"pass_fds": (os.open(os.path.join(folder, MARK), os.O_RDONLY | os.O_CREAT | os.O_CLOEXEC, 0o600),)}
+        fd = os.open(at := os.path.join(folder, f"{MARK}-{n}"), os.O_RDONLY | os.O_CREAT | os.O_CLOEXEC, 0o600)
+        if os.path.isdir("/proc/self/fd"):                   # Linux shows the name of an open file that is gone
+            os.unlink(at)
     except OSError:
         return {}
+    _RUNS[n], _HELD[fd] = (folder, time.time()), n
+    return {"pass_fds": (fd,)}
 
 
 def unmark(kw: dict) -> None:
     for fd in kw.get("pass_fds", ()):
+        _HELD.pop(fd, None)
         os.close(fd)
 
 
-def _of(p, folder: str) -> bool:
-    """This program was started by a command whose temporary folder is `folder`: it has that folder in its environment, or holds
-    the mark in it open."""
+def number(p, kw: dict) -> None:
+    """Linux: a command that has just started gets its number as a limit too, which everything it ever starts has: a program that
+    Python starts closes the mark and may get an emptied environment. The limit is about real-time programs, far too high to mean
+    anything (some hundred thousand years)."""
+    n = next((_HELD.get(fd) for fd in kw.get("pass_fds", ())), None)
     try:
-        if p.environ().get("TMPDIR") == folder:
-            return True
-    except (_psutil.Error, OSError):
+        import resource
+        new, clean = [p.pid] if n else [], 0 if n else 2
+        while clean < 2:                                       # and what its shell has started in the meantime, or was just starting
+            for pid in new:
+                try:
+                    resource.prlimit(pid, resource.RLIMIT_RTTIME, (n, resource.RLIM_INFINITY))
+                except OSError:                                # it has ended
+                    continue
+            time.sleep(0.001)
+            new = [k for k in _under(p.pid) if _number(k) not in (n, 0)]
+            clean = 0 if new else clean + 1
+    except (ImportError, AttributeError, ValueError):           # another system: the mark is enough
         pass
+
+
+def _under(pid: int) -> list[int]:
+    """Linux: the programs under this one, along the parent links."""
+    out, more = [], [pid]
+    while more:
+        try:
+            with open(f"/proc/{(at := more.pop())}/task/{at}/children", encoding="ascii") as f:
+                kids = [int(x) for x in f.read().split()]
+        except (OSError, ValueError):
+            continue
+        out += kids
+        more += kids
+    return out
+
+
+def _number(pid: int) -> int:
+    """The number a program has from its command; -1 for none, 0 when it has ended or this is no Linux."""
+    try:
+        with open(f"/proc/{pid}/limits", encoding="ascii") as f:
+            n = next(x for x in f if x.startswith("Max realtime timeout")).split()[3]
+        return int(n) if n.isdecimal() else -1
+    except (OSError, StopIteration, IndexError, ValueError):
+        return 0
+
+
+def _marks(p) -> list[str]:
+    """The marks a program holds open, by path."""
     if os.name == "nt":
-        return False
-    mark = os.path.join(folder, MARK)
+        return []
     try:
         fds = f"/proc/{p.pid}/fd"
-        if os.path.isdir("/proc/self/fd"):
-            for n in os.listdir(fds):
-                try:
-                    if os.readlink(f"{fds}/{n}").removesuffix(" (deleted)") == mark:
-                        return True
-                except OSError:                              # closed meanwhile
-                    continue
-            return False
-        return any(os.path.realpath(f.path) == os.path.realpath(mark) for f in p.open_files())
+        if not os.path.isdir("/proc/self/fd"):
+            return [os.path.realpath(f.path) for f in p.open_files() if MARK in f.path]
+        out = []
+        for n in os.listdir(fds):
+            try:
+                out.append(os.readlink(f"{fds}/{n}").removesuffix(" (deleted)"))
+            except OSError:                                  # closed meanwhile
+                continue
+        return [x for x in out if MARK in x]
+    except (_psutil.Error, OSError):
+        return []
+
+
+def _command(p) -> tuple | None:
+    """(folder, start) of the command this program came from: by its number, or by the mark it holds (it was gone from under the
+    command before that had its number: a busy computer, or a Mac)."""
+    run = _RUNS.get(_number(p.pid))
+    return run or next((_RUNS[int(n)] for x in _marks(p) if (n := x.rpartition("-")[2]).isdecimal() and int(n) in _RUNS), None)
+
+
+def _of(p, folder: str) -> bool:
+    """This program was started by a command whose temporary folder is `folder`: it has that folder in its environment."""
+    try:
+        return p.environ().get("TMPDIR") == folder
     except (_psutil.Error, OSError):
         return False
 
 
-def started_in(folder: str, since: float, until: float | None = None) -> list:
-    """The programs (psutil) that commands with the temporary folder `folder` started between since and until, wherever they are
-    now: one that left its command's group (setsid, nohup, a daemon) has no parent link to find it by. Not a program
-    that started earlier, nor what that one starts."""
+def started_in(folder: str, since: float, until: float | None = None) -> tuple[list, list]:
+    """(the programs (psutil) that commands with the temporary folder `folder` started between since and until, those that may be
+    one of them or belong to an earlier command), wherever they are now: one that left its command's group (setsid, nohup, a
+    daemon) has no parent link to find it by. Not a program that started earlier, nor what that one starts."""
     if _psutil is None or not folder:
-        return []
-    old, new = set(), []
+        return [], []
+    mine, old, new = [], set(), []
     for p in _psutil.process_iter():
         try:
-            if p.pid == os.getpid() or not _of(p, folder) or p.status() == _psutil.STATUS_ZOMBIE:
+            if p.pid == os.getpid():
                 continue
-            at = _began(p)
+            run = _command(p)
+            if run is None and not _of(p, folder) or run is not None and run[0] != folder or p.status() == _psutil.STATUS_ZOMBIE:
+                continue
+            at = run[1] if run else _began(p)
             if at < since - 0.03:
                 old.add(p.pid)
             elif until is None or at < until:
-                new.append(p)
+                (mine if run else new).append(p)
         except (_psutil.Error, OSError):
             continue
 
@@ -305,28 +371,134 @@ def started_in(folder: str, since: float, until: float | None = None) -> list:
             return os.getpgid(pid) if os.name != "nt" else 0
         except OSError:
             return 0
-    groups = {group(i) for i in old} - {0}
-    out = []
+    groups, sure = {group(i) for i in old} - {0}, {p.pid for p in mine}
+    unsure = []
     for p in new:
         try:
-            if not ({x.pid for x in p.parents()} & old or group(p.pid) in groups):
-                out.append(p)
+            up = {x.pid for x in p.parents()}
+            if up & old or group(p.pid) in groups:
+                continue
+            # it lost its parent, and a server of an earlier message still runs: that one may have started it
+            (mine if not old or up & sure or os.getpid() in up else unsure).append(p)
         except (_psutil.Error, OSError):
             continue
+    return mine, unsure
+
+
+# ---- a window the person may be typing in --------------------------------------------------------------------------------------
+_DRAWS = ("/libX11.so", "/libxcb.so", "/libwayland-client.so", "/libgtk-", "/libQt")
+
+
+def _window(p, screens: set) -> bool:
+    """This program shows a window on the person's screen (an editor, a file they asked to have opened), or in doubt may."""
+    try:
+        if os.name == "nt":
+            return p.pid in _windows_on_screen()
+        if os.path.isdir("/proc/self"):
+            env = p.environ()
+            on = env.get("WAYLAND_DISPLAY") or env.get("DISPLAY")
+            if not on or on.split(".")[0] in screens or "headless" in " ".join(p.cmdline()):
+                return False
+            with open(f"/proc/{p.pid}/maps", encoding="utf-8", errors="replace") as f:
+                return any(x in line for line in f for x in _DRAWS)
+        exe = p.exe()                                          # a Mac: a program with windows is an app
+        return ".app/Contents/MacOS/" in exe and "/Python.app/" not in exe and "headless" not in " ".join(p.cmdline())
+    except (_psutil.Error, OSError):
+        return False
+
+
+def _windows_on_screen() -> set:
+    """Windows: the programs with a window that can be seen."""
+    import ctypes
+    out: set = set()
+    try:
+        user = ctypes.WinDLL("user32")
+        kind = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+        user.IsWindowVisible.argtypes = user.GetWindowTextLengthW.argtypes = [ctypes.c_void_p]
+        user.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+        user.EnumWindows.argtypes = [kind, ctypes.c_void_p]
+
+        def each(h, _):
+            if user.IsWindowVisible(h) and user.GetWindowTextLengthW(h):
+                pid = ctypes.c_uint32()
+                user.GetWindowThreadProcessId(h, ctypes.byref(pid))
+                out.add(pid.value)
+            return 1
+        user.EnumWindows(kind(each), None)
+    except (AttributeError, OSError):
+        pass
     return out
 
 
-def kill_started_in(folder: str, since: float, until: float | None = None) -> list[int]:
-    """End every program of started_in, with what it started. Returns the ids it ended."""
-    ended = []
-    for p in started_in(folder, since, until):
+def windows(procs) -> list:
+    """Those of procs that show a window, and what runs in them (the editor in a terminal window): never to be ended by Stop."""
+    screens = set()                                            # one that the work itself made: nobody types there
+    for p in procs:
         try:
-            for k in [*p.children(recursive=True), p]:
-                k.kill()
-                ended.append(k.pid)
+            if p.name().lower() in ("xvfb", "xvnc", "xephyr"):
+                screens |= {a for a in p.cmdline()[1:] if a.startswith(":")}
         except (_psutil.Error, OSError):
             continue
-    return ended
+    out = {}
+    for p in procs:
+        if p.pid not in out and _window(p, screens):
+            out.update({k.pid: k for k in [p, *_descendants(p.pid)]})
+    return list(out.values())
+
+
+# ---- ask first, then end -------------------------------------------------------------------------------------------------------
+ASK_S = 1.0                  # how long a program that was asked to end has to save its work
+_ASKED: dict = {}            # (its id, its start) -> when it was asked
+
+
+def members(p) -> list:
+    """The programs of a command that runs: itself, what it started and its group."""
+    pid = getattr(p, "pid", None)
+    if _psutil is None or not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+        return []
+    out = {k.pid: k for k in _descendants(pid)}
+    for i in [pid, *(group_members(pid) if os.name != "nt" else tree(p))]:
+        try:
+            out.setdefault(i, _psutil.Process(i))
+        except _psutil.Error:
+            continue
+    return [k for k in out.values() if k.pid != os.getpid()]
+
+
+def end(procs) -> int:
+    """One pass: ask each program to end, and end one that was asked ASK_S ago and still runs. A window the person may be typing in
+    is left alone. Returns how many there were to end; call it again until that is 0. Never raises."""
+    now, n = time.monotonic(), 0
+    for k in [k for k, at in list(_ASKED.items()) if now - at > 600]:
+        _ASKED.pop(k, None)
+    keep = {p.pid for p in windows(procs)}
+    for p in procs:
+        try:
+            if p.pid in keep or p.status() == _psutil.STATUS_ZOMBIE:
+                continue
+            n += 1
+            key = (p.pid, p.create_time())
+            at = _ASKED.setdefault(key, now)
+            if os.name == "nt" or now - at >= ASK_S:           # Windows has no way to ask a program without a window
+                p.kill()
+            elif at == now and p.name() != "bwrap":              # the sandbox around a command ends all of it at once: it goes last
+                p.terminate()
+        except (_psutil.Error, OSError):                       # it has just ended, or it runs as another user
+            continue
+    return n
+
+
+def end_command(p, secs: float = ASK_S + 0.5) -> None:
+    """End a command that runs, with everything it started: asked first, and never a window the person may be typing in."""
+    if os.name == "nt" and not windows(members(p)):
+        kill_tree(p)                                          # with its job, which has everything it ever started
+        return
+    until = time.monotonic() + secs
+    while end(members(p)) and time.monotonic() < until:
+        try:
+            p.wait(timeout=0.05)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def kill_group(pid: int, grace: float = 0.5) -> None:

@@ -1773,7 +1773,8 @@ async function poll() {
   // A chat that is not running changes only when someone else touches it: look rarely, and less often the longer it stays quiet.
   cur.quiet = busy || cur.total !== before ? 0 : (cur.quiet || 0) + 1;
   const delay = busy ? (document.hidden ? 2000 : (cur.es && cur.es.readyState === 1) || cur.relay ? 4000 : 400)
-    : document.hidden ? 60000 : Math.min(30000, 5000 * (1 + cur.quiet));
+    : document.hidden ? 60000 : cur.stoppedAt > Date.now() - 10000 ? 1000      // what Stop left open or could not end is said a moment after it
+      : Math.min(30000, 5000 * (1 + cur.quiet));
   cur.pollT = setTimeout(poll, delay);
 }
 // A long history is drawn a slice at a time, off screen, with room for clicks and keys between the slices: 3,000 items in
@@ -2726,13 +2727,14 @@ function evStoppedPart(ev, cur, add) {
 }
 // A small change, and after ten minutes no file has changed (agent/check_in.py): what was tried, what is in the way, and
 // three choices. The work goes on while it stands, and nothing happens when nobody presses.
-const ciHead = (k, n, file) => file ? T(`checkin.${k}_file`, {n, name: MP_LANG === "ar" ? `\u2068${file}\u2069` : file}) : T("checkin." + k, {n});
+// ... or a file has been saved again and again: saves says how often.
+const ciHead = (k, n, file, saves) => saves ? T(`checkin.${k}_saves`, {n: saves, name: MP_LANG === "ar" ? `\u2068${file}\u2069` : file}) : file ? T(`checkin.${k}_file`, {n, name: MP_LANG === "ar" ? `\u2068${file}\u2069` : file}) : T("checkin." + k, {n});
 function evCheckin(ev, cur, add) {
   const tried = (ev.tried || []).map(x => `<li dir="auto">${esc(x)}</li>`).join("");
   const btns = ["keep", "have", "stop"].map(c => `<button class="btn" type="button" data-ci="${c}">${esc(T("checkin." + c))}</button>`).join("");
-  const n = add(`<p class="ci-head">${esc(ciHead("head", ev.mins, ev.file))}</p><b>${esc(T("checkin.tried"))}</b><ul>${tried}</ul>`
-    + `<b>${esc(T("checkin.blocked"))}</b><p dir="auto">${esc(ev.blocked || "")}</p><div class="row">${btns}</div>`, "planbox checkin");
-  n.dataset.card = ev.id; n.dataset.mins = ev.mins; n.dataset.file = ev.file || ""; n.setAttribute("role", "status");
+  const n = add(`<p class="ci-head">${esc(ciHead("head", ev.mins, ev.file, ev.saves))}</p><b>${esc(T("checkin.tried"))}</b><ul>${tried}</ul>`
+    + (ev.blocked ? `<b>${esc(T("checkin.blocked"))}</b><p dir="auto">${esc(ev.blocked)}</p>` : "") + `<div class="row">${btns}</div>`, "planbox checkin");
+  n.dataset.card = ev.id; n.dataset.mins = ev.mins; n.dataset.file = ev.file || ""; n.dataset.saves = ev.saves || ""; n.setAttribute("role", "status");
   $$("button", n).forEach(b => b.onclick = async () => {
     $$("button", n).forEach(x => { x.disabled = true; });
     try { await post(`/api/agent/${cur.id}/checkin`, {id: ev.id, choice: b.dataset.ci}); } catch (x) { toast(x.message, 5000); $$("button", n).forEach(y => { y.disabled = false; }); }
@@ -2743,9 +2745,10 @@ function checkinDone(id, choice) {
   const n = $$(".checkin", colEl()).find(x => x.dataset.card === id), row = n && n.querySelector(".row"); if (!row) return;
   row.hidden = true; row.className = "";
   const said = {keep: "checkin.kept", have: "checkin.asked", stop: "checkin.stopped"}[choice];
-  $(".ci-head", n).textContent = ciHead("ended", n.dataset.mins, n.dataset.file) + (said ? " " + T(said) : "");
+  $(".ci-head", n).textContent = ciHead("ended", n.dataset.mins, n.dataset.file, n.dataset.saves) + (said ? " " + T(said) : "");
 }
 function evInterrupted(ev, cur, add) {
+  cur.stoppedAt = Date.now();
   settleLive(cur); clearBusy(); clearRetry(); endLook(cur, "it was stopped");
   cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
   settleSteps("stopped"); closeGroup(); keepDraft(cur);

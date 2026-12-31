@@ -6,7 +6,8 @@ this turn and the builds of this chat (agent/leave.py), and gives the turn a mom
 the turn's token is taken away, so nothing it does later counts, and the chat gets a new agent from what was said.
 
 After any Stop, no program that the turn started runs on: a server or a script left in the background went on writing to the
-person's files while the page said "Stopped". One that can't be ended is named in the chat.
+person's files while the page said "Stopped". One that can't be ended is named in the chat, and so is a window that stays open
+because the person may be typing in it.
 
 After any Stop, a build that had finished a part says so in the chat, and offers it as a draft. Nothing is put in the
 person's folder before they press that."""
@@ -89,17 +90,18 @@ def after(s) -> None:
 
 
 def _sweep(s, agent, since: float, until: float) -> None:
-    for wait in (0, 1.0):                                    # and what was just starting when it was ended
-        time.sleep(wait)
-        LV.end_programs(agent, since, until)
-    time.sleep(0.2)
-    left = LV.still_running(agent, since, until)
-    if left:
-        s.emit({"type": "status", "text": _words("stop.runs_on", names=", ".join(left[:5]))})
+    LV.end_all(agent, since, until)                          # and what was just starting when it was ended
+    on, open_ = LV.still_running(agent, since, until)
+    for key, names in (("stop.runs_on", on), ("stop.left_open", open_)):
+        if names:
+            s.emit({"type": "status", "text": _words(key, names=", ".join(names[:5]))})
 
 
 def _over(s, tok: int, agent, since: float, secs: float) -> bool:
     """End the turn's programs until the turn has ended by itself. False: it has not, after secs."""
+    with s.lock:                                             # under the lock no other turn begins: a later one's request is never closed
+        if s._turn_id == tok and s.state in ("working", "waiting"):
+            LV.close_requests(agent)
     end = time.time() + secs
     while time.time() < end:
         with s.lock:
