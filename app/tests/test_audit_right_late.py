@@ -294,3 +294,18 @@ def test_a_row_that_takes_the_year_after_is_still_found(tmp_path):
         wb["Flow"][f"{c}3"] = f"=Income!{d}2"
     wb["Flow"]["E3"] = 66
     assert ("wrong_period", "Flow!B3") in faults(told(tmp_path, wb))
+
+
+@pytest.mark.parametrize("wb", [
+    book(Plan=rows(1, ("Case", 1), ("Growth", "=OFFSET(B2,$B$1,0)", "=OFFSET(C2,$B$1,0)"), ("Base", .03, .04), ("Low", .01, .02), ("Sales", "=100*(1+B2)", "=B5*(1+C2)"))),
+    book(Costs=rows(1, ("Cost", "EUR"), ("Rent", 40), ("Wages", 90), ("Power", 12), ("Total", "=SUM(B2:OFFSET(B5,-1,0))"))),
+    book(List=rows(1, ("Line", "Item", "EUR"), ("=ROW(A2)-1", "Rent", 40), ("=ROW(A3)-1", "Wages", 90), ("=ROW(A4)-1", "Power", 12), ("Total", None, "=SUM(C2:C4)"))),
+    book(Plan=rows(1, ("Month", "=COLUMNS($B$1:B1)", "=COLUMNS($B$1:C1)", "=COLUMNS($B$1:D1)"), ("Sales", 5, 6, 7), ("So far", "=SUM($B2:B2)", "=SUM($B2:C2)", "=SUM($B2:D2)")))],
+    ids=["a case chosen by its distance", "a total that grows with its list", "a line number", "a month number"])
+def test_a_formula_that_names_its_own_cell_for_the_place_is_no_circle(wb, tmp_path):
+    assert faults(told(tmp_path, wb)) == []
+
+
+def test_a_formula_that_takes_its_own_figure_is_still_a_circle(tmp_path):
+    got = told(tmp_path, book(Costs=rows(1, ("Cost", "EUR"), ("Rent", 40), ("Wages", 90), ("Power", 12), ("Total", "=SUM(B2:OFFSET(B5,0,0))+B5"))))
+    assert [r for r, _ in faults(got)] in (["circle"], ["circular"]), got

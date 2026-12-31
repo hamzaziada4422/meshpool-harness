@@ -132,14 +132,34 @@ def _items(formula: str) -> tuple:
     return tuple(Tokenizer(formula).items)
 
 
-def _refs(formula: str, host_sheet: str, names: dict, wb_sheets: set, cap: int = 4000) -> set[tuple[str, str]]:
-    """Cells a formula reads, as (sheet, A1). Defined names are expanded to their destination cells."""
+# they take a cell for where it stands, not for what it holds, so a formula may name its own cell in them: =SUM(B2:OFFSET(B10,-1,0)) in B10
+_PLACES = {"OFFSET(": 1, **dict.fromkeys(("ROW(", "ROWS(", "COLUMN(", "COLUMNS(", "AREAS(", "SHEET(", "ISFORMULA(", "FORMULATEXT(", "_XLFN.SHEET(", "_XLFN.ISFORMULA(", "_XLFN.FORMULATEXT("), 99)}
+
+
+def _held(toks: list) -> list:
+    """The tokens of a formula without the cells that it only takes for their place (_PLACES)."""
+    out, inside = [], []
+    for t in toks:
+        if t.type in (Token.FUNC, Token.PAREN, Token.ARRAY) and t.subtype == Token.OPEN:
+            inside.append([_PLACES.get(t.value.upper().rpartition(":")[2], 0), 0])       # B2:OFFSET( is one token
+        elif t.subtype == Token.CLOSE and inside:
+            inside.pop()
+        elif t.type == Token.SEP and inside:
+            inside[-1][1] += t.value == ","
+        elif t.type == Token.OPERAND and inside and inside[-1][1] < inside[-1][0]:
+            continue
+        out.append(t)
+    return out
+
+
+def _refs(formula: str, host_sheet: str, names: dict, wb_sheets: set, cap: int = 4000, held: bool = False) -> set[tuple[str, str]]:
+    """Cells a formula reads, as (sheet, A1). Defined names are expanded to their destination cells. held: only those whose figure it takes."""
     out = set()
     try:
         toks = _items(formula)
     except Exception:
         return out
-    for t in toks:
+    for t in _held(toks) if held else toks:
         if t.type != Token.OPERAND or t.subtype != Token.RANGE:
             continue
         val = t.value
@@ -517,7 +537,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 if is_formula:
                     st["formulas"] += 1
                     deps = _refs(val, ws.title, names, sheets)
-                    graph[(ws.title, c.coordinate)].update(deps)
+                    graph[(ws.title, c.coordinate)].update(_refs(val, ws.title, names, sheets, held=True) if "(" in val else deps)
                     if any(d[0] != ws.title for d in deps):
                         st["cross_sheet_formulas"] += 1
                     if "[" in val and re.search(r"\[[^\]]+\.(xls|xlsx|xlsm)\]|\[\d+\]", val):
