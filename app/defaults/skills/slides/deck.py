@@ -26,7 +26,7 @@ from fractions import Fraction
 
 from lxml import etree
 from pptx import Presentation
-from pptx.chart.data import CategoryChartData
+from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
 from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_AXIS_CROSSES, XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_MARKER_STYLE, XL_TICK_LABEL_POSITION, XL_TICK_MARK
 from pptx.enum.dml import MSO_LINE
@@ -3073,6 +3073,256 @@ class Page:
             f"{sp[0]} {'' if sp[4] or sp[1] < 0 else '+'}{say(sp[1])}" for sp in spans))[:900])
         return ch
 
+    def scatter(self, box, points, title="", x="", y="", fmt="", mark=(), corners=()):
+        """Points on two measures: {"Leeds": (3, 0.6), "Hull": (7, 4.1)}. x and y: what they measure, with the unit; "Ease, 0 to 10" also
+        sets the ends of that axis. A third figure is the size of the dot: the title says what it stands for.
+        mark: up to five names to bring out; with a panel on the page they get numbers, and the panel's points the same ones.
+        corners: four names make a two-by-two, from the top left as the page is seen, the top row first, in a right-to-left deck too:
+        ["Later", "Now", "Leave", "Refit"]. The one with most of the marked points is tinted.
+        Of more than 25 points only the marked and the outermost ones say their names."""
+        example = 'p.scatter(box, {"Leeds": (3, 0.6), "Hull": (7, 4.1)}, x="Ease, 0 to 10", y="Saving, EUR m")'
+        title, x, y, corners, mark = (self._said(v) for v in (title, x, y, corners, mark))
+        try:
+            points = [(self._said(str(n)), v) for n, v in dict(points).items()]
+        except (TypeError, ValueError):
+            points = []
+        if not points:
+            raise ValueError(f"p.scatter() takes every point by its name, with its two figures: {example}")
+        for n, v in points:
+            if not isinstance(v, (tuple, list)) or len(v) not in (2, 3) or any(c is None or isinstance(c, (bool, tuple, list, dict)) for c in v) or len(v) != len(points[0][1]):
+                raise ValueError(f'p.scatter(), "{_one_line(n)}": a point is two figures, or three when every point has a size: {example}')
+        corners = [corners] if isinstance(corners, str) else ["" if c is None else str(c) for c in corners or ()]
+        if len(corners) not in (0, 4):
+            raise ValueError(f'p.scatter(): a two-by-two has four corners and not {len(corners)}: corners=["Later", "Now", "Leave", "Refit"], from the top left, the top row first')
+        names = [n for n, _ in points]
+        given = [self._plotted("scatter", names, {said: [v[k] for _, v in points]}, said, fmt if k == 1 else "") for k, said in enumerate((x, y, "")[:len(points[0][1])])]
+        places = list(zip(*(vs for got in given for vs in got.values())))
+        for n, p in zip(names, places):
+            if not all(isinstance(c, (int, float)) and math.isfinite(c) for c in p) or len(p) > 2 and p[2] <= 0:
+                raise ValueError(f'p.scatter(), "{_one_line(n)}": {"the size of a dot is a figure above 0" if len(p) > 2 else "a point is two figures"}: {example}')
+        self.made.append(("scatter", box, {"title": title, "names": names, "points": places, "mark": mark}))
+        return self._point_chart(box, names, [tuple(map(float, p)) for p in places], title, (x, y), fmt, mark, corners)
+
+    def _point_chart(self, box, names, at, title, axes, fmt, mark, corners):
+        """The chart of scatter(). Every point is a series named by it, so that its name is a label of the chart and moves with it. The tint,
+        the lines and the names of a two-by-two are one group behind the chart, which has no ground of its own."""
+        sized, shown, screen = len(at[0]) > 2, _read_from_right(names), W > H
+
+        def make(b):
+            gf = self.slide.shapes.add_chart(XL_CHART_TYPE.BUBBLE if sized else XL_CHART_TYPE.XY_SCATTER, *(Inches(v) for v in (b.x, b.y, b.w, b.h)), _point_data(shown, at))
+            gf.name, ch = "Chart", gf.chart
+            told = "; ".join(f"{_one_line(n)}: " + ", ".join(f"{_one_line(a)} {v:g}" for a, v in zip((*axes, "size"), p)) for n, p in zip(names, at))
+            gf._element.nvGraphicFramePr.cNvPr.set("descr", f"{title or 'Chart'}. {told}"[:900])
+            ch.font.size, ch.font.color.theme_color = Pt(LABEL), INK
+            ch.has_title = ch.has_legend = False
+            _see_through(ch)
+            return gf
+        ch = self._chart(box, None, names, {}, title, fmt, legend=False, make=make)
+        part = self._part_of(ch)
+        frame = next(s for s in part.shapes if s.name == "Chart")
+        marks = [j for j, _ in self._marked(mark, names)]
+        for side, words in zip("xy", axes):
+            if not words.strip():
+                self.fault(f'nobody can tell what the points of the chart measure: give {side}="Saving, EUR m"')
+        if len(names) < 4 and not corners:
+            self._remark("a table says this better than a chart of " + ("one point" if len(names) == 1 else f"{len(names)} points"))
+        if sized and len(names) > 12:
+            self._remark(f"{len(names)} dots of different sizes hide each other: show the twelve largest, or leave the size out")
+        if sized and not _SIZE_SAID.search(" ".join((title, *axes))):
+            self._remark('nothing says what the size of the dots stands for: say it in the title, such as "Saving by ease; size: orders a year"')
+        ends, ticks = [], []                                 # of each axis: (low, high), and the figures written at it
+        for k, (words, ax) in enumerate(zip(axes, (ch.category_axis, ch.value_axis))):
+            vs = [p[k] for p in at]
+            own = fmt if k and fmt and "{" not in fmt else _fits_all({"": vs})
+            low, high, unit, out = _point_axis(words, vs, own, bool(corners))
+            if out is not None:
+                self._remark(f'"{_one_line(words)}" says how far the axis runs, and {_one_line(names[out])} stands at {vs[out]:g}: correct the one or the other')
+            steps = [low + n * unit for n in range(round((high - low) / unit) + 1)]
+            code = _tick_format(own, steps)
+            ends.append((low, high))
+            ticks.append([_say(code, t) for t in steps])
+            ax.minimum_scale, ax.maximum_scale, ax.major_unit = low, high, unit
+            ax.has_major_gridlines = not corners
+            if not corners:
+                ax.major_gridlines.format.line.color.theme_color = TINT
+            ax.format.line.color.theme_color = MUTED
+            ax.tick_label_position, ax.major_tick_mark = XL_TICK_LABEL_POSITION.LOW, XL_TICK_MARK.NONE
+            ax.tick_labels.number_format, ax.tick_labels.number_format_is_linked = _minus(code), False
+            ax.tick_labels.font.size, ax.tick_labels.font.color.theme_color = Pt(LABEL), INK
+            if corners or low > 0 or high < 0:
+                ax.crosses = XL_AXIS_CROSSES.MINIMUM
+        middle = [(low + high) / 2 for low, high in ends]
+        if corners:
+            near = [_one_line(n) for n, p in zip(names, at) if any(abs(p[k] - middle[k]) < 0.02 * (ends[k][1] - ends[k][0]) for k in (0, 1))]
+            if near:
+                self._remark(f'{_some(near)} {"stands" if len(near) == 1 else "stand"} on the line between two corners: say on the page which side is meant, or move the line with the ends of the axis, as in "Ease, 0 to 12"')
+        homes = [2 * (p[1] < middle[1]) + (p[0] >= middle[0]) for p in at]                        # the corner each point lies in
+        full = [sum(homes[j] == q for j in marks) for q in range(4)]
+        loud = next((homes[j] for j in marks if full[homes[j]] == max(full)), None) if corners else None
+        hues = [self.deck._hue(n) or (MAIN if not marks or j in marks else MUTED) for j, n in enumerate(names)]
+        hues = [next((c for c in (own, DARK) if not self._swallowed(c)), INK) for own in hues]
+        speaks = range(len(names))
+        if len(names) > 25:                                  # a cloud: the points that the page speaks of and those furthest out
+            speaks = sorted({*marks, *(pick(speaks, key=lambda j: at[j][k]) for pick in (min, max) for k in (0, 1))})
+        dots = list(ch.plots[0].series)
+        for s, hue in zip(dots, hues):
+            look = s.format if sized else s.marker.format
+            if sized:                                        # where two lie on each other, their edges show
+                look.line.width, look.line.color.theme_color = Pt(0.75), PAPER
+            else:
+                s.marker.style = XL_MARKER_STYLE.CIRCLE
+                s.format.line.fill.background()
+                look.line.fill.background()
+            _solid(look.fill, hue)
+        numbers, ring, tell, group, circles, told = {}, _ring() / 72, None, None, None, []
+
+        def show(asked):
+            nonlocal tell, circles
+            numbers.update(zip(marks, asked))
+            if not sized:
+                tell = self._numbers_on(ch, shown, at, numbers)
+                return
+            circles = self.slide.shapes.add_group_shape()    # dots with a size share a chart with no other kind
+            circles.name = "Marks"
+            part.shapes.append(circles)
+            for n in asked:
+                _number_dot(circles.shapes, n, self.deck._on(DARK))
+
+        def place(b):
+            nonlocal group
+            line, wide, tall = _high(LABEL), b.w - 1, b.h - 1
+            for _ in range(2):                               # the name of each axis takes room from the other axis
+                words = [_in_lines(t, LABEL, room) for t, room in zip(axes, (wide, tall))]
+                left = max(0.51, max(_wide(t, LABEL) for t in ticks[1]) + 0.12 + (len(words[1]) * line + 0.08 if words[1] else 0))
+                foot = line + 0.1 + (len(words[0]) * line + 0.04 if words[0] else 0)
+                edge, over = max(0.12, _wide(ticks[0][-1], LABEL) / 2), max(0.1, line / 2)
+                wide, tall = b.w - left - edge, max(0.6, b.h - foot - over)
+            _pin(ch, left / b.w, over / b.h, wide / b.w, tall / b.h)
+            for k, (ax, lines, room) in enumerate(zip((ch.category_axis, ch.value_axis), words, (wide, tall))):
+                if lines:
+                    size = max(_wide(t, LABEL) for t in lines)
+                    if len(lines) > 2 or size > room + 0.05:
+                        self.fault(f'the name of an axis, "{_one_line(axes[k])[:60]}", is longer than the axis: shorten it')
+                    spot = (0.0, over + (tall - size) / 2) if k else (left + (wide - size) / 2, b.h - len(lines) * line)
+                    _axis_name(ax, lines, k == 1, max(0.0, spot[0] / b.w), max(0.0, spot[1] / b.h), self.deck.rtl)
+            spots = [tuple((p[k] - low) / (high - low) * room for k, ((low, high), room) in enumerate(zip(ends, (wide, tall)))) for p in at]
+            largest = max(p[-1] for p in at)
+            half = [0.125 * min(wide, tall) * math.sqrt(p[2] / largest) if sized else (12 if screen else 9) / 144 for p in at]      # both programs draw the largest a quarter as wide as the plot
+            rings = _off_each_other([spots[j] for j in numbers], ring)
+            if not sized:
+                half = [ring / 2 if j in numbers else r for j, r in enumerate(half)]
+                for s, r in zip(dots, half):
+                    s.marker.size = round(144 * r)
+                if numbers:
+                    tell([[low + v / room * (high - low) for v, (low, high), room in zip(p, ends, (wide, tall))] for p in rings])
+            taken = [(_around(p, r), j) for j, (p, r) in enumerate(zip(spots, half))] + [(_around(p, ring / 2), None) for p in rings]
+            cuts = [(wide / 2 - 0.02, 0, wide / 2 + 0.02, tall), (0, tall / 2 - 0.02, wide, tall / 2 + 0.02)] if corners else []
+            if not corners and ends[1][0] < 0 < ends[1][1]:              # the line at zero
+                zero = -ends[1][0] / (ends[1][1] - ends[1][0]) * tall
+                cuts = [(0, zero - 0.02, wide, zero + 0.02)]
+            best = None
+            for size in dict.fromkeys((LABEL, LABEL - 1, SOURCE)):
+                asked = {j: _beside(spots[j], half[j], _wide(names[j], size, j in marks) + 0.02, _high(size), sized and j not in numbers) for j in speaks}
+                for there in self._corner_names(corners, loud, wide, tall, [box for box, _ in taken]):
+                    got, lost = _free_places(asked, taken + [(home[1], None) for home in there], cuts, (-0.05, -0.02, wide + edge, tall + over), marks)
+                    missed = len(lost) + sum(home[-1] for home in there)
+                    if best is None or missed < best[0]:
+                        best = missed, size, there, got, lost
+                    if not missed:
+                        break
+                if not best[0]:
+                    break
+            _, size, there, got, lost = best
+            for j, s in enumerate(dots):
+                for old in s._element.findall(qn("c:dLbls") + "/" + qn("c:dLbl")):
+                    old.getparent().remove(old)              # of the layout before this one
+                if j in got:
+                    _point_name(s, got[j], size, j in marks, self.deck._on(hues[j]) if got[j] == XL_LABEL_POSITION.CENTER else INK)
+            for old in told:
+                self.remarks.remove(old)
+            told[:] = [f"there is no room for the name of {_some([_one_line(names[j]) for j in lost])}: give the chart the whole width, shorten the names, or show fewer points"] if lost else []
+            if any(home[-1] for home in there):
+                told.append(f'a point lies on the name of the corner {_some([corners[home[0]] for home in there if home[-1]])}: shorten the name, or show fewer points')
+            told[:] = [what for what in told if what not in self.remarks]
+            self.remarks += told
+            if group is not None:
+                part.shapes.remove(group)
+                group._element.getparent().remove(group._element)
+            if corners:
+                group = self.slide.shapes.add_group_shape()
+                group.name = "Corners"
+                part.shapes.append(group)
+                x0, y0 = b.x + left, b.y + over
+                if loud is not None:
+                    ground = group.shapes.add_shape(MSO_SHAPE.RECTANGLE, *(Inches(v) for v in (x0 + loud % 2 * wide / 2, y0 + loud // 2 * tall / 2, wide / 2, tall / 2)))
+                    ground.name = "Ground"
+                    ground._element.remove(ground._element.find(qn("p:style")))
+                    _solid(ground.fill, TINT)
+                    ground.line.fill.background()
+                _hairline(group.shapes, x0 + wide / 2, y0, x0 + wide / 2, y0 + tall)
+                _hairline(group.shapes, x0, y0 + tall / 2, x0 + wide, y0 + tall / 2)
+                for q, (l, d, r, u), type_, side, _ in there:
+                    name = self._tag(group.shapes, Box(x0 + l, y0 + tall - u, r - l, u - d), corners[q], q == loud, side)
+                    _type(name, type_)
+                    for run in name.text_frame.paragraphs[0].runs:
+                        run.font.color.theme_color = self.deck._reads(MAIN, TINT) if q == loud else self.deck._reads(TC.ACCENT_6)
+                group._element.recalculate_extents()
+                frame._element.addprevious(group._element)
+            if circles is not None:
+                for dot, (c, u) in zip(circles.shapes, rings):
+                    _place(dot, Box(b.x + left + c - ring / 2, b.y + over + tall - u - ring / 2, ring, ring))
+                circles._element.recalculate_extents()
+        self._after(part, place)
+        if marks:
+            self._mark([names[j] for j in marks], show)
+        return ch
+
+    def _corner_names(self, corners, loud, wide, tall, taken):
+        """Where the names of a two-by-two can stand, the best way first: all four at the same place of their quarters, the top on the side
+        where one starts to read, else each where no point lies on it. A way is [(corner, its box on the plot, size of type, side, whether a point lies on it)]."""
+        ways = []
+        for up, start in itertools.product((True, False), (True, False)):
+            way = []
+            for q, name in enumerate(corners):
+                if not name.strip():
+                    continue
+                room, right = wide / 2 - 0.24, start == self.deck.rtl
+                size = next((s for s in (MIN, LABEL) if _lines(name, s, room, True) <= (1 if s > LABEL else 2) and all(_wide(w, s, True) <= room for w in name.split())), SOURCE)
+                high, long = _lines(name, size, room, q == loud) * _high(size), min(room, _wide(name, size, q == loud) + 0.05)
+                l = (q % 2 + 1) * wide / 2 - 0.12 - long if right else q % 2 * wide / 2 + 0.12
+                d = (2 - q // 2) * tall / 2 - 0.08 - high if up else (1 - q // 2) * tall / 2 + 0.08
+                box = l, d, l + long, d + high
+                way.append((q, box, size, PP_ALIGN.RIGHT if right else PP_ALIGN.LEFT, any(_crossing(box, t) for t in taken)))
+            ways.append(way)
+        ways.sort(key=lambda way: sum(home[-1] for home in way))
+        return ways + [[min(homes, key=lambda home: home[-1]) for homes in zip(*ways)]]
+
+    def _numbers_on(self, ch, names, at, numbers):
+        """The numbers of marked points stand on their dots, each a point of the chart without a figure for the reader, as over bars.
+        Returns tell([place on both axes, ..])."""
+        def data(places):
+            return _point_data([*names, *map(str, numbers.values())], [*at, *places])
+        made, last, sers, now = parse_xml(data([(0.0, 0.0)] * len(numbers)).xml_bytes(XL_CHART_TYPE.XY_SCATTER)), ch.plots[0]._element.findall(qn("c:ser"))[-1], [], None
+        for ser in made.findall(".//" + qn("c:ser"))[len(names):]:
+            dot = etree.Element(qn("c:marker"))
+            etree.SubElement(dot, qn("c:symbol")).set("val", "none")
+            ser.find(qn("c:spPr")).addnext(dot)
+            _as_number(ser, 0, self.deck._on(DARK))
+            last.addnext(ser)
+            last = ser
+            sers.append(ser)
+
+        def tell(places):
+            nonlocal now
+            places = [tuple(float(f"{v:.6g}") for v in p) for p in places]
+            if places != now:
+                for ser, p in zip(sers, places):
+                    for tag, v in zip(("c:xVal", "c:yVal"), p):
+                        next(ser.iterfind(qn(tag) + "//" + qn("c:v"))).text = f"{v:.12g}"
+                ch.part.chart_workbook.update_from_xlsx_blob(data(places).xlsx_blob)               # "Edit data" would lose them otherwise
+                now = places
+        return tell
+
     def _said(self, words):
         """A text, or a list or tuple of them, with each {name} written as its figure. What is no text stays what it is."""
         if isinstance(words, (list, tuple)):
@@ -3133,13 +3383,15 @@ class Page:
             return float(f"{x:.12g}")
         return {n: [number(n, read.get((n, j), v)) for j, v in enumerate(vs)] for n, vs in series.items()}
 
-    def _chart(self, box, kind, names, series, title, fmt, legend=True):
+    def _chart(self, box, kind, names, series, title, fmt, legend=True, make=None):
+        """make(box): draws a chart of another kind than one with names along an axis, and returns its frame."""
         series = series if isinstance(series, dict) else dict(series)
         _as_long(names, series)
         heads, top, head_at = self._head(box, title, "Chart title")
         if not title:
             self.fault('nobody can tell what the chart shows: give it title="EBITDA by site, € million"')
-        gf = self._new_chart(Box(box.x, box.y + top(0), box.w, max(1, box.h - top(0))), kind, names, series, title)
+        room = Box(box.x, box.y + top(0), box.w, max(1, box.h - top(0)))
+        gf = make(room) if make else self._new_chart(room, kind, names, series, title)
         ch = gf.chart
         ch.has_legend = False
         if legend and len(series) > 1:
@@ -3400,18 +3652,51 @@ def _unseen_title(axis, words):
     title.text_frame.text = str(words)
     run = title.text_frame.paragraphs[0].runs[0]
     run.font.size, run.font.bold, run.font.color.theme_color = Pt(1), False, PAPER
+    _title_at(title, 0, 0)
+
+
+def _title_at(title, x, y):
+    """The name of an axis stands with its upper left corner at these shares of the chart, and the plot area keeps its size."""
     lay = title._element.find(qn("c:layout"))
     if lay is None:
         lay = etree.Element(qn("c:layout"))
         title._element.find(qn("c:tx")).addnext(lay)
     man = etree.SubElement(lay, qn("c:manualLayout"))
-    for k, v in (("xMode", "edge"), ("yMode", "edge"), ("x", "0"), ("y", "0")):
+    for k, v in (("xMode", "edge"), ("yMode", "edge"), ("x", f"{x:.5g}"), ("y", f"{y:.5g}")):
         etree.SubElement(man, qn("c:" + k)).set("val", v)
     over = title._element.find(qn("c:overlay"))
     if over is None:
         over = etree.Element(qn("c:overlay"))
         lay.addnext(over)
     over.set("val", "1")
+
+
+def _axis_name(axis, lines, upright, x, y, rtl):
+    """What an axis measures, in one or two lines, at a place of its own: LibreOffice set the upright one over the figures of its axis."""
+    axis.has_title = False                                   # of the layout before this one
+    axis.has_title = True
+    frame = axis.axis_title.text_frame
+    for i, line in enumerate(lines):
+        par = frame.paragraphs[0] if not i else frame.add_paragraph()
+        run = par.add_run()
+        run.text = line
+        run.font.size, run.font.bold, run.font.color.theme_color = Pt(LABEL), False, INK
+        if rtl:
+            par._p.get_or_add_pPr().set("rtl", "1")
+    for k, v in (("rot", "-5400000" if upright else "0"), ("vert", "horz")):
+        frame._txBody.find(qn("a:bodyPr")).set(k, v)
+    _title_at(axis.axis_title, x, y)
+
+
+def _in_lines(text, size, width):
+    """The words of a text in lines of this width. A line keeps the space at its end, so that the words stay apart for who reads the file."""
+    out = []
+    for word in str(text).split():
+        if out and _wide(f"{out[-1]} {word}", size) <= width:
+            out[-1] += f" {word}"
+        else:
+            out.append(word)
+    return [line + " " * (i < len(out) - 1) for i, line in enumerate(out)]
 
 
 def _name_label(lab, figure, down, name=True):
@@ -3458,6 +3743,136 @@ def _chart_data(names, series):
     for n, vs in series:
         cd.add_series(str(n), [None if v is None else float(f"{v:.12g}") for v in vs])       # whole, as 17.448% cut to 17.45% shows as 17.5%
     return cd
+
+
+def _point_data(names, at):
+    """What a chart of points draws and its sheet holds: a series for each point, (x, y) or (x, y, size)."""
+    cd = BubbleChartData() if len(at[0]) > 2 else XyChartData()
+    for n, p in zip(names, at):
+        cd.add_series(str(n)).add_data_point(*(float(f"{v:.12g}") for v in p))
+    return cd
+
+
+def _see_through(ch):
+    """What stands behind the chart shows, in every program."""
+    clear = '<c:spPr xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>'
+    space = ch._chartSpace
+    space.find(".//" + qn("c:plotArea")).append(parse_xml(clear))
+    space.find(qn("c:chart")).addnext(parse_xml(clear))
+
+
+_ENDS_SAID = re.compile(r"(?<![\w.,])([-\u2212]?\d+(?:\.\d+)?)\s?%?\s?(?:to|-|\u2013|\u2014|bis|à|a|إلى|الى)\s?([-\u2212]?\d+(?:\.\d+)?)(?![\w]|[.,]\d)")
+_SIZE_SAID = re.compile(r"(?i)\b(?:sizes?|sized|dots?|bubbles?|circles?|areas?|größe|kreise?|blasen?|taille|bulles?|cercles?|tamaño|círculos?|burbujas?)\b|حجم|دائرة|دوائر|فقاع")
+
+
+def _point_axis(words, vs, fmt, halves):
+    """(low, high, step, None or the place of a point that lies outside the ends the name gives). The name of an axis can say its ends,
+    "Ease, 0 to 10"; they count when every point lies between them. halves: the axis is cut in the middle, by the lines of a two-by-two."""
+    said = _ENDS_SAID.search(str(words).translate(_DIGITS))
+    low, high = (float(x.replace("\u2212", "-")) for x in said.groups()) if said else (0.0, 0.0)
+    out = [j for j, v in enumerate(vs) if not low <= v <= high] if low < high else []
+    if low < high and not out:
+        low, high, step = low, high, 0
+        nice = [m * 10.0 ** k for k in range(math.floor(math.log10(high - low)) - 1, math.ceil(math.log10(high - low)) + 1) for m in (1, 2, 2.5, 5)]
+        nice = [x for x in nice if 2 <= (high - low) / x <= 12 and _divides(x, high - low) and _divides(x, low)]
+        step = min(nice, key=lambda x: abs((high - low) / x - 5), default=high - low)
+    else:
+        a, b = min(vs), max(vs)
+        if halves and a < 0 < b and min(-a, b) >= 0.2 * max(-a, b):          # losses and gains: the line between the corners is zero
+            _, high, step = _axis(0, max(-a, b), fmt)
+            low = -high
+        else:
+            low, high, step = _axis(a, b, fmt)
+    half = (high - low) / 2
+    if halves and (_divides(half, low) or not step or not _divides(step, half)):
+        step = half                                          # LibreOffice counts its steps from zero, so only then its middle is the middle
+    stray = out[0] if low < high and said and out and len(out) < len(vs) / 2 and float(said[1].replace("\u2212", "-")) in (0, 1) else None
+    return low, high, step, stray
+
+
+def _divides(step, v):
+    return step > 0 and abs(v / step - round(v / step)) < 1e-6
+
+
+def _tick_format(fmt, ticks):
+    """The format for the figures at an axis: with as many places as its steps have, 0 and 10 beside points of 4.1, and 2.5 between 0 and 5."""
+    if _DIVIDES.search(_bare(fmt)):
+        return fmt
+    full = [t * _times_100(fmt) for t in ticks]
+    n = next((k for k in range(5) if all(abs(t - round(t, k)) < 1e-6 * max(1.0, abs(t)) for t in full)), 5)
+    return re.sub(r"0(?:\.0+)?(?![0#,.])", "0." + "0" * n if n else "0", fmt, count=1)
+
+
+def _around(p, r):
+    return p[0] - r, p[1] - r, p[0] + r, p[1] + r
+
+
+def _crossing(a, b, apart=0.02):
+    """Whether two boxes (left, foot, right, top) touch."""
+    return min(a[2], b[2]) - max(a[0], b[0]) > -apart and min(a[3], b[3]) - max(a[1], b[1]) > -apart
+
+
+def _off_each_other(spots, size):
+    """The places of round things this wide: one that would lie on another is moved beside it."""
+    out = []
+    for x, y in spots:
+        ways = [(0.0, 0.0), *((far * size * a, far * size * b) for far in (1.1, 2.2) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)))]
+        free = next(((x + a, y + b) for a, b in ways if all(math.dist((x + a, y + b), o) >= 1.02 * size for o in out)), (x, y))
+        out.append(free)
+    return out
+
+
+def _beside(p, r, wide, high, inside):
+    """{the place of a label: its box} for a name of this size at a dot with this radius. inside: a large dot can hold its name."""
+    (x, y), p = p, XL_LABEL_POSITION
+    out = {p.RIGHT: (x + r + 0.06, y - high / 2, x + r + 0.06 + wide, y + high / 2), p.LEFT: (x - r - 0.06 - wide, y - high / 2, x - r - 0.06, y + high / 2),
+           p.ABOVE: (x - wide / 2, y + r + 0.03, x + wide / 2, y + r + 0.03 + high), p.BELOW: (x - wide / 2, y - r - 0.03 - high, x + wide / 2, y - r - 0.03)}
+    return {p.CENTER: (x - wide / 2, y - high / 2, x + wide / 2, y + high / 2), **out} if inside and wide <= 1.7 * r else out
+
+
+def _free_places(asked, taken, cuts, area, first):
+    """({j: the place of its label}, [the labels without a place]). asked: {j: {place: box}}, the one liked best first. taken: [(box, the j it
+    belongs to)]. cuts: lines that a label crosses only when it has no other place. first: the labels that must stand, if any can."""
+    def alone(j, n, box):
+        bad = sum(_crossing(box, t) for t, own in taken if own != j)
+        bad += box[0] < area[0] or box[1] < area[1] or box[2] > area[2] or box[3] > area[3]
+        return bad, 10 * sum(_crossing(box, c, 0) for c in cuts) + n
+    cost = {j: {w: alone(j, n, box) for n, (w, box) in enumerate(ways.items())} for j, ways in asked.items()}
+    now = {}
+
+    def bad(j, w, but=None):
+        return cost[j][w][0] + sum(_crossing(asked[j][w], asked[i][v]) for i, v in now.items() if i not in (j, but)), cost[j][w][1]
+    for j in sorted(asked, key=lambda j: (j not in first, j)):
+        now[j] = min(asked[j], key=lambda w: bad(j, w))
+    for _ in range(8):
+        before = dict(now)
+        for j in now:
+            now[j] = min(asked[j], key=lambda w: (bad(j, w), w != now[j]))
+        for j, i in itertools.combinations(list(now), 2):    # two that are in each other's way move together
+            if _crossing(asked[j][now[j]], asked[i][now[i]]):
+                def both(pair):
+                    (a, x), (b, y) = bad(j, pair[0], i), bad(i, pair[1], j)
+                    return a + b + _crossing(asked[j][pair[0]], asked[i][pair[1]]), x + y
+                now[j], now[i] = min(itertools.product(asked[j], asked[i]), key=both)
+        if now == before:
+            break
+    lost = []
+    while (hit := [j for j in now if bad(j, now[j])[0]]):
+        worst = max(hit, key=lambda j: (j not in first, bad(j, now[j])[0], j))
+        lost.append(worst)
+        del now[worst]
+    return now, sorted(lost)
+
+
+def _point_name(s, where, size, bold, color):
+    """The label of a point is the name of its series."""
+    lab = s.points[0].data_label
+    lab.position = where
+    lab.font.size, lab.font.bold, lab.font.color.theme_color = Pt(size), bold, color
+    dl = lab._get_or_add_dLbl()
+    dl.find(qn("c:showVal")).set("val", "0")
+    dl.find(qn("c:showSerName")).set("val", "1")
+    dl.find(qn("c:txPr") + "/" + qn("a:bodyPr")).set("wrap", "none")
 
 
 def _pin(ch, x, y, w, h):
