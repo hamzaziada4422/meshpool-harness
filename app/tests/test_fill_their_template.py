@@ -430,3 +430,61 @@ def test_the_reason_for_an_empty_cell_that_formulas_read_is_true(tmp_path):
     src = _weeks(tmp_path / "t.xlsx", FLOWS)
     why = F.write(src, {"Cash!B2": 100}, str(tmp_path / "out.xlsx"), check=False)["not_placed"][0]["why"]
     assert why.startswith("formulas read it") and "no formula reads" not in why, why
+
+
+def _with_newer_parts(path):
+    """What Excel writes and openpyxl can't read: a chart of a newer kind, and a data table with its results stored."""
+    from openpyxl.worksheet.formula import DataTableFormula
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Plan"
+    for r in (["Price", 10], ["Units", 5], ["Cost", 20], ["Result", "=B1*B2-B3"]):
+        ws.append(r)
+    ws["E1"] = "=B4"
+    for k, price in enumerate((9, 10, 11), 2):
+        ws[f"D{k}"], ws[f"E{k}"] = price, price * 5 - 20
+    ws["E2"] = DataTableFormula("E2:E4", dt2D=False, dtr=False, r1="B1")
+    wb.save(path)
+    with zipfile.ZipFile(path) as z:
+        parts = {n: z.read(n) for n in z.namelist()}
+    xml, n = re.subn(r'(<c r="E2"[^>]*><f[^>]*?(?:/>|></f>))<v\s*/?>(?:</v>)?', r"\g<1><v>25</v>", parts["xl/worksheets/sheet1.xml"].decode())
+    assert n == 1
+    parts["xl/worksheets/sheet1.xml"] = xml.encode()
+    parts["xl/charts/chartEx1.xml"] = b'<cx:chartSpace xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex"/>'
+    parts["[Content_Types].xml"] = parts["[Content_Types].xml"].replace(b"</Types>", b'<Override PartName="/xl/charts/chartEx1.xml" ContentType="application/vnd.ms-office.chartex+xml"/></Types>')
+    with zipfile.ZipFile(path, "w") as z:
+        for name, data in parts.items():
+            z.writestr(name, data)
+    return str(path)
+
+
+def test_the_guide_names_what_a_script_loses_and_the_way_that_keeps_it(tmp_path):
+    """openpyxl drops a waterfall and the first result of a data table without a word; excel_template keeps both."""
+    from pathlib import Path
+
+    from engines.sheets import fill_in as F
+    src, by_script, filled = _with_newer_parts(tmp_path / "t.xlsx"), tmp_path / "script.xlsx", tmp_path / "filled.xlsx"
+    stored = lambda p: load_workbook(p, data_only=True)["Plan"]["E2"].value
+    has_chart = lambda p: "xl/charts/chartEx1.xml" in zipfile.ZipFile(p).namelist()
+    assert stored(src) == 25 and has_chart(src)
+    wb = load_workbook(src)
+    wb["Plan"]["B3"] = 21
+    wb.save(by_script)
+    assert stored(by_script) is None and not has_chart(by_script), "openpyxl keeps them now: the sentence in the guide can go"
+    F.write(src, {"Plan!B3": 21}, str(filled), check=False)
+    assert stored(filled) == 25 and has_chart(filled)
+    D_ = Path(F.__file__).parents[2] / "defaults" / "skills" / "excel-model-edit" / "SKILL.md"
+    said = next((x for x in D_.read_text(encoding="utf-8").splitlines() if "data table" in x), "")
+    assert "openpyxl" in said and "charts" in said and "excel_template" in said, said
+
+
+@needs_office
+def test_a_data_table_keeps_its_figures_and_that_is_told(tmp_path):
+    """LibreOffice gives today's result for every line of the table: 40 stood under a price of 9, where 34 belongs."""
+    from engines.sheets import fill_in as F
+    out = tmp_path / "out.xlsx"
+    got = F.write(_with_newer_parts(tmp_path / "t.xlsx"), {"Plan!B2": 6}, str(out))
+    ws = load_workbook(out, data_only=True)["Plan"]
+    assert [ws[f"E{k}"].value for k in (2, 3, 4)] == [25, 30, 35] and "Plan!E2:E4 shows the figures from before" in got["why"], got
+    got = F.write(template(tmp_path / "p.xlsx"), {"Plan!C4": 6}, str(tmp_path / "o.xlsx"))
+    assert got["why"] == ""

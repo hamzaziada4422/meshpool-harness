@@ -27,6 +27,7 @@ from xml.sax.saxutils import escape
 from openpyxl import load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE, MergedCell
 from openpyxl.utils.cell import coordinate_to_tuple
+from openpyxl.worksheet.formula import DataTableFormula
 
 from engines.sheets import words as W
 from engines.sheets.graph import Book, Cell, is_check, letters, ties, verdict, walk
@@ -698,16 +699,24 @@ def _recalculates(xml: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ what it works out to
+_UNKNOWN = "Some formulas use functions that can't be worked out here; Excel works them out when it opens the file."
+
+
 def _after(t: Template, out, blank: list, check: bool, shown: dict | None = None) -> dict:
     """The errors and the failing checks of the filled workbook, recalculated. What only waits for a cell that is still blank is counted apart.
     shown: what its formulas show, when that is known already."""
     from engines.sheets.qa import values_or_why
-    b, formulas = t.b, [*t.b.formulas, *t.new.values()]
+    b, tables = t.b, {}
+    for x in t.b.formulas:                                     # LibreOffice doesn't work out Excel's data tables: all their figures stay as they are until Excel does
+        if isinstance(f := b.wb[x.sheet]._cells[x.r, x.c].value, DataTableFormula):
+            tables[x.key] = f"{x.sheet}!{f.ref}"
+    formulas = [x for x in (*b.formulas, *t.new.values()) if x.key not in tables]
+    why = f"The data table{'s' * (len(tables) > 1)} in {', '.join(tables.values())} show{'s' * (len(tables) == 1)} the figures from before until Excel opens the file and works them out." if tables else ""
     if not formulas:
-        return {"errors": [], "checks": [], "waiting": 0, "why": ""}
-    why = ""
+        return {"errors": [], "checks": [], "waiting": 0, "why": why}
     if shown is None and check:
-        wb, why = values_or_why(str(out))
+        wb, no = values_or_why(str(out))
+        why = " ".join(x for x in (no, why) if x)
         shown = {ws.title: {at: c.value for at, c in wb.worksheets[k]._cells.items()} for k, ws in enumerate(b.wb.worksheets) if k < len(wb.worksheets)} if wb is not None else None      # by position: LibreOffice cuts long names
     now: dict = {sh: {} for sh in b.sheets}
     for x in formulas:
@@ -720,7 +729,7 @@ def _after(t: Template, out, blank: list, check: bool, shown: dict | None = None
         bad = isinstance(v, str) and v.startswith("#") and v in XV._ERRORS
         if bad and v == "#NAME?" and v not in x.f:             # a function that LibreOffice doesn't know: Excel may
             now[x.sheet][x.r, x.c] = None
-            why = why or "Some formulas use functions that can't be worked out here; Excel works them out when it opens the file."
+            why += "" if _UNKNOWN in why else f"{' ' * bool(why)}{_UNKNOWN}"
         elif bad or is_check(x) and verdict(v) is False and ties(b.wb, x.f, x.sheet):
             waiting += x.key in waits
             if x.key not in waits:
