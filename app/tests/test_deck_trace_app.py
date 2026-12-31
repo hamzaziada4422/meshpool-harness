@@ -670,3 +670,16 @@ def test_the_older_question_leaves_out_what_the_trace_found(home):
     assert "not in your files" in H.verify_turn(work, [deck], [], "Done.", nothing_is_there)["line"]
     _turn(work, "r41")
     assert H.verify_turn(work, [deck], [], "Done.", nothing_is_there)["line"] == ""
+
+
+def test_figures_that_were_found_are_no_source_of_their_own(home, monkeypatch):
+    """Beside a turn without any source the older check asks no model. The figures the trace had found made it ask one."""
+    from meshpool_harness import deck_trace as DT
+    from meshpool_harness.agent import honesty as H
+    work = home / "work"
+    work.mkdir(exist_ok=True)
+    deck = _hand(work / "Year.pptx", rows=[["Revenue", "200.0", "248.0"]], head=["EUR m", "2024", "2025"])
+    monkeypatch.setattr(DT, "traced_figures", lambda d: ["200.0"])
+    asked = []
+    got = H.verify_turn(work, [deck], [], "Done.", lambda *a: asked.append(a) or "{}")
+    assert not asked and got["result"]["status"] == "no_sources" and got["line"] == "", (asked, got)
