@@ -79,7 +79,7 @@ def test_repeating_mock_model_is_stopped(tmp_path, profile):
     out = a.send("fix it")
     assert len(a.bodies) <= 36 + 8 + 3
     errs = _errors(a)
-    assert len(errs) == 1 and "repeating the same steps" in errs[0]["text"]
+    assert len(errs) == 1 and "the same steps kept repeating" in errs[0]["text"]
     assert out.strip()
     assert a.bodies[-1]["tool_choice"] == "none"
     _valid(a)

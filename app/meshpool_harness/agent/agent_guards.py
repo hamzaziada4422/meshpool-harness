@@ -148,15 +148,14 @@ class GuardsMixin:
                 files.append(str(f))
         from meshpool_harness.filereply import language
         arabic = language(self._user_texts()) == "ar"            # the model said nothing: the app does, in the person's language
-        text = text or ("توقفت لأني كنت أكرر الخطوات نفسها دون تقدم. قل لي ما الأهم وسأبدأ من هناك." if arabic else
-                        "I stopped because I was repeating the same steps without making progress. Tell me what matters most and I start there.")
+        # the line below says why it ended and what to do next: not here too
+        text = text or ("ليس لدي جواب على هذا بعد." if arabic else "I don't have an answer to this yet.")
         if files:
             text += ("\n\nملفات تغيرت في هذا الرد: " if arabic else "\n\nFiles changed this turn: ") + ", ".join(files)
         self.emit({"type": "assistant", "text": text, "streamed": False, "has_tools": False})
         self.emit({"type": "error", "loop": True,
-                   "text": "توقف العمل: كانت الخطوات نفسها تتكرر دون تقدم. ما أُنجز محفوظ؛ أرسل رسالة لتوجيهه." if arabic else
-                           "Stopped: the agent kept repeating the same steps without progress. What it "
-                           "did so far is kept; send a message to steer it."})
+                   "text": "توقف العمل لأن الخطوات نفسها كانت تتكرر. اكتب ما الأهم وسيستمر العمل من هنا." if arabic else
+                           "The work stopped because the same steps kept repeating. Say what matters most and it goes on from here."})
         return text
 
     # ---------- independent grader (agent/grader.py) -----------------------------------------------------------

@@ -161,7 +161,8 @@ def test_the_same_page_as_a_picture_in_every_size_ends(room):
     assert r.ran <= 26 and r.final.strip() == SAID and r.told
 
 
-def test_a_model_that_never_answers_in_words_is_answered_for(room):
+@pytest.mark.parametrize("ask, letters", [("اجعل الشريحة الثالثة أخف", "[\u0600-\u06ff]"), ("Make slide 3 lighter", "[a-z]")], ids=["ar", "en"])
+def test_a_model_that_never_answers_in_words_is_answered_for(room, ask, letters):
     """It asks for tools while they are off: the app ends the turn itself, in the language of the person."""
     a = H.make_agent(room, emit=(seen := []).append)
     n = iter(range(1, 400))
@@ -171,9 +172,18 @@ def test_a_model_that_never_answers_in_words_is_answered_for(room):
         return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": f"k{i}", "type": "function", "function": {
             "name": "shell", "arguments": '{"command": ["bash", "-lc", "head -c %d \'عرض المجلس.pptx\'"]}' % (i + 4)}}]}, "finish_reason": "tool_calls"}], "usage": {}}, False
     a._post = post
-    final = a.send("اجعل الشريحة الثالثة أخف")
-    assert next(n) <= 40 and re.search("[\u0600-\u06ff]{3}", final), final
+    final = a.send(ask)
+    assert next(n) <= 40 and re.search(letters + "{3}", final), final
     assert any(e.get("type") == "error" and e.get("loop") for e in seen)
+    _said_once(seen, final)
+
+
+def _said_once(seen, final):
+    """Why it ended stands in one line, with one next step, and not in the reply as well; no "agent", no "steer"."""
+    line, = [e["text"] for e in seen if e.get("type") == "error" and e.get("loop")]
+    assert not re.search(r"\b(?:agents?|steer)\b", line, re.I) and len(re.findall(r"[.؟!](?:\s|$)", line)) == 2, line
+    words = lambda t: {w for w in re.findall(r"\w{4,}", t.lower())}  # noqa: E731
+    assert len(words(line) & words(final)) < 3, (line, final)
 
 
 # ---- polish: the file changes with every save, and nothing gets further
