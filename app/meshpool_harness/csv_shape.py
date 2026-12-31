@@ -60,19 +60,20 @@ def calc_filter(text: str) -> str:
     return f"Text - txt - csv (StarCalc):{ord(sep)},34,76,{1 + skip},{columns},{language},false,false,false"
 
 
-LONG = 500                                          # lines in one cell, above which rows of the table in it are looked for
-
-
 def table(text: str, sep: str) -> tuple[list[list[str]], list[str]]:
     """(rows, what to say about them). A quote that is opened and never closed takes every line up to the next quote into
-    one cell, so rows disappear without a word: such a line is read as it stands, and named."""
+    one cell, so rows disappear without a word: such a line is read as it stands, and named. One that closes where a cell can end
+    is one cell, whatever stands in it; when all its lines look like rows of the table, that is said too."""
     rows = list(csv.reader(io.StringIO(text), delimiter=sep))
     said: list = []
     if any("\n" in c or "\r" in c for r in rows for c in r) or text.count('"') % 2:
-        rows, broken = _with_broken_quotes(text, sep)
+        rows, broken, either = _with_broken_quotes(text, sep)
         if broken:
             said.append(f"[Note: {_lines(broken)} a quote mark that is never closed. {'Each' if len(broken) > 1 else 'It'} was read as it stands, "
                         "so no row is lost]")
+        for first, last in either[:5]:
+            said.append(f"[Note: lines {first} to {last} can be read two ways. A quote mark opens in the first and closes in the last, so they are one "
+                        "cell here, but each of them also looks like a row of the table]")
     widths = Counter(len(r) for r in rows if len(r) > 1)
     usual, n = max(widths.items(), key=lambda x: x[1], default=(0, 0))
     if n > 2 and n >= 0.8 * sum(widths.values()):
@@ -88,10 +89,10 @@ def _lines(ns: list[int], word: str = "line") -> str:
     return f"{word}{'s' if len(ns) > 1 else ''} {', '.join(map(str, ns[:10]))}{more} {'have' if len(ns) > 1 else 'has'}"
 
 
-def _with_broken_quotes(text: str, sep: str) -> tuple[list[list[str]], list[int]]:
+def _with_broken_quotes(text: str, sep: str) -> tuple[list[list[str]], list[int], list[tuple[int, int]]]:
     """The rows of a file with quotes over several lines, each looked at: a real one closes before a separator and leaves the
-    row with its columns; a broken one runs to a quote of another row, or to the end. A quote inside a word (a 5" pipe)
-    opens nothing."""
+    row with its columns; a broken one runs to the end, or into another row and gives it other columns. A quote inside a word
+    (a 5" pipe) opens nothing. Also: the lines with a broken one, and (first, last) of the cells whose lines could be rows."""
     lines = io.StringIO(text, newline=None).read().split("\n")
     if lines and not lines[-1]:
         lines.pop()
@@ -107,7 +108,7 @@ def _with_broken_quotes(text: str, sep: str) -> tuple[list[list[str]], list[int]
 
     def prose(x: str) -> bool:                                    # "Dear Mona, as said, yes": a comma of a sentence has a space after it
         return sep == "," and not spaced and x.count(", ") == x.count(",")
-    rows, broken, i = [], [], 0
+    rows, broken, either, i = [], [], [], 0
     quoted = [n for n, x in enumerate(lines) if '"' in x]         # only these can close a quote
     while i < len(lines):
         got = None
@@ -122,14 +123,10 @@ def _with_broken_quotes(text: str, sep: str) -> tuple[list[list[str]], list[int]
                 got = None if still else read(lines[i:k + 1], strict=True)
             except csv.Error:
                 pass
-            if got and usual > 2 and k > i + 1:
-                rows_like = [len(_as_it_stands(x, sep)) == usual and not prose(x) for x in lines[i:k + 1]]
-                # its lines are rows of the table, the first and the last too: around a table pasted into a cell those two have
-                # the row's other cells as well
-                if rows_like[0] and rows_like[-1] and sum(rows_like) / len(rows_like) > (0.8 if k - i > LONG else 0.999):
-                    got = None
             if got and len(got[0]) != usual and len(_as_it_stands(lines[i], sep)) == usual:
                 got = None
+            if got and usual > 2 and k > i and all(len(_as_it_stands(x, sep)) == usual and not prose(x) for x in lines[i:k + 1]):
+                either.append((i + 1, k + 1))
         else:
             got = read([lines[i]])
         if got is None:
@@ -137,7 +134,7 @@ def _with_broken_quotes(text: str, sep: str) -> tuple[list[list[str]], list[int]
             got, k = [_as_it_stands(lines[i], sep)], i
         rows += got
         i = k + 1
-    return rows, broken
+    return rows, broken, either
 
 
 def _inside(line: str, sep: str, inside: bool) -> bool:
