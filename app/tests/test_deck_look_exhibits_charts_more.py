@@ -97,3 +97,96 @@ def test_a_part_of_a_stack_that_never_changes_is_no_limit(tmp_path):
     for limit in ({"Most we may spend": [9] * 4}, {"Budget": [4] * 4}, {"Capacity": [8] * 4}, {"الحد الأعلى": [9] * 4}, {"Loan": [12] * 4}):
         slide, faults, _ = _exhibit(tmp_path, "bars", YEARS, {"Rent": [3, 3, 4, 4], "Staff": [5, 5, 6, 6], **limit}, title="Cost, EUR m", stacked=True)
         assert faults == [] and len(charts(slide)[0]._chartSpace.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))) == 2
+
+
+# ------------------------------------------------------------------------------------------------------- names beside stacks
+def _beside(slide):
+    group = next((sh for sh in slide.shapes if sh.shape_type == 6 and sh.name == "Names"), None)
+    return {} if group is None else {x.text: x for x in shapes(slide) if x.shape.name == "Name"}
+
+
+@pytest.mark.parametrize("series", [
+    {"Post": [1, 1, 1], "Fees": [1, 1, 1], "Fuel": [1, 1, 2], "Staff": [80, 81, 82]},                                         # thin ones at the foot
+    {"Staff": [80, 81, 82], "Fuel": [1, 1, 2], "Fees": [1, 1, 1], "Post": [1, 1, 1]},                                         # and at the top
+    {"Sales": [50, 70, 30], "Fees": [2, 2, 1], "Refunds": [-1, -2, -1], "Fines": [-1, -1, -1]}], ids=["foot", "top", "under zero"])
+def test_the_names_of_thin_parts_stay_in_their_order_and_apart(tmp_path, series):
+    slide, faults, _ = _exhibit(tmp_path, "bars", ["North", "South", "West"], series, title="Cost, EUR m", stacked=True)
+    got = _beside(slide)
+    assert faults == [] and set(got) == set(series) and words_over_words(slide) == [] and off_the_page(_prs(slide)) == []
+    up, down = ([n for n, v in series.items() if v[-1] * s > 0] for s in (1, -1))
+    want = down[::-1] + up                                                                                                # from the foot to the top
+    assert sorted(got, key=lambda n: -got[n].y) == want
+    frame = named(slide, "Chart")[0]
+    assert all(frame.y - 0.05 <= s.y and s.y + s.h <= frame.y + frame.h + 0.05 for s in got.values())
+
+
+@pytest.mark.parametrize("series,more", [({"Rent": [3, 4, None], "Staff": [5, 5, 6]}, {}), ({"Rent": [3, 4, 0], "Staff": [5, 5, 6]}, {}), ({"Rent": [3, 4, 5], "Staff": [5, 5, 6]}, {"across": True}),
+                                         ({"Rent": [3, 4, 5], "Hauptverwaltungskostenumlagevereinbarungen": [5, 5, 6]}, {})], ids=["gap at the end", "nothing at the end", "lying", "one long word"])
+def test_a_stack_whose_names_have_no_place_keeps_its_legend(tmp_path, series, more):
+    slide, faults, _ = _exhibit(tmp_path, "bars", YEARS[:3], series, title="Cost, EUR m", stacked=True, **more)
+    chart = charts(slide)[0]
+    assert faults == [] and chart.has_legend and _beside(slide) == {}
+
+
+def test_names_beside_a_stack_and_numbers_over_it_do_not_meet(tmp_path):
+    d = Deck()
+    p = d.page("Rent has taken more of the cost in each year", source="Accounts 2025")
+    a, b = p.body.cols(2, 1)
+    p.bars(a, YEARS, MIX, title="Cost, EUR m", stacked=True, mark=["Rent", ("2023", "Energy")])
+    p.bullets(b, "Two leases were renewed at a higher price", "The contract for power was signed in spring", head="Why")
+    p.numbered = True
+    assert save(d, tmp_path / "x.pptx") == ([], [])
+    slide = opened(tmp_path / "x.pptx").slides[0]
+    got = _beside(slide)
+    assert words_over_words(slide) == [] and {n for n, s in got.items() if any(r.font.bold for p in s.shape.text_frame.paragraphs for r in p.runs)} == {"Rent", "Energy"}
+
+
+def test_the_order_of_the_names_is_moved_as_little_as_it_takes():
+    assert D._side_by_side([(1, 0.2), (2, 0.2)], 0, 3) == [1, 2]
+    assert D._side_by_side([(1, 0.2), (1, 0.2)], 0, 3) == pytest.approx([0.9, 1.1])
+    assert D._side_by_side([(0, 0.2), (0, 0.2), (3, 0.2)], 0, 3) == pytest.approx([0.1, 0.3, 2.9])
+    got = D._side_by_side([(1, 0.2), (1.05, 0.4), (1.1, 0.2), (2.95, 0.3)], 0, 3)
+    assert all(b - a >= g - 1e-9 for a, b, g in zip(got, got[1:], (0.3, 0.3, 0.25))) and got[-1] == pytest.approx(2.85)
+
+
+# ------------------------------------------------------------------------------------------------------- names at a line's end
+def _named(chart):
+    """{name: the place of the label that says it}"""
+    return {plain(series_name(s)): int(val(e, "c:idx")) for s in series_xml(chart) for e in s.iter(qn("c:dLbl")) if val(e, "c:showSerName") == "1" and not re.fullmatch(r"\d", series_name(s))}
+
+
+@pytest.mark.parametrize("series", [{"Hull": [3, 3, 3.1, 3.2], "York": [2, 3, 3.1, 3.2], "Leeds": [2.1, 3.4, 5.2, 3.2]},                 # they end in one point
+                                    {"Hull": [-3, -2, -4, -9], "Leeds": [2, 3, 1, -8.8]}, {"Hull": [3, 3, 3.1, 3.2], "Leeds": [2.1, 3.4, None, None], "York": [1, None, None, None]}],
+                         ids=["one point", "under zero", "ended early"])
+def test_lines_that_end_together_have_names_that_do_not_touch(tmp_path, series):
+    slide, faults, _ = _exhibit(tmp_path, "line", YEARS, series, title="Result, EUR m")
+    chart = charts(slide)[0]
+    ends = {n: max(j for j, v in enumerate(vs) if v is not None) for n, vs in series.items()}
+    assert faults == [] and _named(chart) == ends and not chart.has_legend
+    drawn_right(tmp_path, "x.pptx")
+
+
+def test_a_limit_is_named_at_its_end_and_one_line_alone_is_not(tmp_path):
+    slide, faults, _ = _exhibit(tmp_path, "line", YEARS, {"Leverage": [4.1, 3.7, 3.2, 2.8], "Covenant": [3.5] * 4}, title="Net debt to EBITDA, x")
+    got = _named(charts(slide)[0])
+    assert faults == [] and len(got) == 2 and any("Covenant" in n for n in got)
+    slide, _, _ = _exhibit(tmp_path, "line", YEARS, {"Revenue": [21, 24, 27, 31]}, title="Revenue, EUR m")
+    assert _named(charts(slide)[0]) == {}
+
+
+def test_twelve_lines_with_two_marked_name_those_two(tmp_path):
+    slide, faults, remarks = _exhibit(tmp_path, "line", YEARS, _many(12), wide=True, mark=["Leeds", "Ulm"])
+    assert (faults, remarks) == ([], []) and {"Leeds", "Ulm"} <= set(_named(charts(slide)[0])) and not charts(slide)[0].has_legend
+
+
+def test_all_names_at_the_ends_and_the_axis_grow_together(tmp_path):
+    """The number of a mark may need more room over the lines: the names move with the axis."""
+    d = Deck()
+    p = d.page("Leeds earns three times what Hull does", source="Accounts 2025")
+    a, b = p.body.cols(2, 1)
+    p.line(a, YEARS, {"Hull": [3.0, 3.1, 3.3, 3.2], "York": [3, 3.6, 3.5, 3.4], "Leeds": [2.1, 3.4, 5.2, 9.9]}, title="Result, EUR m", mark=["Leeds", ("2023", "York")])
+    p.bullets(b, "Leeds took over the work of two sites", "York moved in 2023", "Hull stays as it is until 2027", "The three of them share one office", "Two more sites open next year", head="Why")
+    p.numbered = True
+    assert save(d, tmp_path / "x.pptx") == ([], [])
+    assert set(_named(charts(opened(tmp_path / "x.pptx").slides[0])[0])) == {"Hull", "York", "Leeds"}
+    drawn_right(tmp_path, "x.pptx")
