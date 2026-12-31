@@ -373,6 +373,7 @@ def ensure_home() -> Path:
     _upgrade_mcp(h / "mcp.json")
     _upgrade_budget(h / "meshpool.config")
     _drop_staging(h / "meshpool.config")
+    mode_change_notice(record=True)
     try:
         from meshpool_harness.harnesses import ensure_defaults
         ensure_defaults()
@@ -585,10 +586,16 @@ def tips_on() -> bool:
     return str(v if v is not None else "1").strip().lower() not in ("0", "off", "false", "no")
 
 
+def _mode_word(v) -> str:
+    """The access mode as somebody wrote it. It counts only when it is exactly a known word: nothing is guessed from half a
+    quote or a comment behind it."""
+    return str(v or "").strip().lower()
+
+
 def normalize_mode(v, default: str | None = "ask") -> str | None:
     """ask / edits / auto from any accepted spelling; `default` for anything else (plan is not an access level).
     Never higher than a machine-wide policy's max_permission_mode allows (policy.py)."""
-    m = MODE_ALIASES.get(str(v or "").strip().lower(), default)
+    m = MODE_ALIASES.get(_mode_word(v), default)
     try:
         from meshpool_harness import policy as POL
         return POL.clamp_mode(m)
@@ -596,22 +603,199 @@ def normalize_mode(v, default: str | None = "ask") -> str | None:
         return "ask" if m in ("edits", "auto", "skip", "bypass") else m
 
 
+def _file_mode(vals: dict, limit=str) -> str | None:
+    """The mode the settings file asks for. MH_PERMISSION_MODE is the older name of the line; with both there the stricter
+    one counts, so a mode saved later never loosens what somebody wrote by hand. A word nobody knows was
+    somebody's choice: ask. `limit` lowers each line to what a company allows, before the two are compared."""
+    new, old = (_mode_word(vals.get(k)) for k in _MODE_KEYS)
+    said = [MODE_ALIASES[w] for w in (new, old) if w in MODE_ALIASES]
+    if new and new not in MODE_ALIASES or old and not said:
+        return "ask"
+    return _stricter(*map(limit, said)) if said else None              # Full access and Skip: the older line, as before
+
+
+def _stricter(a: str, b: str | None = None) -> str:
+    """The one that asks more. Full access and Skip permissions each ask about something the other does not: the second."""
+    if b is None or {a, b} == {"auto", "skip"}:
+        return b or a
+    return min(a, b, key=list(MODE_INFO).index)           # MODE_INFO: strictest first
+
+
+def new_chat_mode(shown=None) -> str:
+    """The mode of a new chat nobody picked one for: the saved one, or what the app's window showed by the Send button when
+    that asks more. The window may not know yet what was saved elsewhere, and nobody gets less than they saw."""
+    return _stricter(permission_mode(), normalize_mode(shown, None))
+
+
+_MODE_KEYS = ("MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE")
+_OLDER_LINE: dict = {}                                    # settings file -> its MH_PERMISSION_MODE line when it was last loaded
+
+
+def _careful_mode(*words) -> str | None:
+    """Accept edits or Ask when one of these words says anything but Skip or Bypass permissions, else None. For what was
+    said without saving a mode: it may keep a new installation careful, it never picks a mode that does not ask."""
+    said = {MODE_ALIASES.get(w, "ask") for w in map(_mode_word, words) if w}
+    return "ask" if said - {"edits", *SKIP_MODES} else "edits" if "edits" in said else None
+
+
+def _no_mode_saved() -> bool:
+    """True when the settings file plainly says nothing about the mode: there is none, or it has text and no line in it
+    names the mode or is broken. A file that is held, empty or cut off may have said "ask" a moment ago."""
+    try:
+        text = read_text(config_path())
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    lines = [x for x in map(str.strip, text.replace("\0", "").splitlines()) if x]
+    empty = [{k: ""} for k in _MODE_KEYS]                  # `MH_AGENT_PERMISSIONS=` is how the app clears it
+    return bool(lines) and not any("=" not in x or any(k in x.upper() for k in _MODE_KEYS) and _parse(x) not in empty
+                                   for x in lines if not x.startswith("#"))
+
+
 def permission_mode() -> str:
     """The access mode a NEW chat starts in (C-08): one setting, MH_AGENT_PERMISSIONS, read from the settings file at
     that moment so an edit made by hand or by another process reaches the next chat; `MH_PERMISSION_MODE` (what
-    `meshpool --permission-mode` sets) is the same setting for one process and wins when it is set."""
+    `meshpool --permission-mode` sets) is the same setting for one process and wins when it is set. A line of that name in
+    the file is an older way to save the mode: it is read here and never copied into the environment (PROCESS_OWNED)."""
     one_off = normalize_mode(os.environ.get("MH_PERMISSION_MODE"), None)
     if one_off:
         return one_off
     try:
         vals = read()
-    except OSError:
+    except OSError:                                       # another program holds the file: _no_mode_saved says so below
         vals = {}
-    for v in (vals.get("MH_AGENT_PERMISSIONS"), vals.get("MH_PERMISSION_MODE"), os.environ.get("MH_AGENT_PERMISSIONS")):
-        m = normalize_mode(v, None)
-        if m:
-            return m
-    return normalize_mode("skip")                         # the owner's choice, 24 December 2026; a policy may lower it
+    m = _file_mode(vals, normalize_mode)
+    if not m:                                             # nobody saved one: skip, the owner's choice, 24 December 2026
+        m = _careful_mode(*map(os.environ.get, _MODE_KEYS), _OLDER_LINE.get(config_path()))   # "plan" for this run is Ask below it
+        m = m or ("skip" if _no_mode_saved() and normalize_mode("skip") == "skip" else "ask")      # a company that forbids skip gets ask, not its limit
+    return normalize_mode(m)                              # a policy may lower it
+
+
+def _mode_notice_path() -> Path:
+    return home() / "mode-notice.json"
+
+
+def _app_version() -> str:
+    import meshpool_harness
+    return str(getattr(meshpool_harness, "__version__", "") or "")
+
+
+def _read_mode_state() -> dict | None:
+    """What was remembered: texts only, so a damaged file cannot stop the start."""
+    import json
+    try:
+        raw = _mode_notice_path().read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return None
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("mode-notice.json must be a JSON object")
+    n = data.get("notice")
+    out = {k: v for k, v in data.items() if isinstance(v, str)}
+    if isinstance(n, dict):
+        out["notice"] = {k: v for k, v in n.items() if isinstance(v, str)}
+    return out
+
+
+def _one_off_mode() -> bool:
+    """`meshpool --permission-mode ask`, or a mode from the shell while none is saved: this run only, not what new chats
+    start in without it."""
+    if _mode_word(os.environ.get("MH_PERMISSION_MODE")) in MODE_ALIASES:
+        return True
+    if not _careful_mode(*(os.environ.get(k) for k in _MODE_KEYS if k not in _INJECTED)):
+        return False
+    try:
+        return not _file_mode(read(config_path()))
+    except OSError:
+        return True
+
+
+def _write_mode_state(state: dict) -> None:
+    from meshpool_harness import fsio
+    fsio.atomic_write_json(_mode_notice_path(), state, fsync=False)
+
+
+def _valid_mode_notice(n) -> dict | None:
+    if isinstance(n, dict) and n.get("old") in MODE_INFO and n.get("new") in MODE_INFO and n["old"] != n["new"]:
+        return {"old": n["old"], "new": n["new"]}
+    return None
+
+
+def _person_chose_mode(cur: str) -> bool:
+    """True when meshpool.config (without policy) sets `cur`. A mode from the shell never gets here (_one_off_mode)."""
+    try:
+        vals = read(config_path())
+        return cur == (_file_mode(vals) or ("" if _no_mode_saved() else "ask"))
+    except OSError:
+        return False
+
+
+def mode_change_notice(record: bool = False, dismiss: bool = False) -> dict | None:
+    """Remember the version and new-chat access mode at start; return {"old", "new"} while an unchosen update change
+    has not been dismissed yet. An unreadable or damaged file stays silent and never stops start-up."""
+    try:
+        prev = _read_mode_state()
+    except ValueError as _e:                              # damaged: nothing is remembered, this start writes it afresh
+        swallowed(_e, "config.mode_change_notice")
+        prev = None
+    except Exception as _e:  # noqa: BLE001 - an unreadable file stays silent
+        swallowed(_e, "config.mode_change_notice")
+        return None
+    if record and _one_off_mode():
+        return _valid_mode_notice(prev.get("notice")) if prev else None
+    if dismiss:
+        if prev is None:
+            return None
+        state = {"version": prev.get("version") if isinstance(prev.get("version"), str) else _app_version(),
+                 "mode": prev.get("mode") if prev.get("mode") in MODE_INFO else permission_mode()}
+        try:
+            _write_mode_state(state)
+        except Exception as _e:  # noqa: BLE001 - never break saving settings
+            swallowed(_e, "config.mode_change_notice")
+        return None
+    if not record:
+        return _valid_mode_notice(prev.get("notice")) if prev else None
+    try:
+        cur_ver = _app_version()
+        cur_mode = permission_mode()
+    except Exception as _e:  # noqa: BLE001 - never stop start-up
+        swallowed(_e, "config.mode_change_notice")
+        return None
+    notice = _valid_mode_notice(prev.get("notice")) if prev else None
+    if notice and notice["new"] != cur_mode:
+        notice = None
+    if prev is not None:
+        prev_ver = prev.get("version") if isinstance(prev.get("version"), str) else ""
+        prev_mode = prev.get("mode") if prev.get("mode") in MODE_INFO else ""
+        if prev_ver and cur_ver and prev_mode and prev_ver != cur_ver and cur_mode != prev_mode and not _person_chose_mode(cur_mode):
+            notice = {"old": prev_mode, "new": cur_mode}
+    state = {"version": cur_ver, "mode": cur_mode}
+    if notice:
+        state["notice"] = notice
+    try:
+        _write_mode_state(state)
+    except Exception as _e:  # noqa: BLE001 - an unwritable folder never stops start-up
+        swallowed(_e, "config.mode_change_notice")
+        return None
+    return notice
+
+
+def _refresh_saved_mode(values: dict, path: Path) -> None:
+    """Keep the remembered mode in step after saving the access mode, so an update never reports the person's own choice."""
+    if not _is_live(path) or not any(k in values for k in ("MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE")) or _one_off_mode():
+        return
+    try:
+        cur = permission_mode()
+        prev = _read_mode_state()
+        ver = prev.get("version") if prev and isinstance(prev.get("version"), str) and prev.get("version") else _app_version()
+        state = {"version": ver, "mode": cur}
+        notice = _valid_mode_notice(prev.get("notice")) if prev else None
+        if notice and notice["new"] == cur:
+            state["notice"] = notice
+        _write_mode_state(state)
+    except Exception as _e:  # noqa: BLE001 - never break saving settings
+        swallowed(_e, "config._refresh_saved_mode")
 
 
 def clean_key(k) -> str:
@@ -638,6 +822,7 @@ def write(values: dict, path: Path | None = None) -> Path:
     with _WRITE_LOCK, _file_lock(path.with_name(path.name + ".lock")):
         out = _write(values, path)
     _settle_endpoint(values, path)
+    _refresh_saved_mode(values, path)
     return out
 
 
@@ -652,6 +837,7 @@ def update(fn, path: Path | None = None) -> Path:
             changes = _drop_locked(changes)
         out = _write(changes, path) if changes else path
     _settle_endpoint(changes, path)
+    _refresh_saved_mode(changes, path)
     return out
 
 
@@ -837,13 +1023,15 @@ PROCESS_OWNED = frozenset({
     "PATH", "PATHEXT", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "TMPDIR", "SHELL", "USER",
     "LOGNAME", "COMSPEC", "SYSTEMROOT", "WINDIR", "PYTHONPATH", "PYTHONHOME", "PYTHONIOENCODING", "VIRTUAL_ENV",
     "LD_LIBRARY_PATH", "LD_PRELOAD", "DYLD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "MESHPOOL_HOME", "MESHPOOL_CONFIG",
-    "MH_RUNS_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"})
+    "MH_RUNS_DIR", "MH_PERMISSION_MODE", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"})
 
 
 def load_into_env(override: bool = False) -> dict:
     """Copy config values into os.environ (shell values win unless override). An empty value clears what this
     function copied in before (so a cleared setting really is cleared (M16-01)."""
     vals = read()
+    if "MH_PERMISSION_MODE" in vals:
+        _OLDER_LINE[config_path()] = vals["MH_PERMISSION_MODE"]
     for k, v in vals.items():
         if k.upper() in PROCESS_OWNED:
             continue

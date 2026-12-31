@@ -2151,10 +2151,15 @@ def _trust_step(term: "Terminal", wd: str, interactive: bool) -> None:
 def _resume_access(term, s, mode: str | None, model: str | None) -> None:
     """OM-09: -c and --resume take the access mode and model given on the command line. Without a mode flag the chat
     resumes in the default mode, never in full access without a word: a chat left in full access comes back asking,
-    and a default of full access (set in Settings) is said on screen."""
+    and a default of full access (set in Settings) is said on screen. A chat left in Ask or Accept edits stays there when new
+    chats start in a mode that does not ask, unless this run was given a mode."""
     st = term.st
     before = getattr(s, "mode", None) or getattr(s.agent, "mode", None)
     want = mode or C.permission_mode()
+    given = mode or C.normalize_mode(os.environ.get("MH_PERMISSION_MODE"), None) or C.skip_all_permissions()
+    if not given and before in ("ask", "edits") and want in C.FULL_MODES:
+        term.p(st.dim(f"  This chat keeps {_MODE_NAMES[before]}, as you left it. New chats start in {_MODE_NAMES[want]}."))
+        want = before
     if want != before:
         s.set_mode(want, save=False)              # for this run only: the chat keeps the mode it was saved with
     if want == "auto" and not mode:
@@ -2218,6 +2223,7 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
     os.environ["MESHPOOL_FRONTEND"] = "terminal"        # the app's desktop notifications stay quiet: this is the prompt
     from meshpool_harness import chats
     raw_pm = str(os.environ.get("MH_PERMISSION_MODE") or "").strip().lower()
+    raw_pm = raw_pm or ("plan" if str(C.read().get("MH_PERMISSION_MODE") or "").strip().lower() == "plan" else "")
     plan_mode = raw_pm == "plan"                 # plan is not an access level: normalize_mode drops it, so read it first
     pm = C.normalize_mode(raw_pm, "")            # old names accepted (F-19)
     mode_kind = mode or ("work" if os.environ.get("MH_AGENT_PROFILE") == "work" else "code")
