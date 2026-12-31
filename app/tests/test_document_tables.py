@@ -224,3 +224,15 @@ def test_a_scanned_page_is_read_by_the_reader_of_scans_and_what_is_unclear_is_sa
     t = got.tables[0]
     assert t.rows == [["", "2025", "2024"], ["Net sales", "11,500", "11,300"], ["Cost", "(7,200)", "(6,900)"]] and t.unit == "EGP thousand" and t.page == 1
     assert t.unsure == ["Cost: (7,200)"] and got.left == []
+
+
+def test_a_picture_in_a_page_of_text_is_named(tmp_path):
+    from PIL import Image
+    from reportlab.pdfgen import canvas
+    Image.new("RGB", (900, 500), "grey").save(tmp_path / "p.png")
+    c = canvas.Canvas(str(tmp_path / "a.pdf"))
+    c.drawString(50, 780, "The table below is a picture of the rents of all the shops in Cairo and Giza this year.")
+    c.drawImage(str(tmp_path / "p.png"), 50, 300, 450, 250)
+    c.save()
+    got = _found(tmp_path / "a.pdf")
+    assert got.tables == [] and "pictures on page 1" in got.left[0], got

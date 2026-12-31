@@ -239,7 +239,8 @@ def grid(corpus: Corpus, rows: dict[str, list[str]] | list[str], questions: list
             for ij, cell in ex.map(run, [(i, j) for i in range(len(labels)) for j in ready]):
                 g.cells[ij] = cell
                 todo -= 1
-                SR.say(f"{len(g.cells)} of {len(labels) * len(questions)} answers")
+                if ask:
+                    SR.say(f"{len(g.cells)} of {len(labels) * len(questions)} answers")
     return g
 
 

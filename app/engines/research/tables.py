@@ -525,6 +525,8 @@ def _pdf(path: Path, left: list[str]) -> list[Table]:
                 out += _page_tables(path, page, n, len(infos))
             finally:
                 page.close()
+    if seen := [str(i.index + 1) for i in infos if i.has_pictures]:
+        left.append(f"{path.name}: pictures on page{'s' * (len(seen) > 1)} {', '.join(seen)} were not searched for tables")
     return _joined(out)
 
 
