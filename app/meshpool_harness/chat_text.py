@@ -65,12 +65,18 @@ def guides() -> dict:
 
 
 def named_guides() -> dict:
-    """guides(), and the longer ones that finance-work names for a kind of model, excel-model among them: {name: file}. A chat
-    has no tool that opens a skill, so what is named there has to lie beside its scripts."""
-    base = C.APP / "defaults" / "skills"
-    text = guides()["finance-work"].read_text(encoding="utf-8").split("\n---\n", 1)[1]
-    named = dict.fromkeys(re.findall(r"\b(?:finance|excel)-[a-z-]+[a-z]", text))
-    return {**guides(), **{n: base / n / "SKILL.md" for n in named if n not in guides()}}
+    """guides(), and every other skill that one of these pages names, or a page named there: {name: file}. A chat has no tool that
+    opens a skill, so what a page names has to lie beside its scripts."""
+    found = guides()
+    others = [d.name for d in sorted((C.APP / "defaults" / "skills").iterdir()) if "-" in d.name and (d / "SKILL.md").is_file()]
+    todo = list(found.values())
+    for f in todo:                                        # grows while it is read
+        words = set(re.findall(r"\w[\w-]*\w", f.read_text(encoding="utf-8").split("\n---\n", 1)[1]))
+        for n in others:
+            if n not in found and n in words:
+                found[n] = C.APP / "defaults" / "skills" / n / "SKILL.md"
+                todo.append(found[n])
+    return found
 
 
 def _parts(name: str, text: str) -> dict:
@@ -93,13 +99,15 @@ def lay_out(folder) -> None:
     base = C.APP / "defaults" / "skills" / "slides"
     shutil.copy(base / "deck.py", folder)
     shutil.copy(base.parent / "excel-model" / "sheet.py", folder)
+    (Path(folder) / "kit").mkdir(exist_ok=True)              # where dcf-model.md says it is; a DCF by hand is refused (check_guard)
+    shutil.copy(base.parent / "dcf-model" / "kit" / "dcf_kit.py", Path(folder) / "kit")
     for name, f in {"slides": base / "SKILL.md", **named_guides()}.items():
         _, body = f.read_text(encoding="utf-8").split("\n---\n", 1)
         for part, words in _parts(name, body.lstrip("\n")).items():
             (Path(folder) / f"{part}.md").write_text(words, encoding="utf-8")
 
 
-DCF = (" For a DCF follow the kit in order: fetch the financials, init and build, fill the open inputs from one research "
+DCF = (" For a DCF follow the kit ($TMPDIR/dcf-model.md) in order: fetch the financials, init and build, fill the open inputs from one research "
        "pass, build again, recalculate and read once. research_pack is for a DCF or comps workbook only.")
 # SpreadsheetBench sb-374-31 and the volatile dates (tests/test_volatile_date_check.py): the request's own year stays.
 EDIT = (SEP + "[meshpool] This message changes a file that exists. Change that file and do not rebuild it; another file they also "

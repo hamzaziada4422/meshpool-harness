@@ -1,5 +1,6 @@
 """One short guide for each finance job, chosen by the model after it has read the request and its attachments (0.0.55). The
 order of work before any page stands once, in finance-work, which the chat's instructions name."""
+import json
 import re
 from pathlib import Path
 
@@ -39,6 +40,34 @@ def test_a_chat_is_sent_to_a_guide_for_every_kind_of_model_and_finds_it(tmp_path
     assert "# Excel model" in laid
 
 
+def test_nothing_a_page_points_to_is_missing_in_a_chat(tmp_path):
+    """31 Dec 2026: pages sent a chat to excel-model-edit, finance-assumption-book, dcf-model and its kit, and to functions of a builder
+    that was taken out. None of it lay there. What a page names is laid beside it, also when only a page of a page names it."""
+    from meshpool_harness.core.tools import Workspace
+    laid = str(Workspace(tmp_path, tmp_path / "run").bash('ls "$TMPDIR"')).split()
+    skills = [d.name for d in SKILLS.iterdir() if "-" in d.name]
+    ours = "".join((SKILLS / f).read_text(encoding="utf-8") for f in ("excel-model/sheet.py", "slides/deck.py", "dcf-model/kit/dcf_kit.py"))
+    engines = {n for m in ("builder", "spreading") for n in re.findall(r"^def ([a-z]\w*_\w+)\(", (APP / "engines" / "sheets" / f"{m}.py").read_text(encoding="utf-8"), re.M)}
+    for name, f in CHAT.named_guides().items():
+        page = f.read_text(encoding="utf-8").split("\n---\n", 1)[1]
+        for other in skills:
+            if re.search(rf"(?<![\w-]){other}(?![\w-])", page):
+                assert f"{other}.md" in laid, (name, other)
+        calls = set(re.findall(r"\b[A-Z]\.([a-z]\w+)", page)) | set(re.findall(r"\b[a-z]\w*_\w+\b", page)) & engines
+        assert not [c for c in calls if f"def {c}(" not in ours], (name, calls)
+
+
+def test_a_chat_can_run_the_dcf_kit_it_is_told_to_use(tmp_path):
+    """A DCF written by hand is refused there with "run dcf_kit.py", and no chat had the file."""
+    from meshpool_harness.core.tools import Workspace
+    (tmp_path / "h.json").write_text(json.dumps({"company": "Harbour Tiles", "currency": "EUR", "unit": "m", "years": [2023, 2024, 2025], "history": {
+        "revenue": [100, 110, 120], "cogs": [60, 65, 70], "sga": [20, 21, 22], "da": [5, 5, 6], "capex": [6, 6, 7], "income_tax": [4, 4, 5]}}), encoding="utf-8")
+    ws = Workspace(tmp_path, tmp_path / "run")
+    out = str(ws.bash('python3 "$TMPDIR/kit/dcf_kit.py" init h.json inputs.json && python3 "$TMPDIR/kit/dcf_kit.py" build inputs.json "Harbour Tiles DCF.xlsx"'))
+    assert (tmp_path / "Harbour Tiles DCF.xlsx").is_file(), out
+    assert "$TMPDIR/dcf-model.md" in CHAT.file_note(["spreadsheet"], "Build a DCF of Harbour Tiles in Excel")
+
+
 def test_a_finance_chat_is_told_how_a_workbook_ends_and_a_list_is_not_sent_through_it():
     """31 Dec 2026: nineteen of twenty such chats never ran excel_cases, ten never ran excel_audit. Only excel-model said it, which they did not read."""
     from meshpool_harness.agent.toolset import JOBS
@@ -67,6 +96,27 @@ def test_every_input_shows_where_it_comes_from_and_the_parts_named_for_it_are_th
     s.checks([("Ties", 1, 2)])
     red = [r.dxf.font.color.rgb for rng in s.ws.conditional_formatting for r in rng.rules if r.formula == ['"check"']]
     assert red and all(c.endswith("B3261E") for c in red)                                      # one that fails is red, as the page says
+
+
+def test_the_reply_can_be_passed_on_and_asks_what_matters_most():
+    """Readers who opened finished work cold (31 Dec 2026): the figures were right, but the open point that mattered most was mentioned in
+    passing without its size, no table could be pasted, the harsher basis of the workbook was left out, a recommendation had no
+    terms, and totals stood only as their parts. Said once, in the order it is written, for every finance job and not only for a workbook."""
+    text = _body("finance-work")
+    assert re.findall(r"^## (.+)$", text, re.M)[-1] == "The reply"
+    reply = text.split("\n## The reply\n", 1)[1]
+    steps = re.findall(r"^\d\. (.+)$", reply, re.M)
+    assert len(steps) <= 4 and len(reply) < 1100, (len(steps), len(reply))                      # an order to follow, not a list of warnings
+    for step, words in zip(steps, (("answer", "amount", "how long", "price", "conditions"), ("three", "table", "totals", "net"),
+                                   ("low and high", "depends on most", "turns", "harsher"), ("open question", "becomes", "ask"))):
+        assert all(w in step for w in words), (step, words)
+
+
+def test_a_case_does_not_take_a_cost_twice_and_a_ratio_is_not_an_amount():
+    text = _body("finance-work")
+    cases = text.split("2. `excel_cases`", 1)[1].split("\n## ", 1)[0]
+    assert "base" in cases and "already" in cases
+    assert re.search(r"^- .*[Rr]atios? .*amounts?", text.split("## Then make the files", 1)[1].split("\n## ", 1)[0], re.M)
 
 
 def test_a_command_shows_every_page_whole(tmp_path):
