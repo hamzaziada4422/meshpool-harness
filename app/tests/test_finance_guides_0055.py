@@ -26,6 +26,19 @@ def test_every_chat_finds_the_guides_beside_its_scripts(tmp_path):
     assert "read $TMPDIR/finance-work.md first" in CHAT.instructions()
 
 
+def test_a_chat_is_sent_to_a_guide_for_every_kind_of_model_and_finds_it(tmp_path):
+    """31 Dec 2026: of twenty chats that built a finance workbook none was sent to excel-model, and a chat has no tool that opens a skill."""
+    from meshpool_harness.core.tools import Workspace
+    named = CHAT.named_guides()
+    for name in ("finance-three-statement-model", "finance-dcf-valuation", "finance-precedent-transactions", "finance-valuation-method-selection", "excel-model"):
+        assert name in named, name
+    assert set(GUIDES) <= set(named) and all(f.is_file() for f in named.values())
+    laid = str(Workspace(tmp_path, tmp_path / "run").bash('cd "$TMPDIR"; ls; head -1 excel-model.md; grep -l "^description: " *.md; true'))
+    for name in named:
+        assert laid.count(f"{name}.md") == 1, name                                            # there, and its front matter is not
+    assert "# Excel model" in laid
+
+
 def test_the_order_of_work_stands_once_and_before_any_page():
     text = _body("finance-work")
     first = text.index("## Settle this first")

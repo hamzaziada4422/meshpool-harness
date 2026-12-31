@@ -63,13 +63,22 @@ def guides() -> dict:
     return {"finance-work": first, **{n: base / n / "SKILL.md" for n in names}}
 
 
+def named_guides() -> dict:
+    """guides(), and the longer ones that finance-work names for a kind of model, excel-model among them: {name: file}. A chat
+    has no tool that opens a skill, so what is named there has to lie beside its scripts."""
+    base = C.APP / "defaults" / "skills"
+    text = guides()["finance-work"].read_text(encoding="utf-8").split("\n---\n", 1)[1]
+    named = dict.fromkeys(re.findall(r"\b(?:finance|excel)-[a-z-]+[a-z]", text))
+    return {**guides(), **{n: base / n / "SKILL.md" for n in named if n not in guides()}}
+
+
 def lay_out(folder) -> None:
     """Puts the page parts, their guide and the finance guides into a chat's throwaway folder, where its scripts run."""
     import shutil
     base = C.APP / "defaults" / "skills" / "slides"
     shutil.copy(base / "deck.py", folder)
     shutil.copy(base.parent / "excel-model" / "sheet.py", folder)
-    for name, f in {"slides": base / "SKILL.md", **guides()}.items():
+    for name, f in {"slides": base / "SKILL.md", **named_guides()}.items():
         _, body = f.read_text(encoding="utf-8").split("\n---\n", 1)
         (Path(folder) / f"{name}.md").write_text(body.lstrip("\n"), encoding="utf-8")
 
