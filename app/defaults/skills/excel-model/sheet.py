@@ -30,6 +30,7 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
 import csv
 import datetime as dt
 import io
+import itertools
 import math
 import os
 import re
@@ -225,6 +226,28 @@ class Book:
                         c.value = re.sub(r'(?i)(<>|=)(\s*)"(ok|check)"|(COUNTIF\([^()]*,\s*)"(ok|check)"(?=\s*\))|"(ok|check)"(?=\s*(?:=|<>))',
                                          lambda m: (m[1] or "") + (m[2] or "") + (m[4] or "") + f'"{self._t((m[3] or m[5] or m[6]).lower())}"', c.value)
 
+    def _aligned(self):
+        """The same periods in one column on every sheet, and the formulas that named the cells of a table before it made room for the unit."""
+        at = {}
+        for s in self.sheets:
+            for t in s.tables:
+                c = next((k for k, h in enumerate(t.header) if (h == self.when[0] if self.when else _YEAR.search(h))), None)
+                run = c and [*itertools.takewhile(lambda h: h in self.when if self.when else _YEAR.search(h), t.header[c:])]
+                if run and (len(run) > 2 or run == self.when) and len(set(run)) == len(run):
+                    at.setdefault(tuple(run), {}).setdefault(letter(c + 1), []).append(s.ws.title)
+        for run, cols in at.items():
+            if len(cols) > 1:
+                self.faults.append(f"{run[0]} stands in " + " and ".join(f"column {c} on {_list(list(dict.fromkeys(tabs)), 3)}" for c, tabs in sorted(cols.items()))
+                                   + ": one column for a period on every sheet. Set b.periods([...], units=True) once, keep one column before the periods, and name cells with [Name] and t.at(...)")
+        moved = [t for s in self.sheets for t in s.tables if t.moved]
+        for sheet, where, text in _formulas(self.wb) if moved else ():
+            for a in _areas(re.sub(r"\$[A-Z]{1,3}\$\d+", "0", text), sheet):         # t.at() writes $C$5, a hand mostly C5
+                for t in moved:
+                    if a[0].casefold() == t.sheet.ws.title.casefold() and a[1] <= t.last + 1 and a[3] >= t.first and a[4] >= 2 and not (
+                            sheet == t.sheet.ws.title and where and t.first <= int(re.sub(r"\D", "", where)) <= t.last + 1):
+                        self.faults.append(f"{sheet}!{where} names cells of {a[0]} by hand, " + ("and column B is empty there" if a[2] == a[4] == 2 else "is the column still right?")
+                                           + f" {t.header[2]} stands in column C, as on the other sheets: use t.at(...)")
+
     def _still(self):
         """A grid whose formula reads something that hangs on an axis itself: that part stays at the value of today, and only the middle is right."""
         for s, title, formula, *axes in self.grids:
@@ -351,6 +374,7 @@ class Book:
         self._match()
         self._ask()
         self._still()
+        self._aligned()
         self._red()
         self._sources(Path(path).resolve().parent)
         for s in self.sheets:
@@ -438,6 +462,8 @@ class Sheet:
             v = [it[1]] * len(when) if isinstance(it[1], str) else list(it[1])
             if len(v) == 2 and isinstance(v[1], str) and v[1].startswith("="):
                 v = v[:1] + v[1:] * (len(when) - 1)
+            if len(it) > 3 and it[3] and not self.book.units:
+                self.book.faults.append(f'{self.ws.title}: the unit of "{it[0]}" is not shown: set b.periods([...], units=True), and every sheet keeps a column for it')
             if len(v) != len(when):
                 raise ValueError(f"{it[0]}: {len(v)} figures for {len(when)} periods, {when[0]} to {when[-1]}")
             for k, x in enumerate(v):
@@ -607,7 +633,10 @@ class Sheet:
         """header: the column names. rows: values and formulas. total: the name of a last row of sums, such as "Total": amounts are added, and dates,
         words, shares and multiples are not. typed: its figures are typed in, so they are blue; False for page numbers and what a program worked out. bad: the word, or
         words, that a check of your own gives when it fails: it shows in red. A check of two figures, "fails" and "check" are known without it."""
-        ws, header = self.ws, [str(h) for h in header]
+        ws, header, rows = self.ws, [str(h) for h in header], [list(r) for r in rows]
+        moved = self._apart(header, rows, title)
+        if moved:                                                              # an empty column where the other sheets have the unit
+            header, rows = [header[0], "", *header[1:]], [[*r[:1], None, *r[1:]] for r in rows]
         rows = [[WORDS.get(v, v) if isinstance(v, str) and not isinstance(v, Source) else v for v in r] + [None] * (len(header) - len(r)) for r in rows]
         rows = [[_label(r[0], header, self.book.wb), *r[1:]] for r in rows]
         if any(len(r) > len(header) for r in rows):
@@ -666,6 +695,7 @@ class Sheet:
             if name not in formats and shares and max(map(abs, shares)) < 1 and len(shares) == sum(r[c] not in (None, "", 0) for r in rows):
                 self.book.faults.append(f'{ws.title}: "{name}" holds figures under 1 such as {shares[0]:g}: when they are shares, give formats={{"{name}": "0.0%"}}')
         t = Table(self, header, first, first + len(rows) - 1, total)
+        t.moved = moved
         t.bad = [bad] if isinstance(bad, str) else [str(w) for w in bad]
         said = " ".join(str(v) for r in rows for v in r)
         if gone := [w for w in t.bad if w not in said]:
@@ -673,6 +703,14 @@ class Sheet:
         self.tables.append(t)
         self.row = first + len(body) + 1
         return t
+
+    def _apart(self, header, rows, title):
+        """Whether the periods of this table have to stand one column later, as on the sheets with units. Not when its formulas name its own cells."""
+        when, top = self.book.when, self.row + bool(title)
+        if not self.book.units or len(when) < 2 or header[1:3] != when[:2]:
+            return False
+        return not any(a[0].casefold() == self.ws.title.casefold() and a[3] >= top and a[4] >= 2 for r in rows for v in r if _live(v)
+                       for a in _areas(re.sub(r"\[[^\[\]]+\]", "0", v), self.ws.title))
 
     def _way(self, kind):
         return "right" if kind == "number" or self.book.rtl else "center" if kind == "mark" else "left"
@@ -1011,6 +1049,7 @@ class _Theirs:
 
 
 SCALES = (1, 100, 0.01, 1e3, 1e-3, 1e6, 1e-6, 1e9, 1e-9)       # thousands, millions, a percentage: the same amount
+_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
 _LATER = object()                                             # a formula whose result the file doesn't hold
 
 
