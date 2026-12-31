@@ -386,9 +386,22 @@ def _write(path, values, out, labels, sources, check, ahead) -> dict:
             continue
         put[x.key] = int(v) if x.num and isinstance(v, str) and v.strip().isdigit() else v
         named.append(x.where)
+    beside, said, olds = _beside_them(t, put, sources or {})
+    put.update(beside)
+    _put(path, put, out, t.b)
+    blank = [p["cell"] for k, p in t.places.items() if p.get("blank") and k not in put]
+    return {"xlsx": str(out), "placed": placed, "labels": named, "not_placed": refused, "blank": blank, "sources": said,
+            "old_sources": {f"{k[0]}!{letters(k[2])}{k[1]}": " ".join(y.v.split()) for k, y in olds.items()},
+            **_after(t, out, [k for k, p in t.places.items() if p.get("blank") and k not in put], check, ahead.shown(t.b, put))}
+
+
+def _beside_them(t: Template, given: dict, sources: dict) -> tuple:
+    """({cell of a source column: its new words}, {cell: words that have no place there}, {cell: the old source that could not be changed}) for the
+    figures `given` and where they come from."""
+    put = dict(given)
     said, moved = {}, {k for k in put if (x := t.b.cells.get(k)) is not None and x.v is not None and _stored(x.v) != _stored(put[k])}
     olds = {k: y for k in moved if (y := _old_source(t.b, k)) is not None}        # what stands beside a figure is where the old one came from
-    for key, words in (sources or {}).items():
+    for key, words in sources.items():
         k = t.at(key)[0]
         y = olds.pop(k, None)
         at = _source_cell(t.b, k) if k and y is None else y.key if y is not None and _open(t.b, y.key) else None
@@ -398,11 +411,7 @@ def _write(path, values, out, labels, sources, check, ahead) -> dict:
             put[at] = f"{' '.join(y.v.split())}; {letters(k[2])}{k[1]}: {words}"  # it still holds for the other figures of the row
         else:
             put[at] = "; ".join(dict.fromkeys([*str(put[at]).split("; "), str(words)])) if at in put else str(words)
-    _put(path, put, out, t.b)
-    blank = [p["cell"] for k, p in t.places.items() if p.get("blank") and k not in put]
-    return {"xlsx": str(out), "placed": placed, "labels": named, "not_placed": refused, "blank": blank, "sources": said,
-            "old_sources": {f"{k[0]}!{letters(k[2])}{k[1]}": " ".join(y.v.split()) for k, y in olds.items()},
-            **_after(t, out, [k for k, p in t.places.items() if p.get("blank") and k not in put], check, ahead.shown(t.b, put))}
+    return {k: v for k, v in put.items() if k not in given}, said, olds
 
 
 class _Ahead:
@@ -608,8 +617,8 @@ def _stored(v, since_1904: bool = False) -> tuple:
     return "s", ILLEGAL_CHARACTERS_RE.sub(" ", str(v))         # one page break in a cell, and Excel can't open the file
 
 
-def _put(path, put: dict, out, b: Book) -> None:
-    """A copy of the file with these cells changed."""
+def _put(path, put: dict, out, b: Book, like: dict | None = None) -> None:
+    """A copy of the file with these cells changed. like: {cell: "F5"}, the cell of its sheet whose look a cell takes."""
     from openpyxl.utils.datetime import CALENDAR_MAC_1904
     late = b.wb.epoch == CALENDAR_MAC_1904
     kind, was = KINDS.get(Path(out).suffix.lower()), KINDS[Path(path).suffix.lower()]
@@ -625,7 +634,7 @@ def _put(path, put: dict, out, b: Book) -> None:
         for sh, cells in by_sheet.items():
             x = _Xml(z.read(parts[sh]).decode("utf-8-sig"))
             links = {at: a for at, (kind_, _) in cells.items() if kind_ == "s" and (a := _unlinked(b, sh, *at)) is not None}
-            x.put(cells, {**{at: a for at, (kind_, _) in cells.items() if kind_ in "nf" and (a := _beside(b, sh, *at))}, **{at: a for at, a in links.items() if a}})
+            x.put(cells, {**{at: a for at, (kind_, _) in cells.items() if kind_ in "nf" and (a := _beside(b, sh, *at))}, **{at: a for at, a in links.items() if a}, **{k[1:]: a for k, a in (like or {}).items() if k[0] == sh}})
             x.unlink([f"{letters(c)}{r}" for r, c in links])
             new[parts[sh]] = x.xml
         new["xl/workbook.xml"] = _recalculates(z.read("xl/workbook.xml").decode("utf-8-sig"))

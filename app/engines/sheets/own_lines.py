@@ -4,7 +4,7 @@
     got = spread([fin], "their lines.xlsx", "out.xlsx", map={"Overheads": ["Selling expenses", "Administrative expenses"]})
 
 fins: what scanned.read_financials gives, one for each report. Their cells become formulas over a sheet "As printed", where every figure stands with
-its file and page; "Against the print" sets their totals beside the printed ones. A file that would lose a part when a sheet is added gets the figures
+its file and page; "Against the print" sets their totals beside the printed ones, and "Changes" lists the figures that a newer report prints otherwise. A file that would lose a part when a sheet is added gets the figures
 as values (fill_in.py), and the two sheets go into a workbook beside it."""
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from openpyxl.worksheet.properties import PageSetupProperties
 
 from engines.sheets import builder as B, fill_in as F, scanned as SN, statement_checks as SC, words as W
 from engines.sheets.graph import is_check, letters, terms
+from engines.sheets.trace import key_of
 from meshpool_harness import fsio, numnorm as N, scanread as SR
 
 PRINTED, AGAINST = "As printed", "Against the print"
@@ -372,8 +373,10 @@ def spread(fins, into, out, map: dict | None = None) -> dict:
                 book.used.setdefault(id(x), {})[ln.label] = None
     checks = [(ln, y, k, *_of_year(reports, ln.made_of, y)) for ln in lines if ln.total and ln.made_of for y, k in ln.cells.items()]
     checks = [(ln.label, y, k, [(r, x, _sign(t, k, x, totals)) for x in xs]) for ln, y, k, r, xs in checks if r is not None]
-    res = _write(t, into, out, put, sources, checks, book, unit)
-    notes = res.pop("notes") + notes
+    otherwise, told = _otherwise(reports, [(ln, y, k, put[k][1]) for ln in lines for y, k in ln.cells.items() if k in put]
+                                 + [(ln, y, k, ps) for ln in lines if ln.total for _, y, k, ps in checks if ln.cells.get(y) == k], book, unit)
+    res = _write(t, into, out, put, sources, checks, book, unit, otherwise)
+    notes = res.pop("notes") + told + notes
     left, twice = _unused(lines, reports, years)
     empty = [ln for ln in lines if not ln.total and not ln.made_of]
     asked = [ln.label for ln in empty]
@@ -522,6 +525,61 @@ def _of_year(reports: list, names: list, y: int) -> tuple:
     return None, []
 
 
+def _twins(r: Report, o: Report) -> list:
+    """[(a line of r, the line of o)] with the same words in the same statement, each printed once in both."""
+    by: dict = {}
+    for k, rep in enumerate((r, o)):
+        for x in rep.lines:
+            by.setdefault((x.line.kind, same_name(x.name)), ([], []))[k].append(x)
+    return [(a[0], z[0]) for a, z in by.values() if len(a) == len(z) == 1]
+
+
+def _otherwise(reports: list, used: list, book: _Sheets, unit: dict) -> tuple:
+    """(the figures of their lines that an older report prints otherwise for the same year, the sentences about them). used: [(their line, year, cell,
+    [(report, printed line, sign)])]. Reports of two companies agree in hardly any figure: that is asked, and nothing is called restated."""
+    found, odd, same = [], {}, {}
+    for ln, y, k, ps in used:
+        r, whole = ps[0][0], any(x.key in ("eps", "shares") for _, x, _ in ps)
+        for o in reports[reports.index(r) + 1:]:
+            if r.part or o.part:
+                continue
+            theirs = []
+            for _, x, s in ps:
+                names = [x.name] if len(ps) > 1 or o.find(x.name) else ln.made_of
+                zs = {id(z): z for n in names for z in o.find(n) if y in z.line.values and z.line.kind == x.line.kind}
+                if len({z.line.values[y] for z in zs.values()}) == 1:
+                    z = next(iter(zs.values()))
+                    theirs.append((o, z, -s if z.cost != x.cost and z.line.values[y] * x.line.values[y] < 0 else s))
+            if len(theirs) < len(ps):
+                continue
+            now, before = book.value(ps, y, unit[k]), book.value(theirs, y, unit[k])
+            room = sum(rep.step * (1.0 if whole else book.factor(rep, unit[k])) for rep in (r, o)) / 2 * len(ps)
+            if SN.same_print(now, before, room, False):
+                continue
+            place = lambda qs: f"{qs[0][0].name}, page {qs[0][1].line.page}"
+            if (r, o) not in same:
+                both = [(x.line.values[q] * r.scale, z.line.values[q] * o.scale) for x, z in _twins(r, o) for q in x.line.values if z.line.values.get(q) and x.line.values[q] and x.key not in ("eps", "shares")]
+                same[r, o] = 3 * sum(SN.same_print(a, b, (r.step * r.scale + o.step * o.scale) / 2, False) for a, b in both) >= len(both)
+            if not same[r, o]:
+                odd.setdefault((r, o), f"{ln.label} {y}: {before:,.10g} in {place(theirs)}, {now:,.10g} in {place(ps)}")
+                continue
+            if any((x["cell"], x["before"]) == (_at(k), before) for x in found):
+                continue
+            words = " + ".join(x.name for _, x, _ in theirs)
+            found.append({"cell": _at(k), "line": ln.label, "year": y, "before": before, "now": now, "file": r.name, "page": ps[0][1].line.page, "printed": " + ".join(x.name for _, x, _ in ps),
+                          "before_from": f"{place(theirs)}: {words}", "path": r.fin.path, "parts": ps if ln.total else None,
+                          "said": f"{ln.label} {y}: {before:,.10g} in {place(theirs)}, {now:,.10g} in {place(ps)} ({_at(k)}{', hard to read' if any(y in x.line.unsure for _, x, _ in ps + theirs) else ''})"})
+    told, n = [], len(found)
+    if n:
+        told.append(f"{n} figure{'s are' if n != 1 else ' is'} restated: {'; '.join(x['said'] for x in found[:12])}{f'; and {n - 12} more' if n > 12 else ''}. The newer report is used, and both stand on the sheet Changes.")
+    told += [f"Hardly any figure that {r.name} and {o.name} both have agrees ({said}). Are they of the same company, and in the units that they name? Where both print a year, {r.name} was used." for (r, o), said in odd.items()]
+    return found, told
+
+
+def _at(k: tuple) -> str:
+    return f"{k[0]}!{letters(k[2])}{k[1]}"
+
+
 def _unused(lines: list, reports: list, years: set) -> tuple:
     """(printed lines that no line of theirs holds, [(a printed line that counts twice, where)]), in the statements that they have lines of."""
     left, twice = [], {}
@@ -645,6 +703,147 @@ class _Sheets:
             ws.column_dimensions[c].width = w
 
 
+OTHERWISE = ", what it prints otherwise than the reports above"     # ends the heading of the figures that an update adds
+
+
+@dataclass
+class Row:
+    """A line on a sheet As printed of theirs: its report, the unit that its figures stand in, and whether an update added it."""
+    line: str
+    goes: str
+    money: tuple
+    head: int                                                  # the row that names the report
+    late: bool
+
+
+def print_sheets(b) -> dict:
+    """{sheet: {row: Row}} of the sheets As printed that spread() wrote into a workbook, known by their headings."""
+    out = {}
+    text = lambda sh, r, c: str(x.v) if (x := b.cells.get((sh, r, c))) is not None and isinstance(x.v, str) else ""
+    for sh in b.sheets:
+        if [text(sh, 3, c) for c in (1, 2, 3, 4)] != ["Statement", "Source file", "Page", "Line as printed"]:
+            continue
+        rows, head, last = {}, None, max(b.by_sheet[sh][3])
+        for r in sorted(r for r in b.by_sheet[sh] if r > 3):
+            if text(sh, r, 1) and not text(sh, r, 2):
+                late = text(sh, r, 1).endswith(OTHERWISE)
+                head = r, unit_of(text(sh, r, 1).removesuffix(OTHERWISE).rpartition(", ")[2]), late
+            elif text(sh, r, 1) and head:
+                rows[r] = Row(text(sh, r, 4), text(sh, r, last), (head[1][0], head[1][1] or 1.0), head[0], head[2])
+        out[sh] = rows
+    return out
+
+
+def replaced(b, sh: str, rows: dict) -> set:
+    """The (row, column) of the figures there that a newer report prints otherwise or again: their cells read another row, or an update added one."""
+    out, by = set(), {}
+    for r, w in rows.items():
+        for c, x in b.by_sheet[sh][r].items():
+            if x.typed:
+                by.setdefault((c, b.cells[sh, r, 1].v, same_name(w.line)), []).append(r)
+                if w.goes:
+                    by.setdefault((c, "", w.goes), []).append(r)
+    for (c, kind, _), rs in by.items():
+        read = [r for r in rs if b.is_read((sh, r, c))]
+        now = read or [r for r in rs if rows[r].late][-1:] or rs[:1]
+        out |= {(r, c) for r in rs if r not in now and (kind or read)}
+    return out
+
+
+class Restated:
+    """The restated figures of a report on the sheets As printed of a workbook: each gets a row under those of the older reports, with its own file and
+    page, and the formulas that read the old figure read the new one. put: {cell: value}; like: the cell whose look it takes; now: {old cell: new one}."""
+
+    def __init__(self, t: F.Template, rep: Report, found: list, sheets: dict):
+        """found: [(cell, year, the printed lines, whether their figure stands with the other sign)]"""
+        self.t, self.rep, self.put, self.like, self.now, self.links, self.unread = t, rep, {}, {}, {}, [], []
+        self.told, self.tokens = [], {}                        # tokens: {old cell: the new figure in the unit and with the sign of the old one}
+        for sh in dict.fromkeys(k[0] for k, *_ in found):
+            self.tokens.update(self._sheet(sh, [x for x in found if x[0][0] == sh], sheets[sh]))
+        self._follow(self.tokens)
+
+    def _set(self, k: tuple, v, look: tuple) -> None:
+        self.put[k] = v
+        self.like[k] = f"{letters(look[1])}{look[0]}"
+
+    def _sheet(self, sh: str, found: list, rows: dict) -> dict:
+        b, rep, q = self.t.b, self.rep, B._q(sh)
+        at, last = max(b.by_sheet[sh]) + 2, max(b.by_sheet[sh][3])
+        head = rows[found[0][0][1]].head
+        for c in range(1, last + 1):
+            self.like[sh, at, c] = f"{letters(c)}{head}"
+        self.put[sh, at, 1] = as_words(f"{rep.name}, {rep.fin.currency} {rep.fin.unit_words or 'units'}{OTHERWISE}".replace(",  ", ", "))
+        scales = dict.fromkeys(rows[k[1]].money[1] for k, _, xs, _ in found if not any(x.key in ("eps", "shares") for x in xs))
+        turn = {}
+        for scale in scales:
+            if scale != rep.scale:
+                at += 1
+                self.put[sh, at, 4] = f"One unit of this report in {called(rep.fin.currency, scale)}"
+                self.put[sh, at, 5] = rep.scale / scale
+                turn[scale] = f"{q}!$E${at}"
+        mine, goes, tokens, first = {}, {}, {}, at + 1
+        for k, y, xs, turned_ in found:
+            old, refs = rows[k[1]], []
+            for x in xs:
+                if id(x) not in mine:
+                    at += 1
+                    mine[id(x)] = at
+                    for c, v in enumerate((KIND[x.line.kind].capitalize(), rep.name, f"page {x.line.page}", x.name), 1):
+                        self._set((sh, at, c), as_words(v), (k[1], c))
+                    self.links.append((sh, at, 2))
+                r = mine[id(x)]
+                self._set((sh, r, k[2]), x.line.values[y], k[1:])
+                goes.setdefault(r, {}).update(dict.fromkeys(g for g in old.goes.split(", ") if g))
+                self._set((sh, r, last), ", ".join(goes[r]), (k[1], last))
+                refs.append(f"{q}!{letters(k[2])}{r}")
+            self.now[k] = (sh, mine[id(xs[0])], k[2])
+            f = "" if any(x.key in ("eps", "shares") for x in xs) else turn.get(old.money[1], "")
+            token = refs[0] if len(refs) == 1 else f"({'+'.join(refs)})"
+            token = f"{token}*{f}" if f else token
+            tokens[k] = f"(-{token})" if turned_ else f"({token})" if f else token
+        self.told.append(f"{sh} keeps the figures of the older reports; those of {rep.name} stand below them from row {first} on, and the formulas read them.")
+        return tokens
+
+    def _follow(self, tokens: dict) -> None:
+        """The formulas that name an old figure by its cell. The lists of earlier updates go on saying what those brought."""
+        from openpyxl.formula.tokenizer import Token, Tokenizer
+        b = self.t.b
+        lists = {sh for sh in b.sheets if (x := b.cells.get((sh, 4, 6))) is not None and x.v == "Cell" and (y := b.cells.get((sh, 4, 4))) is not None and y.v in ("Now", "Printed")}
+        for x in {y.key: y for k in tokens for y in b.readers(k) if y.sheet not in lists}.values():
+            wants, out = {k for k in tokens if any(n[1] == k[0] and n[2] <= k[1] <= n[4] and n[3] <= k[2] <= n[5] for n in x.refs)}, []
+            for p in Tokenizer(x.f).items:
+                at = key_of(p.value, b.sheets) if p.type == Token.OPERAND and p.subtype == Token.RANGE else None
+                k = (at[0] or x.sheet, *F.coordinate_to_tuple(at[1])) if at else None
+                out.append(tokens[k] if k in tokens else p.value)
+                wants.discard(k)
+            if wants or not isinstance(b.wb[x.sheet]._cells[x.r, x.c].value, str):
+                self.unread.append(x.where)
+                continue
+            self.put[x.key] = F.Formula("=" + "".join(out))
+            if x.c == 4 and (h := b.cells.get((x.sheet, 3, 8))) is not None and h.v == "Printed in" and (x.sheet, x.r, 8) in b.cells:       # Against the print
+                k = next(k for k in tokens if any(n[1:4] == k for n in x.refs))
+                page = self.put[(self.now[k][0], self.now[k][1], 3)]
+                self.put[x.sheet, x.r, 8] = as_words(f"{self.rep.name}, {page}")
+
+    def write(self, wb, folder: Path) -> None:
+        """Into a workbook that openpyxl holds."""
+        for k in dict.fromkeys([*self.like, *self.put]):
+            ws, v = wb[k[0]], self.put.get(k)
+            c = ws.cell(k[1], k[2])
+            if k in self.like:
+                c._style = ws[self.like[k]]._style
+            if isinstance(v, F.Formula):
+                c.value = str(v)
+            elif isinstance(v, str):
+                words_in(ws, k[1], k[2], v)
+            elif v is not None:
+                c.value = int(v) if float(v).is_integer() else v
+        if os.path.exists(self.rep.fin.path):
+            for sh, r, c in self.links:
+                x = wb[sh].cell(r, c)
+                x.hyperlink, x.font = _relative(self.rep.fin.path, folder), B.LINK_FONT
+
+
 def _relative(path, folder: Path) -> str:
     """A link that still opens after the folder has moved."""
     try:
@@ -691,7 +890,7 @@ def beside(out: Path, what: str) -> Path:
     return out.with_name(f"{free(names, f'{out.stem}, {what}')}.xlsx")
 
 
-def _write(t: F.Template, into, out, put: dict, sources: dict, checks: list, book: _Sheets, unit: dict) -> dict:
+def _write(t: F.Template, into, out, put: dict, sources: dict, checks: list, book: _Sheets, unit: dict, otherwise: list) -> dict:
     """Writes the workbook, looks at what it works out to, and sets the totals beside the print."""
     from engines.sheets.qa import values_or_why
     out, clean, notes, second = Path(out), rebuilds(into), [], ""
@@ -743,7 +942,18 @@ def _write(t: F.Template, into, out, put: dict, sources: dict, checks: list, boo
         book.against(ag, rows)
         if ws.sheet_view.rightToLeft:
             turned(ag)
-    if rows or not clean:
+    if otherwise:
+        from engines.sheets import new_report as NR
+        for x in otherwise:
+            if ps := x.pop("parts"):                           # their total is worked out, the printed one stands on As printed
+                k = next(k for _, y, k, qs in checks if qs is ps)
+                x["reads"] = book.formula(ps, x["year"], unit[k])[1:]
+        ch = wb.create_sheet(free(wb.sheetnames, NR.CHANGES))
+        NR._changes(ch, {"changes": otherwise, "ask": [], "fill": []}, [], book.reports[0], clean, home.parent, "", "What the newer report prints otherwise than the older one",
+                    "Restated: the newer report prints another figure for the same year, and that one is used")
+        if ws.sheet_view.rightToLeft:
+            turned(ch)
+    if rows or otherwise or not clean:
         fsio.save_office(wb, home)
     if errors:
         notes.append(f"After recalculation {len(errors)} formula{'s' * (len(errors) != 1)} of the template end{'s' * (len(errors) == 1)} in an error: {_list(errors[:8])}.")

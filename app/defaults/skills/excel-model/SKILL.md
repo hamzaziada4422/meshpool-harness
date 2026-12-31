@@ -1,15 +1,15 @@
 ---
 name: excel-model
-description: Build any Excel workbook or financial model yourself (budget, forecast, three-statement model, comps, LBO, debt, weekly cash, subscriptions, property, fund returns, pricing, tracker, reconciliation) with live formulas, one inputs tab, a checks tab and a clean recalculation. The house standard every workbook follows, DCFs included.
+description: Build any Excel workbook or financial model yourself (budget, forecast, three-statement model, comps, LBO, debt, weekly cash, subscriptions, property, fund returns, pricing, tracker, reconciliation) with live formulas, the answer on the first sheet and a clean recalculation. The house standard every workbook follows, DCFs included.
 ---
 
 # Excel model
 
-You are the Excel engine. You build the workbook yourself, with a Python script and openpyxl, and you do not finish until it recalculates clean. A workbook the user attached or named is changed under skill `excel-model-edit` instead (map it first, edit a copy). For a DCF, follow skill `dcf-model` as well as this one. Unsure which tool fits? `office_find`.
+You build the workbook yourself, with a Python script and openpyxl, and do not finish until it recalculates clean. A workbook of theirs is changed under skill `excel-model-edit` instead (map it first, edit a copy). For a DCF, follow skill `dcf-model` as well as this one. Unsure of the tool? `office_find`.
 
 ## The method follows from the question
 
-Not from a favourite template. Say what is asked in one line, then take the row that answers it; a job can need two of them.
+Say what is asked in one line, then take the row that answers it; a job can need two of them.
 
 | The question | What the workbook has to hold | A check that can fail |
 | --- | --- | --- |
@@ -26,62 +26,65 @@ Not from a favourite template. Say what is asked in one line, then take the row 
 | Where do we stand (tracker), what doesn't tie (reconciliation) | one row for each item with owner and date; both lists, matched and open | open items explain the whole difference |
 
 - The method asked for can be wrong for the case: a DCF for a bank, a multiple of a year with a one-off, an average where the lowest week decides. Say so in one sentence, offer the right one, and ask or do both when it changes the answer.
-- What can't be done properly with what is there is said in one sentence. A figure that only looks right is worse than none.
+- What can't be done properly is said in one sentence. A figure that only looks right is worse than none.
 
 ## 1. Facts before formulas
 
 - Read every file the user named (`read_document`; `read_financials` for scanned or Arabic PDFs).
-- A listed company's history: `fetch_financials` (the audited statements, every printed line with its source page). Market data, guidance and targets: `research_pack`. The web only for what is still missing.
-- A row of the user's table bears on the sum by every one of its columns: what they already own, give away, throw out or have on order is not something to buy. Leave it out of the total, or cost only what it does cost (moving it), and say which rows were priced.
-- Ask one question only if a number that drives the whole model is missing; otherwise state the assumption on the Inputs tab.
-- Every number typed into the workbook has a source, a date and a place (file, page or cell, the words quoted; for the web the address and the day you read it), or is called an assumption with its reason: `b.source(...)` and `b.assumption(why)` in `sheet.py`, which writes the Sources tab and its links. Write a source down when you read it, not at the end, and quote only what stands there. A cell of their workbook is named by its own row number (openpyxl's `cell.coordinate`): a view that leaves out empty rows counts differently. Words out of a document that start with "=" go in as `b.words(...)`.
-- Two sources disagree: show both, say which one counts and why (`other=`). A price, rate or other figure that ages carries its date; say when it is old for this decision.
+- A listed company's history: `fetch_financials`. Market data, guidance and targets: `research_pack`. The web only for what is still missing.
+- A row of the user's table bears on the sum by every one of its columns: what they already own, give away, throw out or have on order is not something to buy. Leave it out of the total, or cost only what it does cost (moving it), and say which rows you priced.
+- Ask one question only if a number that drives the whole model is missing; otherwise state the assumption beside its input.
+- A typed figure is an input, and beside it stands its source, its date and its place (file, page or cell, the words quoted; for the web the address and the day you read it), or that it is an assumption and why: `b.source(...)` and `b.assumption(why)`. Quote only what stands there, words that start with "=" as `b.words(...)`. A cell of their workbook is named by its own row number (openpyxl's `cell.coordinate`): a view that leaves out empty rows counts differently.
+- Two sources disagree: say both, which one counts and why (`other=`). A price, rate or other figure that ages carries its date; say when it is old for this decision.
 
-## 2. Plan the tabs before writing
+## 2. The smallest workbook that answers
 
-- Keep it compact: the answer first, on a tab that prints on one page (a sentence that says it, the few results that matter, the word of the checks, currency, units and date), and the working behind it in as few tabs as the job needs, with nothing left out.
-- Most models are Answer, Inputs, Model, Checks (`s.sources()` puts the sources there too) and the tab Cases that `excel_cases` adds. The blocks of a calculation stand under each other on one tab, each with its `title=`; a tab of its own is for what is read on its own, such as a long list.
-- Same column for the same period on every tab: `b.periods([...], units=True)` once, with a column for the unit before them, then `s.lines(...)`. A `s.table(...)` with the periods as headings stands under the same columns. A formula then reads straight across (`=Revenue!D12*Inputs!$C$8`).
+- The answer is on the first sheet, printed on one page: a sentence that says it, the few results that matter, currency, units and date. Behind it the working with nothing left out, its blocks under each other on one sheet, each with its `title=`. A list with one result is one sheet.
+- No cover and no sheet of notes, sources or checks, unless they asked or the model is large (statements, a deal, many inputs): then Answer, Inputs, Model and Checks, with the sources there too (`s.sources()`). `Book(small=True)` tells each source beside its input; the few checks are rows under the working.
+- Their data came as a workbook: build beside it with `Book(small=True, file="theirs.xlsx")`. Their sheets stay in the file unchanged and your formulas read them, so nothing is typed again.
+- A workbook or template that other files may link to keeps its file name and sheet names. The original isn't written over: save the copy under the same name in a folder of its own (`output` or `save()` with "filled/Budget.xlsx") and say that it takes the old one's place.
+- Same column for the same period on every tab: `b.periods([...], units=True)` once, with a column for the unit before them, then `s.lines(...)`. A formula then reads straight across (`=Revenue!D12*Inputs!$C$8`).
 - What one period closes with, the next opens with: every balance (loan, cash, stock, customers, fixed assets) is a `s.roll(...)`, and no opening after the first is typed.
-- One block per concept, top to bottom in calculation order; totals under their lines.
 
 ## 3. Build with a script, rerun it whole
 
-- `sheet.py` beside this file (in `$TMPDIR` in a chat) writes titles, inputs, tables, totals and the checks tab in the house look and sets up printing: read its first 30 lines and use it for every tab that is a table or a model by period. A tab with a layout of its own is plain openpyxl in the same workbook (`b.wb.create_sheet`), and `save()` sets its widths and printing. `save()` also names inputs without a source, figures that the cell named in their source doesn't hold, inputs that no formula reads, and checks that can't fail: put each right, or tell the person.
-- Write one Python script under `.meshpool/build/` in the chat folder (never beside the user's files) and run it with the Python that has openpyxl. To fix something, change the script and run it again; do not patch the saved workbook cell by cell.
-- Write formulas as strings (`ws["D12"] = "=D10-D11"`). Typed numbers live only on Inputs and in the historical rows taken from a source; every other cell is a formula.
-- No typed number inside a formula (`=D10*1.05` is wrong; the 5% is an input). No hard-coded totals.
+- `sheet.py` beside this file (in `$TMPDIR` in a chat) writes titles, inputs, tables, totals and checks in the house look and sets up printing: read its first 30 lines and use it for every table and model by period. A layout of its own is plain openpyxl in the same workbook. `save()` names what is wrong, such as inputs without a source or that no formula reads: put each right, or tell the person.
+- Write one Python script under `.meshpool/build/` in the chat folder (never beside the user's files) and run it with the Python that has openpyxl. To fix something, change the script and run it again.
+- Everything worked out is a formula, totals too. No typed number inside one (`=D10*1.05` is wrong; the 5% is an input), no pasted result.
+- Cases that the person will change recalculate in the workbook: one cell that chooses the case (`=CHOOSE(case,[Low],[Base],[High])` for the few inputs that matter), or a small table by formula.
 - Functions that calculate everywhere: SUM, SUMPRODUCT, SUMIFS, INDEX/MATCH, IF, IFERROR, MIN, MAX, ROUND, NPV, XNPV, EOMONTH, YEARFRAC.
-- A newer function (XLOOKUP, LET, FILTER, SORT, UNIQUE, TEXTJOIN and the like): use it when this computer calculates it and the person's Excel is new enough. To see the first, put it in one cell and run `recalc_and_read`: "Not calculated here" means its figure can't be checked on this computer. For the second: TEXTJOIN, IFS, SWITCH, MAXIFS and MINIFS need Excel 2019, XLOOKUP, LET, FILTER, SORT, UNIQUE and SEQUENCE 2021, LAMBDA, TAKE and VSTACK 2024 (Microsoft 365 has them all). For a file meant for older Excel, or when you don't know, use the older ones above. One that already stands in the person's file stays, calculated here or not.
-- From a script, write a newer function as the file stores it: `_xlfn.XLOOKUP(`, `_xlfn._xlws.FILTER(`, `_xlfn._xlws.SORT(`, and `_xlpm.` before each name inside LET and LAMBDA (`=_xlfn.LET(_xlpm.x,B2,_xlpm.x*2)`). A result that spills over several cells needs an array reference over all of them: `ws["E2"] = ArrayFormula("E2:E9", "=_xlfn._xlws.SORT(A2:A9)")` (`openpyxl.worksheet.formula`). It keeps that size when the data grows.
-- No What-If data tables: LibreOffice can't calculate them and openpyxl can't make them.
-- A table of outcomes over two inputs is `s.grid(...)`: its middle is today's value of both, a step more and less beside it, so it moves with them. Its formula works the answer out anew from the row of cash flows with `[Rate]` and `[Growth]` of the cell (SUMPRODUCT over discount factors), never a data table.
+- A newer function (XLOOKUP, LET, FILTER, SORT, UNIQUE, TEXTJOIN and the like): use it when this computer calculates it and the person's Excel is new enough. Put it in one cell and run `recalc_and_read`: "Not calculated here" means its figure can't be checked on this computer. TEXTJOIN, IFS, SWITCH, MAXIFS and MINIFS need Excel 2019, XLOOKUP, LET, FILTER, SORT, UNIQUE and SEQUENCE 2021, LAMBDA, TAKE and VSTACK 2024 (Microsoft 365 has them all). For older Excel, or when you don't know, use the older ones above. One that stands in the person's file stays, calculated here or not.
+- From a script, write a newer function as the file stores it: `_xlfn.XLOOKUP(`, `_xlfn._xlws.FILTER(`, `_xlfn._xlws.SORT(`, and `_xlpm.` before each name inside LET and LAMBDA (`=_xlfn.LET(_xlpm.x,B2,_xlpm.x*2)`). A result that spills over several cells needs an array reference over all of them: `ws["E2"] = ArrayFormula("E2:E9", "=_xlfn._xlws.SORT(A2:A9)")` (`openpyxl.worksheet.formula`).
+- A table of outcomes over two inputs is `s.grid(...)`, around today's value of both. Its formula works the answer out anew from the row of cash flows with `[Rate]` and `[Growth]` of the cell (SUMPRODUCT over discount factors). No What-If data table: LibreOffice can't calculate it.
 - No circular references. Where interest would depend on cash, take interest on the opening balance and say so.
-- Signs: costs negative or positive consistently on a tab, stated in column B; subtotals add with SUM, never with a mix of + and -.
+- Signs: costs negative or positive throughout a tab, stated in column B; subtotals add with SUM, never with a mix of + and -.
 
 ## 4. House look
 
-- White background, a pale tint behind header rows only. No banding, no shadows.
-- Titles in black, bold for tab titles, headers and totals; never grey text. A list is a table with one row for each thing, never lines with a dash.
-- Inputs in blue font, formulas in black, links to other tabs in green.
-- Thin lines only: a bottom border under header rows and a top border over totals.
-- Number formats: `#,##0;(#,##0);"-"` for money, `0.0%` for rates, `0.00x` for multiples, dates as `d mmm yyyy`. An input is shown with every place it was typed with (5.75%, not 5.8%). Units in the row label or column B (EGP m, USD k).
-- Freeze panes under the headers and right of the labels. Column widths fit the labels.
-- Sentence case for every label and title, results too: a formula says "passes" or "fails", "ok" or "check", not PASS, FAIL or TRUE. No em dashes. A failed check is red by itself; for words of your own name the bad one: `s.table(..., bad="breach")`.
-- A unit stands once: in the number format, the label or its own column.
-- Conditional formatting only where it carries a signal: check flags (0 green, not 0 red), sensitivity grids.
+`sheet.py` does most of this by itself; in a sheet by hand it is yours to keep.
 
-## 5. Checks tab
+- White background, a pale tint behind header rows only, thin lines under headers and over totals, black titles, never grey text. Inputs in blue font, formulas in black, links to other tabs in green. A list is a table with one row for each thing.
+- Number formats: `#,##0;(#,##0);"-"` for money, `0.0%` for rates, `0.00x` for multiples, dates as `d mmm yyyy`. An input shows every place it was typed with (5.75%, not 5.8%). A unit stands once: in the number format, the label or its own column.
+- Sentence case for every label, title and result: "passes" or "fails", "ok" or "check", not PASS, FAIL or TRUE. No em dashes. A failed check is red by itself; for words of your own name the bad one: `s.table(..., bad="breach")`.
+- Panes frozen under headers and beside labels. Conditional formatting only where it is a signal: checks, sensitivity grids.
 
-- One row per check with both sides, the difference and a word, ok or check (`checks()` in `sheet.py`): balance sheet balances, totals equal the printed totals, cash ties to the balance sheet, sources and uses tie, no error cells (`=SUMPRODUCT(--ISERROR(range))`).
-- A check compares two figures that were worked out in different ways, or one with a printed or ledger figure. The same cell on both sides says ok whatever happens.
-- One master result at the top that is ok only when all are, shown on the first tab.
+## 5. Checks
+
+- One row per check with both sides, the difference and a word, ok or check (`s.checks(...)`): balance sheet balances, totals equal the printed totals, cash ties, sources and uses tie, no error cells (`=SUMPRODUCT(--ISERROR(range))`). A small job needs one to three.
+- A check compares two figures worked out in different ways, or one with a printed or ledger figure. The same cell on both sides can't fail.
+- One result for all of them is shown on the first sheet.
 
 ## 6. Verify, then deliver
 
 - `recalc_and_read` on the file: fix every error cell and broken formula it lists, rerun the script, recalculate again until clean.
-- `excel_audit`: repair every fault as it says, then run it once more. A question you can answer from the request or the sources: put the answer in the file as a note. One you can't: ask it in the reply. Of the looks it lists, move a number typed inside a formula to an input cell. `check_workbook` for the final read of the outputs.
-- `excel_cases` for each main result: a low and a high case with the reason for every value, what it depends on most, and what one input has to be for the answer to turn (`limit`: a price, a cover of 1.0x, nothing). All results stand on the one sheet Cases: for the second result run it on the copy that the first run made. Run it again after a change: only the part of that result is replaced. No reason for a low or high value: look for one in the files, or ask.
-- Read the key outputs back and judge them: signs, orders of magnitude, growth and margins against history. Fix what is not sensible.
+- `excel_audit`: repair every fault as it says, then run it once more. A question that the request or the sources answer: put the answer in the file as a note. Any other: ask it in the reply. `check_workbook` for the final read of the outputs.
+- A result that rests on assumptions: `excel_cases` finds its low and high case, what it depends on most and what one input has to be for the answer to turn (`limit`: a price, a cover of 1.0x, nothing). Give the reason for every value; without one, look in the files or ask. The figures are for the reply: with `output` ".meshpool/kits/cases.xlsx" the copy is a working file that nobody sees. The sheet Cases, a snapshot, goes into the workbook only when they asked for cases or the decision rests on them, with the few inputs that matter. Run it again after a change.
+- Judge the key outputs: signs, orders of magnitude, growth and margins against history. Fix what is not sensible.
 - A PDF or summary only when asked, with `make_pdf` from the recalculated numbers.
-- Reply with the file name, the three or four numbers that matter, each with its low and high case and what it hangs on, the assumptions the user should check, what is still open or was not checked, and anything you could not source.
+
+The reply, in this order:
+
+1. The result, then the three or four numbers that matter, with low and high and what they hang on.
+2. Each conflict, gap or trap in their material in one sentence with its effect; the assumptions to check; what is open, not checked or without a source.
+3. In half a sentence each, even if it moves nothing: what you converted (euros into thousands), joined (two spellings of one name), read from a picture, left out, counted once or replaced by a newer version, and which rule goes with which line (the day count of each loan).
+4. The file name. How it was built only if they ask.

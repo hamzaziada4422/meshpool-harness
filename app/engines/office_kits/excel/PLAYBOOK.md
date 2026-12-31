@@ -74,7 +74,7 @@ Settle, from the request first, one question at most:
 ### Step 2. Gather and source
 
 - Pull reported financials from filings or investor relations releases; prices and share counts from the exchange with the date; rates from the central bank or a market source.
-- Record every input in the Sources sheet: value, source, link, date. A number with no source is either removed or marked as a judgment input with a yellow fill.
+- Record every input in the Sources sheet (in a small job beside the input): value, source, link, date. A number with no source is either removed or marked as a judgment input with a yellow fill.
 - For client files, spread them first (Part 5).
 
 ### Step 3. Design the sheet map

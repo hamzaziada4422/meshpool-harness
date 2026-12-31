@@ -99,7 +99,7 @@ def test_the_example_at_the_top_runs_as_written_and_is_short(tmp_path):
     done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, env={"TMPDIR": str(FILE.parent), "PYTHONDONTWRITEBYTECODE": "1"})
     assert done.returncode == 0 and "one page wide" in done.stdout, done.stderr + done.stdout
     wb = load_workbook(tmp_path / "Budget 2027.xlsx")
-    assert wb.sheetnames == ["Inputs", "Budget", "Checks"] and re.match(r"=B5\*\(1\+'Inputs'!\$B\$5\)", wb["Budget"]["C5"].value)
+    assert wb.sheetnames == ["Inputs", "Budget"] and "All checks" in [c.value for c in wb["Budget"]["A"]] and re.match(r"=B5\*\(1\+'Inputs'!\$B\$5\)", wb["Budget"]["C5"].value)
 
 
 def test_a_workbook_written_by_hand_is_set_up_to_be_read_and_printed(tmp_path):
