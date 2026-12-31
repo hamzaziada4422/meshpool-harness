@@ -397,7 +397,7 @@ def _not_ours(p: Path, found: list, old: bytes | None, request: str) -> None:
         return
     if old is None:                                         # nothing to tell their slips from ours
         for f in found:
-            f["keep"] = True
+            f["keep"] = f["unsure"] = True
         return
     with tempfile.TemporaryDirectory(prefix="meshpool-was-") as d:
         q = Path(d) / p.name
@@ -419,7 +419,7 @@ def _not_ours(p: Path, found: list, old: bytes | None, request: str) -> None:
             f["keep"] = True
 
 
-_POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "keep", "before", "asked", "also", "cells", "amount")
+_POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "keep", "unsure", "before", "asked", "also", "cells", "amount")
 
 
 def _logic(p: Path, out: dict, sent=(), light: bool = False, old: bytes | None = None, request: str = "") -> None:
@@ -631,7 +631,7 @@ def _cells_of_an_edit(p: Path, out: dict, old: bytes | None, request: str) -> No
     for x in new:
         k = _cell(x["where"])
         if old is None:
-            x["keep"] = True
+            x["keep"] = x["unsure"] = True
         elif all(had.get(c) == now.get(c) for c in map(_cell, x["cells"])):
             x["keep"] = x["before"] = True
         elif _asked(now.get(k), x, request):
@@ -890,7 +890,8 @@ def tell_message(report: dict, reply: str | None) -> str:
     from meshpool_harness.filereply import IN_FULL, first, told
     tell = sorted((x for f in report.get("files") or [] for x in f.get("tell") or [] if not x.get("heard") and not x.get("asked")), key=first)[:IN_FULL]
     left = [] if reply is None else [x for x in tell if not told(x, reply)]
-    theirs, ask = [x for x in left if x.get("keep")], [x for x in left if not x.get("keep")]
+    theirs = [x for x in left if x.get("keep") and not x.get("unsure")]      # unsure: whether it stood there before this turn isn't known
+    ask = [x for x in left if x not in theirs]
     out = ""
     if theirs:
         out += ("\nThis stands in the person's own file, and your answer doesn't name it. Leave it as it is in the file. If it is a mistake, say so in your "
