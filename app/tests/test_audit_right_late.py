@@ -243,3 +243,30 @@ def test_a_function_that_only_this_libreoffice_lacks_is_no_fault(tmp_path):
 def test_a_function_that_excel_does_not_have_is_told_in_a_new_workbook(tmp_path):
     _, gate, _ = at_the_end(tmp_path, ("Total", "=SUM(Data!B2:B5)"), ("Price", '=BDP("x")'), ("Share", "=B3/B2"), ("Rest", "=B2-B3"))
     assert len(gate) == 1 and "#NAME?" in gate[0], gate
+
+
+# ---------------------------------------------------------------- the list of the second machine, 31 December 2026
+YEARS = (2026, 2027, 2028, 2029)
+
+
+def across(f, columns="BCDE"):
+    return [f.replace("#", c) for c in columns]
+
+
+def loans(*lines, total="=#2+#3", at=5):
+    return book(Returns=rows(1, ("USD thousand", *YEARS), ("Senior loan", 800, 700, 600, 500), ("Second loan", 200, 180, 160, 140), *lines, ("Total borrowings", *across(total)),
+                             ("Business value", 1500, 1600, 1700, 1800), ("Equity value", *across(f"=#{at + 1}-#{at}"))))
+
+
+@pytest.mark.parametrize("wb", [
+    loans(("Interest paid", 60, 55, 48, 40)),
+    loans(("Repaid in the year", 100, 120, 120, 120)),
+    loans(("Undrawn facility", 300, 300, 250, 250)),
+    loans(("Arrangement fee", *across("=#2*0.02"))),
+    book(Plan=rows(1, ("EUR", *YEARS), ("Rent", 40, 41, 42, 43), ("Bad debts, shown under other income", 5, 6, 5, 7), ("Wages", 90, 92, 95, 97), ("Total running costs", *across("=#2+#4")))),
+    book(North=rows(1, ("EUR", *YEARS), ("Sales", 10, 11, 12, 13), ("Costs", 6, 7, 7, 8)), South=rows(1, ("EUR", *YEARS), ("Sales", 20, 21, 22, 23), ("Costs", 12, 13, 14, 15)),
+         West=rows(1, ("EUR", *YEARS), ("Sales", 5, 6, 6, 7), ("Costs", 4, 4, 4, 5)), Group=rows(1, ("EUR", *YEARS), ("Sales", *across("=North!#2+South!#2")), ("Costs", *across("=North!#3+South!#3"))))],
+    ids=["interest", "repaid", "undrawn", "a fee on a loan", "a line of another kind", "a company that is not consolidated"])
+def test_a_line_that_a_total_leaves_out_is_no_fault(wb, tmp_path):
+    got = told(tmp_path, wb)
+    assert faults(got) == [] and all(fix is None for *_, fix in got), got

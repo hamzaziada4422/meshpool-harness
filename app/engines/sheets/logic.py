@@ -733,7 +733,10 @@ class Logic(Parts, More, Meaning, Beside):
                 if read and not self._belongs(y, x, [z for q in rows for z in [b.by_sheet[x.sheet].get(q, {}).get(x.c)] if z is not None]):
                     continue
                 if (not {z.key for z in b.reads(y)} & {(x.sheet, q, x.c) for q in rows} or self._fee(y)) and sorted(rows + [r]) == list(range(min(rows), max(rows + [r]) + 1)) and x.r - max(rows + [r]) <= 1:
-                    self.say("sum_row", x, f"{_neat(x.f)} skips {b.called(y)} in {y.at}", f"{show(y.v, y)} is in no total", f"Add {y.at}, or say why it stays out", level="question" if read else None, fix=f"{x.f}{'+' if ts[0][0] > 0 else '-'}{y.at}")
+                    kinds = {b.kind(z) for z in [x, *(b.by_sheet[x.sheet][q][x.c] for q in rows)]}
+                    sure = not read and self._fee(y) and not kinds & {"debt", "equity", "revenue"}      # a fee is a part of what is spent, and none of what is owed or earned
+                    self.say("sum_row", x, f"{_neat(x.f)} skips {b.called(y)} in {y.at}", f"{show(y.v, y)} is in no total", f"Add {y.at}, or say why it stays out",
+                             level=None if sure else "question", fix=f"{x.f}{'+' if ts[0][0] > 0 else '-'}{y.at}" if sure else None)
                     break
 
     def stock_sums(self) -> None:
@@ -1780,7 +1783,7 @@ class Logic(Parts, More, Meaning, Beside):
                     continue
                 if x.key in {z.key for z in b.reads(y)} or not self._alike(sh, used[0]):
                     continue
-                self.say("group_part", x, f"{_neat(x.f)} leaves out {sh}", f"{y.where} holds {show(y.v, y)} of the same line", f"Add {y.where}", fix=f"{x.f}+{address(y, x.sheet)}" if all(s > 0 for s, _ in ts) else None)
+                self.say("group_part", x, f"{_neat(x.f)} leaves out {sh}", f"{y.where} holds {show(y.v, y)} of the same line", f"Add {y.where}, or say why it stays out", level="question")
                 break
 
     def _alike(self, s1: str, s2: str) -> bool:
