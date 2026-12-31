@@ -134,6 +134,10 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         if not _num(whole):
             s.notes.append(f"The {side} case has no figure: {'the result shows ' + str(whole) if whole is not None else unsure or 'the workbook could not be recalculated with it'}.")
         setattr(s, side, float(whole) if _num(whole) else None)
+    D = effect.Drivers() if unsure else effect.drivers(b, m, SECONDS, answer=x)
+    names = effect.name_them(b, D, tuple(c.x for c in cases))                  # one name for one input, whichever table it stands in
+    for c in cases:
+        c.label = names[c.x.key]
     if s.low == s.high == s.base:
         s.notes.append(f"None of these inputs moves {s.label} ({place(*x.key)}). Is it the right result, or are they not linked to it?")
     for c in cases:
@@ -143,7 +147,6 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         s.notes.append(f"What each input does by itself is not known here, because the result can't be followed: {unsure}. That holds for {', '.join(f'{c.label} ({place(*c.x.key)})' for c in cases)} too.")
         return s
 
-    D = effect.drivers(b, m, SECONDS, answer=x)
     begins = _begins(b, m, x)
     over = [d for d in D.inputs if all(_closed(b, begins, y) and all(c.x is not y for c in cases) for y in d.cells)]
     s.movers = [d for d in D.inputs if d not in over][:MOVERS]
@@ -160,7 +163,7 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
     for k, y in enumerate(asked):
         m.end = time.monotonic() + max(0.0, end - time.monotonic()) / (len(asked) - k)      # one that never gets there leaves time for the others
         value_, why = _turn(lambda v, y=y: f({y: v}), float(y.v), s.base, s.limit, "%" in str(y.fmt or ""), lambda v, y=y: figure(v, y.fmt))
-        s.turns.append(Turn(y, effect._label(b, y), value_, why))
+        s.turns.append(Turn(y, names.get(y.key) or effect._label(b, y), value_, why))
     _against(s, f)
     return s
 

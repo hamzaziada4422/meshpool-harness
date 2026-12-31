@@ -280,3 +280,36 @@ def test_the_title_shows_the_result_as_the_workbook_does(tmp_path):
     _, _, out, name = _run(tmp_path / "next", wb, cases=[{**CASES[0], "low": 10, "high": 10.004}])
     said = load_workbook(out)[name]["A1"].value
     assert "0.01 today" in said and "0.41 in the high case" in said, said
+
+
+def test_inputs_of_one_name_are_told_apart(tmp_path):
+    """Three lines "Paid social, Share counted", and only the cell told which was which."""
+    wb = Workbook()
+    i = wb.active
+    i.title = "Inputs"
+    for r in (("Item", "Channel", "Amount", "Share counted"), ("Adverts", "Paid social", 200, 0.9), ("Creators", "Paid social", 90, 0.8), ("First box", "Paid social", 40, 0.7), ("Adverts", "Search", 60, 0.5)):
+        i.append(r)
+    a = wb.create_sheet("Summary")
+    a["A1"], a["B1"] = "Cost of a new customer", "=(Inputs!C2*Inputs!D2+Inputs!C3*Inputs!D3+Inputs!C4*Inputs!D4+Inputs!C5*Inputs!D5)/12"
+    text, bad, out, name = _run(tmp_path, wb, result="Summary!B1", cases=[{"input": "Inputs!C2", "low": 150, "high": 260, "reason": "last two years"}])
+    assert not bad, text
+    ws = load_workbook(out)[name]
+    by = {}
+    for row in ws.iter_rows(values_only=True):
+        if isinstance(row[1], str) and row[1].startswith("Inputs, "):
+            by.setdefault(row[1], set()).add(row[0])
+    assert len(by) == 8 and all(len(v) == 1 for v in by.values()), by
+    said = [next(iter(v)) for v in by.values()]
+    assert len(set(said)) == 8 and any("Creators" in t and "Share counted" in t for t in said), by
+
+
+def test_inputs_of_one_name_in_two_blocks_carry_the_name_of_the_block(tmp_path):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Plan"
+    for r in (["North"], ["Units", 100], ["Price", 5], ["South"], ["Units", 300], ["Price", 7], [], ["Sales", "=B2*B3+B5*B6"]):
+        ws.append(r)
+    text, bad, out, name = _run(tmp_path, wb, result="Plan!B8", cases=[{"input": "Plan!B2", "low": 90, "high": 110, "reason": "two years"}])
+    assert not bad and "South, Units" in text and "North, Units" in text and "Units, North" not in text, text
+    text, bad, *_ = _run(tmp_path, shop())
+    assert "- Price (Inputs!B2)" in text and "- Units (Inputs!B3)" in text, "a name that nothing else has stays as it is"

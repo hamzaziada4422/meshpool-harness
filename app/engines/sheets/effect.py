@@ -17,7 +17,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from engines.sheets import words as W
-from engines.sheets.graph import _RESULTS, Book, Cell, _far, _Parser, is_check, ref, walk
+from engines.sheets.graph import _RESULTS, Book, Cell, _far, _Parser, is_check, letters, ref, walk
 from engines.sheets.logic import show
 from meshpool_harness.xl_eval import Unsupported, XlError
 
@@ -256,6 +256,34 @@ def _label(b: Book, x: Cell) -> str:
     one = next((sum(y.num for y in ln.cells.values()) < 2 for _, ln, _ in b.place.get(x.key, ())), sum(bool(y.f) for y in b.by_sheet[x.sheet][x.r].values()) < 2)
     h = head.text if head is not None and not one and head.text not in lab and W.kind(head.text) != "value" and not W.unit(head.text) else ""
     return (f"{lab[:60].rstrip()}, {h[:30].rstrip()}" if lab and h else lab[:60].rstrip()) or _word(b, x) or x.where
+
+
+def apart(b: Book, named: dict) -> dict:
+    """{cell: its name}, those that several cells share told apart by what the sheet says of each: other words of its row ("Adverts, Paid social, Share
+    counted"), the heading over it, the line over its block, its sheet, and where none of these does, the cell itself."""
+    same, out = defaultdict(list), dict(named)
+    for k, name in named.items():
+        same[name.casefold()].append(k)
+    for ks in same.values():
+        if len(ks) < 2:
+            continue
+        words = {k: {c: t for c, t in b._line(k[0], k[1])[0] if c != k[2] and not W.unit(t)} for k in ks}
+        heads = {k: h.text if (h := b.header(*k)) is not None else "" for k in ks}
+        ways = [({k: words[k].get(c, "") for k in ks}, False) for c in sorted({c for w in words.values() for c in w})]
+        ways += [(heads, True), ({k: _over(b, k) for k in ks}, False), ({k: k[0] for k in ks}, False)]
+        told = next((w for w in ways if all(w[0].values()) and len({t.casefold() for t in w[0].values()}) == len(ks)), None)
+        for k in ks:
+            out[k] = f"{named[k]} ({letters(k[2])}{k[1]})" if told is None else f"{named[k]}, {told[0][k][:60]}" if told[1] else f"{told[0][k][:60]}, {named[k]}"
+    return out
+
+
+def _over(b: Book, k: tuple) -> str:
+    """The line over the block a cell stands in: words that have their row to themselves."""
+    for r in range(k[1] - 1, max(0, k[1] - 40), -1):
+        ys = list({id(y): y for y in b.by_sheet[k[0]].get(r, {}).values() if y.v is not None or y.f}.values())
+        if len(ys) == 1 and (t := b._text(ys[0])):
+            return t
+    return ""
 
 
 def _word(b: Book, x: Cell) -> str:
@@ -555,8 +583,20 @@ def drivers(b: Book, m, seconds: float = SECONDS, answer: Cell | None = None) ->
     except TimeoutError:
         pass
     out.answer = next((x for x in main if any(d.result is x for d in out.inputs)), out.answer)      # weights that add up to 1 are nobody's answer
+    name_them(b, out)
     out.inputs.sort(key=lambda d: (d.result is not out.answer, not d.now, -d.weight))      # a tenth of nothing is nothing: those come last
     return out
+
+
+def name_them(b: Book, out: Drivers, more: tuple = ()) -> dict:
+    """Gives every input of the list a name that no other one has, and those in `more` with them: {cell: its name}."""
+    ds = [*out.inputs, *out.still, *(d for _, _, tried in out.choices for d in tried)]
+    names = apart(b, {**{x.key: _label(b, x) for x in (*(x for x, _, _ in out.choices), *(x for _, x, _ in out.unknown), *more)}, **{d.cells[0].key: _called(b, d.cells) for d in ds}})
+    for d in ds:
+        d.label = names[d.cells[0].key]
+    out.choices = [(x, names[x.key], tried) for x, _, tried in out.choices]
+    out.unknown = [(names[x.key], x, why) for _, x, why in out.unknown]
+    return names
 
 
 def _nudged(x: Cell):
@@ -736,4 +776,4 @@ def _number(t: str):
         return t
 
 
-__all__ = ["Driver", "Drivers", "attach", "combined", "drivers", "outputs", "together"]
+__all__ = ["Driver", "Drivers", "apart", "attach", "combined", "drivers", "outputs", "together"]
