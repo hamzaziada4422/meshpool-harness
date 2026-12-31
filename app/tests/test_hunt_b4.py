@@ -163,3 +163,35 @@ def test_a_file_the_turn_deleted_and_made_again_is_there(folder, tmp_path):
 
 def test_an_outside_agent_that_deletes_is_read_the_same_way(folder, tmp_path):
     assert "third.txt" in _tidy_turn(folder, tmp_path, mode="scan").turn_removed()
+
+
+# 2.2-h4: unittest says it in words of its own, and a command behind it hides the exit code
+
+UT = "python3 -m unittest"
+
+
+@pytest.mark.parametrize(("out", "says"), [
+    ("Ran 3 tests in 0.001s\n\nFAILED (failures=1)\n", "unittest, 1 failed, 2 passed"),
+    ("Ran 3 tests in 0.001s\n\nFAILED (failures=1)\ndiff --git a/x b/x\n", "unittest, 1 failed, 2 passed"),
+    ("Ran 4 tests in 0.1s\n\nFAILED (errors=1, skipped=1)\n", "unittest, 1 error, 2 passed, 1 skipped"),
+    ("Ran 9 tests in 0.1s\r\n\r\nFAILED (failures=2, errors=2, expected failures=1)\r\n", "unittest, 2 failed, 2 errors, 5 passed"),
+    ("Ran 1 test in 0.1s\n\nFAILED (unexpected successes=1)\n", "unittest, 1 failed"),
+    ("test_a ... 3 passed so far\nRan 2 tests in 0s\n\nFAILED (failures=1)\n", "unittest, 1 failed, 1 passed"),
+    ("Ran 2 tests in 0s\n\nFAILED (failures=1)\nRan 5 tests in 0s\n\nOK\n", "unittest, 1 failed, 6 passed"),     # two runs
+    ("s in 0.001s\n\nFAILED (errors=1)\n", "unittest, 1 error"),                                # its first line was cut
+    ("Ran 3 tests in 0.001s\n\nOK\n", "unittest, 3 passed"),
+    ("Ran 5 tests in 0.001s\n\nOK (skipped=2)\n", "unittest, 3 passed, 2 skipped"),
+    ("Ran 0 tests in 0.000s\n\nOK\n", "unittest, 0 passed"),
+    ("OK\n", ""), ("FAILED to open the log\n", "")])
+def test_the_last_line_of_unittest_is_read(out, says):
+    assert A._test_summary(UT, out) == says
+
+
+def test_a_failed_unittest_is_not_told_as_passed_because_git_diff_ended_well():
+    cmd = f"{UT}; git diff"
+    assert A._check_line(cmd, cmd, 0, "Ran 3 tests in 0.001s\n\nFAILED (failures=1)\ndiff --git a/x b/x\n") == "unittest: 1 failed, 2 passed"
+    long_diff, ids = "+ a line of the change\n" * 40, ["test_x (t.T.test_x)"]                   # only the end of the output is kept
+    assert "passed" not in A._check_line(cmd, cmd, 0, long_diff[-600:], ids)
+    assert A._check_line(cmd, cmd, 0, long_diff[-600:], ids, set(ids)).endswith("(1 failure was there before this change)")
+    assert A._check_line(cmd, cmd, 0, "Ran 3 tests in 0.001s\n\nOK\ndiff --git a/x b/x\n") == "Verified: unittest, 3 passed"
+    assert A._check_line(f"{cmd} | tail", cmd, 0, "Ran 3 tests in 0.1s\n\nOK\n") == "Verified: unittest, 3 passed"

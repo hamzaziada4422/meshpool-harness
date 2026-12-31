@@ -2461,6 +2461,26 @@ def _no_match(cmd: str, code: int, tail: str = "") -> bool:
             and not str(tail or "").strip())
 
 
+_UNITTEST_END = re.compile(r"^(?:Ran (\d+) tests?\b.*\n\s*)?(OK|FAILED)(?: \(((?:[a-z ]+=\d+(?:, )?)+)\))?[ \t\r]*$", re.M)
+
+
+def _unittest_counts(out: str) -> list | None:
+    """["1 failed", "2 passed"] from the lines unittest ends a run with ("Ran 3 tests in 0.001s", then "OK" or "FAILED
+    (failures=1, errors=1, skipped=1)"), added up when there were several runs. None when it printed none."""
+    n, seen = dict.fromkeys(("failed", "error", "passed", "skipped"), 0), False
+    for ran, word, more in _UNITTEST_END.findall(out):
+        if not ran and not (word == "FAILED" and more):
+            continue                                      # an "OK" of something else; a FAILED whose first line was cut counts
+        seen = True
+        c = {k.strip(): int(v) for k, v in re.findall(r"([a-z ]+)=(\d+)", more)}
+        failed, error, skipped = c.get("failures", 0) + c.get("unexpected successes", 0), c.get("errors", 0), c.get("skipped", 0)
+        n["failed"] += failed
+        n["error"] += error
+        n["skipped"] += skipped
+        n["passed"] += max(0, int(ran or 0) - failed - error - skipped)
+    return [f"{v} {w}" + ("s" if w == "error" and v != 1 else "") for w, v in n.items() if v] or ["0 passed"] if seen else None
+
+
 def _test_summary(cmd: str, tail: str) -> str:
     """"pytest, 14 passed" (or "pytest, 2 failed, 14 passed") for a test run, from the runner's own summary line;
     "" when the command is no test run or printed no counts."""
@@ -2474,9 +2494,9 @@ def _test_summary(cmd: str, tail: str) -> str:
     nums = [f"{n} {w}" + ("s" if w == "error" and n != "1" else "")           # "1 error" and "2 errors" both count
             for w in ("failed", "error", "passed", "skipped")
             for n in re.findall(r"\b(\d+) " + w + r"s?\b", low)[-1:]]
-    ok = re.search(r"(?m)^Ran (\d+) tests?\b", low)
-    if not nums and ok and re.search(r"(?m)^OK\b", low):
-        nums = [f"{ok.group(1)} passed"]
+    unit = _unittest_counts(low)
+    if unit and (not nums or any(re.search(r" (?:failed|errors?)$", x) for x in unit)):
+        nums = unit                                   # a failure it names stands, whatever else was printed
     return ", ".join([runner] + nums) if nums else ""
 
 
@@ -2554,6 +2574,8 @@ def _check_line(cmd: str, shown: str, code: int, tail: str = "", fails=None, bef
     if _no_match(cmd, code, tail):
         return f"`{shown}` found no match (exit 1 is how a search says so)"
     summ = _test_summary(cmd, tail)
+    if not summ and code == 0 and fails and _is_test_cmd(cmd):    # "unittest; git diff": the long diff after it took the
+        summ = f"tests, {len(set(fails))} failed"                 # runner's last line out of the kept end; its names say it
     bad = bool(re.search(r"\b[1-9]\d* (?:failed|errors?)\b", summ))
     if bad:
         nf = sum(int(n) for n in re.findall(r"\b(\d+) (?:failed|errors?)\b", summ))
