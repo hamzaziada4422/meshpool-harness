@@ -134,7 +134,9 @@ def _resolve(f: str, find: bool = True) -> Path:
         if not find:
             d.mkdir(parents=True, exist_ok=True)
         return d / Path(str(f)[tmp.end():]).name if Path(str(f)[tmp.end():]).name else d
-    p = Path(f).expanduser()
+    p = Path(f)
+    if re.match(r"~(?:[\\/]|$)", str(f)):            # only the home folder: "~$budget.xlsx" is a file's name, and expanduser raises on it
+        p = p.expanduser()
     p = p if p.is_absolute() else (_project() / p)
     if find and not p.exists() and p.name:
         return _same_name_in_project(p) or p
@@ -317,6 +319,11 @@ def _scope() -> str:
     """The chat this call serves (the app sends _chat with each call; an outside harness sets MH_CHAT_ID), else this
     server process: builds are counted per chat."""
     return getattr(_CALL, "chat", None) or os.environ.get("MH_CHAT_ID") or f"pid{os.getpid()}"
+
+
+def _chat() -> str:
+    """The chat this call serves, "" outside one."""
+    return str(getattr(_CALL, "chat", None) or os.environ.get("MH_CHAT_ID") or "")
 
 
 def _engine(engine: str, request: str, files: list | None, save_as: str | None = None) -> tuple[str, bool]:
@@ -687,6 +694,12 @@ def _not_a_deck(deck: str, tool: str) -> str:
     suf = Path(str(deck or "")).suffix.lower()
     if not deck or suf in (".pptx", ".potx", ".pptm"):
         return ""
+    try:
+        if _slide_count(p := _resolve(deck)):        # a deck under another ending: the engine and PowerPoint go by the ending
+            return (f"Nothing was changed yet: {p.name} is really a PowerPoint file, its ending is wrong. Copy it as \"{p.stem}.pptx\", then call {tool} "
+                    "with that copy. Tell the user that the new file is the one to open.")
+    except (OSError, ValueError):
+        pass
     if suf == ".pdf":
         return (f"{deck} is a PDF, so {tool} cannot change it. If it is slides: convert_document(path=\"{deck}\", to=\"pptx\") makes a deck of it "
                 "whose texts can be changed with edit_office_file, and add_slides takes the PDF as it is.")
@@ -3921,7 +3934,7 @@ def _page_into(markdown: str, filename: str | None, title: str | None, into: str
         said, failed = make_pdf(markdown, page.name, title, _path=page, _like=look)
         if failed:
             return said, True
-        stem = re.sub(r"(?: \(updated\))?(?: \(\d+\)| v\d+)?$", "", src.stem) or src.stem
+        stem = re.sub(r" \(updated\)(?: \(\d+\)| v\d+)?$", "", src.stem) or src.stem                   # what meshpool added; "Contract v2" is the person's name
         given = "" if Path(str(filename or "")).name.casefold() in ("document.pdf", src.name.casefold(), own.casefold()) else str(filename or "")
         out = again[2] if again else src if goes_on else _dest(given or None, f"{stem} (updated).pdf", ".pdf", bool(given), exact=True)
         try:
@@ -4088,7 +4101,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
 
 def _pdf_to_deck(src: Path, output: str | None):
     """A PDF of slides as a deck whose texts and shapes can be edited (pdf_deck.py), said with what changed on the way."""
-    from meshpool_harness import convert_notes, office_runtime, pdf_deck, pdf_kind
+    from meshpool_harness import convert_notes, deck_add, office_runtime, pdf_deck, pdf_kind
     from meshpool_harness.agent.mcp_stdio import stop_check
     exe = _soffice()
     if not exe:
@@ -4102,6 +4115,11 @@ def _pdf_to_deck(src: Path, output: str | None):
             made = pdf_deck.make(src, dst, exe=exe, ends=ends, stopped=stop_check())
         except pdf_deck.DeckError as e:
             return f"{e}" + (f" {_CONVERT_NEXT}" if e.again else ""), True
+        try:                                         # so a slide asked for later goes into this deck, in its own look
+            deck_add.tidy(dst)
+            deck_add.remember(dst, deck_add.sha_of(src), chat=_chat())
+        except Exception as e:  # noqa: BLE001 - the deck is there and opens; only the mark is missing
+            swallowed(e, "office_mcp_server._pdf_to_deck")
         _remember_conversion(key, dst)
     kind = pdf_kind.kind(src, str(getattr(_CALL, "asked", None) or ""))
     lost = " ".join(x for x in (made.said, convert_notes.left_out(src, "pptx"), kind.why if kind.per_sheet > 1 else "") if x)
@@ -4135,7 +4153,7 @@ def _pdf_deck(deck) -> Path | None:
             p = _sent_like(deck)[0]
         if p is None or not p.is_file():
             return None
-        if p.suffix.lower() == ".pdf" or MORE.is_pdf(MORE.head_of(p, 1024), p.name):
+        if MORE.is_pdf(MORE.head_of(p, 1024), p.name) or p.suffix.lower() == ".pdf" and not _slide_count(p):
             return p
         return p if p.suffix.lower() == ".pptx" and deck_add.origin(p)[0] else None
     except (OSError, ValueError):
@@ -4218,7 +4236,8 @@ def _no_office() -> str:
 def _into_pdf_deck(src: Path, new):
     """New slides in a deck that is a PDF, or that was made here from one: the deck as .pptx, and the PDF with the pages in it."""
     from meshpool_harness import convert_notes, deck_add as DA, pdf_deck as PD, pdf_kind
-    is_pdf = src.suffix.lower() != ".pptx"
+    from meshpool_harness.docread import MORE
+    is_pdf = src.suffix.lower() != ".pptx" or MORE.is_pdf(MORE.head_of(src, 1024), src.name)      # by what it is: deck.pptx can be a PDF
     if is_pdf and (locked := convert_notes.locked(src)):
         return f"Nothing was added: {locked}", True
     asked = str(getattr(_CALL, "asked", None) or "")
@@ -4237,7 +4256,8 @@ def _into_pdf_deck(src: Path, new):
             return f"Nothing was added: {src.name} could not be read. {kind.why}", True
     sha = DA.sha_of(src) if is_pdf else DA.origin(src)[0]
     with _convert_lock(("slides into", sha)):         # two calls for one deck: the second sees what the first added
-        deck = _beside(".pptx", lambda q: DA.origin(q)[0] == sha) if is_pdf else src
+        # the deck this chat made from it: the one of another chat has slides that nobody here asked for
+        deck = _beside(".pptx", lambda q: DA.origin(q)[0] == sha and DA.chat_of(q) == DA.mark_of(_chat())) if is_pdf else src
         if new in (None, "", [], {}):
             if not _soffice():                       # said before the model writes a slide for nothing
                 return _no_office(), True
@@ -4313,7 +4333,7 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
         except PD.DeckError as e:
             return f"{e}" + (" Call add_slides once more." if e.again else ""), True
         has_pdf = page.is_file()
-        DA.remember(part, sha, DA.sha_of(page) if has_pdf else "")
+        DA.remember(part, sha, DA.sha_of(page) if has_pdf else "", _chat())
         if stopped():
             return str(say("newslide.stopped", "Stopped, so no slide was added.")), True
         printed = bool(got.stuck and pdf and DA.prints(pdf, got.stuck))

@@ -1176,7 +1176,23 @@ def origin(deck) -> tuple:
         return "", ""
 
 
-def remember(deck: Path, pdf_sha: str, made_sha: str = "") -> None:
+def mark_of(chat: str) -> str:
+    """A chat as it is written into a deck: a short hash, "" for a run outside a chat."""
+    return hashlib.sha1(chat.encode()).hexdigest()[:12] if chat else ""
+
+
+def chat_of(deck) -> str:
+    """The mark of the chat that made it, or added to it last; "" when there is none."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(deck) as z:
+            m = re.search(rf"{FROM}[0-9a-f:]+#([0-9a-f]{{12}})".encode(), z.read("docProps/core.xml"))
+        return m[1].decode() if m else ""
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return ""
+
+
+def remember(deck: Path, pdf_sha: str, made_sha: str = "", chat: str = "") -> None:
     """Write it into the file's own properties. By hand: LibreOffice names that part in a way python-pptx doesn't know, and it
     would add a second one of the same name, which PowerPoint takes for a damaged file."""
     import io
@@ -1192,7 +1208,7 @@ def remember(deck: Path, pdf_sha: str, made_sha: str = "") -> None:
         root = etree.fromstring(z.read(name))
         el = root.find(tag)
         el = etree.SubElement(root, tag) if el is None else el
-        el.text = f"{FROM}{pdf_sha}" + (f":{made_sha}" if made_sha else "")
+        el.text = f"{FROM}{pdf_sha}" + (f":{made_sha}" if made_sha else "") + (f"#{mark_of(chat)}" if chat else "")
         with zipfile.ZipFile(deck, "w", zipfile.ZIP_DEFLATED) as out:
             for n, i in infos.items():
                 out.writestr(i, etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True) if n == name else z.read(i))
