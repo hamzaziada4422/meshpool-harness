@@ -16,6 +16,7 @@ import psutil
 import pytest
 
 from meshpool_harness import config as C
+from meshpool_harness import lo_shared
 from meshpool_harness.agent import office_jobs as OJ
 from meshpool_harness.agent.core import Agent
 from meshpool_harness.core import tools as T
@@ -236,10 +237,13 @@ def test_stop_in_one_chat_leaves_another_chats_libreoffice_alone(chat, monkeypat
         wait_for(lambda s=s: runs(s), 60, "LibreOffice")
         chats.append(s)
     one, two = chats
-    wait_for(lambda: runs(one) and runs(two), 20, "both LibreOffices")       # (in a new profile it starts itself once more)
+
+    def warm(s):
+        """The LibreOffice that is kept warm converts a file, and has started up: in a new profile it ends and starts itself once
+        more, a third of a second after its first start, and for a moment there is none."""
+        return [f for f in Path(s.agent.ws.__dict__["_scratch_dir"]).glob("meshpool-lo-*/*/client") if lo_shared._ready(f.parent)]
+    wait_for(lambda: all(runs(s) and warm(s) for s in chats), 30, "both chats' LibreOffice that is kept warm (without it this tests nothing)")
     assert one.state == two.state == "working"
-    warm = [list(Path(s.agent.ws.__dict__["_scratch_dir"]).glob("meshpool-lo-*/*/client")) for s in chats]
-    assert all(warm), "the LibreOffice that is kept warm was not used: this tests nothing"
     one.stop(now=now)
     idle(one, 2 * READY)
     wait_for(lambda: not runs(one), 10, "the stopped chat's LibreOffice to end")
