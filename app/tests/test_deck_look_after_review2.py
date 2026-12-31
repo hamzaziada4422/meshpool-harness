@@ -205,12 +205,16 @@ def test_a_bridge_rounds_halves_as_the_chart_beside_it(tmp_path):
     assert D._writer("{:.1f}x")(0.25) == "0.3x" and D._writer("{:.0%}")(0.125) == "13%"
 
 
-def test_a_gap_that_is_named_by_its_size_is_a_remark(tmp_path):
-    """"EUR 5m - EUR 8m = EUR 3m", "Short", is right as people read it."""
-    def strip(last, label, a, b):
-        return _page(tmp_path, lambda p, x: p.numbers(x.rows(1, 3)[0], (a, "Cash", ""), "-", (b, "Need", ""), "=", (last, label, "")), panel=False)[1:3]
-    faults, remarks = strip("EUR 3m", "Short", "EUR 5m", "EUR 8m")
-    assert not any("correct what is wrong" in f for f in faults) and any("which way" in r and "\u2212EUR" in r for r in remarks)
+def test_a_gap_that_is_named_by_its_size_is_right(tmp_path):
+    """"EUR 5m - EUR 8m = EUR 3m", "Short", is right as people read it. Under "Left" it is not, and a label in a language that is not known is a remark."""
+    def strip(last, label, a, b, title="The cash is not enough for what the bank asks"):
+        return _page(tmp_path, lambda p, x: p.numbers(x.rows(1, 3)[0], (a, "Cash", ""), "-", (b, "Need", ""), "=", (last, label, "")), panel=False, title=title)[1:3]
+    for label in ("Short", "Still to find", "Funding gap", "Es fehlen", "Il manque", "العجز"):
+        assert not any("the page says" in x for part in strip("EUR 3m", label, "EUR 5m", "EUR 8m") for x in part), label
+    faults, _ = strip("EUR 3m", "Left", "EUR 5m", "EUR 8m")
+    assert [f for f in faults if "is -EUR 3m, the page says EUR 3m: write the sign" in plain(f).replace("\u00a0", " ")], faults
+    faults, remarks = strip("EUR 3m", "Brakuje", "EUR 5m", "EUR 8m", title="Gotówka nie wystarcza na spłatę banku")
+    assert not any("the page says" in f for f in faults) and any("which way" in r for r in remarks)
     for wrong in ("-EUR 3m", "EUR 4m"):
         faults, _ = strip(wrong, "Left", "EUR 8m", "EUR 5m")
         assert any("is EUR 3m" in plain(f).replace("\u00a0", " ") for f in faults), faults

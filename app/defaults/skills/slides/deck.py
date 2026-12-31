@@ -2799,7 +2799,7 @@ class Page:
         if len(figs) > 5:
             self.fault(f"{len(figs)} headline figures are too many to read at a glance: show the last step or the three that matter, and the rest in a table")
         turned = []
-        for what in _strip_faults(cells, signs, turned):
+        for what in _strip_faults(cells, signs, None if _kit_tongue(self.deck, self.deck._story_title(self), *(" ".join(c[1:]) for c in figs), doubt="") else turned):
             self.fault(what)
         for what in turned:
             self._remark(what)
@@ -6542,10 +6542,17 @@ class _Term:
 _SHARE_UNDER = re.compile(r"(?i)[%\u066a\u2030]|\b(?:bps?|basis points?|points?|pp|pts?|per ?cent\w*|prozent\w*|punkte?|pour cent|por ciento|puntos)\b|نقطة|نقاط|بالمئة|بالمائة")
 
 
+_WAY_SAID = re.compile(r"(?i)\b(?:short\w*|gap|missing|lacking|deficit|loss(?:es)?|lost|over(?:spen[dt]|run|shoot|drawn)?|above|under|below|less|lower|fewer|down|behind|needed|needs?|to (?:find|fund|raise|borrow|cover|save|cut)|cuts?|"
+                       r"owed|debt|decrease|decline|drop|fall|fell|reduction|saving|saved|difference|"
+                       r"manque|écart|déficit|perte|dépassement|baisse|recul|moins|besoin|à (?:trouver|financer|couvrir)|différence|"
+                       r"fehl\w*|lücke|\w*lücke|defizit|verlust|über\w*|unter\w*|weniger|rückgang|bedarf|differenz|unterschied|"
+                       r"falta\w*|brecha|pérdida|exceso|menos|caída|necesidad|diferencia)\b|عجز|نقص|ناقص|فجوة|خسارة|تجاوز|أقل|انخفاض|تراجع|مطلوب|الفرق|فرق")
+
+
 def _strip_faults(cells, signs, turned_round=None):
     """What a reader who works out the sum between the headline figures would find wrong, with both values. Only what is certain: every
-    figure is read in one way, all are in one unit, and no rounding of what is printed explains the difference. Else nothing. "EUR 5m - EUR 8m = EUR 3m", "short", is right as it is read
-    and no fault: its sum goes to the list turned_round."""
+    figure is read in one way, all are in one unit, and no rounding of what is printed explains the difference. Else nothing. "EUR 5m - EUR 8m = EUR 3m" is right
+    over "Short"; where the label says nothing of the kind, it is a fault, or goes to the list turned_round, for a page in a language whose words are not known here."""
     texts = [c[0] for c in cells]
     figs = [c for c, s in zip(cells, signs) if s is None]
     if "=" not in signs or any((s is None) == bool(i % 2) for i, s in enumerate(signs)) or signs[-1] is not None:
@@ -6591,8 +6598,9 @@ def _strip_faults(cells, signs, turned_round=None):
             continue                                             # its unit may stand elsewhere
         shown = "".join(f" {x} " if x else _plain(t) for t, x in zip(texts[a:b], signs[a:b]))
         if page.mid > 0 > got.mid and _meet(got, replace(page, low=-page.high, high=-page.low, mid=-page.mid)):
-            if turned_round is not None:
-                turned_round.append(f"{shown} is {_as_shown(got.mid, texts[c], read[c], comma)}, the page says {_plain(texts[c])} without a sign: its label has to say which way, such as short or over")
+            if not _WAY_SAID.search(_level(" ".join(map(_plain, cells[c][1:])))):
+                (out if turned_round is None else turned_round).append(f"{shown} is {_as_shown(got.mid, texts[c], read[c], comma)}, the page says {_plain(texts[c])}: "
+                                                                       "write the sign, or a label that says which way, such as Short or Over")
             continue
         out.append(f"{shown} is {_as_shown(got.mid, texts[c], read[c], comma)}, the page says {_plain(texts[c])}: correct what is wrong, or show one more decimal where it is rounded")
     return out
@@ -6685,7 +6693,8 @@ def _as_shown(value, text, cell, comma):
     less = "\u2212" if value < 0 and re.search("[1-9]", number) else ""
     if re.search("[\u0660-\u0669]", s):
         number = number.translate({ord(str(i)): chr(0x660 + i) for i in range(10)} | {ord("."): "\u066b", ord(","): "\u066c"})
-    return re.sub(r"[()]", "", less + lead + number + s[found.end():]).strip()
+    front = (lead, less) if re.search("[-\u2212]", found[1]) else (less, lead)                    # "EUR -5.0m" keeps its sign beside the figure
+    return re.sub(r"[()]", "", "".join(front) + number + s[found.end():]).strip()
 
 
 # --------------------------------------------------------------------------------------------------- figure checks
