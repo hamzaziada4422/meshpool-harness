@@ -1413,10 +1413,10 @@ def _as_is(jid: str) -> bool:
     j = JOBS[jid]
     if not (j.get("stopped") and j.get("done")) or j.get("as_is"):
         return bool(j.get("as_is"))
-    if _kept_already(j):
-        return True
     if str(j.get("request") or "").startswith("[revise deck:"):   # the deck it was changing is still there, whole: a half-made
         return False                                            # "deck v2" next to it was one deck too many (24 December 2026)
+    if _kept_already(j):
+        return True
     got = _partial(j, 0, "The build was stopped by the user before it was finished")
     if not got:
         return False

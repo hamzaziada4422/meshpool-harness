@@ -44,15 +44,16 @@ def stopped() -> bool:
 
 def communicate(p, input=None, timeout: float | None = None) -> tuple:
     """p.communicate(input, timeout) that raises Stopped as soon as the turn it runs for is stopped."""
+    given = () if input is None else (input,)
     if STOP.get() is None:
-        return p.communicate(input, timeout=timeout)
+        return p.communicate(*given, timeout=timeout)
     end = None if timeout is None else time.monotonic() + timeout
     while True:
         left = 0.2 if end is None else min(0.2, max(0.0, end - time.monotonic()))
         try:
-            return p.communicate(input, timeout=left)
+            return p.communicate(*given, timeout=left)
         except subprocess.TimeoutExpired as e:
-            input = None                       # it has it, or gets the rest: given once
+            given = ()                         # it has it, or gets the rest: given once
             if stopped():
                 raise Stopped(p.args, timeout or 0) from None
             if end is not None and time.monotonic() >= end:
