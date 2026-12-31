@@ -810,7 +810,7 @@ def _asks(t: Table, ar: bool = False) -> list[str]:
     if both := [x for r in t.rows[t.heads:] for x, s in zip(r, styles) if not s and either(x)]:
         x = re.search(r"\d+\.\d+", N.digits(both[0]))[0]
         ways = x.replace(".", ""), x.rstrip("0")
-        said.append(f"قد يعني {both[0]} {ways[0]} أو {ways[1]}، ولا شيء في الملف يوضح معنى النقطة ({len(both)} أرقام بقيت كما طبعت)" if ar else
+        said.append(f"قد يعني {both[0]} {ways[0]} أو {ways[1]}، ولا شيء في الملف يوضح معنى النقطة. عدد الأرقام التي بقيت كما طبعت لهذا السبب: {len(both)}" if ar else
                     f"{both[0]} can be {ways[0]} or {ways[1]}, and nothing in the file shows what the point means. Figures left as printed for this: {len(both)}")
     return said + _sums(t, ar)
 
@@ -880,7 +880,8 @@ def to_excel(found: Found, path: str) -> str:
     wb = B.table_workbook("Contents")
     wb.properties.category = "meshpool document tables"
     C, link = wb.active, Font(name=B.FONT, color="0563C1", underline="single")
-    plain, wrap = Font(name=B.FONT), Alignment(wrap_text=True, vertical="top")
+    side = dict(horizontal="right", readingOrder=2) if ar else {}                 # LibreOffice draws a link of two directions over itself without it
+    plain, wrap = Font(name=B.FONT), Alignment(wrap_text=True, vertical="top", **side)
     B.header(C, 1, [say(x) for x in ("Table", "File", "Page", "Unit", "Periods", "Rows", "To check")])
     C.cell(1, 7).alignment = Alignment(horizontal="left", indent=1)
     B.freeze(C, "A2")
@@ -897,7 +898,7 @@ def to_excel(found: Found, path: str) -> str:
         ws = wb.create_sheet(re.sub(r"\s+", " ", name)[:31].strip())
         put(ws, 1, 1, t.title or t.file.stem, B.TITLE_FONT)
         src = put(ws, 2, 1, ", ".join(x for x in (t.file.name, _place(t, ar), t.unit) if x), link)
-        src.hyperlink = Hyperlink(ref=src.coordinate, target=link_to(str(t.file), path))
+        src.hyperlink, src.alignment = Hyperlink(ref=src.coordinate, target=link_to(str(t.file), path)), Alignment(**side)
         put(ws, 3, 1, say("Back to contents"), link).hyperlink = Hyperlink(ref="A3", location="Contents!A1")
         B.header(ws, 5, [_year(x) for x in t.head] if t.heads == 1 else t.rows[0] if t.heads else [f"{say('Column')} {c + 1}" for c in range(len(t.rows[0]))])
         for h in range(1, t.heads):
@@ -922,7 +923,7 @@ def to_excel(found: Found, path: str) -> str:
         check += [f"{say('Not clear on the scan')}: {'; '.join(t.unsure[:10])}"] if t.unsure else []
         check += [f"{say('Belongs to no column')}: {', '.join(t.stray)}"] if t.stray else []
         for c, v in enumerate([t.title or f"{say('Table')} {k}", t.file.name, _place(t, ar), t.unit or say("not stated"), ", ".join(map(N.digits, t.periods)), len(t.rows) - t.heads, "\n".join(check)], start=1):
-            put(C, k + 1, c, v).alignment = wrap if c < 7 else Alignment(wrap_text=True, vertical="top", indent=1)
+            put(C, k + 1, c, v).alignment = wrap if c < 7 else Alignment(wrap_text=True, vertical="top", indent=1, **side)
         C.cell(k + 1, 1).font = C.cell(k + 1, 2).font = link
         C.cell(k + 1, 1).hyperlink = Hyperlink(ref=f"A{k + 1}", location=f"'{ws.title}'!A1")
         C.cell(k + 1, 2).hyperlink = Hyperlink(ref=f"B{k + 1}", target=link_to(str(t.file), path))
