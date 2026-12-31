@@ -59,9 +59,9 @@ def test_a_sheet_of_lines_outside_the_project_is_refused(tmp_path, monkeypatch):
 
 
 # ------------------------------------------------------------------------------------------------ the same everywhere
-def test_an_outside_agent_that_only_edits_has_every_excel_tool_of_the_building_part(monkeypatch):
+def test_an_outside_agent_that_makes_files_has_every_excel_tool_of_the_building_part(monkeypatch):
     from meshpool_harness.agent import office_mcp_server as S
-    monkeypatch.setenv("MH_OFFICE_TOOLS", "edit")
+    monkeypatch.delenv("MH_OFFICE_TOOLS", raising=False)
     assert {"fetch_financials", "document_grid", "document_tables", "excel_map", "excel_trace", "excel_audit", "excel_cases", "excel_template"} <= set(S.tools())
 
 

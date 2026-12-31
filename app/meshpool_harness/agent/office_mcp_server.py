@@ -4575,63 +4575,60 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
 
 S = {"type": "string"}
 NUM, INT, BOOL = {"type": "number"}, {"type": "integer"}, {"type": "boolean"}
-FILES = {"type": "array", "items": S, "description": "Input files (project-relative or absolute)"}
-PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when the user asks; else from their region"}
+FILES = {"type": "array", "items": S}
+PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only if the user asks"}
 # Descriptions stay short: they ride in every request. Option lists (themes, icon sets, edit operations) are in the
 # BRIEF NEEDED answer, in an error message or in find_icon list_sets, which the model reaches only when it needs them.
 TOOLS = {
-    "add_slides": (add_slides, "Add slides to an existing .pptx in its own look, saved into it (Undo keeps the "
-                   "earlier version). 'save as a copy' in the request writes '<name> (updated).pptx'. Never "
-                   "hand-write slides with python-pptx. 5-10 min.",
+    "add_slides": (add_slides, "Add slides to an existing .pptx in its own look, saved into it (Undo keeps the earlier version); 'save as a copy' in "
+                               "the request makes a copy. Never hand-write slides with python-pptx. 5-10 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
-    "revise_slides": (revise_slides, "Build slides of a .pptx again from their words, in meshpool's look; the others stay as they are. "
-                      "For a deck make_deck made, or when the user asks for a new look (redesign, McKinsey style, icons): then "
-                      "every slide, no question first. It does not keep the look of a deck the user has: new words, figures, "
-                      "rows or a chart there are edit_office_file or python-pptx. slides: numbers (optional). "
-                      "5-10 min.",
+    "revise_slides": (revise_slides, "Build slides of a .pptx again from their words, in meshpool's look; the others stay. For a deck make_deck made, "
+                                     "or when the user asks for a new look (redesign, McKinsey style, icons): then every slide, no question first. It "
+                                     "loses the look of the user's own deck: new words, figures, rows or a chart there are edit_office_file or "
+                                     "python-pptx. 5-10 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
-    "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
-                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. It researches the facts "
-                  "itself: call it first, without searching beforehand. Pass the user's figures in their own units. "
-                  "TAM, SAM, SOM nest, in one unit. 2-6 min.",
+    "make_deck": (make_deck, "Build a finished .pptx. An open brief returns questions (BRIEF NEEDED): ask the user, or take the recommendations with "
+                             "brief_ok=true. It does the research: call it first, without searching. Pass the user's figures in their own units. TAM, "
+                             "SAM, SOM nest, in one unit. 2-6 min.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"},
-                   "theme": {"type": "string", "description": "Only when the user asks for one"},
+                   "theme": {"type": "string", "description": "Only if the user asks"},
                    "icon_set": S, "opening": S, "closing": S,
-                   "sources": S, "brief_ok": {"type": "boolean", "description": "Build with the recommendations"},
-                   "save_as": {"type": "string", "description": "The file name the user asked for, or a short one in the language they write in, e.g. deck.pptx"}},
+                   "sources": S, "brief_ok": BOOL,
+                   "save_as": {"type": "string", "description": "The name the user asked for, or a short one in their language, e.g. deck.pptx"}},
                   ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
-    "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer.",
+    "make_document": (make_document, "Save Markdown as a .docx. `brand`: the colours, fonts and page footer the user asked for, in their words.",
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
-    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or image file as text (OCR for scans), list an archive, or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`.",
+    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or "
+                                     "image file as text (OCR for scans), list an archive, or transcribe an audio or video file (timed, with speakers)."
+                                     " `pages`: 1-3,7; `range`: 'Sheet'!A17:F24, values and formulas.",
                       {"path": S, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
-    "document_grid": (document_grid, "Put the same questions to many documents: a row for each file, a column for each question, every answer checked against the words it quotes, with its page. "
-                      "Same call again: only what is missing or changed. A column can build on another: \"Is [Notice period] over 60 days?\", \"Yearly rent: =[Monthly rent]*12\". "
-                      "`save_as`: an .xlsx with links to the sources.",
-                      {"files": {"type": "array", "items": S, "description": "Files or folders"}, "questions": {"type": "array", "items": S}, "answers": {"type": "array", "items": {"type": "object"}, "description": "Only when the result asks for them"},
-                       "save_as": S}, ["files", "questions"]),
-    "document_tables": (document_tables, "Every table printed in PDF, Word and PowerPoint files (scans too) on clean sheets of an .xlsx: figures as numbers, with file, page, unit and periods, and the sums checked.",
-                        {"files": {"type": "array", "items": S, "description": "Files or folders"}, "save_as": S}, ["files"]),
-    "recalc_and_read": (recalc_and_read, "Recalculate an .xlsx in LibreOffice (file unchanged) and return computed "
-                        "values of `cells` (\"'Sheet'!B4\", ranges, names), a `sheet`, or the key outputs; lists every "
-                        "error cell and broken formula. save=true stores the values.",
+    "document_grid": (document_grid, "Ask many documents (or folders) the same questions: a row per file, a column per question, every answer checked, "
+                                     "with its page and words. `save_as`: an .xlsx. `answers`: only when the result asks.",
+                      {"files": {"type": "array", "items": S}, "questions": {"type": "array", "items": S}, "answers": {"type": "array", "items": {"type": "object"}}, "save_as": S},
+                      ["files", "questions"]),
+    "document_tables": (document_tables, "Every table printed in `files` (documents, scans or folders) on clean sheets of an .xlsx, with page, unit and periods.",
+                        {"files": {"type": "array", "items": S}, "save_as": S}, ["files"]),
+    "recalc_and_read": (recalc_and_read, "Recalculate an .xlsx (file unchanged) and return computed values of `cells` ('Sheet'!B4, ranges, names), a "
+                                         "`sheet`, or the key outputs; lists every error cell and broken formula. save=true stores the values.",
                         {"path": S, "cells": {"type": "array", "items": S}, "sheet": S, "save": BOOL}, ["path"]),
-    "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as numbers by year with checks. `pages` optional. Into Excel: fetch_financials with the same path.",
+    "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as numbers by year with checks. Into "
+                                         "Excel: fetch_financials with the same path.",
                         {"path": S, "pages": S}, ["path"]),
-    "company_logo": (company_logo, "A company's logo saved as a file in the folder, found on its own (logo libraries, then "
-                     "the company's website). Use when the user wants a logo; never ask them for the file first.",
+    "company_logo": (company_logo, "Find a company's logo and save it in the folder. Never ask the user for the file first.",
                      {"company": S, "website": S}, ["company"]),
-    "fetch_financials": (fetch_financials, "A company's audited statements (Egypt, the Gulf, US filers) or the user's own report (`path`; scans, Arabic) spread into an .xlsx: every "
-                         "printed line, totals as formulas, balance checks; unclear numbers are flagged. Run first for a DCF or model. `into`: the user's own template or model to fill "
-                         "or bring up to date; `map`: {their line: [printed lines]}.",
+    "fetch_financials": (fetch_financials, "A company's audited statements in an .xlsx: every printed line, totals as formulas, balance checks (Egypt, "
+                                           "the Gulf, US filers from the SEC). Run first for a DCF or model. A report the user has (scanned or PDF, "
+                                           "English or Arabic): give its `path`; unclear numbers are flagged. `into`: the user's own workbook to fill.",
                          {"company": S, "ticker": S, "country": S, "filename": S, "path": S, "pages": S, "into": S, "map": {"type": "object"}}, []),
-    "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
-                      "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
+    "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with source and date, and what "
+                                     "was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
     "edit_office_file": (edit_office_file, "Edit .docx, .xlsx, .xlsm, .pptx or a PDF form. operations: [{op,...}]; [] lists their fields. "
                          "Word: replace_text, insert_after, append_paragraph, delete_paragraph, format_text, "
@@ -4640,16 +4637,15 @@ TOOLS = {
                          "name cells as read), insert_rows, delete_rows, set_format.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
                           "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save a new text, written in Markdown, as a PDF (`filename`), never one from a file that is there already. A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
+    "make_pdf": (make_pdf, "Save a new text in Markdown as a PDF, never one from a file that is there already. A ```chart block with JSON {\"type\": "
+                           "bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
-    "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
-                         "docx). `to` is the target extension; `output` names the result.",
+    "convert_document": (convert_document, "Convert a document (docx, pptx, xlsx, md to pdf; pdf to docx). `to`: the extension.",
                          {"path": S, "to": S, "output": S}, ["path", "to"]),
-    "find_icon": (find_icon, "Find icons by meaning in the open-licence sets; returns set:name and the SVG path. "
-                  "list_sets=true lists the sets.",
+    "find_icon": (find_icon, "Find icons by meaning; returns set:name and the SVG path. list_sets=true lists the sets.",
                   {"query": S, "set": S, "style": {"type": "string", "enum": ["outline", "filled", "duotone"]},
                    "limit": {"type": "integer"}, "list_sets": {"type": "boolean"}}, []),
-    "office_job_status": (office_job_status, "Result of an office job that was still running; of a stopped one, a draft of what it had made.",
+    "office_job_status": (office_job_status, "Result of an office job that was still running; of a stopped one, its draft.",
                           {"job_id": S}, ["job_id"]),
 }
 # The edit helpers: what an agent changing a deck or workbook itself needs, measured as the checks measure. They are
@@ -4953,7 +4949,7 @@ def _as_mcp(fn, props: dict):
 
 EDIT_TOOLS = ("edit_office_file", "read_document", "read_financials", "convert_document", "check_deck", "check_workbook", "check_document",
               "revise_slides", "fit_text", "place_on_grid", "add_chart", "add_table", "write_cells", "recalc_values",
-              "recalc_and_read", "fetch_financials", "document_grid", "document_tables", "excel_map", "excel_trace", "excel_audit", "excel_cases", "excel_template")
+              "recalc_and_read", "excel_map", "excel_trace", "excel_audit")      # the last three: the steps of the guide excel-model-edit
 
 
 def tools() -> dict:

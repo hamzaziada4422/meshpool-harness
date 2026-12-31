@@ -572,6 +572,10 @@ def _lost(path: str, copy: str) -> str:
             "make the change there by hand if you want to keep it.") if lost else ""
 
 
+HOW_TO_FILL = ('To fill it, call excel_template again with values, {"Plan!C4": 1250}, and with sources, {"Plan!C4": "file, page, the words"}, for each figure that was read '
+               "somewhere.\n\n")
+
+
 def excel_template(path: str, values: dict | None = None, sources: dict | None = None, output: str | None = None) -> tuple[str, bool]:
     """The cells of a person's own template that wait for a figure, or, with `values`, a copy with them filled in and nothing else touched
     (engines.sheets.fill_in)."""
@@ -580,7 +584,8 @@ def excel_template(path: str, values: dict | None = None, sources: dict | None =
         return e, True
     try:
         if not values:
-            t = F.as_text(F.read(path))
+            got = F.read(path)
+            t = (HOW_TO_FILL if got["fill"] else "") + F.as_text(got)
             return t if len(t) <= MAX_TEXT else f"{t[:MAX_TEXT]}\n... ({len(t) - MAX_TEXT} more characters cut)", False
         with _Copy() as c:                                               # it gets its name when it is known that something was placed
             made = Path(c.dir) / f"{Path(output or path).stem}{ {'.xltx': '.xlsx', '.xltm': '.xlsm'}.get(Path(path).suffix.lower(), Path(path).suffix)}"
@@ -676,56 +681,54 @@ I = {"type": "integer"}
 N = {"type": "number"}
 B = {"type": "boolean"}
 TOOLS = {
-    "deck_profile": (deck_profile, "Profile a .pptx template or structure deck: every slide's shapes with ids, boxes, "
-                     "font sizes and text capacity, written to a JSON next to it.",
+    "deck_profile": (deck_profile, "Profile a .pptx template or structure deck: every slide's shapes with ids, boxes, font sizes and text capacity, in "
+                                   "a JSON file.",
                      {"path": S, "output": S}, ["path"]),
-    "deck_idmap": (deck_idmap, "Render one slide with every text, chart and table box labelled by shape id (a PNG).",
+    "deck_idmap": (deck_idmap, "A PNG of one slide with every text, chart and table box labelled by shape id.",
                    {"path": S, "slide": I, "output": S}, ["path", "slide"]),
-    "deck_structure": (deck_structure, "Keep, reorder and repeat the slides of a deck or template before filling: `order` is "
-                       "source slide numbers (\"1,2,5,5,11\"; a number twice is duplicated, unlisted slides are dropped).",
-                       {"path": S, "order": S, "output": S}, ["path", "order"]),
-    "deck_fill": (deck_fill, "Write text, tables and chart data into existing shapes of a template deck by shape id, "
-                  "from a JSON spec; makes a new file. A deck this chat made is updated in place when `output` is left out or "
-                  "names the same file.",
+    "deck_structure": (deck_structure, "Keep, reorder and repeat the slides of a deck or template before filling. `order`: source slide numbers, "
+                                       "1,2,5,5,11 (repeat to duplicate, leave out to drop). Makes a new file.", {"path": S, "order": S, "output": S}, ["path", "order"]),
+    "deck_fill": (deck_fill, "Write text, tables and chart data into shapes of a template deck by shape id, from a JSON spec; makes a new file. In the "
+                             "app, a deck this chat made (with make_deck or this tool) is updated in place, unless `output` names another file.",
                   {"path": S, "spec": S, "output": S}, ["path", "spec"]),
-    "deck_check": (deck_check, "Every check on a filled deck: text fit, sample text left over, theme and layouts unchanged, overlaps, "
-                   "numbers, validity. `template`: the file it was filled from; `baseline`: the unfilled structure deck.",
+    "deck_check": (deck_check, "Check a filled deck: text fit, sample text left over, theme/masters/layouts unchanged, overlaps, numbers, OOXML "
+                               "validity. `template`: the file it was filled from; `baseline`: the unfilled structure deck (default: the template).",
                    {"path": S, "template": S, "baseline": S, "slides": S, "requested": S}, ["path"]),
-    "deck_search": (deck_search, "Search the slide library by text, category "
-                    "(chart, hierarchy_org, kpi_metrics, pyramid_funnel...) and scope (full_slide, partial_slide, shape).",
+    "deck_search": (deck_search, "Search the library of consulting slide parts by text, category (chart, hierarchy_org, kpi_metrics, pyramid_funnel...)"
+                                 " and scope (full_slide, partial_slide, shape).",
                     {"text": S, "category": S, "scope": S, "limit": I, "kb": S}, []),
-    "deck_place": (deck_place, "Place a library component (.pptx) into a box on a slide of a deck (inches); makes a "
-                   "new file.", {"path": S, "component": S, "slide": I, "x": N, "y": N, "w": N, "h": N,
+    "deck_place": (deck_place, "Place a library component (.pptx) in a box on a slide (inches); makes a new file.", {"path": S, "component": S, "slide": I, "x": N, "y": N, "w": N, "h": N,
                                  "output": S, "center": B}, ["path", "component", "slide", "x", "y", "w", "h"]),
-    "house_template": (house_template, "No template supplied: build a clean house template from the bundled neutral one, "
-                       "with the slides in `slides` (\"1,4,7\"), recoloured to `rehue` (hex), with `logo`.",
+    "house_template": (house_template, "No template supplied: make one from the bundled neutral template, keeping its `slides` (1,4,7), recoloured to "
+                                       "`rehue` (hex), with `logo`.",
                        {"slides": S, "output": S, "rehue": S, "logo": S, "logo_part": S, "palette": S, "source": S},
                        ["slides", "output"]),
-    "excel_map": (excel_map, "Understand any workbook before changing or checking it: what it is, where the answer is and what moves it most; then problems, "
-                  "outputs, inputs, switches, sheets and the flows between them.", {"path": S}, ["path"]),
-    "excel_trace": (excel_trace, "Trace a cell down to the typed inputs it is built from (or, with down, to what it feeds): label, period, "
-                    "value and formula at each step, and what could not be followed. `depth` stops it earlier.",
+    "excel_map": (excel_map, "Understand a workbook before changing or checking it: what it is, where the answer is, the inputs ranked by how far a "
+                             "tenth more moves it, problems, outputs, switches, sheets and the flows between them.", {"path": S}, ["path"]),
+    "excel_trace": (excel_trace, "Trace a cell to the typed inputs it is built from (with `down`: to what it feeds): label, period, value and formula "
+                                 "at each step, and what could not be followed.",
                     {"path": S, "cell": S, "down": B, "depth": I}, ["path", "cell"]),
-    "excel_whatif": (excel_whatif, "Change inputs (\"Inputs!C8=0.12\", \"Inputs!B3=8%\", \"Inputs!B4=2026-07-01\") in a copy, recalculate, and report "
-                     "what moved: the main results before and after, new errors, checks that now fail. `watch` names cells to follow.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,
+    "excel_whatif": (excel_whatif, "Change inputs (Inputs!B3=8%, Inputs!B4=2026-07-01) in a copy, recalculate, and report the main results before and "
+                                   "after, new errors, checks that now fail. `watch` names cells to follow.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,
                                                      "output": S}, ["path", "sets"]),
-    "excel_cases": (excel_cases, "A main result in a low and a high case, what it depends on most, and what each input has to be for it to reach `limit` (0): a copy with that sheet. "
-                    "`cases`: [{\"input\": \"Inputs!B2\", \"low\": 9, \"high\": 12, \"reason\": \"why these two\"}].",
+    "excel_cases": (excel_cases, "A result in a low and a high case, what moves it most, and what each input must be for it to reach `limit`, on a "
+                                 "sheet of a copy. `cases`: [{input: \"Inputs!B2\", low: 9, high: 12, reason}].",
                     {"path": S, "cases": {"type": "array", "items": {"type": "object"}}, "result": S, "limit": N, "output": S}, ["path", "cases"]),
-    "excel_template": (excel_template, "Fill the user's own template (a form, budget or plan) exactly as it is. Without `values`: its cells to fill. With values {\"Plan!C4\": 1250}: a filled copy, what "
-                       "found no place and what is still empty. `sources`: {cell: file, page, words}.", {"path": S, "values": {"type": "object"}, "sources": {"type": "object"}, "output": S}, ["path"]),
-    "excel_diff": (excel_diff, "What changed between two versions of a workbook: formulas, formulas typed over or cleared, inputs, names, "
-                   "and results that moved.", {"path": S, "other": S, "values": B}, ["path", "other"]),
+    "excel_template": (excel_template, "Fill the user's own template and change nothing else. Without `values` it lists the cells to fill; with {\"Plan!C4\": 1250} it saves a filled copy.",
+                       {"path": S, "values": {"type": "object"}, "sources": {"type": "object"}, "output": S}, ["path"]),
+    "excel_diff": (excel_diff, "What changed between two versions of a workbook: formulas, also those typed over or cleared, inputs, names, results "
+                               "that moved. After an inserted row every row below it is listed too.", {"path": S, "other": S, "values": B}, ["path", "other"]),
     "excel_style": (excel_style, "Read a company workbook's look (fonts, header and input colours, number formats) "
                     "into a style JSON.", {"path": S, "output": S}, ["path"]),
     "excel_restyle": (excel_restyle, "Apply a style JSON to a model by cell role without touching formulas or values; "
                       "makes a copy.", {"path": S, "style": S, "output": S}, ["path", "style"]),
-    "excel_audit": (excel_audit, "What is wrong with a workbook, whoever made it: slips in the logic, errors, circles, balances and checks, the largest effect first, "
-                    "each with its cell and repair; then questions, what was checked and what was not. Looks come last and are nothing to repair.",
+    "excel_audit": (excel_audit, "What is wrong with a workbook: slips in the logic, error values, circles, balances and checks, the largest effect "
+                                 "first, each with its cell, effect and repair; then questions, what was checked and what was not. Looks come last and "
+                                 "are nothing to repair. `style`: judge looks by a company's colours.",
                     {"path": S, "style": S, "strict": B}, ["path"]),
 }
 
 from engines.office_kits.route import office_find  # noqa: E402  (route reads TOOLS lazily)
 
-TOOLS["office_find"] = (office_find, "Start here for deck and workbook work: describe the task in a few words and get the route "
-                        "(tools in order), the skill to follow, the checks that must pass and the mistakes to avoid.", {"query": S, "limit": I}, ["query"])
+TOOLS["office_find"] = (office_find, "Start here for deck and workbook work: describe the task in a few words and get the tools in order, the skill, "
+                                     "the checks that must pass and the mistakes to avoid.", {"query": S, "limit": I}, ["query"])

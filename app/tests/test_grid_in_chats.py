@@ -191,11 +191,13 @@ def test_the_excel_panel_offers_it_and_keeps_out_the_tools_that_write_files():
         assert L.file_tool(O + name), name
 
 
-def test_an_outside_agent_that_only_edits_has_the_reading_tools(monkeypatch):
+def test_an_outside_agent_has_the_grid_when_it_makes_a_file_and_the_steps_of_the_guide_when_it_edits_one(monkeypatch):
+    """An agent asked to change a file maps, traces and audits it (skill excel-model-edit). A table from many documents is a new file: the full set."""
     from meshpool_harness.agent import office_mcp_server as S
+    assert {"document_grid", "document_tables", "excel_map", "excel_trace", "excel_audit"} <= set(S.tools())
     monkeypatch.setenv("MH_OFFICE_TOOLS", "edit")
     have = set(S.tools())
-    assert {"document_grid", "document_tables", "excel_map", "excel_trace", "excel_audit"} <= have, have
+    assert {"excel_map", "excel_trace", "excel_audit"} <= have, have
     assert "make_deck" not in have and "edit_office_file" in have
 
 

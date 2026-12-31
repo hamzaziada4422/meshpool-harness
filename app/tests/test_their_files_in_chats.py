@@ -26,6 +26,7 @@ def test_a_template_is_listed_and_filled(tmp_path):
     F.template(tmp_path / "plan.xlsx")
     text, bad = D.office("excel_template", tmp_path, path="plan.xlsx")
     assert not bad and "Sales | 2026 Plan!C4, 2027 Plan!D4" in text and "empty" in text, text
+    assert "values" in text and "sources" in text, "the list says how to fill it"
     text, bad = D.office("excel_template", tmp_path, path="plan.xlsx", values={"Plan!C4": 5000, "Plan!K40": 7}, sources={"Plan!C4": "till.csv, line 9"})
     assert not bad and "Plan!K40" in text and "till.csv, line 9" in text and "Still empty" in text, text
     out = next(p for p in tmp_path.glob("*.xlsx") if p.name != "plan.xlsx")
