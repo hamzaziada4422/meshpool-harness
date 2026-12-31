@@ -93,6 +93,28 @@ def test_a_new_line_among_rates_keeps_their_format_when_it_can_be_a_rate(folder)
     assert column_b(folder) == [(0.12, "0.0%"), (0.14, "0.0%"), (0.09, "0.0%")]
 
 
+RATES = [("0%", (0.10, 0.12), ("0.15", "0", "-0.03", "0.2")), ("0%", (1.05, 1.12), ("1.08", "0.97", "١٫٠٨")),
+         ('0"%"', (12, 14), ("15", "9.5"))]
+NO_RATES = [("0%", (0.10, 0.12), ("1,250.5", "300", "(500)", "$0.50", "1.08")), ("0%", (1.05, 1.12), ("300",)),
+            ('0"%"', (12, 14), ("1,250.5", "(500)"))]
+
+
+@pytest.mark.parametrize("kind", ["set_cell", "set_range", "add_row"])
+@pytest.mark.parametrize("fmt, above, given, rate", [(*x[:2], g, r) for r, xs in ((True, RATES), (False, NO_RATES))
+                                                     for x in xs for g in x[2]])
+def test_every_step_keeps_the_format_for_a_figure_that_fits_the_rates_above(folder, kind, fmt, above, given, rate):
+    book(folder, "Region", "Rate", "General")
+    wb = openpyxl.load_workbook(folder / "plan.xlsx")
+    for name, v in zip(("North", "South"), above):
+        wb["Plan"].append([name, v])
+        wb["Plan"].cell(wb["Plan"].max_row, 2).number_format = fmt
+    wb.save(folder / "plan.xlsx")
+    edit("plan.xlsx", {"set_cell": {"op": "set_cell", "sheet": "Plan", "cell": "B4", "value": given},
+                       "set_range": {"op": "set_range", "sheet": "Plan", "range": "A4:B4", "values": [["East", given]]},
+                       "add_row": {"op": "add_row", "sheet": "Plan", "values": ["East", given]}}[kind])
+    assert ("%" in column_b(folder)[3][1]) == rate
+
+
 def test_formats_that_fit_are_still_taken_from_above(folder):
     for above, typed, want in ((0.1, "12.5%", (0.125, "0%")), (1250, "980", (980, '"€"#,##0'))):
         book(folder, "First", above, want[1])
