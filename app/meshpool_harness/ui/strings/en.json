@@ -1138,7 +1138,6 @@
  "chat.build_plan": "Build this plan",
  "chat.keep_planning": "Keep planning",
  "chat.copy_code": "Copy this code",
- "chat.copied": "Copied",
  "chat.no_copy": "Could not copy.",
  "chat.preview_code": "Preview this {lang}",
  "chat.code_text": "text",

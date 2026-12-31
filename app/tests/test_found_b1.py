@@ -143,6 +143,62 @@ def test_two_tables_do_not_run_together():
     assert text.count("Branch") == 2 and text.index("+15.4%") < text.rindex("Branch")
 
 
+MORE = {"no word in the first head": "|| Q1 | Q2 |\n|---|---|---|\n|| 1,250 | 7 |\n| Rent || 180 |",
+        "a row with one cell too many": "| Item | EGP |\n|---|---|\n| Rent | 1,250 | 9,875 |",
+        "an account number": table(["Bank", "IBAN", "Fee", "Held", "Rate"], [["CIB", "EG380019000500000000263180002", "-", "(1,250)", "4%"]]),
+        "sides given": "| Name | Mid | Sum |\n|:--|:-:|--:|\n| Rent | b2 | 1 |\n| Longer | c3 | -1,000.50 |",
+        "wide letters": table(["\u9879\u76ee", "\u4e5d\u6708"], [["\u79df\u91d1", "1,250"], ["\u5de5\u8d44", ""]])}
+
+
+@pytest.mark.parametrize("width", [80, 40, 24])
+@pytest.mark.parametrize("name", MORE)
+def test_other_tables_keep_every_figure_too(name, width):
+    lines = shown(MORE[name], width)
+    text = "".join("".join(lines).split())
+    assert not any("\u2026" in ln for ln in lines) and all(R.vlen(ln) <= width for ln in lines)
+    for figure in re.findall(r"(?<![\w.,])[(+-]?[A-Z]{0,2}\d[\d.,]*[%)]?", MORE[name]):
+        assert figure in text and (len(figure) > 20 or any(figure in ln for ln in lines)), (figure, "\n".join(lines))
+
+
+def test_an_empty_cell_at_either_end_keeps_its_place():
+    lines = [ln[2:] for ln in shown(MORE["no word in the first head"]) if ln.strip()]
+    q1, q2 = lines[0].index("Q1"), lines[0].index("Q2")
+    assert lines[2].index("1,250") + 5 == q1 + 2 and lines[3].index("180") + 3 == q2 + 2 and lines[3].startswith("Rent")
+
+
+def test_a_cell_may_hold_a_bar_two_lines_or_only_a_dash():
+    text = "\n".join(shown("| Do | Note |\n|---|---|\n| a \\| b | one<br>two |\n| - | - |\n| -- | 5 |"))
+    assert "a | b" in text and "<br>" not in text and re.search(r"one *\n +\u2502 two", text) and re.search(r"-- +\u2502 +5", text)
+    assert re.search(r"(?m)^ +- +\u2502 +-$", text), "a row of dashes is a row"
+
+
+def test_a_line_that_only_starts_with_a_bar_is_no_table():
+    assert "|x| is the size of x" in "\n".join(shown("|x| is the size of x\n")) and "|x|" in "\n".join(shown("|x|"))
+
+
+def test_while_a_table_comes_its_last_lines_stand_above_the_working_line():
+    out = S.FakeTTY()
+    t = T.Terminal(out=out, width=60, depth=0, interactive=True, clock=lambda: 0.0)
+    t.turn_begin()
+    t.emit({"type": "text_delta", "text": BRANCHES.rsplit("\n", 1)[0] + "\n| Tot"})
+    text = vt.render(out.getvalue(), 60).text()
+    assert "Zamalek" in text and "| Tot" in text and text.index("Tot") < text.index("Thinking")
+    t.emit({"type": "stream_reset"})
+    t.emit({"type": "text_delta", "text": BRANCHES})
+    t.emit({"type": "turn_end"})
+    text = vt.render(out.getvalue(), 60).text()
+    assert text.count("Zamalek") == 1 and text.count("1,250") == 1, "a reply that starts again leaves no half table"
+
+
+def test_an_old_console_gets_plain_lines(monkeypatch):
+    monkeypatch.setattr(R, "ASCII", [True])
+    out = S.FakeTTY()
+    t = T.Terminal(out=out, width=80, depth=0, interactive=True, clock=lambda: 0.0)
+    t.emit({"type": "assistant", "text": BRANCHES, "streamed": False})
+    text = out.getvalue()
+    assert not re.search("[\u2500-\u257f]", text) and re.search(r"Smouha +\| +\| +940 \|", text)
+
+
 def test_what_is_no_table_reads_as_before():
     lines = [x.rstrip() for x in shown("```\n| a | b |\n|---|---|\n| 1 |   |\n```\nUse a | b here.\n- one\n- two\n")]
     assert any("| a | b |" in x for x in lines) and any("| 1 |   |" in x for x in lines), "code stays as written"
@@ -279,6 +335,94 @@ def test_an_editor_gets_nothing_for_a_promise_taken_out_and_a_note_as_before():
                     {"type": "reply_trim", "text": SAID}) == said
     assert over_acp({"type": "text_delta", "text": SAID}, {"type": "assistant", "text": SAID, "streamed": True},
                     {"type": "reply_trim", "text": SAID + "\n\n" + LINE, "note": "\n\n" + LINE}) == SAID + "\n\n" + LINE
+
+
+@pytest.mark.parametrize("said, now, want", [
+    ("The file is ready. I'll check it next.", "The file is ready.", ""),                       # a promise inside a paragraph
+    ("- Rent 5\n- Wages 7\n- Power 9", "- Rent 5\n- Wages 8\n- Power 9", "- Wages 8"),
+    (f"Here:\n\n{BRANCHES}\n\nDone.", f"Here:\n\n{BRANCHES.replace('2,250', '2,350')}\n\nDone.", BRANCHES.replace("2,250", "2,350")),
+    ("```\na = 1\n\nb = 2\n```", "```\na = 1\n\nb = 3\n```\n\nRun it.", "```\na = 1\n\nb = 3\n```\n\nRun it."),
+    ("1. Open it.\n2. Save it.", "1. Open it.\n2. Save it as a copy.", "2. Save it as a copy."),
+    ("Costs fell by 4%.", "Costs fell by -4%.", "Costs fell by -4%."),
+    ("\u0627\u0644\u062a\u0643\u0644\u0641\u0629 \u0665\u0660. \u062a\u0645.", "\u0627\u0644\u062a\u0643\u0644\u0641\u0629 \u0665\u0660. \u062a\u0645. \u0631\u0627\u062c\u0639 \u0627\u0644\u0631\u0642\u0645.", "\u0631\u0627\u062c\u0639 \u0627\u0644\u0631\u0642\u0645."),
+    ("Ask Dr. Hana first. Then send it.", "Ask Dr. Mona first. Then send it.", "Ask Dr. Mona first."),
+    ("Yes.", "Yes.\n\nYes.", "Yes."),
+    # nothing of these is new to the person
+    ("One. Two.\n\nThree.", "Three.\n\nOne.\nTwo.", ""), ("It is done \u2014 The file is saved.", "It is done. The file is saved.", ""),
+    ("- a\n- b", "- a\n\n- b\n", ""), ("Total: 5.\n", "Total: 5", ""), ("", "", "")])
+def test_what_is_new_in_a_corrected_answer(said, now, want):
+    assert R.added_to_answer(said, now) == want
+
+
+CHECKED = "Checked: report.docx was made and opens."
+
+
+def test_the_checked_line_of_the_turn_is_not_taken_for_an_added_one():
+    """The app's own agent puts it under the answer in the event; the screen has it already, and -p sends it to stderr."""
+    for mode in ({}, {"interactive": False}, {"interactive": False, "print_mode": True}):
+        out, err = (S.FakeTTY() if not mode else io.StringIO()), io.StringIO()
+        t = T.Terminal(out=out, err=err if "print_mode" in mode else None, width=100, depth=0, clock=lambda: 0.0, **{"interactive": True, **mode})
+        if not mode:
+            t.turn_begin()
+        for e in ({"type": "text_delta", "text": SAID}, {"type": "assistant", "text": SAID, "streamed": True},
+                  {"type": "look_line", "text": CHECKED, "look": True}, {"type": "reply_trim", "text": f"{SAID}\n\n{LINE}"},
+                  {"type": "reply_trim", "text": f"{SAID}\n\n{CHECKED}\n\n{LINE}"} if "print_mode" not in mode else {"type": "usage"},
+                  {"type": "turn_end"}):
+            t.emit(e)
+        t.flush_held()
+        text = " ".join((vt.render(out.getvalue(), 100).text() if not mode else out.getvalue()).split())
+        assert (text.count(LINE), text.count("Costs rose")) == (1, 1), mode
+        assert text.count(CHECKED) == (0 if "print_mode" in mode else 1), mode
+    assert over_acp({"type": "assistant", "text": SAID, "streamed": False}, {"type": "look_line", "text": CHECKED},
+                    {"type": "reply_trim", "text": f"{SAID}\n\n{CHECKED}"}) == SAID
+
+
+def test_p_adds_the_line_when_the_answer_is_written_already():
+    out = io.StringIO()
+    t = T.Terminal(print_mode=True, out=out, err=io.StringIO(), interactive=False)
+    for e in ({"type": "assistant", "text": SAID, "streamed": False}, {"type": "plan", "entries": []},
+              {"type": "reply_trim", "text": SAID + "\n\n" + LINE}, {"type": "turn_end"}):
+        t.emit(e)
+    t.flush_held()
+    assert out.getvalue().strip() == SAID + "\n\n" + LINE
+
+
+def whole_run(monkeypatch, proj, capfd, said, line, **kw):  # noqa: F811
+    """A turn through the app's own agent and its own check at the end; only the reader of the files is scripted."""
+    from meshpool_harness.agent import honesty as CL
+    monkeypatch.setattr(CL, "verify_turn", lambda *a, **k: {"line": line, "result": {}})
+    script(monkeypatch, said)
+    rc = T.main(str(proj), no_mcp=True, prompt="how are costs?", **kw)
+    return rc, capfd.readouterr().out
+
+
+def test_the_line_of_the_last_check_is_in_the_answer_of_p_and_in_its_json(monkeypatch, proj, capfd):  # noqa: F811
+    import json
+    _, out = whole_run(monkeypatch, proj, capfd, SAID, LINE)
+    assert out.strip() == SAID + "\n\n" + LINE
+    _, out = whole_run(monkeypatch, proj, capfd, SAID, LINE, json_out="json")
+    assert json.loads(out.strip().splitlines()[-1])["result"] == SAID + "\n\n" + LINE
+
+
+def test_a_line_the_history_did_not_get_is_in_the_json_result_too(monkeypatch, proj, capfd):  # noqa: F811
+    """With a "Checked:" line under the answer the check does not find the reply in the history and leaves it as it was."""
+    import json
+
+    from meshpool_harness.agent import core
+    was = core.Agent._claims_gate
+
+    def looked(self, g, final):
+        self.last_look = {"turn": getattr(self, "_turn_no", 0), "line": CHECKED}
+        self.emit({"type": "look_line", "text": CHECKED, "look": True})
+        return was(self, g, final + "\n\n" + CHECKED)
+    monkeypatch.setattr(core.Agent, "_claims_gate", looked)
+    _, out = whole_run(monkeypatch, proj, capfd, SAID, LINE, json_out="json")
+    r = json.loads(out.strip().splitlines()[-1])
+    assert r["result"] == SAID + "\n\n" + LINE and r["checked"] == CHECKED
+    _, out = whole_run(monkeypatch, proj, capfd, SAID, LINE)
+    assert out.strip() == SAID + "\n\n" + LINE
+    _, out = whole_run(monkeypatch, proj, capfd, SAID, "", json_out="json")
+    assert json.loads(out.strip().splitlines()[-1])["result"] == SAID
 
 
 # ---------- --attach without -p ------------------------------------------------------------------------------------------------------------

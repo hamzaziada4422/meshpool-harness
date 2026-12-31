@@ -94,6 +94,43 @@ def test_names_without_spaces_work_as_before(desk, typed, names):
     assert Chat(desk).attach(typed)[0] == names
 
 
+MAC = "Screenshot 2026-11-30 at 3.15.02\u202fPM.png"            # what a Mac calls a screenshot: a narrow space before PM
+
+
+@pytest.mark.parametrize("typed,names", [
+    (f"{ONE} bank slip.jpg", [ONE, "bank slip.jpg"]), ("Stan's book.jpg till.png", ["Stan's book.jpg", "till.png"]), (f"till.png   {ONE}", ["till.png", ONE]),
+    ("'Stan'\\''s book.jpg'", ["Stan's book.jpg"]), ("~/'my pictures'/\"shop front.png\"", ["shop front.png"]), (f'"{ONE}', [ONE]), (f"\u201c{ONE}\u201d", [ONE]),
+    (MAC, [MAC]), (MAC.replace(" ", "\\ "), [MAC]), (f"\"{ONE}\" C:\\Scans\\till.png", [ONE, "C:\\Scans\\till.png"]),
+    ("cash\\ book\\ page.jpg C:\\Scans\\till.png", [ONE, "C:\\Scans\\till.png"])])
+def test_other_ways_a_name_arrives(desk, typed, names):
+    (desk / MAC).write_bytes(PNG)
+    assert Chat(desk).attach(typed)[0] == names
+
+
+@pytest.mark.parametrize("typed,named", [(f"{ONE} no such page.jpg", "no such page.jpg"), ("no\\ such\\ page.jpg till.png", "no such page.jpg"),
+                                         ("no such page.jpg till.png", "no such page.jpg"), ("Nour's page.jpg", "Nour's page.jpg"), ("x" * 5000 + " y", "x" * 5000 + " y")])
+def test_the_one_that_is_missing_is_named(desk, typed, named):
+    c = Chat(desk)
+    with pytest.raises(ValueError) as e:
+        c.cmd_attach(typed)
+    assert str(e.value) == f"Attachment not found: {named}" and c.pending_attach is None
+
+
+def test_a_second_attach_adds_to_the_first(desk):
+    c = Chat(desk)
+    (desk / "nour@work.csv").write_text("a\n1\n", encoding="utf-8")
+    c.cmd_attach(ONE)
+    c.cmd_attach("sales 2026.csv")
+    c.cmd_attach("nour@work.csv")
+    c.cmd_attach(f"till.png {ONE}")
+    text, images = c.pending_attach
+    assert text == "Attached: @sales 2026.csv @nour@work.csv" and [i["name"] for i in images] == [ONE, "till.png"]
+    assert "2 image(s) and 2 file(s) will go with your next message." in S.screen(c.out).text()
+    with pytest.raises(ValueError):
+        c.cmd_attach("gone.png")
+    assert c.pending_attach == (text, images)               # what waits still waits
+
+
 def test_no_name_says_how(desk):
     c = Chat(desk)
     c.cmd_attach("")
@@ -162,6 +199,38 @@ def test_where_no_key_can_be_pressed_none_is_named():
     assert more(text) == 41 and "ctrl" not in text.lower()
 
 
+def test_one_very_long_line_is_shortened_too_and_ctrl_o_has_it_all():
+    words = [f"word{i:03d}" for i in range(400)]
+    t, out = ran("python -c '" + " ".join(words) + "'")
+    text = S.screen(out).text()
+    assert "word000" in text and "word399" not in text and "ctrl+o" in text.lower() and more(text) is None and len(text.splitlines()) < 16
+    t.expand_last()
+    full = "".join(ln.strip() for ln in S.screen(out).text().splitlines()).replace(" ", "")
+    assert all(w in full for w in words)
+
+
+@pytest.mark.parametrize("n,wide,left", [(20, 250, 18), (5, 250, 3), (7, 120, 3)])
+def test_long_lines_do_not_make_the_count_wrong(n, wide, left):
+    """What is counted is the lines of the script not reached, whatever the width of the window."""
+    lines, _ = R.shell_block("\n".join(f"L{i:02d} " + "x" * wide for i in range(1, n + 1)), "ok", 1.0, R.Style(0), 100)
+    text = "\n".join(lines)
+    assert more(text) == left and f"L{n - left:02d} " in text and f"L{n - left + 1:02d} " not in text and all(R.vlen(ln) <= 100 for ln in lines)
+
+
+@pytest.mark.parametrize("command", ["git log --oneline -20 -- " + " ".join(f"reports/branch_{i}/november.md" for i in range(22)), "", "a\n\nb\n\nc\n\n",
+                                     "cat > a.md <<'EOF'\n# Title\ntext\nEOF"])
+def test_an_ordinary_command_is_shown_whole(command):
+    lines, _ = R.shell_block(command, "", 1.0, R.Style(0), 100)
+    assert command.replace("\n", "").replace(" ", "") in "".join(lines).replace(" ", "") and "…" not in "".join(lines)
+
+
+@pytest.mark.parametrize("depth", [24, 0])
+@pytest.mark.parametrize("width", [20, 30])
+def test_a_long_script_in_a_narrow_window(width, depth):
+    lines, _ = R.shell_block(lines_of(45), "ok", 1.0, R.Style(depth), width, meta="(timeout 60s)")
+    assert all(R.vlen(ln) <= width for ln in lines) and "41 more" in "\n".join(lines)
+
+
 def test_the_question_before_a_run_shows_every_line():
     t, out, _ = S.make_terminal()
     shots = []
@@ -204,6 +273,19 @@ def test_code_suggests_what_it_did(monkeypatch, proj):  # noqa: F811
                         "find where errors are logged", "write tests for <filepath>"}
 
 
+def test_the_hints_follow_the_chat_when_its_mode_is_switched():
+    t, out, _ = S.make_terminal()
+    t.agent = SimpleNamespace(profile="code")
+    assert 'Try "fix the failing test' in S.idle(t, out).text()
+    t.agent = SimpleNamespace(profile="work")               # /mode work, or /resume into a Work chat
+    shot = S.idle(t, out).text()
+    assert not re.search(CODING, re.findall(r'Try "([^"\n]+)"', shot)[-1])
+
+
+def test_every_hint_fits_a_small_window():
+    assert all(R.vlen(f'Try "{h}"') <= 76 for h in T.PLACEHOLDERS + T.WORK_PLACEHOLDERS)
+
+
 def header(cwd, width=100):
     out = S.FakeTTY()
     t = T.Terminal(out=out, width=width, depth=0, interactive=True, clock=lambda: 0.0)
@@ -225,6 +307,12 @@ def test_a_folder_outside_home_keeps_its_path(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     for p in ("/srv/share", str(tmp_path / "home2")):
         assert header(p, 200).rstrip().endswith(p)
+
+
+def test_a_label_and_an_arabic_folder_in_the_header(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    assert "~/projects/demo" in S.startup_scene()[2].text()
+    assert header(tmp_path / "home" / "حسابات الفرع").rstrip().endswith("~/حسابات الفرع")
 
 
 ARABIC = "راجع كشف حساب البنك الأهلي عن شهر نوفمبر وقارنه بدفتر النقدية ثم اكتب لي قائمة بالمبالغ التي لا تظهر في الكشف مع سبب كل فرق وتاريخه"
@@ -278,6 +366,64 @@ def test_a_word_longer_than_the_line_is_still_all_there(where):
     word = "https://example.com/" + "statement-2026-11-" * 8 + "end"
     lines = where(f"See {word} please", 60)
     assert word in "".join(ln.replace("❯", "").strip() for ln in lines) and all(R.vlen(ln) <= 60 for ln in lines)
+
+
+def beside(kind):
+    def line(text, width):
+        out = S.FakeTTY()
+        T.Terminal(out=out, width=width, depth=0, interactive=True, clock=lambda: 0.0).emit({"type": kind, "text": text})
+        return [ln.replace("Checked: ", "") for ln in vt.render(out.getvalue(), width).lines()]
+    return line
+
+
+def told(text, width):
+    """-p at a terminal: what is said between the steps, on stderr."""
+    err = S.FakeTTY()
+    t = T.Terminal(print_mode=True, out=S.FakeTTY(), err=err, width=width, depth=0, interactive=False)
+    t.emit({"type": "text_delta", "text": text})
+    t.emit({"type": "assistant", "text": text, "streamed": True, "has_tools": True})
+    return vt.render(err.getvalue(), width).lines()
+
+
+@pytest.mark.parametrize("text", [ARABIC, ENGLISH, MARKS, "Vergleiche den Kontoauszug mit dem Kassenbuch und nenne die Verbindlichkeitsrückstellungen, die im Auszug fehlen",
+                                  "راجع ملف budget 2026.xlsx ثم قارن EBITDA مع 1,250,000 جنيه و٪٤٫٥ من المبيعات واكتب الفرق في سطر واحد"],
+                         ids=["arabic", "english", "vowel signs", "german", "mixed"])
+@pytest.mark.parametrize("where", [echoed, answered, printed, told, *map(beside, ("look_line", "status", "checks_line", "goal_check"))],
+                         ids=["echoed", "answered", "printed", "told", "look line", "status", "checks line", "goal check"])
+def test_nor_in_other_places_and_languages(where, text):
+    for width in (36, 60, 61, 79):
+        lines = where(text, width)
+        assert " ".join(" ".join(lines).replace("❯", " ").split()) == bare(text), "\n".join(lines)
+
+
+@pytest.mark.parametrize("tty", [True, False])
+def test_p_says_the_lines_beside_the_answer_the_same_way(tty):
+    import io
+    err = S.FakeTTY() if tty else io.StringIO()
+    T.Terminal(print_mode=True, out=io.StringIO(), err=err, width=60, depth=0, interactive=False).emit({"type": "status", "text": ENGLISH})
+    lines = err.getvalue().splitlines()
+    assert " ".join(" ".join(lines).split()) == ENGLISH and (len(lines) > 1 and max(map(len, lines)) <= 60) is tty
+
+
+def test_a_line_beside_the_answer_keeps_its_own_lines():
+    out = S.FakeTTY()
+    T.Terminal(out=out, width=60, depth=0, interactive=True, clock=lambda: 0.0).emit({"type": "status", "text": "one\n  two"})
+    assert vt.render(out.getvalue(), 60).lines()[:2] == ["  one", "    two"]
+
+
+def test_p_keeps_code_tables_and_links_in_one_piece():
+    code, row = "x = " + " + ".join(f"value_{i}" for i in range(12)), "| " + " | ".join(f"column {i}" for i in range(12)) + " |"
+    link = "- https://example.com/" + "statement-2026-11-" * 8 + "end"
+    same = f"```python\n{code}\n~~~\n{code}\n```\n{row}\n{link}\n\n  - short  one"
+    assert R.fold(same, 60) == same
+    assert R.fold(f"~~~\n{code}\n~~~\n{ENGLISH}", 60).startswith(f"~~~\n{code}\n~~~\nCompare the November bank statement with the cash book, then\n")
+
+
+def test_a_very_long_answer_is_folded_at_once():
+    import time
+    t0 = time.perf_counter()
+    assert "".join(R.fold("كلمة " * 40000 + "x" * 100000, 80).split()) == "كلمة" * 40000 + "x" * 100000
+    assert time.perf_counter() - t0 < 5
 
 
 def test_what_you_typed_keeps_its_lines_and_spaces():
