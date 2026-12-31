@@ -326,9 +326,83 @@ def _old_total(s, now: list, new: dict) -> bool:
     return False
 
 
+_NUMBER = re.compile(r"\d+(?:[.,\u066b\u066c]\d+)*")
+
+
+def _written(text: str) -> list:
+    """The numbers in a text: [(as written, value, decimals)]."""
+    out = []
+    for m in _NUMBER.findall(text):
+        plain = re.sub(r"[,\u066c](?=\d{3}(?!\d))", "", m).replace("\u066b", ".").replace(",", ".")
+        if plain.count(".") < 2:
+            out.append((m, float(plain), len(plain.partition(".")[2])))
+    return out
+
+
+def _is(value: float, shown: float, places: int) -> bool:
+    """Whether a figure is this value, rounded to its decimals, whatever the sign."""
+    return abs(abs(value) - shown) <= 0.500001 * 10 ** -places
+
+
+def _labels_in_words(now: list, n: int) -> str:
+    """The labels somebody wrote as words with figures in them show the figure of their point from now on. Where they
+    can't, as over the bars of a bridge, which stand on one that nobody sees, the step is not done."""
+    hidden = any(s._element.find(f"{qn('c:spPr')}/{qn('a:noFill')}") is not None for s in now)
+    found = []
+    for s in now:
+        if any(re.search(r"\d", v.text or "") for e in s._element.iter() if etree.QName(e).localname == "dlblRangeCache" for v in e.iter()):
+            raise NotDone(f"the labels of {s.name} on slide {n} are read from cells and would keep the old figures: {_AGAIN}")
+        for lab in s._element.iter(qn("c:dLbl")):
+            tx = lab.find(qn("c:tx"))
+            text = "" if tx is None else _plain(tx) or "".join(v.text or "" for v in tx.iter(qn("c:v")))
+            if not re.search(r"\d", text):
+                continue
+            value = dict(enumerate(s.values)).get(int(lab.find(qn("c:idx")).get("val")))
+            own = value is not None and "+" not in text and (value < 0) == bool(re.search("[-\u2212(]", text)) and [
+                _is(value, x, k) for _m, x, k in _written(text)] == [True]
+            if hidden and not own:
+                raise NotDone(f"the labels of the chart on slide {n} are written as words ({text!r}) and would keep the old figures: {_AGAIN}")
+            found.append((lab, tx, text))
+    for lab, tx, _text in found:
+        rpr, show = next(tx.iter(qn("a:rPr")), None), lab.find(qn("c:showVal"))
+        fmt = lab.getparent().find(qn("c:numFmt")) if lab.find(qn("c:numFmt")) is None else None
+        if rpr is not None and lab.find(qn("c:txPr")) is None:       # the words had a look: the figure has it too
+            lab.get_or_add_txPr()
+            old = next(lab.find(qn("c:txPr")).iter(qn("a:defRPr")))
+            new = copy.deepcopy(rpr)
+            new.tag = qn("a:defRPr")
+            old.getparent().replace(old, new)
+        if fmt is not None:
+            tx.addnext(copy.deepcopy(fmt))
+        lab.remove(tx)
+        if show is not None:
+            show.set("val", "1")
+    return f"; labels that were words show the figure now: {', '.join(t for *_x, t in found)}"[:300] if found else ""
+
+
+_AGAIN = "run the script that made this page again with the new figures, or make the page anew"
+
+
+def _describe(frame, slide, old: list, cats: list, rows: list):
+    """The text for people who can't see the chart, with the new figures where it had figures."""
+    about = frame._element.nvGraphicFramePr.cNvPr
+    if not re.search(r"\d", about.get("descr") or ""):
+        return
+    head = about.get("descr").split(". ")[0]
+    seen = {m for t in [*map(str, cats), *(name for name, *_ in rows), *(_plain(p) for p in slide._element.iter(qn("a:p")))] for m in _NUMBER.findall(t)}
+    if any(m not in seen or any(_is(v, x, k) for v in old) for m, x, k in _written(head)):
+        chart = frame.chart
+        head = (chart.chart_title.text_frame.text if chart.has_title and chart.chart_title.has_text_frame else "") or "Chart"
+    say = lambda v: "; ".join(f"{x:.10g}" for x in v) if isinstance(v, list) else f"{float(v):.10g}"             # noqa: E731
+    text = f"{head}. " + "; ".join(f"{name}: " + ", ".join(f"{c} {say(v)}".strip() for c, v in zip(cats or [""] * len(vs), vs) if v is not None)
+                                   for name, _own, vs in rows)
+    about.set("descr", text if len(text) <= 900 else text[:900].rpartition(",")[0])
+
+
 def _set_chart_data(prs, o, ctx):
     slide, n = _slide(prs, o)
-    chart = _named(slide, n, o.get("shape"), lambda s: s.has_chart, "chart").chart
+    frame = _named(slide, n, o.get("shape"), lambda s: s.has_chart, "chart")
+    chart = frame.chart
     series = o.get("series")
     if not isinstance(series, dict) or not any(series.values()) or not all(v is None or isinstance(v, list) for v in series.values()):
         raise NotDone('set_chart_data needs `series` like {"name": [figures]}')
@@ -340,7 +414,8 @@ def _set_chart_data(prs, o, ctx):
     series = {str(k): v if xy or v is None else [None if x is None else float(x) for x in v] for k, v in series.items()}
     if not xy and any(v is not None and len(v) != len(cats) for v in series.values()):
         raise NotDone(f"each series needs {len(cats)} figures, one per category")
-    now = list(chart.series)
+    now = every = list(chart.series)
+    old = [v for s in every for v in s.values if v is not None]
     names = [s.name for s in now]
     left, fresh = [s for s in now if s.name not in series], [k for k in series if k not in names]
     stay, said, rows = ", ".join(s.name or "one without a name" for s in left), "", []
@@ -374,11 +449,13 @@ def _set_chart_data(prs, o, ctx):
         one = data.add_series(name, number_format=own)
         for p in values:
             one.add_data_point(*(float(x) for x in p))
+    said += _labels_in_words(every, n)
     for s in now:                                          # out by name: replace_data takes the last ones away
         if series.get(s.name, 0) is None:
             s._element.getparent().remove(s._element)
     chart.replace_data(data)
     _free_axis(chart, {i: values for i, (_name, _own, values) in enumerate(rows)})
+    _describe(frame, slide, old, cats, rows)
     return f"chart on slide {n} given its new figures{said}"
 
 

@@ -196,3 +196,75 @@ def test_the_points_of_the_other_series_stay(folder, kind, points):
                   for s in frame(folder).chart.series)
     assert shops == [list(c) for c in zip(*points)] and "as before: Shops" in said
     assert web == [[8, 8], *shops[1:]]
+
+
+# --------------------------------------------------------------------------- the old figures beside the new ones
+
+STEPS = [("Q1", 834.5), ("Sales", 373.3), ("Freight", -110.3), ("Rest", -419.2), ("Q3", 678.3)]
+
+
+def told(folder) -> str:
+    return frame(folder)._element.nvGraphicFramePr.cNvPr.get("descr")
+
+
+def test_a_bridge_is_not_given_new_bars_under_its_old_figures(folder):
+    drawn(folder, "bridge", STEPS)
+    raw, now = (folder / "d.pptx").read_bytes(), figures(folder)
+    now["Change"][4] = 709.7
+    for series in (now, {"Change": now["Change"]}):
+        said = give(series, fails=True)
+        assert "written as words" in said and "script" in said
+    assert (folder / "d.pptx").read_bytes() == raw
+
+
+@pytest.mark.parametrize("kind", ["bars", "line"])
+def test_the_text_for_people_who_cannot_see_the_chart_has_the_new_figures(folder, kind):
+    drawn(folder, kind, {"Budget": [400, 1200, 60], "Actual": [512.6, 1248, 74.4]})
+    give({"Actual": [481.2, 1248, 1234567.5]})
+    assert told(folder) == ("Costs, GBP thousands. Budget: Freight 400, Staff 1200, Other 60; "
+                            "Actual: Freight 481.2, Staff 1248, Other 1234567.5")
+
+
+@pytest.mark.parametrize("about, after", [
+    ("Sales by shop", "Sales by shop"), ("Shops sold 5.1 million in 2026", "Sales, EUR. Sales: 2025 4.5, 2026 5.3"),
+    ("Sales of 2025 and 2026. They rose by 9%.", "Sales of 2025 and 2026. Sales: 2025 4.5, 2026 5.3")])
+def test_a_text_somebody_wrote_keeps_its_words_and_no_old_figure(folder, about, after):
+    labelled(folder, {}, about)
+    give({"Sales": [4.5, 5.3]})
+    assert told(folder) == after
+
+
+def labelled(folder, words, about="", hidden=False):
+    """A chart as somebody makes it by hand: words on some points, and a text for people who can't see it."""
+    data = CategoryChartData()
+    data.categories = ["2025", "2026"]
+    for name, values in [("Base", (1, 1))] * hidden + [("Sales", (4.5, 5.1))]:
+        data.add_series(name, values)
+    prs = Presentation()
+    gf = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_chart(XL_CHART_TYPE.COLUMN_STACKED, 0, 0, Inches(7), Inches(4), data)
+    gf.chart.has_title = True
+    gf.chart.chart_title.text_frame.text = "Sales, EUR"
+    if hidden:
+        gf.chart.series[0].format.fill.background()
+    for at, text in words.items():
+        run = gf.chart.series[-1].points[at].data_label.text_frame.paragraphs[0].add_run()
+        run.text, run.font.bold = text, True
+    gf._element.nvGraphicFramePr.cNvPr.set("descr", about)
+    prs.save(folder / "d.pptx")
+
+
+@pytest.mark.parametrize("hidden", [False, True])
+def test_a_label_written_by_hand_shows_the_new_figure(folder, hidden):
+    labelled(folder, {0: "New shop", 1: "5.1"}, hidden=hidden)
+    said = give({"Sales": [4.5, 5.3]})
+    first, second = (frame(folder).chart.series[-1].points[i].data_label._dLbl for i in (0, 1))
+    assert "New shop" in first.xml and "c:tx>" in first.xml               # no figure in it: it stays
+    assert "5.1" not in second.xml and 'c:showVal val="1"' in second.xml and 'defRPr b="1"' in second.xml and "5.1" in said
+
+
+def test_a_label_that_is_not_the_figure_of_its_bar_stops_the_change_only_on_a_hidden_bar(folder):
+    for text in ("+4.1", "\u22125.1", "Up 13%"):
+        labelled(folder, {1: text}, hidden=True)
+        assert text in give({"Sales": [4.5, 5.3]}, fails=True)
+        labelled(folder, {1: text})
+        assert text in give({"Sales": [4.5, 5.3]})
