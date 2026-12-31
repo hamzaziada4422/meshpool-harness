@@ -548,6 +548,10 @@ _DOUBT = re.compile(r"\b(?:can(?:'|’|no)?t|cannot|could ?not|couldn(?:'|’)t|
                     r"\b(?:not sure|unsure|may be wrong|might be wrong|please check|double-check|unchecked|unverified|"
                     r"unseen|not (?:yet )?(?:checked|verified|looked at|seen|opened|tested|confirmed)|"
                     r"(?:check|checks|review)\b[^.?!\n]{0,40}\b(?:did ?n(?:o|')t|never) (?:finish|run|complete))\b", re.I)
+# What the app itself wrote into the reply at the end of the turn (agent/honesty.py compare_reply and rewrite_unbacked),
+# wherever it stands: "Checked · all good" stood under "Some figures in report.docx are not in your files".
+_FLAGGED = re.compile(r"not in your files, so make sure of them before you use it|في ملفاتك، فتأكد منها قبل استخدام|"
+                      r"in this session, so it is not verified\.")
 
 
 def open_doubt(reply) -> bool:
@@ -558,6 +562,8 @@ def open_doubt(reply) -> bool:
     paras = [p.strip() for p in re.split(r"\n\s*\n", str(reply or "")) if p.strip()]
     if not paras:
         return False
+    if _FLAGGED.search(str(reply)):
+        return True
     last = paras[-1]
     return last.rstrip("*_ )\"'").endswith("?") or bool(_DOUBT.search(last)) or bool(_DOUBT.search(paras[0]))
 
