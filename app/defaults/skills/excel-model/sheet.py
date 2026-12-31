@@ -476,7 +476,7 @@ class Sheet:
                                         readingOrder=2 if self.book.rtl else 0)
                 x.border = Border(top=strong if last else None, bottom=None if last else line)
                 if fmt and not isinstance(v, str) or _live(v):
-                    x.number_format = fmt or "General"
+                    x.number_format = "d mmm yyyy" if _live(v) and header[c] not in formats and _gives(self.book.wb, ws.title, v)[0] == "date" else fmt or "General"
         for c, name in enumerate(header):
             fmt = shapes[c]
             cells = [_shown(r[c], fmt) for r in rows]

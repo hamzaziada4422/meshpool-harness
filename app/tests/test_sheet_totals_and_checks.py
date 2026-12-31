@@ -57,6 +57,7 @@ def test_a_total_adds_only_what_can_be_added(tmp_path):
     assert not b.save(tmp_path / "t.xlsx")
     ws = D.worked(tmp_path / "t.xlsx")["List"]
     head, last = D.find(ws, "Name", exact=True).row, D.find(ws, "Total", exact=True).row
+    assert ws.cell(head + 1, 5).is_date and "y" not in ws.cell(head + 1, 6).number_format           # a day and 30 more is a day
     got = {ws.cell(head, c).value: ws.cell(last, c).value for c in range(2, 10)}
     assert got == {"Start": None, "Amount": 300, "State": None, "Due": None, "Days": 60, "Again": None, "Large": 200, "Label": None}
 
