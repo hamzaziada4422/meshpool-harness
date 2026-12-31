@@ -320,3 +320,85 @@ def test_half_a_year_and_a_year_are_no_two_sources_that_differ(here):
     with D._books_open():
         t = D._trace(Presentation(str(path)), [D._Source("branches.csv", "branches.csv"), said])
     assert not t.wrong and not any(x.others for x in t.found), [(x.item.shown, [o.quote for o in x.others]) for x in t.found]
+
+
+# ------------------------------------------------------------------------------- the unit of a whole table, and the money of a sentence
+SITES = {"mix.csv": "EUR m,Sales 2024,Sales 2025,EBITDA 2025\nLyon,81.0,88.4,9.7\nMetz,40.2,43.9,4.1\n"}
+
+
+@pytest.mark.parametrize("unit", ["EUR k", "EUR bn", "CHF m"])
+def test_a_table_in_the_wrong_unit_is_told_once(here, unit):
+    rows = [["", "Sales 2025", "EBITDA 2025"], ["Lyon", "88.4", "9.7"], ["Metz", "43.9", "4.1"]]
+    t = _trace(SITES, ("table", f"Sites, {unit}", rows))
+    assert len(t.wrong) == 1 and not t.traced and "all 4 figures" in D._wrong_said(t.wrong[0]) and "EUR m" in D._wrong_said(t.wrong[0]), _wrong(t)
+    _all_traced(_trace(SITES, ("table", "Sites, EUR m", rows)))
+    _all_traced(_trace(SITES, ("table", "Sites, EUR k", [rows[0], ["Lyon", "88,400", "9,700"], ["Metz", "43,900", "4,100"]])))
+
+
+def test_the_same_digits_in_other_money_are_wrong(here):
+    source = {"fx.csv": "USD m,2024,2025\nRevenue,310.0,342.0\n"}
+    assert _states(_trace(source, ("words", ["Revenue was EUR 342.0m in 2025"]))) == {"EUR 342.0m": "wrong"}
+    assert not _trace(source, ("words", ["Revenue was USD 342.0m, or EUR 316.7m, in 2025"])).wrong
+
+
+# ------------------------------------------------------------------------------- who or what a sentence is about
+@pytest.mark.parametrize("source,say,state", [
+    ("The project ends in 2026. Phase 1 takes 4 months and costs EUR 310,000. Phase 3 takes 6 months and costs EUR 480,000.\n", "Phase 1 costs EUR 310,000", "traced"),
+    ("The project ends in 2026. Phase 1 takes 4 months and costs EUR 310,000. Phase 3 takes 6 months and costs EUR 480,000.\n", "Phase 1 costs EUR 130,000", "wrong"),
+    ("Revenue is EUR 5.2m and costs EUR 3.1m.\n", "Costs are EUR 3.1m", "traced"),
+    ("We may borrow up to EUR 30m from the bank.\n", "We borrow EUR 30m", "untraced"),
+    ("We may borrow up to EUR 30m from the bank.\n", "We may borrow up to EUR 30m", "traced"),
+])
+def test_a_sentence_with_two_verbs_has_one_subject(here, source, say, state):
+    t = _trace({"r.md": source}, ("words", [say]))
+    assert [x.state for x in t.found if x.item.cur] == [state], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+BRIDGE = {"b.xlsx": K.Book({"Bridge": [["USD m", "Amount"], ["EBITDA 2024", 191], ["Price", 14], ["Savings", 12.8], ["EBITDA 2025", 208]], "Ops": [["", "2024", "2025"], ["Copper sold kt", 112.4, 106.9]]})}
+
+
+@pytest.mark.parametrize("say,state", [
+    ("Price and savings lifted EBITDA to $208m", "traced"), ("Price and savings lifted EBITDA to $208bn", "wrong"),
+    ("Lower grades cut copper sold to 106.9 kt", "traced"), ("Lower grades cut copper sold to 112.4 kt", "untraced"),
+])
+def test_the_figure_is_of_what_was_moved_and_not_of_what_moved_it(here, say, state):
+    t = _trace(BRIDGE, ("words", [say]))
+    assert [x.state for x in t.found] == [state], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+def test_a_loss_is_the_result_below_zero(here):
+    source = {"r.csv": "USD m,Revenue 2025,Operating result 2025\nLisbon - Rome,41.2,4.4\nLisbon - Paris,28.8,-1.3\n"}
+    assert _states(_trace(source, ("words", ["Lisbon - Paris lost USD 1.3m"]))) == {"USD 1.3m": "traced"}
+    t = _trace(source, ("words", ["Lisbon - Paris lost USD 3.1m"]))
+    assert [x.should for x in t.wrong] == ["−1.3 (USD m)"] or [x.fact.raw for x in t.wrong] == [-1.3], _states(t)
+
+
+@pytest.mark.parametrize("say,state", [
+    ("2025 wurden 8,9 Mio. Teile ausgeliefert", "traced"), ("2025 wurden 9,8 Mio. Teile ausgeliefert", "wrong"),
+    ("Die Investitionen lagen 2024 bei 56,6 Mio. €", "traced"), ("Die Investitionen lagen 2024 bei 66,5 Mio. €", "wrong"),
+    ("لدينا 58 فرعا في 2025", "traced"), ("لدينا 85 فرعا في 2025", "wrong"), ("بلغت الإيرادات 342.0 مليون ريال في 2025", "traced"), ("بلغت الإيرادات 342.0 ألف ريال في 2025", "wrong"),
+])
+def test_sentences_in_german_and_arabic(here, say, state):
+    german = {"g.csv": "Mio. €,2023,2024,2025\nInvestitionen,51.2,56.6,60.1\nAusgelieferte Teile (Mio.),8.1,8.6,8.9\n"}
+    arabic = {"a.csv": "مليون ريال,2024,2025\nالإيرادات,310.0,342.0\nالفروع,51,58\n"}
+    t = _trace(german if say.isascii() or "€" in say or "wurden" in say else arabic, ("words", [say]))
+    assert [x.state for x in t.found] == [state], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+# ------------------------------------------------------------------------------- where to look
+def test_a_figure_that_is_not_found_is_told_what_stands_under_its_name(here):
+    """"No source was found" was said of figures whose own line was in the source."""
+    q = {"q.csv": "USD m,Q1 2024,Q2 2024,Q3 2024,Q4 2024,Q1 2025,Q2 2025,Q3 2025,Q4 2025\nSales,40.1,42.6,39.8,51.0,44.2,46.9,45.1,57.3\nReturns,2.1,2.0,2.3,3.9,2.4,2.2,2.6,4.4\n"}
+    series = {"2024": [40.1, 42.6, 39.8, 51.0], "2025": [44.2, 46.9, 45.1, 57.3]}
+    _all_traced(_trace(q, ("bars", "Sales, USD m", ["Q1", "Q2", "Q3", "Q4"], series)))
+    series["2024"][2] = 38.9
+    t = _trace(q, ("bars", "Sales, USD m", ["Q1", "Q2", "Q3", "Q4"], series))
+    assert [x.item.shown for x in t.wrong] == ["38.9"] and len(t.traced) == 7, [(x.item.shown, x.state, x.why) for x in t.found]
+    t = _trace({"sv.csv": "Question,Agree,Neutral,Disagree\nI know the strategy,34%,28%,38%\nI would recommend us,49%,30%,21%\n"}, ("words", ["Only 34% would recommend us"]))
+    assert t.untraced and "49%" in t.untraced[0].why and "line 3" in t.untraced[0].why, [(x.state, x.why) for x in t.found]
+
+
+def test_the_cell_that_holds_the_figure_is_named_and_not_one_that_rounds_to_it(here):
+    book = {"p.xlsx": K.Book({"Headcount": [["Function", "Dec 2024", "Dec 2025"], ["Support", 163, 180], ["Sales", 221, 198]], "Plan": [["Function", "Dec 2025 plan"], ["Support", 175], ["Sales", 230]]})}
+    t = _trace(book, ("words", ["Support has 180 people"]))
+    assert [x.fact.place for x in t.traced] == ["Headcount!C2"], [(x.state, x.fact) for x in t.found]
