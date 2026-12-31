@@ -88,10 +88,15 @@ def check_env(tmp_path_factory, monkeypatch):
 @pytest.mark.parametrize("name", OTHERS)
 def test_figures_from_any_file_the_app_reads_are_not_accused(tmp_path, check_env, name):
     """The kind of fault of c13: the list of endings has mail and pages now, but not these. Sent with the message they are fine,
-    lying in the folder beside one other file they are not."""
+    lying in the folder beside one other file they are not. Of a zip only the list is read, and of a picture nothing without OCR: then
+    the person hears that the figures were not compared, and why (the review of the same round asked for that)."""
     (tmp_path / "register.txt").write_text("Paid-up capital 1,200,000", encoding="utf-8")
     OTHERS[name](tmp_path / name)
-    assert A1.check(tmp_path, A1.memo(tmp_path / "Club accounts.docx", A1.BOOK)) == ""
+    line = A1.check(tmp_path, A1.memo(tmp_path / "Club accounts.docx", A1.BOOK))
+    if name.endswith((".zip", ".bmp", ".gif")):
+        assert line.startswith("I could not compare some figures in Club accounts.docx with your files, because ") and name in line
+    else:
+        assert line == ""
 
 
 SAID = "Start of year 2,318.40\nHall hire 412.75\nMatch fees 1,964.10\n"

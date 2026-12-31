@@ -181,7 +181,7 @@ def test_a_scan_the_model_failed_to_read_accuses_nobody(tmp_path, monkeypatch):
     assert not accused(line), line
 
 
-def test_the_whole_turn_says_nothing_about_a_photo_nobody_could_read(tmp_path, monkeypatch):
+def test_the_whole_turn_accuses_nobody_over_a_photo_nobody_could_read(tmp_path, monkeypatch):
     """Stan's case: the photo is sent with the message, the figures of the finished file are all on it."""
     monkeypatch.setenv("MESHPOOL_API_KEY", "k")
     chat = tmp_path / "chat"
@@ -193,7 +193,9 @@ def test_the_whole_turn_says_nothing_about_a_photo_nobody_could_read(tmp_path, m
                                               f"to you with this message and saved at: {pic}]"}]
     a.ws.turn_files = {str(made)}
     monkeypatch.setattr(H, "_chat", lambda system, user, model="": honest(system, user))
-    assert a._claims_gate({"msg0": 0, "t0": 0}, "The accounts are on one sheet.") == "The accounts are on one sheet."
+    said = a._claims_gate({"msg0": 0, "t0": 0}, "The accounts are on one sheet.")
+    assert not accused(said) and said.startswith("The accounts are on one sheet.\n\nI could not compare some figures in Club accounts 2026.docx "
+                                                 "with your files, because this check can't read cash book page.jpg")
 
 
 def _pasted(d, tmp, size=(1600, 900), rows=200):

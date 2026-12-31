@@ -548,10 +548,11 @@ _DOUBT = re.compile(r"\b(?:can(?:'|’|no)?t|cannot|could ?not|couldn(?:'|’)t|
                     r"\b(?:not sure|unsure|may be wrong|might be wrong|please check|double-check|unchecked|unverified|"
                     r"unseen|not (?:yet )?(?:checked|verified|looked at|seen|opened|tested|confirmed)|"
                     r"(?:check|checks|review)\b[^.?!\n]{0,40}\b(?:did ?n(?:o|')t|never) (?:finish|run|complete))\b", re.I)
-# What the app itself wrote into the reply at the end of the turn (agent/honesty.py compare_reply and rewrite_unbacked),
+# What the app itself wrote into the reply at the end of the turn (agent/honesty.py compare_reply, _not_compared and rewrite_unbacked),
 # wherever it stands: "Checked · all good" stood under "Some figures in report.docx are not in your files".
 _FLAGGED = re.compile(r"not in your files, so make sure of them before you use it|في ملفاتك، فتأكد منها قبل استخدام|"
-                      r"in this session, so it is not verified\.")
+                      r"in this session, so it is not verified\.|I could not compare (?:some figures|one figure) in [^\n]* with your files, because|"
+                      r"لم أتمكن من مقارنة (?:بعض|أحد) الأرقام في «")
 
 
 def open_doubt(reply) -> bool:
@@ -622,7 +623,6 @@ def _plural(n: int, word: str) -> str:
 # at the page: ...", "Checked: could not open a browser to look at it: ...", "Checked: could not finish the check: ...".
 _LOOK_NOT_RUN = re.compile(r"^Checked(?: as [^:]+)?:\s*(?:could not|couldn't|cannot|did not|was not able to)\b"
                            r"|\bNot checked:", re.I)
-
 # The start of a line that names the files of a look which was made (agent/look.py _measured_line). A file may be called "1. Fixed
 # assets.xlsx" or "Still open: items.xlsx": what the look says of them comes after.
 _LOOKED_AT = re.compile(r"Checked: (?:measured only \([^)]*\); )?looked at .+?; (?=fixed |changed it |still open: |no problems found)", re.S)
@@ -632,6 +632,7 @@ def _files_in(part: str) -> int:
     """How many files "could not draw a.docx: the reason; b.pdf, c.pdf and 2 more were not looked at" names."""
     more = re.search(r"\band (\d+) more were\b", part)
     return max(1, len(re.findall(r"\.\w{2,5}(?=,|:| and | was | were )", part)) + (int(more.group(1)) if more else 0))
+
 
 def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     """(the short muted line for the turn's footer, the full sentence for its fold) from the look line and the
