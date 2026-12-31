@@ -34,6 +34,7 @@ def _plain(seg: str, mid: bool = False) -> str:
     if DASH not in seg:
         return seg
     seg = re.sub(r"(?<=\d)\s*" + DASH + r"\s*(?=\d)", "-", seg)                 # 5—6 -> 5-6
+    seg = re.sub(r"(\|[ \t]*[*_]*)" + DASH + r"(?=[*_]*[ \t]*\|)", r"\1-", seg)     # alone in a cell of a table: nothing here
 
     def label(m):
         lab = m.group("label")
@@ -114,6 +115,10 @@ class DeltaDashes:
                 item = re.match(r"(?:[-*+]|\d{1,2}[.)])\s+(.*)$", head)
                 lab = item.group(1) if item else ""
                 rep = ":" if lab and len(lab.split()) <= 5 and not re.search(r"[,.:;]", lab) else ","
+                if head.startswith("|") and head.rstrip("*_ \t").endswith("|"):          # it opens a cell of a table: nothing here
+                    out.append("-")
+                    self.line += "-"
+                    continue
                 while out and out[-1] in (" ", "\t", ""):
                     out.pop()
                 if self.line.endswith((" ", "\t")):

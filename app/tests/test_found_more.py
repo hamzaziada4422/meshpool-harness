@@ -298,3 +298,23 @@ def test_a_named_file_in_an_old_encoding_comes_as_words_or_is_left_to_a_tool(tmp
     (tmp_path / "till.csv").write_bytes(words.encode(enc))
     got = EX.expand_mentions("Sum up @till.csv", tmp_path)
     assert "\ufffd" not in got and (words.splitlines()[1] in got) is shown and ("use a tool to read it" in got) is not shown
+
+
+# ---------- a dash in a table ----------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("row, want", [
+    ("| Smouha | — | 940 |", "| Smouha | - | 940 |"), ("| — | — | — |", "| - | - | - |"), ("|—|1|—|", "|-|1|-|"),
+    ("| **Total** | **—** | 12 |", "| **Total** | **-** | 12 |"), ("| سموحة | — | 940 |", "| سموحة | - | 940 |")])
+def test_a_dash_for_an_empty_cell_is_no_comma(row, want):
+    from meshpool_harness.replytext import DeltaDashes, dashless
+    table = "| Branch | Budget | Sales |\n|---|---|---|\n"
+    assert dashless(table + row + "\n") == table + want + "\n"
+    for size in (1, 2, 5, 400):
+        d, text = DeltaDashes(), table + row + "\n"
+        assert "".join(d.feed(text[i:i + size]) for i in range(0, len(text), size)) + d.flush() == table + want + "\n"
+
+
+def test_a_dash_between_words_still_goes():
+    from meshpool_harness.replytext import DeltaDashes, dashless
+    for text in ("Sales rose — costs did not.", "| Smouha | up — a lot | 940 |"):
+        d = DeltaDashes()
+        assert re.search(r"(rose|up), (costs|a)", dashless(text)) and re.search(r"(rose|up), (costs|a)", d.feed(text) + d.flush())
