@@ -1,7 +1,9 @@
 """The last review of the check of the figures (defaults/skills/slides/deck.py and deck_trace.py): a slide shows another value than the file,
-and something in the deck, the message or another file may say why. Then the figure is "not traced", with both values, and never "wrong".
-Each test has the same slide without that reason beside it, which stays wrong. All companies and figures are invented."""
+and it may do so on purpose. Nobody can know that from the files, so nothing is judged: both values are told, whatever stands beside the figure.
+Where it is open which of two values holds (another file, a sum that the script states, a total of other rows) the figure is not traced, with both
+values. All companies and figures are invented."""
 import os
+import re
 
 import deck_trace_cases as K
 import pytest
@@ -33,41 +35,47 @@ def _wrong(t):
     return [D._wrong_said(x) for x in t.wrong]
 
 
+def _told(t, shown="32.4", also=("35",)):
+    """The slide's value and the source's, in one sentence that judges nothing."""
+    assert [x.item.shown for x in t.differs] == [shown], _wrong(t)
+    said = _wrong(t)[0]
+    assert shown in said and all(a in said for a in also) and not re.search(r"(?i)wrong|error|mistake|incorrect|correct", said), said
+
+
 def _doubt(t, shown="32.4", also=("35",)):
-    """Not wrong, not traced, and the value of the source is said beside it."""
+    """Not told as a difference, not traced, and the value of the source is said beside it."""
     x = next(x for x in t.found if x.item.shown == shown)
     assert not t.wrong and x.state == "untraced" and all(a in x.why for a in also), (_wrong(t), x.state, x.why)
 
 
-def test_with_nothing_beside_it_the_other_value_is_wrong(here):
-    t = _look(BOOK, [TABLE])
-    assert [x.item.shown for x in t.wrong] == ["32.4"] and "35" in _wrong(t)[0], _wrong(t)
+def test_with_nothing_beside_it_the_other_value_is_told(here):
+    _told(_look(BOOK, [TABLE]))
 
 
-# ------------------------------------------------------------------------------- 1, 5, 10: the slide, its notes or the cover may say why
+# ------------------------------------------------------------------------------- the slide, its notes or the cover may say why: told all the same
 @pytest.mark.parametrize("words", [
     "EBIT is shown before the EUR 2.6m that closing the depot cost.", "EBIT without the one-off gain of EUR 2.6m.", "Before the write-off EBIT was EUR 35.0m.", "Basis: the group without its ports",
     "* after returns", "2025 leaves out the Turin site, sold in May", "This is the case where the depot closes.", "الأرقام من دون بيع المستودع", "Ohne den Verkauf des Lagers",
 ])
-def test_another_sentence_of_the_slide_may_say_why(here, words):
-    _doubt(_look(BOOK, [TABLE, ("words", [words])]))
-    _doubt(_look(BOOK, [("bars", "Revenue and EBIT, EUR m", ["2024", "2025"], {"Revenue": [410.0, 440.0], "EBIT": [31.0, 32.4]}), ("words", [words])]))
-    _doubt(_look(BOOK, [TABLE], notes=words))
-    _doubt(_look(BOOK, [("numbers", [("EUR 32.4m", "EBIT", "2025")]), ("words", [words])]), "EUR 32.4m")
+def test_a_reason_on_the_slide_hides_no_difference(here, words):
+    _told(_look(BOOK, [TABLE, ("words", [words])]))
+    _told(_look(BOOK, [("bars", "Revenue and EBIT, EUR m", ["2024", "2025"], {"Revenue": [410.0, 440.0], "EBIT": [31.0, 32.4]}), ("words", [words])]))
+    _told(_look(BOOK, [TABLE], notes=words))
+    _told(_look(BOOK, [("numbers", [("EUR 32.4m", "EBIT", "2025")]), ("words", [words])]), "EUR 32.4m")
 
 
-@pytest.mark.parametrize("title", ["EBIT before the cost of the depot", "Without the depot EBIT rose in 2025"])
-def test_the_title_may_say_why(here, title):
-    _doubt(_look(BOOK, [TABLE], title))
+def test_a_title_that_says_why(here):
+    _told(_look(BOOK, [TABLE], "Without the depot EBIT rose in 2025"))
+    _doubt(_look(BOOK, [TABLE], "EBIT before the cost of the depot"))          # another measure than the source has: not the same figure for sure
 
 
 @pytest.mark.parametrize("source", ["Audited accounts 2025, page 12", "https://example.com/annual-report-2025", "group.csv, EBIT without the gain on the depot", "group.csv. * after returns", "audit.pdf"])
 def test_a_source_line_that_names_another_document(here, source):
-    _doubt(_look(BOOK, [TABLE], source=source))
+    _told(_look(BOOK, [TABLE], source=source))
 
 
-def test_the_cover_may_say_why(here):
-    _doubt(_look(BOOK, [TABLE], more=[("The group in 2025 without the Turin site", [("words", ["For the board"])])]))
+def test_a_cover_that_says_why(here):
+    _told(_look(BOOK, [TABLE], more=[("The group in 2025 without the Turin site", [("words", ["For the board"])])]))
 
 
 def test_the_same_figure_traced_elsewhere_in_the_deck(here):
@@ -75,10 +83,12 @@ def test_the_same_figure_traced_elsewhere_in_the_deck(here):
     _doubt(_look(files, [TABLE], more=[("What the depot does", [("words", ["EBIT without the depot was EUR 32.4m in 2025."])])]))
 
 
-def test_a_whole_column_that_differs_has_another_basis(here):
+def test_a_whole_column_that_differs_is_told_with_both_values(here):
     rows = [["EUR m", "2024", "2025"], ["Sales", "44.6", "46.3"], ["Costs", "35.4", "36.9"], ["EBIT", "9.2", "9.4"]]
     t = _look({"pl.csv": "EUR m,2024,2025\nSales,44.6,48.9\nCosts,35.4,38.2\nEBIT,9.2,10.7\n"}, [("table", "Sales and EBIT, EUR m", rows)], "Sales and EBIT", "pl.csv")
-    assert not t.wrong and len(t.traced) == 3, _wrong(t)
+    assert [x.item.shown for x in t.differs] == ["36.9", "9.4"] and all(v in w for v, w in zip(("38.2", "10.7"), _wrong(t))) and len(t.traced) == 3, _wrong(t)
+    x = next(x for x in t.untraced if x.item.shown == "46.3")    # it is the sum of the two under it, so it may be a total of other rows: asked about
+    assert "48.9" in x.why, x.why
 
 
 # ------------------------------------------------------------------------------- 2, 12: a sum that the script states
@@ -135,10 +145,10 @@ def test_a_line_that_stays_level_or_turns_follows_another_rule(here, values):
     assert not t.wrong, _wrong(t)
 
 
-def test_a_dip_that_the_slide_explains(here):
+def test_a_dip_is_told_whatever_the_slide_says_of_it(here):
     assert [x.item.period for x in _line([18, 19.5, 21, 22.5, 21, 25.5, 27]).wrong] == ["2029"]
-    assert not _line([18, 19.5, 21, 22.5, 21, 25.5, 27], ["The plant is rebuilt in 2029"]).wrong
-    assert not _line([18, 19.5, 21, 22.5, 21, 25.5, 27], notes="The plant is rebuilt in 2029.").wrong
+    assert [x.item.period for x in _line([18, 19.5, 21, 22.5, 21, 25.5, 27], ["The plant is rebuilt in 2029"]).wrong] == ["2029"]
+    assert [x.item.period for x in _line([18, 19.5, 21, 22.5, 21, 25.5, 27], notes="The plant is rebuilt in 2029.").wrong] == ["2029"]
 
 
 # ------------------------------------------------------------------------------- 4: numbers that are not counted
@@ -148,8 +158,14 @@ def test_never_all_over_a_number_that_was_passed_by(here, words):
     t = _look(BOOK, [("table", "Revenue and EBIT, EUR m", right), ("words", [words])])
     assert len(t.traced) == t.total == 6
     said = D._count_said(t, [1])[0]
-    assert said == "6 figures traced. Lengths of time and small counts were not compared.", said
-    assert D._count_said(_look(BOOK, [("table", "Revenue and EBIT, EUR m", right)]), [1])[0] == "All 6 figures traced."
+    assert said == "6 figures traced. Other numbers on the slides were not compared.", said
+    assert D._count_said(_look(BOOK, [("table", "Revenue and EBIT, EUR m", right)]), [1])[0] == "6 figures traced."
+
+
+@pytest.mark.parametrize("words", ["Orders came back in spring 2025", "Closed on 31 December 2025", "The board met on 14 March and on 2 June", "Status: 12.05.2025", "From Q3 2024 to 2025/26"])
+def test_a_year_or_a_date_is_no_number_that_was_left_out(here, words):
+    right = [*ROWS[:2], ["EBIT", "31.0", "35.0"], ROWS[3]]
+    assert D._count_said(_look(BOOK, [("table", "Revenue and EBIT, EUR m", right), ("words", [words])]), [1])[0] == "6 figures traced."
 
 
 def test_the_line_under_the_reply_says_it_in_both_languages():
@@ -158,12 +174,12 @@ def test_the_line_under_the_reply_says_it_in_both_languages():
 
     from meshpool_harness import checks as CK
     d = {"source": True, "done": 6, "total": 6, "slides": [], "unread": [], "differ": [], "passed": True}
-    assert CK._traced_said(d) == "6 figures traced. Lengths of time and small counts were not compared."
-    assert CK._traced_said({**d, "passed": False}) == "All 6 figures traced."
+    assert CK._traced_said(d) == "6 figures traced. Other numbers on the slides were not compared."
+    assert CK._traced_said({**d, "passed": False}) == "6 figures traced."
     at = Path(CK.__file__).parent / "ui" / "strings"
     en, ar = (json.loads((at / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
-    assert en["chk.not_compared"] in CK._traced_said(d) and en["chk.traced_some_kinds"].replace("{n}", "6") in CK._traced_said(d)
-    assert ar["chk.not_compared"] and "{n}" in ar["chk.traced_some_kinds"]
+    assert en["chk.not_compared"] in CK._traced_said(d) and en["chk.traced_all"].replace("{n}", "6") in CK._traced_said(d)
+    assert ar["chk.not_compared"] and "{n}" in ar["chk.traced_all"]
 
 
 # ------------------------------------------------------------------------------- 6, 8, 13: another file, or the message
@@ -177,8 +193,8 @@ def test_another_file_has_the_value(here, text):
 
 @pytest.mark.parametrize("chat", ["Take the one-off gain on the depot, 2.6 million, out of the 2025 EBIT.", "The 2025 EBIT is not final, it came down last week.", "The EBIT in the file is wrong, I will send it again.",
                                   "Sors le gain du dépôt de l'EBIT 2025, 2,6 millions."])
-def test_the_message_speaks_of_it(here, chat):
-    _doubt(_look(BOOK, [TABLE], chat=chat))
+def test_a_message_that_speaks_of_it_hides_no_difference(here, chat):
+    _told(_look(BOOK, [TABLE], chat=chat))
 
 
 def test_a_message_that_says_nothing_of_it_excuses_nothing(here):
@@ -196,14 +212,14 @@ def test_a_total_over_fewer_rows_than_the_source_has(here, total):
 
 
 # ------------------------------------------------------------------------------- 9: a file that could not be read
-def test_nothing_is_wrong_while_a_file_of_the_person_cannot_be_read(here):
+def test_a_file_that_cannot_be_read_hides_no_difference(here):
     (here / "audit.xlsx").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"0" * 4000)
     t = _look(BOOK, [TABLE], unread=["audit.xlsx"])
     assert t.unread
-    _doubt(t)
+    _told(t)
 
 
-def test_nothing_is_sent_back_as_wrong_while_a_sent_file_cannot_be_read(home):
+def test_a_sent_file_that_cannot_be_read_is_named_beside_the_difference(home):
     from test_deck_trace_app import BAD, _hand, _old
     work = home / "work"
     _csv(work)
@@ -212,4 +228,4 @@ def test_nothing_is_sent_back_as_wrong_while_a_sent_file_cannot_be_read(home):
     (work / "audit.xlsx").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"0" * 4000)
     _old(work / "audit.xlsx")
     report, told, line = _turn(work, "u2", sent=("accounts.csv", "audit.xlsx"))
-    assert not _wrongs(report) and "8.8" in told and "8.94" in told and "audit.xlsx" in line, (told, line)
+    assert len(_wrongs(report)) == 1 and "8.8" in _wrongs(report)[0] and "8.94" in _wrongs(report)[0] and "audit.xlsx" in line, (told, line)

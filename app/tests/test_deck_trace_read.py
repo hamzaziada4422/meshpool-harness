@@ -646,7 +646,7 @@ def test_a_long_csv_gives_the_rows_the_deck_speaks_of(tmp_path):
     prs = Presentation()
     _table(_slide(prs), [["Shop", "2025", "2026"], ["Shop 29000", 29000 * 7 % 900, 29000 * 3 % 800], ["Shop 12345", 12345 * 7 % 900, "1"]])
     t = D._trace(prs, [D._Source(name="sales.csv", path=str(tmp_path / "sales.csv"))])
-    assert [x.state for x in t.found] == ["traced", "traced", "traced", "wrong"] and t.wrong[0].fact.place == "line 12346"
+    assert [x.state for x in t.found] == ["traced", "traced", "traced", "differs"] and t.wrong[0].fact.place == "line 12346"
 
 
 def test_plant_a_is_not_plant_b(tmp_path):
@@ -654,7 +654,7 @@ def test_plant_a_is_not_plant_b(tmp_path):
     prs = Presentation()
     _table(_slide(prs), [["Plant", "Output 2026"], ["Plant A", "20"], ["Plant B", "20"], ["Plant C", "31"]])
     t = D._trace(prs, [D._Source(name="plants.csv", path=str(tmp_path / "plants.csv"))])
-    assert [(x.item.label, x.state) for x in t.found] == [("Plant A, Output 2026", "wrong"), ("Plant B, Output 2026", "traced"), ("Plant C, Output 2026", "untraced")]
+    assert [(x.item.label, x.state) for x in t.found] == [("Plant A, Output 2026", "differs"), ("Plant B, Output 2026", "traced"), ("Plant C, Output 2026", "untraced")]
     _words(_slide(prs).shapes, "A loss of EUR 2m")
     assert D._slide_items(prs)[-1].words == {"loss"}
 

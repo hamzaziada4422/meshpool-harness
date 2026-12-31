@@ -75,14 +75,20 @@ def test_a_point_that_leaves_the_stated_rule_is_wrong(here, at, typed, right):
     assert len(faults) == 1 and points_at(faults, str(typed), right, YEARS[at], slide=1), faults
 
 
-@pytest.mark.parametrize("vals,say", [([*RIGHT_LINE[:5], 24], ()), ([*RIGHT_LINE[:4], 20.5, 20.5], ()), ([12, 14, 16, 13, 20, 22], WORDS)], ids=["the last point", "the end stays level", "words beside it"])
+@pytest.mark.parametrize("vals,say", [([*RIGHT_LINE[:5], 24], ()), ([*RIGHT_LINE[:4], 20.5, 20.5], ())], ids=["the last point", "the end stays level"])
 def test_a_point_that_may_have_another_reason_is_asked_about(here, vals, say):
-    """The end of a line may be a level that is reached, and a sentence beside the line may say why one year is off."""
+    """The end of a line may be a level that is reached."""
     write_files(here, {"plan.md": RULE})
     d = _deck(say=say, files=("plan.md",), line=("Share of sales", vals, "Share of sales, %"))
     faults, said = saved(d, "rule.pptx")
     assert not any("the slide says" in w for _, w in faults) and not d._trace.wrong, (faults, said)
     assert d._trace.untraced and all("2 points a year gives" in x.why for x in d._trace.untraced if "chart" in x.item.where), said
+
+
+def test_words_beside_a_line_hide_no_point_that_leaves_the_rule(here):
+    write_files(here, {"plan.md": RULE})
+    faults, _ = saved(_deck(say=WORDS, files=("plan.md",), line=("Share of sales", [12, 14, 16, 13, 20, 22], "Share of sales, %")), "rule.pptx")
+    assert points_at(faults, "13", "18", YEARS[3], slide=1), faults
 
 
 def test_growth_by_a_stated_rate_is_followed_point_by_point(here):

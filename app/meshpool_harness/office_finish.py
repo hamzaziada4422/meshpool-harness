@@ -536,17 +536,26 @@ def fix_message(report: dict) -> str:
     todo = fixable(report)
     if not todo:
         return ""
-    lines = ["[meshpool] Before you finish: these points in the office files you wrote or changed in this turn are not "
-             "right yet. Fix each one in the file and save it under the same name. The most important come first. Change "
-             "nothing else. For a deck "
-             "the slides engine built in this chat, use revise_slides; "
-             "for a workbook or deck it built, call the engine again with the fix in the request."]
+    how = ("For a deck the slides engine built in this chat, use revise_slides; "
+           "for a workbook or deck it built, call the engine again with the fix in the request.")
+    lines = []
+    if any("differs" not in x for f in todo for x in f["fails"]):
+        lines.append("[meshpool] Before you finish: these points in the office files you wrote or changed in this turn are not "
+                     "right yet. Fix each one in the file and save it under the same name. The most important come first. Change "
+                     f"nothing else. {how}")
     for f in todo:
+        fails = sorted((x for x in f["fails"] if "differs" not in x), key=lambda x: STAGES.index(stage_of(x)))
+        if not fails:
+            continue
         lines.append(f"{f['file']}:")
-        fails = sorted(f["fails"], key=lambda x: STAGES.index(stage_of(x)))
         lines += [f"- {plain(x['message'], x['rule'])}" for x in fails[:PER_FILE]]
         if len(fails) > PER_FILE:
             lines.append(f"- and {len(fails) - PER_FILE} more")
+    if other := [(f["file"], x["message"]) for f in todo for x in f["fails"] if "differs" in x]:          # nobody here knows whether it was changed on purpose
+        lines += [f"{'' if lines else '[meshpool] Before you finish. '}These figures have another value in their source. Correct each one and save the file under the same name, or, if the change is meant, keep it and say why, "
+                  f"on the slide or in your answer.{'' if lines else ' ' + how}", *(f"- {name}, {said[:1].lower()}{said[1:]}" for name, said in other[:PER_FILE])]
+        if len(other) > PER_FILE:
+            lines.append(f"- and {len(other) - PER_FILE} more")
     return "\n".join(lines + [REPLY_AGAIN])
 
 
@@ -567,6 +576,11 @@ def score(f: dict) -> tuple:
         return (99, 99, 99)
     bad = [x for x in f["fails"] if ours(f, x)]        # what a repair is asked for is what it is measured by
     return (sum(stage_of(x) in ("substance", "integrity") for x in bad), len(bad), sum(x.get("n", 1) for x in bad))
+
+
+def _not_found(f: dict) -> int:
+    """Less than nought by the figures of a deck that were traced, so that a repair that loses some is a worse one. Lowest when nobody looked."""
+    return -f["figures"].get("traced", 0) if f.get("figures") else -10 ** 9
 
 
 def said(f: dict) -> list[str]:
@@ -604,7 +618,7 @@ def to_footer(report: dict) -> None:
     that does not open (the light look at an edit books nothing: "all good" stood under a broken deck)."""
     from meshpool_harness import checks as CK
     for f in report.get("files") or []:
-        left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit())]
+        left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit()) and "differs" not in x]          # the count of the figures says those
         if left:
             name = Path(f["file"]).name
             CK.failed("file_points", "points in the file", len(left), name)
@@ -663,6 +677,7 @@ class Gate:
         self.report: dict | None = None
         self.checked = False     # the free checks had their round
         self.again = True        # a page that is still broken after it goes back once more
+        self.only: set = set()   # the files of it that were asked about for figures that differ from their source, and for nothing else
         self.keep = None         # the files before the repair that is being made (one_review.Kept)
         self.back: list = []     # the files that the last settle() put back
         self.done = False
@@ -701,8 +716,13 @@ class Gate:
         of `must`."""
         from meshpool_harness.one_review import Kept
         now = {str(self.root / f["file"]): f for f in self.report["files"]}
-        self.keep = Kept(now, lambda p: score(now[str(p)]), [self.root / m for m in must], self.own,
+        self.only = only = {str(self.root / f["file"]) for f in self.report["files"] if all("differs" in x for x in f["fails"] if ours(f, x))}
+        self.keep = Kept(now, lambda p: self._score(now[str(p)], p),          # the writer may keep such a figure and say why on the slide
+                         [self.root / m for m in must if str(self.root / m) not in only], self.own,
                          said=lambda p: said(now[str(p)]), asked=asked, request=self.request)
+
+    def _score(self, f: dict, path) -> tuple:
+        return (*score(f), _not_found(f) if str(path) in self.only else 0)
 
     def settle(self) -> list:
         """After a repair: check again, and put back each file it did not make better. Returns the files put back."""
@@ -717,7 +737,7 @@ class Gate:
             return self._booked([])
         by = {str(self.root / f["file"]): f for f in self.report["files"]}
         none = {"fails": []}
-        back = keep.settle(lambda p: score(by.get(str(p), none)), any(f["file"] not in old for f in self.report["files"]),
+        back = keep.settle(lambda p: self._score(by.get(str(p), none), p), any(f["file"] not in old for f in self.report["files"]),
                            said=lambda p: said(by.get(str(p), none)))
         self.back = back
         if back:

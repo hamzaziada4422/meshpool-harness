@@ -1290,6 +1290,8 @@ class Deck:
         print(f"{path}: {len(self.pages)} slides")
         for n, what in sorted(self.faults, key=lambda f: f[0]):
             print(f"slide {n}: {what}")
+        if self._trace is not None and self._trace.differs:
+            print("A figure that differs from its source: correct it, or, if the change is meant, keep it and say why.")
         if not self.faults:
             print("Nothing overlaps, runs over or leaves the page. Now look at the drawn pages.")
         advice = self._advice()
@@ -1405,8 +1407,8 @@ class Deck:
             print(f"The limits were not checked ({type(e).__name__}: {str(e)[:120]}). Compare the choices yourself.")
 
     def _check_trace(self):
-        """Holds every figure on the slides against the files, sums and words it can come from. A wrong one is a fault, with the value
-        in the source and its place. One that is not traced is no fault: it is counted, and named in one block."""
+        """Holds every figure on the slides against the files, sums and words it can come from. One that differs from its source is named with both
+        values and the place, among what is to be looked at. One that is not traced is no fault: it is counted, and named in one block."""
         old, self._trace_told, self._traced_said, self._trace = self.__dict__.get("_trace_told") or ((), ()), ((), ()), [], None
         self.faults, self.notes = [f for f in self.faults if f not in old[0]], [n for n in self.notes if n not in old[1]]
         sources = [_Source(m, m) for m in dict.fromkeys(self.material)]
@@ -7571,7 +7573,7 @@ class _Fact:
 @dataclass
 class _Found:
     item: _Item
-    state: str                  # traced | wrong | untraced
+    state: str                  # traced | differs | untraced
     by: str = ""                # source | sum | rule | assumed | chat | page
     fact: "_Fact | None" = None
     should: str = ""
@@ -7580,24 +7582,27 @@ class _Found:
     doubt: "_Fact | None" = None          # what says something else under this name, if the figures beside it show that it speaks of the same
     like: tuple = ()            # (a fact of the same value, the words of the figure that no source has for it)
     firm: bool = False          # traced by its full name, by its cell or by the person: no sum overrules it
-    whole: str = ""             # what is wrong, when it is not one figure: "the slices add up to 90%, not 100%"
+    whole: str = ""             # what differs, when it is not one figure: "the slices add up to 90%, not 100%"
     seen: "_Fact | None" = None           # the line of a source that why quotes, though it says another value
     remark: bool = False        # not traced, and why says what does not fit: worth a look, and no proof
+    stands: bool = False        # not traced, though its very value stands in a source: under other words, or while another source has another value
 
 
 @dataclass
 class _Trace:
     found: list
     unread: list                # [(file name, reason)]
-    passed: bool = False        # the slides hold numbers that are no items: "28 months", "9 out of 10"
+    passed: bool = False        # the slides hold numbers that are not among the figures: "28 months", "9 out of 10"
 
     @property
     def traced(self):
         return [x for x in self.found if x.state == "traced"]
 
     @property
-    def wrong(self):
-        return [x for x in self.found if x.state == "wrong"]
+    def differs(self):
+        return [x for x in self.found if x.state == "differs"]
+
+    wrong = differs             # its older name
 
     @property
     def untraced(self):
@@ -8375,7 +8380,7 @@ def _sentence(whole, s, comma, heads, lead, near, over):
                 own = own | {kinds[period]}
             change = next((w for w in (last, *([out[-1].words] if out else [])) if w & _MOVES), frozenset()) & _MOVES if i else frozenset()
             if change and not own & _MOVES and x.unit not in ("%", "pp") and not level and not against and not _VERB.search(bare[lo:hi]) and (
-                    _BY_HOW_MUCH.search(s[max(lo, x.start - 24):x.start]) or _UP_BY.match(s, x.end) or (out[-1].unit, out[-1].cur) == (unit, cur) and out[-1].words & change):
+                    _BY_HOW_MUCH.search(s[max(lo, x.start - 24):x.start]) or _UP_BY.match(s, x.end) or (out[-1].unit, out[-1].cur) == (x.unit, x.cur) and out[-1].words & change):
                 own = own | change                               # "Revenue grew by EUR 16.7m, EBITDA by EUR 3.4m": the verb holds for both
             till = [p for p in periods if (p is after or p is ahead or len(periods) == 1) and re.fullmatch(r"\d{4}(?:-\d\d| Q\d)", p[2]) and x.unit not in ("%", "pp", "x") and _UP_TO.search(s[max(0, p[0] - 24):p[0]]) and not _FROM_TO.search(s[max(0, p[0] - 60):p[1]])]
             if till:
@@ -9446,7 +9451,7 @@ def _fact(x, place, quote=""):
 
 def _both_ways(facts, comma):
     """12.400 in a file that says nowhere how it writes numbers is twelve or twelve thousand: a slide may mean either, and as the two
-    differ neither proves another figure wrong."""
+    differ neither says anything about another figure."""
     return facts if comma != 3 else facts + [replace(f, value=f.value * 1000, raw=f.raw * 1000, step=f.step * 1000) for f in facts if _POINT_AND_THREE.search(_level(f.shown))]
 
 
@@ -9805,7 +9810,7 @@ def _named_apart(facts):
 
 
 def _facts(source, need=None):
-    """([_Fact], why the source cannot be used in full or "", whether it may say that a figure is wrong). Never raises for a bad file:
+    """([_Fact], why the source cannot be used in full or "", whether it may say that a figure differs from it). Never raises for a bad file:
     one that is damaged, locked, empty or too large gives a reason, and nothing of a file cut short is used."""
     from pathlib import Path
     try:
@@ -10108,7 +10113,7 @@ class _Known:
             named[f.file] = named[f.file] & over if f.file in named else over
         self.everywhere = frozenset.intersection(*map(frozenset, named.values())) if named else frozenset()          # what stands over every figure of every source
         self.lines, self.sheets, self.rows, self.raws, self.of_row, self.of_quote, self.items = {}, {}, None, None, None, None, ()
-        self.claims, self.messages, self.unread = (), (), False  # what d.figures() has, what the person wrote, and whether a file they chose could not be read whole
+        self.claims = ()                                         # what d.figures() has
 
     def namesake(self, f):
         """Whether another table of the same file has a row of the same name."""
@@ -10168,7 +10173,7 @@ class _Known:
 
     def about(self, words, more, unit):
         """[(fact, its words, its value)] with a name that leaves no word over on either side."""
-        ways = [w for w in words if w in self.by_word and w not in _FILL]
+        ways = [w for w in sorted(words) if w in self.by_word and w not in _FILL]          # a set comes in another order in every start of Python
         pick = min([w for w in ways if w not in self.shared] or ways, key=lambda w: len(self.by_word[w]), default=None)
         fill = _FILL | _RATE_WORDS if unit == "%" else _FILL
         for one in self.by_word.get(pick, ()):
@@ -10227,9 +10232,9 @@ def _others_of(fits, f):
 
 
 def _trace(prs, sources, claims=()):
-    """Holds every figure of a finished deck against the sources, and says for each whether it is traced, wrong or not traced.
-    Wrong needs proof: the same name on both sides without a word left over, the same unit and time, and one other value in a source
-    that may accuse. Where anything is open the figure is only not traced: a right figure called wrong costs more than one missed."""
+    """Holds every figure of a finished deck against the sources, and says for each whether it is traced, differs from its source or is not traced.
+    It judges nothing: a figure that differs may have been changed on purpose. "Differs" says that the source has another value for the same
+    figure (_only_the_same_figure). Where it is open whether the two are the same, the figure is only not traced."""
     items = _slide_items(prs)
     need, facts, unread, sure, kinds, sources = _need_of(items), [], [], set(), {}, list(sources)
     named = {re.split(r"[\\/]", s.name)[-1].lower() for s in sources}
@@ -10256,8 +10261,6 @@ def _trace(prs, sources, claims=()):
     items = _with_their_years([_with_its_growth(x, pages[x.slide]) for x in items], facts, pages)
     deck_words = frozenset().union(*(p.all for p in pages.values()), *(x.words | x.more for x in items))
     known.pages, known.items = pages, items
-    known.unread = any(kinds.get(name) != "folder" for name, _ in unread) or "ocr" in kinds.values()          # what they say, nobody here knows
-    known.messages = [t for n in sources if n.kind == "chat" and n.text for t in n.text.split("\f")]
     known.deck_says = frozenset().union(*(_as_written(t) for p in pages.values() for t in p.sources), _as_written(pages[1].title) if len(pages) > 1 else ())
     for x in items:
         pages[x.slide].places.setdefault(x.group.rpartition("/")[0], set()).update(x.words & _PLACES)
@@ -10279,7 +10282,7 @@ def _trace(prs, sources, claims=()):
     _of_its_row(out, known)
     _fit_each_other(out, known, pages, said)
     _only_told_as_the_source_has_it(out, known, pages)
-    _only_with_full_proof(out, known)                            # after it: what it reads out of the other sentences has to be the source's word
+    _only_the_same_figure(out, known)
     for t in out if known.apart else ():
         if t.state == "traced" and t.by in ("source", "page") and t.fact and _of_another_table(t.item, t.fact, pages[t.item.slide], known):
             f = t.fact
@@ -10443,7 +10446,7 @@ def _laid_over(out, known):
                 if len(got) > 60:
                     break
             cands[id(t)] = list(got.values())
-        sheets = collections.Counter(k for t in some for k in {_sheet_of(f) for f in cands[id(t)]})
+        sheets = collections.Counter(k for t in some for k in dict.fromkeys(_sheet_of(f) for f in cands[id(t)]))
         best = None
         for sheet, many in sheets.most_common(3):
             if many < 2:
@@ -10472,7 +10475,7 @@ def _lay(some, cands, sheet, by_pos, by_row):
         return None
     cross = {}
     for j, ts in columns.items():
-        votes = collections.Counter(k for t in ts for k in {other(f) for f in cands[id(t)] if _sheet_of(f) == sheet}).most_common(2)
+        votes = collections.Counter(k for t in ts for k in dict.fromkeys(other(f) for f in cands[id(t)] if _sheet_of(f) == sheet)).most_common(2)
         if votes and votes[0][1] > 1 and 2 * votes[0][1] > len(ts) and (len(votes) < 2 or votes[0][1] > votes[1][1]):
             cross[j] = votes[0][0]
     fits, where = 0, {}
@@ -10520,7 +10523,7 @@ def _settle_lines(best, cands, known):
         good = sum(f is not None for f in hit.values())
         for t in ts:
             f, x = hit[id(t)], t.item
-            if t.firm and t.state == "traced" or t.state == "wrong" or t.by in ("chat", "assumed"):
+            if t.firm and t.state == "traced" or t.state == "differs" or t.by in ("chat", "assumed"):
                 continue
             if f is not None:
                 if t.state != "traced" or t.fact is not f:
@@ -10533,7 +10536,7 @@ def _settle_lines(best, cands, known):
             if g is None or own & names[at] and not x.words - names[at] - _FILL - known.by_word.keys() or _stands(x, _sense(x.words, x.value)[1], g[0], g[2]) != "other":
                 continue
             if good >= 2 and good > len(ts) - good and g[0].file in known.sure and not _NOT_NOW.search(_level(f"{x.label} {_over_of(x)}")) and not _MADE.search(_level(f"{x.label} {_over_of(x)}")):
-                t.state, t.by, t.fact, t.should, t.why, t.doubt = "wrong", "source", g[0], g[0].shown, "the figures beside it are from this row of the source", None
+                t.state, t.by, t.fact, t.should, t.why, t.doubt = "differs", "source", g[0], g[0].shown, "the figures beside it are from this row of the source", None
             else:
                 t.should, t.why = g[0].shown, f'the figures beside it are from the row "{g[0].quote[:120]}" ({_file_said(g[0].file)}, {g[0].place}), which has {g[0].shown} here'
 
@@ -10590,7 +10593,7 @@ def _with_neighbours(out):
     key = lambda t: (t.item.group.rpartition("/")[0], t.fact.file)
     of_source = [t for t in out if t.fact and t.by == "source" and _in_a_table(t.item)]
     agree = {key(t) for t in of_source if t.state == "traced"}
-    wrong = [(t, key(t), t.fact) for t in of_source if t.state == "wrong"]
+    wrong = [(t, key(t), t.fact) for t in of_source if t.state == "differs"]
     for t, k, _ in wrong:
         if k not in agree and abs(t.item.raw) != abs(t.fact.raw) and not any(k == other and _stands(t.item, t.item.value, f, f.value) == "same" for _, other, f in wrong):
             f = t.fact
@@ -10599,7 +10602,7 @@ def _with_neighbours(out):
 
 def _times_added(out, known):
     """A half-year and a year from the quarters of the source, and the share a region has in the growth of all of them. Where most figures of a
-    table are such sums, one that is not is wrong."""
+    table are such sums, one that is not is told as it is."""
     tables = {}
     for t in out:
         x = t.item
@@ -10647,50 +10650,35 @@ _GRAMMAR_ONLY = frozenset(map(_stem, "the a an of in for at to was is were are b
 _ONLY_JOINS = frozenset("the a an of in and by is was are were le la les l un une d du de des et der die das den dem des ein eine und von im ist war و في من".split())
 
 
-def _only_with_full_proof(out, known):
-    """The one place that lets a figure be called wrong. Item, measure, time, unit and money are each read from a label on the slide and
-    from a label of one cell of the source, nothing is left over on either side, the values differ by more than rounding, and nothing else
-    in the deck, the message or another source can be the reason why. Whatever a pass above has guessed, taken from another page, worked out
-    itself or read out of a sentence that says more than the cell does, ends as "not traced".
-    Apart from that only the writer's own sum that does not work out counts, and one odd point on a line that a source states a rule for."""
-    homes, changed, proven = _homes(out), _changed_places(out), []
+def _only_the_same_figure(out, known):
+    """The one place that lets a figure be told as differing from its source. Whether it differs on purpose nobody here can know, so nothing is
+    judged: the slide has one value, the source another, and both are said. What has to hold is that they are the same figure: name, time, unit and
+    money are each read from a label on the slide and from a label of one cell or sentence of the source, and nothing is left over on either side.
+    Where that is open, where two sources disagree and where the script has said how the figure came about it is "not traced", with the line of
+    the source beside it. Apart from that only the writer's own sum that gives something else is told, and one point off a rule that a source states."""
+    homes, changed = _homes(out), _changed_places(out)
     for t in out:
-        x, f = t.item, t.fact if t.state == "wrong" else t.doubt
+        x, f = t.item, t.fact if t.state == "differs" else t.doubt
         if t.state == "traced" or t.state == "untraced" and (f is None or not t.why.startswith(_ELSE_SAID)):
             continue
-        if t.state == "wrong" and (t.by != "source" or f is None):
-            if t.why.startswith(_OWN_SUM) or t.by == "rule" and _in_a_table(x) and not known.unread and not _odd_for_a_reason(t, out, known):
+        if t.state == "differs" and (t.by != "source" or f is None):
+            if t.why.startswith(_OWN_SUM) or t.by == "rule" and _in_a_table(x):
                 continue
-            why = t.why                               # rows and total, or two columns: how they belong together is a guess. It is said, and accuses nobody
+            why = t.why                               # rows and total, or two columns: how they belong together is a guess
         elif c := _handed_over(x, known):
             why = f'the script gives it as {"assumed" if not _looks_sum(c["how"]) else "worked out (" + c["how"] + ")"}{_without_a_source(c["how"], known)}, and {_file_said(f.file)} says {_worth_said(f)} under the same name: {f.place}, "{f.quote[:120]}"'
         elif said := _said_elsewhere(x, f, known):
+            t.stands = True
             of = "the message" if known.kinds.get(said.file) == "chat" else _file_said(said.file)
             why = f'{of} says {said.shown} ("{said.quote[:80]}"), and {_file_said(f.file)} says {_worth_said(f)}: {f.place}, "{f.quote[:120]}"'
-        elif not known.unread and (g := _is_the_same_figure(x, f, known, homes, id(t) in changed)):
-            proven.append((t, g))
+        elif (g := _is_the_same_figure(x, f, known, homes, id(t) in changed)) and not _of_other_rows(x, g, out, known, homes):
+            t.state, t.by, t.fact, t.should, t.doubt, t.why = "differs", "source", g, g.shown, None, "the source has another value for the same figure"
             continue
         elif t.state == "untraced":
             continue
         else:
             why = f'{_ELSE_SAID}, but not for sure of the same figure: {_file_said(f.file)}, {f.place}, "{f.quote[:120]}"'
         t.state, t.by, t.fact, t.should, t.why, t.doubt, t.remark = "untraced", "", None, "", why, f, True
-    sure = {id(t) for t, g in proven if id(t) in changed or _is_a_slip(t.item, g)}
-    for t, g in proven:
-        x = t.item
-        beside = {id(o) for o, _ in proven if o.item.slide == x.slide and (o.item.words, o.item.period) != (x.words, x.period)} - sure          # a whole column that differs has another basis, and no typing mistake
-        if (id(t) in sure or not beside) and not _has_a_reason(t, g, out, known, homes, id(t) in changed):
-            t.why = t.why if not t.why.startswith(_ELSE_SAID) else "the same figure has another value in the source"
-            t.state, t.by, t.fact, t.should, t.doubt = "wrong", "source", g, g.shown, None
-        else:
-            _take_back(t, g)
-
-
-def _take_back(t, f):
-    """Not wrong, only worth a look: the source has another value, and what makes them the same figure is not proven."""
-    t.state, t.by, t.fact, t.should, t.doubt, t.remark = "untraced", "", None, "", f, True
-    if f is not None:
-        t.why = f'{_ELSE_SAID}, but not for sure of the same figure: {_file_said(f.file)}, {f.place}, "{f.quote[:120]}"'
 
 
 def _own_name(x, known):
@@ -10703,90 +10691,13 @@ def _own_name(x, known):
     return words
 
 
-def _without_files(line, f, known):
-    """(a source line without the names of the files that were read, whether the file of the figure is one of them)."""
-    rest, own = line, False
-    for name in sorted(known.kinds, key=len, reverse=True):
-        for one in {_file_said(name), _file_said(name).rpartition(".")[0]} - {""}:
-            cut = re.sub(rf"(?i)(?<!\w){re.escape(one)}(?!\w)", " ", rest)
-            own, rest = own or cut != rest and name == f.file, cut
-    return rest, own
-
-
-def _is_understood(said, page_no, out):
-    """Whether a sentence of a slide says what a source says and nothing else: all of its figures were traced, and that takes each of its words."""
-    text = _level(said)
-    there = [t for t in out if t.item.slide == page_no and t.item.said and (one := _level(t.item.said).strip()) and (one in text or text in one)]
-    return bool(there) and all(t.state == "traced" and t.by in ("source", "page", "sum") for t in there)
-
-
-def _has_a_reason(t, f, out, known, homes, changed):
-    """Whether anything around a figure may say why it differs from its source. What this check does not understand counts as a reason:
-    "EBITDA is shown before the cost of closing Delta" cannot be told from any other sentence, so any other sentence is enough."""
-    x, page = t.item, known.pages[t.item.slide]
-    own, spoken = _own_name(x, known), _spoken_of(f, known)
-    news = lambda text: _as_written(text) - spoken - _GENERAL - _NO_WORD - {"source"}          # what the source has no word of
-    names = lambda text: bool(own & _words_in(_level(text)))
-    if not changed and not _is_a_slip(x, f) and any(news(rest) or not own_file and rest != s for s in page.sources for rest, own_file in [_without_files(s, f, known)]):
-        return True                                              # "Audited accounts, page 12" is not pl.xlsx. Two digits or two rows that changed places are no matter of another file
-    # ---- the other words of the slide
-    here = [o for o in out if o.item.slide == x.slide and o is not t]
-    cards = [(o, " ".join(one.split())) for o in (*here, t) for one in ((o.item.label, o.item.shown) if o.item.where.startswith("the headline") else (_over_of(o.item),)) if one]
-    for said in page.says:
-        flat = " ".join(said.split())
-        if not _in_a_table(x) and x.said and (_level(x.said).strip() in _level(said) or _level(said) in _level(x.said)) or _in_a_table(x) and flat == _over_of(x):
-            continue                                             # its own sentence and its own heading are looked at as its name
-        whose = [o for o, one in cards if flat in one]           # the name of a card or of a chart, and no sentence
-        if any(flat == " ".join(o.item.shown.split()) for o in whose):
-            continue                                             # the number of a card is looked at below
-        if whose:
-            if t not in whose and news(said) and (names(said) or not any(o.state == "traced" for o in whose)):
-                return True
-        elif names(said) or not _is_understood(said, x.slide, out):
-            return True
-    for table in page.tables:                                    # a column of remarks
-        if any(re.search(r"[^\W\d_]{3}", c) and not re.search(r"\d", _level(c)) and news(c) for row in table[1:] for c in row[1:]):
-            return True
-    for o in here:
-        y = o.item
-        if y.words != x.words and names(y.label) and news(y.label if _in_a_table(y) else ""):
-            return True                                          # "EBITDA before one-off costs" beside EBITDA
-        if changed or y.unit != x.unit or not _curs_agree(y.cur, x.cur) or not y.raw or _in_a_table(y) and o.state == "traced":
-            continue                                             # a row that the source has too stands there for itself
-        if any(_near(abs(y.value), abs(v), y.step, max(x.step, f.step)) == "same" for v in (f.value, x.value - f.value)):
-            return True                                          # the slide shows the value of the source too, or what lies between the two
-    # ---- the other slides
-    for n, p in known.pages.items():
-        if n != x.slide:
-            for said in (p.title, *p.says):
-                if news(said) and (names(said) and not _is_understood(said, n, out) or n == 1 and (x.period and any(_when(x.period, one[2]) for one in _periods_in(_level(said))) or _of_a_case(said, spoken))):
-                    return True
-    if any(o is not t and o.state == "traced" and o.item.value == x.value and o.item.unit == x.unit and o.item.words <= x.words | x.more and own & o.item.words and not (o.item.period and x.period and _when(x.period, o.item.period) < 1) for o in out):
-        return True                                              # the same figure was found where the deck says more of it
-    return _asked_for(x, own, known) or _of_other_rows(x, f, out, known, homes)
-
-
-def _asked_for(x, own, known):
-    """Whether the person's message speaks of this figure, or gives an amount for its time: then the file is no longer the only word on it."""
-    for text in known.messages:
-        for said in _SENTENCE.split(text):
-            s = _level(said)
-            when = [p[2] for p in _periods_in(s)]
-            if when and x.period and not any(_when(x.period, p) for p in when):
-                continue
-            if own & _words_in(s):
-                return True
-            amounts = [a for a in _amounts_in(_blank(s, [p[:2] for p in _periods_in(s)])) if not re.match(r"\s?-?" + _FRAMEWORK.pattern[4:] + r"(?!\w)", s[a.end:], re.I)]          # "3 slides on 2025"
-            if when and amounts and not _says_no_more(said, [(g.shown, g.words | g.more) for g, *_ in known.all if known.kinds.get(g.file) == "chat" and g.quote == said.strip()]):
-                return True                                      # "Show 2025 with sales 5% higher", and the figure is EBIT
-    return False
-
-
 def _of_other_rows(x, f, out, known, homes):
     """Whether the figure is of other rows than the one of the source: a total of the rows that the slide shows, or "Other" with a row in it that the
     slide leaves out."""
+    column = {g.row: g for g, *_ in known.in_sheet(_sheet_of(f)) if g.col == f.col and g.unit == f.unit and g.row != f.row} if f.col >= 0 else {}
+    of_all = (f.words | x.words) & _TOTAL_WORDS or len(column) > 1 and abs(sum(g.value for g in column.values()) - f.value) <= 0.5 * (len(column) + 1) * f.step
     at, lines = lambda y: (y.pos, int(y.group.rpartition("/")[2])), {}
-    for o in out:
+    for o in out if of_all else ():
         if o.item is not x and o.item.slide == x.slide and _in_a_table(o.item) and o.item.unit == x.unit:
             for key in ((o.item.group, o.item.period), (o.item.group.rpartition("/")[0], "row", o.item.pos)):
                 lines.setdefault(key, []).append(o.item)
@@ -10795,23 +10706,11 @@ def _of_other_rows(x, f, out, known, homes):
             total, half = sum(y.value for y in some), 0.5000001 * (x.step + sum(y.step for y in some))
             if len(some) > 1 and abs(total - x.value) <= half and abs(total - f.value) > half or len(some) > 2 and abs(total / len(some) - x.value) <= x.step:
                 return True                                      # what stands over it or under it adds up to it, or it is their mean
-    if f.col < 0 or not _in_a_table(x):
+    if not column or not _in_a_table(x):
         return False
-    column = {g.row: g for g, *_ in known.in_sheet(_sheet_of(f)) if g.col == f.col and g.unit == f.unit and g.row != f.row}
     shown = {g.row for _, g in homes.get((x.slide, x.group.rpartition("/")[0]), (0, ()))[1] if _sheet_of(g) == _sheet_of(f)}
     left = [g.value for row, g in column.items() if row not in shown and not g.words & _TOTAL_WORDS]
-    of_all = f.words & _TOTAL_WORDS or len(column) > 1 and abs(sum(g.value for g in column.values()) - f.value) <= 0.5 * (len(column) + 1) * f.step
     return bool(left) and bool(of_all or any(abs(abs(x.value - f.value) - abs(v)) <= x.step for v in (*left, sum(left)) if v))
-
-
-def _odd_for_a_reason(t, out, known):
-    """Whether the slide may say why one point leaves its line: another text names its year, or a sentence holds no figure that was traced."""
-    x = t.item
-    page = known.pages[x.slide]
-    if any(_when(x.period, p[2]) for s in (page.title, *page.says, *page.sources, *known.messages) for p in _periods_in(_level(s)) if p[2] != x.period[:4] or len(x.period) == 4):
-        return True
-    traced = [_level(o.item.said).strip() for o in out if o.item.slide == x.slide and o.state == "traced" and o.item.said]
-    return any(not any(one in _level(s) or _level(s) in one for one in traced) and s not in {_over_of(o.item) for o in out if o.item.slide == x.slide} and s[:100] not in t.why for s in page.says)          # the rule itself may stand on the slide
 
 
 _ELSE_SAID = "the source says something else"
@@ -10842,7 +10741,7 @@ def _only_told_as_the_source_has_it(out, known, pages):
         if t.state != "traced" or t.by != "source" or f is None:
             continue
         if more := _told_otherwise(x, f, known, pages[x.slide]) or (f.value < 0 < x.raw and f.col >= 0 and row_of(x, f) in below and "without its minus, which stands beside it in the same row"):
-            t.state, t.by, t.fact, t.remark = "untraced", "", None, True
+            t.state, t.by, t.fact, t.remark, t.stands = "untraced", "", None, True, True
             t.why = f'{_file_said(f.file)} has {_worth_said(f)}, but {more}: {f.place}, "{f.quote[:120]}"'
 
 
@@ -10866,10 +10765,10 @@ def _with_a_true_reason(out, known):
             named = "as the value before" if g.end == "was" or g.col < 0 and _was_before(g.quote, g.shown) else "not under this name" if not x.period or not g.period or _when(x.period, g.period) or not ours <= g.words | g.more else f"not for {x.period}"
             if named.startswith("not for ") and f and f.period == x.period:
                 named += f" ({_worth_said(f)} there)"
-            t.remark, t.doubt = True, g
+            t.remark, t.doubt, t.stands = True, g, True
             t.why = f'{_file_said(g.file)} has {_worth_said(g)}, but {named}: {g.place}, "{g.quote[:120]}"'
         elif f and len(x.period) > 4 and len(f.period) < 5 and f.col >= 0:
-            pick = min(ours & f.words, key=lambda w: len(known.by_word[w]), default=None)
+            pick = min(sorted(ours & f.words), key=lambda w: len(known.by_word[w]), default=None)
             own = [g for g, *_ in known.by_word.get(pick, ()) if g.period and _when(x.period, g.period) > 1 and g.unit == x.unit and f.words & g.words - _FILL and (ours & f.words) - _FILL <= g.words | g.more]
             t.doubt = own[0] if len({(g.file, g.place) for g in own}) == 1 else None
             t.why = f'{_ELSE_SAID}, but not for sure of the same figure: {_file_said(own[0].file)}, {own[0].place}, "{own[0].quote[:120]}"' if t.doubt else f"no source says it for {x.period}"
@@ -11029,7 +10928,7 @@ def _changed_places(out):
     """The figures of one slide of which two stand in each other's place: each has the value that the source gives for the other."""
     lines, got = {}, set()
     for t in out:
-        f = t.fact if t.state == "wrong" and t.by == "source" else t.doubt if t.state == "untraced" else None
+        f = t.fact if t.state == "differs" and t.by == "source" else t.doubt if t.state == "untraced" else None
         if f and _digits_that_count(t.item.raw) > 1:
             lines.setdefault((t.item.slide, t.item.group.rpartition("/")[0] if _in_a_table(t.item) else t.item.said), []).append((t, f))
     for line in lines.values():
@@ -11125,8 +11024,8 @@ def _says_no_more(said, shown):
 
 
 def _is_the_same_figure(x, f, known, homes, changed=False):
-    """The fact that shows a figure to be wrong, or None. Both labels are compared as they are written, and what stands over them counts too:
-    a word on either side that the other does not have is something this check does not understand, and then it proves nothing."""
+    """The fact that is the same figure with another value, or None. Both labels are compared as they are written, and what stands over them counts too:
+    a word on either side that the other does not have is something this check does not understand, and then it is open whether the two are one."""
     in_table, page = _in_a_table(x), known.pages[x.slide]
     if f.file not in known.sure or x.open or x.end or f.end:
         return None
@@ -11147,22 +11046,21 @@ def _is_the_same_figure(x, f, known, homes, changed=False):
     if _but_its_month(ours, f) - name - f.more - _as_written(_named_as(f)) - (frozenset() if in_table else _NEUTRAL):
         return None                                              # "Energy cost was" is "Energy cost", and "Invoices outstanding" is not "Invoices"
     slip = changed or _is_a_slip(x, f)
-    if in_table and title and over != page.title and title - spoken - _MERE_LIST and not (changed and not _of_a_case(over, spoken) and not _names_another(over, spoken)):
-        return None                                              # "With the new tariff" over a table, or over the page when the table has no title
-    if x.where != "the title":
-        plain = _FIGURE_IN.sub(" ", page.title)                  # its amounts are no words of it
-        content = {w for w in _words_in(_level(plain)) - _FILL - _MOVES if not w.isdigit()}          # "Revenue rose" names nothing but revenue
-        new = content - spoken
-        named = {_stem(w) for w in re.findall(r"(?<=\s)[A-ZÀ-Þ][\w'’-]+", plain) if w.casefold() not in _MONTH_NO} if not (slip and _GERMAN.search(page.title)) else set()          # every noun has a capital there
-        if new and not slip and len(content) <= 3 * len(new) or new & named or _of_a_case(page.title, spoken):
-            return None                                          # "A blocked canal hits freight alone": the page speaks of something the source does not know
+    if in_table and title and over != page.title and title - spoken - _MERE_LIST and not at_home and not (changed and not _of_a_case(over, spoken) and not _names_another(over, spoken)):
+        return None                                              # "Nordic segment" over a table of which no other figure is in this source
+    for text in (over if in_table else "", _FIGURE_IN.sub(" ", page.title) if x.where != "the title" else ""):
+        if _of_a_case(text, spoken | known.deck_says) or _names_another(text, spoken | known.deck_says):
+            return None                                          # a plan, a rival or a company that the source has no word of
     # ---- the source says nothing that the slide does not
     said = ours | title | page_says | x.words | x.more
-    left = (_as_written(f.label) if f.col >= 0 else f.words) - said
+    left = min((_as_written(one) - said for one in f.label.split(" / ")), key=len) if f.col >= 0 else f.words - said          # "Juice / العصائر" is one name in two languages
     if left and not (f.col >= 0 and len(f.names) > 1 and ours & name and left <= frozenset().union(*f.names) and len({g.names[:-1] for g, *_ in known.in_sheet(home) if ours & name - f.more <= _as_written(g.label)}) == 1):
         return None                                              # "Ashby" is "Ashby, North" where the table has only one Ashby
     around = said | known.deck_says
     of_all = {w for w in known.everywhere if not _NOT_NOW.search(w)}   # the only file of the turn: its name tells no figure of it from another
+    over_it = of_all - _as_written(_named_as(f)) - f.words - around
+    if f.col >= 0 and len(over_it) > 1 and page_says - spoken - _MERE_LIST:          # nor what stands over its table, unless the page has a heading of its own: "The group as a whole" and "Lyon plant"
+        of_all -= over_it                                        # one word alone, "Metric", names the rows
     others = (f.more | _as_written(_named_as(f))) - around - _CONTAINER - of_all
     if others and not at_home and (not slip or _NOT_NOW.search(" ".join(others))):
         return None
@@ -11178,7 +11076,8 @@ def _is_the_same_figure(x, f, known, homes, changed=False):
     any_year = False
     if x.period != f.period:
         others = {p[2] for text in (page.title, x.said, x.where) for p in _periods_in(_level(text))} - {x.period}
-        if x.period and not (re.fullmatch(r"[QH]\d", x.period) and f.period.endswith(x.period) and len({p for p in years if p.endswith(x.period)}) == 1 and not others - {f.period, f.period[:4]}):
+        if x.period and not (re.fullmatch(r"[QH]\d", x.period) and f.period.endswith(x.period) and len({p for p in years if p.endswith(x.period)}) == 1 and not others - {f.period, f.period[:4]}) \
+                and not (at_home and not f.period and any(y.period == x.period for y, _ in pairs)):
             return None
         if not x.period and (others - {f.period} or set(years) - {f.period}):
             if others or in_table or not all(re.fullmatch(r"\d{4}", p) for p in years):
@@ -11397,14 +11296,14 @@ def _judged(x, known, page, deck_words, said):
     top = max((t[0] for t in fits), default=0)
 
     def wrong(f, why):
-        """Wrong, unless the script says how the figure came about: a sum that is right or an assumption is no fault, only worth a remark."""
+        """It differs, unless the script says how the figure came about: a sum that is right or an assumption is no fault, only worth a remark."""
         got = _claimed(x, known, said, True)
-        return replace(got, others=[f]) if got else _Found(x, "wrong", "source", f, should=f.shown, why=why)
+        return replace(got, others=[f]) if got else _Found(x, "differs", "source", f, should=f.shown, why=why)
     same = max((t for t in fits if t[1] == "same" and (t[0] > 1 or top < 3)), key=lambda t: (t[0], t[2].file in known.sure, abs(abs(t[2].raw) - abs(x.raw)) < 1e-9 * abs(x.raw), -t[2].step), default=None)          # the cell with the 180, and not the plan of 175 that rounds to it
     if same:
         f = same[2]
         if x.period and not f.period and not x.end:              # "31% of sales in 2024", where the sentence goes on "against 26% in 2024"
-            for g, theirs, v in (t for w in words if len(got := known.by_word.get(w, ())) < 3000 for t in got):
+            for g, theirs, v in (t for w in sorted(words) if len(got := known.by_word.get(w, ())) < 3000 for t in got):
                 if (g.file, g.place, g.quote, g.period) == (f.file, f.place, f.quote, x.period) and g.shown in g.label and theirs <= f.words and len(theirs & words - _COMMON_WORDS) > 1 and _stands(x, value, g, v) == "other":
                     return _Found(x, "untraced", should=g.shown, why=f"the source has {g.shown} for {x.period}: {_file_said(g.file)}, {g.place}")
         old = _older(x, f, fits, known) if not x.period else None
@@ -11446,7 +11345,8 @@ def _judged(x, known, page, deck_words, said):
                     and _near(value, sum(t[4] for t in at_top) / len(at_top), x.step, f.step) == "other":
                 return wrong(f, f"the source has no such figure for any year, and {f.shown} for {f.period}")
         why = {"close": "the source is not that exact, or it rounds to another figure", "unsaid": "one side does not say the unit"}.get(near[1] if near else "", "the source says something else, but not for sure of the same figure")
-        return _Found(x, "untraced", should=f.shown, why=f'{why}: {_file_said(f.file)}, {f.place}, "{f.quote[:120]}"', seen=f)
+        open_ = not near and f.file in known.sure and one_value and all(_held_back(x, t[2], page, deck_words, known) != "hard" for t in at_top)
+        return _Found(x, "untraced", should=f.shown, why=f'{why}: {_file_said(f.file)}, {f.place}, "{f.quote[:120]}"', seen=f, doubt=f if open_ else None)
     alike = _alike(x, words, value, page, known)
     return alike or _Found(x, "untraced", why="no source, sum or assumption was found for it")
 
@@ -11513,7 +11413,7 @@ _RISE_OF = re.compile(r"(?i)(?<!\w)(?:(?<!make )(?<!makes )(?<!made )(?<!making 
 
 def _held_back(x, f, page, deck_words, known):
     """Why a fact of the same name may be about another thing: "" when nothing says so, "soft" when only the words over the two differ,
-    which the other rows of the same table can settle, or "hard". The last word on "wrong" has _only_with_full_proof."""
+    which the other rows of the same table can settle, or "hard". The last word has _only_the_same_figure."""
     if x.unit == "%" and f.unit in ("%", "") and _RISE_OF.search(_level(x.label).partition(_level(x.shown))[0]) and not (_sense(f.words, 0)[0] & _MOVES or _CHANGE_WORDS & _words_in(_level(f"{f.label} {f.quote}"))):
         return "hard"                                            # "the rate is up 20% on 2024" is not a rate of 20%
     if _AIMS.search(_level(page.title)) and not _periods_in(_level(x.label)) and not (_AIMS.search(f"{f.label} {f.quote}") or x.period and f.period):
@@ -11568,6 +11468,7 @@ def _whose(x, words):
     if _in_a_table(x) or x.where.startswith("the headline"):
         return words
     text, subject = _level(x.label).partition(_level(x.shown))[0], set()
+    text = re.sub(r"(?i)^\s*[a-z]+\s+(?=(?:the|a|an|our|its|their|all)\s)", "", text)          # "Close the store to cut losses of ..": what to do is no name
     if verb := _VERB.search(text):
         text = text[:verb.start()]
     for word in _WORD_IN.findall(text):
@@ -11651,13 +11552,17 @@ def _alike(x, words, value, page, known):
             there |= _STAFF
         if _LIMIT_SAID.search(_level(f.label)):
             there |= _LIMIT_WORDS
+        if f.col >= 0 and f.words - {f.period} <= _CHANGE_WORDS:          # a row that is only called "Growth" is that of the rows over it
+            over = [g for g, *_ in known.in_sheet(_sheet_of(f)) if g.row < f.row]
+            last = max((g.row for g in over if g.words - {g.period} <= _CHANGE_WORDS), default=-1)
+            there = there.union(*(g.words for g in over if g.row > last))
         whose = {w for w in _whose(x, words) - there - _FILL - _VERBS_LONG - _RATE_WORDS - _ANY_TABLE - _SELF - _ANY_CASE - {"growth", "fall", "share", "target"} if not _kin(w, there) and not w.isdigit() or w.isdigit() and len(w) < 4}
         if whose:                                                # "Energy costs EUR 24.3m", where the source has that for logistics
             return _Found(x, "untraced", like=(f, frozenset(whose)), why=f'no source has this figure for "{" ".join(sorted(whose))}"; {f.shown} is in {_file_said(f.file)} for another one: {f.place}, "{f.quote[:120]}"')
         spoken = {w for w in words if w in known.by_word} - _FILL - ({"share"} if x.unit == "%" else set())
         if digits < 3 and spoken - both and (not both - _COMMON_WORDS or len(both) == 1 and len(words) > 2):
             return None                                          # "transport costs grew 9%" is not the 9% that sales grew
-        for w in spoken - both:                                  # a fact that fits the name better says something else
+        for w in sorted(spoken - both):                                  # a fact that fits the name better says something else
             for g, others, v in known.by_word[w][:2000]:
                 ahead = words & others
                 if ahead > both & others and _when(x.period, g.period) > 1 and (others - _spare(g, words) <= words | x.more | _FILL or digits < 3 and ahead > both) and _stands(x, value, g, v) == "other":
@@ -11702,7 +11607,7 @@ def _ends_of(period):
 
 def _open(t):
     """Whether arithmetic may still speak about this figure: it has no source under its own name, and nobody called it an assumption."""
-    if t.firm or t.state == "wrong" or t.by in ("chat", "assumed"):
+    if t.firm or t.state == "differs" or t.by in ("chat", "assumed"):
         return False
     x, f = t.item, t.fact
     return t.state == "untraced" or f is None or bool(x.words - f.words - f.more) and _letters(x.words) == _letters(f.words)
@@ -11714,7 +11619,7 @@ def _prove(t, by, why, fact=None):
 
 
 def _refute(t, by, why, should="", fact=None):
-    t.state, t.by, t.why, t.fact, t.should, t.others = "wrong", by, why, fact, should, []
+    t.state, t.by, t.why, t.fact, t.should, t.others = "differs", by, why, fact, should, []
 
 
 def _num(v, x):
@@ -11828,7 +11733,7 @@ class _Held:
     """The figures that others are worked out from: by their words and their time, in the sources and on the slides."""
 
     def __init__(self, out, known, pages):
-        self.known, self.pages, self.out = known, pages, [t for t in out if t.state != "wrong" and not t.item.end]
+        self.known, self.pages, self.out = known, pages, [t for t in out if t.state != "differs" and not t.item.end]
         self.deck = frozenset().union(*(p.all for p in pages.values())) if pages else frozenset()
 
     def of(self, words, x, more=frozenset()):
@@ -11967,7 +11872,7 @@ def _worked(x, held, kind):
             under = _sense(_words_in(under) - _FILL, 0)[0]
             tops, unders = list(dict.fromkeys((words - under, words - under - _VERBS_LONG - _TOTAL_WORDS))), [under, under | {"total"}, frozenset(("total",))]
             # "Alps keeps 38% of its sales" is what is left of them, "Alps brings 45% of all sales" is its share of the total
-            its_own = not _OF_ALL.search(clause) and any(under & theirs for top in tops for w in list(top)[:3] for f, theirs, _ in held.known.by_word.get(w, ())[:500] if top <= theirs)
+            its_own = not _OF_ALL.search(clause) and any(under & theirs for top in tops for w in sorted(top)[:3] for f, theirs, _ in held.known.by_word.get(w, ())[:500] if top <= theirs)
         elif words & _MARGIN and len(words) > 1 and x.unit == "%":
             name = words - _MARGIN
             if not name & _PROFIT:
@@ -12045,7 +11950,7 @@ _AS_SHARE = re.compile(r"(?i)(?:,?\s*(?:as |in )?(?:an? )?(?:%|per ?cent(?:age)?
 
 def _of_its_row(out, known):
     """"EBITDA margin", "Rent, % of sales", "Cost ratio" and "Share of revenue" beside the name of a row: one cell of that row of the source over
-    another one, or over the total of its column. A cell of another row says nothing about it, and calls nothing wrong."""
+    another one, or over the total of its column. A cell of another row says nothing about it."""
     for t in out:
         x = t.item
         if t.state != "untraced" or x.unit != "%" or x.end not in ("", "now", "was") or x.words & _MOVES or not x.raw:
@@ -12113,7 +12018,7 @@ def _rows_named(x, known, sales=False):
     sales: a row that is called "Revenue" counts as well."""
     words = _sense(x.words, 0)[0]
     rows = {}
-    for w in words - _COMMON_WORDS - _FILL - _MARGIN - _RATE_WORDS - _TOTAL_WORDS - (frozenset() if sales else _PROFIT) or words & _TOTAL_WORDS:
+    for w in sorted(words - _COMMON_WORDS - _FILL - _MARGIN - _RATE_WORDS - _TOTAL_WORDS - (frozenset() if sales else _PROFIT) or words & _TOTAL_WORDS):
         for f, *_ in known.by_word.get(w, ())[:2000]:
             if f.col >= 0 and (key := (_sheet_of(f), f.row)) not in rows:
                 name = _sense(_row_name(f, known), 0)[0]
@@ -12342,7 +12247,7 @@ def _follow(rule, line, known, pages, rules, shown_names):
     own = {id(t.fact) for *_, t in line}
     if any(f.quote != rule.quote and id(f) not in own and f.unit == x.unit and f.words <= about | _GENERAL and not f.words & (x.words - _GENERAL) for w in about & x.more - x.words for f, _, _ in known.by_word.get(w, ())[:200]):
         return None                                              # the chart is called "Capacity and demand", and the rule is about the other line
-    for w in about - ours:                                       # "North adds 2 points a year" says nothing about the line of the south
+    for w in sorted(about - ours):                                       # "North adds 2 points a year" says nothing about the line of the south
         if w in shown_names or any(f.quote != rule.quote and f.unit == x.unit and f.words & x.words and f.words - x.words <= about for f, _, _ in known.by_word.get(w, ())[:200]):
             return None
     if rule.span:
@@ -12463,45 +12368,41 @@ def _differ_said(found):
     return f"{_name_said(found.item)}: {found.item.shown} is from {f.place if f.place.startswith(f.file) else f'{_file_said(f.file)} ({f.place})'}, and {rest}. Say on the slide which one it is"
 
 
+_DAY_SAID = re.compile(rf"(?i)(?<!\d)\d{{1,2}}(?:st|nd|rd|th|er|\.)?\s(?:of\s)?(?:{'|'.join(sorted(_MONTH_NO, key=lambda w: (-len(w), w)))})(?!\w)|(?<!\w)(?:{'|'.join(sorted(_MONTH_NO, key=lambda w: (-len(w), w)))})\.?\s\d{{1,2}}(?:st|nd|rd|th)?(?![\d.,%])|"
+                       r"(?<!\d)\d{1,4}([./-])\d{1,2}\1\d{1,4}(?!\d)|(?<![\d.,])(?:19|20)\d\d(?![\d.,]\d|\d|%)")
+
+
 def _passed_over(prs, items):
-    """Whether a slide says a length of time or a small count that _slide_items left out: then "All 3 figures traced" is not so."""
+    """Whether a slide holds a number that is not among the figures, and no year, date or page number either. Then the count says so."""
     for n, slide in enumerate(prs.slides, 1):
         if slide._element.get("show") in ("0", "false"):
             continue
-        known = {abs(x.raw) for x in items if x.slide == n}
+        known = {d for x in items if x.slide == n for d in re.findall(r"\d+", f"{_level(x.shown)} {abs(x.raw):.10g}")}
         for shape, _ in _slide_shapes(slide.shapes):
             if _is_skipped_shape(shape):
                 continue
-            for said in _SENTENCE.split(_text_of(shape)):
-                s = _level(said)
-                if _SOURCE_LINE.match(said) or not re.search(r"[^\W\d_]{2}", s):
+            cells = [_words_of(c) for row in shape.table.rows for c in row.cells if not c.is_spanned] if getattr(shape, "has_table", False) and shape.has_table else []
+            for said in (*_text_of(shape).split("\n"), *cells):
+                if _SOURCE_LINE.match(said):
                     continue
-                s = _blank(s, [p[:2] for p in _periods_in(s)])
-                if _ONE_IN.search(s):
+                s = _level(said)
+                s = _blank(_DAY_SAID.sub(lambda m: " " * len(m[0]), s), [p[:2] for p in _periods_in(s)])
+                if any(d not in known for d in re.findall(r"(?<![^\W\d_])(?<!\d)\d+", s)):
                     return True
-                for pat in (*_NAMES_ONLY, _AGE, _NAMED_NO, _BAND_SAID):
-                    s = pat.sub(lambda m: " " * len(m[0]), s)
-                for a in _amounts_in(s):
-                    before, after = re.search(r"([^\W\d_]+)[\s-]*$", s[:a.start]), re.match(r"[\s-]*([^\W\d_]{2,})", s[a.end:])
-                    if abs(a.raw) in known or not (a.unit in _SPANS or a.bare) or abs(a.raw) < 2 or a.bare and 1900 <= a.raw <= 2100:
-                        continue
-                    name = before and (before[1][:1].isupper() and s[:before.start()].strip() or _FRAMEWORK.fullmatch(before[1])) or after and _FRAMEWORK.fullmatch(after[1])
-                    if a.unit in _SPANS or not name and (after or before):
-                        return True
     return False
 
 
 def _count_said(trace, sources):
-    """The lines under a saved deck: how many of its figures were traced, and which were not. Never "all" unless it is all of them."""
+    """The lines under a saved deck: how many of its figures were traced, and which were not. Never "all": what it did not read as a figure it does not know."""
     if not trace.total:
         return []
     done, slides = len(trace.traced), trace.slides
     if done == trace.total:
-        out = [f"All {done} figures traced." if done > 1 and not trace.passed else f"{done} figures traced." if done > 1 else "The one figure is traced."]
-        out[0] += " Lengths of time and small counts were not compared." * trace.passed
+        out = [f"{done} figures traced." if done > 1 else "The one figure is traced."]
     else:
         where = f"slide {slides[0]}" if len(slides) == 1 else f"slides {', '.join(map(str, slides[:-1]))} and {slides[-1]}"
         out = [f"{done} of {trace.total} figures traced. Look at {where}." if trace.total > 1 else f"The one figure is not traced. Look at {where}."]
+    out[0] += " Other numbers on the slides were not compared." * trace.passed
     out += [f"{name} {why}." for name, why in trace.unread]
     if trace.untraced:
         out.append("Not traced, which is no fault. " + ("Take it from the files, give its sum in d.figures(), (\"8 points\", \"26 - 18\"), or write \"assumed\" there and say so on the slide."
@@ -12528,5 +12429,5 @@ def _wrong_said(found):
     x, f = found.item, found.fact
     name = _name_said(x)
     if found.by != "source" or f is None:
-        return f"{name}: the slide says {x.shown}, but {found.why}"
+        return f"{name}: the slide says {x.shown}, and {found.why}"
     return f'{name}: the slide says {x.shown}, {_file_said(f.file)} says {_worth_said(f)} ({f.place}: "{f.quote}")'

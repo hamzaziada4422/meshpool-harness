@@ -72,11 +72,12 @@ def test_only_the_changed_figure_is_named(name, here):
 
 
 @pytest.mark.parametrize("name", [n for n in WRONG if n not in IN_A_SENTENCE])
-def test_beside_free_words_the_same_figure_is_only_asked_about(name, here):
-    """"Orders came back in spring" cannot be told from "before the cost of closing the depot", so it may say why the figure differs."""
+def test_beside_free_words_the_same_figure_is_told_with_both_values(name, here):
+    """"Before the cost of closing the depot" may say why the figure differs, and "Orders came back in spring" says nothing of it. Which it is nobody
+    here can know, so both values are told either way."""
     faults, said = saved(deck_of(name, here, wrong=True, words=True), "wrong.pptx")
     line = [x for x in said.splitlines() if "the slide says" in x and CASES[name]["shown"] in x and str(CASES[name]["should"]) in x]
-    assert not _of_figures(faults) and line, (faults, said)
+    assert _of_figures(faults) and line, (faults, said)
 
 
 def test_the_cell_of_a_workbook_is_named(here):
@@ -149,8 +150,8 @@ def test_a_file_that_cannot_be_read_is_named_and_the_rest_is_still_traced(here):
     d.given("accounts.csv", "broken.xlsx")
     _page(d, rows=[["Revenue", "7.6", "8.8"], *ROWS[1:]], say=())
     faults, said = saved(d, "unread.pptx")
-    assert not _of_figures(faults) and "7 of 8 figures traced" in said and "broken.xlsx" in said, (faults, said)
-    assert any("8.8" in x and "8.94" in x and "accounts.csv" in x for x in said.splitlines()), said          # what the file nobody could read says of it is not known
+    assert [w for _, w in _of_figures(faults) if "8.8" in w and "8.94" in w and "accounts.csv" in w], faults
+    assert "7 of 8 figures traced" in said and "broken.xlsx" in said, said
 
 
 def test_a_check_that_breaks_never_stops_the_save(here, monkeypatch):
@@ -387,7 +388,7 @@ def test_a_rate_stored_as_a_decimal_under_a_heading_of_money(tmp_path, head, sho
 
 
 @pytest.mark.parametrize("told,said,state", [
-    ("The store loses EUR 1.4 m per year.", "Close the store by 31 March to cut losses of EUR 1.4 m per year.", "untraced"),
+    ("The store loses EUR 1.4 m per year.", "Close the store by 31 March to cut losses of EUR 1.4 m per year.", "traced"),
     ("The store has losses of EUR 1.4 m per year.", "The store loses EUR 1.4 m per year.", "traced"),
     ("The store loses EUR 1.4 m per year.", "Close the store by 31 March to cut losses of EUR 1.9 m per year.", "untraced"),
     ("The store loses EUR 1.4 m per year.", "Sales of the store fell by EUR 1.4 m.", "untraced"),

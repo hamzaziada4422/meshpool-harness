@@ -734,11 +734,10 @@ def test_nothing_is_wrong_in_a_right_deck(here, name):
     assert not t.wrong, _wrong(t)
 
 
-def test_the_planted_numbers_are_caught(tmp_path, monkeypatch):
-    """The aim is 95 of 100 with a readable label, and it is NOT met: 28 of 141. The bar was 0.43 before the last review, which showed right
-    figures called wrong because the slide, its notes, its source line, the message or another file said why they differ. Since then anything
-    beside a figure that is not understood takes the accusation back. None of the 141 is passed as traced: the others are "not traced", most of
-    them with the line of the source beside them. testkit/deck_trace_bench.py measures against the aim and lists every miss."""
+def test_the_planted_numbers_are_told_with_the_value_of_the_source(tmp_path, monkeypatch):
+    """The aim is 95 of 100 with a readable label, and it is NOT met: 92 of 141. The bar was 0.19 while "wrong" needed a proof that nothing around the
+    figure says why it differs. Now both values are told and nothing is judged. The others are "not traced", most of them with the line of the source
+    beside them, because a word on one side is not on the other. None is passed as traced. testkit/deck_trace_bench.py lists every one."""
     states, alarms = [], []
     for c in K.CASES:
         if c.plants:
@@ -749,7 +748,7 @@ def test_the_planted_numbers_are_caught(tmp_path, monkeypatch):
             states += [j.state for j in got if j.plant.clear]
             alarms += [(c.name, a) for a in beside]
     assert not alarms
-    assert states.count("wrong") >= 0.19 * len(states) and set(states) <= {"wrong", "untraced"}, {s: states.count(s) for s in set(states)}
+    assert states.count("differs") >= 0.65 * len(states) and set(states) <= {"differs", "untraced"}, {s: states.count(s) for s in set(states)}
 
 
 def test_a_name_that_is_a_number_picks_its_row_of_a_large_ledger(here):
