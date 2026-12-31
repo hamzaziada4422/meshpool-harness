@@ -14,7 +14,6 @@ turn that was left shows up when the file answers after all. The app needs MH_AL
 import http.server
 import json
 import os
-import re
 import socket
 import sys
 import threading
@@ -22,7 +21,7 @@ import time
 import urllib.request
 
 import psutil
-from ui_token import token as _ui_token  # noqa: E402  (the launch key, testkit/ui_token.py)
+from ui_token import token as _ui_token
 
 P = sys.argv[1]
 BASE = sys.argv[2] if len(sys.argv) > 2 else "http://127.0.0.1:8799"
