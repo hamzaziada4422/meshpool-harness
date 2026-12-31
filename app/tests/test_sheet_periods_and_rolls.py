@@ -1,0 +1,148 @@
+"""The same column for the same period, what one period closes with the next one opens with, and checks that can fail (31 Dec 2026: nothing stopped
+a typed opening balance, a year in two columns, or a check that says ok whatever happens).
+
+Doors: sheet.py of the skill excel-model.
+  b.periods([...])                          the periods of every tab, each in its own column from now on
+  s.lines([(label, [a value or formula for each period])], title="")          rows over these periods
+  s.roll(name, opening, [(label, [a value or formula for each period])])      opening, the moves, closing, and a check of its own
+A formula given once as text ("=[Price]*[Units]") names other lines of the same tab and is written for each period; in a roll, [Opening] is the balance
+that the period opens with."""
+import importlib.util
+from pathlib import Path
+
+import pytest
+from openpyxl import load_workbook
+
+import build_desk as D
+from engines.forge.common import find_soffice
+
+FILE = Path(__file__).resolve().parents[1] / "defaults" / "skills" / "excel-model" / "sheet.py"
+spec = importlib.util.spec_from_file_location("sheet", FILE)
+K = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(K)
+needs_office = pytest.mark.skipif(not find_soffice(), reason="LibreOffice not installed")
+YEARS = [2026, 2027, 2028, 2029, 2030]
+
+
+def _row(ws, text) -> list:
+    """The five figures of the row whose label holds this text."""
+    at = D.find(ws, text)
+    assert at is not None, D.words_of(ws)
+    return [c for c in ws[at.row] if c.column > at.column and c.value is not None and not (isinstance(c.value, str) and not c.value.startswith("="))][:5]
+
+
+def _debt(more=()):
+    b = K.Book()
+    b.periods(YEARS)
+    x = b.sheet("Inputs", "Inputs of the loan").inputs([("Opening loan", 1000, "#,##0", "Loan agreement, page 2")])
+    s = b.sheet("Debt", "The loan is paid down by 2030", "EGP thousand")
+    s.roll("Loan", "=" + x["Opening loan"], [("Drawn", [200, 0, 0, 0, 0]), ("Repaid", [0, -300, -300, -300, -300]), *more])
+    return b
+
+
+@needs_office
+def test_a_balance_rolls_over_five_periods(tmp_path):
+    b = _debt()
+    assert not b.save(tmp_path / "a.xlsx")
+    ws, live = D.worked(tmp_path / "a.xlsx")["Debt"], load_workbook(tmp_path / "a.xlsx")["Debt"]
+    assert [c.value for c in _row(ws, "Closing")] == [1200, 900, 600, 300, 0] and [c.value for c in _row(ws, "Opening")] == [1000, 1200, 900, 600, 300]
+    first, *later = [c.value for c in _row(live, "Opening")]
+    assert "Inputs" in first and all(str(v).startswith("=") for v in later), [first, *later]           # no opening is typed again
+
+
+@needs_office
+def test_an_added_move_reaches_the_closing_balance(tmp_path):
+    _debt([("Written off", [0, 0, -50, 0, 0])]).save(tmp_path / "a.xlsx")
+    assert [c.value for c in _row(D.worked(tmp_path / "a.xlsx")["Debt"], "Closing")] == [1200, 900, 550, 250, -50]
+
+
+@needs_office
+def test_the_check_of_a_balance_can_fail(tmp_path):
+    """Somebody types over the opening of 2028: the workbook says so by itself."""
+    _debt().save(tmp_path / "a.xlsx")
+    found = lambda p: [c.coordinate for c in D.cells(D.worked(p)) if str(c.value) == "check"]
+    assert found(tmp_path / "a.xlsx") == []
+    wb = load_workbook(tmp_path / "a.xlsx")
+    _row(wb["Debt"], "Opening")[2].value = 777
+    wb.save(tmp_path / "b.xlsx")
+    assert found(tmp_path / "b.xlsx")
+
+
+def test_a_period_has_one_column_on_every_tab(tmp_path):
+    b = _debt()
+    b.sheet("Sales", "Sales grow", "EGP thousand").lines([("Units", [10, 11, 12, 13, 14]), ("Price", [5, 5, 6, 6, 7]), ("Sales", "=[Units]*[Price]")], title="A title pushes nothing aside")
+    b.save(tmp_path / "a.xlsx")
+    wb = load_workbook(tmp_path / "a.xlsx")
+    at = {n: {str(c.value): c.column for row in wb[n].iter_rows() for c in row if str(c.value) in map(str, YEARS)} for n in ("Debt", "Sales")}
+    assert at["Debt"] == at["Sales"] and list(at["Debt"]) == list(map(str, YEARS)), at
+    assert [c.column for c in _row(wb["Sales"], "Units")] == list(at["Sales"].values())
+
+
+@needs_office
+def test_a_line_built_from_other_lines_is_live_in_each_period(tmp_path):
+    b = K.Book()
+    b.periods(YEARS)
+    b.sheet("Sales", "Sales grow", "EGP thousand").lines([("Units", [10, 11, 12, 13, 14]), ("Price", [5, 5, 6, 6, 7]), ("Turnover", "=[Units]*[Price]")])
+    b.save(tmp_path / "a.xlsx")
+    assert [c.value for c in _row(D.worked(tmp_path / "a.xlsx")["Sales"], "Turnover")] == [50, 55, 72, 78, 98]
+    assert all(str(c.value).startswith("=") for c in _row(load_workbook(tmp_path / "a.xlsx")["Sales"], "Turnover"))
+
+
+@pytest.mark.parametrize("values", [[1, 2, 3], [1, 2, 3, 4, 5, 6]], ids=["too few", "too many"])
+def test_a_line_that_does_not_fit_the_periods_is_refused(values):
+    b = K.Book()
+    b.periods(YEARS)
+    with pytest.raises(ValueError, match="Units"):
+        b.sheet("Sales", "Sales").lines([("Units", values)])
+
+
+# --------------------------------------------------------------------------------------------- a check that can't fail
+def _checked(tmp_path, a, b_):
+    b = K.Book()
+    t = b.sheet("Costs", "Costs of the shops", "EGP").table(["Line", "2027"], [["Rent", 1200], ["Wages", 900]], total="Total")
+    cell = "=" + t.at("2027", "Total")
+    b.sheet("Checks", "Checks").checks([("Costs are complete", {"cell": cell}.get(a, a), {"cell": cell}.get(b_, b_))])
+    return "\n".join(b.save(tmp_path / "a.xlsx"))
+
+
+@pytest.mark.parametrize("a, b", [(505, 505), ("cell", "cell"), ("=505", "=500+5")], ids=["typed on both sides", "the same cell twice", "typed inside formulas"])
+def test_a_check_that_can_not_fail_is_named(a, b, tmp_path):
+    assert "Costs are complete" in _checked(tmp_path, a, b)
+
+
+@pytest.mark.parametrize("a, b", [("cell", 2100), (2100, "cell"), ("cell", "=SUM(Costs!B5:B6)")], ids=["a typed ledger figure", "the ledger first", "another way to add"])
+def test_a_check_that_can_fail_gets_no_word(a, b, tmp_path):
+    assert _checked(tmp_path, a, b) == ""
+
+
+# ------------------------------------------------------------------------------- three kinds of model, and the audit is quiet
+def weekly_cash():
+    b = K.Book()
+    b.periods([f"Week {n}" for n in range(1, 6)])
+    x = b.sheet("Inputs", "Inputs").inputs([("Cash today", 300, "#,##0", "Bank statement of 28 December")])
+    b.sheet("Cash", "Cash stays above zero for five weeks", "EGP thousand").roll("Cash", "=" + x["Cash today"], [("Received", [90, 120, 80, 150, 110]), ("Paid", [-140, -100, -130, -90, -120])])
+    return b, [250, 270, 220, 280, 270]
+
+
+def subscriptions():
+    b = K.Book()
+    b.periods(YEARS)
+    x = b.sheet("Inputs", "Inputs").inputs([("Subscribers at the start", 1000, "#,##0", "Billing system, 31 December"), ("Leave each year", 0.1, "0.0%", b.assumption("the rate of the last two years") if hasattr(b, "assumption") else "Assumption")])
+    b.sheet("Subscribers", "Subscribers grow", "number").roll("Subscribers", "=" + x["Subscribers at the start"], [("Joined", [300, 300, 300, 300, 300]), ("Left", "=-[Opening]*" + x["Leave each year"])])
+    return b, [1200, 1380, 1542, 1687.8, 1819.02]
+
+
+def loan():
+    return _debt(), [1200, 900, 600, 300, 0]
+
+
+@needs_office
+@pytest.mark.parametrize("make", [weekly_cash, subscriptions, loan])
+def test_the_audit_finds_nothing_in_a_book_made_this_way(make, tmp_path):
+    from engines.sheets import audit
+    b, want = make()
+    assert not b.save(tmp_path / "a.xlsx")
+    wb = D.worked(tmp_path / "a.xlsx")
+    assert [c.value for c in _row(wb.worksheets[1], "Closing")] == pytest.approx(want)
+    got = audit.report(str(tmp_path / "a.xlsx"))
+    assert got["opened"] and not [f for f in got["findings"] if f.get("where")], got["findings"]
