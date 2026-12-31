@@ -23,7 +23,10 @@ _MONTHS = {m: i % 12 + 1 for i, m in enumerate(
     "january february march april may june july august september october november december "
     "jan feb mar apr may jun jul aug sep oct nov dec".split())}
 _MONTHS.update({"sept": 9, "يناير": 1, "فبراير": 2, "مارس": 3, "أبريل": 4, "ابريل": 4, "إبريل": 4, "مايو": 5, "يونيو": 6,
-                "يوليو": 7, "أغسطس": 8, "اغسطس": 8, "سبتمبر": 9, "أكتوبر": 10, "اكتوبر": 10, "نوفمبر": 11, "ديسمبر": 12})
+                "يوليو": 7, "أغسطس": 8, "اغسطس": 8, "سبتمبر": 9, "أكتوبر": 10, "اكتوبر": 10, "نوفمبر": 11, "ديسمبر": 12,
+                "كانون الثاني": 1, "شباط": 2, "آذار": 3, "اذار": 3, "نيسان": 4, "أيار": 5, "ايار": 5, "حزيران": 6, "تموز": 7,
+                "آب": 8, "أيلول": 9, "ايلول": 9, "تشرين الأول": 10, "تشرين الاول": 10, "تشرين الثاني": 11,
+                "كانون الأول": 12, "كانون الاول": 12})
 _MON = "(?:" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\b"
 _DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 _AR_DAYS = {"الاثنين": 0, "الإثنين": 0, "الثلاثاء": 1, "الأربعاء": 2, "الاربعاء": 2, "الخميس": 3, "الجمعة": 4, "السبت": 5,
@@ -83,6 +86,7 @@ _ORDINALS = {w: i for i, w in enumerate(_ONES, 1)} | {f"twenty-{w}": 20 + i for 
     | {"thirtieth": 30, "thirty-first": 31}
 _ORD = "(" + "|".join(sorted((w.replace("-", "[- ]") for w in _ORDINALS), key=len, reverse=True)) + ")"
 _IN_FIGURES = re.compile(r"(?<![\d/.])(\d{1,2})[/.-](\d{1,2})(?:[/.-](?:\d\d){1,2})?(?![\d/])")
+_YEAR_FIRST = re.compile(r"(?<![\d/.])(?:19|20)\d\d[/.](\d{1,2})[/.](\d{1,2})(?![\d/])")
 _IN_WORDS = re.compile(rf"\b(?:{_ORD}(?: day)?\s+(?:of\s+)?({_MON})|({_MON})\s+(?:the\s+)?{_ORD}\b)", re.I)
 _FIRST_OF = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s*(?:-|–|,|&|/|\bto\b|\band\b|\bor\b|\buntil\b|\bday of\b)\s*"
                        r"(?:\d{1,2}(?:st|nd|rd|th)?\s*(?:,|&|\band\b)\s*)*(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(" + _MON + ")", re.I)
@@ -95,6 +99,7 @@ def _also(text: str) -> set[tuple[int, int]]:
     for m in _IN_FIGURES.finditer(t):
         a, b = int(m.group(1)), int(m.group(2))
         out |= {(a, b), (b, a)}
+    out |= {(int(m.group(2)), int(m.group(1))) for m in _YEAR_FIRST.finditer(t)}
     for m in _IN_WORDS.finditer(t):
         out.add((_ORDINALS[re.sub(r"\s", "-", (m.group(1) or m.group(4)).lower())], _MONTHS[(m.group(2) or m.group(3)).lower()]))
     for m in _FIRST_OF.finditer(t):
@@ -129,7 +134,154 @@ def _dateline(text: str, start: int, end: int) -> bool:
     return len(re.findall(r"\w+", text[a:start] + " " + text[end:b if b >= 0 else len(text)])) <= 3
 
 
-def _when(req: str, text: str) -> list[dict]:
+# ---- the dates a file holds outside its text ---------------------------------------------------------------------------
+_DATE_MONTHS = ["", *(m.capitalize() for m in list(_MONTHS)[:12])]
+_BARE = {"date", "dates", "day", "days", "yyyy", "تاريخ", "يوم"}      # on a label they say that a date follows, not which one
+
+
+def _says(words: str) -> list[str]:
+    """The words that name something, without the dates between them."""
+    t = _plain_ar(_DATE.sub(" ", words.translate(_AR_DIGITS)).lower())
+    return [w for w in (re.sub("^ال", "", x) for x in re.findall(r"[^\W\d_]{3,}", t)) if w not in _SMALL and w not in _BARE]
+
+
+def _same_word(a: str, b: str) -> bool:
+    """start and starts, move and moving, opens and opening."""
+    n = max(3, min(len(a), len(b)) - 1)
+    return a[:n] == b[:n]
+
+
+def _is_for(req: str, start: int, end: int) -> list[str]:
+    """What the request calls the date that stands there: the words before it in its sentence, else those after it."""
+    flat = req.translate(_AR_DIGITS)
+    others = _dates(req)
+    a = max([m.end() for m in re.finditer(r"[.!?؟;](?=\s)|\n", flat[:start])] + [x[5] for x in others if x[5] <= start] + [0])
+    stop = re.search(r"[.!?؟;](?=\s|$)|\n", flat[end:])
+    b = min([x[4] for x in others if x[4] >= end] + [end + stop.start() if stop else len(flat)])
+    return _says(flat[a:start]) or _says(flat[end:b])
+
+
+def _shows_a_day(fmt) -> bool:
+    """"Jan 2027" over a column is a month, and "Monday" is no date a person can check."""
+    return bool(re.search(r"(?<!d)d{1,2}(?!d)", re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", str(fmt).split(";")[0]), re.I))
+
+
+def _in_book(path, asked: list[tuple]) -> tuple[list[tuple], list[tuple], dict]:
+    """(the dates asked for that stand nowhere in the workbook, the dates in it that could stand in their place, the days
+    each label is given).
+    A date is a number with a date format, typed or worked out by a formula, or it is text. Its label is the text to its left
+    in the row, or else the text over it: [(day, month, year, words, label, True when the text is a sentence)]."""
+    from openpyxl import load_workbook
+    from openpyxl.styles.numbers import is_date_format
+    left, own, labels, no_result = list(asked), [], {}, set()
+
+    def there(d, m, y):
+        left[:] = [x for x in left if x[:2] != (d, m) or (x[2] and y and x[2] != y)]
+
+    def keep(d, m, y, words, label, sentence):
+        labels.setdefault(label, set()).add((d, m))
+        if any(d == x[0] or m == x[1] or (m, d) == x[:2] for x in asked):
+            own.append((d, m, y, words, label, sentence))
+    wb = load_workbook(str(path), read_only=True, data_only=True)
+    try:
+        for ws in wb.worksheets:
+            ws.reset_dimensions()                            # some programs write a size that is too small
+            over: dict = {}
+            for row in ws.iter_rows():
+                beside = []
+                for j, c in enumerate(row):
+                    v = c.value
+                    if v is None:
+                        if is_date_format(getattr(c, "number_format", None)) and c.data_type != "str":       # "str": worked out, and it shows nothing
+                            no_result.add((ws.title, c.coordinate))
+                        continue
+                    if isinstance(v, dt.date):               # a date with a time is one too
+                        there(v.day, v.month, v.year)
+                        if _shows_a_day(c.number_format):
+                            keep(v.day, v.month, v.year, f"{v.day} {_DATE_MONTHS[v.month]} {v.year} ({ws.title}!{c.coordinate})",
+                                 " ".join(beside) or over.get(j, ""), False)
+                    elif isinstance(v, str):
+                        said, flat = _dates(v), v.translate(_AR_DIGITS)
+                        for d, m, y, _, a, b, words in said:
+                            there(d, m, y)
+                            short = _dateline(flat, a, b)
+                            if short or not _OTHER_DATE.search(flat[max(0, a - 40):a]):
+                                keep(d, m, y, words, v if _says(v) or not short else " ".join(beside) or over.get(j, ""), not short)
+                        for d, m in _also(v) if re.search(r"\d|" + _MON, flat, re.I) else ():
+                            there(d, m, None)
+                        if not said:
+                            over[j] = v
+                            beside.append(v)
+                if not left:
+                    return [], [], {}
+    finally:
+        wb.close()
+    if no_result:                                            # a date cell that is empty, or a formula not worked out yet
+        wb = load_workbook(str(path), read_only=True)
+        try:
+            for ws in wb.worksheets:
+                ws.reset_dimensions()
+                if any(c.value is not None and (ws.title, c.coordinate) in no_result for r in ws.iter_rows() for c in r):
+                    return [], [], {}                    # it may be the date asked for: nothing can be said
+        finally:
+            wb.close()
+    return left, own, labels
+
+
+def _book_dates(req: str, path, asked: list[tuple]) -> list[dict]:
+    """A date asked for that the workbook never holds, where it holds another one in its place. Another date is in its place
+    only when its label names what the request names, all of it, and the workbook gives that label one date."""
+    out: dict = {}
+    left, own, labels = _in_book(path, asked)
+    named: dict = {}
+    for label, given in labels.items():
+        named.setdefault(frozenset(_says(label)), set()).update(given)
+    days = {x[:2] for x in asked}
+    for d, m, y, _, start, end, words in left:
+        what = _is_for(req, start, end)
+        for d2, m2, y2, said, label, sentence in own:
+            here = _says(label)
+            hits = [any(_same_word(a, b) for b in what) for a in here]
+            if not hits or not (any(hits) if sentence else all(hits) and len(named[frozenset(here)]) == 1):
+                continue
+            if (d2, m2) == (d, m):
+                out[words] = _fail("date", f"The request says {words}; the file says {said}.")
+            elif (d2, m2) not in days and (d2 == d or m2 == m or (d2, m2) == (m, d)) and (not y or not y2 or y2 == y):
+                out[words] = _fail("date", f"The request says {words}; the file never does, and says {said}.")
+            else:
+                continue
+            break
+    return list(out.values())
+
+
+def _elsewhere(path) -> str:
+    """All the words of a Word or PowerPoint file, those outside the running text too: headers, date fields, notes under the
+    page, groups of shapes, speaker notes, and the dates along a chart."""
+    import zipfile
+
+    from lxml import etree
+    from openpyxl.styles.numbers import is_date_format
+    from openpyxl.utils.datetime import CALENDAR_MAC_1904, CALENDAR_WINDOWS_1900, from_excel
+    out = []
+    with zipfile.ZipFile(str(path)) as z:
+        for n in z.namelist():
+            if not re.match(r"(?:word/(?:document|header|footer|footnotes|endnotes)|(?:word|ppt)/(?:charts/chart|diagrams/data)|"
+                            r"ppt/(?:slides|notesSlides)/)[^/]*\.xml$", n):
+                continue
+            root = etree.fromstring(z.read(n), etree.XMLParser(resolve_entities=False, huge_tree=True))
+            out += ["".join(p.xpath(".//*[local-name()='t']/text()")) for p in root.xpath("//*[local-name()='p']")]
+            if "/charts/" not in n:
+                continue
+            late = root.xpath("//*[local-name()='date1904'][not(@val) or @val='1' or @val='true']")
+            for k in root.xpath("//*[local-name()='numCache' or local-name()='strCache']"):
+                vals = k.xpath("./*[local-name()='pt']/*[local-name()='v']/text()")
+                if is_date_format("".join(k.xpath("./*[local-name()='formatCode']/text()")) or None):
+                    vals = [str(from_excel(float(v), CALENDAR_MAC_1904 if late else CALENDAR_WINDOWS_1900))[:10] for v in vals]
+                out += vals
+    return "\n".join(out)
+
+
+def _when(req: str, text: str, path=None) -> list[dict]:
     out = []
     asked = [x for x in _dates(req) if not _NEEDED_BY.search(req[max(0, x[4] - 60):x[4]])]
     said = _dates(text)
@@ -146,11 +298,18 @@ def _when(req: str, text: str) -> list[dict]:
                 out.append(_fail("weekday", f"\"{words}\" is wrong: {d}/{m}/{y} is a {_DAYS[real].capitalize()}.", flat.count(words)))
     out = list({x["message"]: x for x in out}.values())
     days, also = {x[:2] for x in asked}, _also(text)
-    for d, m, y, _, _, _, words in asked:
+    book = path is not None and Path(path).suffix.lower() in (".xlsx", ".xlsm")
+    if book and asked:
+        out += _book_dates(req, path, asked)
+    whole = None                                             # read only when a date seems to be missing
+    for d, m, y, _, _, _, words in asked if not book else ():
         same = [s for s in said if s[:2] == (d, m)]
         if same:
             other = next((s for s in same if y and s[2] and s[2] != y), None)
             if other and not any(s[2] in (y, None) for s in same):
+                whole = whole if whole is not None or path is None else _elsewhere(path)
+                if any(s[:2] == (d, m) and s[2] in (y, None) for s in _dates(whole or "")):
+                    continue
                 out.append(_fail("date", f"The request says {words}; the file says {other[6]}."))
             continue
         if (d, m) in also:
@@ -158,6 +317,9 @@ def _when(req: str, text: str) -> list[dict]:
         near = next((s for s in said if (s[1] == m or s[0] == d) and s[:2] not in days and (not y or not s[2] or s[2] == y)
                      and not _dateline(flat, s[4], s[5]) and not _OTHER_DATE.search(flat[max(0, s[4] - 40):s[4]])), None)
         if near:
+            whole = whole if whole is not None or path is None else _elsewhere(path)
+            if whole and ((d, m) in _also(whole) or any(s[:2] == (d, m) and (not y or s[2] in (y, None)) for s in _dates(whole))):
+                continue
             out.append(_fail("date", f"The request says {words}; the file never does, and says {near[6]}."))
     if len(days) != 1 or _NEW_DATE.search(req):              # the request itself names two dates, or a date that changed
         return out
@@ -618,7 +780,7 @@ def check(path, request: str) -> list[dict]:
     ext = Path(path).suffix.lower()
     paras, tables = _read(path)
     text = "\n".join(paras + [" | ".join(r) for t in tables for r in t])
-    out = _who(req, text) + _when(req, text)
+    out = _who(req, text) + _when(req, text, path)
     if ext in (".xlsx", ".xlsm"):
         return out + [f for f in _unfinished(req, paras, []) if f["rule"] == "asked:placeholder"] + _book_totals(path)
     out += _how_much(req, text) + _language(req, paras, path) + _unfinished(req, paras, tables)
