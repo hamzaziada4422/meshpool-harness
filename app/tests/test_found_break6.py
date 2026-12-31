@@ -152,6 +152,39 @@ def paper(path, lines=PAPER):
     return path
 
 
+def under_the_answer(proj, tmp_path, monkeypatch, cmds, name="Signed lease.docx", old=True):  # noqa: F811
+    """What the figure check adds under the answer in a whole turn of these commands, in a folder with that paper and a note that has another figure."""
+    from tests.test_found_a1 import honest
+    monkeypatch.setattr(H, "_chat", honest)
+    (proj / "notes.txt").write_text("Club notes. Budget £9,999.00 for next year.\n", encoding="utf-8")
+    paper(proj / name)
+    for f in proj.iterdir() if old else ():
+        os.utime(f, (time.time() - 9 * 86400,) * 2)
+    said = []
+    monkeypatch.setattr(H, "verify_turn", lambda *a, _was=H.verify_turn, **kw: said.append(_was(*a, **kw)) or said[-1])
+    turn(proj, tmp_path, monkeypatch, "Put the lease in order", *cmds)
+    return said[-1]["line"]
+
+
+@pytest.mark.parametrize("name", ["Signed lease.docx", "Rent agreed.xlsx"])
+@pytest.mark.parametrize("cmd, old", [("cp '{n}' '2026 {n}' && rm '{n}'", True), ("mv '{n}' '2026 {n}'", False), ("mkdir Lease && mv '{n}' Lease/", False),
+                                      ("mv '{n}' '2026 {n}' && touch '2026 {n}'", True)],
+                         ids=["copied and removed", "renamed when just saved", "into a folder when just saved", "renamed and touched"])
+def test_the_figures_of_a_paper_that_was_only_moved_are_not_doubted(proj, tmp_path, monkeypatch, name, cmd, old):  # noqa: F811
+    """The person's own paper, unchanged. On main: "Some figures in 2026 Signed lease.docx are not in your files"."""
+    assert under_the_answer(proj, tmp_path, monkeypatch, [cmd.format(n=name)], name, old) == ""
+
+
+@pytest.mark.parametrize("to, lines, wrong", [("Signed 2026.docx", [*PAPER, "Service charge £967.85"], True), ("Lease memo.docx", [*PAPER, "Service charge £967.85"], True),
+                                              ("Lease memo.docx", PAPER, False)],
+                         ids=["a figure added to the moved paper", "a memo with an invented figure", "a memo with the paper's figures"])
+def test_what_the_turn_wrote_after_moving_the_paper_is_still_read(proj, tmp_path, monkeypatch, to, lines, wrong):  # noqa: F811
+    """The other side of it: only the unchanged paper is left out, and it is a source for what the turn writes."""
+    memo(tmp_path / "_new.docx", lines)
+    line = under_the_answer(proj, tmp_path, monkeypatch, ["cp 'Signed lease.docx' 'Signed 2026.docx' && rm 'Signed lease.docx'", f"cp '{tmp_path}/_new.docx' '{to}'"])
+    assert accused(line) is wrong and (not wrong or to in line), line
+
+
 @pytest.mark.parametrize("cmd", ["cp 'Rent agreed.xlsx' new.xlsx && rm 'Rent agreed.xlsx'", "mv 'Rent agreed.xlsx' new.xlsx && touch new.xlsx"], ids=["copied and removed", "renamed and touched"])
 def test_a_workbook_that_was_only_renamed_keeps_every_byte(proj, tmp_path, monkeypatch, cmd):  # noqa: F811
     """On main the end of the turn takes it for a workbook the agent made, and sets it to print one page wide."""
