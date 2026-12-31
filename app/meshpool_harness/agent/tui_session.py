@@ -165,19 +165,31 @@ class TermFrontend:
             self.term.spin.stop()
 
     def _wait(self):
-        s = self.s
-        with s.changed:
-            while s.state in ("working", "waiting"):
-                s.changed.wait(0.25)
+        self._until_over(lambda s: s.state not in ("working", "waiting"))
+
+    def _until_over(self, over):
+        """Wait for the turn. A build that stopped answering and was started again says so meanwhile, as in the app, where
+        the server looks for it (agent_api._notice_pass); a terminal has no server."""
+        from meshpool_harness import job_notices as JN
+        from meshpool_harness.ui import agent_api as A
+        s, look, ended = self.s, 0.0, False
+        while not ended:
+            with s.changed:
+                if not over(s):
+                    s.changed.wait(0.25)
+                ended = over(s)
+            if ended or time.time() >= look:
+                look = time.time() + 5
+                try:
+                    A._say_lines(s, JN.lines(s.id))
+                except Exception as _e:  # noqa: BLE001 - a line never holds the turn up
+                    swallowed(_e, "agent.tui_session.TermFrontend._until_over")
 
     def _wait_goal(self):
         """The message started an automatic goal: wait while it drafts its rubric and works, as for a turn (Ctrl+C
         stops it: before it starts it does not start, after that it pauses, as Stop in the app)."""
         from meshpool_harness.agent import goal as GL
-        s = self.s
-        with s.changed:
-            while (s.gs and s.gs.get("status") in GL.ACTIVE) or s.state in ("working", "waiting"):
-                s.changed.wait(0.25)
+        self._until_over(lambda s: not (s.gs and s.gs.get("status") in GL.ACTIVE) and s.state not in ("working", "waiting"))
 
     def send(self, text: str, images: list | None = None):
         s, term = self.s, self.term

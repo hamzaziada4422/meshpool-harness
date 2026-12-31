@@ -22,6 +22,8 @@ from meshpool_harness import job_notices as JN  # noqa: E402
 from meshpool_harness.agent import office_jobs as OJ  # noqa: E402
 from meshpool_harness.ui import agent_api as API  # noqa: E402
 from test_first_sign_of_life import BEAT, DECK, HANG, HEAD, STEP, Clock, _left, _running, job  # noqa: E402, F401
+from test_stop_hangs_up import serve  # noqa: E402, F401
+from test_stop_now import chat, hung  # noqa: E402, F401
 from test_ws09_turns import A, mk  # noqa: E402, F401
 
 APP = Path(__file__).resolve().parents[1]
@@ -427,6 +429,27 @@ def test_a_chat_opened_again_says_it_once(A):  # noqa: F811
         assert [e["text"] for e in s.events if e.get("job_line")] == [AGAIN]
         s.close()
         A.LIVE.pop(s.id, None)
+
+
+def test_the_terminal_says_it_once_while_the_build_goes_on(chat, hung):  # noqa: F811
+    """No server looks for the line there."""
+    import io
+
+    from meshpool_harness.agent import tui, tui_session
+    s, out = chat(("read_file", {"path": "network/ledger.csv"})), io.StringIO()
+    term = tui.Terminal(out=out, width=200, interactive=False)
+    front = tui_session.TermFrontend(s, term)
+    turn = threading.Thread(target=front.send, args=("Read the ledger",), daemon=True)
+    turn.start()
+    assert hung.inside.wait(20)
+    JN.say(s.id, "j1", AGAIN)
+    end = time.time() + 15
+    while AGAIN not in out.getvalue() and time.time() < end:
+        time.sleep(0.05)
+    assert AGAIN in out.getvalue() and s.state == "working"
+    hung.free()
+    turn.join(20)
+    assert not turn.is_alive() and out.getvalue().count(AGAIN) == 1 and "Done." in out.getvalue()
 
 
 @pytest.mark.parametrize("down,answer,said", [
