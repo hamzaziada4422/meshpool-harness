@@ -851,11 +851,35 @@ def _apart(a, b) -> tuple:
     return a, b
 
 
+def _homes(k: str) -> list:
+    """The list of addresses a fact goes with: the rest of a part has its own beside it."""
+    n = re.sub(r"^(?:part|bytes|links of|addresses in) ", "", k)
+    rest = k.removeprefix("rest of ")
+    return [k, f"addresses in {n}", rest, rest.replace("extra of", "places in")]
+
+
+def _still_there(k: str, refs) -> list | None:
+    """The addresses of a part without those of what went out: a rule, a small chart or a note whose cell is gone, a line that reads only what is gone.
+    None when all of it is still there."""
+    if not isinstance(refs, list) or not all(isinstance(x, (list, tuple)) and len(x) == 2 for x in refs):
+        return None
+    groups, one = [], []
+    for what, ref in refs:
+        one.append([what, ref])
+        if what in ("sqref", "Column") or what not in ("Row", "f", "formula1", "formula2") or what == "f" and k.startswith("addresses in "):
+            groups.append(one)
+            one = []
+    groups += [one] if one else []
+    left = [g for g in groups if not any(isinstance(r, str) and (r == "" or "#REF!" in r) for _, r in g)]
+    return None if len(left) == len(groups) else [x for g in left for x in g]
+
+
 def compare(want: dict, got: dict, moved: bool, fresh: set, noted: bool = False) -> list:
     """[what is wrong] of the facts a workbook should have and has. fresh: sheets that are new, of which only listed facts are judged.
     noted: the case adds or takes away a note, so the boxes notes are drawn in change with it."""
     covered = {f"{k.removeprefix('merged cells of ')}!{letters(c)}{r}" for f in (want, got) for k, v in f.items() if k.startswith("merged cells of ") for a in v or []
                for (c1, r1), (c2, r2) in [(_first(a), _first(a.partition(":")[2]))] for r in range(r1, r2 + 1) for c in range(c1, c2 + 1) if (c, r) != (c1, r1)}
+    left = {k: rest for k, v in want.items() if k.startswith(("addresses in ", "extra of ", "places in ")) and (rest := _still_there(k, v)) is not None}
     out, plain = [], (want.get("look of an empty cell"), got.get("look of an empty cell"))
     for k in dict.fromkeys([*want, *got]):
         a, b = want.get(k), got.get(k)
@@ -873,11 +897,9 @@ def compare(want: dict, got: dict, moved: bool, fresh: set, noted: bool = False)
             a = a[0]
         if same(a, b):
             continue
-        n = k.partition(" xl/charts/")[2]
-        if n and any("#REF!" in x[1] for x in want.get(f"addresses in xl/charts/{n}") or []):       # a name or a line of a chart that went out may be gone from it, too
-            left = [x for x in want[f"addresses in xl/charts/{n}"] if "#REF!" not in x[1]]
-            if k.startswith("part ") and b or same(left, b):
-                continue
+        what = next((w for w in _homes(k) if w in left), None)          # what stood on a line that went out, or read it, may be gone from the part, too
+        if what and (k != what and (b or not left[what]) or k == what and same(left[what], b or [])):
+            continue
         c = _CELL.fullmatch(k)
         if k not in want and (c and c["sheet"] in fresh and c["kind"] or not c and any(k.endswith(f" of {t}") or f" of {t}, " in k for t in fresh)):
             continue
