@@ -35,7 +35,7 @@ Income and assets positive; costs, cash outflows (capex, increase in working cap
 
 ## Structure
 
-- **Sheet order:** Summary, Inputs, calculation sheets, Sensitivity, Checks, Sources.
+- **Sheet order** of a large model (a small job has the answer and its working on one or two sheets, sources beside the inputs, checks under the working): Summary, Inputs, calculation sheets, Sensitivity, Checks, Sources.
 - **Inputs** only on the Inputs sheet, one per labeled cell, each with a unit and, where it came from somewhere, a note and a Sources row.
 - **Timeline:** one header row of years per calculation sheet, in the same columns on every sheet. Historical columns before projection columns, labeled A and E.
 - **One formula per row.** The same formula shape in every projection column of a row. Exceptions (the first projection year) are written as a condition inside the one formula (`IF(year=1, ...)`), not as a different formula.

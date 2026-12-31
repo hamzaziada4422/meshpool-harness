@@ -230,3 +230,86 @@ def test_weekly_cash_asks_for_days_when_banks_are_open():
     """Payments due on a weekend moved the lowest week by one, and nothing said so (blind reading, 31 Dec 2026)."""
     row = next(x for x in (SKILLS / "excel-model" / "SKILL.md").read_text(encoding="utf-8").splitlines() if "(weekly cash)" in x)
     assert "banks are open" in row and "name the weeks" in row
+
+
+# ------------------------------------------------------------------------------------------- the smallest workbook, and what the reply says
+EXCEL = (SKILLS / "excel-model" / "SKILL.md").read_text(encoding="utf-8")
+
+
+def _note() -> str:
+    from meshpool_harness import dcf_agent as DCFA
+    return DCFA.excel_note("make me a budget")
+
+
+def _route() -> str:
+    from engines.office_kits import route
+    return json.dumps(next(r for r in route.RECIPES if r["id"] == "excel-build"))
+
+
+def test_a_small_job_gets_a_small_workbook():
+    """31 Dec 2026: small jobs came back in five to twelve tabs and 10 to 18 printed pages, with sources, notes and checks nobody asked for."""
+    assert len(EXCEL) < 11900                                                                  # it was 12,106, and longer guides made longer workbooks
+    assert "smallest workbook that answers" in CHAT.file_note(["spreadsheet"])                   # every chat that may make one
+    for text in (EXCEL, _body("finance-work"), _note()):
+        assert "smallest workbook that answers" in text and "first sheet" in text and "unless" in text
+    assert "Most models are Answer, Inputs, Model, Checks" not in EXCEL and "A Checks tab when" not in _note() and "smallest workbook" in _route()
+    for page in (EXCEL, _body("finance-work")):
+        assert re.search(r"(?i)their sheets stay in", page) and "read" in page and "formula" in page
+
+
+def test_the_parts_the_guide_names_for_a_small_workbook_are_in_sheet_py():
+    import importlib.util
+    import inspect
+    spec = importlib.util.spec_from_file_location("sheet", SKILLS / "excel-model" / "sheet.py")
+    kit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(kit)
+    assert "Book(small=True, file=" in EXCEL and {"small", "file"} <= set(inspect.signature(kit.Book.__init__).parameters)
+    for name in re.findall(r"`s\.(\w+)\(", EXCEL):
+        assert callable(getattr(kit.Sheet, name)), name
+
+
+def test_the_cases_are_for_the_reply_and_stay_out_of_sight(tmp_path):
+    """A pasted table of about 100 rows of cases stood in the finished workbook. The tool's figures are in its answer, and the copy it writes is no file
+    of the chat when it goes where the guides say."""
+    import build_desk as D
+    from meshpool_harness.core import deliver
+    from openpyxl import Workbook
+    places = {re.search(r'`output` "([^"]+)"', t)[1] for t in (EXCEL, _body("finance-work").split("`excel_cases`", 1)[1])}
+    assert len(places) == 1
+    wb = Workbook()
+    for r in (["Line", "2027"], ["Price", 10], ["Units", 100], ["Sales", "=B2*B3"]):
+        wb.active.append(r)
+    wb.active.title = "Plan"
+    wb.save(tmp_path / "Shop.xlsx")
+    before = deliver.snapshot(tmp_path)
+    for _ in range(2):                                                                         # run again after a change: the same copy
+        said, bad = D.office("excel_cases", tmp_path, path="Shop.xlsx", result="Plan!B4", cases=[{"input": "Plan!B2", "low": 9, "high": 12, "reason": "offers"}], output=min(places))
+        assert not bad and "900" in said and "1200" in said, said
+    assert deliver.changed_since(before, tmp_path) == [] and len(list(tmp_path.rglob("*.xlsx"))) == 2
+
+
+def test_a_template_that_others_link_to_comes_back_under_its_name(tmp_path):
+    """It came back as Budget_filled.xlsx, and every link to it broke. The original stays; the copy lies in a folder of its own, and the chat shows it."""
+    import build_desk as D
+    from meshpool_harness.core import deliver
+    from openpyxl import Workbook, load_workbook
+    out = re.search(r'\(`output` or `save\(\)` with "([^"]+)"\)', EXCEL)[1]
+    assert "keeps its file name and sheet names" in EXCEL and "same file name" in (SKILLS / "excel-model-edit" / "SKILL.md").read_text(encoding="utf-8")
+    wb = Workbook()
+    wb.active.title = "Plan"
+    for r in (["Line", "2027"], ["Rent", None], ["Year", "=B2*12"]):
+        wb.active.append(r)
+    wb.save(tmp_path / Path(out).name)
+    kept, before = (tmp_path / Path(out).name).read_bytes(), deliver.snapshot(tmp_path)
+    said, bad = D.office("excel_template", tmp_path, path=Path(out).name, values={"Plan!B2": 300}, output=out)
+    assert not bad and (tmp_path / Path(out).name).read_bytes() == kept, said
+    assert deliver.changed_since(before, tmp_path) == [out] and load_workbook(tmp_path / out).sheetnames == ["Plan"]
+
+
+def test_the_reply_says_the_traps_and_what_was_done_with_the_figures_before_how_it_was_built():
+    """Amounts turned into thousands, two spellings joined, figures read from a picture, new rates for old: done rightly and never said in words."""
+    done = ("converted", "joined", "read from a picture", "left out", "counted once", "replaced by a newer version", "even if it moves nothing", "which rule goes with which line")
+    for reply in (EXCEL.split("The reply, in this order:", 1)[1], _body("finance-work").split("\n## The reply\n", 1)[1]):
+        at = [reply.index(x) for x in ("conflict, gap or trap", "converted", "built")]
+        assert at == sorted(at) and all(x in reply for x in done) and "with its effect" in reply, reply
+    assert "conflict or gap" in _note() and "converted, joined" in _note()

@@ -21,7 +21,7 @@ Where an edit goes: an assumption only in its input cell (trace a cell that show
 
 Structure: inserting rows with openpyxl does not update references. Write into blank rows, append below and extend totals, or do the insertion in LibreOffice, then `excel_map` again.
 
-Company template: `excel_style` on their workbook (check the JSON by eye), `excel_restyle` on your model (changes look only, never a formula or value), then `excel_audit` with the style. If the template has its own sheets or named ranges other files read, build inside a copy of it.
+Company template: `excel_style` on their workbook (check the JSON by eye), `excel_restyle` on your model (changes look only, never a formula or value), then `excel_audit` with the style. If the template has its own sheets or named ranges other files read, build inside a copy of it, saved under the same file name in a folder of its own, with its sheet names.
 
 Conditional formatting only where it carries a signal the number format cannot: check statuses (1 green, 0 red), sensitivity grids (three-colour scale), variance columns, thresholds held in an input cell. Not for negatives, banding or logic.
 
