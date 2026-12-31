@@ -40,6 +40,7 @@ from pathlib import Path
 from urllib.parse import quote as escaped
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.cell.cell import MergedCell
 from openpyxl.formatting.rule import CellIsRule
 from openpyxl.formula import Tokenizer
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -47,6 +48,7 @@ from openpyxl.styles.numbers import is_date_format
 from openpyxl.utils import FORMULAE, column_index_from_string
 from openpyxl.utils import get_column_letter as letter
 from openpyxl.worksheet.hyperlink import Hyperlink
+from openpyxl.worksheet.pagebreak import Break, RowBreak
 
 PAGE = 142                     # characters that stand on an A4 page lying down in the size they have on screen
 WORDS = {"PASS": "passes", "FAIL": "fails"}      # a sheet speaks plainly
@@ -57,7 +59,7 @@ AR = {"Source": "المصدر", "File": "الملف", "Page": "الصفحة", "C
       "Where the figures come from": "من أين جاءت الأرقام", BESIDE: "يفتح الملف بنقرة ما دام في مكانه بجانب هذا المصنف.", STAYS: "يفتح الملف بنقرة ما دام هو وهذا المصنف في مكانيهما.",
       "Where two sources disagree": "حيث يختلف مصدران", "Figure": "الرقم", "Used": "المستخدم", "Other figure": "الرقم الآخر", "Other source": "المصدر الآخر", "Why the first is used": "لماذا استُخدم الأول",
       "Input": "المدخل", "Value": "القيمة", "Check": "الفحص", "Found": "الموجود", "Should be": "المطلوب", "Difference": "الفرق", "Result": "النتيجة", "All checks": "كل الفحوص", "ok": "مطابق", "check": "غير مطابق",
-      "step": "الخطوة", "down": "رأسيًا", "across": "أفقيًا", "the middle is the result of today": "الوسط هو نتيجة اليوم",
+      "Place": "الموضع", "File or link": "الملف أو الرابط", "step": "الخطوة", "down": "رأسيًا", "across": "أفقيًا", "the middle is the result of today": "الوسط هو نتيجة اليوم",
       "another source differs": "مصدر آخر يختلف", "for information": "للعلم", "closing is the first opening and every move": "الرصيد الأخير هو أول رصيد وكل الحركات"}
 MONTHS = "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر".split()
 WIDEST, LONG = 60, 22          # a column of words is at most this wide and then wraps; from here on it can give way
@@ -124,7 +126,7 @@ def _words(cell, text):
 class Book:
     def __init__(self, colors=None, font="Calibri", rtl=False):
         self.when, self.units, self.cites, self.typed, self.later, self.rolls, self.tests, self.files = [], False, [], [], [], [], [], []
-        self.reds, self.grids = set(), []
+        self.reds, self.grids, self.home = set(), [], None
         self.wb, self.rtl, self.font, self.sheets, self.faults, self.sizes = Workbook(), rtl, font, [], [], {}
         self.wb.remove(self.wb.active)
         self.main = str((colors or {}).get("main", "1F6F68")).lstrip("#").upper()
@@ -180,26 +182,38 @@ class Book:
 
     def _sources(self, folder):
         """The sheet Sources: a row for each, a link from every cell that names it and from the row to the file or the address."""
-        key, rows = lambda s: repr([v for k, v in s.on.items() if k != "other"]), {}
+        key, rows, spot = lambda s: repr([v for k, v in s.on.items() if k != "other"]), {}, self.home
         for _, s, _ in self.cites:
             rows.setdefault(key(s), s)
-        have = [k for k in ("Source", "File", "Page", "Cell", "Words", "Date", "Link", "Read on") if any(s.on[k] not in (None, "") for s in rows.values())]
+        show = {k: dict(s.on) for k, s in rows.items()}
+        if spot and spot.tables:                                               # under other tables: few columns, the words last, so that they widen none of theirs
+            for on in show.values():
+                on["Place"] = ", ".join(str(x) for x in (f"{self._t('page')} {on['Page']}" if on["Page"] else "", on["Cell"] or "") if x)
+                on["File or link"], on["Link"] = on["File"] or on["Link"], on["Link"] if on["File"] else None
+                if not on["Date"] and on["Read on"]:
+                    on["Date"], on["Read on"] = f"{self._t('Read on').lower()} {self._day(on['Read on'])}", None
+        order = ("Source", "Place", "Date", "File or link", "Read on", "Link", "Words") if spot and spot.tables else ("Source", "File", "Page", "Cell", "Words", "Date", "Link", "Read on")
+        have = [k for k in order if any(on[k] not in (None, "") for on in show.values())]
+        files = any(s.on["File"] for s in rows.values())
         near = all(folder in s.on["File"].resolve().parents for s in rows.values() if s.on["File"])
         if rows:
-            page = next((s for s in self.sheets if s.ws.title.casefold() == self._t("Sources").casefold()), None) or self.sheet(
-                self._t("Sources"), self._t("Where the figures come from"), self._t(BESIDE if near else STAYS) if "File" in have else "")
-            t = page.table([self._t(k) for k in have], [[_said(v.name if isinstance(v := s.on[k], Path) else v) for k in have] for s in rows.values()], typed=False)
-            page.firm = [have.index(k) for k in ("File", "Link") if k in have]
+            words, beside = self._t("Where the figures come from"), self._t(BESIDE if near else STAYS) if files else ""
+            page = spot or next((s for s in self.sheets if s.ws.title.casefold() == self._t("Sources").casefold()), None) or self.sheet(self._t("Sources"), words, beside)
+            t = page.table([self._t(k) for k in have], [[_said(v.name if isinstance(v := on[k], Path) else v) for k in have] for on in show.values()], typed=False, title=words if spot else "")
+            if spot and beside:
+                page.note(beside)
+            page.firm = [have.index(k) for k in ("File", "Link", "File or link") if k in have]
+        col = lambda k: have.index(k if k in have else "File or link") + 1
         at = {k: t.first + i for i, k in enumerate(rows)}
         for cell, s, _ in self.cites:
             _link(cell, self, location=_ref(page.ws, f"A{at[key(s)]}"))
         for k, s in rows.items():
             if s.on["Link"]:
-                _link(page.ws.cell(at[k], have.index("Link") + 1), self, target=s.on["Link"])
+                _link(page.ws.cell(at[k], col("Link")), self, target=s.on["Link"])
                 if not s.on["Read on"]:
                     self.faults.append(f'{page.ws.title}: "{s.on["Source"]}" has an address and no day: give read=, the day it was read')
             if s.on["File"] and s.on["File"].exists():
-                self.files.append((page.ws.cell(at[k], have.index("File") + 1), s.on["File"].resolve(), s.on["Cell"] if "!" in str(s.on["Cell"]) else None))
+                self.files.append((page.ws.cell(at[k], col("File")), s.on["File"].resolve(), s.on["Cell"] if "!" in str(s.on["Cell"]) else None))
             elif s.on["File"]:
                 self.faults.append(f"{page.ws.title}: {s.on['File']} was not found, so nothing leads to it: give its path from the folder the script runs in")
         both = [(s, of) for _, s, of in self.cites if s.on["other"]]
@@ -365,7 +379,7 @@ class Book:
         path = _free(Path(path))
         if self.rolls:                                                         # balances that no checks() has taken up
             old, ok, bad = self.tests[0] if self.tests else None, self._t("ok"), self._t("check")
-            page = old.sheet if old else self.sheet(self._t("Checks"), self._t("Checks"))
+            page = old.sheet if old else self.home or self.sheet(self._t("Checks"), self._t("Checks"))
             more = page.checks([])
             if old:
                 m = page.ws.cell(old.first, 5)
@@ -379,13 +393,17 @@ class Book:
         self._sources(Path(path).resolve().parent)
         for s in self.sheets:
             s._finish()
+        pages = sum(s.pages for s in self.sheets)
         for ws in self.wb.worksheets:
             if ws not in [s.ws for s in self.sheets]:
-                _by_hand(ws, self.rtl)
+                pages += _by_hand(ws, self.rtl) or 0
         _unsigned(self.wb)
         self.wb.properties.identifier = MADE
         self.wb.save(str(path))
-        print(f"{path}: {len(self.wb.worksheets)} sheets")
+        print(f"{path}: {len(self.wb.worksheets)} sheets, about {pages} printed pages")
+        small = [s.ws.title for s in self.sheets[1:] if s.full < 0.4 and not s.ws._charts]
+        if len(small) > 2:
+            print(f"{_list(small)} fill less than half a page each: on one sheet they are easier to read, as tables under each other, each with its title=")
         for f in dict.fromkeys(self.faults):
             print(f)
         broad = [s.ws.title for s in self.sheets if s.ws.print_title_cols]
@@ -402,6 +420,8 @@ class Book:
 
 
 class Table:
+    over, moved, span, bad = False, False, 0, ()      # rows over the periods; with a column more for the unit; the last column that its last one runs to; words that are red
+
     def __init__(self, sheet, header, first, last, total):
         self.sheet, self.header, self.first, self.last, self.total = sheet, header, first, last, total
 
@@ -430,6 +450,7 @@ class Table:
 class Sheet:
     def __init__(self, book, ws, title="", under=""):
         self.book, self.ws, self.row, self.tables, self.wide, self.named, self.firm, self.long = book, ws, 1, [], {}, {}, (), []
+        self.slim, self.pages, self.full = {}, 1, 0
         if title:
             self.begin(title, under)
 
@@ -693,8 +714,7 @@ class Sheet:
         for c, name in enumerate(header):
             fmt = shapes[c]
             cells = [_shown(r[c], fmt) for r in rows]
-            lead = max((len(w) for w in re.split(r"\s+", name)), default=0) * 1.1 + 2
-            need = max([len(x) + 2.5 for x in cells] + [lead, min(len(name) * 1.1 + 2, 16), 11 if kinds[c] == "number" and total else 0])
+            need = max([len(x) + 2.5 for x in cells] + [_over(name), 11 if kinds[c] == "number" and total else 0])
             self.wide[c] = max(self.wide.get(c, 0), min(200, need) + self._in(kinds, c))
             shares = [r[c] for r in rows if isinstance(r[c], float)]
             if name not in formats and shares and max(map(abs, shares)) < 1 and len(shares) == sum(r[c] not in (None, "", 0) for r in rows):
@@ -725,22 +745,55 @@ class Sheet:
         return 1 if c and kinds[c] != "number" and kinds[c - 1] == "number" else 0
 
     # -------------------------------------------------------------------------------------------------- the page
+    def sources(self):
+        """The sources of all figures stand here, under what is on this sheet, and not on a sheet of their own. The checks of the balances too, when
+        there is no checks()."""
+        self.book.home = self
+
+    def _needs(self, t, c):
+        """How wide a column of this table has to be for what came into it, also after it was written, and for what its formulas give as far as that
+        is known: words, and the size of an amount."""
+        most = 0
+        for (x,) in self.ws.iter_rows(min_row=t.first, max_row=t.last + bool(t.total), min_col=c + 1, max_col=c + 1):
+            if isinstance(x.value, str) and x.data_type != "f" and c == len(t.header) - 1 and not x.alignment.wrap_text and x.alignment.horizontal == ("right" if self.book.rtl else "left"):
+                continue                                                       # words that may run over the empty cells beside the table
+            if x.data_type != "f":
+                need = len(_shown(_said(x.value), x.number_format)) + 2.5
+            elif not isinstance(x.value, str) or "%" in x.number_format:
+                continue
+            else:
+                kind, words = _gives(self.book.wb, self.ws.title, x.value)
+                size = _size(self.book.wb, self.ws.title, x, self.book.sizes) if kind == "number" and "#,##0" in x.number_format else 0
+                need = len(words) + 2.5 if words else len(_shown(size, x.number_format)) + 3 if size >= 1e7 else 0
+            most = max(most, min(200, need))
+        return most
+
     def _measure(self):
-        """What came into a table after it was written, and what its formulas give as far as that is known: words, and the size of an amount."""
         for t in self.tables:
-            for row in self.ws.iter_rows(min_row=t.first, max_row=t.last + bool(t.total), max_col=len(t.header)):
-                for c, x in enumerate(row):
-                    if isinstance(x.value, str) and x.data_type != "f" and c == len(t.header) - 1 and not x.alignment.wrap_text and x.alignment.horizontal == ("right" if self.book.rtl else "left"):
-                        continue                                               # words that may run over the empty cells beside the table
-                    if x.data_type != "f":
-                        need = len(_shown(_said(x.value), x.number_format)) + 2.5
-                    elif not isinstance(x.value, str) or "%" in x.number_format:
-                        continue
-                    else:
-                        kind, words = _gives(self.book.wb, self.ws.title, x.value)
-                        size = _size(self.book.wb, self.ws.title, x, self.book.sizes) if kind == "number" and "#,##0" in x.number_format else 0
-                        need = len(words) + 2.5 if words else len(_shown(size, x.number_format)) + 3 if size >= 1e7 else 0
-                    self.wide[c] = max(self.wide.get(c, 0), min(200, need))
+            for c in range(len(t.header)):
+                self.wide[c] = max(self.wide.get(c, 0), self._needs(t, c))
+        self._join()
+
+    def _join(self):
+        """A last column of words runs over the columns that only the other tables of the sheet have, so that it widens none of theirs."""
+        for t in self.tables:
+            c, end = len(t.header) - 1, max(len(u.header) for u in self.tables) - 1
+            cells = [x for (x,) in self.ws.iter_rows(min_row=t.first, max_row=t.last, min_col=c + 1, max_col=c + 1) if x.value is not None]
+            if not c or end <= c or not cells or not all(x.data_type == "s" and x.alignment.wrap_text for x in cells):
+                continue
+            mine, others = self._needs(t, c), [u for u in self.tables if len(u.header) > c + 1]
+            theirs = max(max(self._needs(u, c), _over(u.header[c]), 9.5 if any(x.data_type in "nf" and x.value is not None for (x,) in self.ws.iter_rows(
+                min_row=u.first, max_row=u.last, min_col=c + 1, max_col=c + 1)) else 0) for u in others) + 1
+            theirs = max([theirs, *(self._needs(u, c) for u in self.tables if len(u.header) == c + 1 and u is not t and not u.span)])
+            if theirs >= self.wide[c]:
+                continue
+            wide = {**self.wide, c: theirs}
+            to = next((k for k in range(c + 1, end + 1) if sum(wide.get(j, 9) for j in range(c, k + 1)) >= min(mine, 90)), end)
+            if sum(wide.get(j, 9) for j in range(c, to + 1)) < min(mine, 30):
+                continue
+            t.span, self.slim[c] = to, max(theirs, self.slim.get(c, 0))
+        for c, w in self.slim.items():
+            self.wide[c] = w
 
     def _finish(self):
         self._measure()
@@ -752,9 +805,12 @@ class Sheet:
         for c in sorted(give, key=give.get):
             wide[c] = min(wide[c], WIDEST, max(LONG, room * give[c] / sum(v for k, v in give.items() if v >= give[c])))
             room -= wide[c]
-        over = self.tables and all(getattr(t, "over", False) for t in self.tables)
+        over = any(t.over for t in self.tables)
         if sum(wide.values()) > 1.35 * PAGE and not over:
-            self.book.faults.append(f"{ws.title}: {len(wide)} columns are too many for one printed page: leave out what the reader does not need, or split the table")
+            heads = {c: next((t.header[c] for t in self.tables if len(t.header) > c and t.header[c].strip()), letter(c + 1)) for c in wide}
+            most = [f"{heads[c]} ({wide[c]:.0f})" for c in sorted(wide, key=wide.get, reverse=True)[:3]]
+            self.book.faults.append(f"{ws.title} is {sum(wide.values()):.0f} characters wide and a page shows {1.35 * PAGE:.0f} that can be read; its widest columns are {_list(most)}: "
+                                    "leave out what the reader does not need, put a column of words last, or split the table")
         for c, w in wide.items():
             ws.column_dimensions[letter(c + 1)].width = round(w, 1)
         room = max(sum(wide.values()), 70)
@@ -765,8 +821,15 @@ class Sheet:
                 c.alignment = self._side(wrap_text=True)
                 ws.row_dimensions[c.row].height = n * (19 if c.font.size > 11 else 15) + 1
         for t in self.tables:
+            has = wide
+            if t.span:
+                c = len(t.header) - 1
+                has = {**wide, c: sum(wide.get(k, 9) for k in range(c, t.span + 1))}
+                for r in range(t.first - 1, t.last + 1 + bool(t.total)):
+                    if not isinstance(ws.cell(r, t.span + 1), MergedCell):
+                        ws.merge_cells(start_row=r, end_row=r, start_column=c + 1, end_column=t.span + 1)
             for r in range(t.first - 1, t.last + 1 + bool(t.total)):
-                n = max(_rows(_gives(self.book.wb, ws.title, ws.cell(r, c + 1).value)[1], wide.get(c, 10) - 1 - (ws.cell(r, c + 1).alignment.indent or 0)) if ws.cell(r, c + 1).data_type == "f" else _rows(_shown(_said(ws.cell(r, c + 1).value), ws.cell(r, c + 1).number_format), wide.get(c, 10) - 1 - (ws.cell(r, c + 1).alignment.indent or 0))
+                n = max(_rows(_gives(self.book.wb, ws.title, ws.cell(r, c + 1).value)[1], has.get(c, 10) - 1 - (ws.cell(r, c + 1).alignment.indent or 0)) if ws.cell(r, c + 1).data_type == "f" else _rows(_shown(_said(ws.cell(r, c + 1).value), ws.cell(r, c + 1).number_format), has.get(c, 10) - 1 - (ws.cell(r, c + 1).alignment.indent or 0))
                         if ws.cell(r, c + 1).alignment.wrap_text else 1 for c in range(len(t.header)))
                 ws.row_dimensions[r].height = 15 * n + 3
         ws.sheet_view.showGridLines = False
@@ -777,16 +840,68 @@ class Sheet:
             ws.print_title_rows = f"{t.first - 1}:{t.first - 1}"
             if t.last - t.first >= 12:
                 ws.auto_filter.ref = f"A{t.first - 1}:{letter(len(t.header))}{t.last}"
-        elif over:
+        elif self.tables and self.tables[0].over:
             ws.freeze_panes = ws.cell(self.tables[0].first, 2 + self.book.units)
-        _print(ws, sum(wide.values()), self.row)
+        self._paper(sum(wide.values()))
         if over and sum(wide.values()) > 1.35 * PAGE:                          # many periods run over several pages, each with the names of the lines
             ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = math.ceil(sum(wide.values()) / PAGE), 0
             ws.print_title_cols = f"A:{letter(1 + self.book.units)}"
+            self.pages = ws.page_setup.fitToWidth
+
+    def _paper(self, wide):
+        """How the sheet lies on paper: the fewest pages at a size that can still be read, a title with its table, and a table that fits on a page not
+        cut. Gives the number of pages."""
+        ws, end = self.ws, max([self.row - 1, *(t.last + bool(t.total) for t in self.tables)])
+        self.pages = _print(ws, wide, end + 1)
+        self.full = sum(ws.row_dimensions[r].height or 15 for r in range(1, end + 1)) * max(1, wide / (PAGE if wide > 95 else 95)) / (490 if wide > 95 else 740)
+        ws.row_breaks = RowBreak()
+        if ws.page_setup.fitToHeight or len(self.tables) < 2 or wide > 1.35 * PAGE:
+            return
+        ways = []
+        for flat in {wide > 95, False}:                                        # a little over the width of an upright page it can stand too
+            full = min(1, 0.9 * (PAGE if flat else 95) / wide)                  # 0.9: LibreOffice draws columns wider than Excel
+            for size in (s for k in (1, 0.95, 0.9, 0.85, 0.8) if (s := full * k) >= 0.72 or flat == (wide > 95)):
+                breaks, pages = self._breaks((490 if flat else 740) / size, end)
+                ways.append((pages, flat != (wide > 95), -size, breaks))
+        self.pages, turned, size, breaks = min(ways, key=lambda w: w[:3])
+        for r in breaks:
+            ws.row_breaks.append(Break(id=r))
+        ws.page_setup.orientation = "landscape" if (wide > 95) != turned else "portrait"
+        ws.sheet_properties.pageSetUpPr.fitToPage = False                      # Excel follows a break only where the size is given
+        ws.page_setup.scale = int(-100 * size)
+
+    def _breaks(self, room, end):
+        """([the last row of each page that is ended by hand], the number of pages) with this much room on a page."""
+        ws = self.ws
+        high = lambda a, z: sum(ws.row_dimensions[r].height or 15 for r in range(a, z + 1))
+        full = lambda r, after: r > after and any(c.value is not None for c in ws[r])
+
+        def start(t, after):
+            """The first row that belongs to this table: its heading, its title and, over an empty row, the message of its part."""
+            r = t.first - 1
+            while full(r - 1, after):
+                r -= 1
+            top = r - 2
+            while full(top, after) and full(top - 1, after):
+                top -= 1
+            return top if full(top, after) and ws.cell(top, 1).font.size == 14 else r
+        tables, at, y, pages, out = sorted(self.tables, key=lambda t: t.first), 1, 0, 1, []
+        for k, t in enumerate(tables):
+            first, last = start(t, tables[k - 1].last + bool(tables[k - 1].total)) if k else 1, t.last + bool(t.total)
+            y += high(at, first - 1)
+            if first > 1 and y and (y + high(first, last) > room >= high(first, last) or y + high(first, min(last, t.first + 2)) > room):
+                out.append(first - 1)
+                y, pages = 0, pages + 1
+            for r in range(first, last + 1):
+                if y + high(r, r) > room:
+                    y, pages = 0, pages + 1
+                y += high(r, r)
+            at = last + 1
+        return out, pages + (y + high(at, end) > room)
 
 
 def _print(ws, wide, rows):
-    """A4, one page wide, the name of the sheet and the page number at the foot."""
+    """A4, one page wide, the name of the sheet and the page number at the foot. Gives the number of pages."""
     flat = wide > 95
     high = sum(ws.row_dimensions[r].height or 15 for r in range(1, rows)) * max(1, wide / (PAGE if flat else 95)) ** -1
     ws.page_setup.orientation = "landscape" if flat else "portrait"
@@ -797,6 +912,7 @@ def _print(ws, wide, rows):
     m.left = m.right = 0.5
     m.top, m.bottom, m.footer = 0.6, 0.75, 0.35
     ws.oddFooter.left.text, ws.oddFooter.right.text = "&A", "&P / &N"
+    return 1 if ws.page_setup.fitToHeight else math.ceil(high / (490 if flat else 740))
 
 
 # ------------------------------------------------------------------------------------------ sheets written by hand
@@ -900,11 +1016,12 @@ def _by_hand(ws, rtl=False):
                     a = copy(c.alignment)
                     a.vertical = "top"
                     c.alignment = a
-    _print(ws, room if notes else total, ws.max_row + 1)
+    pages = _print(ws, room if notes else total, ws.max_row + 1)
     if not ws.page_setup.fitToHeight and not ws.print_title_rows:              # the header stands on every printed page
         full = {row[0].row: sum(c.value not in (None, "") for c in row) for row in rows}
         head = next(r for r, n in full.items() if n >= max(full.values()) - 1)
         ws.print_title_rows = f"{head}:{head}"
+    return pages
 
 
 # ------------------------------------------------------------------------------------------------------- small parts
@@ -1383,6 +1500,11 @@ def _room(wb, a, b):
         return "0.0005", "0.00%"
     n = min([n for _, n in seen] + typed, default=0)
     return ("0.01", "") if n < 3 else (f"{5 / 10 ** min(n, 6):.6f}".rstrip("0"), f"#,##0.{'0' * min(n, 6)}")
+
+
+def _over(name):
+    """How wide a heading needs its column: it can break between its words."""
+    return max(max((len(w) for w in name.split()), default=0) * 1.1 + 2, min(len(name) * 1.1 + 2, 16))
 
 
 def _bold(font):
