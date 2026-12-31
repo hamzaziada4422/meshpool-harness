@@ -442,6 +442,26 @@ def test_a_message_that_did_not_go_comes_back_before_what_was_typed_since(rig, p
     assert sorted(_kept(rig, page)) == ["a.txt", "b.txt"]
 
 
+def test_enter_and_typing_right_after_a_failed_send_are_not_lost(rig, page):
+    held, slow = [], []
+    page.route("**/send", lambda r: held.append(r))
+    page.route("**/api/threads/*", lambda r: slow.append(r) if "discard" in (r.request.post_data or "") else r.continue_())
+    page.fill("#input", "First message")
+    page.press("#input", "Enter")
+    assert _until(lambda: page.wait_for_timeout(100) or bool(held))
+    held[0].abort()
+    assert _until(lambda: page.wait_for_timeout(100) or bool(slow))         # the empty chat is being thrown away, slowly
+    assert page.input_value("#input") == "First message" and page.evaluate("S.cur") is None
+    page.press("#input", "End")
+    page.keyboard.type(" and more")
+    page.unroute("**/send")
+    slow[0].continue_()
+    page.wait_for_timeout(500)
+    assert page.input_value("#input") == "First message and more"
+    page.press("#input", "Enter")
+    page.wait_for_function("() => (S.cur?.log || []).some(e => e.type === 'user' && e.text.includes('and more'))", timeout=20000)
+
+
 def test_a_large_picture_goes_as_a_file(rig, page, tmp_path):
     import os as _os
     from PIL import Image

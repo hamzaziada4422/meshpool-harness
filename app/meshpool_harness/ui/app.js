@@ -1135,11 +1135,11 @@ async function sendNow(interrupt) {
     if (interrupt) S.stopping = false; S.sendHold = 0; setWorking(null); renderBar();
     const back = sendBack(typed, atts);
     if (created) {                                  // a brand-new chat whose first message failed: no empty chat is left behind
-      try { await post(`/api/threads/${created.id}`, {action: "discard"}); } catch (e2) { /* it may already be gone */ }
-      if (S.cur?.id === created.id) newThread();
+      if (S.cur?.id === created.id) newThread();         // no wait before the message is back: an Enter or a word typed in it was lost
       S.draft.project = draft0.project; S.draft.pid = draft0.pid;
       const i2 = $("#input"); if (i2) { i2.value = back.text; i2.dispatchEvent(new Event("input")); }
-      S.attachments = back.atts; renderAttach(); loadThreads();
+      S.attachments = back.atts; renderAttach();
+      post(`/api/threads/${created.id}`, {action: "discard"}).catch(() => { /* it may already be gone */ }).then(() => loadThreads());
     }
     // meshpool's own service is gone: the message stays up longer, with Reload, so it is not missed (UI audit, Dec 2026)
     toast(e.message, e.down ? 15000 : Math.max(4000, e.message.length * 70), e.down ? {label: "Reload", fn: () => location.reload()} : undefined);
