@@ -522,6 +522,8 @@ def _alone(lines: list[str], i: int) -> bool:
             if not s or len(lines[k]) - len(s) >= ind + 2:
                 continue
             if m := NUMBER.match(s):
+                if k > i and int(m.group(1)) == 1 and n > 2:      # a list of its own begins there
+                    break
                 if not text or abs(int(m.group(1)) - n) == 1:
                     return False
                 break

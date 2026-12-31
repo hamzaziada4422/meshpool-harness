@@ -81,7 +81,8 @@ def test_a_bullet_is_no_number(folder):
 
 @pytest.mark.parametrize("text", ["31. Dezember 2026", "Ort\n\n31. Dezember 2026\n\nSehr geehrte", "2026. What a year",
                                   "Die Übergabe ist am\n14. Jänner 2027 um 10 Uhr.",
-                                  "31. Dezember 2026\n\nText\n\n1. Miete\n2. Kaution"])
+                                  "31. Dezember 2026\n\nText\n\n1. Miete\n2. Kaution", "31. Dezember 2026\n\n1. Miete\n2. Kaution",
+                                  "Die Übergabe ist am\n14. Jänner 2027 um 10 Uhr.\n\n1. Miete\n2. Kaution"])
 def test_a_single_numbered_line_is_text(text):
     blocks = MB.read(text)[0]
     dates = [ln for b in blocks if b.kind == "para" for ln in b.lines]
