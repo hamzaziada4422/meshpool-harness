@@ -47,6 +47,25 @@ def test_the_spread_shows_what_was_restated(tmp_path):
     assert hit and "2024" in hit[0], rows
 
 
+def test_a_line_that_is_no_standard_line_is_compared_too_and_a_doubtful_reading_is_told():
+    new, old = _two()
+    for f, v in ((new, (90, 75)), (old, (60, 55))):
+        f.pages[0].rows += P.page(0, "pl", [("Impairment of goodwill", *v)], (0, 0), "", "").rows
+    new.pages[0].rows[-1].cells[1].status = "unsure"
+    m = SN.merge_financials(new, [old])
+    x = next(x for x in m.restated if x["line"] == "Impairment of goodwill")
+    assert (x["year"], x["before"], x["now"], x["sure"]) == (2024, 60, 75, False)
+
+
+@needs_office
+def test_each_line_of_two_reports_says_which_file_its_page_is_of(tmp_path):
+    new, old = _two()
+    ws = load_workbook(SN.build_spread(SN.merge_financials(new, [old]), tmp_path / "s.xlsx")["path"])["Historicals"]
+    said = [c.value for row in ws.iter_rows() for c in row if isinstance(c.value, str) and "page 14" in c.value and "page 21" in c.value]
+    assert said and all("AR 2025.pdf page 14" in t and "AR 2024.pdf page 21" in t for t in said if t.startswith("AR")), said
+    assert not [c.coordinate for row in ws.iter_rows() for c in row if "$" in c.number_format]        # the reports are in EGP
+
+
 @pytest.mark.parametrize("why", ["the same figures", "another unit", "rounded in the print", "signs turned"])
 def test_figures_that_say_the_same_are_not_called_restated(why, tmp_path):
     same = P.change(P.PL, **{lab: (0, vals[0]) for lab, *vals in OLD})
@@ -143,3 +162,73 @@ def test_another_currency_is_a_question_and_nothing_is_changed(tmp_path):
     assert "?" in said and "USD" in said and "EGP" in said, said
     ws = load_workbook(out if out.exists() else src)["Results"]
     assert ws["C4"].value == 11300 and ws["D4"].value is None
+
+
+# ------------------------------------------------------------------------------------------------- as people have it
+def _with(tmp_path, change):
+    src = _model(tmp_path / "m.xlsx")
+    wb = load_workbook(src)
+    change(wb)
+    wb.save(src)
+    return src
+
+
+def test_a_figure_in_the_year_of_the_report_is_asked_about_and_a_budget_is_left_alone(tmp_path):
+    """12,000 for 2025 can't be restated by the report of 2025: it is a forecast or a first count. A budget of 2024 is no restated 2024."""
+    from engines.sheets import new_report as N
+
+    def change(wb):
+        wb["Results"]["D4"] = 12000
+        b = wb.create_sheet("Budget")
+        for r in (["EGP thousand", 2023, 2024], ["Net sales", 10000, 11000]):
+            b.append(r)
+    got = N.compare(_with(tmp_path, change), _new())
+    assert [x["cell"] for x in got["ask"]] == ["Results!D4"] and "?" in " ".join(got["notes"])
+    assert {x["cell"] for x in got["changes"]} == {"Results!C4", "Results!C5"} and {x["cell"] for x in got["fill"]} == {"Results!D5"}
+
+
+def test_a_figure_that_was_hard_to_read_replaces_nothing(tmp_path):
+    from engines.sheets import new_report as N
+    fin = _new()
+    fin.pages[0].rows[0].cells[1].status = "unsure"
+    got = N.compare(_model(tmp_path / "m.xlsx"), fin)
+    assert [x["cell"] for x in got["changes"]] == ["Results!C5"] and got["ask"][0]["cell"] == "Results!C4" and "hard to read" in got["ask"][0]["why"]
+
+
+@needs_office
+def test_a_file_with_a_chart_keeps_it_and_the_changes_stand_beside_it(tmp_path):
+    import zipfile
+    from openpyxl.chart import BarChart, Reference
+    from engines.sheets import new_report as N
+
+    def change(wb):
+        c = BarChart()
+        c.add_data(Reference(wb["Results"], min_col=2, max_col=4, min_row=6), from_rows=True)
+        wb["Results"].add_chart(c, "F3")
+    src = _with(tmp_path, change)
+    got = N.update(src, _new(), str(tmp_path / "new.xlsx"))
+    with zipfile.ZipFile(src) as a, zipfile.ZipFile(tmp_path / "new.xlsx") as b:
+        assert all(b.read(n) == a.read(n) for n in a.namelist() if n.startswith(("xl/charts/", "xl/drawings/")))
+    assert load_workbook(tmp_path / "new.xlsx")["Results"]["C4"].value == 11500
+    assert got["beside"].endswith("new, changes.xlsx") and "new, changes.xlsx" in D.said(got["notes"]) and "Changes" in load_workbook(got["beside"]).sheetnames
+
+
+@needs_office
+def test_the_audit_finds_nothing_wrong_and_the_trace_leads_to_the_page(tmp_path):
+    from engines.office_kits import tools as KT
+    from engines.sheets import new_report as N
+    N.update(_model(tmp_path / "m.xlsx"), _new(), str(tmp_path / "new.xlsx"))
+    text, bad = KT.excel_audit(str(tmp_path / "new.xlsx"))
+    assert not bad and "Nothing wrong found" in text, text
+    line = next(x for x in KT.excel_trace(str(tmp_path / "new.xlsx"), "Results!C6")[0].splitlines() if "AR 2025.pdf" in x)
+    assert "page 14" in line and "11,300" in line, line
+
+
+@needs_office
+def test_an_empty_file_is_spread_and_one_with_figures_is_brought_up_to_date(tmp_path):
+    import test_statements_to_their_own_lines as T
+    from engines.sheets import new_report as N
+    got = N.bring_in([P.report(bs=None)], T.theirs(tmp_path / "ours.xlsx"), str(tmp_path / "a.xlsx"), T.MAP)
+    assert "As printed" in load_workbook(tmp_path / "a.xlsx").sheetnames and got["made"]
+    got = N.bring_in([_new()], _model(tmp_path / "m.xlsx"), str(tmp_path / "b.xlsx"))
+    assert "Changes" in load_workbook(tmp_path / "b.xlsx").sheetnames and got["changes"]

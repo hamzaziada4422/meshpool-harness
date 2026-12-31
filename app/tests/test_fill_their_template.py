@@ -175,3 +175,103 @@ def test_following_an_example_does_not_count_a_value_for_a_stray_cell(cell, tmp_
     got = follow.fill(src, {"inputs": {cell: 98765, "Plan!C4": 5000}}, str(out))
     assert got["inputs"] == 1 and got["unknown"] == [cell], got
     assert not [c for c in D.cells(load_workbook(out)) if c.value == 98765]
+
+
+# ------------------------------------------------------------------------------------- templates as people really have them
+def _saved(path, rows, name="Report", **bold):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = name
+    for r in rows:
+        ws.append(list(r))
+    wb.save(path)
+    return str(path)
+
+
+def test_a_plain_grid_without_any_mark_is_one_to_fill_and_words_go_into_its_remarks(tmp_path):
+    from engines.sheets import fill_in as F
+    src = _saved(tmp_path / "t.xlsx", [["Shop report, EGP"], ["Shop:"], ["Line", "Jan 2026", "Feb 2026", "Explanation"], ["Sales"], ["Returns"], ["Total", "=B4+B5", "=C4+C5"]])
+    assert {x["cell"] for x in F.read(src)["fill"]} == {"Report!B2", "Report!B4", "Report!C4", "Report!B5", "Report!C5"}
+    got = F.write(src, {"Report!B2": "Maadi", "Report!B4": "١٢٬٥٠٠", "Report!B5": "(1,250)", "Report!D4": "A new entrance", "Report!D5": 5}, str(tmp_path / "out.xlsx"))
+    ws = load_workbook(tmp_path / "out.xlsx")["Report"]
+    assert (ws["B2"].value, ws["B4"].value, ws["B5"].value, ws["D4"].value, ws["D5"].value) == ("Maadi", 12500, -1250, "A new entrance", None)
+    assert [x["cell"] for x in got["not_placed"]] == ["Report!D5"] and "Explanation" in got["not_placed"][0]["why"] and got["blank"] == ["Report!C4", "Report!C5"]
+
+
+def test_a_finished_model_has_no_blank_cell_to_fill(tmp_path):
+    """The first year of a growth rate, a line of words under a table and the years beside a single rate stay empty for good."""
+    from engines.sheets import fill_in as F
+    wb = load_workbook(_saved(tmp_path / "t.xlsx", [["EGP m", 2026, 2027, 2028], ["Sales", 100, 110, 121], ["Growth", None, "=C2/B2-1", "=D2/C2-1"], ["Average growth", "=AVERAGE(B3:D3)"], ["Tax rate", 0.225],
+                                                      ["Tax", "=B2*$B$5", "=C2*$B$5", "=D2*$B$5"], ["Growth is of the year before"]]))
+    for c in "BCD":
+        wb["Report"][f"{c}5"].font = Font(color="0000FF")
+    wb.save(tmp_path / "t.xlsx")
+    assert not [x["cell"] for x in F.read(str(tmp_path / "t.xlsx"))["fill"] if x.get("blank")]
+
+
+@needs_office
+def test_a_file_that_excel_worked_out_shows_no_old_result(tmp_path):
+    """The stored results of formulas on every sheet are brought up to date: a preview shows them before Excel does."""
+    from engines.sheets import fill_in as F
+    from engines.sheets.qa import recalc
+    src = template(tmp_path / "t.xlsx", filled=True)
+    wb = load_workbook(src)
+    wb["How to fill"]["B1"] = "=Plan!C9"
+    wb.save(src)
+    worked = recalc(src, str(tmp_path / "worked"))
+    assert load_workbook(worked, data_only=True)["How to fill"]["B1"].value == pytest.approx(-22.5)
+    F.write(str(worked), {"Plan!C4": 5000}, str(tmp_path / "out.xlsx"))
+    now = load_workbook(tmp_path / "out.xlsx", data_only=True)
+    assert now["Plan"]["C6"].value == 4500 and now["How to fill"]["B1"].value == pytest.approx(1012.5)
+    F.write(str(worked), {"Plan!C4": 5000}, str(tmp_path / "quick.xlsx"), check=False)
+    assert load_workbook(tmp_path / "quick.xlsx", data_only=True)["Plan"]["C6"].value is None
+
+
+def test_a_dropdown_a_merged_box_a_date_and_a_file_with_prefixed_names(tmp_path):
+    import datetime as dt
+    from engines.sheets import fill_in as F
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Form"
+    for r, lab in enumerate(("Borrower", "Amount", "First payment", "Paid"), 1):
+        ws.cell(r, 1, lab)
+        ws.cell(r, 2).fill = PatternFill("solid", fgColor="FFF9DB")
+    ws["B3"].number_format = "d mmm yyyy"
+    ws.merge_cells("B1:D1")
+    dv = DataValidation(type="list", formula1="Lists!$A$1:$A$2")
+    ws.add_data_validation(dv)
+    dv.add("B4")
+    ls = wb.create_sheet("Lists")
+    ls["A1"], ls["A2"] = "Quarterly", "Yearly"
+    wb.template = True
+    wb.save(tmp_path / "t.xltx")
+    new = {n: b for n, b in parts(tmp_path / "t.xltx").items()}
+    with zipfile.ZipFile(tmp_path / "x.xltx", "w") as z:                    # every name with "x:" before it, as some programs write it
+        for n, b in new.items():
+            if n.startswith("xl/worksheets/sheet") or n == "xl/workbook.xml":
+                b = re.sub(rb"<(/?)(?=[a-zA-Z])", rb"<\1x:", b).replace(b'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', b'xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"')
+            z.writestr(n, b)
+    for src in ("t.xltx", "x.xltx"):
+        got = F.write(str(tmp_path / src), {"Form!B1": "Nile & Sons", "Form!C1": "x", "Form!B2": 2_000_000, "Form!B3": dt.date(2027, 3, 31), "Form!B4": "monthly"}, str(tmp_path / "out.xlsx"))
+        why = {x["cell"]: x["why"] for x in got["not_placed"]}
+        assert "Quarterly, Yearly" in why["Form!B4"] and "B1" in why["Form!C1"], why
+        ws = load_workbook(tmp_path / "out.xlsx")["Form"]                    # a workbook now, no template
+        assert (ws["B1"].value, ws["B2"].value, ws["B3"].value) == ("Nile & Sons", 2_000_000, dt.datetime(2027, 3, 31)), src
+
+
+def test_a_source_goes_into_the_templates_own_column_or_comes_back(tmp_path):
+    from engines.sheets import fill_in as F
+    src = _saved(tmp_path / "t.xlsx", [["Input", "Value", "Source"], ["Rent", 1200, None], ["Wages", 900, None], ["Result", "=B2+B3"]])
+    got = F.write(src, {"Report!B2": 1300}, str(tmp_path / "a.xlsx"), sources={"Report!B2": "Offer of 4 December, page 2"})
+    assert load_workbook(tmp_path / "a.xlsx")["Report"]["C2"].value == "Offer of 4 December, page 2" and got["sources"] == {}
+    got = F.write(template(tmp_path / "p.xlsx"), {"Plan!C4": 5000}, str(tmp_path / "b.xlsx"), sources={"Plan!C4": "Till report"})
+    assert got["sources"] == {"Plan!C4": "Till report"}
+
+
+def test_a_first_line_that_rises_is_a_line_and_no_heading(tmp_path):
+    """100, 110, 121 over a formula look like the axis of a table; they are the sales."""
+    from engines.sheets import fill_in as F
+    src = _saved(tmp_path / "t.xlsx", [["EGP m", 2026, 2027, 2028], ["Sales", 100, 110, 121], ["Costs", "=B2*0.6", "=C2*0.6", "=D2*0.6"]])
+    assert [x["cell"] for x in F.read(src)["fill"]] == ["Report!B2", "Report!C2", "Report!D2"]
+    F.write(src, {"Report!C2": 115}, str(tmp_path / "out.xlsx"))
+    assert load_workbook(tmp_path / "out.xlsx")["Report"]["C2"].value == 115

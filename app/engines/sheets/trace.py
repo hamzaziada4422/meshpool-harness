@@ -1,7 +1,7 @@
 """How a figure is built: a cell as a tree down to the typed inputs, or up to everything it feeds, read from the workbook's graph (graph.py).
 
 Each line has the cell, its name and period, its value and its formula. Nothing is left out without a word: a name or a table says which cells
-it stands for, what can't be followed is named, and a tree that stops before the inputs says so."""
+it stands for, what can't be followed is named, and a tree that stops before the inputs says so. Under a typed figure stands its source (sourced.py)."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -190,8 +190,8 @@ class Tracer:
 
     # ---- the tree
     def tree(self, x: Cell, depth: int, down: bool) -> tuple:
-        """([lines], [the cells it stopped at]); more than LIMIT characters are never made."""
-        lines, stopped, seen, size = [], [], set(), 0
+        """([lines], [the cells it stopped at], whether it is whole, {number of a line: the typed figure it shows}); more than LIMIT characters are never made."""
+        lines, stopped, seen, size, typed = [], [], set(), 0, {}
 
         def show(y: Cell, level: int, path: tuple) -> bool:
             nonlocal size
@@ -205,6 +205,8 @@ class Tracer:
             elif cells and level >= depth:
                 mark, go = " (goes on)", False
                 stopped.append(y)
+            if y.typed:
+                typed[len(lines)] = y
             lines.append(pad + self.line(y) + mark)
             size += len(lines[-1]) + 1
             if size > LIMIT:
@@ -220,7 +222,33 @@ class Tracer:
                     return level >= depth
             return size <= LIMIT
         done = show(x, 0, ())
-        return lines, stopped, done
+        return lines, stopped, done, typed
+
+    def sources(self, lines: list, typed: dict) -> list:
+        """The lines with the source of each typed figure under it, as far as one reply holds them; one line when none has a source."""
+        from engines.sheets import sourced as S
+        heads, first = self.b.headings(), {}
+        for k, x in typed.items():
+            first.setdefault(x.key, k)                         # a figure shown twice has its source once
+        said = {k: S.source_of(self.b, typed[k]) for k in first.values()}
+        said = {k: s for k, s in said.items() if s or typed[k].key not in heads}         # a year over a column needs none
+        if not said:
+            return lines
+        if not any(said.values()):
+            n = len(said)
+            return [*lines, f"\nNo source is given for the {f'{n:,} typed figures' if n > 1 else 'typed figure'} above."]
+        out, size, left = [], sum(len(x) + 1 for x in lines), 0
+        for k, line in enumerate(lines):
+            out.append(line)
+            if k in said:
+                s = said[k]
+                more = " " * (len(line) - len(line.lstrip()) + 2) + (S.told(self.b, typed[k], s) if s else "no source given")
+                if size + len(more) + 1 > LIMIT:
+                    left += 1
+                    continue
+                out.append(more)
+                size += len(more) + 1
+        return out + ([f"\nThe sources of {left:,} more typed figures don't fit into this reply: trace those cells one by one."] if left else [])
 
     def further(self, cells: list, down: bool) -> list:
         """Every cell under these, however deep."""
@@ -278,15 +306,15 @@ def trace(book: Book, cell: str, down: bool = False, depth: int | None = None, w
         return f"{title}\n{place(*x.key)} is empty.", True
     t = Tracer(book, max(1, width))
     want = max(1, int(depth)) if depth else 10 ** 6
-    lines, stopped, at, whole = [], [], 0, True
+    lines, stopped, at, whole, typed = [], [], 0, True, {}
     for d in range(1, want + 1):
-        got, stop, done = t.tree(x, d, down)
+        got, stop, done, figures = t.tree(x, d, down)
         if not done and lines:
             break
-        lines, stopped, at, whole = got, stop, d, done
+        lines, stopped, at, whole, typed = got, stop, d, done, figures
         if not stop or not done:
             break
-    out = [title, *lines]
+    out = [title, *t.sources(lines, typed)]
     if not whole:
         out.append("\nThe tree is cut here: one level of it is already too long for one reply. Trace the cells it names one by one.")
     elif stopped:

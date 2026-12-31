@@ -139,3 +139,22 @@ def test_the_tree_itself_stays_as_it_was(tmp_path):
 def test_words_beside_a_figure_under_no_source_heading_are_not_passed_off_as_its_source(beside, tmp_path):
     under = _under(_trace(tmp_path, _book([["Rent", 1200, beside], ["Wages", 900, None]], ("Input", "Value", "Remark"))), "Inputs!B2")
     assert not re.search(r"(?i)source:? *\W*" + re.escape(beside), under), under
+
+
+def test_sources_and_uses_side_by_side_name_no_source(tmp_path):
+    """"Sources" over the lenders of a deal names rows, not where the figures beside them come from."""
+    wb = A.book(Deal=[["Uses", "EGP m", "Sources", "EGP m"], ["Purchase price", 500, "Term loan B", 300], ["Fees", 20, "Equity", 220], ["Gap", "=SUM(B2:B3)-SUM(D2:D3)"]])
+    text = _trace(tmp_path, wb, "Deal!B4")
+    assert "source:" not in text and len(re.findall(r"(?i)\bno source", text)) == 1, text
+
+
+def test_a_past_year_read_in_a_report_on_the_web_does_not_age(tmp_path):
+    wb = _book([["Revenue 2021", 41.2, "https://acme.example/annual-report.pdf, page 14", None, dt.date(2025, 3, 1)]], HEAD)
+    under = _under(_trace(tmp_path, wb), "Inputs!B2")
+    assert "acme.example" in under and "?" not in under, under
+
+
+def test_a_source_under_the_block_counts_for_each_figure_of_it(tmp_path):
+    wb = A.book(Hist=[["EGP m", 2023, 2024], ["Revenue", 10, 11], ["Costs", -4, -5], ["Profit", "=B2+B3", "=C2+C3"], [], ["Source: annual reports 2023 and 2024, note 5"]])
+    text = _trace(tmp_path, wb, "Hist!C4")
+    assert text.count("source: annual reports 2023 and 2024, note 5") == 2 and "no source" not in text.lower(), text

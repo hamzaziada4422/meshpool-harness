@@ -170,40 +170,20 @@ def _sum(text: str) -> float | None:
 def fill(example: str, plan: dict, out: str) -> dict:
     """The example with the plan's inputs and labels written in, nothing else touched. {"xlsx", "inputs", "labels",
     "unknown": [cells the plan named that are not in the workbook or hold a formula]}."""
-    keep_vba = str(example).lower().endswith(".xlsm")
-    wb = load_workbook(str(example), keep_vba=keep_vba)
-    names = {ws.title: ws for ws in wb.worksheets}
-    done_i = done_l = 0
-    unknown = []
-    for group in ("inputs", "labels"):
-        for key, val in (plan.get(group) or {}).items():
-            sheet, cell = _split(str(key))
-            ws = names.get(sheet)
-            if ws is None or not re.fullmatch(r"[A-Z]{1,3}\d+", cell):
-                unknown.append(key)
-                continue
-            c = ws[cell]
-            if isinstance(c.value, str) and c.value.startswith("="):
-                unknown.append(key)                                 # a formula is never overwritten
-                continue
-            if group == "labels" and isinstance(c.value, int) and isinstance(val, str) and val.strip().isdigit():
-                val = int(val)                                      # a year heading stays a number
-            if group == "inputs" and isinstance(val, str):
-                v = _sum(val)
-                if v is not None:
-                    val = v
-            c.value = val
-            if group == "inputs":
-                done_i += 1
-            else:
-                done_l += 1
-    try:
-        wb.calculation.fullCalcOnLoad = True                        # Excel works the outputs out on opening
-    except Exception as e:  # noqa: BLE001 - an old openpyxl without the setting: LibreOffice and Excel recalc anyway
-        swallowed(e, "engines.sheets.follow.fill")
-    Path(out).parent.mkdir(parents=True, exist_ok=True)
-    wb.save(str(out))
-    return {"xlsx": str(out), "inputs": done_i, "labels": done_l, "unknown": unknown}
+    from engines.sheets import fill_in
+    wb = load_workbook(str(example))
+    inputs, labels = {}, dict(plan.get("labels") or {})
+    for key, val in (plan.get("inputs") or {}).items():
+        if isinstance(val, str) and (v := _sum(val)) is not None:
+            val = v
+        sheet, cell = _split(str(key))
+        old = wb[sheet][cell].value if sheet in wb.sheetnames and re.fullmatch(r"[A-Z]{1,3}\d+", cell) else None
+        if isinstance(val, str) and isinstance(old, str) and not old.startswith("="):
+            labels[key] = val                                       # a name or a switch that the plan calls an input
+        else:
+            inputs[key] = val
+    got = fill_in.write(example, inputs, out, labels=labels, check=False)          # build() looks at the errors
+    return {"xlsx": str(out), "inputs": len(got["placed"]), "labels": len(got["labels"]), "unknown": [x["cell"] for x in got["not_placed"]]}
 
 
 def errors_after(path: str) -> list[str]:
