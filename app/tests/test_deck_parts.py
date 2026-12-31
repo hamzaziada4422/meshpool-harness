@@ -11,7 +11,7 @@ from pptx.util import Emu
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "defaults" / "skills" / "slides"))
 import deck as D  # noqa: E402
-from deck import MAIN, MARK, MIN, TABLE_MIN, TINT, Deck  # noqa: E402
+from deck import MAIN, MARK, MIN, MUTED, TABLE_MIN, TINT, Deck  # noqa: E402
 
 
 def _box_in(sh):
@@ -308,9 +308,9 @@ def test_timeline_positions_even_distances_no_overlap_and_names(tmp_path, n, rtl
         assert sh._element.find(qn("p:style")) is None
         assert sh.line.fill.type == MSO_FILL.BACKGROUND
 
-    # Key item (index 1) stands out in MARK; others in MAIN.
+    # The key date (index 1) has the one accent of the deck, the others are grey: on a page only what matters has colour.
     for i, m in enumerate(markers):
-        assert m.fill.fore_color.theme_color == (MARK if i == 1 else MAIN)
+        assert m.fill.fore_color.theme_color == (MAIN if i == 1 else MUTED)
 
     # Every shape stays inside the slide and above the source line.
     for sh in [*lines, *markers, *dates, *texts]:
