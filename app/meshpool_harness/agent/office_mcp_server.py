@@ -4933,7 +4933,7 @@ TOOLS = {
                          "name cells as read), insert_rows, delete_rows, set_format.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
                           "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save a new text, written in Markdown, as a PDF (`filename`), never one from a file that is there already. A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image. \"Add a page\" to a contract, report or form in PDF: `insert_into` is that PDF, and the text becomes a page in its look behind page `after` (0: first); all other pages stay as they are, in a new file.",
+    "make_pdf": (make_pdf, "Save a new text, written in Markdown, as a PDF (`filename`), never one from a file that is there already. A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image. To add a page to a PDF (no deck): `insert_into` is that PDF; the text becomes a page in its look behind page `after` (0: first), in a new file.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S, "insert_into": S, "after": {"type": "integer"}}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
                          "docx; a pdf of slides to an editable pptx). `to` is the target extension; `output` names the result.",
