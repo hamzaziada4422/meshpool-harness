@@ -260,6 +260,18 @@ def test_every_kind_of_switch(tmp_path, switch):
     assert "Low" in dv.formula1 or "3" in dv.formula1 or dv.formula2 == "3" or dv.formula1.endswith(("$E$2", "$A$7", "Cases"))
 
 
+@pytest.mark.parametrize(("live", "now", "listed", "picks"), [("=OFFSET($C{r},0,$B$1-1)", 1, '"1,2"', NUMBERS), ('=CHOOSE(MATCH($B$1,{{"Base","High"}},0),C{r},D{r})', "Base", '"Base,High"', NAMES)],
+                         ids=["offset", "names typed in the match"])
+def test_switches_the_small_calculator_leaves_to_libreoffice(live, now, listed, picks):
+    from meshpool_harness import xl_like, xl_roll
+    wb = pick(side(live, now), listed)
+    xl_like.add(wb, {"like": "High", "name": "Low", "inputs": [{"sheet": "Inputs", "cell": "D3", "value": .01}, {"sheet": "Inputs", "cell": "D4", "value": .2}]})
+    for case, says in picks.items():
+        wb["Inputs"]["B1"] = says
+        got, left = xl_roll.worked_out(wb)
+        assert not left and near(got["Model", 3, 3], 100 * (1 + G[case][0]) * G[case][1]), case
+
+
 # ---------------------------------------------------------------- the look, the lists and the rules around it
 def test_it_looks_like_the_named_one(tmp_path):
     wb = segments()
