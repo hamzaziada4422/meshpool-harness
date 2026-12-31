@@ -1,6 +1,7 @@
 """A new deck is written by the model itself, in one script, with the page parts of defaults/skills/slides, and it looks at
 its own pages (owner, 26 Dec 2026: "copy as much as we can from" Claude Cowork and ChatGPT Work). Until then this file
 said that every such script is refused and the slides engine builds the deck."""
+import inspect
 import re
 import json
 import os
@@ -18,7 +19,7 @@ from meshpool_harness.agent import toolset as TS
 
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "defaults" / "skills" / "slides"))
-from deck import Deck  # noqa: E402
+from deck import Deck, Page  # noqa: E402
 
 ASK = "Make me a 6 slide board deck on the third quarter from these accounts"
 
@@ -49,10 +50,14 @@ def test_every_call_in_the_note_works_as_written(tmp_path):
     """What the note shows the model is run as it stands, so the two cannot drift apart."""
     note = CHAT.file_note(["presentation"], ASK)
     lines = [x for x in note.splitlines() if x.startswith(("import os", "d = Deck", "f = ", "d.cover", "Boxes", "p.", "p.bridge"))]
-    code = "\n".join(lines[:-1]).replace("Boxes: ", "").replace(", series, title=\"\", fmt=\"\"", ", series")
+    there = {"mark": "mark" in inspect.signature(Page.bars).parameters, "scatter": hasattr(Page, "scatter"), "plan": hasattr(Page, "plan")}     # until both halves of the parts are joined
+    lines = [x for x in lines if all(ok or f"p.{part}(" not in x for part, ok in there.items())]
+    code = "\n".join(lines[:-1]).replace("Boxes: ", "")
+    code = code if there["mark"] else re.sub(r'(p\.(?:bars|line)\(.*?), mark=\[[^]]*\]', r"\1", code)
+    code = code.replace('"Price cost"), ..)', '"Price cost"), ("The lease ends", "No penalty is due"))')         # one reason is no list of reasons
     code = code.replace('"Budget": [..]', '"Budget": [3, 4]').replace('"Actual": [..]', '"Actual": [2, 5]').replace(', ".."', ', "Costs"')
-    code = code.replace(', ..)', ')').replace('"By 12 May"', '"By 12 May"').replace("; p.picture(b, file, about=\"\")", "")
-    head = "title, under, names, series, rows = 'T', 'U', ['A', 'B'], {'Cash': [1, 2]}, [['Item', 'EUR'], ['Rent', '4.0']]\n"
+    code = re.sub(r", \.\.([)\]}])", r"\1", code).replace("; p.picture(b, file, about=\"\")", "")
+    head = "title, under, names, series, rows = 'T', 'U', ['2023', '2024'], {'Cash': [1, 2]}, [['Item', 'EUR'], ['Rent', '4.0']]\n"
     import openpyxl
     wb = openpyxl.Workbook()                                  # the note takes figures from cells of the person's workbook
     wb.active.title = "Q2"

@@ -2738,7 +2738,7 @@ class Page:
     def bridge(self, box, steps, title="", fmt=""):
         """From one total to another: [("Budget", 10.5), ("Price", -1.6), ("Cost", 0.8), ("Actual", 9.7)]. The first and the last
         are totals, what is between them changes; a subtotal is ("Gross profit", 8.2, "total"). A rise is green and a fall
-        red; where that is the wrong way round (a cost, a gap) say so: ("Not covered", 106, "bad"). It has to add up."""
+        red; where that is the wrong way round (a cost, a gap) say so: ("Not covered", 106, "bad"), ("Rent", -0.4, "good"). It has to add up."""
         title, steps = self._said(title), [self._said(tuple(st)) for st in steps]
         plotted = self._plotted("bridge", [st[0] for st in steps], {"": [st[1] for st in steps]}, title, fmt)[""]
         steps = [(st[0], v, *st[2:]) for st, v in zip(steps, plotted)]
