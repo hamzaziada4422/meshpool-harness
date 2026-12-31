@@ -3194,7 +3194,7 @@ function attTarget(f) {
 const PASTE_RX = /(?:^|\n\n)\[(Pasted[^\]\n]*)\]\n```\n([\s\S]*?)\n```(?=\n\n|$)/g;
 function longText(t) {
   const rows = t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 68)), 0);
-  return rows > 14 ? `<span class="ulong">${mdSignText(t)}</span><button class="linkbtn umore" type="button" aria-expanded="false">${T("chat.show_all")}</button>` : mdSignText(t);
+  return rows > 14 ? `<span class="ulong">${esc(t)}</span><button class="linkbtn umore" type="button" aria-expanded="false">${T("chat.show_all")}</button>` : esc(t);
 }
 document.addEventListener("click", e => {
   const b = e.target.closest(".umore"); if (!b) return;

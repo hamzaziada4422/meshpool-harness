@@ -92,16 +92,6 @@ def test_a_folder_of_scans_or_measurements_is_not_opened_file_by_file(tmp_path, 
     assert len(opened) <= 5 * H.MAX_CANDIDATES, len(opened)
 
 
-# ---------- K19: "and" is written onto the figure in Arabic ---------------------------------------------------------------------------
-@pytest.mark.parametrize("text, want", [("الفرق -450 و-120 درهم.", ["-450", "-120"]), ("الهامش بين -5% و-3% هذا العام.", ["-5%", "-3%"]),
-                                        ("النمو +8% و+3% في الفرعين.", ["+8%", "+3%"]), ("خسر الفرع ب-450 درهم.", ["-450"]),
-                                        ("| البند | الفرق |\n|---|---|\n| المعادي | -5% و-3% |", ["-5%", "-3%"])],
-                         ids=["and", "between", "plus", "by", "in a table"])
-def test_a_sign_after_an_arabic_and_stands_before_its_number(pg, text, want):  # noqa: F811
-    html = reply(pg, text)
-    assert drawn(pg, LAST, *want) == want, html
-
-
 # ---------- K20: two files of one name --------------------------------------------------------------------------------------------------
 def test_a_look_at_one_report_is_no_look_at_the_other_of_the_same_name():
     from meshpool_harness.agent import core

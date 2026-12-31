@@ -1,5 +1,5 @@
-"""PR 6, B3: in an Arabic reply a sign stands before its number, in the page and in a mail it is pasted into (found.md p2, p7), and
-the cells of a table keep one side (p4); a greeting in French, German, Spanish or Arabic does not name the chat (p9); a strings
+"""PR 6, B3: the cells of an Arabic table keep one side (found.md p4) and their signs, in the page and in a mail it is pasted into (p2); a
+sentence is drawn as the browser draws it, so that a span and a label stay what they are (p7 is a proposal); a greeting in French, German, Spanish or Arabic does not name the chat (p9); a strings
 file says each thing once (pr1 B2). The real app in Chromium with measured places, English and Arabic interface; no model call."""
 import json
 import re
@@ -62,94 +62,27 @@ LAST = ".msg-ai"
 SENTENCE = "المبيعات 1,250 والفرق -450 (-2.5%) عن الموازنة، والنمو +410 أي 12% هذا الشهر."
 
 
-@pytest.mark.parametrize("text", [SENTENCE, "- " + SENTENCE + "\n- بند ثان", "1. " + SENTENCE, "> " + SENTENCE, "## " + SENTENCE, "**" + SENTENCE + "**",
-                                  SENTENCE.replace("-450", "**-450**")],
-                         ids=["sentence", "list", "numbered", "quote", "heading", "bold", "a bold figure"])
-def test_a_sign_stands_before_its_number_in_an_arabic_sentence(pg, text):
-    reply(pg, text)
-    assert drawn(pg, LAST, "-450", "-2.5%", "+410", "12%", "1,250") == ["-450", "-2.5%", "+410", "12%", "1,250"]
+MINE = "#col .msg-user .b"
 
 
-@pytest.mark.parametrize("figure", ["-£450", "-$1,250.75", "-0.5", "\u2212450", "+12.5%", "-1.234,56", "-12,34,567", "-EGP 450",
-                                    "\u2013450", "\u00b15%", "-1.2bn", "+3.5x", "-25 bps", "$450", "450\u20ac", "-5\u00b0C", "-12\u202f450,50 \u20ac", "+1,250,000", "12.5 %", "12\u066a", "-.5%"])
-def test_the_ways_a_signed_figure_is_written(pg, figure):
-    reply(pg, f"والفرق {figure} عن الموازنة")
-    assert drawn(pg, LAST, figure) == [figure]
+def said(pg, text):
+    """The person's own message as the chat draws it."""
+    _fake_chat(pg)                                             # the start page of a window just opened draws itself again
+    pg.evaluate("""t => { document.querySelectorAll(".msg-user").forEach(n => n.remove()); const n = document.createElement("div"); n.className = "msg-user";
+        n.innerHTML = `<div class="b">${userBody(t)}</div>`; document.querySelector("#col").append(n); }""", text)
 
 
-MORE = {"after a bold name in Latin letters": ("المبيعات **EBITDA** -450 جنيه", ["-450"]), "the bold ends before the percent": ("النمو **12.5**% هذا الشهر", ["12.5%"]),
-        "only the number is bold": ("الفرق -**450** جنيه", ["-450"]), "in bold words": ("ملخص: **الفرق -450 أي 12%** اليوم", ["-450", "12%"]), "in a link's words": ("انظر [فرق -4.2% هنا](https://example.com/a)", ["-4.2%"]),
-        "a line that begins in Latin": ("TRF 55 الفرق -450 جنيه في الفرع", ["-450"]), "a line of figures under a line of words": ("الفرق:\n-450 (-2.5%)", ["-450", "-2.5%"]),
-        "the figure first": ("-450 هو الفرق\n+12% هو النمو", ["-450", "+12%"]), "English with an Arabic name": ("Sales at سموحة -450 fell 12% at المنار 12% more", ["-450", "12% at", "12% more"]),
-        "glued to a word": ("زادت بـ12% وقلت بـ-7% والباقي و30%", ["12%", "-7%", "30%"]), "an Arabic comma": ("الفرق:-450، ثم +7.", ["-450", "+7"]), "one after the other": ("القيم -1، -2، -3% و 4%/5%", ["-1", "-2", "-3%", "4%", "5%"]),
-        "and, by, or, for": ("القيم -5 و-120 وب-7 أو-3 ول-450 ف-9 ك+4.", ["-5", "-120", "-7", "-3", "-450", "-9", "+4"]), "a word onto a percent": ("الهامش-3% والربح-$450 والنمو+8 %", ["-3%", "-$450", "+8 %"]),
-        "and a currency": ("بين -£450 و-£1,120.50 و\u2212EGP 30", ["-£450", "-£1,120.50", "\u2212EGP 30"]), "a note": ("زاد[^1].\n\n[^1]: الفرق -450 هنا", ["-450"]), "a folded part": ("<details open><summary>الفرق -450</summary>\n\nنص -7\n\n</details>", ["-450", "-7"])}
+# (the text, a piece of it, how the eye reads that piece from the left): a dash that is no sign. Three rounds of rules that moved signs
+# broke one of these each time; nothing moves them now.
+KEPT = [("القاعة ك-101 في الدور الأول.", "ك-101", "101-ك"), ("الفرق -450 جنيه في الشقة ب-12.", "ب-12", "12-ب"), ("انخفض العدد -3% بعد بيع طائرات ف-16.", "ف-16", "16-ف"),
+        ("العجز -1,200 في الوحدة ف-12 والوحدة و-7.", "و-7", "7-و"), ("الوحدة أ-3 مليون درهم، والوحدة ب-12 ألف درهم.", "أ-3", "3-أ"), ("نقل من 5 -10 أيام مقابل -450 جنيه.", "5 -10", "10- 5"),
+        ("| البند | الفرق |\n|---|---|\n| P-508 (-220.00 درهم) | -5 |", "-220.00", "-220.00"), ("| البند | الفرق |\n|---|---|\n| EBITDA (-2.5% عن الموازنة) | -5 |", "-2.5%", "-2.5%")]
 
 
-@pytest.mark.parametrize("name", MORE)
-def test_where_a_signed_figure_stands(pg, name):
-    text, want = MORE[name]
+@pytest.mark.parametrize("text, piece, seen", KEPT, ids=[k[1] for k in KEPT])
+def test_a_label_a_span_and_a_mixed_cell_are_drawn_as_they_were(pg, text, piece, seen):
     html = reply(pg, text)
-    assert drawn(pg, LAST, *want) == want, html
-    assert reply(pg, text, 3) == html
-
-
-# A bracket with Arabic in it takes the side of the line, also after a Latin word, and so does what stands after a Latin word in brackets
-BRACKETS = {"الأدوات P-508 (-220.00، أي -3.7%) لأن الإيصال بلا رقم.": ["-220.00", "-3.7%"], "العميل Harlan Living (-4,800 درهم) دفع متأخرا.": ["-4,800"],
-            "هامش EBITDA (-2.5% عن الموازنة) انخفض.": ["-2.5%"], "المشروع Phase 2 (-15 يوما) متقدم.": ["-15"], "الإيراد $4.2bn (+8% سنويا) والهامش 31%.": ["$4.2bn", "+8%", "31%"],
-            "التدفق (EBITDA) -450 ألف جنيه.": ["-450"], "سعر WTI [-3.2% اليوم] تراجع.": ["-3.2%"], "انحراف P-508 (-220.00) فقط.": ["-220.00"],
-            "هامش (P-508) +12% -4,800 ثم (Q3) [-7%، -9%] المبيعات": ["+12%", "-4,800", "-7%", "-9%"], "بند Capex (**-3,200** ألف، (EBITDA) -5%) مؤجل": ["-3,200", "-5%"],
-            "فرع Lille -12,400 يورو، وفرع Lyon +3,100 يورو.": ["-12,400", "+3,100"]}
-
-
-@pytest.mark.parametrize("text", BRACKETS)
-@pytest.mark.parametrize("form", ["{}", "- {}\n- بند ثان", "البنود:\n\n| البند | حالة |\n|---|---|\n| {} | مفتوح |"], ids=["sentence", "list", "cell"])
-def test_a_signed_figure_in_brackets_after_a_latin_word(pg, text, form):
-    html = reply(pg, form.format(text))
-    assert drawn(pg, LAST, *BRACKETS[text]) == BRACKETS[text], html
-
-
-def test_a_cell_that_begins_in_latin_letters_keeps_the_sign_of_its_figure(pg):
-    """Such a cell is given the side of its Arabic words in this branch, so its sign moved: on main it stood right."""
-    reply(pg, "الفروق حسب البند:\n\n| البند | الفرق |\n|---|---:|\n| P-508 (-220.00 درهم) | -3.7% |\n| EBITDA (-2.5% عن الموازنة) | -450 |\n| Lille (+3,100 يورو) | +8% |\n")
-    want = ["-220.00", "-3.7%", "-2.5%", "-450", "+3,100", "+8%"]
-    assert drawn(pg, ".msg-ai table", *want) == want
-
-
-def test_a_long_answer_full_of_figures_is_drawn_quickly(pg):
-    """The time grew with the square of the figures of one paragraph: 2,000 took four seconds, 4,000 eighteen."""
-    took = lambda n: pg.evaluate("""n => { const t = 'المبيعات في الفرع -450 (-2.5%) مقابل '.repeat(n); let best = 1e9;
-        for (let i = 0; i < 3; i++) { const a = performance.now(); mdParse(t); best = Math.min(best, performance.now() - a); } return best; }""", n)  # noqa: E731
-    small, large = took(500), took(4000)
-    assert large < 25 * max(small, 5), (small, large)                       # eight times the figures: 64 times as long before
-
-
-ALONE = {"code": "شغل `x = -5` ثم أعد", "link": "انظر [التقرير](https://example.com/a-5%25-b) الآن", "address": "انظر https://example.com/q-3 الآن",
-         "date": "التاريخ 2026-12-30 أو 30-12-2026", "phone": "اتصل على +20 100 123 4567 الآن", "a phone number with lines": "اتصل على 010-1234-5678 الآن",
-         "span of numbers": "من 5-10 أيام", "name": "الطلب COVID-19 والرمز TRF-55 هنا", "arabic digits": "الفرق ٤٥٠ جنيه", "arabic digits with a sign": "الفرق -٤٥٠ جنيه أي ٤٫٥٪",
-         "a phone number in one piece": "اتصل على +201001234567 الآن", "a phone number in threes": "اتصل على +966 500 123 456 الآن", "a name in arabic with a number": "لقاح كوفيد-19 متاح", "a name after and": "وكوفيد-19 والمرحلة-2 والمادة-15", "a span after and": "أيام و5-10 ساعات", "a time zone": "الموعد 10:30 GMT+3 مساء",
-         "a version": "الإصدار 2.5.1 متاح", "a dash between words": "البند 5 - الإيجار 450 جنيه", "a label in Latin": "أرباح EBITDA -450 هذا العام", "plain number": "لدينا 1,250 عميلا"}
-
-
-@pytest.mark.parametrize("name", ALONE)
-def test_what_is_no_signed_figure_gets_no_mark(pg, name):
-    html = reply(pg, ALONE[name])
-    assert not re.search(r"<(?:span|bdi)[^>]*\bdir=", html), html
-
-
-def test_the_path_of_a_file_with_a_sign_in_its_name_is_still_one_button(pg):
-    pg.evaluate("() => { window._root = window.curRoot; window.curRoot = () => '/w/proj'; }")
-    try:
-        html = reply(pg, "الملف /w/proj/تقرير -450 نهائي.xlsx جاهز والفرق -7 جنيه")
-        assert 'data-open="تقرير -450 نهائي.xlsx"' in html and drawn(pg, LAST, "-7") == ["-7"], html
-    finally:
-        pg.evaluate("() => { window.curRoot = window._root; }")
-
-
-def test_code_and_a_link_beside_a_signed_figure_stay_as_they_are(pg):
-    html = reply(pg, "الفرق -450 في `a = -7` وفي [ملف -8](https://example.com/x-9) اليوم\n\n```\ny = -10\n```\n")
-    assert '<code>a = -7</code>' in html and 'href="https://example.com/x-9"' in html and "y = -10" in re.sub(r"<[^>]+>", "", html)
-    assert drawn(pg, LAST, "-450") == ["-450"]
+    assert drawn(pg, LAST, piece) == [seen], html
 
 
 # ---------- the cells of a table -----------------------------------------------------------------------------------------------------------
@@ -191,11 +124,6 @@ def test_the_side_a_column_was_given_still_counts(pg):
 def test_a_table_whose_first_heads_have_no_letters(pg):
     reply(pg, "الأرقام:\n\n| | 2025 | عنوان عمود طويل جدا |\n|---|---|---|\n| عنوان صف طويل جدا | 640 | -5 |\n| **صاف** | عنوان عمود طويل | *-7* |\n")
     assert pg.evaluate(SIDES, 1)[:2] == ["right"] * 2 and pg.evaluate(SIDES, 2)[1:] == ["right"] * 2 and pg.evaluate(SIDES, 0)[2] == "right"
-
-
-def test_an_arabic_cell_of_an_english_table_stands_as_it_did_also_in_bold(pg):
-    html = reply(pg, "Sales:\n\n| Branch with a long name | Actual |\n|---|---|\n| سموحة | -640 |\n| **سموحة** | **-890** |\n| TRF 55 المنار للتوريدات | 5 |\n| Total | 5 |\n")
-    assert pg.evaluate(SIDES, 0)[1:] == ["right", "right", "right", "left"] and html.count("<td dir=") == 2, html
 
 
 def test_the_cells_of_an_english_table_stand_at_the_left(pg):
@@ -277,8 +205,8 @@ def test_a_copied_arabic_table_keeps_its_signs(pg, how):
         assert m.evaluate("() => document.querySelector('table').closest('[dir]').dir") == "rtl"
         gaps = m.evaluate(GAPS, "table")
         assert max(r for _, r, _ in gaps) - min(r for _, r, _ in gaps) <= 2 and gaps[0][1] < 20, gaps
-        want = ["-450", "-2.5%", "+410"]
-        assert drawn(m, "p:last-of-type", *want) == want
+        want = ["-450", "-2.5%", "+410"]                       # a sentence reads in the mail as it does in the page
+        assert drawn(m, "p:last-of-type", *want) == drawn(pg, ".msg-ai p", *want)
     finally:
         m.close()
 
@@ -294,7 +222,8 @@ def test_a_copied_reply_in_two_languages_keeps_the_side_of_each_part(pg):
     m = mail(pg, _copy(pg)["html"])
     try:
         assert m.evaluate(where) == {"english": True, "arabic": True, "list": ["ltr", "ltr", True], "line": "rtl"}
-        assert drawn(m, "body", "-7", "-640", "-450", "-180", "-$90", "(a).", "Zamalek (new).") == ["-7", "-640", "-450", "-180", "-$90", "(a).", "Zamalek (new)."]
+        assert drawn(m, "body", "-640", "-180", "-$90", "(a).", "Zamalek (new).") == ["-640", "-180", "-$90", "(a).", "Zamalek (new)."]
+        assert drawn(m, "body", "-7", "-450") == drawn(pg, LAST, "-7", "-450")
     finally:
         m.close()
 

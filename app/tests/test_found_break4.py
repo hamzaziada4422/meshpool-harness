@@ -6,8 +6,7 @@ import pytest
 
 from meshpool_harness import capabilities as CAP
 from tests.test_found_a5 import deck, files, look, repaired, Drawn, word  # noqa: F401
-from tests.test_found_b3 import LAST, drawn, pg, reply  # noqa: F401
-from tests.test_found_fix3_signs import MINE, said
+from tests.test_found_b3 import LAST, MINE, drawn, pg, reply, said  # noqa: F401
 from tests.test_look_review import _env, proj  # noqa: F401
 
 

@@ -82,7 +82,6 @@ function crBuild(src, pics) {
     if (n.matches(CR_SKIP)) return null;
     if (n.matches(".rimgb")) { const i = n.querySelector("img"), p = i && picture(i, baseName(n.dataset.open || "")); return p ? say(p, "") : null; }   // its name is in the button before it
     if (n.localName === "button") return span(n.textContent);                    // a file's name
-    if (n.localName === "span" && n.dir) { const s = document.createElement("span"); s.dir = n.dir; return kids(n, s); }      // a figure with its sign (markdown.js mdSigns)
     if (n.localName === "img" && /^https?:/i.test(n.getAttribute("src") || "") && new URL(n.src).origin !== location.origin) {
       const shown = pics ? pics.get(n) : n, alt = n.alt.trim();
       return webPicture(n, n.src, shown?.naturalWidth ? Object.assign(document.createElement("img"), {src: n.src, alt, width: Math.min(shown.naturalWidth, 620)}) : span(alt));
