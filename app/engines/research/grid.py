@@ -681,6 +681,8 @@ def _taken(a, g: Grid, c: Corpus, rows: dict, at: dict, kept: Kept, root: Path) 
     else:
         mine = [p for p in c.passages.values() if p.source_id == sid]
         pairs = [([p.id], p.text) for p in mine] + [([p.id, n.id], p.text + " " + n.text) for p, n in zip(mine, mine[1:])]           # words that run on
+        named = re.search(r"\d+", digits(str(a.get("page") or "")))
+        pairs.sort(key=lambda x: (len(x[0]), not (named and c.passage(x[0][0]).page == int(named[0]))))          # the page that was named first
         got = [next(x for x in pairs if _flat(b) in _flat(x[1])) for b in _pieces(quote, [t for _, t in pairs])]
         cites, text = list(dict.fromkeys(p for ids, _ in got for p in ids)), "\n".join(t for _, t in got)
         if not cites:
@@ -691,6 +693,9 @@ def _taken(a, g: Grid, c: Corpus, rows: dict, at: dict, kept: Kept, root: Path) 
         return [f"{who}: refused, {cell.note.split('; model wrote')[0]}"]
     kept.put([sid], asked, cell)
     g.cells[(i, j)] = cell
+    pages = [c.passage(p).page for p in cell.citations]
+    if pages and all(pages) and named and int(named[0]) not in pages:
+        return [f"{who}: taken, but its words stand on page {pages[0]}, not on page {named[0]}"]
     return []
 
 

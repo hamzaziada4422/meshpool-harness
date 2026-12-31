@@ -96,3 +96,20 @@ def test_an_answer_against_its_own_words_does_not_reach_the_workbook(tmp_path):
     D.word(tmp_path / "L.docx", OTHER, "The notice period is 6 months given in writing by either party.", OTHER)
     text = _sent(tmp_path, "L.docx", "Notice period", "3 months", "The notice period is 6 months", 1, save_as="o.xlsx")
     assert "refused" in text and "3 is not in the words quoted" in text and load_workbook(tmp_path / "o.xlsx")["Grid"]["B2"].value == "Open", text
+
+
+# ------------------------------------------------------------------------------------------------------------ the page that was named
+TWICE = ["Summary of the lease that ended. The monthly rent is EGP 12,000. " + OTHER, OTHER, "The new lease of 2026. The monthly rent is EGP 12,000. " + OTHER]
+
+
+@pytest.mark.parametrize("page, shown", [(3, 3), ("page 3", 3), (1, 1), (None, 1)])
+def test_words_that_stand_twice_are_taken_from_the_page_named(page, shown, tmp_path):
+    D.pdf(tmp_path / "L.pdf", TWICE)
+    text = _sent(tmp_path, "L.pdf", "Monthly rent", "EGP 12,000", "The monthly rent is EGP 12,000", page)
+    assert f"EGP 12,000 (page {shown})" in text and "Say these" not in text, text
+
+
+def test_a_page_without_the_words_is_said(tmp_path):
+    D.pdf(tmp_path / "L.pdf", TWICE)
+    text = _sent(tmp_path, "L.pdf", "Monthly rent", "EGP 12,000", "The monthly rent is EGP 12,000", 2)
+    assert "EGP 12,000 (page 1)" in text and "page 1, not on page 2" in text, text
