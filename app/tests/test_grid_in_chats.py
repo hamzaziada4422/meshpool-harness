@@ -129,7 +129,7 @@ def test_without_a_model_the_agent_gets_the_passages_and_its_answers_are_checked
     text, bad = D.office("document_grid", leases, model=None, files=["leases"], questions=QS, answers=[right, wrong], save_as="Leases.xlsx")
     assert not bad and made == [], text
     grid = D.words_of(load_workbook(leases / "Leases.xlsx").worksheets[0])
-    assert "12,000" in grid and "35,000" not in grid, grid
+    assert "12000" in grid.replace(",", "") and "35000" not in grid.replace(",", ""), grid      # one unit in the column: a figure, 12000
     assert "Zamalek" in text and "35,000" in text, text                      # the refused answer is told, not dropped
 
 

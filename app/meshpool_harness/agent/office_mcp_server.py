@@ -2214,7 +2214,7 @@ def _slow(tool: str, fn, path: str, **kw):
         return (f"Stop polling {tool}: {why} and nothing has been saved yet. Tell the user plainly that the build is "
                 "still running in the background and will land in their folder, and deliver what else exists; do not "
                 "call it again this turn."), False
-    what = "the text" if tool == "read_document" else "the statements"
+    what = {"read_document": "the text", "document_grid": "the table", "document_tables": "the tables"}.get(tool, "the statements")
     return (f"{STILL_READING} ({mins} min so far; a report of dozens of pages takes ten to twenty). " + changed
             + (f"Progress: {j['progress']} " if j.get("progress") else "")
             + f"Call {tool} again with exactly the same arguments to wait for it: nothing is lost and it does not start over. "
@@ -2241,6 +2241,57 @@ def read_financials(path: str, pages: str | None = None):
     out = _slow("read_financials", _read_financials_now, path, pages=pages)
     _memo_put(key, out)
     return out
+
+
+def _files_given(files) -> tuple[list, list]:
+    """(the documents in these files and folders, what was left out). A place outside the project is refused, as read_document does."""
+    from engines.research import grid as G
+    given = []
+    for f in files if isinstance(files, list) else [files]:
+        p = _resolve(str(f))
+        if not p.exists():
+            raise ValueError(f"File not found: {p}")
+        if not _readable(p):
+            raise ValueError(f"{p} is outside the project. Ask the user to attach it (or open the folder it is in as the project) and read it from there.")
+        given.append(p)
+    return G.files_in(given, _readable, _project())
+
+
+def document_grid(files: list, questions: list, answers: list | None = None, save_as: str | None = None):
+    if not files or not questions:
+        return "Give the files (or their folder) and the questions, one for each column.", True
+    return _slow("document_grid", _document_grid_now, "", files=files, questions=questions, answers=answers, save_as=save_as)
+
+
+def _document_grid_now(_path: str, files, questions, answers=None, save_as=None):
+    from engines.research import grid as G
+    model = getattr(_CALL, "model", None)
+    questions = list(dict.fromkeys(str(q).strip() for q in (questions if isinstance(questions, list) else [questions]) if str(q).strip()))
+    try:
+        found, left = _files_given(files)
+        if not found:
+            return "There is no document to read there." + "".join(f"\n- {x}" for x in left), True
+        t = G.table(found, questions, _project() / ".meshpool" / "grid", _project(), model, answers, left)
+    except ValueError as e:                              # a place outside, a circle: the model's to fix
+        return str(e), True
+    if not t.grid.rows:
+        return "None of these files could be read:" + "".join(f"\n- {x}" for x in t.left), True
+    values, note = {}, ""
+    if save_as or any(c.state == "formula" for c in t.grid.cells.values()):
+        from meshpool_harness import xl_values
+        path = _dest(save_as, "Answers from documents.xlsx", ".xlsx") if save_as else _project() / ".meshpool" / "grid" / "last.xlsx"
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        G.to_excel(t.grid, t.corpus, str(path), t.left)
+        xl_values.fill(path, timeout=60)
+        values = G.worked(t.grid, path)
+        note = f"\n\nSaved as: {path}. A click on an answer leads to its line on Sources, and from there to the file." if save_as else ""
+    text = G.as_text(t, values)
+    if not model and any(c.state == "open" for c in t.grid.cells.values()):
+        room = max(3000, READ_CHARS - len(text) - 900)
+        text += ("\n\nAnswer the open cells from the text below and call document_grid again with the same files and questions and with answers: a list of {file, question, answer, quote, page}. "
+                 "quote is the words of the file, letter for letter; an answer that they do not show is refused. An empty answer means that you read the whole file and it does not say.\n\n"
+                 + G.open_text(t, room))
+    return _capped(text, found[0], "document grid") + note, False
 
 
 def fetch_financials(company: str = "", ticker: str = "", country: str = "", filename: str | None = None,
@@ -4479,6 +4530,11 @@ TOOLS = {
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or image file as text (OCR for scans), list an archive, or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`.",
                       {"path": S, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
+    "document_grid": (document_grid, "Put the same questions to many documents: a row for each file, a column for each question, every answer checked against the words it quotes, with its page. "
+                      "Same call again: only what is missing or changed. A column can build on another: \"Is [Notice period] over 60 days?\", \"Yearly rent: =[Monthly rent]*12\". "
+                      "`save_as`: an .xlsx with links to the sources.",
+                      {"files": {"type": "array", "items": S, "description": "Files or folders"}, "questions": {"type": "array", "items": S}, "answers": {"type": "array", "items": {"type": "object"}, "description": "Only when the result asks for them"},
+                       "save_as": S}, ["files", "questions"]),
     "recalc_and_read": (recalc_and_read, "Recalculate an .xlsx in LibreOffice (file unchanged) and return computed "
                         "values of `cells` (\"'Sheet'!B4\", ranges, names), a `sheet`, or the key outputs; lists every "
                         "error cell and broken formula. save=true stores the values.",
@@ -4816,7 +4872,7 @@ def _as_mcp(fn, props: dict):
 
 EDIT_TOOLS = ("edit_office_file", "read_document", "read_financials", "convert_document", "check_deck", "check_workbook", "check_document",
               "revise_slides", "fit_text", "place_on_grid", "add_chart", "add_table", "write_cells", "recalc_values",
-              "recalc_and_read")
+              "recalc_and_read", "document_grid", "document_tables", "excel_map", "excel_trace", "excel_audit", "excel_cases", "excel_template")
 
 
 def tools() -> dict:
