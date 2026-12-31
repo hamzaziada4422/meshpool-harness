@@ -83,6 +83,7 @@ model) and `ask_user` (Office panel); the classic lane (`MH_LEAN_WORK=0`, plan m
 | (the agent's own `python3`) | the bundled Python first on PATH, openpyxl, python-pptx | `exec_command` runs a script that writes `health.xlsx` and `health.pptx`, as a Work chat makes small files |
 | edit_office_file | python-docx, openpyxl, python-pptx | edits the docx, xlsx (a formula) and pptx in place; reopens each to check |
 | read_document | the readers in `docread.py` | reads the docx, xlsx, pptx and pdf back |
+| document_grid, document_tables | the readers, `engines/research` | one question to the docx and the pdf without a model; the table of the docx on a sheet of its own |
 | convert_document | the bundled LibreOffice | pptx to pdf and to png, pdf to docx (the way to edit a PDF: there is no in-place PDF edit), docx to pdf |
 | find_icon | the icon sets in `engines/icons` | a search for "chart" |
 | check_deck, check_workbook, check_document | LibreOffice (recalculation) | run on the files made above; no crash |
@@ -90,7 +91,7 @@ model) and `ask_user` (Office panel); the classic lane (`MH_LEAN_WORK=0`, plan m
 | deck_structure | python-pptx, the kit's `structure.py` | repeats slide 1 of the health deck: two slides, no crash |
 | office_find | the recipes, skills and tools index (`engines/office_kits/route.py`) | a lookup for "fill the attached client template" returns the deck-template-fill route and its checks |
 | deck_profile, deck_idmap, deck_fill, deck_check, deck_search, deck_place, house_template | | each called once on the health deck; answers without a crash (deck_fill and deck_place are called with an unknown input, so they prove dispatch and the file fence, not a fill) |
-| excel_map, excel_trace, excel_whatif, excel_diff, excel_style, excel_restyle, excel_audit, excel_build, excel_verify | | each called once on the kits' example workbooks and inputs; excel_build makes a DCF and excel_verify recomputes it |
+| excel_map, excel_trace, excel_whatif, excel_cases, excel_template, excel_diff, excel_style, excel_restyle, excel_audit | | each called once on the kits' example workbooks; excel_template lists the cells to fill |
 | research_pack | | called offline; answers with a thin-pack note, no crash |
 | make_deck, add_slides, make_spreadsheet, analyze_data | the model, the office engines, LibreOffice | each starts its engine, which asks the stand-in model and ends without a crash; a real build needs the meshpool model |
 | office_job_status | | asked about the job of a long engine run, or about an unknown id |

@@ -76,7 +76,7 @@ def test_soffice_found_from_environment(tmp_path, monkeypatch):
 # ---- wrappers: refusals that need no Office or LibreOffice
 
 def test_every_tool_has_schema_and_function():
-    assert len(KT.TOOLS) == 17                              # excel_build and excel_verify retired (0.0.35), excel_cases added (31 Dec 2026)
+    assert len(KT.TOOLS) == 18                              # excel_build and excel_verify retired (0.0.35), excel_cases and excel_template added (31 Dec 2026)
     for name, (fn, desc, props, req) in KT.TOOLS.items():
         assert callable(fn) and desc.strip() and set(req) <= set(props), name
 

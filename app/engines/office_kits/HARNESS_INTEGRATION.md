@@ -24,7 +24,7 @@ The kits are tested and self-contained. The job is integration, not rewriting: t
 3. **Package the kits with the app.** Either move them under `app/engines/office_kits/` (then make them pass `ruff check --isolated --select F821,F811,F841,F401,E722` and the S110 rule) or copy them into the app bundle at build time; whichever keeps CI green. Include them in every installer (`packaging/`). Add the vendored Anthropic scripts to `THIRD_PARTY_NOTICES.md`.
 4. **Tools for the agent.** Register thin tool wrappers (alongside `engines/forge/tools.py` TOOLS) that call the kits with timeouts and return text the model can act on:
    - deck: `deck_profile`, `deck_idmap`, `deck_fill`, `deck_check` (fitcheck --baseline, leftovers, integrity, overlaps --baseline, numbers, validate), `deck_search`, `deck_place`, `house_template` (keep_slides + rebrand with color and logo).
-   - excel: `excel_map`, `excel_trace`, `excel_whatif`, `excel_cases`, `excel_diff`, `excel_style`, `excel_restyle`, `excel_audit`.
+   - excel: `excel_map`, `excel_trace`, `excel_whatif`, `excel_cases`, `excel_template`, `excel_diff`, `excel_style`, `excel_restyle`, `excel_audit`.
    Each wrapper works on a copy in the work folder, never on the user's original.
 5. **Skills that route the work.** In `app/defaults/skills`:
    - New `deck-template-fill` (Path A) and `deck-house-template` (Path B), condensed from `deck/AGENT_BRIEF.md`, `PLAYBOOK.md` and `PATH_B_NO_TEMPLATE.md`, using the tools above.

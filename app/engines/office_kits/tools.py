@@ -546,6 +546,27 @@ def _lost(path: str, copy: str) -> str:
             "make the change there by hand if you want to keep it.") if lost else ""
 
 
+def excel_template(path: str, values: dict | None = None, sources: dict | None = None, output: str | None = None) -> tuple[str, bool]:
+    """The cells of a person's own template that wait for a figure, or, with `values`, a copy with them filled in and nothing else touched
+    (engines.sheets.fill_in)."""
+    from engines.sheets import fill_in as F
+    if (e := _exists(path)):
+        return e, True
+    try:
+        if not values:
+            t = F.as_text(F.read(path))
+            return t if len(t) <= MAX_TEXT else f"{t[:MAX_TEXT]}\n... ({len(t) - MAX_TEXT} more characters cut)", False
+        out = Path(_out_path(path, output, "filled"))
+        out = out.with_suffix({".xltx": ".xlsx", ".xltm": ".xlsm"}.get(Path(path).suffix.lower(), Path(path).suffix))
+        got = F.write(path, values, str(out), sources=sources)
+    except ValueError as e:
+        return str(e), True
+    if not got["placed"]:
+        out.unlink(missing_ok=True)
+        return "No value found its cell, so nothing was saved.\n" + F.told(got).partition("\n")[2], True
+    return f"Saved: {out}\n{F.told(got)}", False
+
+
 def excel_diff(path: str, other: str, values: bool = True) -> tuple[str, bool]:
     if (e := _exists(path, other)):
         return e, True
@@ -661,6 +682,8 @@ TOOLS = {
     "excel_cases": (excel_cases, "A main result in a low and a high case, what it depends on most, and what each input has to be for it to reach `limit` (0): a copy with that sheet. "
                     "`cases`: [{\"input\": \"Inputs!B2\", \"low\": 9, \"high\": 12, \"reason\": \"why these two\"}].",
                     {"path": S, "cases": {"type": "array", "items": {"type": "object"}}, "result": S, "limit": N, "output": S}, ["path", "cases"]),
+    "excel_template": (excel_template, "Fill the user's own template (a form, budget or plan) exactly as it is. Without `values`: its cells to fill. With values {\"Plan!C4\": 1250}: a filled copy, what "
+                       "found no place and what is still empty. `sources`: {cell: file, page, words}.", {"path": S, "values": {"type": "object"}, "sources": {"type": "object"}, "output": S}, ["path"]),
     "excel_diff": (excel_diff, "What changed between two versions of a workbook: formulas, formulas typed over or cleared, inputs, names, "
                    "and results that moved.", {"path": S, "other": S, "values": B}, ["path", "other"]),
     "excel_style": (excel_style, "Read a company workbook's look (fonts, header and input colours, number formats) "
