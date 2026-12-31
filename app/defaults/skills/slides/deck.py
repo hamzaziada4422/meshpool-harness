@@ -63,11 +63,13 @@ _WIDER = {"arial": (1.12, 1.09), "helvetica": (1.12, 1.09), "segoe ui": (1.1, 1.
           "trebuchet ms": (1.08, 1.07), "verdana": (1.29, 1.14), "century gothic": (1.2, 1.05), "cambria": (1.02, 1.07), "times new roman": (1.02, 1.06)}
 _font = {"wider": (1.0, 1.03), "high": (1.2, 1.2)}      # of the deck that is being made. high: a line of words and a line of a title, in sizes of type
 _ARABIC = re.compile(r"[\u0590-\u08ff\ufb1d-\ufefc]")
+# marks over and under a letter, and the signs that only say which way a line runs: a title with all its vowel marks was counted twice as long
+_NO_WIDTH = re.compile(r"[\u0300-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u061c\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e4\u06e7\u06e8\u06ea-\u06ed\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufe00-\ufe0f]")
 
 
 def _wide(text, size, bold=False):
     """The width of one line in inches."""
-    n = sum(_WIDTH.get(c) or (1000 if ord(c) > 0x2e7f and not _ARABIC.match(c) else 600 if c.isupper() else 510) for c in text)
+    n = sum(_WIDTH.get(c) or (0 if _NO_WIDTH.match(c) else 1000 if ord(c) > 0x2e7f and not _ARABIC.match(c) else 600 if c.isupper() else 510) for c in text)
     wider, thick = _font["wider"]
     return n * size * wider * (thick if bold else 1) * 1.03 / 72000
 

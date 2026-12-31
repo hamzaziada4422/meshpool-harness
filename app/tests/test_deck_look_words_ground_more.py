@@ -97,6 +97,12 @@ def test_the_usual_look_takes_the_usual_colours(tmp_path):
     assert {x.get("val") for lay in d.prs.slide_layouts if lay.name == "Cover" for x in lay._element.iter(qn("a:schemeClr"))} == {"bg1", "tx2"}
 
 
+@pytest.mark.parametrize("bare,marked", [("العرض يترك للملاك", "العَرْضُ يَتْرُكُ لِلْمُلَّاكِ"), ("cafe", "cafe\u0301"), ("18.2", "\u200e18.2"), ("שלום", "שָׁלוֹם")])
+def test_marks_over_letters_take_no_width(bare, marked):
+    """A title of one line with all its vowel marks was called longer than two lines."""
+    assert D._wide(marked, 24) == pytest.approx(D._wide(bare, 24))
+
+
 # ----------------------------------------------------------------------------------------------------------- empty pages
 def _thin(d):
     p = d.page("Four words are all that stands here", source="Accounts 2026")
