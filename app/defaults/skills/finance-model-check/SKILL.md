@@ -32,7 +32,7 @@ As long as they asked. First line: can the result be used, what is it now, what 
 2. **Questions**, apart from the faults: cell, what is unusual, what hangs on it. Never call one a mistake.
 3. **What was checked and what wasn't**, from the end of the audit, in a line or two each.
 
-If there are no faults, the first line is "Nothing wrong found", with what was checked and what wasn't, and the questions if there are any. Don't fill the page: colours, layout and how you would have built it are taste, and are left out unless they ask.
+If there are no faults, the first line is "Nothing wrong found in what was compared", with what was compared, what no comparison shows (a wrong assumption, a figure typed in another unit, a label that says another thing) and the questions if there are any. Don't fill the page: colours, layout and how you would have built it are taste, and are left out unless they ask.
 
 ## 4. Fix, only when asked
 

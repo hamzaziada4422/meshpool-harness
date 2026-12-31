@@ -207,10 +207,13 @@ def test_a_link_to_another_file_is_asked_about_and_named_as_not_checked(tmp_path
 
 
 @needs_office
-def test_each_kind_looked_for_is_named_once(tmp_path):
-    line = next(x for x in _report(tmp_path, _with(("Summary", "B5", "=Model!B5")))[1].splitlines() if x.startswith("- looked for: "))
-    kinds = line.partition(": ")[2].split(", ")
-    assert len({k.rstrip("s") for k in kinds}) == len(kinds), line
+def test_the_report_says_what_was_compared_and_what_no_comparison_shows(tmp_path):
+    """A list of the slips "looked for" stood under files that had one of them. A figure in another unit than its label says is not seen, and that is said."""
+    text = _report(tmp_path, _with(("Summary", "B5", "=Model!B5")))[1]
+    line = next(x for x in text.splitlines() if x.startswith("- compared: "))
+    done = line.partition(": ")[2].split("; ")
+    assert len(set(done)) == len(done) >= 5 and "looked for" not in text, line
+    assert "another unit than its label says" in text.partition("Not checked")[2], text
 
 
 CIRCLE = [("Model", f"{c}8", f"=-AVERAGE({c}11,{c}13)*Inputs!$B$5") for c in "BCDEFG"] + [("Model", f"{c}12", f"=-Inputs!$B$7+{c}10*0.1") for c in "BCDEFG"]

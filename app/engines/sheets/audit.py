@@ -22,6 +22,16 @@ from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
 
 MOVED = ("check that can never fail", "limit compared the wrong way round")      # the kinds that need the model worked out again
+# what is held against what, with the kinds that rest on it. A list of the slips that were looked for reads as if none of them could be in the file (31 Dec 2026)
+COMPARED = (("each formula with those beside it in its row and column", ("reference slipped one cell", "typed over a formula")),
+            ("each total and range with the lines beside it", ("total that skips a line", "range too short or too long")),
+            ("each opening balance with the closing one before it", ("balance that doesn't roll forward",)),
+            ("the cases of a table with each other", ("case that goes against its name",)),
+            ("the headings of the periods that meet in a formula", ("wrong period",)),
+            ("the stored figures with the file worked out again", ("error values",)),
+            ("the checks of the file with what they say when a figure is moved", ("check that can never fail",)))
+BLIND = ("- what no comparison shows: an assumption that is too high or too low, one figure typed in another unit than its label says, and a cell that holds another thing than "
+         "its label says. Read the inputs once against where they come from.")
 MAX_TEXT = 11_000
 IN_FULL = 12                                      # findings told with all their parts; the rest get a line each
 
@@ -124,7 +134,7 @@ class _Audit:
     def look(self) -> None:
         self.values()
         if self.b is not None:
-            for part in (self.errors, self.rules, self.plugs, self.follow):
+            for part in (self.errors, self.rules, self.plugs, self.whole_shares, self.follow):
                 n = list(self.found)
                 try:
                     part()
@@ -279,6 +289,7 @@ class _Audit:
         if rate is not None and code in ("#N/A", "#NUM!", "#VALUE!", "#DIV/0!"):
             ys = [y.v for m in rate[2] if m[0] == "r" for y in b.inside(m) if y.num]
             one = "every amount it reads is above 0" if ys and min(ys) >= 0 else "every amount it reads is below 0" if ys and max(ys) <= 0 else ""
+            one = one if all(m[0] in "rn" for m in rate[2]) else ""        # -E7 is a payment the other way: what the cells hold isn't what the function reads
             return f"{rate[1]} finds no rate for the amounts it reads" + (f": {one}" if one else ""), "A rate of return needs money going out and money coming in; check the signs and the range"
         if code == "#N/A":
             n = next((n for n in walk(tree) if n[0] == "f" and n[1] in ("MATCH", "VLOOKUP", "HLOOKUP", "XLOOKUP", "XMATCH", "LOOKUP") and n[2]), None) if tree is not None else None
@@ -350,6 +361,8 @@ class _Audit:
         """Cells that read each other. With iteration on it is a way to work, and a question when the workbook doesn't say so."""
         b, on = self.b, bool(getattr(self.seen.wb.calculation, "iterate", False))
         told = {k for f in self.found for k in f.get("ring") or ()}
+        if self.m is not None and self.m.at:
+            circles = [g for g in circles if not set(g) <= set(self.m.opened)]      # a switch keeps it open
         circles = [g for g in circles if not told & set(g)]              # the logic has named it, with its cause where that is known
         if not circles or on and any(isinstance(x.v, str) and x.f is None and re.search(r"(?i)iterat|itérat|circular|circulaire|تكرار|دائري", x.v) for x in b.cells.values()):
             return
@@ -364,7 +377,7 @@ class _Audit:
             if on:
                 self.say("circle", "circular reference", cells, said, "Iterative calculation is switched on, and nothing in the workbook says why", "Is the circle meant? Then a line that says so helps the next reader", "question", unknown="a question, so nothing was changed")
             else:
-                self.say("circle", "circular reference", cells, said, "Iterative calculation is off, so Excel warns about it and shows 0",
+                self.say("circle", "circular reference", cells, said, "Iterative calculation is off, so Excel can't work it out and warns when the file opens",
                          "Break the circle, for example with interest on the opening balance" if len(one) > 1 else "Take the cell itself out of its formula", hit=self._hit(cells),
                          unknown="the figures in a circle can't be worked out")
 
@@ -407,13 +420,13 @@ class _Audit:
         """{a check that shows a difference which is not 0: whether it is sure to be meant as 0}, but for one under "headroom" or "above the minimum"."""
         b, out = self.b, {}
         for x in b.formulas:
-            if not shake.is_gap(b, x) or is_check(x) or shake._one_zero(x) or W.limit(b.name(x)) or W._has(b.name(x), _ROOM):
+            if not (shake.is_gap(b, x) or shake.met(b, x)) or is_check(x) or shake._one_zero(x) or W.limit(b.name(x)) or W._has(b.name(x), _ROOM):
                 continue
             size = max((abs(y.v) for y in b.reads(x) if y.num), default=0)
             if abs(x.v) <= max(0.011, 1e-6 * size):
                 continue
             line = [y for y in b.by_sheet[x.sheet][x.r].values() if y.key != x.key and y.num and shake.is_gap(b, y)]
-            out[x.key] = bool(x.sheet in judged or W._has(b.name(x), _EVEN) or any(abs(y.v) <= 0.011 for y in line))
+            out[x.key] = shake.is_gap(b, x) and bool(x.sheet in judged or W._has(b.name(x), _EVEN) or any(abs(y.v) <= 0.011 for y in line))
         return out
 
     def plugs(self) -> None:
@@ -427,6 +440,25 @@ class _Audit:
             if x is not None and x.where not in named and not (x.f and _FUNDS.search(self.b.label(x))):       # what the owner pays is the balance of a deal
                 self.say("plug", "figure typed to make it fit", [key], f"{show(x.v) if x.f is None else x.f[:70]} stands on a line called '{self.b.label(x)[:50]}'", "A line with that name often makes a check pass and explains nothing",
                          "What is the difference made of?", "question", unknown="a question, so nothing was changed")
+
+    def whole_shares(self) -> None:
+        """A coupon of 4.75 among 3.6% and 5.25%, and the yield worked out from it is an error that goes with 4.75%: the file proves which share is meant,
+        and the typed figure is the slip, not the error."""
+        errs = [k for f in self.found if f["rule"] == "error_value" and not f["fix"] for k in (effect._key(self.b, c) for c in f.get("cells") or [f["where"]]) if k]
+        for f in self.found if errs and self.m is not None and not self.m.why else ():
+            x = self.b.cells.get(effect._key(self.b, f["where"])) if f["rule"] in ("percent", "scale") and f["level"] == "question" and not f["fix"] else None
+            if x is None or not x.typed:
+                continue
+            near = [y.v for d in (-3, -2, -1, 1, 2, 3) for k in ((x.sheet, x.r + d, x.c), (x.sheet, x.r, x.c + d)) if (y := self.b.cells.get(k)) is not None and y.typed and y.num and 0 < y.v < 1]
+            fix = {"cell": x.where, "value": float(f"{x.v / 100:.12g}")}
+            if not near or not min(near) / 2 <= x.v / 100 <= max(near) * 2 or min(near) / 2 <= x.v / 10 <= max(near) * 2:
+                continue
+            got, lost = self.m.repair({x.key: effect._new_cell(self.b, fix)[0]}, errs)
+            if lost or any(got.get(k) is None or XC.is_error(effect._text(got.get(k))) for k in errs):
+                continue
+            should = f"Write {x.v:g}%, which is {x.v / 100:g}: with it the error in {self.b.cells[errs[0]].at} is gone"
+            f.update(level="fault", kind="percentage typed as a whole number", fix=fix, message=f["message"].replace(f["should"], should), should=should)
+            effect.attach(self.b, [f], self.m)
 
     def follow(self) -> None:
         """A check that fails, a balance that is off or an error that is gone once the known repairs are made follows from them, and is said with them."""
@@ -452,7 +484,7 @@ class _Audit:
             if f["rule"] == "not_equal":
                 u, v = (got.get(k) for k in keys) if len(keys) == 2 else (None, None)
                 well = all(isinstance(q, (int, float)) for q in (u, v)) and abs(u - v) <= max(0.01, 1e-3 * abs(u))
-            elif f["rule"] == "check_fails" and shake.is_gap(self.b, self.b.cells[keys[0]]):
+            elif f["rule"] == "check_fails" and (shake.is_gap(self.b, self.b.cells[keys[0]]) or shake.met(self.b, self.b.cells[keys[0]])):
                 well = all(isinstance(got.get(k), (int, float)) and abs(got[k]) <= max(0.011, 1e-6 * max((abs(y.v) for y in self.b.reads(self.b.cells[k]) if y.num), default=0)) for k in keys)
             elif f["rule"] in ("error_value", "circle", "circular"):
                 well = all(not XC.is_error(effect._text(got.get(k))) and got.get(k) is not None for k in keys)
@@ -481,7 +513,7 @@ class _Audit:
         return [k, *[(k[0], rows[q], k[2]) for q in (["liab_equity"] if "liab_equity" in rows else ["liabilities", "equity"] if len(rows) == 2 else [])]]
 
 
-_PARTS = {"errors": "error values", "rules": "circles, balances and checks", "plugs": "lines typed to make a total fit", "follow": "what follows from what"}
+_PARTS = {"errors": "error values", "rules": "circles, balances and checks", "plugs": "lines typed to make a total fit", "whole_shares": "percentages behind an error", "follow": "what follows from what"}
 
 
 _ROOM = W._phrases("headroom|cushion|surplus|above|below|over|under|margin|spare|left|marge|excedent|فائض|هامش")
@@ -579,8 +611,8 @@ def _repair(f: dict) -> str:
 
 
 def _moves(e: list | None) -> str:
-    """'Net 2027 (Summary!B1) goes from -3.75 to 23.47, up by 27.22'. The answer of the workbook comes first, and is named when it stays; of the
-    other results only those that move."""
+    """'Net 2027 (Summary!B1) goes from -3.75 to 23.47, up by 27.22'. What moves comes first, the answer of the workbook at its head; when the answer
+    stays, that is said last."""
     if e is None:
         return ""
     moved = sorted((x for x in e if x["now"] != x["fixed"]), key=lambda x: (not x.get("main"), -abs(x["fixed"] - x["now"]) / (abs(x["now"]) or 1)))
@@ -592,7 +624,7 @@ def _moves(e: list | None) -> str:
     out = [f"{_result(x)} goes from {(t := _two(x))[0]} to {t[1]}, {'up' if x['fixed'] > x['now'] else 'down'} by {_by(x)}" for x in moved[:3]]
     if len(moved) > 3:
         out.append(f"{_n(len(moved) - 3, 'more result')} {'changes' if len(moved) == 4 else 'change'}")
-    return "; ".join(([f"{_result(still)} stays at {_shown(still['now'], still)}"] if still else []) + out)
+    return "; ".join(out + ([f"{_result(still)} stays at {_shown(still['now'], still)}"] if still else []))
 
 
 def _result(x: dict) -> str:
@@ -653,7 +685,7 @@ def words(got: dict) -> str:
         out = [f"{name}: {counts} found." + (" The one that leaves the main results furthest off, once the others are repaired, comes first." if len(faults) > 1 else "")]
     elif whole:
         low = next((o for o in got.get("outputs") or [] if isinstance(o["value"], (int, float)) and o["value"] < 0 and W.kind(o["label"]) == "per_share" and W._has(o["label"], _VALUE) and not W._has(o["label"], _MOVE)), None)
-        out = [(f"No slip was proved in {name}, but {_worth(low)} is below nought. A share can't be worth less than nothing, so look at what it is worked out from." if low else f"Nothing wrong found in {name}.")
+        out = [(f"No slip was proved in {name}, but {_worth(low)} is below nought. A share can't be worth less than nothing, so look at what it is worked out from." if low else f"Nothing wrong found in {name} by the comparisons listed below.")
                + (f" {counts} to settle." if asked else "")]
     else:
         out = [f"{name} has no formulas, so there is nothing to work out or to check."] if not got.get("formulas") else [f"No fault found in the parts of {name} that could be checked; what was left out is named below." + (f" {counts} to settle." if asked else "")]
@@ -683,11 +715,14 @@ def words(got: dict) -> str:
     out += ["", "Checked", f"- {_n(len(sheets), 'sheet')} ({', '.join(sheets[:12])}{' and more' if len(sheets) > 12 else ''}), {_n(got.get('formulas', 0), 'formula')} in {_n(got.get('cells', 0), 'filled cell')}"]
     if hidden:
         out.append(f"- hidden {'sheet' if len(hidden) == 1 else 'sheets'} read too: {', '.join(hidden[:12])}{' and more' if len(hidden) > 12 else ''}")
-    kinds = list(dict.fromkeys([*got["checked"], *got.get("also", [])]))
-    if kinds:
-        out.append(f"- looked for: {', '.join(kinds)}")
-    if got["not_checked"]:
-        out += ["", "Not checked", *[f"- {x['what']}: {x['why']}." for x in got["not_checked"]]]
+    done = [t for t, need in COMPARED if any(k in got["checked"] or k in got.get("also", []) for k in need)]
+    if done:
+        out.append(f"- compared: {'; '.join(done)}")
+    left = [f"- {x['what']}: {x['why']}." for x in got["not_checked"]]
+    if done:
+        left.append(BLIND)
+    if left:
+        out += ["", "Not checked", *left]
     if got["style"]:
         out += ["", "Looks, a matter of taste and nothing to repair", *[f"- {x}" for x in got["style"][:8]]]
     return "\n".join(out)

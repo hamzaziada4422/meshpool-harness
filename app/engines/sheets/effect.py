@@ -41,11 +41,16 @@ def outputs(b: Book, m=None) -> list:
     heads = {h.cell.key for side in (b.head_rows, b.head_cols) for hs in side.values() for g in hs.values() for h in g.values() if h.cell is not None and h.period}
     high, read, front = _heights(b, m), _read(b, m, checks), _front(b, checks)
     top, named = max(high.values(), default=0) or 1, b.names.cells()
+    plain = not front - checks or front >= {x.sheet for x in b.formulas} - checks     # no sheet of results apart: what nothing reads is what the file is for
     own: dict = defaultdict(set)                                      # the sheets that read a formula
     for k, qs in m.behind.items():
         for q in qs:
             if k[0] not in checks:
                 own[q].add(k[0])
+    into: dict = defaultdict(set)                                     # what a figure is turned into: profit into profit per share
+    for k, qs in m.behind.items():
+        for q in qs:
+            into[q].add(k)
     aims: dict = defaultdict(set)
     for x in b.cells.values():
         if x.typed and x.num and (kind := b.kind(x)) in W.RATIOS:
@@ -64,9 +69,11 @@ def outputs(b: Book, m=None) -> list:
             continue
         face = x.sheet in front
         end = x.key not in read or face and kind in _HEADLINE and own.get(x.key) == {x.sheet}      # the value above, the upside to the price below it
-        step = not (end or face or main and not front)
-        score = 2.5 * face + 2.5 * end + 2.0 * high[x.key] / top + 0.5 * (x.key in named) + 2.0 * (kind in _HEADLINE) + (kind in _RESULTS) + W.total(words)
+        whole = _whole(b, x)
+        step = not (end or face or whole or main and not front)
+        score = 2.5 * face + (2.5 if x.key not in read or not plain else 1.0) * end + 2.0 * high[x.key] / top + 0.5 * (x.key in named) + 2.0 * (kind in _HEADLINE) + (kind in _RESULTS) + W.total(words) + 3.0 * whole + 1.5 * (plain and x.key not in read)
         score -= 3.0 * (kind in W.RATIOS and any(math.isclose(v, x.v, rel_tol=1e-9) for v in aims.get(kind, ())) if x.num else 0)      # debt sized to a DSCR of 1.3x gives 1.3x back
+        score -= 2.0 * (kind in _HEADLINE and any(b.kind(b.cells[k]) in ("eps", "per_share") for k in into[x.key] if k[0] == x.sheet and k in b.cells))
         score -= 1.5 * (kind in _HELPS) + 2.0 * (not lab) + 3.0 * (b.wb[x.sheet].sheet_state != "visible")
         lines[spot].append(((step, not (head is not None and head.case == "base"), -high[x.key], not end, x.c), (step, -score, b.sheets.index(x.sheet), x.r, x.c), x))
     firsts = [t[1:] for t in sorted((min(xs, key=lambda t: t[0]) for xs in lines.values()), key=lambda t: t[1])]
@@ -89,6 +96,19 @@ def outputs(b: Book, m=None) -> list:
         if rows and len(out) < MOST:
             out.append(rows[len(rows) // 2])
     return out or left[:MOST]
+
+
+def _whole(b: Book, x: Cell) -> bool:
+    """Whether a cell stands alone and takes in a run of periods: the value of all the years, under their row."""
+    for n in x.refs:
+        if n[0] != "r" or not n[7] or (n[2] == n[4]) == (n[3] == n[5]):
+            continue
+        across = n[2] == n[4]
+        ends = [b.place.get(k, ()) for k in ((n[1], n[2], n[3]), (n[1], n[4], n[5]))]
+        beside = [b.cells.get((x.sheet, x.r, x.c + d) if across else (x.sheet, x.r + d, x.c)) for d in (-1, 1)]
+        if all(any(t.of == "period" and t.down != across for t, _, _ in at) for at in ends) and not any(y is not None and y.f for y in beside):
+            return True
+    return False
 
 
 def _named(b: Book, x: Cell) -> tuple:
@@ -264,6 +284,8 @@ def _moved(b: Book, m, new: dict, scene: dict) -> tuple:
     def pair(x) -> tuple:
         now, then = m.v.get(x.key), got[x.key]
         a, c = _figure(now), _figure(then)
+        if a is not None and c is not None and abs(c) <= 1e-9 * min(max(abs(a), 1.0), 1e3):
+            c = 0.0                                                    # 4.4e-16 is what is left of a difference between two equal sums
         same = _text(now) == _text(then) if a is None or c is None else math.isclose(a, c, rel_tol=1e-9, abs_tol=1e-9)
         return now, then, a, c, same
     out, more, dark, weight = [], [], [], 0.0
@@ -307,6 +329,54 @@ def _safe(work, other):
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "sheets.effect")
         return other(f"working the repair out stopped with an error ({type(e).__name__})")
+
+
+def _in_a_circle(b: Book, x, m) -> bool:
+    """Whether the new formula of a cell reads that cell again, through any number of others. The branch that a switch leaves alone isn't read."""
+    def reads(y) -> list:
+        now = m._read_now(y)
+        return [z.key for z in (b.reads(y) if now is None else [z for n in now for z in b.inside(n)])]
+    todo, seen = reads(x), set()
+    while todo and len(seen) < 20_000:
+        k = todo.pop()
+        if k == x.key:
+            return True
+        if k not in seen:
+            seen.add(k)
+            y = b.cells.get(k)
+            todo += reads(y) if y is not None and y.tree is not None else []
+    return False
+
+
+def veto(b: Book, found: list, m) -> list:
+    """The findings whose repair can stand. One that would read its own cell is no repair, so what led to it is no finding. One that breaks a check of the
+    file which holds today is told as a question, without the repair: the file itself says that the figure fits."""
+    from engines.sheets.shake import is_gap, verdict
+
+    def holds(x, v) -> bool:
+        if is_check(x):
+            return verdict(v) is True
+        return isinstance(v, (int, float)) and abs(v) <= max(0.011, 1e-6 * max((abs(y.v) for y in b.reads(x) if y.num), default=0))
+    checks = {x.key: x for x in b.formulas if x.tree is not None and (is_check(x) and (W._has(b.name(x), W.CHECK) or W._has(x.sheet, W.CHECK)) or is_gap(b, x)) and holds(x, x.v)}
+    out = []
+    for f in found:
+        fix = f.get("fix")
+        x = _new_cell(b, fix)[0] if fix and f["rule"] not in ("circular", "circle") else None
+        if x is None:
+            out.append(f)
+            continue
+        if x.tree is not None and _in_a_circle(b, x, m):
+            continue
+        broken = None
+        if checks and not m.why:
+            then, _ = m.repair({x.key: x}, list(checks))
+            broken = next((checks[k] for k, v in then.items() if v != checks[k].v and not holds(checks[k], v)), None)
+        if broken is None or broken.key == x.key:
+            out.append(f)
+        elif f.get("level", "fault") == "fault":
+            f.update(level="question", fix=None, message=f"{f['message'].split('. ' + f['should'])[0]}. Worked out the other way, the check in {broken.where} would no longer hold. Say which of the two is meant.", should="Say which of the two is meant")
+            out.append(f)
+    return out
 
 
 def attach(b: Book, found: list, m, why: str = "", seconds: float = SECONDS) -> None:
