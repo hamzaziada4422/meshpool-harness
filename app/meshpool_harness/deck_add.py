@@ -707,6 +707,11 @@ AFTER, BEFORE, LEFT, RIGHT = "after", "before", "left", "right"      # TOTALS: i
 _BOTH = re.compile(r"\W*(\d+)\D{1,8}(\d+)\W*")
 
 
+def _counts_pages(sign: str, after: str) -> bool:
+    """Whether the figure between these two, behind a page number, says how many pages there are: "2 / 5", "2 of 5", "2 | 5", not "2 | 5 March 2026"."""
+    return "/" in sign or "".join(sign.split()).isalpha() or not re.search(r"[^\W\d_]", sign) and not re.match(r"[\s.]*[^\W\d_]|\s*[./,-]\s*\d", after)
+
+
 def _beside(u: Thing, page: list, total: int, side: str) -> Thing | None:
     """The box that says only `total`, on this side of the page number, with a sign or a short word in between: "2", " / ", "5"."""
     by = -1 if side == LEFT else 1
@@ -735,7 +740,7 @@ def _total(pages: list, ordinary: list, shift: tuple, H: float, rtl: bool) -> tu
             for u in _number_things(pages[i], i, shift, H)[:1]:
                 text = u.text.translate(_DIGITS)
                 found, both = [int(m) for m in _INT.findall(text)], _BOTH.fullmatch(text)
-                if found[:2] == [i + 1 + shift[0], total]:
+                if found[:2] == [i + 1 + shift[0], total] and _counts_pages(*_INT.split(text, 2)[1:]):
                     votes[AFTER] += 1
                 elif rtl and both and found == [total, i + 1 + shift[0]]:
                     votes[BEFORE] += 1            # "5 / 2", as a line that is read from the right is stored
@@ -1261,7 +1266,7 @@ def _renumber(things: list, was: int, now: int, total: int, new_total: int, befo
         if turned := before and _BOTH.fullmatch(text.translate(_DIGITS)) and [int(m[0]) for m in found] == [total, was]:
             swaps = {found[0].span(): new_total, found[1].span(): now}
         for k, m in enumerate(found[:2] if not turned else []):
-            if int(m[0]) == total and k == len(found[:2]) - 1 and len(found) > 1:
+            if int(m[0]) == total and k == 1 and _counts_pages(text[found[0].end():m.start()], text[m.end():]):
                 swaps[m.span()] = new_total
             elif int(m[0]) == was and now not in swaps.values():
                 swaps[m.span()] = now
@@ -2147,8 +2152,8 @@ def totals_off(pdf, got: Added) -> list:
             for text in edges:
                 bits = re.split(r"(\d+)", " ".join(text.translate(_DIGITS).split()))      # words, figure, words, figure, words
                 for k in range(1, len(bits) - 2, 2):
-                    a, sign, b, after = bits[k:k + 4]
-                    if len(re.sub(r"\W", "", sign)) <= 5 and (sign.strip() or re.match(r"\s*/", after) or re.search(r"/\s*$", bits[k - 1])):
+                    a, sign, b, after = *bits[k:k + 3], "".join(bits[k + 3:])
+                    if len(re.sub(r"\W", "", sign)) <= 5 and (sign.strip() and _counts_pages(sign, after) or re.match(r"\s*/", after) or re.search(r"/\s*$", bits[k - 1])):
                         pairs |= {(int(a), int(b)), (int(b), int(a))}
             said.append(pairs)
     now = len(said)

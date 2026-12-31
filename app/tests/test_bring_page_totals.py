@@ -75,8 +75,9 @@ def test_slides_whose_total_stays_wrong_are_named(proj, monkeypatch):
 
 
 @needs_office
-@pytest.mark.parametrize("foot", ["{i} of {n}", "{i} / {n}", "{i}", "{i} | Plan 2026", "Slide {i} from {n}"])
+@pytest.mark.parametrize("foot", ["{i} of {n}", "{i} / {n}", "{i}", "{i} | Plan 2026", "Slide {i} from {n}", "{i} | 5 March 2026", "{i} | May 5, 2026", "{i} | 5.3.2026"])
 def test_an_english_deck_stays_right(proj, foot):
+    """The 5 March of a deck with 5 slides was the 6 March on every page, and "only the page numbers changed"."""
     from reportlab.pdfgen import canvas
     c = canvas.Canvas(str(proj / "deck.pdf"), pagesize=(960, 540))
     for i in range(1, 6):
