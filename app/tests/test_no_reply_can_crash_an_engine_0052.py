@@ -155,7 +155,7 @@ def test_credit_request(change, tmp_path):
 def test_a_cited_passage_that_is_no_list_costs_one_cell_not_the_grid():
     p = NS(id="S1.p1", text="Revenue was $10.5 billion in 2025.", source=NS(label="10-K"))
     for cites in (5, True, {"id": "S1.p1"}, "S1.p1", None):
-        c = G._cell(Says({"answer": "Revenue was $10.5 billion [S1.p1]", "citations": cites}), "m", "revenue?", [p])
+        c = G._cell(Says({"answer": "Revenue was $10.5 billion [S1.p1]", "citations": cites, "quote": "Revenue was $10.5 billion"}), "m", "revenue?", [p])
         assert (c.ok and c.citations == ["S1.p1"]) or (cites == 5 and "was not given: 5" in c.note)
 
 
