@@ -294,17 +294,19 @@ def _read_cells(path, refs):
                         value = getattr(cell, "value", None)
                         if (r, c) in wanted:
                             here = dict(sheet=sheet, value=value, fmt=getattr(cell, "number_format", "") or "General", error=getattr(cell, "data_type", "") == "e",
-                                        near=[str(x.value) for x in row[:c - 1] if isinstance(x.value, str)] + [x for x in [head.get(c)] if x], block=list(block), above=set(above))
+                                        near=[str(x.value) for x in row[:c - 1] if isinstance(x.value, str)] + [x for x in [head.get(c)] if x],
+                                        block=[k for k, at in block if at in (0, c)], own=[k for k, at in block if at == c], above={k for k, at in above if at in (0, c)})
                             for ref in wanted[r, c]:
                                 out[ref] = here
                             blank += [(sheet, r, c)] * (value is None)
                         if value is None or isinstance(value, str):
                             head[c] = value
-                    words = [x.value for x in row if isinstance(x.value, str)]
+                    words = [(x.value, k) for k, x in enumerate(row, 1) if isinstance(x.value, str)]
                     if not words and all(x.value is None for x in row):
                         block = []
                     elif words and len(above) < 200:         # headings, not every row of a long list
-                        said = [x for x in map(_scale_said, words) if x]
+                        # a note over the table and its corner speak for all of it, "Stations (000)" only for its own column
+                        said = [(x, 0 if k == words[0][1] else k) for text, k in words if (x := _scale_said(text))]
                         block, above = block + said, above + said
                 blank += [(sheet, r, c) for (r, c), asked in wanted.items() if asked[0] not in out]          # under the last row
         if blank:
@@ -327,8 +329,9 @@ def _bare(fmt):
     return re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', "", str(fmt))
 
 
-def _heading_scale(cell, money):
-    """What a cell is in by its number format, its row, its column and, for money, by what stands over the table. None: nothing says."""
+def _heading_scale(cell, money, ask=False):
+    """What a cell is in by its number format, its row, its column and, for money, by what stands over the table. None: nothing says.
+    ask: two notes over the table that differ are an error, and nobody guesses which of them is meant."""
     shown = _amounts_read(_written(1, cell["fmt"])[0], True)
     if _DIVIDES.search(_bare(cell["fmt"])):
         return 1.0
@@ -337,7 +340,12 @@ def _heading_scale(cell, money):
     near = next((x for x in map(_scale_said, cell["near"]) if x), None)
     if near or not money:
         return near
-    return cell["block"][-1] if cell["block"] else next(iter(cell["above"])) if len(cell["above"]) == 1 else None
+    if cell["own"]:
+        return cell["own"][-1]
+    notes = set(cell["block"]) or cell["above"]
+    if ask and len(notes) > 1:
+        raise ValueError("the notes over the table say two different things")
+    return next(iter(notes)) if len(notes) == 1 else None
 
 
 def _in_form(v, form):
@@ -383,7 +391,11 @@ def _cell_figure(ref, file, cell, form):
         return _in_form(v / 100, form)
     if want == 1:
         return _in_form(v, form)
-    has = _heading_scale(cell, money) or (1.0 if abs(v) >= 1e6 else None)
+    try:
+        has = _heading_scale(cell, money, True) or (1.0 if abs(v) >= 1e6 else None)
+    except ValueError as e:
+        unit = re.search(r"[^0#?.,]*$", unquoted)[0]
+        raise ValueError(f"""{where} holds {v:,.10g}, and {e} about what it is in. Look at the sheet, and write the figure as a text with its unit, or the form as '{form[:len(form) - len(unit)]}"{unit}"' to write it as it stands.""") from None
     if has is None and abs(v) >= 1000:
         unit = re.search(r"[^0#?.,]*$", unquoted)[0]
         base = form[:len(form) - len(unit)]
@@ -3889,6 +3901,7 @@ _SINCE_TIME = re.compile(r"(?i)(?<!\w)(?:since|on|after|following|past|beyond|ah
 _BELONGS = re.compile(r"(?i)\s*(?:of|des?|du|der|von|من)\s")
 _MOVED = re.compile(r"(?i)(?<!\w)(?:grew|grows?|rose|risen|rises?|rising|increase[ds]?|gain(?:s|ed)|widen(?:s|ed)?|narrow(?:s|ed)|shr[aiu]nks?|fell|fall(?:s|en|ing)?|decline[ds]?|decrease[ds]?|drop(?:s|ped)?|improve[ds]?|climb(?:s|ed)?|moves?|moved|goes|went|came|ترتفع|يرتفع|تنخفض|ينخفض|stieg|gestiegen|sank|gesunken|augmenté|progressé|baissé|reculé|passé|ارتفع\w*|انخفض\w*|تراجع\w*|زاد\w*)(?!\w)")
 _FROM = re.compile(r"(?i)(?<!\w)(?:from|von|de|من)\s*$")
+_AND_TO = re.compile(r"(?i)\s*(?:auf|à|إلى|الى|naar|na|do)\s*")          # "von 63,8 % auf 70,1 %" always tells of two times
 _MEAN_OR_SUM = re.compile(r"(?i)(?<!\w)(?:averag\w*|mean|add(?:s|ed|ing)? up|in all|altogether|total(?:s|led|ed)?|cumulat\w*|durchschnitt\w*|moyenne|insgesamt|متوسط|مجموع)(?!\w)")
 # what stands in brackets behind an amount is mostly the year before: "EUR 247.7m (2024: EUR 231.0m)", "247.7 (231.0)" under "2025 (2024)"
 _EARLIER = re.compile(r"(?i)(?<!\w)(?:(?:the |in the )?(?:previous|prior|last|preceding) (?:financial |fiscal )?(?:year|period|quarter|month)(?:'s)?(?: figures?| values?)?|(?:the |a |one )?year (?:before|earlier|ago)|p\.?y\.?|l\.?y\.?|(?:im |des )?vorjahr\w*|v\.?j\.?|n-1|"
@@ -4034,8 +4047,9 @@ def _sentence(whole, s, comma, heads, lead, near, over):
         else:
             first = first | subject
         same = len({(x.unit, bool(x.cur or x.scale)) for x in mine}) < 2
-        moved = [z.start for p, q in zip(mine, mine[1:]) if q.linked and s[p.end:q.start].strip().isalpha() and _FROM.search(_ABOUT.sub("", s[max(lo, p.start - 40):p.start])) and _MOVED.search(s[lo:p.start])
-                 for z in (p, q)]                                # "rose from 36 to 41": two figures at two times, no range
+        moved = {z.start: end for p, q in zip(mine, mine[1:]) if _FROM.search(_ABOUT.sub("", s[max(lo, p.start - 40):p.start])) and (q.linked and s[p.end:q.start].strip().isalpha() and _MOVED.search(s[lo:p.start])
+                                                                                                                                         or (p.unit, p.cur) == (q.unit, q.cur) and _AND_TO.fullmatch(_ABOUT.sub("", s[p.end:q.start])))
+                 for z, end in ((p, "was"), (q, "now"))}         # "rose from 36 to 41": two figures at two times, no range
         apart = [z.start for p, q in zip(mine, mine[1:]) if q.linked and _BY_HOW_MUCH.search(s[max(lo, p.start - 24):p.start]) and (_MOVED.search(s[lo:p.start]) or last & _MOVES or out and out[-1].words & _MOVES) for z in (p, q)]          # "rose by 16.7 to 247.7"
         base = {p[2] for p in periods if _BASE_TIME.search(s[max(0, p[0] - 40):p[0]])}          # "USD 768, 9% less than in 2024": the 768 is not of 2024
         # "EUR 66.5m, 9% above 2024" and "the highest since 2019": a level is not of that year. For a rate, a change, a sum or a mean the year is one end of it.
@@ -4061,7 +4075,7 @@ def _sentence(whole, s, comma, heads, lead, near, over):
                 own = own - {"growth", "fall"}                   # "rose 17% to EUR 8.9m": the 17% is growth, the 8.9m is not
             counts = said and x.bare and not lead and (words(x.end, hi, hole) or counts and not words(lo, hi, hole))       # "Demand: 45 shops": the shops are counted, demand only stands over them
             own = own | (before - said.words if counts else before) | beside or (said.words if said else own)
-            if _AIM.search(s[max(lo, max((y.end for y in mine if y.end <= x.start), default=lo)):x.start]) or x.linked and x.start in moved and _HAS_TO_MOVE.search(s[lo:x.start]):
+            if _AIM.search(s[max(lo, max((y.end for y in mine if y.end <= x.start), default=lo)):x.start]) or moved.get(x.start) == "now" and _HAS_TO_MOVE.search(s[lo:x.start]):
                 own = own | {"target"}
             after = next((p for p in periods if p[0] >= x.end and inside(p[0]) == hole and _LINKS_TO.fullmatch(s[x.end:p[0]])), None)
             ahead = next((p for p in reversed(periods) if p[1] <= x.start and re.fullmatch(r"[\s:,(]*", s[p[1]:x.start])), None)
@@ -4108,7 +4122,7 @@ def _sentence(whole, s, comma, heads, lead, near, over):
             if parts:
                 own = own - _INCLUDING - whole_of or own
             out.append(_Seen(own, (more | before | (whole_of if parts else frozenset())) - own, " ".join(whole[lo:hi].split())[:120], " ".join(whole[x.start:x.end].split()), value, x.raw, step, unit, cur, period,
-                             i, len(out), " ".join(whole.split())[:200], aside[1] if aside else "" if x.start in moved and _HAS_TO_MOVE.search(s[lo:x.start]) else ("now" if x.linked else "was") if x.start in moved else "till" if till else "" if x.start in apart else "high" if x.linked else "low" if any(p is x and y.linked for p, y in zip(mine, mine[1:])) else
+                             i, len(out), " ".join(whole.split())[:200], aside[1] if aside else "" if x.start in moved and _HAS_TO_MOVE.search(s[lo:x.start]) else moved[x.start] if x.start in moved else "till" if till else "" if x.start in apart else "high" if x.linked else "low" if any(p is x and y.linked for p, y in zip(mine, mine[1:])) else
                              "of" if any(p.end <= x.start and (m := _PART_OF.search(masked, p.end)) and m.end() == x.start and x.start - p.end < 40 and p.unit == x.unit not in ("%", "x") and _curs_agree(p.cur, x.cur)
                                          and len(masked[p.end:m.start()].split()) < 3 for p in found) else ""))
         last = every
@@ -4759,6 +4773,9 @@ def _chart_seen(space, title, comma):
         flat = len(vals) > 2 and len(set(vals.values())) == 1 and moves and not r["typed"]
         name = "" if _NO_NAME.fullmatch(r["name"]) else r["name"]
         ser = _heading(name)
+        unsaid = r["kind"] == "points" and not (across if r.get("across") else axes)
+        if unsaid and vals and all(1900 <= v <= 2100 and v == int(v) for v in vals.values()):
+            continue                                             # years along an axis
         if r["kind"] == "points":                                # what a dot says is named by the axis it is read from
             name = ", ".join(h.text for h in [ser, *(across if r.get("across") else axes)] if h.text)
             ser, loose = _heading(name), [*(across if r.get("across") else axes), _heading(title)]
@@ -4799,8 +4816,9 @@ def _chart_seen(space, title, comma):
                 step = max(step, 10.0 ** -f.places)              # what is read is what the label says
             elif f.places is not None:
                 shown = _formatted(v, _Format(f.unit, f.cur, f.scale, max(f.places, _digits_after(raw)), f.by, "", f.commas))[0]
-            value, step, unit, cur = _priced(raw, step, f.unit, f.cur, f.scale, near, loose, label)
-            yield kind, _Seen(words, above - words, label, shown, value, raw, step, unit, cur, when, i, r["no"], label, part=part)
+            # "Sales (EUR m) and margin" over the dots does not say which of the two an axis is: it may be traced, and proves nothing wrong
+            value, step, unit, cur = _priced(raw, step, f.unit, f.cur, f.scale, near, [] if unsaid else loose, label)
+            yield kind, _Seen(words, above - words, label, shown, value, raw, step, unit, cur, when, i, r["no"], label, part=part, end="aside" if unsaid else "")
             if flat:
                 break
 
@@ -5427,6 +5445,56 @@ def _html_facts(text):
     return _both_ways(out, comma)
 
 
+_AS_IT_WAS = re.compile(r"(?i)(?<!\w)(?:actuals?|ist|istwerte|réel|réalisé|réalisation|(?:ال)?فعلي)(?!\w)")
+
+
+def _called_by(text):
+    """The words of a name, and "actual", which is no word of a figure anywhere else."""
+    return _words_in(text) | ({"actual"} if _AS_IT_WAS.search(text) else set())
+
+
+def _named_apart(facts):
+    """alder.csv beside boreal.csv, budget.csv beside actual.csv, 2024.csv beside 2025.csv, or sheets like that: the rows are called the same,
+    and only the name of the file or the sheet says whose they are. That name is added to each of their facts, a year as their time.
+    Returns {table: (its own words, the words of the others)}."""
+    names, rows = {}, {}
+    for f in facts:
+        if f.col >= 0:
+            at = _sheet_of(f)
+            names.setdefault(at, set()).add((f.words, f.period, f.col)) if len(names.get(at, ())) < 400 else None
+    if not 1 < len(names) < 400:
+        return {}
+    for at, keys in names.items():
+        for k in keys:
+            rows.setdefault(k[:2], set()).add(at)
+    sheets = collections.Counter(file for file, _ in names)
+    alike, out = {}, {}
+    for at, keys in names.items():
+        many = collections.Counter(o for k in keys for o in rows[k[:2]] if o != at)
+        alike[at] = frozenset(o for o, n in many.items() if 2 * n >= min(len(keys), len(names[o])))
+
+    def called(at):
+        file, sheet = at
+        stem = re.sub(r"\.\w+$", "", re.split(r"[\\/]", file)[-1])
+        return re.sub(r"[_-]+", " ", f"{stem} {sheet.rstrip('!') if sheet.endswith('!') else ''}")
+    said = {at: _level(called(at)) for at in names}
+    for at, others in alike.items():
+        others = [o for o in others if o[0] != at[0] or sheets[at[0]] > 1]
+        if not others:
+            continue
+        mine, theirs = _called_by(said[at]), frozenset().union(*(_called_by(said[o]) for o in others))
+        shared = frozenset.intersection(mine, *(_called_by(said[o]) for o in others))
+        when = {o: {p[2] for p in _periods_in(said[o])} for o in (at, *others)}
+        year = next(iter(when[at])) if len(when[at]) == 1 and all(len(w) == 1 for w in when.values()) and len(set.union(*when.values())) == len(when) else ""
+        out[at] = frozenset(w for w in mine - shared if not w.isdigit()), frozenset(w for w in theirs - mine if not w.isdigit()), year
+    for f in facts:
+        got = out.get(_sheet_of(f)) if f.col >= 0 else None
+        if got:
+            f.more = f.more | got[0]
+            f.period = f.period or got[2]
+    return {at: got[:2] for at, got in out.items() if got[1]}
+
+
 def _facts(source, need=None):
     """([_Fact], why the source cannot be used in full or "", whether it may say that a figure is wrong). Never raises for a bad file:
     one that is damaged, locked, empty or too large gives a reason, and nothing of a file cut short is used."""
@@ -5714,6 +5782,8 @@ class _Known:
     """All facts of the sources, found by their words and by their value."""
 
     def __init__(self, facts, sure, kinds):
+        self.apart = {}                                          # of tables that are alike, what each is called: see _named_apart()
+        self.guessed = set()                                     # items whose value alone was found
         self.proven, self.against = set(), {}                    # parts of files that the deck shows to speak of, and how often it says something else than each part
         self.sure, self.kinds, self.by_word, self.by_value, self.common, self.sections, self.places = sure, kinds, {}, {}, {}, set(), {}
         self.all = [(f, *_sense(f.words, f.value)) for f in facts]
@@ -5736,7 +5806,7 @@ class _Known:
         for got in self.by_value.values():
             got.sort(key=lambda t: t[0])
         self.values = {k: [t[0] for t in got] for k, got in self.by_value.items()}
-        self.lines, self.sheets, self.rows, self.raws, self.of_row, self.items = {}, {}, None, None, None, ()
+        self.lines, self.sheets, self.rows, self.raws, self.of_row, self.of_quote, self.items = {}, {}, None, None, None, None, ()
 
     def namesake(self, f):
         """Whether another table of the same file has a row of the same name."""
@@ -5763,6 +5833,15 @@ class _Known:
                 if one[0].col >= 0:
                     self.of_row.setdefault((_sheet_of(one[0]), one[0].row), []).append(one)
         return self.of_row.get((_sheet_of(f), f.row), ())
+
+    def in_quote(self, f):
+        """All facts of one sentence of the sources."""
+        if self.of_quote is None:
+            self.of_quote = {}
+            for one in self.all:
+                if one[0].col < 0:
+                    self.of_quote.setdefault((one[0].file, one[0].place, one[0].quote), []).append(one)
+        return self.of_quote.get((f.file, f.place, f.quote), ())
 
     def line_of(self, f):
         """{period: (fact, value)} of the row a fact of a table stands in."""
@@ -5861,7 +5940,9 @@ def _trace(prs, sources, claims=()):
             unread.append((src.name, why))
         if may:
             sure.add(src.name)
+    apart = _named_apart(facts)
     known, pages, times = _Known(facts, sure, kinds), {n: _Page(s) for n, s in enumerate(prs.slides, 1)}, {}
+    known.apart = apart
     if len(pages) > 1:                                           # what the cover names is what the deck is about: "Northwind serves 541 customers"
         known.own |= pages[1].words if not any(x.slide == 1 for x in items) else frozenset()
     known.told = frozenset().union(*(_words_in(_level(n.text)) for n in sources if n.kind == "chat" and n.text))          # what the person speaks of, all through the message
@@ -5896,11 +5977,21 @@ def _trace(prs, sources, claims=()):
     _come_from_their_rows(out, known)
     _with_neighbours(out, known)
     _one_row_each(out)
+    _only_whole_rows(out, known)
     _signs_in_a_row(out)
     _in_other_words(out, known)
     _wholes(out, known)
+    _of_its_row(out, known)
+    _at_a_rate(out, known, said)
     _fit_each_other(out, known, pages, said)
     _from_the_page(out)
+    _last_look(out, known)
+    _told_by_quarters(out, known)
+    _under_its_full_name(out, known)
+    for t in out if known.apart else ():
+        if t.state == "traced" and t.by in ("source", "page") and t.fact and _of_another_table(t.item, t.fact, pages[t.item.slide], known):
+            f = t.fact
+            t.state, t.by, t.fact, t.why = "untraced", "", None, f'{f.shown} is in {_file_said(f.file)}, {f.place}, and the slide speaks of another one than that'
     traced = {}
     for t in out:
         if t.state == "traced":
@@ -5909,6 +6000,7 @@ def _trace(prs, sources, claims=()):
         x = t.item
         if t.state == "untraced" and not t.should and _digits_that_count(x.raw) > 1 and not (t.like and not _in_a_table(x)) and not _RIVAL.search(_level(x.label)):
             twin = next((o for o in traced.get((x.unit, float(f"{x.value:.6g}")), ()) if _when(x.period, o.item.period) > 1 and _curs_agree(x.cur, o.item.cur)
+                         and not (_in_a_table(x) and x.group.rpartition("/")[0] == o.item.group.rpartition("/")[0])          # never another cell of the same table
                          and (x.words & (o.item.words | o.item.more) - _COMMON_WORDS or x.words == o.item.words)
                          and not (x.words & _MOVES and o.item.words & _MOVES and x.words & _MOVES != o.item.words & _MOVES)), None)          # "rose by 1.4" is not "fell by 1.4"
             if twin:
@@ -6197,7 +6289,7 @@ def _lay(some, cands, sheet, by_pos, by_row):
             cross[j] = votes[0][0]
     fits, where = 0, {}
     for i, ts in lines.items():
-        votes = collections.Counter(k for t in ts for k in {mine(f) for f in cands[id(t)] if _sheet_of(f) == sheet and (across_of(t) not in cross or other(f) == cross[across_of(t)])}).most_common(2)
+        votes = collections.Counter(k for t in ts for k in {mine(f) for f in cands[id(t)] if _sheet_of(f) == sheet and (by_row if across_of(t) not in cross else other(f) == cross[across_of(t)])}).most_common(2)
         if votes and votes[0][1] > 1 and (len(votes) < 2 or votes[0][1] > votes[1][1]):
             where[i] = votes[0][0]
             fits += votes[0][1]
@@ -6551,6 +6643,7 @@ def _off_the_plan(t, words, value, known):
     return True
 
 
+_PLAN_STEMS = frozenset(map(_stem, "budget plan target forecast goal ziel objectif base downside upside case الميزانية الخطة".split()))
 _ACTUAL = frozenset(map(_stem, "actual actuals result ist réel réalisé réalisation فعلي الفعلي".split()))
 
 
@@ -6760,6 +6853,243 @@ def _wholes(out, known):
                 break
 
 
+_ON_PLAN = re.compile(r"(?i)(?<!\w)(?:on|within|in line with|inside|to|im|innerhalb des|dans le|conforme au|ضمن)\s+(?:the |our |its )?(?:budget|plan|target|forecast|rahmen|الميزانية)(?!\w)")
+_WITHOUT = re.compile(r"(?i)(?<!\w)(?:without|excluding|excl\.?|except|ex|less|ohne|exklusive|sans|hors|بدون|باستثناء)\s+[^\W\d_]")
+_SUPPOSED = re.compile(r"(?i)^\W*(?:(?:if|assuming|suppose|were|falls|wenn|angenommen|si|supposons|إذا|لو)(?!\w)[^,]*,|(?:at|bei|zu|à|عند)\s(?=[^,]*(?:[€$£%]|\b[A-Z]{3}\b))[^,]*\d[^,]*,)")
+_APART = re.compile(_CHANGED.pattern + r"|(?<!\w)(?:over|under|above|below|costs?|loses?|lost|miss\w*|beats?|ahead|behind|short|exceed\w*|kostet|über|unter|fehl\w*|coûte|dessus|dessous)(?!\w)|فوق|تحت|تكلف")
+
+
+def _last_look(out, known):
+    """Every figure that is about to be called wrong, whichever way it came there, is looked at once more, in one place. It is not wrong when the
+    line it is held against has the figure itself, when it is the difference of two figures of that name, when it is of a year and the source has
+    quarters, or when the slide speaks of a case that the source does not have."""
+    for t in out:
+        x = t.item
+        if not _in_a_table(x) and x.unit not in ("%", "pp", "x") and (t.state == "wrong" and t.by == "sum" or t.state == "untraced") and not x.end and _APART.search(_level(x.label)):
+            cells = {(id(row), g.period): g for row in _rows_named(x, known, True) for g, *_ in row if _when(x.period, g.period) > 1}
+            for g in cells.values():                             # "Capex ran EUR 2.4m over", and the row has a budget and what it was
+                got = _apart(t, x, _sense(x.words, x.value)[1], g, known)
+                if got and got[0] == "traced":
+                    t.state, t.by, t.fact, t.why, t.should, t.doubt = *got, "", None
+                    break
+        if t.state != "wrong":
+            continue
+        got = _claimed(t.item, known, known.said, True)
+        if got and got.by == "sum" and "**" not in got.why:      # the script worked it out from the sources, and rightly
+            t.state, t.by, t.why, t.should, t.whole = "traced", "sum", got.why, "", ""
+            continue
+        if t.by != "source" or not t.fact:
+            continue
+        for look in (_the_earlier_one, _in_its_own_line, _of_a_whole_year, _apart, _of_another_row, _another_case):
+            got = look(t, t.item, _sense(t.item.words, t.item.value)[1], t.fact, known)
+            if got is None:
+                continue
+            state, by, fact, why = got
+            f = t.fact
+            t.state, t.by, t.fact, t.why, t.doubt = state, by, fact, why, None
+            t.should = "" if state == "traced" else f.shown if state != "wrong" else t.should
+            break
+
+
+def _not_sure(f, why):
+    return "untraced", "", None, f'{why}: {_file_said(f.file)}, {f.place}, "{f.quote[:120]}"'
+
+
+def _the_earlier_one(t, x, value, f, known):
+    """"Rose from 63.8% to 70.1%": the source has the 70.1 of today and nothing older, which says nothing against the 63.8."""
+    if x.end != "was" or f.end == "was" or x.period:
+        return None
+    line = known.line_of(f)
+    if len(line) > 1 and f.period != max(line):
+        return None
+    return _not_sure(f, "it is said to be the earlier value, and the source has the newer one")
+
+
+def _in_its_own_line(t, x, value, f, known):
+    """The sentence or the row that is quoted against the figure has the figure itself."""
+    ours = x.words | x.more
+    if f.col < 0:
+        there = [g for g, _, v in known.in_quote(f) if g is not f and _stands(x, value, g, v) == "same"]
+        if not there:
+            told = x.period and x.period == f.period and x.end != "was"
+            return _not_sure(f, "the source has the figure in the same sentence as another one") if (x.raw, x.unit) in _said_in(f.quote) and x.raw != f.raw and not told else None
+        if all(_only_a_limit(x, g) for g in there) or x.period and x.period == f.period and all(g.period != x.period for g in there):
+            return None                                          # "is 88%, and it has to reach 94%"
+        for g in there:
+            if _when(x.period, g.period) and not (x.end == "was") ^ (g.end == "was") and len(ours & (g.words - f.words - _FILL)) > len(x.words & (f.words - g.words - _FILL)):
+                return "traced", "source", g, ""
+        if all(not _when(x.period, g.period) for g in there) or all(g.words - f.words - _FILL - ours and (f.words - g.words) & x.words for g in there):
+            return None                                          # the figure of another year, or of the other name in the sentence
+        return _not_sure(f, "the source has the figure in the same sentence as another one")
+    if _in_a_table(x):
+        return None
+    on_plan = bool(_ON_PLAN.search(_level(x.label)))
+    for g, _, v in known.in_row(f):
+        if g is f or _stands(x, value, g, v) != "same" or not _when(x.period, g.period) or g.period != f.period:
+            continue
+        mine, theirs = (g.words - f.words - _FILL) & ours, (f.words - g.words - _FILL) & x.words
+        if mine and not theirs or on_plan and (g.words - f.words) & _ACTUAL:
+            return "traced", "source", g, ""
+        if on_plan or not theirs and not t.why.endswith("says which figure it is") and not t.why.startswith(f"{g.shown} is "):
+            return _not_sure(g, "the source has the figure in the same row, under another heading")
+    return None
+
+
+def _of_a_whole_year(t, x, value, f, known):
+    """"Revenue grew to USD 257.6m" over a sheet of quarters: the last four of them, and no quarter says anything against it."""
+    if f.col < 0 or len(f.period) < 5 or len(x.period) > 4 or x.period and f.unit in ("%", "pp", "x") or _PART_SAID.search(_level(f"{x.said} {_over_of(x)}")):
+        return None
+    line = known.line_of(f)
+    alike = sorted(p for p in line if len(p) == len(f.period) and re.sub(r"\d", "0", p) == re.sub(r"\d", "0", f.period))
+    if max(collections.Counter(p[:4] for p in alike).values(), default=0) < 2:
+        return None                                              # one quarter beside that of the year before: the report is about that quarter
+    many = {"Q": 4, "H": 2}.get(f.period[5:6], 12)
+    if x.period:
+        parts = _parts_of_time(line, x.period)
+    else:
+        parts = alike[-many:] if len(alike) >= many else []
+    if not parts:
+        return _not_sure(f, f"the source has it for {f.period} alone")
+    worth, slack = sum(line[p][1] for p in parts), 0.5000001 * (x.step + sum(line[p][0].step for p in parts))
+    where = f"the sum of {parts[0]} to {parts[-1]}, {_file_said(f.file)}, {line[parts[0]][0].place} to {line[parts[-1]][0].place}"
+    if f.unit in ("%", "pp", "x") or f.unit != x.unit:
+        return _not_sure(f, f"the source has it for {f.period} alone")
+    if abs(abs(worth) - abs(value)) <= slack + 1e-9 * abs(worth):
+        return "traced", "sum", None, where
+    digits = lambda v: sorted(re.sub(r"\D", "", _num(abs(v), x)))
+    if x.period or digits(worth) == digits(value) and _digits_that_count(x.raw) > 2:
+        t.should = _num(worth, x)
+        return "wrong", "sum", None, f"{where}, is {t.should}"
+    return _not_sure(f, f"the source has it for {f.period} alone")
+
+
+def _under_its_full_name(out, known):
+    """A cell of a table or a chart that was found by its value: when the source has a figure whose name holds every word of the cell, and the one
+    that was found does not, that figure counts. "Service, Poland" is not the 23% of "Coverage, Poland", and "Actual" is not what was planned.
+    A cell that was not found is held against such a figure when the other cells of its table were found under names of the same build."""
+    tables = {}
+    for t in out:
+        if _in_a_table(t.item):
+            tables.setdefault(t.item.group.rpartition("/")[0], []).append(t)
+
+    def rest(own, g, theirs):
+        return _sheet_of(g), g.col, frozenset(theirs - own - {g.period} - _FILL)
+    for cells in tables.values():
+        built = collections.Counter()
+        for t in cells:
+            f, own = t.fact, _sense(t.item.words, 0)[0] - {t.item.period} - _FILL
+            if t.state == "traced" and t.by == "source" and f and len(own) > 1 and own <= _sense(f.words, 0)[0] | f.more:
+                built[rest(own, f, _sense(f.words, 0)[0])] += 1
+        for t in cells:
+            x, f = t.item, t.fact
+            if x.end not in ("", "now") or t.state == "wrong" or t.state == "traced" and (t.by not in ("source", "page") or f is None):
+                continue
+            value = _sense(x.words, x.value)[1]
+            own = _sense(x.words, 0)[0] - {x.period} - _FILL
+            if f is not None and _AS_IT_WAS.search(_level(x.label)) and (f.words | f.more) & _PLAN_STEMS and not _AS_IT_WAS.search(_level(f"{f.label} {f.quote}")):
+                name = _row_name(f, known) - _PLAN_STEMS
+                rare = min(name, key=lambda w: len(known.by_word.get(w, ())), default=None)
+                pool = [(g, v) for g, theirs, v in known.by_word.get(rare, ())[:2000] if g.col >= 0 and name <= g.words and not (g.words | g.more) & _PLAN_STEMS and g.unit == f.unit and g.cur == f.cur
+                        and not g.words - name - {g.period} - _MONTHS - _FILL - x.words - _ACTUAL and _when(x.period, g.period)]
+                last = max((g.period for g, _ in pool), default="")
+                pool = [(g, v) for g, v in pool if g.period == last]
+                why = f"{f.shown} is what was planned: {_file_said(f.file)}, {f.place}"
+                if not pool:
+                    t.state, t.by, t.fact, t.why = "untraced", "", None, why
+                    continue
+            else:
+                if t.firm or len(own) < 2 or f is not None and not own - _sense(f.words, 0)[0] - f.more or not built:
+                    continue
+                form, many = built.most_common(1)[0]
+                rare = min(own, key=lambda w: len(known.by_word.get(w, ())))
+                pool = [(g, v) for g, theirs, v in known.by_word.get(rare, ())[:2000] if own <= theirs | g.more and _when(x.period, g.period) > 1 and rest(own, g, theirs) == form] if many > 2 or 2 * many > len(cells) else []
+                why = f"{f.shown} is that of another one: {_file_said(f.file)}, {f.place}" if f is not None else "the same figure has another value in the source"
+            held = {_stands(x, value, g, v) for g, v in pool}
+            if "same" in held:
+                t.state, t.by, t.fact, t.why, t.should = "traced", "source", next(g for g, v in pool if _stands(x, value, g, v) == "same"), "", ""
+            elif held == {"other"} and len({v for _, v in pool}) == 1 and pool[0][0].file in known.sure and not _claimed(x, known, known.said, True):
+                g = pool[0][0]
+                t.state, t.by, t.fact, t.should, t.why, t.doubt = "wrong", "source", g, g.shown, why, None
+
+
+def _told_by_quarters(out, known):
+    """"Revenue was USD 87.9m in 2025", which is what the fourth quarter brought: what is earned or spent in a year is the sum of its parts, and
+    the last part is no year. Heads, prices or debt at the end of a year are those of its last month, and stay as they are."""
+    for t in out:
+        x = t.item
+        if len(x.period) != 4 or x.unit or x.end not in ("", "now", "was") or not x.raw or t.state == "wrong" or t.state == "traced" and (t.by != "source" or not t.fact or len(t.fact.period) < 5):
+            continue
+        if _PART_SAID.search(_level(f"{x.said} {_over_of(x)}")) or _claimed(x, known, known.said, True):
+            continue
+        if t.state == "traced":
+            f = t.fact
+        else:
+            rows = _rows_named(x, known, True)
+            f = rows[0][0][0] if len(rows) == 1 else None
+            if f is None or f.unit or not _curs_agree(f.cur, x.cur) or _sense(x.words, 0)[0] - _sense(f.words | f.more, 0)[0] - {x.period} - _FILL - _VERBS_LONG - _SELF - _MOVES or x.words & _MOVES:
+                continue
+        if not _sense(f.words, 0)[0] & _FLOWS or f.file not in known.sure or f.cur and x.cur and f.cur != x.cur:
+            continue
+        got = _of_a_whole_year(t, x, _sense(x.words, x.value)[1], f, known)
+        if got and got[0] in ("traced", "wrong"):
+            t.state, t.by, t.fact, t.why = got
+            t.doubt, t.like = None, ()
+            if got[0] == "traced":
+                t.should = ""
+
+
+def _apart(t, x, value, f, known):
+    """"The downside costs EUR 9.5m of revenue", "wages ran EUR 140k over": the difference of two figures of that name, in two columns, cases or sheets."""
+    if _in_a_table(x) or not x.raw:
+        return None
+    pool = [(g, v) for g, _, v in known.in_row(f)] if f.col >= 0 else []
+    name = _sense(_row_name(f, known), 0)[0]
+    pick = min((w for w in name if w in known.by_word), key=lambda w: len(known.by_word[w]), default=None)
+    pool += [(g, v) for g, theirs, v in known.by_word.get(pick, ())[:400] if name <= theirs and g.col >= 0 and not theirs - name - g.more - known.shared - {g.period} - x.words - _ACTUAL - _PLAN_STEMS - _FILL]
+    pool = list({id(g): (g, v) for g, v in pool if g.unit == f.unit and g.period == f.period and _curs_agree(g.cur, x.cur)}.values())
+    if len(pool) > 12:
+        return None
+    for i, (g, v) in enumerate(pool):
+        for h, w in pool[i + 1:]:
+            if v != w and abs(abs(v - w) - abs(value)) <= 0.5000001 * (x.step + g.step + h.step) + 1e-9 * abs(value):
+                why = f"{g.shown} and {h.shown} are {_num(abs(v - w), x)} apart, {_file_said(g.file)}, {g.place} and {h.place}"
+                return ("traced", "sum", None, why) if _APART.search(_level(x.label)) else ("untraced", "", None, f"it may be a difference: {why}. Say so on the slide")
+    return None
+
+
+def _row_name(f, known):
+    """The words that all cells of its row have, which the columns do not add."""
+    names = [g.words - {g.period} for g, *_ in known.in_row(f)]
+    return (frozenset.intersection(*names) if len(set(names)) > 1 else f.words - {f.period}) - _MONTHS - _FILL
+
+
+def _of_another_row(t, x, value, f, known):
+    """The title says "Gent drags the group down", and the table under it is the group's: the name of the row stands only over the page."""
+    if f.col < 0 or not _in_a_table(x) or not _row_name(f, known) & _words_in(_level(known.pages[x.slide].title)):
+        return None
+    title = _level(known.pages[x.slide].title)
+    said = _words_in(_level(f"{x.label} {_over_of(x) if _level(_over_of(x)) != title else ''}"))
+    row = _row_name(f, known)
+    if not row or row & said:
+        return None
+    other = [g for g, _, v in known.by_part(f) if g.col == f.col and g.row != f.row and _when(x.period, g.period) and _stands(x, value, g, v) == "same"]
+    if len(other) == 1 and (other[0].words - f.words - _FILL) & (said | x.words | _TOTAL_WORDS):
+        return "traced", "source", other[0], ""
+    return _not_sure(other[0], "the source has the figure in another row") if other else None
+
+
+def _another_case(t, x, value, f, known):
+    """"If Gent closes", "Without Gent", "At USD 14.00 a share": a case that the source does not speak of."""
+    own = _level(f"{f.label} {f.quote} {' '.join(sorted(f.more))}")
+    ours = _level(f"{x.label} {_over_of(x)}")
+    if _WITHOUT.search(ours) and not _WITHOUT.search(own):
+        return _not_sure(f, "the slide leaves something out that the source has in it")
+    m = _SUPPOSED.search(_level(x.said)) if not _in_a_table(x) else None
+    if m and x.shown not in x.said[:m.end()] and not _SUPPOSED.search(own):
+        return _not_sure(f, "the slide speaks of a case that the source does not have")
+    return None
+
+
 def _claims_read(claims):
     out = []
     for c in claims:
@@ -6827,6 +7157,17 @@ def _was_before(text, shown):
     return bool(shown) and text.count(shown) == 1 and bool(_BEFORE_IT.search(text.partition(shown)[0]))
 
 
+def _of_another_table(x, f, page, known):
+    """"Boreal" on the slide, and a fact out of alder.csv: the name of the file is part of the name of its figures."""
+    mine, others = known.apart.get(_sheet_of(f), (None, None)) if f.col >= 0 and known.apart else (None, None)
+    if not others:
+        return False
+    for said in (x.words | _called_by(_level(x.label)), x.more | _called_by(_level(_over_of(x))), page.words - _PLAN_STEMS - _ACTUAL):
+        if said & others or said & mine:
+            return bool(said & others) and not said & mine
+    return False
+
+
 def _judged(x, known, page, times, deck_words, said):
     if x.open:
         ways = [_judged(y, known, page, times, deck_words, said) for y in (replace(x, open=False), replace(x, open=False, value=x.value * 1000, raw=x.raw * 1000, step=x.step * 1000))]
@@ -6835,6 +7176,8 @@ def _judged(x, known, page, times, deck_words, said):
     words, value = _sense(x.words, x.value)
     fits = []                                                    # [(how the times stand, how the values stand, fact, its words, its value)]
     for f, theirs, v in known.about(words, x.more, x.unit):
+        if known.apart and _of_another_table(x, f, page, known):
+            continue
         level = _when(x.period, f.period)
         ends = x.end.replace("now", "").replace("till", ""), f.end.replace("now", "").replace("till", "")          # what it came to is the figure itself, what it was is not
         held = _stands(x, value, f, v) if level and not (x.end not in ("", "till", "aside") and f.end not in ("", "till", "aside") and x.end != f.end) else ""
@@ -6904,6 +7247,8 @@ def _judged(x, known, page, times, deck_words, said):
     got = _claimed(x, known, said, bool(fits))
     if got:
         return replace(got, others=[(near or at_top[0])[2]]) if fits and got.by in ("sum", "assumed") else got
+    if fits and all(t[1] == "unsaid" for t in fits) and (other := _alike(x, words, value, page, known)) and other.state == "traced":
+        return other                                             # 31 under "% of respondents" is the share of 0.31 and says nothing on the 820 respondents
     if fits:
         f = (near or at_top[0])[2]
         rows = {(t[2].file, t[2].names[:1], t[2].words - {t[2].period} - _MONTHS) for t in at_top}
@@ -7390,7 +7735,7 @@ def _alike(x, words, value, page, known):
     digits, around, ours, best = _digits_that_count(x.raw), x.more | page.words, _letters(words), None
     for f, theirs, _ in known.worth(x, value):
         level = _when(x.period, f.period)
-        if not level:
+        if not level or known.apart and _of_another_table(x, f, page, known):
             continue
         if x.period and not f.period and theirs & _PART_NAMES - words - x.more:
             continue                                             # 107% under "LTM Jun-26" is no 107% for 2027
@@ -7443,7 +7788,49 @@ def _alike(x, words, value, page, known):
     old = _older(x, f, [], page, known) if not x.period else None
     if old:
         return _Found(x, "untraced", should=old.shown, why=_of_an_older(x, f, old))
+    many = len(known.values.get(_WORTH.get(f.unit, (f.unit,))[0], ()))
+    if not both - _COMMON_WORDS and many > 30 and 20 * many > 10 ** digits:
+        known.guessed.add(id(x))                                 # no word of it is in the source, and in a long list any figure is found
     return _Found(x, "traced", "chat" if known.kinds.get(f.file) == "chat" else "source", f)
+
+
+def _only_whole_rows(out, known):
+    """Names in another script than the source, or that no source has: a figure is only traced by its value when all figures of its row
+    stand in one row of the source and in no other, when each column of the slide is one column there, and when this holds for most rows."""
+    tables, alone = {}, []
+    for t in out:
+        if _in_a_table(t.item):
+            tables.setdefault(t.item.group.rpartition("/")[0], {}).setdefault(t.item.pos, []).append(t)
+        elif id(t.item) in known.guessed:
+            alone.append(t)
+    keep = {}
+    for lines in tables.values():
+        loose = {pos: line for pos, line in lines.items() if any(t.state == "traced" and t.by == "source" and not t.firm and id(t.item) in known.guessed for t in line)}
+        found = {}
+        for pos, line in loose.items():
+            rows = []
+            for t in line:
+                at = {}
+                for f, *_ in known.worth(t.item, _sense(t.item.words, t.item.value)[1]):
+                    if f.col >= 0 and _when(t.item.period, f.period):
+                        at.setdefault((_sheet_of(f), f.row), f)
+                rows.append(at)
+            both = set(rows[0]).intersection(*rows[1:])
+            if len(line) > 1 and len(both) == 1:
+                row = next(iter(both))
+                found[pos] = [(t, at[row]) for t, at in zip(line, rows)]
+        columns = collections.Counter(tuple((_sheet_of(f), f.col) for _, f in pairs) for pairs in found.values()).most_common(1)
+        if columns and len(set(columns[0][0])) == len(columns[0][0]) and 2 * columns[0][1] > len(loose):
+            keep.update((id(t), f) for pairs in found.values() if tuple((_sheet_of(f), f.col) for _, f in pairs) == columns[0][0] for t, f in pairs)
+        alone += [t for line in loose.values() for t in line]
+    for t in alone:
+        if t.state != "traced" or t.by != "source" or t.firm or id(t.item) not in known.guessed:
+            continue
+        if id(t) in keep:
+            t.fact = keep[id(t)]
+            continue
+        f = t.fact
+        t.state, t.by, t.fact, t.why = "untraced", "", None, f'{f.shown} stands in {_file_said(f.file)} under another name: {f.place}, "{f.quote[:120]}"'
 
 
 # ---- figures that have to fit each other: a sum that comes with a figure, totals, pies, bridges, what is worked out from two others, stated rules
@@ -7461,7 +7848,7 @@ _CHANGE_HEAD = re.compile(r"(?i)\s*(?:%\s*)?(?:change|delta|[δ∆]|difference|d
 _CHANGE_WORDS = frozenset(map(_stem, "change delta difference diff variance var growth increase yoy cagr versus versu compound absolute relative points pts pp veränderung abweichung évolution écart variation croissance wachstum التغير الفرق النمو".split())) | _MOVES
 _SHARE_HEAD = re.compile(r"(?i)\s*(?:share|mix|split|weight|%\s*(?:of|von|du|de)|anteil|part|الحصة|حصة|النسبة)(?!\w)")
 _AVERAGE = frozenset(map(_stem, "average averaged averages mean averaging moyenne durchschnitt durchschnittlich متوسط المتوسط".split()))
-_UP_DOWN = re.compile(r"(?i)(?<!\w)(?P<up>up|higher|plus)?(?P<down>down|lower|minus)?\s*(?:by\s*)?$")
+_UP_DOWN = re.compile(r"(?i)(?<!\w)(?<!make )(?<!makes )(?<!made )(?<!making )(?P<up>up|higher|plus)?(?P<down>down|lower|minus)?\s*(?:by\s*)?$")
 _PER_TIME = re.compile(r"(?i)(?:(?<!\w)(?:a|an|per|each|every|pro|par|im|jedes|chaque|في|كل)\s*|/\s?)(?P<p>year|quarter|month|annum|jahr|quartal|monat|an|année|trimestre|mois|(?:ال)?سنة|(?:ال)?عام|(?:ال)?شهر)(?!\w)"
                        r"|(?<!\w)(?:annually|yearly|p\.?\s?a\.?|cagr|compound annual\w*|jährlich\w*|annuel\w*)(?!\w)|سنوي\w*")
 _PER_WHAT = {"quarter": 4.0, "quartal": 4.0, "trimestre": 4.0, "month": 12.0, "monat": 12.0, "mois": 12.0, "شهر": 12.0, "الشهر": 12.0}
@@ -7716,11 +8103,18 @@ class _Part:
     shown: str
     place: str
     sure: bool                  # it stands in a source, or is traced to one
+    at: tuple = ()              # (the table, the row, the column) it stands in
+
+
+def _far_apart(a, b):
+    """Two cells that are not in one row or one column of one table: the profit of the West and the revenue of all make no margin of anybody."""
+    return bool(a.at and b.at) and (a.at[0] != b.at[0] or a.at[1] != b.at[1] and a.at[2] != b.at[2])
 
 
 def _part_of(t):
     x = t.item
-    return _Part(_sense(x.words, x.value)[1], 0.5 * x.step, x.shown, "", t.state == "traced")
+    table, _, col = x.group.rpartition("/")
+    return _Part(_sense(x.words, x.value)[1], 0.5 * x.step, x.shown, "", t.state == "traced", (table, x.pos, col) if _in_a_table(x) else ())
 
 
 def _reach(work, a, b):
@@ -7867,6 +8261,9 @@ def _gap_columns(cells, rows, cols, heads):
                     _prove(t, "sum", f"{q.item.shown} less {p.item.shown}")
 
 
+_AT_A_TIME = frozenset(map(_stem, "last this previous prior now today then before after current earlier later start end first second third fourth vorjahr aktuell heute damals vorher nachher avant après aujourd'hui السابق الحالي اليوم".split()))
+
+
 def _change_columns(cells, rows, cols, heads, title, part):
     plain = [c for c in cols if not _CHANGE_HEAD.match(_level(heads[c])) and not _SHARE_HEAD.match(_level(heads[c])) and not _TOTAL_NAME.match(_level(heads[c]))]
     when = {c: _heading(heads[c]).period for c in plain}
@@ -7896,6 +8293,7 @@ def _change_columns(cells, rows, cols, heads, title, part):
             pairs = [(base[0], k) for k in plain if k != base[0]] if len(base) == 1 else []
         else:
             continue
+        one_measure = {k: _words_in(_level(heads[k])) - _TIME_NAMES - _AT_A_TIME - _PLAN_STEMS - _ACTUAL - _MONTHS - _FILL - {when[k]} for k in plain}
         for r in rows:
             t = cells.get((r, c))
             if t is None or not _open(t):
@@ -7927,8 +8325,8 @@ def _change_columns(cells, rows, cols, heads, title, part):
                 if yes[3].state == yes[4].state == "traced":
                     _prove(t, "sum", f"worked out from {yes[3].item.shown} and {yes[4].item.shown}")
                 continue
-            if any(w[3].state == "wrong" or w[4].state == "wrong" for w in ways):
-                continue
+            if any(w[3].state == "wrong" or w[4].state == "wrong" for w in ways) or len({one_measure[k] for pair in pairs for k in pair}) > 1:
+                continue                                         # "Open roles", "Heads to add", "Growth": nobody grows from the one to the other
             w = next((w for w in ways if w[2] == ("%" if x.unit == "%" or "%" in head else "")), ways[0])
             right = _num(w[1], x) if w[2] != "%" or x.unit == "%" else f"{w[1]:.{1 if x.step < 1 else 0}f}%"
             tail = f" a year over {w[5]:g} years" if per_year and w[5] > 1 else ""
@@ -8015,7 +8413,7 @@ class _Held:
             if f.end or theirs & _MOVES and not words & _MOVES or self.known.part(f) - here or _NOT_NOW.search(text) and not _NOT_NOW.search(f"{x.said} {x.label} {x.where}") \
                     or (_turns(f.label) - {"some"} if len(f.label) > 40 else False) or f.words & _PLACES - here:
                 continue
-            out.setdefault((f.unit, f.cur), {}).setdefault(f.period, []).append(_Part(v, 0.5 * f.step, f.shown, f"{_file_said(f.file)}, {f.place}", True))
+            out.setdefault((f.unit, f.cur), {}).setdefault(f.period, []).append(_Part(v, 0.5 * f.step, f.shown, f"{_file_said(f.file)}, {f.place}", True, (_sheet_of(f), f.row, f.col) if f.col >= 0 else ()))
         for t in self.out:
             y = t.item
             if t.item is x or not y.words & words or y.group.partition("/")[2][:5] == "words" and _turns(y.label):
@@ -8075,12 +8473,76 @@ def _pairs_of(x, times, clause, per_year):
     return ([(order[0], order[-1])] if per_year else [(order[-2], order[-1]), (order[0], order[-1])]), every, True
 
 
+_HELD_AGAINST = re.compile(r"(?i)[\s,;(]*(?:and |und |et )?(?:(?:up|down|compared|after|coming)\s+)?(?:from|vs\.?|versus|against|with|to|after|von|gegenüber|nach|gegen|contre|après|de|مقابل|من|مقارنة ب)\s*(?:the |about |around |only |just )?")
+
+
+def _share_before(t, out):
+    """"Repair cost is down to 6.6% of sales, from 8.5%": the 8.5% is the same share, a year or more earlier. None for any other figure; else the ways to read it."""
+    x, text = t.item, _level(t.item.said)
+    if x.unit != "%" or _in_a_table(x):
+        return None
+    first = next((o for o in reversed(out) if o.item.group == x.group and o.item.said == x.said and o.item.pos < x.pos and o.item.unit == "%"), None)
+    if first is None or (at := text.find(_level(first.item.shown))) < 0 or (to := text.find(_level(x.shown), at + 1)) < 0:
+        return None
+    between = text[at + len(_level(first.item.shown)):to]
+    m = re.match(_SHARE_OF.replace(r"([^,;()]+)", r"([^,;()]+?)") + "(?=" + _HELD_AGAINST.pattern[4:] + "$)", between, re.I)
+    if not m:
+        return None
+    label = f"{first.item.shown} {text[at + len(_level(first.item.shown)):at + len(_level(first.item.shown)) + m.end()].strip()}"
+    now = first.item.period or ((k := re.search(r" in (\d{4}(?: Q\d|-\d\d)?)", first.why)) and k[1]) or ""
+    whens = [x.period] if x.period else [p for p in (now and _a_year_before(now), now and f"{int(now[:4]) - 2}{now[4:]}", now and f"{int(now[:4]) - 3}{now[4:]}") if p]
+    return [replace(x, label=label.replace(_level(first.item.shown), _level(x.shown)), words=first.item.words - _MOVES, more=first.item.more, period=p, end="") for p in whens]
+
+
+_AT_RATE = re.compile(r"(?i)(?:(?<!\w)(?:at|@|rate(?: of)?|using|kurs(?: von)?|zu|zum kurs von|au taux de|à|بسعر(?: صرف)?|سعر الصرف)\s*(?:about |a rate of |an exchange rate of )?|\(\s*)$")
+
+
+def _at_a_rate(out, known, said):
+    """"USD 342.0m is EUR 316.7m at 1.08": the bare number is what the one amount is worth in the other money. Both are traced when the first is,
+    and a bare number behind an amount is never held against the amount itself."""
+    groups = {}
+    for t in out:
+        if not _in_a_table(t.item):
+            groups.setdefault((t.item.slide, t.item.group, t.item.said), []).append(t)
+    for some in groups.values():
+        for t in some:
+            x, text = t.item, _level(t.item.said)
+            if x.unit or x.cur or not 0.0001 < abs(x.raw) < 10000 or _digits_that_count(x.raw) < 2 and x.raw == int(x.raw):
+                continue
+            if not _AT_RATE.search(text.partition(_level(x.shown))[0]):
+                continue
+            money = [o for o in some if o is not t and o.item.cur and o.item.pos <= x.pos and o.item.value]
+            if not money:
+                continue
+            pairs = [(a, b.item.value, b.item.step, b.item.shown) for a in money for b in money if a.item.cur != b.item.cur and b.state == "traced"]
+            for a in money:                                      # "Revenue in 2025: EUR 316.7m (1.08)", and the source has the USD
+                words = _sense(a.item.words, 0)[0]
+                pairs += [(a, v, f.step, f"{f.shown} ({_file_said(f.file)}, {f.place})") for f, _, v in known.about(words, a.item.more, a.item.unit) if f.cur and f.cur != a.item.cur and _when(a.item.period, f.period) > 1]
+            fit = next(((a, v, how) for a, v, step, how in pairs if v and any(abs(abs(a.item.value) - abs(v) * k) <= 0.5000001 * a.item.step + abs(v) * dk + 0.5 * step * k
+                                                                              for k, dk in ((x.raw, 0.5 * x.step), (1 / x.raw, 0.5 * x.step / x.raw ** 2)))), None)
+            if fit:
+                why = f"{fit[2]} at {x.shown} is {fit[0].item.shown}"
+                _prove(fit[0], "sum", why)
+                t.state, t.by, t.fact, t.should, t.why = "traced", "sum", None, "", why
+            elif t.state == "wrong" and any(a.item.cur for a in money):
+                t.state, t.by, t.fact, t.should, t.why = "untraced", "", None, "", "it reads as a rate, and no source has it"
+
+
 def _said_fits(out, known, pages):
     held, rates = _Held(out, known, pages), None
     for t in out:
         x = t.item
         kind = re.sub(r"[\d/]", "", x.group)
-        if not _open(t) or kind in ("pie", "stack", "bridge") or x.end:
+        if not _open(t) or kind in ("pie", "stack", "bridge"):
+            continue
+        if (share := _share_before(t, out)) is not None:
+            for y in share:
+                got = _worked(y, held, kind)
+                if got and got[0] == "yes" and got[3]:
+                    _prove(t, "sum", got[2])
+                    break
+            continue
+        if x.end:
             continue
         got = _worked(x, held, kind) or _gap(t, out, held)
         if got is None and x.cur:
@@ -8166,6 +8628,8 @@ def _worked(x, held, kind):
                         b = next((d[p] for (u, c), d in down.items() if u == unit and _curs_agree(cur, c) and p in d), None)
                         if b and pick(a) and pick(b) and (not x.period or p == x.period):
                             for m1, m2 in [(pick(a)[0], pick(b)[0]), *([(a[-1], b[-1])] if len(a) > 1 and len(b) > 1 else [])]:
+                                if _far_apart(m1, m2):
+                                    clear = False
                                 if not (x.period or p) and clear and not (m1.sure and m2.sure):
                                     clear = False                # two figures of unknown years
                                 tries += [(_reach(lambda i, k, far=far: 100 * far * i / k, m1, m2), None, False, False) for far in (1e-9, 1e-6, 1e-3, 1e3, 1e6, 1e9)]          # one of them said without its "m"
@@ -8231,6 +8695,93 @@ def _worked(x, held, kind):
 
 _GAP_NAMES = frozenset(map(_stem, "gap difference spread distance shortfall close écart différence combler lücke abstand differenz schließen فجوة الفجوة فرق الفرق".split()))          # names of no item: the difference of two others
 _GAP = re.compile(r"(?i)^\s*(?:[a-z]+\s+)?(?P<how>below|under|behind|short of|less than|lower than|above|over|ahead of|more than|higher than)\s+(?:the|our|its)?\s*(?P<of>[^,;()]+)")
+
+
+_AS_SHARE = re.compile(r"(?i)(?:,?\s*(?:as |in )?(?:an? )?(?:%|per ?cent(?:age)?|share|proportion|anteil|part|en %|in %|نسبة|حصة)\s*(?:of|on|to|am|an|der|des|von|du|de|من)\s+(?:(?:the|its|their|our|total|all)\s+)*(?P<of>[^,;()\d%]+))|(?P<ratio>(?<!\w)(?:ratio|quota|quote|rate)(?!\w))")
+
+
+def _of_its_row(out, known):
+    """"EBITDA margin", "Rent, % of sales", "Cost ratio" and "Share of revenue" beside the name of a row: one cell of that row of the source over
+    another one, or over the total of its column. A cell of another row says nothing about it, and calls nothing wrong."""
+    for t in out:
+        x = t.item
+        if t.state != "untraced" or x.unit != "%" or x.end not in ("", "now", "was") or x.words & _MOVES or not x.raw:
+            continue
+        text = _level(x.label if not _in_a_table(x) else f"{x.label}, {_over_of(x)}")
+        said = _AS_SHARE.search(text)
+        margin = x.words & _MARGIN
+        if not margin and not said:
+            continue
+        under = _sense(_words_in(said["of"] or ""), 0)[0] - _FILL if said else frozenset()
+        all_words = _sense(x.words | x.more, 0)[0]
+        fits, others = [], []
+        for row in _rows_named(x, known):
+            cells = [(g, theirs, v) for g, theirs, v in row if g.unit not in ("%", "pp", "x") and v]
+            name = _sense(_row_name(row[0][0], known), 0)[0]
+            times = {g.period for g, *_ in cells}
+            now = x.period if x.period in times else "" if x.period else max(times, default="")          # a file without years holds the year of the slide
+            for g, theirs, v in cells:
+                if g.period != now:
+                    continue
+                measure = theirs - name - {g.period} - _MONTHS - _FILL
+                rest = all_words - name - _MARGIN - _RATE_WORDS - under - _FILL
+                if margin and not (measure & _PROFIT and measure <= all_words | _GENERAL or not rest & _PROFIT and measure & _PROFIT) or not margin and not (measure and measure <= all_words | _TOTAL_WORDS and (measure & rest or measure <= under | _TOTAL_WORDS)):
+                    continue
+                own = bool(margin) or bool(measure - under - _TOTAL_WORDS)          # "Share of revenue" names nothing that is held against the revenue of its row
+                for h, theirs_too, w in cells if own else ():
+                    base = theirs_too - name - {h.period} - _MONTHS - _FILL
+                    if h is g or h.period != g.period or not _curs_agree(g.cur, h.cur) or not (base in _SALES if margin or not under else base and base <= under | _TOTAL_WORDS | _SOLD and base & (under | _SOLD)):
+                        continue
+                    fits.append((100 * abs(v / w), g, h))
+                if under and measure <= under | _TOTAL_WORDS:    # "Share of revenue": over all rows
+                    if whole := _total_over(g, theirs, v, known):
+                        others.append((100 * abs(v / whole[0]), g, whole[1]))
+        for share, g, h in (*fits, *others):
+            if abs(share - abs(x.value)) <= 0.5000001 * x.step + 0.05 * (x.step >= 0.1) + 1e-9:
+                _prove(t, "sum", f"{g.shown} of {h.shown if isinstance(h, _Fact) else h}, {_file_said(g.file)}, {g.place}")
+                break
+        else:
+            sure = [one for one in (fits or others) if one[1].file in known.sure]
+            if _in_a_table(x) and len({round(k, 6) for k, *_ in sure}) == 1 and len(sure) == len(fits or others) and not _claimed(x, known, known.said, True) and not _NOT_NOW.search(text) and not _WITHOUT.search(text) and not _made(x, known.pages[x.slide]):
+                share, g, h = sure[0]
+                right = _num(share, x)
+                _refute(t, "sum", f"{g.shown} of {h.shown if isinstance(h, _Fact) else h} is {right} ({_file_said(g.file)}, {g.place})", right)
+
+
+_SOLD = frozenset().union(*_SALES)
+_FLOWS = _SOLD | _PROFIT | frozenset(map(_stem, "cost costs expense expenses spend spending investment investments capex wages orders kosten aufwand coûts dépenses تكاليف مصاريف".split()))
+
+
+def _total_over(g, theirs, v, known):
+    """(the total of the column a cell stands in, how it is said): the row that is called so, or all rows together."""
+    column = [(h, words, w) for h, words, w in known.in_sheet(_sheet_of(g)) if h.col == g.col and h.period == g.period and h.unit == g.unit]
+    total = [(w, h) for h, words, w in column if words & _TOTAL_WORDS and not theirs & _TOTAL_WORDS]
+    if len(total) == 1:
+        return total[0] if total[0][0] else None
+    parts = [w for h, words, w in column if not words & _TOTAL_WORDS]
+    return (sum(parts), f"the {_num_plain(sum(parts))} of all rows") if not total and len(parts) > 1 and sum(parts) else None
+
+
+def _num_plain(v):
+    return f"{v:,.10g}"
+
+
+def _rows_named(x, known, sales=False):
+    """The rows of the sources whose name stands beside the figure, each with all its cells. Two tables with that row are two rows.
+    sales: a row that is called "Revenue" counts as well."""
+    words = _sense(x.words, 0)[0]
+    rows = {}
+    for w in words - _COMMON_WORDS - _FILL - _MARGIN - _RATE_WORDS - _TOTAL_WORDS - (frozenset() if sales else _PROFIT) or words & _TOTAL_WORDS:
+        for f, *_ in known.by_word.get(w, ())[:2000]:
+            if f.col >= 0 and (key := (_sheet_of(f), f.row)) not in rows:
+                name = _sense(_row_name(f, known), 0)[0]
+                rows[key] = known.in_row(f) if name and name <= words | x.more and name & words and (sales or not name & _SOLD) else None
+        if len(rows) > 4000:
+            return []
+    best = [(len(_row_name(r[0][0], known)), r) for r in rows.values() if r]
+    most = max((n for n, _ in best), default=0)
+    got = [r for n, r in best if n == most]
+    return got if len(got) < 5 else []
 
 
 def _gap(t, out, held):
