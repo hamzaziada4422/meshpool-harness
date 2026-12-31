@@ -370,3 +370,39 @@ def test_a_pitch_and_a_workshop_deck_draw_as_they_should(tmp_path, look):
     right(d, tmp_path / "pitch.pptx")
     assert faint(opened(tmp_path / "pitch.pptx")) == []
     drawn_right(tmp_path, "pitch.pptx")
+
+
+@pytest.mark.parametrize("rtl", [False, True], ids=["an English deck", "an Arabic deck"])
+def test_english_and_arabic_on_one_page_keep_the_side_of_the_deck(tmp_path, rtl):
+    d = Deck(rtl=rtl)
+    p = _page(d, "خسائر Leeds ارتفعت كل عام منذ 2023" if rtl else "Leeds (ليدز) lost more in each of the last four years")
+    a, b = p.body.cols(2, 1)
+    _chart(p, a)
+    p.panel(b, "**الإيجار** بلغ EUR 2.1m بعد تجديد العقد مع Hull Estates", "**The bank** (البنك) wants a plan before the summer", head="لماذا Why")
+    p._mark(["2024", "2026"], lambda numbers: None)
+    p = _page(d, "العمل موزع حتى يوليو" if rtl else "The work is shared out until July")
+    p.steps(p.body, ("12 May", "الاتصال بـ Hull Estates بشأن EUR 40k", "CFO"), ("20 مايو", "Sign the new lease", "المدير المالي"), ("June", "نقل المخزون", "COO"), ("30 يونيو", "Hand back the keys", "COO"))
+    right(d, tmp_path / "m.pptx")
+    prs = opened(tmp_path / "m.pptx")
+    box, dots = named(prs.slides[0], "Panel")[0], circles(prs.slides[0])
+    assert all((dot.mx > box.mx) == rtl for (dot,) in dots.values()) and sorted(dots) == [1, 2]
+    shown, = tables(prs.slides[1])
+    assert (shown._tbl.tblPr.get("rtl") == "1") == rtl
+    assert {par.get("rtl", "0") for par in shown._tbl.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}pPr")} == {"1" if rtl else "0"}
+    assert "EUR 40k" in [f for _, f in items(prs)]
+    drawn_right(tmp_path, "m.pptx")
+
+
+def test_a_workshop_deck_raises_nothing(tmp_path):
+    d = Deck()
+    d.cover("Where the northern stores go next", "Workshop, 12 May 2026")
+    p = d.page("Six ideas are on the table, and two need no money")
+    ideas = (("Shared van", "Hull and York order together from June"), ("Night stock", "One team fills both halls"), ("Own labels", "Print them in Genk"),
+             ("Fewer sorts", "Drop what sells less than once a week"), ("Port store", "Rent a hall by the quay"), ("Training", "Two days for each new manager"))
+    for row, three in zip(p.body.rows(1, 1), (ideas[:3], ideas[3:])):
+        for b, (head, words) in zip(row.cols(1, 1, 1), three):
+            p.panel(b, words, "Asked for by the stores since spring", head=head)
+    p = d.page("Four things are settled before the autumn")
+    p.steps(p.body, ("20 May", "Pick two ideas to try", "Heads of stores"), ("1 June", "Order the shared van", "Purchasing"), ("30 June", "Report what it saved", "CFO"), ("1 September", "Decide on the port store", "Board"))
+    right(d, tmp_path / "w.pptx")
+    drawn_right(tmp_path, "w.pptx")
