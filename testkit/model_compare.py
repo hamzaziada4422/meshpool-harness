@@ -310,13 +310,18 @@ def _full_years(s: str) -> str:
 
 
 def _beside(line: str, n: dict) -> str:
-    """The year said beside one amount of a sentence: "892,940 in 2024", "in 2024 it was 892,940"; "" when that isn't plain."""
+    """The year said beside one amount of a sentence: "892,940 in 2024", "in 2024 it was 892,940", "(2024: 892,940)"; "" when that
+    isn't plain, as in "1,073,195 and 892,940 in 2025 and 2024"."""
     s, year = _plain(line), r"(?:fy\s?)?((?:19|20)\d\d)(?!\d)"
+    alone = r"(?!\s*[:=]\s*\D{0,5}\d)(?!\W+(?:\w+\W+)?(?:fy\s?)?(?:19|20)\d\d(?!\d))"        # not the head of the next amount, nor one of two years
     said = r"(?:in|for|at|by|during|en|im|في|عام|سن[ةه])"
-    after = re.match(rf"[\d.,'’]*\d\)?\s*(?:(?:{_SC}|{_CU})\s*)*(?:\(\s*|{said}\s+(?:(?:the|end|of|year|fiscal|عام|سن[ةه])\s+)*){year}", s[n["at"]:], re.IGNORECASE)
+    after = re.match(rf"[\d.,'’]*\d\)?\s*(?:(?:{_SC}|{_CU})\s*)*(?:\(\s*|{said}\s+(?:(?:the|end|of|year|fiscal|عام|سن[ةه])\s+)*){year}{alone}", s[n["at"]:], re.IGNORECASE)
     if after:
         return after[1]
     before = re.search(rf"(?<!\w){said}\s+(?:(?:the|end|of|year|fiscal|عام|سن[ةه])\s+)*{year}[^\d]*$", s[:n["at"]], re.IGNORECASE)
+    if before and re.search(rf"\d\)?\s*(?:(?:{_SC}|{_CU})\s*)*$", s[:before.start()], re.IGNORECASE):
+        before = None                                        # it stands behind another amount: "1,073,195 at the end of 2025 against 892,940"
+    before = before or re.search(rf"(?<!\d){year}\s*[:=]\s*(?:(?:{_CU})\s*)?$", s[:n["at"]], re.IGNORECASE)
     return before[1] if before else ""
 
 
@@ -343,7 +348,7 @@ def figures(text: str, key: dict) -> list[dict]:
     small = [(h, whole, c, _tokens(c), _numbers(c)) for h, whole, ln, _, ns in lines if ns for c in _clauses(ln)]
     said_scale = bool(re.search(rf"(?<![^\W\d])(?:{_SC})(?!\w)|(?:{_CU})\s?(?:m|k|bn)(?!\w)|[,'’]000\b", _plain(text or ""), re.IGNORECASE))
     named = [(f, _tokens(f["name"])) for f in key["figures"] if isinstance(f["value"], (int, float))]
-    label = lambda ln: re.split(r"[|:]", ln)[0].strip().lower()  # noqa: E731
+    label = lambda ln: re.split(r"[|:]", ln)[0].strip().lower()
     undated = Counter(label(ln) for _, whole, ln, _, ns in lines if whole and len(ns) == 1 and not _years(ln))
     out = []
     for f in key["figures"]:
@@ -365,8 +370,8 @@ def figures(text: str, key: dict) -> list[dict]:
             open_ = False                                    # which year this line's numbers are for is not plain
             if years:
                 many = len(ns) > 1 and len(_years(ln)) > 1
-                at = [(n, _beside(ln, n) if many else "") for n in ns]
-                ns = [n for n, y in at if not y or y in years]
+                at = [(n, _beside(ln, n) if len(ns) > 1 and _years(ln) else "") for n in ns]
+                ns = [n for n, y in at if y in years] or [n for n, y in at if not y]      # one that says its year comes before one that doesn't
                 open_ = (many and any(not y for _, y in at) or bool(_SAID.search(_plain(ln))) and not years & _years(ln)
                          or len(ns) == 1 and not _years(ln) and undated[label(ln)] > 1)
             share, mine = len(name & toks), own & {v for n in ns for v, _ in n["read"]}
