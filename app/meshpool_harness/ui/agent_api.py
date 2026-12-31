@@ -286,6 +286,31 @@ def _redact(text: str) -> str:
     return redact(tool_card(text))
 
 
+def _own_output(out: str) -> str:
+    """What a command printed itself: without the lines its tool puts on top (exec_command's header, the two lines over an
+    output that was cut, bash's "[exit 1]")."""
+    from meshpool_harness.agent.tui_render import exec_output
+    out = re.sub(r"\AWarning: truncated output \(original token count: \d+\)\nTotal output lines: \d+\n", "", exec_output(out))
+    return re.sub(r"\A\[exit[^\]\n]*\]\n?", "", out)
+
+
+def _exit_answers(cmd: str, out: str) -> bool:
+    """A command that ended with an error code and still did what it was for: a test run that found a failing test, a search
+    without a match. The word "tests" alone (a folder) makes no test run, unless a runner's own result stands in the output.
+    126 and 127: the program never started."""
+    from meshpool_harness.agent import core as C_
+    from meshpool_harness.core import tools as T
+    m = re.match(r"\[exit (?:code )?(-?\d+)\]", out)
+    code = int(m.group(1)) if m else T.exec_exit_code(out)
+    if code in (None, 0, 126, 127):
+        return False
+    own = _own_output(out).replace("(no output)", "")
+    if C_._no_match(cmd, code, own):
+        return True
+    runner = any(x.group(1).lower() not in ("test", "tests", "check", "checks", "lint") for x in C_._TEST_RUN.finditer(cmd))
+    return C_._is_test_cmd(cmd) and (runner or bool(T.failed_test_ids(own) or C_._test_summary(cmd, own)))
+
+
 def undo_note(r: dict, replies: int = 1, files: bool = True) -> str:
     """The note the model gets after Undo: which of its replies the user undid and what happened to the files.
     "The user undid your previous reply. These files were restored to how they were before it: Bouquet Price
@@ -1565,7 +1590,8 @@ class Session:
 
     def _turn_steps_all_failed(self) -> int:
         """How many steps this turn ran when every one of them failed, else 0. A step the user denied, an ask_user
-        card and a step a later one redid ("retried") are not failures (B9, 0.0.21 audit)."""
+        card and a step a later one redid ("retried") are not failures (B9, 0.0.21 audit). Nor is anything in a turn the
+        person stopped, and a test run or a search whose exit code is the answer worked."""
         with self.lock:
             evs = list(self.events)
         start = max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0)
@@ -1573,14 +1599,20 @@ class Session:
         ends = [e for e in evs[start:] if e.get("type") == "tool_end" and e.get("name") != "ask_user"]
         if not ends or any(e.get("ok") or e.get("denied") or e.get("id") in retried for e in ends):
             return 0
-        return len(ends)
+        if getattr(self, "_stop_req", False) or any(e.get("type") == "interrupted" for e in evs[start:]):
+            return 0
+        ran = {e.get("id"): str(e.get("summary") or "") for e in evs[start:] if e.get("type") == "tool_start"}
+        return 0 if any(_exit_answers(ran.get(e.get("id"), ""), str(e.get("output") or "")) for e in ends) else len(ends)
 
     def _last_step_error(self) -> str:
-        """The first line of what the last step of this turn answered, without "ERROR:": why it did not work."""
+        """The first line the last step of this turn printed itself, without "ERROR:": why it did not work."""
         with self.lock:
             last = next((e for e in reversed(self.events) if e.get("type") == "tool_end"), None) or {}
-        text = str(last.get("output") or last.get("out") or last.get("text") or "")
-        line = next((x.strip() for x in text.splitlines() if x.strip() and not x.startswith(("[exit", "Traceback"))), "")
+        text = _own_output(str(last.get("output") or last.get("out") or last.get("text") or ""))
+        lines = [x.strip() for x in text.splitlines() if x.strip()]
+        if lines and lines[0].startswith("Traceback"):          # Python says what was wrong in its last line
+            lines = lines[-1:]
+        line = next(iter(lines), "")
         return re.sub(r"^(?:ERROR|Error)\s*:\s*", "", line)[:200]
 
     def _mark_retried_steps(self):
