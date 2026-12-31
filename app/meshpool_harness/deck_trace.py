@@ -654,7 +654,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
     say = [n for n, _, named in unread if named or not all_found and not any(s.named for s in usable)]
     say = [n for n in say if "proves nothing" not in next(w for m, w, _ in unread if m == n)]
     has_facts = bool(tr.traced or tr.wrong) or any(s.how != "chat" for s in usable)
-    return {"total": tr.total, "traced": len(tr.traced), "wrong": len(tr.wrong), "untraced": len(tr.untraced), "slides": list(tr.slides),
+    return {"total": tr.total, "traced": len(tr.traced), "wrong": len(tr.wrong), "untraced": len(tr.untraced), "passed": tr.passed, "slides": list(tr.slides),
             "open_slides": sorted({x.item.slide for x in tr.untraced}), "source": has_facts, "unread": [n for n in say if n not in some],
             "partly": [n for n in say if n in some], "why_unread": [[n, w] for n, w, _ in unread], "differ": [[sorted(set(v)), a, b] for (a, b), v in differ.items()],
             "pages": [pages[n] for n in sorted(pages)], "ours": before.chats, "rows": rows, "fails": wrong, "tell": tell, "lines": lines, "rel": rel,
@@ -933,4 +933,4 @@ def close(report: dict, session_dir) -> None:
                 _stop(e)
                 swallowed(e, "deck_trace.record")
         if g["total"]:
-            CK.traced(name, g["total"], g["traced"], g["slides"] if g["source"] else [], g["open_slides"], g["source"], g["unread"], g["partly"], g["differ"], g["lines"])
+            CK.traced(name, g["total"], g["traced"], g["slides"] if g["source"] else [], g["open_slides"], g["source"], g["unread"], g["partly"], g["differ"], g["lines"], g.get("passed", False))

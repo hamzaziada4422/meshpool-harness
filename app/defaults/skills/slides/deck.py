@@ -3345,6 +3345,7 @@ class _Found:
 class _Trace:
     found: list
     unread: list                # [(file name, reason)]
+    passed: bool = False        # the slides hold numbers that are no items: "28 months", "9 out of 10"
 
     @property
     def traced(self):
@@ -3801,8 +3802,9 @@ def _priced(raw, step, unit, cur, scale, heads, loose, label):
 
 
 # ---- a sentence: which words belong to which amount
+_ONE_IN = re.compile(r"(?i)\b(?:one|\d)\s(?:in|out of)\s(?:every\s)?\d+(?![\d.,%])")
 _NAMES_ONLY = [p for p in _NON_AMOUNTS if "hour|minute" not in p.pattern] + [
-    re.compile(r"\(?\d{3}\)?[ .-]\d{3}[.-]\d{4}(?!\d)"), re.compile(r"(?<!\w)24/7(?!\w)"), re.compile(r"(?i)\b(?:one|\d)\s(?:in|out of)\s(?:every\s)?\d+(?![\d.,%])"), re.compile(r"(?i)\b(?:top|basel|vision|covid|web|industry|tier|grade|size|model|type|level|rank(?:ed)?)[\s-]\d+(?![\d.,%]|\s?%)"),
+    re.compile(r"\(?\d{3}\)?[ .-]\d{3}[.-]\d{4}(?!\d)"), re.compile(r"(?<!\w)24/7(?!\w)"), _ONE_IN, re.compile(r"(?i)\b(?:top|basel|vision|covid|web|industry|tier|grade|size|model|type|level|rank(?:ed)?)[\s-]\d+(?![\d.,%]|\s?%)"),
     re.compile(r"(?:https?://|www\.)\S+|[^\s@]+@[^\s@]+\.\w+")]
 _FRAMEWORK = re.compile(r"(?i)(?:options?|steps?|phases?|reasons?|priorit|scenarios?|ways?|questions?|levers?|workstreams?|pages?|slides?|things?|parts?|areas?|themes?|goals?|pillars?|points?|cases?|"
                         r"topics?|actions?|decisions?|stages?|findings?|messages?|risks?|initiatives?|moves?|blocks?|choices?)")
@@ -6024,7 +6026,7 @@ def _trace(prs, sources, claims=()):
             if twin:                                             # "8 points, gap to close" under "8 points below the US average", which was worked out
                 _prove(t, "page", f"the same figure as in {twin.item.where}")
     _with_a_true_reason(out, known)
-    return _Trace(out, unread)
+    return _Trace(out, unread, _passed_over(prs, items))
 
 
 _PART_OF_YEAR = re.compile(r"(?i)(?<!\w)(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th|erste[ns]?|zweite[ns]?|premier|second)[\s-]+(?:half|quarter|(?:three|six|nine|\d+) months|halbjahr|quartal|semestre|trimestre)|half[\s-]?year\w*|H[12]|Q[1-4]|by (?:march|june|september)|"
@@ -8182,13 +8184,42 @@ def _differ_said(found):
     return f"{_name_said(found.item)}: {found.item.shown} is from {f.place if f.place.startswith(f.file) else f'{_file_said(f.file)} ({f.place})'}, and {rest}. Say on the slide which one it is"
 
 
+def _passed_over(prs, items):
+    """Whether a slide says a length of time or a small count that _slide_items left out: then "All 3 figures traced" is not so."""
+    for n, slide in enumerate(prs.slides, 1):
+        if slide._element.get("show") in ("0", "false"):
+            continue
+        known = {abs(x.raw) for x in items if x.slide == n}
+        for shape, _ in _slide_shapes(slide.shapes):
+            if _is_skipped_shape(shape):
+                continue
+            for said in _SENTENCE.split(_text_of(shape)):
+                s = _level(said)
+                if _SOURCE_LINE.match(said) or not re.search(r"[^\W\d_]{2}", s):
+                    continue
+                s = _blank(s, [p[:2] for p in _periods_in(s)])
+                if _ONE_IN.search(s):
+                    return True
+                for pat in (*_NAMES_ONLY, _AGE, _NAMED_NO, _BAND_SAID):
+                    s = pat.sub(lambda m: " " * len(m[0]), s)
+                for a in _amounts_in(s):
+                    before, after = re.search(r"([^\W\d_]+)[\s-]*$", s[:a.start]), re.match(r"[\s-]*([^\W\d_]{2,})", s[a.end:])
+                    if abs(a.raw) in known or not (a.unit in _SPANS or a.bare) or abs(a.raw) < 2 or a.bare and 1900 <= a.raw <= 2100:
+                        continue
+                    name = before and (before[1][:1].isupper() and s[:before.start()].strip() or _FRAMEWORK.fullmatch(before[1])) or after and _FRAMEWORK.fullmatch(after[1])
+                    if a.unit in _SPANS or not name and (after or before):
+                        return True
+    return False
+
+
 def _count_said(trace, sources):
     """The lines under a saved deck: how many of its figures were traced, and which were not. Never "all" unless it is all of them."""
     if not trace.total:
         return []
     done, slides = len(trace.traced), trace.slides
     if done == trace.total:
-        out = [f"All {done} figures traced." if done > 1 else "The one figure is traced."]
+        out = [f"All {done} figures traced." if done > 1 and not trace.passed else f"{done} figures traced." if done > 1 else "The one figure is traced."]
+        out[0] += " Lengths of time and small counts were not compared." * trace.passed
     else:
         where = f"slide {slides[0]}" if len(slides) == 1 else f"slides {', '.join(map(str, slides[:-1]))} and {slides[-1]}"
         out = [f"{done} of {trace.total} figures traced. Look at {where}." if trace.total > 1 else f"The one figure is not traced. Look at {where}."]

@@ -141,6 +141,31 @@ def test_a_dip_that_the_slide_explains(here):
     assert not _line([18, 19.5, 21, 22.5, 21, 25.5, 27], notes="The plant is rebuilt in 2029.").wrong
 
 
+# ------------------------------------------------------------------------------- 4: numbers that are not counted
+@pytest.mark.parametrize("words", ["The project pays back in 28 months", "9 out of 10 buyers come back", "We pay suppliers after 54 days"])
+def test_never_all_over_a_number_that_was_passed_by(here, words):
+    right = [*ROWS[:2], ["EBIT", "31.0", "35.0"], ROWS[3]]
+    t = _look(BOOK, [("table", "Revenue and EBIT, EUR m", right), ("words", [words])])
+    assert len(t.traced) == t.total == 6
+    said = D._count_said(t, [1])[0]
+    assert said == "6 figures traced. Lengths of time and small counts were not compared.", said
+    assert D._count_said(_look(BOOK, [("table", "Revenue and EBIT, EUR m", right)]), [1])[0] == "All 6 figures traced."
+
+
+def test_the_line_under_the_reply_says_it_in_both_languages():
+    import json
+    from pathlib import Path
+
+    from meshpool_harness import checks as CK
+    d = {"source": True, "done": 6, "total": 6, "slides": [], "unread": [], "differ": [], "passed": True}
+    assert CK._traced_said(d) == "6 figures traced. Lengths of time and small counts were not compared."
+    assert CK._traced_said({**d, "passed": False}) == "All 6 figures traced."
+    at = Path(CK.__file__).parent / "ui" / "strings"
+    en, ar = (json.loads((at / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
+    assert en["chk.not_compared"] in CK._traced_said(d) and en["chk.traced_some_kinds"].replace("{n}", "6") in CK._traced_said(d)
+    assert ar["chk.not_compared"] and "{n}" in ar["chk.traced_some_kinds"]
+
+
 # ------------------------------------------------------------------------------- 6, 8, 13: another file, or the message
 @pytest.mark.parametrize("text", ["EBIT for 2025 was restated to EUR 32.4m after the audit.\n", "After the audit, operating profit for 2025 comes out at EUR 32.4m, as the depot was written down.\n"])
 def test_another_file_has_the_value(here, text):
