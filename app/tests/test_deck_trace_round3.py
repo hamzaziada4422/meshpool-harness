@@ -467,3 +467,34 @@ def test_an_average_is_not_sent_to_the_figure_itself(here):
     """"Average order, EUR 2,236" was told that it may be the 4,210 orders."""
     t = _trace({"w.csv": "Shop,Orders\nHarbour,4210\nHill,3907\n"}, ("table", "Harbour, 2025", [["", "2025"], ["Average order", "EUR 2,236"]]))
     assert [x.state for x in t.found] == ["untraced"] and "4210" not in t.found[0].why.replace(",", ""), t.found[0].why
+
+
+# ------------------------------------------------------------------------------- whose table it is, and which way it went
+def _firm(name, *rows):
+    return K.Book({"P&L": [[f"{name} SpA, EUR m"], ["", "2024", "2025"], *rows]})
+
+
+FIRMS = {"a.xlsx": _firm("Alder", ["Revenue", 120.4, 131.9], ["EBITDA", 18.2, 21.7]), "b.xlsx": _firm("Boreal", ["Revenue", 88.1, 84.6], ["EBITDA", 9.4, 7.7])}
+
+
+@pytest.mark.parametrize("rows,state", [((["Revenue", "120.4", "131.9"], ["EBITDA", "18.2", "21.7"]), "untraced"), ((["Revenue", "88.1", "84.6"], ["EBITDA", "9.4", "7.7"]), "traced")])
+def test_the_name_over_the_table_of_a_workbook_says_whose_figures_they_are(here, rows, state):
+    """a.xlsx and b.xlsx, each with its company in the line over the table: a page on Boreal was "4 of 4 traced" to Alder's workbook."""
+    t = _trace(FIRMS, ("table", "Key figures, EUR m", [["EUR m", "2024", "2025"], *rows]), title="Boreal lost ground in 2025")
+    assert [x.state for x in t.found] == [state] * 4, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+def test_the_company_of_a_sentence_goes_for_its_second_figure_too(here):
+    files = {"alder.csv": "EUR m,2024,2025\nRevenue,120.4,131.9\nEBITDA,18.2,21.7\n", "boreal.csv": "EUR m,2024,2025\nRevenue,88.1,84.6\nEBITDA,9.4,7.7\n"}
+    t = _trace(files, ("words", ["Boreal made revenue of EUR 131.9m and EBITDA of EUR 21.7m in 2025"]))
+    assert not t.traced, [(x.item.shown, x.state, x.why) for x in t.found]
+    t = _trace(files, ("words", ["Boreal made revenue of EUR 84.6m and EBITDA of EUR 7.7m in 2025", "Alder made revenue of EUR 131.9m, against EUR 84.6m at Boreal"]))
+    assert len(t.traced) == t.total == 4, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+@pytest.mark.parametrize("sales,state", [("280", "untraced"), ("(280)", "traced")])
+def test_a_difference_with_the_sign_of_the_other_way_is_not_traced(here, sales, state):
+    rows = [["", "Budget", "Actual", "Difference"], ["Sales", "8,400", "8,120", sales], ["Wages", "3,100", "3,240", "140"], ["Rent", "610", "612", "2"], ["Marketing", "450", "390", "(60)"]]
+    t = _trace({"ba.csv": "EUR k,Budget,Actual\nSales,8400,8120\nWages,3100,3240\nRent,610,612\nMarketing,450,390\n"}, ("table", "Budget and actual, EUR k", rows))
+    got = {x.item.shown: x.state for x in t.found}
+    assert got[sales] == state and got["140"] == got["(60)"] == "traced" and not t.wrong, got

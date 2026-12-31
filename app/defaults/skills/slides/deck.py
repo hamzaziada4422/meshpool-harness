@@ -5494,10 +5494,11 @@ def _named_apart(facts):
     """alder.csv beside boreal.csv, budget.csv beside actual.csv, 2024.csv beside 2025.csv, or sheets like that: the rows are called the same,
     and only the name of the file or the sheet says whose they are. That name is added to each of their facts, a year as their time.
     Returns {table: (its own words, the words of the others)}."""
-    names, rows = {}, {}
+    names, rows, over = {}, {}, {}
     for f in facts:
         if f.col >= 0:
             at = _sheet_of(f)
+            over[at] = over[at] & f.more if at in over else f.more          # what stands over the whole table: "Boreal SpA, EUR m"
             names.setdefault(at, set()).add((f.words, f.period, f.col)) if len(names.get(at, ())) < 400 else None
     if not 1 < len(names) < 400:
         return {}
@@ -5519,8 +5520,9 @@ def _named_apart(facts):
         others = [o for o in others if o[0] != at[0] or sheets[at[0]] > 1]
         if not others:
             continue
-        mine, theirs = _called_by(said[at]), frozenset().union(*(_called_by(said[o]) for o in others))
-        shared = frozenset.intersection(mine, *(_called_by(said[o]) for o in others))
+        whose = {o: _called_by(said[o]) | over[o] for o in (at, *others)}
+        mine, theirs = whose[at], frozenset().union(*(whose[o] for o in others))
+        shared = frozenset.intersection(*whose.values())
         when = {o: {p[2] for p in _periods_in(said[o])} for o in (at, *others)}
         year = next(iter(when[at])) if len(when[at]) == 1 and all(len(w) == 1 for w in when.values()) and len(set.union(*when.values())) == len(when) else ""
         out[at] = frozenset(w for w in mine - shared if not w.isdigit()), frozenset(w for w in theirs - mine if not w.isdigit()), year
@@ -7471,7 +7473,7 @@ def _of_another_table(x, f, page, known):
     mine, others = known.apart.get(_sheet_of(f), (None, None)) if f.col >= 0 and known.apart else (None, None)
     if not others:
         return False
-    for said in (x.words | _called_by(_level(x.label)), x.more | _called_by(_level(_over_of(x))), page.words - _PLAN_STEMS - _ACTUAL):
+    for said in (x.words | _called_by(_level(x.label)), x.more | _called_by(_level(_over_of(x))), _called_by(_level(x.said)), page.words - _PLAN_STEMS - _ACTUAL):
         if said & others or said & mine:
             return bool(said & others) and not said & mine
     return False
@@ -8611,6 +8613,7 @@ def _change_columns(cells, rows, cols, heads, title, part):
             pairs = [(base[0], k) for k in plain if k != base[0]] if len(base) == 1 else []
         else:
             continue
+        way = []                                                 # of each difference that was worked out: whether it is the second less the first
         one_measure = {k: _words_in(_level(heads[k])) - _TIME_NAMES - _AT_A_TIME - _PLAN_STEMS - _ACTUAL - _MONTHS_READ - _FILL - {when[k]} for k in plain}
         for r in rows:
             t = cells.get((r, c))
@@ -8642,6 +8645,8 @@ def _change_columns(cells, rows, cols, heads, title, part):
             if yes:
                 if yes[3].state == yes[4].state == "traced":
                     _prove(t, "sum", f"worked out from {yes[3].item.shown} and {yes[4].item.shown}")
+                    if yes[2] == "" and yes[1] and x.raw:
+                        way.append((t, ((yes[1] > 0) == (x.raw > 0)) == (yes[3] is cells.get((r, plain[0])))))
                 continue
             if any(w[3].state == "wrong" or w[4].state == "wrong" for w in ways) or len({one_measure[k] for pair in pairs for k in pair}) > 1:
                 continue                                         # "Open roles", "Heads to add", "Growth": nobody grows from the one to the other
@@ -8649,6 +8654,14 @@ def _change_columns(cells, rows, cols, heads, title, part):
             right = _num(w[1], x) if w[2] != "%" or x.unit == "%" else f"{w[1]:.{1 if x.step < 1 else 0}f}%"
             tail = f" a year over {w[5]:g} years" if per_year and w[5] > 1 else ""
             _refute(t, "sum", f"from {w[3].item.shown} to {w[4].item.shown} is {right}{tail}", right)
+        ups = sum(up for _, up in way)
+        if any(t.item.raw < 0 for t, _ in way) and max(ups, len(way) - ups) > 2 * min(ups, len(way) - ups) and not _GOOD_OR_BAD.search(head):
+            for t, up in way:
+                if up != (2 * ups > len(way)):                   # the column says with its signs which way it went, and this row says the opposite
+                    t.state, t.by, t.why = "untraced", "", f"{t.why}, but its sign goes the other way than in the rows beside it"
+
+
+_GOOD_OR_BAD = re.compile(r"(?i)(?<!\w)(?:fav\w*|unfav\w*|adv(?:erse)?|better|worse|over|under)(?!\w)")
 
 
 def _part_fact(t):
