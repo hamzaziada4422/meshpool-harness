@@ -218,6 +218,19 @@ def test_the_lookup_finds_by_meaning(tmp_path, words, tool):
     assert first.endswith(tool), results(a)[0][:300]
 
 
+@pytest.mark.parametrize("words, first, also", [
+    ("compare versions of a file", "excel_diff", ()), ("compare two contracts", "excel_diff", ("document_grid",)), ("compare these two workbooks", "excel_diff", ("check_workbook",)),
+    ("fill in a form", "", ("edit_office_file", "excel_template")), ("fill in the fields of the form", "", ("edit_office_file", "excel_template")), ("fill slides", "", ("deck_fill",)),
+    ("fill in the bank's template", "", ("excel_template",)), ("each week", "schedule_task", ()), ("remind me each monday", "schedule_task", ()),
+    ("the same questions to several contracts", "document_grid", ()), ("compare many leases in a table", "", ("document_grid",)), ("a table of answers from a folder", "document_grid", ())])
+def test_a_new_tool_does_not_push_out_the_one_that_does_it(tmp_path, words, first, also):
+    """31 Dec 2026: "compare", "each" and "fill" were words of the new tools alone, so the lookup no longer gave excel_diff, the reminder first, or the form."""
+    a = chat(tmp_path)
+    say(a, "What is new?", (MA.FIND, {"query": words}))
+    found = [n.rsplit("__", 1)[-1] for n in a._tools_found]
+    assert found[0].endswith(first) and set(also) <= set(found), found
+
+
 def test_every_tool_the_chat_had_before_is_listed_or_named_in_the_lookup(tmp_path):
     a = chat(tmp_path)
     say(a, "What is new?")
