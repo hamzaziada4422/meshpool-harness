@@ -3342,6 +3342,15 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     part.unlink(missing_ok=True)
                     return (f"Did not change {p.name}: the saved copy had {n_saved} slides instead of {slides_now}, so "
                             "it was not kept and the deck is unchanged."), True
+                from meshpool_harness import deck_add
+                if deck_add.origin(part)[0]:             # a deck made from a PDF: its page numbers are plain text, and it has a PDF beside it
+                    try:
+                        if deck_add.recount(p, part):
+                            done.append("the page numbers on the slides now say where each one stands")
+                    except Exception as e:  # noqa: BLE001 - the edit itself stands
+                        swallowed(e, "edit_office_file.recount")
+                    if made := _pdf_of(p):
+                        done.append(f"{made.name} still shows the deck as it was: convert_document(path=\"{out}\", to=\"pdf\") makes it again under that name")
         if errors and not done:                              # nothing was done: no file is written, none is claimed
             part.unlink(missing_ok=True)
             return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(errors), True
@@ -4090,8 +4099,12 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                 return f"LibreOffice could not convert {src.name}: {why}\nIt was not converted. {_CONVERT_NEXT}", True
         key = _conversion_key(src, to, output)
         with _convert_lock(key):
-            dst = _own_conversion(key) or _dest(output, made.name, "." + to, bool(output), exact=True)
+            goes_on = _pdf_of(src) if to == "pdf" and not output else None      # the one add_slides made: not a second one beside it
+            dst = goes_on or _own_conversion(key) or _dest(output, made.name, "." + to, bool(output), exact=True)
             shutil.move(str(made), str(dst))
+            if goes_on:
+                from meshpool_harness import deck_add
+                deck_add.remember(src, deck_add.origin(src)[0], deck_add.sha_of(dst), _chat())
             _remember_conversion(key, dst)
     if src.suffix.lower() in (".xlsx", ".xlsm") and to == "csv":
         scan = _csv_scan(src, Path(dst))
@@ -4170,6 +4183,13 @@ def _beside(ends: str, fits) -> Path | None:
         return next((q for q in sorted(files, key=lambda q: q.stat().st_mtime, reverse=True) if fits(q)), None)
     except OSError:
         return None
+
+
+def _pdf_of(deck) -> Path | None:
+    """The PDF that add_slides made of this deck last, when it is there and nobody changed it since."""
+    from meshpool_harness import deck_add
+    made = deck_add.origin(deck)[1] if Path(deck).suffix.lower() == ".pptx" else ""
+    return _beside(".pdf", lambda q: deck_add.sha_of(q) == made) if made else None
 
 
 def _slides_list(rows: list) -> str:
@@ -4307,7 +4327,9 @@ def _into_pdf_deck(src: Path, new):
                     "after: the slide it comes after. title: its message in one line. body: a few short lines. chart or table when there are "
                     "figures (table: a list of rows, the header first). subtitle: only if the other slides have a short line under their title. source: where the figures come from. Write in the language of the "
                     "slides. Take figures only from the user, this deck or their files; when there are none, ask the user for them, or "
-                    "leave the chart out. The tool does the look, the page numbers and the PDF."), False
+                    "leave the chart out. The tool does the look, the page numbers and the PDF."
+                    + (f" slide: {', '.join(mine)} {'was' if len(mine) == 1 else 'were'} made here; to change one, send its number as \"slide\" with its whole content, to move it only "
+                       "\"slide\" and \"after\"." if (mine := DA.made_here(deck) if deck else []) else "")), False
         try:
             return _build_into(src, deck, sha, is_pdf, DA.read(new), asked)
         except DA.Unclear as e:
@@ -4348,6 +4370,7 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                 loose = _deck_of(own, sha, tmp / "again.pptx", exe, ends, stopped).loose      # the look of pages that are pictures here
             before_it, page = part.read_bytes(), tmp / "deck.pdf"
             grounds = [DA.SHAPES, DA.PICTURE, DA.BARE]           # the first on which the new slides look like the others and can be read
+            differ = None                                            # which of the other slides say something else now; None: nobody compared
             for ground in grounds:
                 part.write_bytes(before_it)
                 drawn, faults, then = None, {}, pdf
@@ -4357,11 +4380,12 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                     if ground == grounds[-1]:
                         raise
                     continue
-                there = [f'"{t}" is already there as slide {n}.' for t, n in got.there]
-                if not got.places:
-                    return (f"Nothing to add: {' '.join(there)}\nSaved: {deck}\nTell the user where it is. To change it, send it with the same title and "
-                            "the new content."), False
-                if ground == DA.PICTURE and DA.PICTURE not in got.grounds:
+                there = [f'"{t}" is already there as slide {n}, so it was not added again.' for t, n in got.there]
+                if not got.places and not got.shifted:
+                    one = got.there[0][1] if got.there else next(it.slide for it in items)
+                    return (f"Nothing to add: {' '.join(there) or 'the slide stands there already.'}\nSaved: {deck}\nTell the user where it is. To change it, send it with "
+                            f'"slide": {one} and the whole new content; to move it, new=[{{"slide": {one}, "after": <number>}}].'), False
+                if ground == DA.PICTURE and got.grounds and DA.PICTURE not in got.grounds:
                     continue                                     # there was no telling what is the same on the pages
                 if last:
                     then = DA.reordered(last, got.order, tmp / "last.pdf")
@@ -4372,8 +4396,10 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                     faults, plan = DA.check(then, drawn, got, first is not None, go_on)
                     if got.off and ground != grounds[-1] and time.monotonic() < ends:
                         continue
-                    if not (then and DA.write_pdf(then, drawn, got, page, plan, go_on)):
+                    kept = bool(then and DA.write_pdf(then, drawn, got, page, plan, go_on))
+                    if not kept:
                         shutil.copyfile(drawn, page)
+                    differ = DA.others_differ(before_it, part, then if kept else None, page, got, plan)
                 except PD.DeckError as e:
                     if e.said_key == "newslide.stopped":
                         raise
@@ -4430,25 +4456,35 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
         lines[-1] += f", so {'it is' if len(fresh) == 1 else 'they are'} in {out.name} as slide{'s' if len(fresh) != 1 else ''} {', '.join(map(str, sorted(fresh)))}"
     if got.again:
         lines.append(f"Rebuilt slide{'s' if len(got.again) != 1 else ''} {', '.join(map(str, sorted(got.again)))} of {out.name}")
+        lines += [f'Slide {n} had the title "{t}" before.' for n, t in sorted(got.was.items()) if t and t != title[n]]
+    went = sorted(n for n in got.shifted if n not in got.again)
+    if went:
+        lines.append(f"Moved in {out.name}: now slide{'s' if len(went) != 1 else ''} {', '.join(map(str, went))}")
     lines += [f"Saved: {out}"] + ([f"Saved: {page_out}"] if page_out else []) + there
-    pages = PD._pages(sorted(got.places))
-    if len(got.places) == 1 and got.shifted:
-        tell.append(say("newslide.shifted_moved", f'Slide {pages}, "{title[got.places[0]]}", now stands in its new place; on the other slides only the page numbers changed.',
-                        page=pages, title=title[got.places[0]]) if got.moved else
-                    say("newslide.shifted", f'Slide {pages}, "{title[got.places[0]]}", now stands in its new place, and the other slides are as they were.',
-                        page=pages, title=title[got.places[0]]))
-    elif len(got.places) == 1 and got.again:
-        tell.append(say("newslide.again", f'Slide {pages}, "{title[got.places[0]]}", has the new content, and the other slides are as they were.',
-                        page=pages, title=title[got.places[0]]))
-    elif len(got.places) == 1:
-        tell.append(say("newslide.one_moved", f'Slide {pages}, "{title[got.places[0]]}", is new; on the other slides only the page numbers after it changed.',
-                        page=pages, title=title[got.places[0]]) if got.moved else
-                    say("newslide.one", f'Slide {pages}, "{title[got.places[0]]}", is new, and the other slides are as they were.',
-                        page=pages, title=title[got.places[0]]))
-    else:
-        tell.append(say("newslide.more_moved", f"Slides {pages} are new; on the other slides only the page numbers changed.", pages=pages) if got.moved else
-                    say("newslide.more", f"Slides {pages} are new, and the other slides are as they were.", pages=pages))
-    if page_out:
+    for which, one, more in ((sorted(fresh), ("newslide.one", 'Slide {page}, "{title}", is new.'), ("newslide.more", "Slides {pages} are new.")),
+                             (sorted(n for n in got.again if n not in got.shifted), ("newslide.again", 'Slide {page}, "{title}", has the new content.'),
+                              ("newslide.again_more", "Slides {pages} have the new content.")),
+                             (sorted(got.shifted), ("newslide.shifted", "Slide {page} now stands in its new place."),
+                              ("newslide.shifted_more", "Slides {pages} now stand in their new places."))):
+        if which:
+            has = {"page": PD._pages(which), "title": title.get(which[0], "")} if len(which) == 1 else {"pages": PD._pages(which)}
+            has = {k: v for k, v in has.items() if f"{{{k}}}" in (one if len(which) == 1 else more)[1]}
+            key, text = one if len(which) == 1 else more
+            tell.append(say(key, text.format(**has), **has))
+    if differ:
+        tell.append(say("newslide.differ", f"The words on these other slides are not all as they were, so look at them: {PD._pages(differ)}.", pages=PD._pages(differ)))
+    elif differ == [] and got.moved:
+        tell.append(say("newslide.numbers", "On the other slides only the page numbers changed."))
+    elif differ == []:
+        tell.append(say("newslide.others", "The other slides are as they were."))
+    for n, stale in sorted(got.lists.items()):
+        tell.append(say("newslide.list", f"Slide {n} lists the slides with their page numbers, and that list was not changed, so it is not right any more.", page=str(n)))
+        lines.append(f"The list on slide {n} was not changed." + "".join(f' "{t[:80]}" has {a} there and is {b} now.' for t, a, b in stale) +
+                     (" The new slides are not in it." if fresh else "") + " Offer the user to put it right with edit_office_file.")
+    if page_out and got.frozen:                       # the other slides are pictures: PD._words says so when they were made
+        tell.append(say("newslide.files_frozen", f"In {out.name} only what was added can be edited, because the other slides are pictures. {page_out.name} is the same as a PDF.",
+                        deck=out.name, pdf=page_out.name))
+    elif page_out:
         tell.append(say("newslide.files", f"{out.name} can be edited in PowerPoint, and {page_out.name} is the same as a PDF.", deck=out.name, pdf=page_out.name))
     else:
         tell.append(say("newslide.no_pdf", f"{out.name} can be edited in PowerPoint. Its PDF could not be made this time; ask for it once more.", deck=out.name))
@@ -4458,30 +4494,35 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
         tell.append(say("newslide.plain", "The look of the other pages could not be taken over, so the new slide is plain."))
     copied = {t: None for ls in got.lines.values() for t in ls}
     if copied:
-        shown = ", ".join(f'"{t[:80]}"' for t in list(copied)[:6])
+        shown = ", ".join(f'"{t}"' for t in copied)    # all of them and in full: the unit can stand at the end of the last one
         tell.append(say("newslide.lines", f"It also has the lines that stand on the other slides: {shown}.", lines=shown) if len(got.places) == 1 else
                     say("newslide.lines_more", f"They also have the lines that stand on the other slides: {shown}.", lines=shown))
     if printed:
         tell.append(say("newslide.stuck", "Some later pages are pictures, so the page numbers printed on them did not change."))
-    if page_out and got.redrawn:
-        tell.append(say("newslide.redrawn", f"In the PDF these pages were drawn again from the deck, so small details may look different: {PD._pages(got.redrawn)}.",
-                        pages=PD._pages(got.redrawn)))
+    if page_out and (again := [n for n in got.redrawn if n not in got.ours]):
+        tell.append(say("newslide.redrawn", f"In the PDF these pages were drawn again from the deck, so small details may look different: {PD._pages(again)}.",
+                        pages=PD._pages(again)))
     if first is not None:
         now = {page + 1: i for i, (what, page) in enumerate(got.plan, 1) if what != "new"}      # a page's slide, now that there are new ones
         said = PD._words(first.pages, *([now.get(n, n) for n in x] for x in (first.pictures, first.scans, first.wordless, first.unsure)))
         tell += [x for x in (said, convert_notes.left_out(src, "pptx")) if x]
     lines.append(f"Tell the user: {join(' ', tell)}")
     for n, why in faults.items():
-        lines.append(f"Slide {n} is not good yet: {why}. Send it again with the same title and shorter words or fewer figures; it takes the place of this one.")
+        lines.append(f'Slide {n} is not good yet: {why}. Send it again with "slide": {n} and shorter words or fewer figures; it takes the place of this one.')
     if strange and not faults:
         lines.append(f"Not in the user's message or the deck: {', '.join(strange[:8])}. If they are not from the user's files or a source you read, ask the user, and "
-                     "send the slide again with the same title.")
+                     'send that slide again with its number as "slide".')
     if copied and not faults:
-        lines.append('If one of those lines is not true of a new slide (another unit, year or source), send the slide again with the same title and '
-                     f'"leave_out": ["{next(iter(copied))[:80]}"].')
+        at, (line, *_) = next(iter(got.lines.items()))
+        lines.append("If one of those lines is not true of a new slide (another unit, year or source), send that slide again with "
+                     f'"slide": {at}, its content and "leave_out": [{json.dumps(line, ensure_ascii=False)}].')
     if got.under and not faults:
-        lines.append(f'The other slides have a short line under the title, like "{got.under[:60]}". If one fits here, send the slide again with it as "subtitle".')
-    if not faults:
+        lines.append(f'The other slides have a short line under the title, like "{got.under[:60]}". If one fits here, send the slide again with "slide": {min(got.places)}, its content and that line as "subtitle".')
+    for n, small in sorted(got.bare.items()):
+        lines.append(f"In the chart on slide {n} these parts are too small for a label, so tell the user the figures: {'; '.join(small)}.")
+    for n, k in sorted(got.like.items()):
+        lines.append(f'Slide {n} has the same text and figures as slide {k}. If it was meant to take its place, remove one of them with edit_office_file (delete_slide).')
+    if not faults and got.places:
         lines.append("The slide is finished" + (", in a plain look" if got.plain else " in the deck's own look") + ". Do not edit it another way.")
     return "\n".join(lines), False
 
@@ -4974,7 +5015,7 @@ TOOLS = {
                    "hand-write slides with python-pptx. A PDF: call it without `new` for the pages and the shape of `new`, then with it; "
                    "gives a .pptx and a PDF in seconds. A .pptx: 5-10 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
-                    "new": {"type": "array", "items": {"type": "object"}, "description": "Deck in PDF: [{after, title, body, chart or table, source}]"},
+                    "new": {"type": "array", "items": {"type": "object"}, "description": "Deck in PDF: [{after, title, body, chart or table, source}]; slide: number of one made here, to change or move it"},
                     "files": FILES}, ["deck", "request"]),
     "revise_slides": (revise_slides, "Build slides of a .pptx again from their words, in meshpool's look; the others stay as they are. "
                       "For a deck make_deck made, or when the user asks for a new look (redesign, McKinsey style, icons): then "

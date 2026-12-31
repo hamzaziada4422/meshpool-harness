@@ -225,12 +225,12 @@ def _titles(p):
 
 @pytest.mark.parametrize("same", [True, False])
 @pytest.mark.parametrize("start, to, place", [(3, 1, 2), (1, 4, 4), (4, 0, 1), (2, 5, 5)])
-def test_a_slide_sent_again_with_another_place_goes_there(proj, same, start, to, place):
+def test_a_slide_sent_with_its_number_and_another_place_goes_there(proj, same, start, to, place):
     pdf = deck(proj / "deck.pdf")
     first = {**NEW, "after": start}
     O.add_slides("deck.pdf", "a slide about pricing", new=[first])
-    said, failed = O.add_slides("deck.pdf", "move it", new=[{**first, "after": to, **({} if same else {"body": ["Last year it was 2.25%"]})}])
-    assert not failed and f"Slide {place}," in said and "now stands in its new place" in said, said
+    said, failed = O.add_slides("deck.pdf", "move it", new=[{"slide": start + 1, "after": to, **({} if same else {**NEW, "after": to, "body": ["Last year it was 2.25%"]})}])
+    assert not failed and f"Slide {place} now stands in its new place" in said, said
     want = list(TITLES)
     want.insert(place - 1, NEW["title"])
     assert _titles(proj / "deck.pptx") == want
@@ -240,8 +240,8 @@ def test_a_slide_sent_again_with_another_place_goes_there(proj, same, start, to,
     assert len(list(proj.glob("*.p*"))) == 3 and re.search(r"(?m)^1\s*$", _page(pdf, 0)[0])
 
 
-@pytest.mark.parametrize("after", [None, 2, 3])
-def test_a_slide_sent_again_for_its_own_place_stays(proj, after):
+@pytest.mark.parametrize("after", [None, 0, 2, 3, 5])
+def test_the_same_slide_sent_again_stays(proj, after):
     deck(proj / "deck.pdf")
     O.add_slides("deck.pdf", "a slide about pricing", new=[NEW])
     said, _ = O.add_slides("deck.pdf", "again", new=[{**NEW, "after": after}])

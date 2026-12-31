@@ -175,7 +175,7 @@ def test_new_text_has_the_size_of_the_decks_text_and_starts_where_it_starts(proj
     _bank(proj / "bank.pdf")
     said, failed = O.add_slides("bank.pdf", "x", new=[{**A, "after": 3}])
     assert not failed and 'like "EV/EBITDA, next year"' in said, said
-    said, failed = O.add_slides("bank.pdf", "x", new=[{**A, "after": 3, "subtitle": "EGP a month"}])
+    said, failed = O.add_slides("bank.pdf", "x", new=[{**A, "slide": 4, "after": None, "subtitle": "EGP a month"}])
     assert not failed and "short line under the title" not in said, said
     things = [t for t in DA._things(list(Presentation(str(proj / "bank.pptx")).slides)[3]) if t.kind == "text"]
     text, under = next(t for t in things if A["body"][0] in t.text), next(t for t in things if t.text == "EGP a month")

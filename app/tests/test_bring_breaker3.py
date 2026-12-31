@@ -45,20 +45,19 @@ ALPHA, BETA = "Alpha costs more now", "Beta costs less now"
 
 
 @pytest.mark.parametrize("first, then", [
-    ([(ALPHA, 2), (BETA, 3)], [(ALPHA, None), (BETA, None)]),      # both corrected
-    ([(ALPHA, 2), (BETA, 3)], [(ALPHA, 4), (BETA, 5)]),            # both corrected and moved
-    ([(ALPHA, 2)], [(ALPHA, None), (BETA, None)])])                # one corrected, one new
+    ([(ALPHA, {"after": 2}), (BETA, {"after": 3})], [(ALPHA, {"slide": 3}), (BETA, {"slide": 5})]),      # both corrected
+    ([(ALPHA, {"after": 2}), (BETA, {"after": 3})], [(ALPHA, {"slide": 3, "after": 4}), (BETA, {"slide": 5, "after": 5})]),      # one moved too
+    ([(ALPHA, {"after": 2})], [(ALPHA, {"slide": 3}), (BETA, {})])])      # one corrected, one new
 def test_a_slide_sent_again_together_with_another_keeps_both(proj, first, then):
     """The second one was written over the first: Alpha was gone, Beta stood twice, and the person was told both are new."""
     from pptx import Presentation
     _deck(proj / "board.pdf")
     for turn, call in enumerate((first, then)):
         O._PUT_IN.clear()
-        said, failed = O.add_slides("board.pdf", "slides", new=[{"title": t, "body": [f"Point {turn} of {t.split()[0]}", "A second point"],
-                                                                 **({"after": a} if a is not None else {})} for t, a in call])
+        said, failed = O.add_slides("board.pdf", "slides", new=[{"title": t, "body": [f"Point {turn} of {t.split()[0]}", "A second point"], **where} for t, where in call])
         assert not failed, said
     slides = [" ".join(s.text_frame.text for s in x.shapes if s.has_text_frame) for x in Presentation(str(proj / "board.pptx")).slides]
-    assert [sum(t in s for s in slides) for t in (ALPHA, BETA)] == [1, 1], [s[:40] for s in slides]
+    assert [sum(t in s and f"Point 1 of {t.split()[0]}" in s for s in slides) for t in (ALPHA, BETA)] == [1, 1], [s[:40] for s in slides]
 
 
 # ---------------------------------------------------------------- the unit of the old pages, in other words or at another place

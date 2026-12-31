@@ -120,10 +120,10 @@ def test_the_same_slide_twice_is_one_slide(proj):
     assert files(proj) == ["deck (updated).pdf", "deck.pdf", "deck.pptx"]
 
 
-def test_the_same_title_with_new_content_takes_the_place_of_the_first(proj):
+def test_new_content_with_the_number_of_the_slide_takes_its_place(proj):
     BF.deck(proj / "deck.pdf")
     O.add_slides("deck.pdf", "x", new=[NEW])
-    said, failed = O.add_slides("deck.pptx", "x", new=[{**NEW, "body": ["Only one line now"]}])
+    said, failed = O.add_slides("deck.pptx", "x", new=[{**NEW, "slide": 3, "after": None, "body": ["Only one line now"]}])
     prs = Presentation(proj / "deck.pptx")
     assert not failed and len(prs.slides) == 7 and "Only one line now" in words(prs.slides[2]) and "stock" not in words(prs.slides[2]), said
     assert files(proj) == ["deck (updated).pdf", "deck.pdf", "deck.pptx"]
@@ -187,7 +187,7 @@ def test_old_pages_stay_the_persons_own_when_their_pdf_is_not_in_the_folder(proj
     made, own = proj / "deck (updated).pdf", looks["dark"]
     assert not failed and len(texts(made)) == 8, said
     assert _above_the_number(made, [0, 2, 3, 5, 6, 7]) == _above_the_number(own, range(6))
-    said, failed = O.add_slides("deck.pptx", "x", new=[{**TABLE, "after": 1, "body": ["Only one line now"]}])      # the same slide again
+    said, failed = O.add_slides("deck.pptx", "x", new=[{**TABLE, "slide": 2, "after": None, "body": ["Only one line now"]}])
     assert not failed and "Only one line now" in texts(made)[1] and len(texts(made)) == 8, said
     assert _above_the_number(made, [0, 2, 3, 5, 6, 7]) == _above_the_number(own, range(6))
     with PL.document(made) as doc:

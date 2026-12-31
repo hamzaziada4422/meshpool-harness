@@ -23,7 +23,7 @@ from pathlib import Path
 from pptx.oxml.ns import qn
 
 K = 12700                                             # EMU in a point
-MARK = "added:"                                       # p:cSld name of a slide made here: added:<content>:<title>:<the "after" it was sent with>
+MARK = "added:"                                       # p:cSld name of a slide made here: added:<content>:<title>:<what stands under the title>
 PAGE = "page:"                                        # p:cSld name of a slide that is a page of the PDF: page:<what stands on it>
 FROM = "meshpool-pdf:"                                # the deck's identifier: which PDF it was made from
 MOST = 12                                             # slides in one call
@@ -60,6 +60,7 @@ class Item:
     source: str = ""
     under: str = ""                                   # the line under the title, in a deck that has one
     without: list = field(default_factory=list)       # lines of the other slides that don't fit this one: "EGP m"
+    slide: int | None = None                          # the slide made here that this one takes the place of; None: a new one
 
     @property
     def words(self) -> str:
@@ -69,9 +70,15 @@ class Item:
     @property
     def mark(self) -> str:
         """The place is not part of it: the same slide sent twice is the same slide."""
+        rest = json.dumps([self.body, self.chart, self.table], ensure_ascii=False, sort_keys=True)
         whole = json.dumps([self.title, self.body, self.chart, self.table, self.source, *([self.under] if self.under else []), *([self.without] if self.without else [])],
                            ensure_ascii=False, sort_keys=True)
-        return f"{MARK}{_sha(whole)}:{_sha(_plain(self.title) or self.title)}"
+        return f"{MARK}{_sha(whole)}:{_sha(_plain(self.title) or self.title)}:{_sha(rest)}"
+
+    @property
+    def only_goes(self) -> bool:
+        """{"slide": 6, "after": 3}: it goes to another place and stays what it is."""
+        return self.slide is not None and not (self.title or self.body or self.chart or self.table)
 
 
 @dataclass
@@ -79,16 +86,12 @@ class Made:
     """What the name of a slide says when it was made here."""
     mark: str
     title: str
-    after: int | None = None
-    told: bool = False                                # whether it says with which `after` it was sent
+    rest: str
 
 
 def _made(name: str) -> Made | None:
-    if not name.startswith(MARK):
-        return None
     bits = name.split(":")
-    after = bits[3] if len(bits) > 3 else ""
-    return Made(":".join(bits[:3]), bits[2] if len(bits) > 2 else "", int(after) if after.isdigit() else None, len(bits) > 3)
+    return Made(name, bits[2], bits[3]) if name.startswith(MARK) and len(bits) > 3 else None
 
 
 def _sha(text: str) -> str:
@@ -197,16 +200,21 @@ def read(new) -> list:
         body = [_BULLET.sub("", " ".join(str(b.get("text", "") if isinstance(b, dict) else b).split())) for b in body]
         after = _first(x, "after", "after_slide", "after_page")
         after = 0 if x.get("after") in (0, "0") else after
-        try:
-            after = None if after is None else int(re.search(r"\d+", str(after).translate(_DIGITS))[0])
-        except TypeError:
-            after = None                              # "end"
+
+        def whole(v):
+            got = None if v is None else re.search(r"\d+", str(v).translate(_DIGITS))
+            return int(got[0]) if got else None       # "end"
+        after = whole(after)
         it = Item(title, after, [b for b in body if b], source=" ".join(str(x.get("source") or "").split()))
         it.under = " ".join(str(_first(x, "subtitle", "subheading", "under") or "").split())
         without = x.get("leave_out") or []
         it.without = [str(w) for w in (without if isinstance(without, list) else [without]) if str(w).strip()]
         it.chart = _chart(x["chart"]) if x.get("chart") else None
         it.table = _table(x["table"]) if x.get("table") else None
+        it.slide = whole(x.get("slide"))
+        if it.only_goes and it.after is not None:
+            out.append(it)
+            continue
         if not title:
             raise Unclear("Each new slide needs a title that says its message in one line.")
         left = [w for w in [title, it.source, it.under, *it.body, *(it.chart or {}).get("categories", []), *(it.chart or {}).get("series", {})] if re.fullmatch(r"<.*>", str(w))]
@@ -215,9 +223,9 @@ def read(new) -> list:
         if not (it.body or it.chart or it.table):
             raise Unclear(f'The slide "{title}" has only a title. Give body (a list of short lines), chart or table with it.')
         out.append(it)
-    twice = [t for t, k in Counter(it.mark.rsplit(":", 1)[-1] for it in out).items() if k > 1]
-    if twice:                                         # the title is how a slide is found again
-        name = next(it.title for it in out if it.mark.endswith(twice[0]))
+    twice = [t for t, k in Counter(_plain(it.title) or it.title for it in out if it.title).items() if k > 1]
+    if twice:
+        name = next(it.title for it in out if (_plain(it.title) or it.title) == twice[0])
         raise Unclear(f'Two of the slides have the title "{name}". Give each its own title, or send only one of them.')
     return out
 
@@ -377,9 +385,13 @@ def _titles(pages: list, W: float, H: float) -> dict:
     return out
 
 
+def _ring(t: Thing) -> bool:
+    return any(True for _ in t.el.iter(qn("a:cubicBezTo"), qn("a:arcTo"))) or sum(1 for _ in t.el.iter(qn("a:pt"))) > 12
+
+
 def _panel(t: Thing, W: float, H: float) -> bool:
-    """A strip down one side of the page."""
-    return t.tall >= 0.6 * H and t.wide <= 0.4 * W and (t.box[0] <= 0.02 * W or t.box[2] >= 0.98 * W)
+    """A strip down one side of the page. A ring of a round gradient is none, however tall: LibreOffice makes one of dozens of them."""
+    return min(t.box[3], H) - max(t.box[1], 0) >= 0.6 * H and not _ring(t) and t.wide <= 0.4 * W and (t.box[0] <= 0.02 * W or t.box[2] >= 0.98 * W)
 
 
 def _panels(page: list, W: float, H: float) -> list:
@@ -551,6 +563,8 @@ def _look(prs, loose=None) -> Look:
     if panel is not None:
         a, b = min(t.box[0] for t in here), panel[2] - max(0.012 * W, 0.5 * (min(t.box[0] for t in here) - panel[0]))
         low = min([0.9 * H, *(t.box[1] - 0.02 * H for t in frame if t.box[1] > title_top + 0.1 * H and t.box[0] < panel[2] and t.box[2] > panel[0])])
+    elif here and not under and low >= T - 0.02 * H - 1:      # nothing stands under the titles: a long one may be as tall as the tallest of them
+        low = max(low, min(max(x.box[3] for t in here for x in t.parts or [t]), title_top + 0.25 * H))
     feet = [t.pt for t in frame if t.kind == "text" and t.box[1] > 0.7 * H and t.pt]
     marks = Counter(t.text.strip()[:1] for t in content if t.kind == "text" and re.match(r"\s*[•●▪◦‣■]", t.text))
     return Look((W, H), pages, ordinary, rtl, side, title, title_top, body, statistics.median(feet) if feet else 9.0, (L, T, R, B), (a, b, low),
@@ -752,6 +766,12 @@ def listing(deck) -> list:
     return out
 
 
+def made_here(deck) -> list:
+    """The numbers of the slides that were added here, as texts."""
+    from pptx import Presentation
+    return [str(i) for i, s in enumerate(Presentation(str(deck)).slides, 1) if (s._element.cSld.get("name") or "").startswith(MARK)]
+
+
 def has_pictures(deck) -> bool:
     """Whether a page of the PDF is only a picture in this deck."""
     from pptx import Presentation
@@ -908,7 +928,13 @@ class Added:
     plain: bool = False                               # the pages are pictures: there was no look to take over
     areas: dict = field(default_factory=dict)
     numbers: dict = field(default_factory=dict)       # slide from 0: [(box, text before, text now)] of its page number
-    shifted: list = field(default_factory=list)       # of `again`, those that went to another place
+    shifted: list = field(default_factory=list)       # those that were there and went to another place
+    was: dict = field(default_factory=dict)           # of `again`: the title it had before
+    like: dict = field(default_factory=dict)          # new slide, from 1: an older one made here with the same text and figures under another title
+    ours: list = field(default_factory=list)          # every slide, from 1, that was made here, now or before
+    frozen: bool = False                              # every old slide is only a picture
+    lists: dict = field(default_factory=dict)         # old slide, from 1, that lists others with their page numbers: [(title, number there, number now)]
+    bare: dict = field(default_factory=dict)          # new slide, from 1: the parts of its chart that are too small for a label
     order: list = field(default_factory=list)         # for each slide where it stood before, from 0; None for a new one
     redrawn: list = field(default_factory=list)       # pages of the new PDF, from 1, that are the person's own but came from the deck
     under: str = ""                                   # what stands under the titles of this deck, when a new slide has nothing there
@@ -936,35 +962,37 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
     page_no: list = []                                # of each slide: its page in the person's PDF
     for m in was_made:
         page_no.append(None if m else sum(x is not None for x in page_no))
-    there, todo, tail = [], [], {}
+    named = [it.slide for it in items if it.slide is not None]
+    if twice := next((x for x, k in Counter(named).items() if k > 1), None):
+        raise Unclear(f"Slide {twice} is named twice. Send it once.")
+    there, todo = [], []
     for it in items:
-        content, title = it.mark, it.mark.rsplit(":", 1)[-1]
-        alike = [k for k, m in enumerate(was_made) if m and m.title == title]
-        same = next((k for k in alike if was_made[k].mark == content), alike[0] if alike else None)
+        # a slide is only replaced or moved when its number was given: a title or a place can be said of two slides
+        if it.slide is not None and (not 1 <= it.slide <= n or was_made[it.slide - 1] is None):
+            mine = ", ".join(str(k + 1) for k, m in enumerate(was_made) if m)
+            raise Unclear(f"Slide {it.slide} was not made by add_slides" + (f"; these were: {mine}." if mine else ", and no other one was.") +
+                          " For a new slide leave `slide` out. Words on the other slides are changed with edit_office_file.")
         if it.after is not None and it.after > n:
             raise Unclear(f"after is {it.after}, but the deck has {n} slides. Use 0 for the front, up to {n} for the end, or leave it out.")
-        # sent again: it stays, unless it is wanted behind another slide than last time and doesn't stand there
-        old = was_made[same] if same is not None else None
-        stays = old is not None and (it.after is None or old.told and it.after == old.after or it.after in (same, same + 1))
-        if stays and old.mark == content:
-            there.append((it.title, same + 1))
-            todo.append((it, same, True, True))
+        alike = next((k for k, m in enumerate(was_made) if m and it.title and m.title == it.mark.split(":")[2] and k + 1 not in named), None)
+        if alike is not None and it.slide is None and was_made[alike].mark == it.mark:
+            there.append((it.title, alike + 1))
+        elif alike is not None:
+            raise Unclear(f'Slide {alike + 1} already has the title "{it.title}". To change or move that slide, send it with "slide": {alike + 1}; '
+                          "for another slide give it a title of its own.")
         else:
-            todo.append((it, same, stays, False))
+            todo.append((it, None if it.slide is None else it.slide - 1))
     ids = list(prs.slides._sldIdLst)
     whole = {id(x) for x, s, m in zip(ids, prs.slides, marks) if m.startswith(PAGE) and m == _stands(s)}
     old = {id(x): i for i, x in enumerate(ids)}       # where each slide stood
     page_of = {id(x): p for x, p in zip(ids, page_no) if p is not None}
-    made, model_of, shifted, was_at, lines, grounds = [], {}, [], {}, {}, {}
-    order, now, gone = list(ids), {}, []
-    added = {id(x) for x, m in zip(ids, was_made) if m}
-    fresh = {}
+    made, model_of, was_at, was_said, lines, grounds, gone, fresh = [], {}, {}, {}, {}, {}, [], {}
     # All of them are made first, behind the last slide. The old ones go when all are there: python-pptx names a slide by how many
     # there are, and one taken off in between made two slides of one name, of which only the last was kept.
-    for it, same, stays, done in todo:
-        if done:
+    for it, same in todo:
+        if it.only_goes:
             continue
-        at = (same if stays else n - _closing(look) if it.after is None else it.after) or 1
+        at = (it.after if it.after is not None else n - _closing(look) if same is None else same) or 1
         model = _model(look, at)
         dress = _like(look, model)
         how = PICTURE if ground == SHAPES and model in look.borrowed and source else ground
@@ -977,34 +1005,31 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
         slide = _blank(prs, look, model, SO, how, grounds.get(model))
         lines[id(slide)] = _said_everywhere(slide, look, model, it)
         new_id = prs.slides._sldIdLst[-1]
-        after = it.after if it.after is not None else old_after(was_made, same)
-        slide._element.cSld.set("name", f"{it.mark}:{'' if after is None else after}")
+        slide._element.cSld.set("name", it.mark)
         made.append((new_id, slide, it, _fill(slide, it, dress), same is not None, dress, how))
         model_of[id(new_id)] = model
         fresh[id(it)] = new_id
-        added.add(id(new_id))
         if same is not None:
             was_at[id(new_id)] = same
+            was_said[id(new_id)] = next((s.text_frame.text for s in prs.slides[same].shapes if s.name == "Title" and s.has_text_frame), "")
             gone.append(ids[same])
-            if stays:
-                order[order.index(ids[same])] = now[id(ids[same])] = new_id
-            else:
-                shifted.append(new_id)
-    for it, same, stays, done in todo:                # then each to its place
-        if done or stays:
-            if it.after is not None:
-                tail[it.after] = ids[same] if done else fresh[id(it)]
-            continue
-        at = n - _closing(look) if it.after is None else it.after
-        base = now.get(id(ids[at - 1]), ids[at - 1]) if at else None
-        spot = order.index(base) + 1 if at else 0
-        one = tail.get(it.after)                      # several behind one slide keep the order they were sent in
-        if one is not None and one in order[spot:] and all(id(x) in added for x in order[spot:order.index(one)]):
-            spot = order.index(one) + 1
-        order.insert(spot, fresh[id(it)])
-        tail[it.after] = fresh[id(it)]
+    # `after` is a slide as they are numbered now: each one goes into the gap behind it, those of one gap in the order they were sent
+    gaps: dict = defaultdict(list)
+    slots = list(ids)
+    for it, same in todo:
+        x = fresh.get(id(it), ids[same] if same is not None else None)
+        if same is not None:
+            slots[same] = x if it.after is None else None
+        if same is None or it.after is not None:
+            gaps[n - _closing(look) if it.after is None else it.after].append(x)
+    order = [x for k in range(n + 1) for x in ([slots[k - 1]] if k and slots[k - 1] is not None else []) + gaps[k]]
+    slot = {id(fresh.get(id(it), ids[same])): same for it, same in todo if same is not None}
+
+    def before(xs: list, x) -> set:
+        """The slides of the old deck that stand before this one."""
+        return {slot.get(id(y), old.get(id(y))) for y in xs[:next(i for i, y in enumerate(xs) if y is x)]} - {None}
+    shifted = [x for it, same in todo if same is not None and it.after is not None and before(order, x := fresh.get(id(it), ids[same])) != set(range(same))]
     lst = prs.slides._sldIdLst
-    order = [x for x in order if not any(x is g for g in gone)]
     for x in list(lst):
         lst.remove(x)
     for x in order:
@@ -1021,7 +1046,7 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
             plan.append(("new", 0))
             if look.shift is not None and model_of[id(x)] is not None:
                 first = model_of[id(x)] + 1 + look.shift[0]
-                _renumber(_number_things(_things(slides[i]), model_of[id(x)], look.shift, look.size[1]), first, i + 1 + look.shift[0], n, len(order))
+                changes[i] = _renumber(_number_things(_things(slides[i]), model_of[id(x)], look.shift, look.size[1]), first, i + 1 + look.shift[0], n, len(order))
             continue
         page = page_of.get(id(x))
         hit: list = []
@@ -1034,27 +1059,75 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
             changes[i] = hit
         plan.append(("new", 0) if page is None else ("number", page) if hit else ("old", page))
     got = Added([places[id(x)] + 1 for x, *_ in made], [places[id(x)] + 1 for x, _, _, _, again, *_ in made if again],
-                there, moved, plan, stuck, look.title is None or any(how == BARE for *_, how in made), {places[id(x)] + 1: a for x, _, _, a, *_ in made}, changes)
+                there, moved, plan, stuck, bool(made) and (look.title is None or any(how == BARE for *_, how in made)), {places[id(x)] + 1: a for x, _, _, a, *_ in made}, changes)
     got.titles = {places[id(x)] + 1: it.title for x, _, it, *_ in made}
     got.lines = {places[id(x)] + 1: lines[id(s)] for x, s, *_ in made if lines[id(s)]}
     got.models = {places[id(x)] + 1: [places[id(ids[i])] for i in sorted(look.ordinary, key=lambda i: abs(i - (model_of[id(x)] or 0))) if id(ids[i]) in places][:4]
                   for x, *_, how in made if how != BARE}
     got.grounds = {how for *_, how in made}
     got.shifted = [places[id(x)] + 1 for x in shifted]
+    got.was = {places[id(x)] + 1: was_said[id(x)] for x, _, _, _, again, *_ in made if again}
+    kept = {m.rest: places[id(x)] + 1 for x, m in zip(ids, was_made) if m and id(x) in places}
+    got.like = {places[id(x)] + 1: kept[rest] for x, _, it, _, again, *_ in made if not again and (rest := it.mark.rsplit(":", 1)[-1]) in kept}
+    got.lists = _lists(look, order, old, places)
+    got.ours = [i for i, s in enumerate(slides, 1) if (s._element.cSld.get("name") or "").startswith(MARK)]
+    got.frozen = all(m or i in look.borrowed or not any(t.text.strip() for t in look.pages[i]) for i, m in enumerate(was_made))
     got.order = [was_at.get(id(x), old.get(id(x))) for x in order]
-    if not made:
+    if not made and not shifted:
         return got
     if look.under is not None and not any(_unread(s) for s in look.borrowed.values()) and any(not it.under for _, _, it, *_ in made):
         got.under = look.under.text.strip()
     stamp(prs, {i for i, x in enumerate(order) if id(x) in whole})      # a page number that went up is no change to the page
-    _all_there(prs, items, len(order))
+    _all_there(prs, [it for it in items if not it.only_goes], len(order))
     save(deck)
-    _parts(deck, [(places[id(x)] + 1, it, area, dress) for x, _, it, area, _, dress, _ in made])
+    got.bare = _parts(deck, [(places[id(x)] + 1, it, area, dress) for x, _, it, area, _, dress, _ in made])
     return got
 
 
-def old_after(was_made: list, same: int | None) -> int | None:
-    return was_made[same].after if same is not None else None
+def recount(before, deck) -> int:
+    """After slides were moved, copied or taken off by other means: the page numbers printed on them say where they stand now. How many changed."""
+    from pptx import Presentation
+    was, prs = Presentation(str(before)), Presentation(str(deck))
+    stood = {x.get("id"): i for i, x in enumerate(was.slides._sldIdLst)}
+    n, new_n = len(stood), len(prs.slides)
+    look = _look(was)
+    if look.shift is None or [x.get("id") for x in prs.slides._sldIdLst] == list(stood):
+        return 0
+    by, done, whole = look.shift[0], 0, set()
+    for i, (x, slide) in enumerate(zip(prs.slides._sldIdLst, prs.slides)):
+        things, own = _things(slide), (slide._element.cSld.get("name") or "") == _stands(slide)
+        # a copy has a number of its own and shows the one of the slide it was made from
+        at = next((k for k in ([stood[x.get("id")]] if x.get("id") in stood else range(n)) if _number_things(things, k, look.shift, look.size[1])), None)
+        if at is not None and _renumber(_number_things(things, at, look.shift, look.size[1]), at + 1 + by, i + 1 + by, n, new_n):
+            done += 1
+            whole |= {i} if own else set()
+    if done:
+        stamp(prs, whole)                             # a page number that changed is no change to the page
+        prs.save(str(deck))
+    return done
+
+
+def _lists(look: Look, order: list, old: dict, places: dict) -> dict:
+    """{old slide, its number now: [(title, page number there, page number now)]} of the slides that list others with their page numbers and are not
+    right any more. Only what is read there counts: on two lines or more the title of another slide and the number that slide had."""
+    H, by = look.size[1], look.shift[0] if look.shift is not None else 0
+    titles = {i: t for i, t in _titles(look.pages, *look.size).items() if len(_plain(t.text)) >= 4}
+    now = {old[id(x)]: places[id(x)] for x in order if id(x) in old}
+    out = {}
+    for i, page in enumerate(look.pages):
+        rows: list = []
+        for t in sorted((t for t in page if t.kind == "text" and t.text.strip()), key=lambda t: t.box[1] + t.box[3]):
+            if rows and abs(rows[-1][0].box[1] + rows[-1][0].box[3] - t.box[1] - t.box[3]) < max(t.pt, 0.02 * H):
+                rows[-1].append(t)
+            else:
+                rows.append([t])
+        said = [(" ".join(t.text for t in r), _plain(" ".join(t.text for t in sorted(r, key=lambda t: t.box[0])))) for r in rows]
+        hits = [(t.text, j) for j, t in titles.items() if j != i and any(
+            _plain(t.text) in plain and str(j + 1 + by) in _INT.findall(text.translate(_DIGITS)) for text, plain in said)]
+        stale = [(t, j + 1 + by, now[j] + 1 + by) for t, j in hits if j in now and now[j] != j]
+        if len(hits) > 1 and i in now and (stale or len(order) != len(look.pages)):
+            out[now[i] + 1] = stale
+    return out
 
 
 def _all_there(prs, items: list, n: int) -> None:
@@ -1080,7 +1153,7 @@ def _said_everywhere(slide, look: Look, model: int | None, it: Item) -> list:
         said = " ".join(t.text.split())
         if not said or id(t) in numbers:
             continue
-        if (_plain(said) or said) in off:
+        if any((_plain(said) or said) == w or len(w) >= 12 and _plain(said).startswith(w) for w in off):      # a long line is also known by its beginning
             t.el.getparent().remove(t.el)
         elif said not in out and (_plain(said) or re.search(r"[$€£%]", said)):
             out.append(said)
@@ -1242,6 +1315,7 @@ def _fill(slide, it: Item, look: Look) -> dict:
         raise Unclear(f'The title "{it.title}" is too long for this deck\'s title place. Say it in at most {fit} letters.')
     tall = got["height_in"] * 72
     top = min(look.title_top, max(4 * k, low - tall))
+    T = max(T, min(top + tall + 0.02 * look.size[1], T + 0.2 * look.size[1]) if low > T - 0.02 * look.size[1] + 1 else T)
     _write(slide, (a, top, b, top + tall), [it.title], look, got["size_pt"], tink, tfont, tbold, look.side, name="Title")
     body = it.body
     if it.under and look.under is not None:
@@ -1285,8 +1359,8 @@ def _fill(slide, it: Item, look: Look) -> dict:
     return out
 
 
-def _parts(deck: Path, made: list) -> None:
-    """The native charts and tables, in the deck's font and colours."""
+def _parts(deck: Path, made: list) -> dict:
+    """The native charts and tables, in the deck's font and colours. {slide: the parts of its chart that are too small for a label}"""
     from pptx import Presentation
     from engines.forge import edits as E
     names = []
@@ -1307,14 +1381,17 @@ def _parts(deck: Path, made: list) -> None:
                 if not r["fits"]:
                     raise Unclear(f'The table of the slide "{it.title}" does not fit: {r["rows"]} rows. Send fewer rows or shorter cells, or make two slides of it.')
             names.append((at, r["shape"], what, it, look, area[what], font, ink, pt))
+    small: dict = {}
     if not names:
-        return
+        return small
     prs = Presentation(str(deck))
     slides = list(prs.slides)
     for at, name, what, it, look, box, font, ink, pt in names:
         shape = next(s for s in reversed(list(slides[at - 1].shapes)) if s.name == name and (s.has_chart if what == "chart" else s.has_table))
-        (_dress_chart if what == "chart" else _dress_table)(shape, it, look, box, font, ink, pt, look.size[1] / 540)
+        if left := (_dress_chart if what == "chart" else _dress_table)(shape, it, look, box, font, ink, pt, look.size[1] / 540):
+            small[at] = left
     prs.save(str(deck))
+    return small
 
 
 def _colours(look: Look, n: int, ink: str) -> list:
@@ -1327,7 +1404,7 @@ def _colours(look: Look, n: int, ink: str) -> list:
     return out[:n]
 
 
-def _dress_chart(shape, it: Item, look: Look, box, font: str, ink: str, pt: float, k: float) -> None:
+def _dress_chart(shape, it: Item, look: Look, box, font: str, ink: str, pt: float, k: float) -> list:
     from pptx.dml.color import RGBColor
     from pptx.enum.chart import XL_LABEL_POSITION, XL_TICK_LABEL_POSITION, XL_TICK_MARK
     from pptx.util import Pt
@@ -1346,6 +1423,7 @@ def _dress_chart(shape, it: Item, look: Look, box, font: str, ink: str, pt: floa
     round_ = c["kind"] in ("pie", "doughnut")
     points = sum(v is not None for vs in c["series"].values() for v in vs)
     stacked, line = c["kind"].startswith("stacked"), c["kind"] in ("line", "area")
+    small: list = []
     labels = round_ or points <= (12 if not line else 8)
     if round_:
         for i, col in enumerate(_colours(look, len(c["categories"]), ink)):
@@ -1379,12 +1457,14 @@ def _dress_chart(shape, it: Item, look: Look, box, font: str, ink: str, pt: floa
         d = plot.data_labels
         d.show_value, d.number_format, d.number_format_is_linked = True, c["format"], False
         d.font.size, d.font.name, d.font.color.rgb = size, latin, rgb(ink)
-        if stacked or c["kind"] in ("area", "doughnut"):
+        if stacked:
+            small = _label_the_parts(series, c, _colours(look, len(series), ink), box, size, latin)
+        elif c["kind"] in ("area", "doughnut"):
             cols = _colours(look, max(len(series), 1), ink)
             d.font.color.rgb = rgb("FFFFFF" if contrast(cols[0], "FFFFFF") > 2.5 else "202020")
         elif c["kind"] == "line":
             d.position = XL_LABEL_POSITION.ABOVE
-        elif not stacked:
+        else:
             d.position = XL_LABEL_POSITION.OUTSIDE_END
     for x in list(ch._chartSpace.iter(qn("a:latin"))):      # Arabic letters take the font named for them
         for tag in ("a:cs", "a:ea"):
@@ -1393,6 +1473,32 @@ def _dress_chart(shape, it: Item, look: Look, box, font: str, ink: str, pt: floa
                 e.tag = qn(tag)
                 e.set("typeface", arabic if tag == "a:cs" else latin)
                 x.addnext(e) if tag == "a:ea" else x.getparent().append(e)
+    return small
+
+
+def _label_the_parts(series: list, c: dict, cols: list, box, size, font: str) -> list:
+    """The labels inside the parts of a stacked chart, each in what can be read on its colour. A part that is thinner than its label gets none:
+    -5 stood white on the axis line. What was left out: ["Fuel, Q2: -5"]."""
+    from pptx.dml.color import RGBColor
+    from pptx.oxml import parse_xml
+    many = range(len(c["categories"]))
+    rows = [[v or 0 for v in vs] for vs in c["series"].values()]
+    whole = max(sum(max(r[i], 0) for r in rows) for i in many) - min(sum(min(r[i], 0) for r in rows) for i in many)
+    flat = c["kind"] == "stacked_bar"
+    room = 0.7 * (box[2] - box[0] if flat else box[3] - box[1])      # the axis words, the legend and the title take the rest
+    left = []
+    for s, col, (name, vs) in zip(series, cols, c["series"].items()):
+        d = s.data_labels
+        d.show_value, d.number_format, d.number_format_is_linked = True, c["format"], False
+        d.font.size, d.font.name, d.font.color.rgb = size, font, RGBColor.from_string("FFFFFF" if contrast(col, "FFFFFF") > 2.5 else "202020")
+        first = d._element[0]
+        for i, v in enumerate(vs):
+            needs = size.pt * (0.6 * len(f"{v:g}") + 0.6 if flat else 1.3) if v is not None else 0
+            if v is not None and whole and abs(v) / whole * room < needs:
+                first.addprevious(parse_xml(f'<c:dLbl xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:idx val="{i}"/><c:delete val="1"/></c:dLbl>'))
+                if v:
+                    left.append(f"{name}, {c['categories'][i]}: {v:g}")
+    return left
 
 
 def _dress_table(shape, it: Item, look: Look, box, font: str, ink: str, pt: float, k: float) -> None:
@@ -1794,6 +1900,43 @@ def _masked(d, boxes: list, k: float):
     return Drawn(im, out, d.only_picture, d.wordless, Counter("".join(x.text for x in out)), figures)
 
 
+def others_differ(was: bytes, deck, pdf, page, got: Added, plan: list) -> list | None:
+    """The slides, from 1, of which something else than the page number says other words than before, in the deck or in the PDF; None when it
+    could not be compared. was: the deck before, pdf: the PDF before (None: there was none), page: the new one."""
+    import io
+
+    from pptx import Presentation
+
+    from meshpool_harness import pdfium_lock as PL
+
+    def words(text: str) -> Counter:
+        return Counter(text.split())
+
+    def same(a: Counter, b: Counter, at: int) -> bool:
+        numbers = [(words(x), words(y)) for _, x, y in got.numbers.get(at, [])]
+        return a == b or not (a - b) - sum((x for x, _ in numbers), Counter()) and not (b - a) - sum((y for _, y in numbers), Counter())
+    try:
+        old, new = ([words("\n".join(t.text for t in _things(s))) for s in Presentation(f).slides] for f in (io.BytesIO(was), str(deck)))
+        out = {at + 1 for at, k in enumerate(got.order) if at + 1 not in got.places and not same(old[k], new[at], at)}
+        if pdf is not None:
+            texts = []
+            for f in (pdf, page):
+                with PL.document(f) as doc:
+                    texts.append([])
+                    for i in range(len(doc)):
+                        tp = doc[i].get_textpage()
+                        texts[-1].append(words(tp.get_text_range()))
+                        tp.close()
+            if len(texts[1]) != len(plan):
+                return None
+            out |= {at + 1 for at, (kind, k) in enumerate(plan) if kind != "new" and at + 1 not in [*got.places, *got.redrawn] and not same(texts[0][k], texts[1][at], at)}
+        return sorted(out)
+    except Exception as e:  # noqa: BLE001 - then nothing is said about the other slides
+        from meshpool_harness.docread import swallowed
+        swallowed(e, "deck_add.others_differ")
+        return None
+
+
 def plan_on_last(got: Added) -> list:
     """The plan when the pages come from the PDF made last time, not from the person's first one: the slides added then are pages of it."""
     out, page = [], 0
@@ -1825,7 +1968,7 @@ def check(pdf, drawn, got: Added, trust: bool, go_on=lambda: None) -> tuple:
                     now = PD._draw(new[at], f[0], s)
                     area = got.areas.get(at + 1, {}).get("words")
                     like = [PD._draw(new[i], f[0], s) for i in got.models.get(at + 1, []) if i < len(new)]
-                why = _unlike_the_others(now, like, area, PD.LONG / max(s)) or _hard_to_read(now)
+                why = _unlike_the_others(now, like, area, PD.LONG / max(s)) or _hard_to_read(now, got.lines.get(at + 1, []) + [t for _, was, t in got.numbers.get(at, []) for t in (was, t)])
                 if why:
                     got.off.append(at + 1)
                 if why := why or _seen(now, got.titles.get(at + 1, "")):
@@ -1873,14 +2016,14 @@ def _unlike_the_others(now, others: list, area: tuple | None, k: float) -> str:
     return ""
 
 
-def _hard_to_read(d) -> str:
-    """Pale words on a pale ground."""
+def _hard_to_read(d, theirs=()) -> str:
+    """Pale words on a pale ground, of those written new: the lines the other slides have too (theirs) are as pale there."""
     import numpy as np
 
     from meshpool_harness import pdf_deck as PD
-    image = np.asarray(d.image)
+    image, theirs = np.asarray(d.image), [PD._letters(t) for t in theirs]
     for x in d.lines:
-        if len(x.text) > 2 and x.tall >= 6 and (seen := PD._ink(image, [x])):
+        if len(x.text) > 2 and not any(x.text in t for t in theirs) and x.tall >= 6 and (seen := PD._ink(image, [x])):
             part = image[PD._around([x], image.shape)].reshape(-1, 3).astype(np.int16)
             far = np.abs(part - seen[0]).max(1)
             ink = part[far >= max(1, 0.9 * far.max())].mean(0)
