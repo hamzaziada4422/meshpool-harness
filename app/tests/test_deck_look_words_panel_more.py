@@ -277,7 +277,7 @@ def test_figures_by_name_and_minus_signs_in_steps(tmp_path):
     d.figures({"rent": "EUR 3m"})
     p = _steps(d, ("12 May", "Pay {rent}", "CFO"), ("20 May", "Tell the staff", "{rent} team"))
     save(d, tmp_path / "n.pptx")
-    assert [[plain(c.text) for c in r.cells] for r in tables(p.slide)[0].rows][1] == ["12 May", "Pay EUR 3m", "CFO"]
+    assert [[plain(c.text) for c in r.cells] for r in tables(p.slide)[0].rows] == [["12 May", "Pay EUR 3m", "CFO"], ["20 May", "Tell the staff", "EUR 3m team"]]
 
 
 @pytest.mark.parametrize("steps,table", [
@@ -303,8 +303,8 @@ def test_when_steps_are_a_table_and_that_nothing_is_lost(tmp_path, steps, table)
     ("The work is shared out and ends in July", [("12 May", "Call the bank", "CFO"), ("By June", "Sign the lease", "COO")], ["Date", "Step", "Owner"]),
     ("Le magasin ferme en juillet et les clés sont rendues", [("12 mai", "Appeler la banque", "DAF"), ("juin", "Rendre les clés du site", "Gérant")], ["Date", "Étape", "Responsable"]),
     ("يُغلق المتجر في يوليو وتُعاد المفاتيح", [("12 مايو", "الاتصال بالبنك وطلب الشروط", "المدير المالي"), ("يونيو", "إعادة المفاتيح إلى المالك", "المدير")], ["الموعد", "الخطوة", "المسؤول"]),
-    ("The board decides and the mill closes", [("14 January", "Board", "Decide on the mill."), ("June", "Operations", "Close the mill.")], ["Date", "", ""]),       # who comes before what
-    ("The board decides and the mill closes", [("By 12 May", "Board", "Decide"), ("By June", "Ops", "Close")], ["Date", "", ""]),
+    ("The board decides and the mill closes", [("14 January", "Board", "Decide on the mill."), ("June", "Operations", "Close the mill.")], None),       # who comes before what: all three headings or none
+    ("The board decides and the mill closes", [("By 12 May", "Board", "Decide"), ("By June", "Ops", "Close")], None),
     ("The board decides and the mill closes", [("As soon as we can", "Call the bank", "CFO"), ("Then", "Sign the lease", "COO")], None),                          # a row of headings that begins with an empty cell
     ("The lease costs less and the bank agrees to it", [("Buy", "Dear", "Ours"), ("Lease", "Cheap", "Theirs")], None),
     ("The lease ends and the stock moves to the port", [("12 May", "الاتصال بالبنك وطلب الشروط", "المدير المالي"), ("June", "إعادة المفاتيح إلى المالك", "المدير")], ["Date", "Step", "Owner"]),
@@ -316,7 +316,7 @@ def test_the_headings_of_steps_say_only_what_is_sure(tmp_path, title, steps, hea
     p = d.page(title)
     p.steps(p.body, *steps)
     assert save(d, tmp_path / "h.pptx")[0] == []
-    rows = [[plain(c.text) for c in r.cells] for r in tables(p.slide)[0].rows]
+    rows = [[plain(c.text) for c in r.cells][::-1 if d.rtl else 1] for r in tables(p.slide)[0].rows]         # from right to left the kit turns the columns itself
     assert rows[len(rows) - len(steps):] == [list(s) for s in steps] and rows[:-len(steps)] == ([heads] if heads else [])
 
 
@@ -390,7 +390,7 @@ def test_english_and_arabic_on_one_page_keep_the_side_of_the_deck(tmp_path, rtl)
     box, dots = named(prs.slides[0], "Panel")[0], circles(prs.slides[0])
     assert all((dot.mx > box.mx) == rtl for (dot,) in dots.values()) and sorted(dots) == [1, 2]
     shown, = tables(prs.slides[1])
-    assert (shown._tbl.tblPr.get("rtl") == "1") == rtl and plain(shown.cell(0, 0).text) == ("الموعد" if rtl else "Date")
+    assert shown._tbl.tblPr.get("rtl") != "1" and plain(shown.cell(0, 2 if rtl else 0).text) == ("الموعد" if rtl else "Date")         # turned by the kit, not by the table
     assert {par.get("rtl", "0") for par in shown._tbl.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}pPr")} == {"1" if rtl else "0"}
     assert "EUR 40k" in [f for _, f in items(prs)]
     drawn_right(tmp_path, "m.pptx")

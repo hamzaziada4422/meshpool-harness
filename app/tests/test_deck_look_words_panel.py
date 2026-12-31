@@ -263,11 +263,12 @@ def test_steps_with_an_owner_are_a_table(tmp_path, look):
     assert [f for f in faults if not (look.get("paper") and "empty" in f)] == []       # five rows are little for a sheet
     assert [k for k, _, _ in p.made] == ["steps"]
     table, = tables(p.slide)
-    rows = cells(table)
+    turned = bool(look.get("rtl"))                                                  # from right to left the kit turns the columns itself, the date stands on the right
+    rows = [r[::-1] if turned else r for r in cells(table)]
     assert [r for r in rows if r[0] == "12 May"] == [["12 May", "Call the bank", "CFO"]]
     assert [r[0] for r in rows if r[0][:1].isdigit()] == [x[0] for x in NEXT]
     assert not named(p.slide, "Panel") and items(opened(tmp_path / "s.pptx")) == []
-    first = table.cell(len(rows) - 1, 0).text_frame.paragraphs[0].runs[0]
+    first = table.cell(len(rows) - 1, 2 if turned else 0).text_frame.paragraphs[0].runs[0]
     assert first.font.bold and first.font.color.theme_color == D.MAIN
 
 
