@@ -8589,7 +8589,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         from meshpool_harness import providers as PV
         prov, model = PV.split(self.current_model())
         base, key = PV.endpoint(prov)
-        if not key or PV.key_problem(key) or prov == "chatgpt" or os.environ.get("MH_WIRE", "chat") != "chat":
+        # A model on the person's own computer needs no key here either, as for the chat itself. The judge of commands keeps
+        # asking for one: its answer lets a command run without the card.
+        keyless = not key and source != "command-judge" and PV.keyless_ok(base)
+        if not (key or keyless) or PV.key_problem(key) or prov == "chatgpt" or os.environ.get("MH_WIRE", "chat") != "chat":
             raise RuntimeError("no plain chat endpoint for the reviewer")
         from meshpool_harness.core import modelcaps as _MC
         body = {"model": model, "max_tokens": _MC.output_room(base, model, max_tokens), "temperature": 0,
