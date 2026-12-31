@@ -4615,22 +4615,20 @@ TOOLS = {
                       ["files", "questions"]),
     "document_tables": (document_tables, "Every table printed in `files` (documents, scans or folders) on clean sheets of an .xlsx, with page, unit and periods.",
                         {"files": {"type": "array", "items": S}, "save_as": S}, ["files"]),
-    "recalc_and_read": (recalc_and_read, "Recalculate an .xlsx in LibreOffice (file unchanged) and return computed "
-                        "values of `cells` (\"'Sheet'!B4\", ranges, names), a `sheet`, or the key outputs; lists every "
-                        "error cell and broken formula. save=true stores the values.",
+    "recalc_and_read": (recalc_and_read, "Recalculate an .xlsx (file unchanged) and return computed values of `cells` ('Sheet'!B4, ranges, names), a "
+                                         "`sheet`, or the key outputs; lists every error cell and broken formula. save=true stores the values.",
                         {"path": S, "cells": {"type": "array", "items": S}, "sheet": S, "save": BOOL}, ["path"]),
-    "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as numbers by year with checks. `pages` optional. Into Excel: fetch_financials with the same path.",
+    "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as numbers by year with checks. Into "
+                                         "Excel: fetch_financials with the same path.",
                         {"path": S, "pages": S}, ["path"]),
-    "company_logo": (company_logo, "A company's logo saved as a file in the folder, found on its own (logo libraries, then "
-                     "the company's website). Use when the user wants a logo; never ask them for the file first.",
+    "company_logo": (company_logo, "Find a company's logo and save it in the folder. Never ask the user for the file first.",
                      {"company": S, "website": S}, ["company"]),
-    "fetch_financials": (fetch_financials, "A company's audited statements fetched and spread into an .xlsx: every printed "
-                         "line, years across, totals as formulas, balance checks (Egypt and the Gulf from the results "
-                         "page, US filers from the SEC). Run first for a DCF or model. A report the user has (scanned "
-                         "or PDF, English or Arabic): give its `path`; unclear numbers are flagged, never guessed. `into`: the user's own workbook to fill.",
+    "fetch_financials": (fetch_financials, "A company's audited statements in an .xlsx: every printed line, totals as formulas, balance checks (Egypt, "
+                                           "the Gulf, US filers from the SEC). Run first for a DCF or model. A report the user has (scanned or PDF, "
+                                           "English or Arabic): give its `path`; unclear numbers are flagged. `into`: the user's own workbook to fill.",
                          {"company": S, "ticker": S, "country": S, "filename": S, "path": S, "pages": S, "into": S, "map": {"type": "object"}}, []),
-    "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
-                      "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
+    "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with source and date, and what "
+                                     "was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
     "edit_office_file": (edit_office_file, "Edit .docx, .xlsx, .xlsm, .pptx or a PDF form. operations: [{op,...}]; [] lists their fields. "
                          "Word: replace_text, insert_after, append_paragraph, delete_paragraph, format_text, "
@@ -4644,11 +4642,10 @@ TOOLS = {
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document (docx, pptx, xlsx, md to pdf; pdf to docx). `to`: the extension.",
                          {"path": S, "to": S, "output": S}, ["path", "to"]),
-    "find_icon": (find_icon, "Find icons by meaning in the open-licence sets; returns set:name and the SVG path. "
-                  "list_sets=true lists the sets.",
+    "find_icon": (find_icon, "Find icons by meaning; returns set:name and the SVG path. list_sets=true lists the sets.",
                   {"query": S, "set": S, "style": {"type": "string", "enum": ["outline", "filled", "duotone"]},
                    "limit": {"type": "integer"}, "list_sets": {"type": "boolean"}}, []),
-    "office_job_status": (office_job_status, "Result of an office job that was still running; of a stopped one, a draft of what it had made.",
+    "office_job_status": (office_job_status, "Result of an office job that was still running; of a stopped one, its draft.",
                           {"job_id": S}, ["job_id"]),
 }
 # The edit helpers: what an agent changing a deck or workbook itself needs, measured as the checks measure. They are
