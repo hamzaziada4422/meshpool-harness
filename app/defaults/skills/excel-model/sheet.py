@@ -122,6 +122,7 @@ def _words(cell, text):
 class Book:
     def __init__(self, colors=None, font="Calibri", rtl=False):
         self.when, self.units, self.cites, self.typed, self.later, self.rolls, self.tests, self.files = [], False, [], [], [], [], [], []
+        self.reds = set()
         self.wb, self.rtl, self.font, self.sheets, self.faults, self.sizes = Workbook(), rtl, font, [], [], {}
         self.wb.remove(self.wb.active)
         self.main = str((colors or {}).get("main", "1F6F68")).lstrip("#").upper()
@@ -223,6 +224,41 @@ class Book:
                         c.value = re.sub(r'(?i)(<>|=)(\s*)"(ok|check)"|(COUNTIF\([^()]*,\s*)"(ok|check)"(?=\s*\))|"(ok|check)"(?=\s*(?:=|<>))',
                                          lambda m: (m[1] or "") + (m[2] or "") + (m[4] or "") + f'"{self._t((m[3] or m[5] or m[6]).lower())}"', c.value)
 
+    def _red(self):
+        """The word of a check that fails is red: in the tables, and in every cell that only shows a check from elsewhere."""
+        said = {(t.sheet.ws.title.casefold(), r, 5): (self._t("check"),) for t in self.tests for r in range(t.first, t.last + 1)}
+        done, new = set(said), {}
+        for s in self.sheets:
+            for t in s.tables:
+                for row in s.ws.iter_rows(min_row=t.first, max_row=t.last, min_col=2, max_col=len(t.header)):
+                    for c in row:
+                        if (at := (s.ws.title.casefold(), c.row, c.column)) not in said and isinstance(c.value, str):
+                            words = tuple(w for w in t.bad if c.value == w or _live(c.value) and f'"{w}"' in c.value) or (_live(c.value) and _fails(self.wb, s.ws.title, c.value))
+                            if words:
+                                said[at] = new[c] = words
+        for ws in self.wb.worksheets if said else ():
+            for row in ws.iter_rows():
+                for c in row:
+                    to, steps = c, 20
+                    while steps and to is not None and to.data_type == "f" and isinstance(to.value, str) and re.fullmatch(_PLAIN, to.value):
+                        sh, r, k, *_ = next(_areas(to.value, to.parent.title))
+                        if words := said.get((sh.casefold(), r, k)):
+                            new[c] = words
+                            break
+                        to, steps = self.wb[sh]._cells.get((r, k)) if sh in self.wb.sheetnames else None, steps - 1
+        runs = []                                                              # one rule for cells that stand under each other
+        for c, words in sorted(new.items(), key=lambda t: (t[0].parent.title, t[0].column, t[0].row)):
+            if (c.parent.title.casefold(), c.row, c.column) in done or (c.parent.title, c.coordinate) in self.reds:
+                continue
+            self.reds.add((c.parent.title, c.coordinate))
+            if runs and runs[-1][2] == words and (z := runs[-1][1]).parent is c.parent and (z.column, z.row + 1) == (c.column, c.row):
+                runs[-1][1] = c
+            else:
+                runs.append([c, c, words])
+        for a, z, words in runs:
+            for w in words:
+                a.parent.conditional_formatting.add(f"{a.coordinate}:{z.coordinate}", _rule(w, "B3261E"))
+
     def _match(self):
         """Figures that the cell or line named in their source does not hold. In a table only a row with one typed figure can be told, and only
         when that figure stands near the cell that was named: a rank beside a name is not what the source is for."""
@@ -300,6 +336,7 @@ class Book:
         self._asks()
         self._match()
         self._ask()
+        self._red()
         self._sources(Path(path).resolve().parent)
         for s in self.sheets:
             s._finish()
@@ -504,13 +541,14 @@ class Sheet:
                 self.ws.cell(r, c).number_format = fmt
         self.ws.cell(t.first, 5).value = f'=IF(COUNTIF(E{t.first + 1}:E{t.last},"{ok}")=ROWS(E{t.first + 1}:E{t.last}),"{ok}","{bad}")'
         for word, color in ((ok, "2E7D4F"), (bad, "B3261E")):
-            self.ws.conditional_formatting.add(f"E{t.first}:E{t.last}", CellIsRule(operator="equal", formula=[f'"{word}"'], font=Font(color=color, bold=True)))
+            self.ws.conditional_formatting.add(f"E{t.first}:E{t.last}", _rule(word, color))
         self.book.tests.append(t)
         return t.at("Result", 0)
 
-    def table(self, header, rows, title="", total="", formats=None, mark=(), typed=True):
+    def table(self, header, rows, title="", total="", formats=None, mark=(), typed=True, bad=()):
         """header: the column names. rows: values and formulas. total: the name of a last row of sums, such as "Total": amounts are added, and dates,
-        words, shares and multiples are not. typed: its figures are typed in, so they are blue; False for page numbers and what a program worked out."""
+        words, shares and multiples are not. typed: its figures are typed in, so they are blue; False for page numbers and what a program worked out. bad: the word, or
+        words, that a check of your own gives when it fails: it shows in red. A check of two figures, "fails" and "check" are known without it."""
         ws, header = self.ws, [str(h) for h in header]
         rows = [[WORDS.get(v, v) if isinstance(v, str) and not isinstance(v, Source) else v for v in r] + [None] * (len(header) - len(r)) for r in rows]
         rows = [[_label(r[0], header, self.book.wb), *r[1:]] for r in rows]
@@ -570,6 +608,10 @@ class Sheet:
             if name not in formats and shares and max(map(abs, shares)) < 1 and len(shares) == sum(r[c] not in (None, "", 0) for r in rows):
                 self.book.faults.append(f'{ws.title}: "{name}" holds figures under 1 such as {shares[0]:g}: when they are shares, give formats={{"{name}": "0.0%"}}')
         t = Table(self, header, first, first + len(rows) - 1, total)
+        t.bad = [bad] if isinstance(bad, str) else [str(w) for w in bad]
+        said = " ".join(str(v) for r in rows for v in r)
+        if gone := [w for w in t.bad if w not in said]:
+            raise ValueError(f"bad names {gone}, and no cell of this table gives that word")
         self.tables.append(t)
         self.row = first + len(body) + 1
         return t
@@ -1101,6 +1143,49 @@ def _parts(text, marks):
             out += [text[start:i].strip(), ch]
             start = i + 1
     return [*out, text[start:].strip()]
+
+
+def _rule(word, color):
+    return CellIsRule(operator="equal", formula=['"' + word.replace('"', '""') + '"'], font=Font(color=color, bold=True))
+
+
+def _fails(wb, sheet, v):
+    """(the word that this formula gives when two figures that should be one are not,), or () when it is no such check: IF(ABS(a-b)<1,"passes","fails"),
+    also behind another IF. The words this file and its guide use for a failed check are known in any formula of two words."""
+    if not (m := re.fullmatch(r"(?s)=?\s*IF\((.*)\)\s*", v, re.I)) or len(args := _parts(m[1], ",")[::2]) != 3 or m[1].count("(") != m[1].count(")"):
+        return ()
+    ask, *two = args
+    words = [w[1].replace('""', '"') if (w := re.fullmatch(r'"((?:[^"]|"")*)"', a)) else None for a in two]
+    if None in words:                                                          # IF(ISNUMBER(..),IF(..),"no"): the inner one says which word is bad
+        k = words.index(None)
+        got = _fails(wb, sheet, two[k])
+        return got if got and words[1 - k] in (None, *got) else ()
+    if own := [w for w in words if w.casefold() in ("fails", "check", AR["check"])]:
+        return tuple(own[:1]) if len(set(words)) == 2 else ()
+    bits = _parts(ask, "<>=")
+    sides, op = [b for b in bits[::2] if b], "".join(bits[1::2])
+    if len(sides) != 2 or not all(words) or words[0] == words[1]:
+        return ()
+
+    def apart(t, steps=5):                                                     # the difference of two figures, there or in the cell it names
+        t = t.strip().lstrip("=")
+        if m := re.fullmatch(r"(?is)(?:ABS|ROUND)\((.*)\)", t):
+            return apart(_parts(m[1], ",")[0], steps)
+        if re.fullmatch(_PLAIN, "=" + t):
+            sh, r, c, *_ = next(_areas(t, sheet))
+            x = wb[sh]._cells.get((r, c)) if sh in wb.sheetnames else None
+            return bool(steps and x is not None and _live(x.value) and apart(x.value, steps - 1))
+        cut = _parts(t, "+-")
+        return len(cut) > 2 and len(_parts(t, "*/^&")) == 1 and all(p and not re.fullmatch(r"[\d.,%]+", p) for p in cut[::2])
+    left = apart(sides[0])
+    room = sides[1] if left else sides[0]
+    if not left and not apart(sides[1]) or not re.fullmatch(r"[\d.]+", room):
+        return ()
+    if op in ("=", "<>"):
+        return (words[op == "="],) if float(room) == 0 else ()
+    if op not in ("<", "<=", ">", ">=") or "ABS(" not in (sides[0] if left else sides[1]).upper():
+        return ()
+    return (words[(op[0] == "<") == left],)
 
 
 def _gives(wb, sheet, v, steps=20):
