@@ -16,7 +16,7 @@ from pathlib import Path
 
 from engines.sheets import effect, logic, shake
 from engines.sheets import words as W
-from engines.sheets.graph import Book, Cell, _far, _neat, is_check, once, verdict, walk
+from engines.sheets.graph import Book, Cell, _far, _neat, is_check, once, terms, verdict, walk
 from engines.sheets.logic import show
 from meshpool_harness import xl_cells as XC
 from meshpool_harness import xl_functions
@@ -347,7 +347,7 @@ class _Audit:
             elif rule == "X3":
                 if any(x["rule"] == "not_equal" and (k := effect._key(b, x["where"])) and (k[0], k[2]) == (cells[0][0], cells[0][2]) for x in self.found):
                     continue
-                self.say("balance", "balance sheet that doesn't balance", cells, f"assets and what stands against them are {show(abs(f.get('measured') or 0))} apart", "The two sides of a balance sheet are equal",
+                self.say("balance", "balance sheet that doesn't balance", cells, f"assets and what stands against them are {show(abs(m))} apart" if (m := f.get("measured")) else "assets are not equal to what stands against them", "The two sides of a balance sheet are equal",
                          "Find the line that is missing on one side; it is no figure to type in", unknown="which line is off isn't known, so the effect isn't known either")
             else:
                 said, _, rest = f["message"].partition(". ")
@@ -418,7 +418,7 @@ class _Audit:
         if not keys and flag and _kit()._master_passes(flag[1], flag[2]) is False and effect._key(b, flag[0]) in b.cells and not self._counts(effect._key(b, flag[0])):
             self.flag = effect._key(b, flag[0])
             keys[self.flag] = None
-        keys = [k for k in keys if k[1] not in judged.get(k[0], ()) and self._at(k) not in named and not XC.is_error(b.cells[k].v) and not shake.passes(b, b.cells[k])]
+        keys = [k for k in keys if k[1] not in judged.get(k[0], ()) and self._at(k) not in named and not XC.is_error(b.cells[k].v) and not _nil(b.cells[k]) and not shake.passes(b, b.cells[k])]
         bad = set(keys)
         for k in keys:
             x = b.cells[k]
@@ -451,6 +451,13 @@ class _Audit:
                     c not in q and (z := q.get(x.c)) is not None and z.tree is not None and shake._bare_shape(z) == shake._bare_shape(x) for q in b.by_sheet[x.sheet].values()):
                 note = y.v.strip()
                 break
+        if not note and x.num:                    # on another sheet or row: the figure itself, and for one of two digits the name of its row too
+            n = abs(x.v)
+            as_said = {f"{n:{f}}" for f in (",.0f", ".0f", ",.1f", ".1f", ",.2f", ".2f") if abs(float(f"{n:{f[-3:]}}") - n) < 1e-9}
+            rx = re.compile(r"(?<![\d.,])(?:" + "|".join(map(re.escape, sorted(as_said) or ["$^"])) + r")(?![\d]|[.,]\d)")
+            sure, name = len(re.sub(r"\D", "", f"{n:.2f}").strip("0")) > 2, W.norm(b.name(x)).strip()
+            note = next((y.v.strip() for y in b.cells.values() if y.f is None and isinstance(y.v, str) and len(y.v.split()) >= 5 and rx.search(y.v)
+                         and (sure or name and name in W.norm(y.v))), "")
         return f"'{note[:120]}'" if note else ""
 
     def _counts(self, k: tuple) -> bool:
@@ -466,8 +473,8 @@ class _Audit:
         for x in b.formulas:
             if not (shake.is_gap(b, x) or shake.met(b, x)) or is_check(x) or shake._one_zero(x) or W.limit(b.name(x)) or W._has(b.name(x), _ROOM):
                 continue
-            size = max((abs(y.v) for y in b.reads(x) if y.num), default=0)
-            if abs(x.v) <= max(0.011, 1e-6 * size):
+            sides = [y for y in b.reads(x) if y.num]
+            if abs(x.v) <= max(0.011, 1e-6 * max((abs(y.v) for y in sides), default=0)) or len(sides) == 2 and logic.other_time(b, *sides):
                 continue
             line = [y for y in b.by_sheet[x.sheet][x.r].values() if y.key != x.key and y.num and shake.is_gap(b, y)]
             out[x.key] = shake.is_gap(b, x) and bool(x.sheet in judged or shake.meant_nil(b, x) or W._has(b.name(x), _EVEN) or any(abs(y.v) <= 0.011 for y in line))
@@ -610,6 +617,14 @@ def _small(x: Cell) -> bool:
     """=IF(B8<0.001,1,0): 1 when a difference is next to nothing. What 1 and 0 mean in any other shape only the master check tells."""
     t = x.tree
     return shake._one_zero(x) and t[2][1] == ("n", 1.0) and t[2][0][0] == "o" and t[2][0][1] in ("<", "<=") and t[2][0][3][0] == "n" and abs(t[2][0][3][1]) < 1
+
+
+def _nil(x: Cell) -> bool:
+    """=ROUND(C44-C45,2) that is 0: the two sides agree, and no 0 for "no" as in =IF(C44=C45,1,0)."""
+    t = x.tree
+    while t is not None and t[0] == "f" and t[1] in ("ROUND", "ABS") and t[2]:
+        t = t[2][0]
+    return t is not None and x.num and abs(x.v) <= 0.011 and {s > 0 for s, n in terms(t) if any(m[0] == "r" for m in walk(n))} == {True, False}
 
 
 def _outside(f: str) -> bool:

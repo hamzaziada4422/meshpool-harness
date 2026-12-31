@@ -564,6 +564,15 @@ def _reads_rows(formula, rows) -> bool:
     return any(int(m.group(1)) in rows for m in re.finditer(r"(?<![A-Za-z_$])\$?[A-Z]{1,3}\$?(\d+)(?!\d)", f))
 
 
+def _time_over(ws, row: int, c: int):
+    """The year or month at the head of a cell's column: two balance sheets may stand one below the other."""
+    for r in range(row - 1, 0, -1):
+        v = ws.cell(r, c).value
+        if (p := W.period(v)) and (not _num(v) or all(x.value is None or W.period(x.value) or isinstance(x.value, str) and W.unit(x.value) for x in ws[r])):
+            return p
+    return None
+
+
 def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
     """Balance sheet balances and the cash flow's closing cash equals the balance sheet's cash, every period, to the
     cent (the forge rule allows half a unit; a recomputation does not)."""
@@ -579,7 +588,7 @@ def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
             else:
                 l_, e_ = (vals.get(ws.title, f"{L}{rows[k]}") for k in ("liabilities", "equity"))
                 le = l_ + e_ if _num(l_) and _num(e_) else None
-            if _num(a) and _num(le):
+            if _num(a) and _num(le) and len({_time_over(ws, r, c) for k, r in rows.items() if k == "assets" or (k == "liab_equity") == ("liab_equity" in rows)}) == 1:
                 cmp.compared += 1
                 if abs(a - le) > max(0.01, 1e-7 * abs(a)):
                     cmp.out.append(_finding(

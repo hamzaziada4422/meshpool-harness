@@ -21,7 +21,7 @@ from functools import lru_cache
 from itertools import islice
 
 from engines.sheets import words as W
-from engines.sheets.graph import Book, Cell, Line, Table, _far, _neat, is_check, terms, walk
+from engines.sheets.graph import _ANY_HEAD, Book, Cell, Line, Table, _far, _neat, is_check, terms, walk
 from engines.sheets.logic_beside import Beside
 from engines.sheets.logic_meaning import Meaning
 from engines.sheets.logic_more import More
@@ -1397,7 +1397,10 @@ class Logic(Parts, More, Meaning, Beside):
         if by == "format" or self.b.kind(y) in W.MONEY:
             return True
         name, unit_, _ = self.b.row_name(*y.key)
-        head = getattr(self.b.header(*y.key), "text", "") or ""
+        over = self.b.header(*y.key)
+        head = getattr(over, "text", "") or ""
+        if unit_ and head and not over.period and float(y.v).is_integer() and not W.unit(head) and not W.total(head) and not _ANY_HEAD & set(W.norm(head).split()):
+            unit_ = ""                                             # whole numbers under "Employees" in a list with a currency for each company: a count (31 Dec 2026)
         return any(W.unit(t) == "money" for t in (unit_, head, *re.findall(r"\(([^()]*)\)", f"{name} {head}"), name.rpartition(",")[2] if "," in name else "") if t)
 
     def _each(self, n) -> list:
@@ -1804,7 +1807,8 @@ class Logic(Parts, More, Meaning, Beside):
                 z = [x for x in on[sh] if said(b.name(x), v)]
                 a = [x for x in on[sh] if said(b.name(x), u) and not said(b.name(x), v)] if z else []
                 for x in a:
-                    y = next((y for y in z if (y.c == x.c or y.r == x.r) and not b.is_ratio(y)), None) or (z[0] if len(z) == len(a) == 1 else None)
+                    now = [y for y in z if not other_time(b, x, y)]
+                    y = next((y for y in now if (y.c == x.c or y.r == x.r) and not b.is_ratio(y)), None) or (now[0] if now and len(z) == len(a) == 1 else None)
                     if y is not None and not b.is_ratio(x) and abs(x.v - y.v) > max(0.01, 1e-3 * abs(x.v)) and not self._numbering(x, y):
                         self.say("not_equal", y, f"it is {show(y.v, y)} while {b.called(x)} ({x.at}) is {show(x.v, x)}", f"{what} have to be equal ({show(abs(x.v - y.v))} apart)", "Find the line that is missing or wrong")
                         if self.out and self.out[-1]["rule"] == "not_equal" and self.out[-1]["where"] == y.where:
@@ -2102,6 +2106,16 @@ _MEET = ((W._phrases("total source|source total|total des ressource|total ressou
          (W._phrases("total asset|total actif|total de l'actif|اجمالي الاصول|مجموع الاصول"),
           W._phrases("total liabilities and equity|total equity and liabilities|total liability and equity|total equity and liability|total passif|total du passif|اجمالي الخصوم وحقوق الملكية|مجموع الخصوم وحقوق الملكية"),
           "Assets and what finances them"))
+
+
+def other_time(b: Book, x: Cell, y: Cell) -> bool:
+    """Their headings or their rows name two different years or months: the total of 2025 doesn't have to meet the one of 2026."""
+    def said(z: Cell) -> tuple:
+        texts = [t for t in (getattr(b.header(*z.key), "text", ""), b.name(z), *(t for c, t in b._line(z.sheet, z.r)[0] if c < z.c)) if t]
+        heads = [t.heads[i].period for t, _, i in b.place.get(z.key, ()) if t.heads[i].period]
+        return {y for t in texts for y in W.years(t)} | {n for k, n in heads if k == "Y"}, {p for t in texts if (p := W.period(t))} | set(heads)
+    (u, p), (v, q) = said(x), said(y)
+    return bool(u and v and not u & v or p and q and not p & q and {k for k, _ in p} & {k for k, _ in q})
 
 
 def _shape(tree, at: Cell | None = None) -> str:
