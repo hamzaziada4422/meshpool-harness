@@ -3,7 +3,7 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
 
     import os, sys; sys.path.insert(0, os.environ["TMPDIR"])      # where this file is in a chat
     from sheet import Book
-    b = Book()                                                    # rtl=True for Arabic, colors=dict(main="24527A")
+    b = Book(small=True)                                          # rtl=True for Arabic, colors=dict(main="24527A")
     s = b.sheet("Inputs", "Inputs for the 2027 budget", "Blue figures may be changed.")
     x = s.inputs([("Price rise", 0.03, "0.0%", "Offer of 4 December"), ("Export contracts", 128, "#,##0", "The two contracts of November")])
     s = b.sheet("Budget", "Sales grow 9% in 2027, most of it from exports", "EGP million")
@@ -11,12 +11,13 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
                 [["Home", 410, "=[2026]*(1+" + x["Price rise"] + ")", "=[2027]/[2026]-1"], ["Export", 95, "=" + x["Export contracts"], "=[2027]/[2026]-1"]],
                 formats={"Growth": "0.0%"}, total="Total")
     s.note("Export follows the two contracts signed in November.")
-    b.sheet("Checks", "Checks").checks([("Total ties to the ledger", "=" + t.at("2026", "Total"), 505)])
+    s.checks([("Total ties to the ledger", "=" + t.at("2026", "Total"), 505)], title="Checks")
     b.save("Budget 2027.xlsx")
 
 - One row for each thing: a list of buyers or risks is a table, not lines of text in one cell. "=[Name]*2" is the cell of that column in the same row. t.at("2027") is the column for a formula on any sheet, t.at("2027", "Export") one cell. total="Total" adds a row of sums.
-- Few sheets: tables stand under each other on one, each with its title=, a column of words last. The front sheet is made first and filled last: a = b.sheet("Answer", "the answer in a sentence"), then a.table(...) of the few results and the word of checks(). s.sources() after s.checks([...]) puts
-  the sources on that sheet too.
+- Few sheets: tables stand under each other on one, each with its title=, a column of words last. The front sheet is made first and filled last: a = b.sheet("Answer", "the answer in a sentence"), then a.table(...) of the few results and the word of checks().
+  small=True tells each source beside its input and makes no sheet for sources or checks. For a large model leave it out: a sheet Sources, or s.sources() after s.checks([...]) to put them on that sheet.
+- Their data is a workbook: b = Book(small=True, file="Sales 2026.xlsx") puts your sheets before theirs, which stay as they are. Read them by formula ("=SUMIFS('Sales'!C2:C90,'Sales'!A2:A90,[Site])"), never typed again. Save under another name or in another folder: theirs is not written over.
 - formats: by column, as Excel writes them ("0.0%", "0.0x", "#,##0"). mark=["Export"] brings out rows by their first cell. bad="breach": the word of a check of your own that shows red. b.words(text): words out of a document that are no formula, also when they start with "=".
 - Where a figure comes from, in inputs() or any cell of a table: b.source("Lease", file="lease.pdf", page=7, quote="...", date=...), cell="Costs!B4" in a workbook, for the web url= and read= (the day), and other=(210, "Website", "why the first is used") when a second one disagrees. A figure you
   chose: b.assumption("why"). save() compares each figure with the cell of the file that you named. inputs(..., info=["Shops"]): there to be read, no formula needs it.
@@ -59,7 +60,7 @@ AR = {"Source": "المصدر", "File": "الملف", "Page": "الصفحة", "C
       "Where two sources disagree": "حيث يختلف مصدران", "Figure": "الرقم", "Used": "المستخدم", "Other figure": "الرقم الآخر", "Other source": "المصدر الآخر", "Why the first is used": "لماذا استُخدم الأول",
       "Input": "المدخل", "Value": "القيمة", "Check": "الفحص", "Found": "الموجود", "Should be": "المطلوب", "Difference": "الفرق", "Result": "النتيجة", "All checks": "كل الفحوص", "ok": "مطابق", "check": "غير مطابق",
       "Place": "الموضع", "File or link": "الملف أو الرابط", "step": "الخطوة", "down": "رأسيًا", "across": "أفقيًا", "the middle is the result of today": "الوسط هو نتيجة اليوم",
-      "another source differs": "مصدر آخر يختلف", "for information": "للعلم", "closing is the first opening and every move": "الرصيد الأخير هو أول رصيد وكل الحركات"}
+      "another source differs": "مصدر آخر يختلف", "Used instead of": "استُخدم بدلًا من", "for information": "للعلم", "closing is the first opening and every move": "الرصيد الأخير هو أول رصيد وكل الحركات"}
 MONTHS = "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر".split()
 WIDEST, LONG = 60, 22          # a column of words is at most this wide and then wraps; from here on it can give way
 
@@ -123,11 +124,17 @@ def _words(cell, text):
 
 
 class Book:
-    def __init__(self, colors=None, font="Calibri", rtl=False):
+    def __init__(self, colors=None, font="Calibri", rtl=False, small=False, file=None):
+        """small: each source is told beside its input, with its words, and the checks of the balances stand under the working: no sheet is made for
+        them. file: the person's own workbook. The new sheets go before theirs, which stay as they are and are read by formula ("=Sales!C4")."""
         self.when, self.units, self.cites, self.typed, self.later, self.rolls, self.tests, self.files = [], False, [], [], [], [], [], []
-        self.reds, self.grids, self.home = set(), [], None
-        self.wb, self.rtl, self.font, self.sheets, self.faults, self.sizes = Workbook(), rtl, font, [], [], {}
-        self.wb.remove(self.wb.active)
+        self.reds, self.grids, self.home, self.rolled = set(), [], None, None
+        self.small, self.file, self.theirs = small, file and Path(file), []
+        self.wb, self.rtl, self.font, self.sheets, self.faults, self.sizes = Workbook() if not file else load_workbook(file, rich_text=True, keep_vba=self.file.suffix.lower() == ".xlsm"), rtl, font, [], [], {}
+        if file:
+            self.theirs = [*self.wb._sheets]
+        else:
+            self.wb.remove(self.wb.active)
         self.main = str((colors or {}).get("main", "1F6F68")).lstrip("#").upper()
         r, g, b = (int(self.main[i:i + 2], 16) for i in (0, 2, 4))
         self.tint = "".join(f"{round(255 - (255 - c) * 0.12):02X}" for c in (r, g, b))
@@ -135,7 +142,7 @@ class Book:
     def sheet(self, name, title, under=""):
         """A sheet with its message in the first row and, under it, what it is, the unit and the date."""
         clean = re.sub(r"[\[\]:*?/\\]", " ", str(name)).strip()[:31]
-        s = Sheet(self, self.wb.create_sheet(clean), str(title), str(under or ""))
+        s = Sheet(self, self.wb.create_sheet(clean, self.wb._sheets.index(self.theirs[0]) if self.theirs else None), str(title), str(under or ""))
         self.sheets.append(s)
         return s
 
@@ -152,10 +159,12 @@ class Book:
         when = self._day(date) if date else f"{self._t('Read on').lower()} {self._day(read)}" if read else ""
         place = (f"{self._t('page')} {page}" if re.search(r"\d", str(page)) else str(page)) if page else ""
         s = Source(", ".join([say, *(x for x in (place, str(cell or ""), when) if x and x not in name)]))
+        if self.small and str(quote or "").strip():
+            s = Source(f'{s}: "{str(quote).strip()}"')
         if other:
             if len(other) != 3 or not str(other[2] or "").strip():
                 raise ValueError(f"{name}: other is (the other value, its source, why the first is used)")
-            s = Source(f"{s} ({self._t('another source differs')})")
+            s = s if self.small else Source(f"{s} ({self._t('another source differs')})")
         s.on = {"Source": str(name), "File": Path(file) if file else None, "Page": page, "Cell": cell, "Words": quote, "Date": date,
                 "Link": url if not url or "://" in url else "https://" + url, "Read on": read, "other": other}
         return s
@@ -178,6 +187,25 @@ class Book:
         _words(cell, source)
         if getattr(source, "on", None):
             self.cites.append((cell, source, None))
+
+    def _told(self, folder):
+        """The sources of a small book: beside each figure stands also what another source says, and a click opens the file or the address."""
+        for cell, s, of in self.cites:
+            if s.on["other"]:
+                v, name, why = s.on["other"]
+                shown = _shown(v, _whole(v, of[2])) if of and type(v) in (int, float) else str(v)
+                _words(cell, f"{cell.value}. {self._t('Used instead of')} {shown} ({name}): {why}")
+            if s.on["Link"] and not s.on["Read on"]:
+                self.faults.append(f'{cell.parent.title}: "{s.on["Source"]}" has an address and no day: give read=, the day it was read')
+            if s.on["File"] and s.on["File"].exists():
+                self.files.append((cell, s.on["File"].resolve(), s.on["Cell"] if "!" in str(s.on["Cell"]) else None))
+            elif s.on["Link"]:
+                _link(cell, self, target=s.on["Link"])
+            if s.on["File"] and not s.on["File"].exists():
+                self.faults.append(f"{cell.parent.title}: {s.on['File']} was not found, so nothing leads to it: give its path from the folder the script runs in")
+        self.cites = []
+        for cell, file, place in self.files:                                   # from where this copy of the workbook stands
+            _link(cell, self, target=_beside(file, folder), location=place)
 
     def _sources(self, folder):
         """The sheet Sources: a row for each, a link from every cell that names it and from the row to the file or the address."""
@@ -374,11 +402,14 @@ class Book:
         for cell, text in self.later:                                          # lines of tabs that were not there yet
             cell.value = re.sub(r"\[([^\[\]]+)\]", lambda m: self._line(m[1], cell.column) or _raise(KeyError(f"{cell.parent.title}!{cell.coordinate}: there is no line {m[1]!r}")), text)
         self.later = []
-        path = _free(Path(path))
+        path = Path(path)
+        if self.file and self.file.suffix.lower() == ".xlsm":                  # with their macros it opens under no other ending
+            path = path.with_suffix(".xlsm")
+        path = _free(path, self.file)
         if self.rolls:                                                         # balances that no checks() has taken up
             old, ok, bad = self.tests[0] if self.tests else None, self._t("ok"), self._t("check")
-            page = old.sheet if old else self.home or self.sheet(self._t("Checks"), self._t("Checks"))
-            more = page.checks([])
+            page = old.sheet if old else self.home or self.small and self.rolled or self.sheet(self._t("Checks"), self._t("Checks"))
+            more = page.checks([], title=self._t("Checks") if page is self.rolled and not old else "")
             if old:
                 m = page.ws.cell(old.first, 5)
                 m.value = f'=IF(AND(COUNTIF(E{old.first + 1}:E{old.last},"{ok}")=ROWS(E{old.first + 1}:E{old.last}),{more.split("!")[-1]}="{ok}"),"{ok}","{bad}")'
@@ -388,20 +419,28 @@ class Book:
         self._still()
         self._aligned()
         self._red()
-        self._sources(Path(path).resolve().parent)
+        (self._told if self.small and not self.home else self._sources)(Path(path).resolve().parent)
         for s in self.sheets:
             s._finish()
         pages = sum(s.pages for s in self.sheets)
         for ws in self.wb.worksheets:
-            if ws not in [s.ws for s in self.sheets]:
+            if ws not in [s.ws for s in self.sheets] and ws not in self.theirs:
                 pages += _by_hand(ws, self.rtl) or 0
         _unsigned(self.wb)
         self.wb.properties.identifier = MADE
+        if self.theirs:                                                        # it opens on the answer; two selected sheets would be changed together
+            self.wb.active, self.wb.properties.lastModifiedBy = 0, None
+            for ws in self.wb._sheets:
+                for v in getattr(ws, "views", None) and ws.views.sheetView or ws.sheetViews.sheetView:
+                    v.tabSelected = ws is self.wb._sheets[0]
         self.wb.save(str(path))
-        print(f"{path}: {len(self.wb.worksheets)} sheets, about {pages} printed pages")
+        own = len(self.wb._sheets) - len(self.theirs)
+        print(f"{path}: {own} sheets, about {pages} printed pages" + (f", and behind them the {len(self.theirs)} of {self.file.name}" if self.theirs else ""))
+        if self.theirs and (gone := _gone(self.file, path)):
+            self.faults.append(f"The {_list(gone)} on the sheets of {self.file.name} can't be kept here: make a workbook of its own instead (Book without file=), with each figure's cell as its source")
         small = [s.ws.title for s in self.sheets[1:] if s.full < 0.4 and not s.ws._charts]
         if len(small) > 2:
-            print(f"{_list(small)} fill less than half a page each: on one sheet they are easier to read, as tables under each other, each with its title=")
+            print(f"{_list(small)} fill less than half a page each: on one sheet they are easier to read, as tables under each other, each with its title=" + ("" if self.small else ". Book(small=True) puts the sources beside their inputs and the checks under the working"))
         for f in dict.fromkeys(self.faults):
             print(f)
         broad = [s.ws.title for s in self.sheets if s.ws.print_title_cols]
@@ -535,6 +574,7 @@ class Sheet:
         rows = [(first, [opening] + [f"=[{last} -1]"] * (n - 1)), *moves, (last, [f"={letter(k)}{top}+SUM({letter(k)}{top + 1}:{letter(k)}{top + len(moves)})" for k in range(lead + 1, lead + n + 1)])]
         t = self.lines([(r[0], r[1], r[2] if len(r) > 2 and r[2] else fmt, *r[3:]) for r in rows], title=title, mark=[last])
         a, z = letter(lead + 1), letter(lead + n)
+        self.book.rolled = self
         self.book.rolls.append((f"{name}: {self.book._t('closing is the first opening and every move')}", "=" + _ref(self.ws, f"{z}{t.last}"),
                                 f"={_ref(self.ws, f'{a}{t.first}')}+SUM({_ref(self.ws, f'{a}{t.first + 1}:{z}{t.last - 1}')})"))
         return t
@@ -650,6 +690,7 @@ class Sheet:
         middle = t._cell(steps, steps + 1)
         self.book.grids.append((self, title, formula, (n1, c1), (n2, c2)))
         if result:
+            self.book.rolled = self
             self.book.rolls.append((f"{title}: {t_('the middle is the result of today')}", "=" + middle, "=" + result.lstrip("=")))
         return middle
 
@@ -1026,7 +1067,22 @@ def _by_hand(ws, rtl=False):
 MADE = "meshpool sheet.py"      # in the properties of a workbook that save() wrote
 
 
-def _free(path):
+def _gone(file, made):
+    """What stood in their workbook and is not in the copy that openpyxl wrote: it drops these without a word."""
+    kinds = {"shapes or text boxes": (r"xl/drawings/drawing", rb"<(?:\w+:)?(?:sp|cxnSp|grpSp)[ >]"), "charts": (r"xl/charts/chart\d", b""), "pictures": (r"xl/media/", b""),
+             "pivot tables": (r"xl/pivotTables/pivot", b""), "form controls": (r"xl/ctrlProps/", b""), "slicers": (r"xl/(?:slicers|timelines)/", b""),
+             "threaded comments": (r"xl/threadedComments/", b""), "sparklines": (r"xl/worksheets/sheet", rb"<x14:sparkline[ >]"),
+             "conditional formats of newer Excel": (r"xl/worksheets/sheet", rb"<x14:cfRule[ >]"), "lists of newer Excel": (r"xl/worksheets/sheet", rb"<x14:dataValidation[ >]")}
+    out = []
+    with zipfile.ZipFile(file) as a, zipfile.ZipFile(made) as z:
+        for what, (names, inside) in kinds.items():
+            has = [sum(len(re.findall(inside, x.read(n))) if inside else 1 for n in x.namelist() if re.match(names, n, re.I)) for x in (a, z)]
+            if has[1] < has[0]:
+                out.append(what)
+    return out
+
+
+def _free(path, theirs=None):
     """The path, or "name (2).xlsx" when a workbook stands there that save() did not write or that a person has saved since: Excel then puts a name in."""
     p, n = path, 2
     while p.exists():
@@ -1035,7 +1091,7 @@ def _free(path):
                 about = z.read("docProps/core.xml").decode("utf-8", "replace")
         except (OSError, KeyError, zipfile.BadZipFile):
             about = ""
-        if MADE in about and not re.search(r"lastModifiedBy>\s*[^<\s]", about):
+        if (not theirs or p.resolve() != theirs.resolve()) and MADE in about and not re.search(r"lastModifiedBy>\s*[^<\s]", about):
             break
         p, n = path.with_name(f"{path.stem} ({n}){path.suffix}"), n + 1
     if p != path:
