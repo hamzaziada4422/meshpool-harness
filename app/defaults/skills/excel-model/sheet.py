@@ -316,12 +316,12 @@ def _by_hand(ws, rtl=False):
         if len(bare) > 2 and (places or min(c.value for c in bare) < 0):       # a number of an order or an account is neither
             for c in bare:
                 c.number_format = "#,##0" + "." * bool(places) + "0" * places
-    wide = {}
+    wide, deep = {}, ws.max_row                                                # asked for once: openpyxl looks through every cell for it
     for row in rows:
         full = [c for c in row if c.value not in (None, "")]
         for c in full:
             size = len(_shown(c.value, c.number_format)) * (1.1 if c.font.b else 1.0) + 2.5
-            below = [x for r in range(c.row + 1, min(c.row + 9, ws.max_row + 1)) if (x := ws.cell(r, c.column)).value not in (None, "")][:3]
+            below = [x for r in range(c.row + 1, min(c.row + 9, deep + 1)) if (x := ws.cell(r, c.column)).value not in (None, "")][:3]
             if words(c) and c.font.b and below and all(map(figure, below)):
                 if c.alignment.horizontal in (None, "general", "left"):                    # a header stands over its figures
                     c.alignment = Alignment(horizontal="right", vertical="center", wrap_text=True)
@@ -407,8 +407,8 @@ def _shown(v, fmt):
         return ""
     if isinstance(v, dt.date):
         return "30 Sep 2027"
-    if isinstance(v, str):
-        return "0,000,000" if v.startswith("=") else v
+    if not isinstance(v, (int, float)):                                        # words, or a formula, one over several cells too
+        return v if isinstance(v, str) and not v.startswith("=") else "0,000,000"
     n = len(m[1]) if (m := re.search(r"0\.(0+)", fmt or "")) else 0
     return f"{v * 100:.{n}f}%" if "%" in (fmt or "") else f"{v:,.{n}f}"
 
