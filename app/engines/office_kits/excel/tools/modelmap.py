@@ -1062,14 +1062,15 @@ def cmd_whatif(a):
         print(f"\n{count(n, 'cell')} above also rest{'s' if n == 1 else ''} on RAND or NOW, so not all of that move is the change's.")
     if a.watch:
         print("\nWatched:")
-        rows = []
-        for t in watched(a.watch, wb):
-            sh, co = split_key(cell_key(t, wb))
-            k = (sh, *coordinate_to_tuple(co))
+        rows, (keys_, lost) = [], watched(a.watch, wb)
+        for k in keys_[:WATCHED]:
             fmt = b.cells[k].fmt if k in b.cells else ""
             x, y = vb(k), va(k)
             rows.append((place(*k), called(k), said(x, fmt), said(y, fmt), change(x, y, fmt) if not alike(x, y) else "not moved"))
-        show(table_of(rows))
+        if rows:
+            show(table_of(rows) + ([f"  and {len(keys_) - WATCHED:,} more"] if len(keys_) > WATCHED else []))
+        for t in lost:
+            print(f"  Not watched: {t} is no cell and no range of this workbook with something in it. Write Sheet!B2 or Sheet!B2:D9; the sheets are {', '.join(wb.sheetnames[:40])}.")
     if fb is not None or fa is not None:
         print(f"\nChecks flag: {fb} -> {fa}" + ("   CHECKS NOW FAIL" if fa == 0 and fb != 0 else ""))
     if bad1 - bad0:
@@ -1124,15 +1125,30 @@ def formulas_at(b, k):
     return b.sheets.index(k[0]), k[1], k[2]
 
 
+WATCHED = 60                                                           # cells told one by one; a range can hold thousands
+
+
 def watched(text, wb):
-    """The cells of a list with commas in it: a sheet's name can hold a comma too."""
-    out, held = [], ""
-    for part in text.split(","):
-        held = f"{held},{part}" if held else part
-        if key_of(held.strip(), wb.sheetnames) is not None:
-            out.append(held.strip())
-            held = ""
-    return out + ([held.strip()] if held.strip() else [])
+    """([the cells], [what names none]) of a list with commas in it: cells and ranges. A sheet's name can hold a comma too."""
+    def cells(t):
+        first, _, last = t.strip().partition(":")
+        got = key_of(first, wb.sheetnames)
+        end = got if not last or got is None else key_of(last, wb.sheetnames) if "!" in last else key_of(last, [got[0]])
+        if got is None or end is None or end[0] != got[0]:
+            return []
+        (r1, c1), (r2, c2) = coordinate_to_tuple(got[1]), coordinate_to_tuple(end[1])
+        if not last:
+            return [(got[0], r1, c1)]
+        return [(got[0], r, c) for r, c in sorted(wb[got[0]]._cells) if min(r1, r2) <= r <= max(r1, r2) and min(c1, c2) <= c <= max(c1, c2) and wb[got[0]]._cells[r, c].value is not None]
+    out, lost, parts, i, joined = [], [], text.split(","), 0, False
+    while i < len(parts):
+        n = next((n for n in range(i + 1, len(parts) + 1) if cells(",".join(parts[i:n]))), None)
+        if n:
+            out += cells(",".join(parts[i:n]))
+        elif parts[i].strip():
+            lost[len(lost) - joined:] = [f"{lost[-1]},{parts[i]}" if joined else parts[i].strip()]
+        joined, i = not n, n or i + 1
+    return list(dict.fromkeys(out)), lost
 
 
 # ---------------------------------------------------------------- diff
