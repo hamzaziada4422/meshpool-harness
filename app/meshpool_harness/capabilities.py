@@ -74,6 +74,7 @@ SEP = "\n\n​"                       # notes only the model sees follow this (p
 # The words of a request for a file in French, German, Spanish and Arabic, and the English word that stands for them in the
 # rules above and below. They only ever add: what the message gives as it is written stays (needs, edits). A row is
 # (English, pattern); the first row that fits wins. Written as one writes them: _fold() takes accents off both sides.
+_FILM = r"(?! (?:vom|von|für|fürs|auf|am|aufs|zum)(?: \w+){0,2} (?:handy\w*|smartphone|display|tablet|fenster|pool|teich|backblech|salat|abdecken|einpacken))"      # to stick on a phone
 _LATIN = [
     # "don't make a file"; "I want to know"; a summary of a file is an answer, not that file once more
     ("don't make a file", r"ne (?:fais|cree|genere|redige|produis)[rsz]? pas (?:de |d'|un )?(?:nouveau )?(?:fichier|document)s?|sans (?:creer|faire) de fichiers?|"
@@ -82,12 +83,18 @@ _LATIN = [
     ("", r"(?:resumes?|resumen(?:es)?|zusammenfassung(?:en)?|syntheses?)(?: (?:de|du|del|des|von|der|vom|zu|zum|sobre))?(?: d'| l'| (?:ce|cet|cette|ces|la|le|les|el|los|las|dem|den|das|"
          r"dies\w{1,2}|este|esta|mon|ma|mi|notre|unser\w{0,2}|mein\w{0,2}) )\w+|(?:resumes?|resumen|zusammenfassung|synthese) (?:de|du|del|des|von|vom|zum|sobre) \w+"),
     ("did", r"(?:j'ai|tu as|on a|(?:nous )?avons|(?:vous )?avez|ils ont)(?: deja| bien)? (?!besoin)\w+e"),
+    # "faire", "hacer" and "machen" that make nothing, "quiere decir" ("means"), cards to play with
+    ("do", r"(?:fai(?:s|re|tes)|haz(?:me|nos|lo)?|hag(?:a|an)|hac(?:er|es|e)) (?:(?:les?|la|las?|los|des|du|une?|el) )?(?:clic|click|courses|attention|semblant|confiance|menage|cuisine|vaisselle|lit|plein|"
+           r"sport|queue|pause|sieste|signe|defiler|caso|falta|scroll|zoom|cola|fila|ejercicio|deporte|trampas?|compras?|cama|cena|comida|maletas?|siesta|pausa)|"
+           r"mach(?:e|en|st)?(?= [^.,;:!?\n]{1,60} (?:ab|auf|zu|aus|an|weg|leiser|lauter|sauber|kaputt)(?:[.,;:!?\n]|\s*$))"),
+    ("means", r"qui(?:ere|eren|so) decir"),
+    ("play cards", r"(?:jug\w+|jueg\w+|baraj\w+)(?: (?:a|al|de|con|las?|unas?|nuestras|mis)){0,3} cartas|cartas? (?:del? )?(?:tarot|poker|naipes|baraja|la baraja|uno|juego|juegos|memoria|vinos|menu|restaurante|astral)"),
     # making verbs
     ("write", r"redige[rsz]?(?:-(?:moi|nous))?|ecri(?:s|re|vez)(?:-(?:moi|nous))?|schreib(?:e|en|st)?|verfass(?:e|en)?|escrib(?:e|es|a|an|ir|irme|eme|enos)|redact(?:a|as|ar|e|ame|arme)"),
     ("make", r"(?:fai(?:s|re|tes)|cree[rsz]?|preparez?|preparer(?= (?:une?|les?|la|des|mon|ma|notre|cet?|cette|\d+|deux|trois|six)\b)|genere[rsz]?|elabore[rsz]?|etabli(?:s|r|ssez)|realise[rsz]?|produi(?:s|re|sez)|concevoir)(?:-(?:moi|nous))?|mach(?:e|en|st)?|"
              r"erstell(?:e|en|st)?|(?:vor)?bereite[nt]?|erzeug(?:e|en)|generier(?:e|en)|entw(?:irf|erfen)|haz(?:me|nos|lo)?|hag(?:a|an)(?:me|nos)?|hac(?:es|er(?:me|nos)?)|cre(?:a|as|ar|ame|anos|arme)|"
              r"(?:prepar|gener|elabor|disen)(?:a|as|ar|ame|arme|anos|en)"),
-    ("need", r"il (?:me |nous |lui |leur )?(?:faut|faudrait)(?! qu)|(?<!pas )besoin|(?:je |on )?(?:veux|veut|voudrai[st])(?! dire)|veulent|voulons|voudrions|j'aimerais|souhait(?:e|ons|ent|erais)|"
+    ("need", r"il (?:me |nous |lui |leur )?(?:faut|faudrait)(?! qu)(?! (?!avoir|obtenir|recevoir)(?:(?:la|le|les|lui|leur|nous|vous|en|y|se|aussi|juste) |l'|s'|d'abord )?(?!une\b)\w+(?:er|ir|re)\b)|(?<!pas )besoin|(?:je |on )?(?:veux|veut|voudrai[st])(?! dire)|veulent|voulons|voudrions|j'aimerais|souhait(?:e|ons|ent|erais)|"
              r"brauch(?:e|en|t)|benötig(?:e|en|t)|möcht(?:e|en)|ich will|wir wollen|wollen wir|hätten? gern\w*|necesit(?:o|a|an|amos)|quier(?:o|e|en)|queremos|quisiera(?:mos)?|me gustaria"),
     ("give me", r"(?:donne|envoie|envoye)[rz]?-(?:moi|nous)|(?:gib|schick) (?:mir|uns)|(?:dame|danos)(?= (?:una?|el|la|los|las)\b)|manda(?:me|nos)|envia(?:me|nos)"),
     ("save as", r"(?:enregistre|sauvegarde|speicher|guarda)\w{0,3}(?: \w+){0,3} (?:en|als|como|au format)"),
@@ -96,12 +103,14 @@ _LATIN = [
     ("change", r"(?:ajoute|supprime|enleve|retire|modifie|corrige|remplace|insere|renomme|deplace|trie|filtre|formate|surligne|arrondi[st]?|raccourci[st]?)[rsz]?|tradui(?:s|re|sez)|met(?:s|tre|tez) a jour|"
                r"(?:änder|lösch|ersetz|korrigier|aktualisier|entfern|sortier|verschieb|formatier|übersetz|kürz|rund|markier|(?:hinzu|ein)?füg)(?:e|en)?|benenne|"
                r"(?<!que )(?:cambi|añad|agreg|elimin|borr|corrig|corrij|reemplaz|sustitu[iy]|actualiz|modific|insert|orden|filtr|traduc|traduzc|rellen|quit|renombr|redonde|acort)(?:a|e|ar|er|ir)(?:me|lo|la)?|editar|editame"),
+    ("put", r"met(?:s|tre|tez)|pon(?:er|lo|la|los|las|me)?|pasa(?:r|lo|la|los|me)|(?:pack|setz|stell)(?:e|en)?"),
     # what is asked for
-    ("word document", r"(?:fichiers?|documents?|archivos?|documentos?)(?: de)? word|word-(?:dokument|datei)(?:e|en|s)?|(?:en|als|im|au format|formato) word"),
-    ("presentation", r"pr(?:ä|a|e)sent\w{1,3}ion(?:en|es|s)?|diaporamas?"),
+    ("word document", r"word-?(?:dokument|datei|vorlage|text)(?:e|en|s)?|docs? word|(?:fichiers?|documents?|archivos?|documentos?)(?: de)? word|(?:en|als|im|au format|formato) word"),
+    ("powerpoint", r"power ?point-?(?:folien?|präsentation(?:en)?|datei(?:en)?|vorlagen?)"), ("pdf", r"pdf-?datei(?:en)?"),
+    ("presentation", r"pr(?:ä|a|e)sent\w{1,3}ion(?:en|es|s)?(?! (?:du|de la|de notre|de mon|del|vom|unseres) (?:bebe|baby|nouveau-ne|babys))|diaporamas?"),
     ("slides", r"diapos?|diaposi?ti?v[aeo]s?|(?:titel|schluss|start|agenda)?folien"),
-    ("one slide", r"(?:eine[rn]?|pro) (?:\w+ )?(?:titel|schluss)?folie"), ("the slide", r"(?:die|der|dieser?|letzten?|ersten?) (?:\w+ )?(?:titel|schluss)?folie"),
-    ("excel", r"exc?ell?|ecxel"),
+    ("one slide", r"(?:eine[rn]?|pro) (?:\w+ )?(?:titel|schluss)?folie" + _FILM), ("the slide", r"(?:die|der|dieser?|letzten?|ersten?) (?:\w+ )?(?:titel|schluss)?folie" + _FILM),
+    ("excel", r"exc?ell?(?:-?(?:tabelle|datei|liste|blatt|mappe|arbeitsmappe|vorlage|auswertung|übersicht|modell|sheet)(?:n|en|s)?)?|ecxel"),
     ("spreadsheet", r"tableurs?|feuilles? de calcul|classeurs?|hojas? de calculo|planillas?|tabellenkalkulation(?:en)?|arbeitsmappen?"),
     ("memo", r"notes? (?:de (?:synthese|service)|d'(?:information|une page)|de \w+ pages?|interne|pour (?:la direction|le conseil|le comite))|aktennotiz|vermerk|memorandos?|(?:une?|ein(?:e[nm])?|das|le|el) memorandum|"
              r"nota (?:interna|informativa|de \w+ paginas?)"),
@@ -176,7 +185,7 @@ def _rows(rows: list, before: str = "", after: str = "") -> tuple[re.Pattern, li
 _TONGUES = [_rows(_LATIN), _rows(_AR_SAID, "[وف]?", "(?:ي|وا?|لي|لنا|يلي|ولي|ه|ها|هم|ني)?"),
             _rows(_AR_THING, "[وف]?[بكل]?(?P<the>ال|(?<=ل)ل)?", "(?:ا|ي|ين|ان|ه|ك|نا|ات)?"), _rows(_AR_REST, "[وف]?")]
 _ALSO_RX = {en: re.compile(rf"\b(make|write)(?: (?:لي|لنا|me))? (?:{_fold(words)})(?:ا|ي|ين)?(?!\w)") for en, words in _AR_ALSO.items()}
-_RAPPORT = re.compile(r"(?<!par )(?<!\w)rap?ports?(?!\w)(?! (?:entre|qualite|with|between))", re.I)     # "build rapport" is English
+_RAPPORT = re.compile(r"(?<!par )(?<!quel est le )(?<!quoi le )(?<!vois pas le )(?<!vois le )(?<!quel )(?<!aucun )(?<!\w)rap?ports?(?!\w)(?! (?:entre|qualite|with|between))", re.I)     # "build rapport" is English
 _FRENCH = re.compile(r"(?<!\w)(?:une?|les?|des|du|de|pour|avec|ce|mon|notre|moi|fais|redige[rz]?)(?!\w)", re.I)
 
 
@@ -311,6 +320,8 @@ _LEAD = re.compile(r"^\W*(?:(?:please|just|a),? )*(?:(?:one|two|three|four|five|
 _WEB = re.compile(r"\b(?:[ck]ar+[ou]+ss?el+s?|swiper|sliders?|hero (?:section|banner|image)|react|vue|svelte|angular|next\.?js|jsx|css|html|dom|div|tailwind|"
                   r"javascript|typescript|lazy[- ]?load\w*|auto[- ]?play\w*|login form|buttons?|navbar|breakpoints?|pagination|viewport|swipe|on (?:mobile|desktop)(?=\W*(?:$|[\n,.;]))|"
                   r"in (?:the|our|my) (?:\w+ )?(?:page|website|site|component|section|banner|modal|gallery))\b|سلايدر|كاروسيل", re.I)
+# "put this in a Word document": the type named with "in" is asked for, in another language too
+_INTO = re.compile(r"\bput\b[^.?!\n]{0,60}\bin (?:one )?(?:word document|excel|power ?point)\b", re.I)
 
 
 def _lead(t: str) -> bool:
@@ -322,7 +333,7 @@ def needs(text: str) -> list[str]:
     ("summarize this pdf", "it's the PDF in this folder") unless it also asks to make one."""
     t = str(text or "").split(SEP)[0]
     said, same = _needs(t), _english(t)
-    if (_MAKE.search(same) or _lead(same)) and not _CODE_TO_WRITE.search(same):    # another language: a file type alone
+    if (_MAKE.search(same) or _lead(same) or _INTO.search(same)) and not _CODE_TO_WRITE.search(same):    # another language: a file type alone
         said = [c for c in CAPS if c in said or c in _needs(same)]                        # is no request ("mon Excel ...")
     return said
 
