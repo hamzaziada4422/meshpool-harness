@@ -216,14 +216,18 @@ def spread(fins, into, out, map: dict | None = None) -> dict:
 
     book = _Sheets(reports, factor, years)
     totals = {next(iter(ln.cells.values()))[:2]: [x for r in reports for n in ln.made_of for x in r.find(n)] for ln in lines if ln.total and ln.made_of}
-    put, sources, made, gaps = {}, {}, {}, []
+    put, sources, made, short, none = {}, {}, {}, {}, {}
     for ln in lines:
         for y, k in ln.cells.items():
             r, xs = _of_year(reports, ln.made_of, y)
-            if ln.made_of and r is None:
-                gaps.append(y)
-            if ln.total or r is None:
+            if ln.total:
                 continue
+            if r is None:
+                if ln.made_of and any(y in rep.fin.years for rep in reports):
+                    none.setdefault(ln.label, []).append(str(y))
+                continue
+            if lost := [n for n in ln.made_of if not r.find(n)]:
+                short.setdefault((ln.label, r.name, " + ".join(x.name for x in xs), _list(lost)), []).append(str(y))
             put[k] = y, [(r, x, _sign(t, k, x, totals)) for x in xs]
             made.setdefault(ln.label, dict.fromkeys(ln.made_of))
             sources[k] = f"{r.name}, page{'s' if len({x.line.page for x in xs}) > 1 else ''} {', '.join(str(p) for p in dict.fromkeys(x.line.page for x in xs))}: {' + '.join(x.name for x in xs)}"
@@ -244,6 +248,10 @@ def spread(fins, into, out, map: dict | None = None) -> dict:
         notes.append(f"Empty, because nothing is printed under the name: {_list(asked)}." + (f" Worked out without them, and proved by no printed total: {_list(without)}." if without else ""))
     elif left:
         notes.append(f"Printed and used in none of the lines: {_list(left)}. Should {'it' if len(left) == 1 else 'they'} go into one?")
+    for (label, file, has, lost), ys in short.items():
+        notes.append(f"{label} {', '.join(sorted(ys))} holds only {has}, because {file} does not print: {lost}.")
+    if none:
+        notes.append("Not printed for the year, so left empty: " + "; ".join(f"{label} {', '.join(sorted(ys))}" for label, ys in none.items()) + ".")
     for name, where in twice:
         notes.append(f"{name} is used more than once: {where}. Is that meant?")
     off = [x for x in res["totals"] if not x["ok"]]

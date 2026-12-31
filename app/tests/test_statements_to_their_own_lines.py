@@ -191,3 +191,13 @@ def test_the_audit_and_the_trace_find_nothing_wrong_in_the_result(tmp_path):
     assert not bad and "Nothing wrong found" in text and "question" not in text.split("Checked")[0], text
     line = next(x for x in KT.excel_trace(str(out), "Our view!C7")[0].splitlines() if "source:" in x)
     assert "report.pdf" in line and "page 14" in line, line
+
+
+def test_a_year_that_holds_only_a_part_of_the_line_is_told(tmp_path):
+    """The older report has one line for both kinds of expenses under another name: 800 alone would pass for the overheads of 2023."""
+    from engines.sheets import own_lines as O
+    old = P.report("AR 2024.pdf", (2024, 2023), [r if r[0] != "Administrative expenses" else ("Office costs", -650, -600) for r in P.change(P.PL, **{"Selling expenses": (-850, -800)})], None, first=20)
+    src = theirs(tmp_path / "t.xlsx", [("Net sales", None), ("Overheads", None)], years=(2023, 2024))
+    notes = O.spread([P.report(bs=None), old], src, str(tmp_path / "out.xlsx"), MAP)["notes"]
+    line = next(n for n in notes if "holds only" in n)
+    assert "Overheads 2023" in line and "Selling expenses" in line and "Administrative expenses" in line and "AR 2024.pdf" in line and "2024 holds" not in line, notes
