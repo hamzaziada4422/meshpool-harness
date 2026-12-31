@@ -465,3 +465,15 @@ def test_what_could_not_be_compared_is_not_called_the_same(tmp_path):
     wb.save(src)
     said = " ".join(N.compare(src, _new())["notes"])
     assert "prints the same figures" not in said and "Tickets" in said, said
+
+
+@pytest.mark.parametrize("text", ["H1", "H2 2025", "1. Halbjahr 2025", "Zweites Halbjahr", "الربع الأول 2025", "الربع الرابع", "النصف الثاني 2025", "Quarter ended 31 March 2025", "2e trimestre 2025"])
+def test_a_part_of_a_year_is_known_in_each_language(text):
+    from engines.sheets.own_lines import short
+    assert short(text)
+
+
+@pytest.mark.parametrize("text", ["2025", "FY2025", "Year ended 30 June 2025", "Twelve months ended 31 December 2025", "Four quarters to 31 March 2025", "السنة المنتهية في 31 ديسمبر 2025", "31 December 2025"])
+def test_a_whole_year_is_no_part_of_one(text):
+    from engines.sheets.own_lines import short
+    assert not short(text)

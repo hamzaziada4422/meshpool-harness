@@ -151,7 +151,7 @@ def _headings(b, sh: str) -> dict:
 
 _SPLIT = re.compile(r"(?:19|20)\d\d\s*/\s*(?:\d\d){1,2}")
 _DATE = re.compile(r"(?<!\d)(?:(\d{4})[./-](\d{1,2})[./-]\d{1,2}|(\d{1,2})[./-](\d{1,2})[./-](?:\d\d){1,2})(?!\d)")
-_STEPS = {**{w: k for w, k in W._STEP.items() if k in "MQW"}, "اشهر": "M", "شهور": "M", "اسابيع": "W", "half": "H", "semester": "H", "semestre": "H", "نصف": "H"}
+_STEPS = {**{w: k for w, k in W._STEP.items() if k in "MQW"}, "اشهر": "M", "شهور": "M", "اسابيع": "W", "h1": "H", "h2": "H", "half": "H", "halbjahr": "H", "semester": "H", "semestre": "H", "نصف": "H"}
 _ALL = {"M": ("12", "twelve", "douze", "عشر"), "Q": ("4", "four"), "W": ("52", "53")}
 _PLANNED = frozenset(W.norm("e f b p bud budget budgeted fc forecast fcst plan planned proj projected projection estimate est estimated prevu prevision متوقع موازنه ميزانيه تقدير توقعات").split())
 
@@ -172,9 +172,9 @@ def short(text) -> bool:
     """Whether a heading speaks of a part of a year: "Six months ended 30 June 2025", "H1 2025", "Q2 2025"."""
     ws, p = W.norm(text).split(), W.period(str(text or ""))
     months = [int(n) for a, n, z in map(W._cut, ws) if n and not a and z == "m"]        # 9M 2025
-    if p and p[0] == "Q" or any(n < 12 for n in months) or W.part_named(str(text or "")) in W._PARTS or p and p[0] == "M" and month_of(text) is None:
+    if p and p[0] == "Q" or any(n < 12 for n in months) or p and p[0] == "M" and month_of(text) is None:
         return True
-    return any(k == "H" or i and ws[i - 1] not in _ALL[k] for i, w in enumerate(ws) if (k := _STEPS.get(w)))
+    return any(k == "H" or k == "Q" and not i or i and ws[i - 1] not in _ALL[k] for i, w in enumerate(ws) if (k := _STEPS.get(w)))
 
 
 def _whole(text) -> bool:
