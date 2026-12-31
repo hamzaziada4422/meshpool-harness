@@ -1103,7 +1103,7 @@ class Deck:
             for ph in list(sl.placeholders):                            # an empty box for a picture or a date is of no use to anybody
                 if ph.placeholder_format.idx and ph.placeholder_format.idx not in keep:
                     ph._element.getparent().remove(ph._element)
-        sl.shapes.title.text_frame.text = _held(title)          # measured held, so written held: no "EGP" / "95m"
+        sl.shapes.title.text_frame.text = _signed(_held(title))          # measured held, so written held: no "EGP" / "95m"
         return sl
 
     # ------------------------------------------------------------------------------------------------ the pages
@@ -2605,10 +2605,17 @@ class Page:
         if weights:
             return
         t = self.parts[-1].shapes[-1].table
+        if len({t.cell(1, c).text_frame.paragraphs[0].alignment for c in range(1, len(opts) + 1)}) > 1:          # "EUR 5m" at the right and "8 weeks" at the left
+            for i in range(len(rows) + 1):
+                for c in range(1, len(opts) + 1):
+                    self._side(t.cell(i, c).text_frame.paragraphs[0])
         for j, name in enumerate(opts):
             c = j + 1
             hue = self.deck._hue(name)
-            color = hue if hue is not None else self.deck._reads(MAIN, TINT) if j == picked else INK
+            if picked is not None:                               # one colour on the page, for the one that is recommended
+                color = INK if j != picked else self.deck._reads(MAIN if hue is None else hue, TINT)
+            else:
+                color = INK if hue is None else hue
             for i in range(len(rows) + 1):
                 cell = t.cell(i, c)
                 pad = Emu((cell.margin_left + cell.margin_right) // 2)     # even padding inside a tinted or coloured column
@@ -2868,7 +2875,11 @@ class Page:
         def reads(share):
             behind = self.deck._hex(MAIN, share)
             return _contrast(self.deck._hex(self.deck._on(MAIN, share)), behind) >= 4.6
-        top = next((share for share in (0.55, 0.5, 0.45, 0.4, 0.35) if reads(share)), 0.3)          # a near black house colour is no ground for ink at half
+
+        def tint(mark, top):
+            return 0.08 + (top - 0.08) * ((mark - low) / (high - low) if high > low else 0.5)
+        used = {v for got in marks for v in got}                 # a near black house colour is no ground for ink at half, nor for white at a third
+        top = next((share for share in (0.55, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25) if all(reads(tint(v, share)) for v in used)), 0.2)
         for i in range(len(grid)):
             for c in range(len(grid[0])):
                 cell = t.cell(i, c)
@@ -2880,7 +2891,7 @@ class Page:
                 if i == 1:
                     color = self.deck._reads(TC.ACCENT_6)
                 if i > 1 and 0 < c < len(grid[0]) - 1:
-                    share = 0.08 + (top - 0.08) * ((marks[c - 1][order[i - 2]] - low) / (high - low) if high > low else 0.5)
+                    share = tint(marks[c - 1][order[i - 2]], top)
                     cell.fill.solid()
                     self._tone(cell.fill, (MAIN, share))
                     full, left = (colorsys.rgb_to_hls(*(int(code[k:k + 2], 16) / 255 for k in (0, 2, 4)))[2] for code in (self.deck._hex(MAIN), self.deck._hex(MAIN, share)))
@@ -2909,7 +2920,7 @@ class Page:
         nc = max(map(len, rows))
         rows = [r + [""] * (nc - len(r)) for r in rows]
         what = "the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0])
-        mark = [j for j, _ in self._marked(mark, [r[0] for r in rows], what=what)]
+        mark = [j for j, _ in self._marked(mark, [r[0] for r in rows], what=what, row=1)]
         figs = [c > 0 and _figures([r[c] for r in rows[1:]]) for c in range(nc)]             # the first column names the rows, also when it holds prices or years
         rows = rows[:1] + [[re.sub(r"^(\*\*)?-(?=[\d€$£])", lambda m: (m[1] or "") + "\u2212", v) if figs[c] else v for c, v in enumerate(r)] for r in rows[1:]]
         strong = {0, *mark, *([len(rows) - 1] if total else [])}
@@ -3199,7 +3210,10 @@ class Page:
             if v and v[0] == v[1]:
                 self.fault(f'the range of "{" ".join(str(name).split())}" starts and ends at {v[0]:g}: give both of its ends')
         limits = {n: float(vs[0]) for n, vs in limits.items()}
-        fmt = fmt or _fits_all({"": [v for v in [*lows, *highs, *limits.values()] if v is not None]})
+        own_fmt, fmt = fmt, fmt or _fits_all({"": [v for v in [*lows, *highs, *limits.values()] if v is not None]})
+        for k, finer in enumerate(("#,##0.0", "#,##0.00")):  # 162.5 to 163.2 is no range from 163 to 163
+            if not own_fmt and any(v and v[0] != v[1] and len({math.floor(x * 10 ** k + 0.5) for x in v}) == 1 for v in pairs):
+                fmt = finer
         say = fmt.format if "{" in fmt else lambda v: _say(_finer(fmt, v), v)
         arab = bool(re.search(r"[\u0600-\u06ff]", str(what)))
         names = _names_in_lines(names, 0.4 * box.w - 0.15)
@@ -3639,7 +3653,7 @@ class Page:
         return boxes
 
     # ------------------------------------------------------------------------------------------- marks on an exhibit
-    def _marked(self, mark, names, series=(), values=(), most=5, what=""):
+    def _marked(self, mark, names, series=(), values=(), most=5, what="", row=0):
         """What mark= means here, in the order asked for: [(place among the names or None, place among the series or None)]. What is
         not there is a fault with the names there are, and so is a gap: a page that brings out nothing must not pass in silence."""
         def like(t):
@@ -3683,8 +3697,9 @@ class Page:
             elif got not in out:
                 out.append(got)
         if lost:
-            known = " and ".join(", ".join(" ".join(str(n).split()) for n in some[:12]) + (", .." if len(some) > 12 else "") for some in (names, series) if some and any(map(str, some)))
-            self.fault(f"{what}: mark= names {', '.join(lost)}, and there is no such name: it has {known}")
+            some = [[t for n in among if (t := " ".join(_plain(str(n)).split()))] for among in (names[row:], series)]
+            known = " and ".join(", ".join(s[:12]) + (", .." if len(s) > 12 else "") for s in some if s)
+            self.fault(f"{what}: mark= names {', '.join(lost)}, and there is no such {'row' if row else 'name'}: it has {known}")
         if gaps:
             self.fault(f"{what}: mark= names {', '.join(gaps)}, where there is no figure: mark one that is there, or say in the text why it is missing")
         if most and len(out) > most:
@@ -4105,7 +4120,8 @@ class Page:
             data[n] = [v or None for v in data[n]]
         ch = self._chart(box, XL_CHART_TYPE.COLUMN_STACKED, [s[0] for s in spans], data, title, "0.0", legend=False)
         ch.value_axis.visible = False
-        ch.category_axis.reverse_order = bool(self.deck.rtl)            # it starts where one starts to read
+        dated = all(re.search(r"(?<!\d)(?:19|20)\d\d(?!\d)", _level(spans[i][0])) for i in (0, -1))
+        ch.category_axis.reverse_order = self.deck.rtl and not dated    # it starts where one starts to read; from year to year it runs as the lines and columns beside it do
         _from_zero(ch, {n: v for n, v in data.items() if n != "Label"})
         if start:
             ch.value_axis.minimum_scale = start
@@ -4529,6 +4545,12 @@ class Page:
             held[1] += [old[1]] if moved else []
         gates = [((", " if tongue != "ar" else "، ").join(words), day, olds) for day, (words, olds) in gates.items()]
         stone = 1.3 * LABEL / 72
+        last = max((day for _, day, _ in gates), default=None)
+        later = [last is not None and t is not None and t[0] >= last for t in times]
+        if all(z for z, t in zip(later, times) if t):            # grey tells one thing from another, and here there is only one
+            later = [False] * n
+        if any(later):                                           # and it is said what it tells
+            title = f"{title} ({_PLAN_LATER[tongue]})" if title else _PLAN_LATER[tongue][:1].upper() + _PLAN_LATER[tongue][1:]
         for f in {id(f): f for f in ways}.values():
             f.wide = (box.w - f.left) / count
             f.heads = [_high(type_) + 0.06] * bool(over) + [max(_high(LABEL), deep * _high(type_)) + 0.06]
@@ -4545,10 +4567,6 @@ class Page:
         if gates and ways[-1].crowded:
             self.fault(f"{what}: there is no room for " + ("the name of its gate: shorten it" if len(gates) == 1 else f"the names of its {len(gates)} gates: shorten them, or leave out the smaller ones"))
         two = 1 + bool(over)
-        last = max((day for _, day, _ in gates), default=None)
-        later = [last is not None and t is not None and t[0] >= last for t in times]
-        if all(z for z, t in zip(later, times) if t):            # grey tells one thing from another, and here there is only one
-            later = [False] * n
 
         def x_of(a, w):
             return box.x + (box.w - a - w if rtl else a)
@@ -4556,10 +4574,7 @@ class Page:
         def column(c):
             return first + count - 1 - c if rtl else c
         f = ways[0]
-        drawn, ground = [], None
-        if len(gates) > 1:
-            ground = self._plain_shape(MSO_SHAPE.RECTANGLE, Box(box.x, box.y, 1, 1), TINT, "Between the gates")          # behind the table
-            drawn.append(ground)
+        drawn = []
         narrow = min((g.left - pad for g in ways if g.beside), default=box.w)
         said, top, head_at = self._head(Box(x_of(0, narrow), box.y, narrow, box.h, rtl), title)
         soft = self.deck._reads(TC.ACCENT_6)
@@ -4680,8 +4695,6 @@ class Page:
                 a, b = (place(v, f) for v in times[i])
                 a, b = (a + 0.01, b - 0.01) if b - a > 0.08 else (max(f.left, (a + b) / 2 - 0.04), min(box.w, (a + b) / 2 + 0.04))         # one that ends and one that begins don't touch
                 _place(bar, Box(x_of(a, b - a), body + (i + 0.5) * row - thick / 2, b - a, thick))
-            if ground is not None:
-                _place(ground, Box(x_of(f.xs[0], f.xs[-1] - f.xs[0]), body, f.xs[-1] - f.xs[0], foot - body))
             mid = start - stone / 2 - 0.02
             for (_, _, olds), (moved, hang, line, sign, tag), x, (left, wide, k, level) in zip(gates, signs, f.xs, f.names):
                 under = mid - stone / 2 - 0.02 - level * f.level
@@ -4696,8 +4709,7 @@ class Page:
                     cut = any(min(was, x) < other < max(was, x) for other in f.xs)              # it would seem to lead to the gate between
                     _place(path, Box(x_of(min(was, x), 0 if cut else abs(was - x)), mid, 0 if cut else abs(was - x), 0))
             for g in drawn:
-                if g is not ground:
-                    g._element.recalculate_extents()
+                g._element.recalculate_extents()
             return foot - y
         self._add(what, box, [*said, gf, *drawn], high, put, most)
 
@@ -4867,7 +4879,7 @@ def _page_tongue(title, text):
 
 
 _CASE_HEADS = {"en": ("Situation", "Approach", "Result"), "fr": ("Situation", "Démarche", "Résultat"), "de": ("Ausgangslage", "Vorgehen", "Ergebnis"),
-               "es": ("Situación", "Enfoque", "Resultado"), "ar": ("الوضع", "ما فعلناه", "النتيجة")}
+               "es": ("Situación", "Enfoque", "Resultado"), "ar": ("الوضع", "النهج", "النتيجة")}
 
 
 def _kit_tongue(deck, title, *texts):
@@ -4962,11 +4974,16 @@ def _spaced(ppr, title=False):
         ppr.insert(0, own)
 
 
+def _signed(text):
+    """In a line that runs right to left a sign is drawn behind its figure, "35%\u2212", unless a mark says that the two run left to right."""
+    return re.sub(r"(?<![\w.,)\u200e])([\u2212+-])(?=(?:[A-Z]{3}\u00a0|[$€£])?[\d\u0660-\u0669])", "\u200e\\1", text) if _font["rtl"] else text
+
+
 def _fill(par, text, size, color, bold):
     if abs(_font["high"][0] - _font["own"]) > 0.01:
         _spaced(par._p.get_or_add_pPr())
     cell = par._p.getparent().getparent().tag == qn("a:tc")
-    for i, bit in enumerate(re.split(r"\*\*(.+?)\*\*", _held(text, not cell))):
+    for i, bit in enumerate(re.split(r"\*\*(.+?)\*\*", _signed(_held(text, not cell)))):
         if bit or not i:
             run = par.add_run()
             run.text = bit
@@ -5458,6 +5475,7 @@ _PLAN_MONTHS = {"en": "january february march april may june july august septemb
 _PLAN_FRENCH = "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc."
 _PLAN_HEADS = {"en": ("Workstream", "Task", "Owner"), "fr": ("Chantier", "Action", "Responsable"), "de": ("Bereich", "Aufgabe", "Zuständig"),
                "es": ("Frente", "Tarea", "Responsable"), "ar": ("المسار", "العمل", "المسؤول")}
+_PLAN_LATER = {"en": "grey: not decided yet", "fr": "en gris : pas encore décidé", "de": "grau: noch nicht entschieden", "es": "en gris: aún sin decidir", "ar": "بالرمادي: لم يُحسم بعد"}
 _PLAN_WAS = {"en": "was", "fr": "avant :", "de": "vorher:", "es": "antes:", "ar": "سابقاً:"}          # the date of a gate that moved
 # A plan may count its time from its own start: "Week 5", "Month 3". The words for it, and what stands before the number over a column.
 _PLAN_COUNTS = {"day": (r"days?|d|jours?|j|tag|d[ií]a|يوم", {"en": "D", "fr": "J", "de": "T", "es": "D", "ar": "اليوم "}),
@@ -5515,7 +5533,7 @@ def _plan_date(text, day_last=False):
     if m := re.fullmatch(r"(\d\d?)([-/.])(\d\d?)\2(\d{4}|\d\d)", s):
         a, b, y = int(m[1]), int(m[3]), int(_year4(m[4]))
         if a <= 12 and b <= 12 and a != b and m[2] != ".":
-            raise ValueError(f"{told} can be the {a}th of the month or the {b}th, so write the month as a word")
+            raise ValueError(f"{told} can be day {a} of the month or day {b}, so write the month as a word")
         return "day", y, lambda y: day(y, *((b, a) if b <= 12 else (a, b)))
     if (m := re.fullmatch(r"(\d\d?)[-/.](\d{4})", s)) and 1 <= int(m[1]) <= 12:
         return "month", int(m[2]), lambda y: _plan_span(y, int(m[1]), 1)
@@ -5733,6 +5751,10 @@ def _names_over(xs, texts, low, high, size):
             if way[3] <= top and all(free(len(done), way, j, b) for j, b in enumerate(done)) and (out := put([*done, way], top)):
                 return out
         return None
+    all_ways, ways = ways, [[w for w in each if w[2] == 1] for each in ways]
+    if xs and all(ways) and (plain := put([], 0)):           # each on one line right over its point while there is room
+        return plain
+    ways, tried = all_ways, 0
     return next(filter(None, (put([], top) for top in range(4))), None) if xs else []
 
 
@@ -5749,7 +5771,12 @@ def _hairline(shapes, x, y, to_x, to_y, dashed=False):
 
 def _ring():
     """The circle around the number of a mark, in points: a sheet is read from nearer."""
-    return 17 if W > H else 14
+    return round((17 if W > H else 14) * _ring_by())
+
+
+def _ring_by():
+    """How much larger the numbers of the marks are than usual: on a wall they grow with the names beside them."""
+    return max(1.0, LABEL / (_SCREEN if W > H else _SHEET)["LABEL"])
 
 
 def _hold(held, long, zero=0.0, start=None):
@@ -5846,7 +5873,7 @@ def _number_dot(shapes, n, color):
     tf = dot.text_frame
     tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
     tf.word_wrap, tf.vertical_anchor = False, MSO_ANCHOR.MIDDLE
-    _fill(tf.paragraphs[0], str(n), 11, color, True)
+    _fill(tf.paragraphs[0], str(n), round(11 * _ring_by()), color, True)
     tf.paragraphs[0].alignment = PP_ALIGN.CENTER
     return dot
 

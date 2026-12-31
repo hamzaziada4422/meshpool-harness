@@ -171,6 +171,49 @@ def test_figures_that_a_stack_has_no_room_for_are_told(tmp_path):
     assert not [r for r in remarks if "thin parts" in r]
 
 
+# ------------------------------------------------------------------------------------------------------------- comparisons
+def _compared(tmp_path, rows, main="1F6F68", **kw):
+    d = Deck(colors={"main": main})
+    d.options("Renew Leeds", "Buy Hull", "Move to York")
+    p = d.page("Renew Leeds: it costs least", source="Offers")
+    p.compare(p.body, ["Renew Leeds", "Buy Hull", "Move to York"], rows, **kw)
+    assert save(d, tmp_path / "c.pptx")[0] == []
+    return opened(tmp_path / "c.pptx")
+
+
+def test_the_options_of_a_comparison_stand_alike_and_only_the_pick_has_a_colour(tmp_path):
+    t, = tables(_compared(tmp_path, [("What it costs", "EUR 5m", "EUR 9m", "eight weeks"), ("Risk", "Rent rises", "Long build", "Staff leave")], pick="Renew Leeds").slides[0])
+    assert len({t.cell(i, c).text_frame.paragraphs[0].alignment for i in range(3) for c in (1, 2, 3)}) == 1
+    inks = [t.cell(0, c).text_frame.paragraphs[0].runs[0].font.color.theme_color for c in (1, 2, 3)]
+    assert inks == [D.MAIN, D.INK, D.INK]
+
+
+@pytest.mark.parametrize("main", ["000000", "0B1F3A", "1F6F68", "7F7F7F", "FFD400", "C2571A"])
+def test_every_mark_of_a_scored_comparison_can_be_read(tmp_path, main):
+    prs = _compared(tmp_path, [("Cost", 9, 4, 3), ("Access", 6, 7, 3), ("Staff", 7, 5, 10)], main, weights=[50, 30, 20])
+    assert faint(prs) == []
+
+
+# ------------------------------------------------------------------------------------------------------------- right to left
+def test_a_sign_stays_before_its_figure_from_right_to_left(tmp_path):
+    """A renderer draws "\u221235%" as "35%\u2212" in such a line."""
+    d = Deck(rtl=True)
+    p = d.page("انخفض الربح بنسبة -35% هذا العام", source="حسابات يونيو")
+    p.table(p.body, [["البند", "2025"], ["الربح", "-6.0"], ["التغير", "+3%"], ["مبيعات 2024-2025", "9.1"]])
+    save(d, tmp_path / "s.pptx")
+    prs = opened(tmp_path / "s.pptx")
+    cells = [c.text for r in tables(prs.slides[0])[0].rows for c in r.cells]
+    assert "\u200e\u22126.0" in cells and "\u200e+3%" in cells and "مبيعات 2024-2025" in [c.replace("\u2060", "") for c in cells]
+    assert "\u200e" in prs.slides[0].shapes.title.text_frame.text
+    assert {"-6.0", "+3%", "9.1"} <= {f.replace("\u200e", "") for _, f in items(prs)}
+
+
+@pytest.mark.parametrize("ends,turned", [(("2024", "2025"), False), (("Budget", "Actual"), True)])
+def test_a_bridge_over_time_runs_as_the_lines_beside_it(tmp_path, ends, turned):
+    slide, faults, _ = _alone(tmp_path, lambda p, a, m: p.bridge(a, [(ends[0], 10.5), ("Price", -1.6), ("Cost", 0.8), (ends[1], 9.7)], title="EBITDA, EUR m"), rtl=True)
+    assert faults == [] and charts(slide)[0].category_axis.reverse_order is turned
+
+
 # ------------------------------------------------------------------------------------------------------------- steps
 @pytest.mark.parametrize("look", [{}, {"rtl": True}])
 def test_steps_without_headings_keep_the_figure_of_the_first_one(tmp_path, look):
@@ -196,3 +239,21 @@ def test_the_last_page_of_next_steps_is_not_called_empty_and_an_early_one_is(tmp
         faults, remarks = save(d, tmp_path / "e.pptx")
         return [x for x in faults + remarks if "empty" in x]
     assert told(True) == [] and len(told(False)) == 1
+
+
+# ------------------------------------------------------------------------------------------------------------- small
+def test_a_range_whose_ends_round_alike_says_a_decimal(tmp_path):
+    slide, _, _ = _alone(tmp_path, lambda p, a, m: p.bars(a, ["Peers", "Deals"], {"Value": [(162.5, 163.2), (150, 190)]}, title="Value, EUR m"), panel=False)
+    shown = [f.get("formatCode") for labels in charts(slide)[0]._chartSpace.iter(qn("c:dLbls")) for f in labels.iter(qn("c:numFmt"))]
+    assert shown and all(f.startswith("#,##0.0") for f in shown)
+
+
+def test_the_circles_grow_with_the_type_of_a_wall(tmp_path):
+    small = named(_alone(tmp_path, DRAWN["lying"], ["2025"])[0], "Mark")[0]
+    large = named(_alone(tmp_path, DRAWN["lying"], ["2025"], paper="wall")[0], "Mark")[0]
+    assert large.h > 1.5 * small.h
+
+
+def test_a_mark_that_is_no_row_is_told_with_the_rows(tmp_path):
+    faults, _ = _deck(tmp_path, lambda p, a, m: p.table(a, [["", "2025"], ["Leeds", "4.1"], ["Hull", "3.0"]], title="EBITDA, EUR m", mark=["York"]))
+    assert any("no such row: it has Leeds, Hull" in f for f in faults), faults

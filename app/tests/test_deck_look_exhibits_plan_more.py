@@ -170,14 +170,19 @@ def test_when_all_of_it_comes_after_the_last_gate_nothing_is_grey(tmp_path):
     assert faults == [] and {c for _, c in _bars(slide)} == {D.COLORS["main"]}
 
 
-def test_the_time_between_two_gates_is_tinted_behind_the_table(tmp_path):
-    slide, _, _ = _plan(tmp_path)
-    ground, = named(slide, "Between the gates")
-    first, second = _diamonds(slide)
-    order = [s.name for s in slide.shapes]
-    assert ground.x == pytest.approx(first.mx, abs=0.02) and ground.r == pytest.approx(second.mx, abs=0.02)
-    assert order.index("Between the gates") < order.index("Plan") < order.index("Bars") < order.index("Gates")
-    assert named(_plan(tmp_path, gates=GATES[:1])[0], "Between the gates") == []
+def test_the_plan_says_what_its_grey_means_and_nothing_else_is_tinted(tmp_path):
+    slide, faults, _ = _plan(tmp_path)
+    grey = {c for _, c in _bars(slide)} - {D.COLORS["main"]}
+    assert faults == [] and bool(grey) == (len(saying(slide, "grey: not decided yet")) + len(saying(slide, "Grey: not decided yet")) == 1)
+    assert grey and named(slide, "Between the gates") == []
+    slide, _, _ = _plan(tmp_path, _dated([("Mar", "May"), ("Apr", "Jul"), ("Jul", "Aug")]), [("Feb", "Board decides")])
+    assert saying(slide, "not decided yet") == []
+
+
+def test_a_gate_has_its_name_on_one_line_while_there_is_room(tmp_path):
+    slide, faults, _ = _plan(tmp_path, gates=[("Mar", "Board decides on the hall"), ("Jul", "Go or stop for the night shift")])
+    said = [s for t in ("Board decides", "Go or stop") for s in saying(slide, t)]
+    assert faults == [] and len(said) == 2 and {round(s.h, 2) for s in said} == {round(D._high(D.LABEL), 2)}
 
 
 # ------------------------------------------------------------------------------------------------ rows as high as their words

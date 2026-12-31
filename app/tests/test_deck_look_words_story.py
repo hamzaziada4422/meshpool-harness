@@ -274,7 +274,7 @@ def test_the_tracker_costs_little_time(tmp_path):
 # ------------------------------------------------------------------------------------------------------------------- a case
 DONE = ["Closed two halls that stood half empty", "Bought power for three years ahead", "Moved the night shift to the port"]
 RESULT = (("31%", "of sales", "from 12% in 2022"), ("EUR 4m", "saved a year", "power and rent"))
-WORDS = {"en": ("Situation", "Approach", "Result"), "ar": ("الوضع", "ما فعلناه", "النتيجة"), "fr": ("Situation", "Démarche", "Résultat")}
+WORDS = {"en": ("Situation", "Approach", "Result"), "ar": ("الوضع", "النهج", "النتيجة"), "fr": ("Situation", "Démarche", "Résultat")}
 
 
 def _case(title="A northern dairy tripled its own brand in three years", situation="The dairy sold milk under the names of others and had no say over the price.", done=DONE, results=RESULT, **look):
