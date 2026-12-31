@@ -904,13 +904,13 @@ class GuardsMixin:
                 if _waiting(c, out) or not FL.ENDS.search(raw):
                     continue
                 if self._SAVES.search(raw):                     # a script that writes the file, also one that stopped half way: that is
-                    g["looks"], g["look_row"] = {}, {}          # work ("you looked in 6 steps" came for a deck that was not made yet)
+                    g["looks"], g["look_row"], g["look_all"] = {}, {}, {}          # work ("you looked in 6 steps" came for a deck that was not made yet)
                     continue
                 if files is None:
                     files = FL.there(self.root)
                     now = (tuple(sorted(x for v in files.values() for x in v)), self.ws.edits)
                     if g.get("look_sig", now) != now:           # a file was made or changed: that is work, not looking
-                        g["looks"], g["look_row"], g["look_asked"], g["look_seen"], g["look_told"] = {}, {}, {}, {}, {}
+                        g["looks"], g["look_row"], g["look_all"], g["look_asked"], g["look_seen"], g["look_told"] = {}, {}, {}, {}, {}, {}
                     g["look_sig"] = now
                 asked, q = g.setdefault("look_asked", {}), RP.call_key(tool, str(f.get("arguments", "") or ""))
                 times, last = asked.get(q, (0, ""))
@@ -928,9 +928,12 @@ class GuardsMixin:
         if not looked:
             return ""
         looks, row, told = g.setdefault("looks", {}), g.setdefault("look_row", {}), g.setdefault("look_told", {})
+        every = g.setdefault("look_all", {})                    # every look that brought no new text, for the person (agent/check_in.py)
         for n, d in looked.items():
             looks[n] = max(0, looks.get(n, 0) + (1 if d == -1 else -1 if d == 2 else 0))
             row[n] = 0 if d == 2 else row.get(n, 0) + (d == 0)
+            every[n] = 0 if d == 2 else every.get(n, 0) + 1
+            self.check_in.looked_at(n, every[n])
             if not looks[n]:
                 told.pop(n, None)
         if g.get("hard_wrap"):

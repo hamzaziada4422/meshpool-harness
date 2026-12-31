@@ -1059,6 +1059,7 @@
  "checkin.ended_file": "{name} was saved, {n} min in.",
  "checkin.ended_time": "{n} min in, the work was still going on.",
  "checkin.head_saves": "{name} is saved and can be opened. It has been saved {n} times so far, and the work goes on.",
+ "checkin.head_looks": "{name} has been looked at {n} times so far, and the work goes on.",
  "checkin.ended_saves": "{name} had been saved {n} times.",
  "checkin.over": "This work is over, so the choice no longer counts.",
  "checkin.which": "Press one of the buttons: Keep going, Give me what you have, or Stop.",

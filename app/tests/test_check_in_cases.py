@@ -412,6 +412,68 @@ def test_where_nobody_can_press_it_stands_in_the_record(turn):
         "Q3 revenue.pptx is saved and can be opened. It has been saved 30 times so far, and the work goes on."]
 
 
+NOBODY = pytest.mark.parametrize("state", [{"headless": True}, {"interactive": lambda: False}], ids=["headless", "scheduled"])
+
+
+def _record(w):
+    assert not w.cards_said() and not w.agent._stop
+    return [e["text"] for e in w.evs if e.get("type") == "status"]
+
+
+@NOBODY
+def test_ten_minutes_with_nobody_there_are_one_line_in_the_record(turn, state):
+    """A slide was looked at in ever new ways for the whole night, and the record of the run said nothing."""
+    w = turn("Correct the rent in plan.xlsx", **state)
+    for ok in (True, False, False):
+        w.step("bash", "python3 fix.py", ok)
+    w.work(9.7)
+    assert not _record(w)
+    w.work(300)
+    assert _record(w) == ["10 min of work so far, and it goes on. Commands run: 3 (failed: 2). The last 2 steps all failed."]
+
+
+def test_the_line_names_the_file_that_is_saved(turn):
+    w = turn("Correct the rent in plan.xlsx", headless=True)
+    w.look()
+    _made(w, "plan.xlsx")
+    w.work(60)
+    assert _record(w) == ["plan.xlsx is saved and can be opened. The work goes on, 10 min so far. No step has begun yet."]
+
+
+@NOBODY
+def test_one_file_looked_at_thirty_times_with_nobody_there_is_one_line_in_the_record(turn, state):
+    w = turn("Make slide 3 of deck.pptx lighter", **state)
+    for n in range(1, 151):
+        w.looked_at("deck.pptx", n)
+    w.work(60)                                           # one line, not one for each reason
+    assert _record(w) == ["deck.pptx has been looked at 30 times so far, and the work goes on."]
+
+
+def test_with_somebody_there_the_card_is_all(turn):
+    w = turn("Make slide 3 of deck.pptx lighter")
+    for n in range(1, 151):
+        w.looked_at("deck.pptx", n)
+    assert not _record(w)
+
+
+@pytest.mark.parametrize("state", [{"goal_active": True}, {"plan": True}, {"_delegate_depth": 1}, {"_is_grader": True}, {"reports_to_agent": True}],
+                         ids=lambda s: next(iter(s)))
+def test_a_goal_or_a_helper_has_lines_of_its_own(turn, state):
+    w = turn("Correct the rent in plan.xlsx", headless=True, **state)
+    w.looked_at("deck.pptx", 30)
+    w.work(200)
+    assert not _record(w)
+
+
+def test_the_line_is_in_the_language_of_the_app(turn, monkeypatch):
+    monkeypatch.setattr(C, "ui_lang", lambda: "ar")
+    w = turn("صحح الإيجار", headless=True)
+    w.step("bash", "python3 fix.py")
+    w.work(11)
+    said, = _record(w)
+    assert not re.search("[A-Za-z{]", said) and "10" in said
+
+
 def test_what_was_tried_is_counted_from_the_steps(turn):
     w = turn("In plan.xlsx change cell B4 to 120")
     for ok in (True, False, False):

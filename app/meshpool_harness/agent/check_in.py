@@ -59,11 +59,20 @@ def names(text: str) -> list[str]:
     return list(dict.fromkeys(m.group(0).strip(" .()-") for m in ONE.finditer(said) if m.group(0).lower().endswith(FILES)))
 
 
-def _nobody_or_other_work(agent) -> bool:
-    """A goal, a sub-agent, a review, plan mode, or a run with nobody there: no check-in."""
+def _other_work(agent) -> bool:
+    """A goal, a sub-agent, a review or plan mode: each has lines of its own, or belongs to a turn that has."""
     return bool(getattr(agent, "goal_active", False) or getattr(agent, "_delegate_depth", 0) or getattr(agent, "reports_to_agent", False)
-                or getattr(agent, "_is_grader", False) or agent.plan or getattr(agent, "headless", False)
-                or os.environ.get("MESHPOOL_HEADLESS") == "1" or not (agent._watched() or getattr(agent, "ask", None)))
+                or getattr(agent, "_is_grader", False) or agent.plan)
+
+
+def _nobody(agent) -> bool:
+    """A scheduled or headless run: nobody can press anything, so what a card would say is one line in the record of the run."""
+    return bool(getattr(agent, "headless", False) or os.environ.get("MESHPOOL_HEADLESS") == "1"
+                or not (agent._watched() or getattr(agent, "ask", None)))
+
+
+def _nobody_or_other_work(agent) -> bool:
+    return _other_work(agent) or _nobody(agent)
 
 
 def _builds(agent) -> bool:
@@ -166,6 +175,7 @@ class Watch:
         self.total, self.due = 0.0, AFTER_S              # awake seconds worked; when the card is due
         self.count: dict[str, int] = {}                  # how often each file was saved, by its path
         self.saves = SAVES                               # when the person is told
+        self.noted = False                               # a run with nobody there: its one line stands in the record
         self.searched: dict[str, float] = {}             # the searches and pages of the web, each when first
         self.were: dict | None = None                    # the files as they were at the first look
         self.looked = False
@@ -238,14 +248,35 @@ class Watch:
             self.looked, self.ask = True, self.ask or str(getattr(a, "_asked_text", "") or "")
             self.were = _within(lambda: _files(a.root, self._paths()))
         if (getattr(a, "_awaiting_user", False) or getattr(a, "_question", None) or getattr(a, "_rate_at", None) or self.down
-                or a._stop or _nobody_or_other_work(a) or _builds(a)):
+                or a._stop or _other_work(a) or _builds(a)):
             return                                       # that time is not work without a word
         self.total += dt
-        if self.total < self.due:
+        if self.total < self.due or self.noted:
             return
         if self.total < SEARCH_S and now - max(self._opened(), *self.searched.values(), 0.0) < AFTER_S / 2:
             return                                       # column F filled in from the web, twenty statements read one after another
-        self._say()
+        if not _nobody(a):
+            return self._say()
+        path = _within(self._saved) or ""
+        self._note(" ".join(x.strip().rstrip(".") + "." for x in (
+            _words("head_file" if path else "head_time", n=max(1, round(self.total / 60)), name=os.path.basename(path)),
+            *self.tried(), self.blocked(bool(path))) if x))
+
+    def _note(self, text: str) -> None:
+        """The one line in the record of a run with nobody there. It ends nothing."""
+        quiet, self.noted = getattr(self.agent, "_last_ev_at", 0), True
+        self.agent.emit({"type": "status", "text": text})
+        self.agent._last_ev_at = quiet                   # nothing moved: the stall line keeps its own count
+
+    def looked_at(self, name: str, n: int) -> None:
+        """One file was looked at n times (or more), and no answer brought more than a few new words (agent_guards). With somebody there the
+        card comes after ten minutes; a run with nobody there can be over before, or go on for the night."""
+        a = self.agent
+        try:
+            if n >= SAVES and not (self.noted or a._stop or _other_work(a)) and _nobody(a):
+                self._note(_words("head_looks", n=n, name=name))
+        except Exception as e:  # noqa: BLE001 - a check-in never stops a turn
+            swallowed(e, "agent.check_in.looked_at")
 
     def _opened(self) -> float:
         """When it last opened one more of the person's files, other than those the request names; 0.0: never."""
@@ -279,7 +310,7 @@ class Watch:
                 return
             self.saves = n + 2 * SAVES
             if _nobody_or_other_work(a):                 # nobody can press anything: it stands in the record of the run
-                a.emit({"type": "status", "text": _words("head_saves", n=n, name=os.path.basename(str(path)))})
+                self._note(_words("head_saves", n=n, name=os.path.basename(str(path))))
             else:
                 self._say(str(path), n)
         except Exception as e:  # noqa: BLE001 - a check-in never stops a turn
@@ -428,7 +459,7 @@ class Watch:
         from meshpool_harness.agent.core import Interrupted
         from meshpool_harness.core import textcalls as TC
         a = self.agent
-        LV.end_all(a, self.t0, secs=2.0)                 # nothing it left running changes a file after this answer
+        LV.end_all(a, self.t0, secs=2.0)                 # no file it was converting is written after this answer
         with self.lock:
             a._stop = False
             if a._gen != self.gen:
@@ -529,6 +560,9 @@ class _None:
         pass
 
     def saved(self, path):
+        pass
+
+    def looked_at(self, name, n):
         pass
 
     def asked(self):

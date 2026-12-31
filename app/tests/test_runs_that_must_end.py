@@ -95,6 +95,8 @@ def test_looking_at_the_same_thing_in_another_way_each_time_is_told(room, name):
     r = _go(room, [NAMES[name](i) for i in range(125)])
     assert r.final.strip() == SAID and (r.ran <= ENDS[name] if name in ENDS else r.ran == 125), (r.ran, r.told[-1:])
     assert bool(r.told) == (name not in UNTOLD), r.told[:2]
+    if name not in ENDS:                                 # nobody is there: one line in the record of the run, and it goes on
+        assert len([e for e in r.events if "looked at 30 times so far, and the work goes on" in str(e.get("text"))]) == 1
 
 
 @pytest.mark.parametrize("loop", H.LOOPS)
