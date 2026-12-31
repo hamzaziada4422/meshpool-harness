@@ -89,6 +89,7 @@ def test_an_input_that_is_text_or_a_date_can_be_changed(tmp_path):
         text, bad = KT.excel_whatif(p, sets, output=str(tmp_path / "w.xlsx"))
         assert not bad, text
         assert A.recalculated(tmp_path / "w.xlsx")["Result"]["B1"].value == want, (sets, text)
+        (tmp_path / "w.xlsx").unlink()                                         # a second copy would take the name "w (2).xlsx"
 
 
 def test_a_change_of_a_formula_cell_is_said_to_be_one(tmp_path):
