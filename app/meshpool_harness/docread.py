@@ -221,7 +221,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
         return locked
     fn = {".pdf": _pdf, ".docx": _docx, ".docm": _docx, ".pptx": _pptx, ".pptm": _pptx, ".xlsx": _xlsx,
           ".xlsm": _xlsx, ".xls": _xls, ".csv": _csv, ".tsv": _csv, ".pbix": _pbix, ".pbit": _pbix,
-          ".odt": _odf, ".ods": _odf, ".odp": _odf, ".rtf": _rtf, ".ipynb": _ipynb, ".eml": _eml,
+          ".odt": _odf, ".ods": _ods, ".odp": _odf, ".rtf": _rtf, ".ipynb": _ipynb, ".eml": _eml,
           ".html": _html, ".htm": _html, ".epub": _epub, ".msg": _msg,
           ".dotx": _docx, ".ppsx": _pptx, ".potx": _pptx, ".xltx": _xlsx}.get(ext)
     if ext in (".doc", ".ppt"):
@@ -277,7 +277,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
         return text
     try:
         kw = {}
-        if fn in (_xlsx, _xls) and sheet:
+        if fn in (_xlsx, _xls, _ods) and sheet:
             kw["sheet"] = sheet          # one sheet asked for: all of it (a long one goes to a file the caller names,
             kw["rows"] = SHEET_ROWS      # never a fixed cut before the table the agent came for: Edita, table B)
         if fn is _pdf:
@@ -310,13 +310,13 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
                     "in a command).")
         if not out:
             return MORE.damaged(p)
-    if fn in (_docx, _pptx, _xlsx, _odf, _rtf, _epub) and not _FRAME.sub("", out).strip():
+    if fn in (_docx, _pptx, _xlsx, _odf, _ods, _rtf, _epub) and not _FRAME.sub("", out).strip():
         n = _pictures_in(p)
         if n == 0 or (n > 0 and ext not in (".docx", ".pptx")):      # for those two the note below says where the pictures are
             return MORE.no_text(p, n)
     if len(out) > max_chars and fn is _pdf:
         out = _cut_pages(out, max_chars)
-    elif len(out) > max_chars and fn in (_xlsx, _xls):
+    elif len(out) > max_chars and fn in (_xlsx, _xls, _ods):
         out = _cut_sheets(out, max_chars)
     elif len(out) > max_chars:
         out = out[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(out)}. Ask for specific pages or sheets.]"
@@ -450,6 +450,42 @@ def _cut_sheets(out: str, max_chars: int) -> str:
                   + (f" Not shown at all: {named}." if rest else "") + " Ask for the rest with sheet= and a range.]")
 
 
+def _form_values(r) -> dict[int, list[str]]:
+    """{page: ["name: value"]} of the fields of a PDF form. They are no part of a page's text, so a filled form read as an empty one,
+    or as a scan. Empty fields are not listed, and a password field is never read."""
+    out: dict[int, list[str]] = {}
+    try:
+        root = r.trailer["/Root"]
+        if "/AcroForm" not in root:
+            return {}
+        for i, page in enumerate(r.pages):
+            for ref in list(page.get("/Annots") or [])[:2000]:
+                w = ref.get_object()
+                if w.get("/Subtype") != "/Widget":
+                    continue
+                chain = [w]
+                while "/Parent" in chain[-1] and len(chain) < 12:
+                    chain.append(chain[-1]["/Parent"].get_object())
+
+                def first(key, chain=chain):
+                    return next((x[key] for x in chain if key in x), None)
+                kind, flags, v = first("/FT"), int(first("/Ff") or 0), first("/V")
+                name = str(first("/TU") or ".".join(str(x["/T"]) for x in reversed(chain) if "/T" in x))
+                v = v.get_object() if hasattr(v, "get_object") else v
+                if kind == "/Btn":
+                    on = str(w.get("/AS") or "/Off")
+                    v = None if flags & 0x10000 or on == "/Off" else "ticked" if on in ("/Yes", "/On", "/1") else on.lstrip("/")
+                elif kind not in ("/Tx", "/Ch") or flags & 0x2000 and kind == "/Tx":
+                    v = None
+                elif isinstance(v, list):
+                    v = ", ".join(map(str, v))
+                if v is not None and str(v).strip():
+                    out.setdefault(i, []).append(f"{name or 'field'}: {str(v).strip()}")
+    except Exception as e:  # noqa: BLE001 - an odd form: the pages stand without it
+        swallowed(e, "docread._form_values")
+    return out
+
+
 def _arabic_in_order(p: Path, idx: list, texts: list) -> tuple[list, str]:
     """The pages with Arabic read again by where their words stand (pdf_arabic), and a sentence for the ones whose letters are wrong."""
     from meshpool_harness import pdf_arabic, pdfium_lock as PL
@@ -544,6 +580,8 @@ def _pdf_read(r, p: Path, pages: str | None, lang: str, ocr_mode: str) -> str:
                 miner = False
         texts.append(t.strip())
     texts, wrong = _arabic_in_order(p, idx, texts)
+    filled = {i: "[Filled in on this page's form]\n" + "\n".join(v) for i, v in _form_values(r).items()}
+    texts = [(t + "\n\n" + filled[i]).strip() if i in filled else t for i, t in zip(idx, texts)]
     if wrong:
         head += "\n" + wrong + "\n"
     # The text layer is always kept. "auto" OCRs only pages with no or almost no text (scans, perhaps with a stamped
@@ -585,10 +623,10 @@ def _pdf_read(r, p: Path, pages: str | None, lang: str, ocr_mode: str) -> str:
         if scan is not None and i in scan.doc.pages:
             md = scan.doc.markdown_for(i)
             parts.append("\n" + md + (f"\n\n[text layer of the page, not trusted]\n{t}" if t and scan.doc.pages[i].reasons and
-                                      "text layer" in scan.doc.pages[i].reasons else ""))
+                                      "text layer" in scan.doc.pages[i].reasons else f"\n\n{filled[i]}" if i in filled else ""))
             continue
         if scan is not None and i in scan.not_read:
-            parts.append(f"\n## Page {i + 1} (scanned, not read: it does not look like a financial statement)")
+            parts.append(f"\n## Page {i + 1} (scanned, not read: it does not look like a financial statement)" + (f"\n{filled[i]}" if i in filled else ""))
             continue
         if scan is not None and i in scan.doc.picture_pages:
             parts.append(f"\n## Page {i + 1}\n{t}\n\n[a table or chart that is a picture in this page, read as follows]\n"
@@ -1538,6 +1576,148 @@ def _xml_text(data: bytes) -> str:
 def _odf(p: Path) -> str:
     with zipfile.ZipFile(str(p)) as z:
         return f"# {p.name}\n" + re.sub(r"\n{3,}", "\n\n", _xml_text(z.read("content.xml"))).strip()
+
+
+_ODS = {f"{{urn:oasis:names:tc:opendocument:xmlns:{k}:1.0}}": k for k in ("table", "office", "text")}
+_ODS_REF = re.compile(r"\[\$?(?:'((?:[^']|'')+)'|([^\[\].:']*))\.(\$?[A-Z]+\$?\d+)(?::[^\[\].]*\.(\$?[A-Z]+\$?\d+))?\]")
+
+
+def _ods_name(tag: str) -> str:
+    ns, _, name = tag.rpartition("}")
+    return f"{_ODS[ns + '}']}:{name}" if ns + "}" in _ODS else ""
+
+
+def _ods_text(e) -> str:
+    """The words of a cell, without its comment."""
+    out = []
+
+    def walk(x):
+        k = _ods_name(x.tag)
+        if k == "office:annotation":
+            return
+        out.append({"text:s": " " * min(100, int(x.get(x.tag[:-1] + "c") or 1)), "text:tab": "\t", "text:line-break": "\n"}.get(k, "") if k != "text:p" or not out else "\n")
+        out.append(x.text or "")
+        for y in x:
+            walk(y)
+            out.append(y.tail or "")
+    for x in e:
+        if _ods_name(x.tag).startswith("text:"):
+            walk(x)
+    return "".join(out).strip()
+
+
+def _ods_value(a: dict, text: str):
+    """A number as a number, a date as it is stored, everything else as it is shown."""
+    kind = a.get("office:value-type")
+    if kind == "float" and re.fullmatch(r"-?[\d.]+(?:[eE][-+]?\d+)?", a.get("office:value") or ""):
+        v = float(a["office:value"])
+        return int(v) if v.is_integer() and abs(v) < 1e15 else v
+    return (a.get("office:date-value") or text).removesuffix("T00:00:00") if kind == "date" else text
+
+
+def _ods(p: Path, sheet: str | None = None, rows: int = 200) -> str:
+    """An OpenDocument workbook, said the way _xls says an Excel one. A run of equal cells is stored once with a count: read once,
+    "999, 0, 0, 0" came as "999 | 0" and every column after it stood under the wrong heading."""
+    from xml.etree import ElementTree
+
+    from meshpool_harness import sheet_notes as SN
+    book, sheets, hidden_styles = SN.Book(), [], set()
+    with zipfile.ZipFile(str(p)) as z, z.open("content.xml") as src:
+        this = None
+        for when, e in ElementTree.iterparse(src, ("start", "end")):
+            k = _ods_name(e.tag)
+            if not k.startswith("table:") and not e.tag.endswith("}style"):
+                continue
+            a = {_ods_name(x) or x.rpartition("}")[2]: v for x, v in e.attrib.items()}
+            if when == "end" and e.tag.endswith("}style"):
+                if any(x.tag.endswith("}table-properties") and _ods_name(y).endswith(":display") and v == "false" for x in e for y, v in x.attrib.items()):
+                    hidden_styles.add(a.get("name"))
+            elif when == "start" and k == "table:table" and this is None:
+                this = SN.Grid(a.get("table:name") or f"Sheet{len(sheets) + 1}")
+                this.table, this.n, this.width, this.col, this.depth = [], 0, 0, 0, 0
+                marks = book._marks[this.name] = SN.Marks()
+                sheets.append(this)
+                book.names.append(this.name)
+                if a.get("table:style-name") in hidden_styles or a.get("table:display") == "false":
+                    book.hidden.add(this.name)
+            elif this is None:
+                continue
+            elif when == "start" and k in ("table:table-row-group", "table:table-column-group"):
+                this.depth += 1
+            elif when == "end" and k in ("table:table-row-group", "table:table-column-group"):
+                this.depth -= 1
+            elif when == "end" and k == "table:table-column":
+                n = int(a.get("table:number-columns-repeated") or 1)
+                if a.get("table:visibility") in ("collapse", "filter"):
+                    marks.cols.update({this.col + i: "group" if this.depth else "" for i in range(1, min(n, 1000) + 1)})
+                this.col += n
+            elif when == "end" and k == "table:table-row":
+                _ods_row(e, a, this, marks, rows)
+                e.clear()
+            elif when == "end" and k == "table:table":
+                marks.cols = {c: v for c, v in marks.cols.items() if c <= this.width}
+                this = None
+                e.clear()
+    if not sheets:
+        raise ValueError("no table in it")
+    said = {n: "hidden" for n in book.hidden}
+    listed = [n + (" (hidden)" if n in said else "") for n in book.names]
+    if sheet and sheet not in book.names:
+        return f"{p.name} has no sheet named {sheet!r}. Sheets: {', '.join(listed)}"
+    out = [f"# {p.name}\nSheets: " + ", ".join(listed)]
+    for g in sheets:
+        if sheet and g.name != sheet:
+            continue
+        marks = book._marks[g.name]
+        out.append(f"\n## Sheet: {g.name} ({g.n} rows x {g.width} columns)" + (" [hidden sheet: not shown in Excel]" if g.name in said else ""))
+        out += _sheet_lines(g, book)
+        out.append(_md_table(g.table, {r - 1: SN.row_end(marks, r) for r in marks.rows}) or "(empty)")
+        if g.n > rows:
+            out.append(f"[first {rows} of {g.n} rows; ask for a sheet or use analyze_data for the rest]")
+    return "\n".join(out)
+
+
+def _ods_row(e, a: dict, g, marks, rows: int) -> None:
+    """One stored row, which may stand for many: its cells go into the grid under their own numbers."""
+    from meshpool_harness import sheet_notes as SN
+    cells, c = [], 0
+    for x in e:
+        k = _ods_name(x.tag)
+        if k not in ("table:table-cell", "table:covered-table-cell"):
+            continue
+        at = {_ods_name(y): v for y, v in x.attrib.items()}
+        n = int(at.get("table:number-columns-repeated") or 1)
+        v = _ods_value(at, _ods_text(x))
+        form = _ODS_REF.sub(lambda m: (f"'{m[1]}'!" if m[1] else f"{m[2].lstrip('$')}!" if m[2] else "") + m[3] + (f":{m[4]}" if m[4] else ""),
+                            (at.get("table:formula") or "").partition(":")[2]).replace(";", ",")
+        if v not in (None, "") or form:
+            cells += [(c + i, v, form) for i in range(1, min(n, 1000) + 1)]
+        wide, high = int(at.get("table:number-columns-spanned") or 1), int(at.get("table:number-rows-spanned") or 1)
+        if (wide > 1 or high > 1) and len(marks.merges) < 5000:
+            marks.merges.append((c + 1, g.n + 1, c + wide, g.n + high))
+        c += n
+    times, off = int(a.get("table:number-rows-repeated") or 1), a.get("table:visibility") in ("collapse", "filter")
+    if not cells:
+        g.blank = getattr(g, "blank", 0) + times                 # the empty rows to the end of the sheet are no rows
+        return
+    empty, g.blank = getattr(g, "blank", 0), 0
+    g.n += empty
+    g.table += [[] for _ in range(min(empty, max(0, rows - len(g.table))))]
+    g.width = max(g.width, cells[-1][0])
+    for i in range(min(times, 2_000)):
+        r = g.n + i + 1
+        if off:
+            marks.rows[r] = "filter" if a["table:visibility"] == "filter" else "group" if g.depth else ""
+        for col, v, _ in cells:
+            if marks.hides(r, col) and SN.is_number(v) and v:
+                marks.add(r, col, v)
+        if r <= rows:
+            line = [""] * cells[-1][0]
+            for col, v, form in cells:
+                g.put(r, col, v, form)
+                line[col - 1] = str(v)
+            g.table.append(line)
+    g.n += times
 
 
 _RTF_TOKEN = re.compile(r"\\([a-zA-Z]+)(-?\d+)? ?|\\'([0-9a-fA-F]{2})|\\([\s\S])|([{}])|([^\\{}\r\n]+)|[\r\n]+")
