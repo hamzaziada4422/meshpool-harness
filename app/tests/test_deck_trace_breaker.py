@@ -355,7 +355,8 @@ def test_a_figure_by_name_with_its_sum_is_no_fault(here, files, sums, say):
     d.figures(sums)
     p = d.page("What the year brought", source="Files of the person")
     p.bullets(p.body, say)
-    assert not [f for f in saved(d)[0] if "says" in str(f)]
+    d.save("x.pptx")
+    assert not [f for f in d.faults if "says" in str(f)]
 
 
 def _xy(slide, title, points, bubble=False):
