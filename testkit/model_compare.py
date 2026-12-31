@@ -292,15 +292,27 @@ def _clauses(line: str) -> list[str]:
     return [line, *(c for c in re.split(r"(?<!\d)[,،]\s|,\s(?=\D)|\s(?:and|but|while|so)\s|\s[—–]\s", line) if c and c != line)]
 
 
+def _years(s: str) -> set[str]:
+    """The years a line speaks of, also those in its dates."""
+    return {m[1] or "20" + m[2] for m in re.finditer(r"(?<!\d)(?:fy|cy)?((?:19|20)\d\d)(?!\d)|\bfy\s?(\d\d)(?!\d)", _plain(s), re.IGNORECASE)}
+
+
+def _scaled(n: dict, fig: dict) -> bool:
+    """This number says its unit, or it is the full amount, or the key's unit has no thousands or millions in it."""
+    kind, uscale, cur = _unit(fig.get("unit") or "")
+    return kind != "money" or uscale == 1 or n["scale"] is not None or _match(n, {**fig, "value": float(fig["value"]) * uscale, "unit": cur}) == "yes"
+
+
 def figures(text: str, key: dict) -> list[dict]:
     """What a text says about each figure of a case's key: right, wrong or missing ("in words" when the key gives no number).
 
     right    a number that reads as the figure (rounded, cut off, in another unit or another country's writing) stands with some of its
-             words, or anywhere when it has five digits or more (four with a unit)
-    wrong    no right one anywhere, and a line that says the figure's name and nothing else gives one other number
-    missing  neither. "look" then has the lines with its name and another number; for a right figure too, since two places can disagree"""
+             words, or anywhere when it has five digits or more (four with a unit); not under another year than the figure's
+    wrong    a line that says the figure's name and nothing else gives one other number, and no line with the whole name gives the right one
+    missing  neither, or EGP 1,073 for EGP 1,073 thousand (a bare 1,073 is right, and one to look at). "look" then has the lines with its name and another number; for a right figure too, since two places can disagree"""
     lines = [(h, whole, ln, _tokens(ln), _numbers(ln)) for h, whole, ln in _lines(text)]
     small = [(h, whole, c, _tokens(c), _numbers(c)) for h, whole, ln, _, ns in lines if ns for c in _clauses(ln)]
+    said_scale = bool(re.search(rf"(?<![^\W\d])(?:{_SC})(?!\w)|(?:{_CU})\s?(?:m|k|bn)(?!\w)|[,'’]000\b", _plain(text or ""), re.IGNORECASE))
     named = [(f, _tokens(f["name"])) for f in key["figures"] if isinstance(f["value"], (int, float))]
     out = []
     for f in key["figures"]:
@@ -313,15 +325,25 @@ def figures(text: str, key: dict) -> list[dict]:
         name = {ref[0].lower()} if ref else _tokens(f["name"])
         inside = [{v for v, _ in n["read"]} for n in _numbers(f["name"])]
         own = set().union(*inside)
+        years, strict, bare = _years(f["name"]), False, []
         words = {w for w in name if w not in GENERIC and not re.fullmatch(r"y\d{4}", w)}
         for _, _, ln, toks, ns in lines:
+            if len(ns) == 1 and years and (under := _years(ln)) and not years & under:
+                continue                                     # last year's column: whatever stands there is no figure of this year
             share, mine = len(name & toks), own & {v for n in ns for v, _ in n["read"]}
             known, loose = words & toks or (name and name <= toks), mine or {w for w in name & toks if w[1:].isdigit() is False}
             if any(((known and (n["digits"] >= (2 if n["kind"] else 3) or share >= 2 or share * 2 > len(name)) or loose and n["digits"] >= 3 and n["kind"])
                     and _match(n, f, ln) == "yes")
                    or (n["digits"] >= (4 if n["kind"] else 5) and _match(n, f) == "yes") for n in ns):
-                row["state"], row["said"] = "right", ln[:200]
-                break
+                if not said_scale and not any(_scaled(n, f) for n in ns):
+                    bare.append(ln[:200])
+                    if any(n["cur"] for n in ns):            # EGP 1,073,195 for EGP 1,073,195 thousand: another amount
+                        continue
+                whole_name = bool(name) and name <= toks
+                if row["state"] != "right" or whole_name:
+                    row["state"], row["said"], strict = "right", ln[:200], whole_name
+                if strict:
+                    break
         for h, whole, c, toks, ns in small:
             rest = [n for n in ns if not any(v in own for v, _ in n["read"])]       # not part of the name ("line full, 15.5%")
             if not name or not name <= toks or not rest or not all(x & {v for n in ns for v, _ in n["read"]} for x in inside):
@@ -332,10 +354,12 @@ def figures(text: str, key: dict) -> list[dict]:
             others = [g for g, t in named if g is not f and t <= toks and len(t) > len(name & t)]        # a longer name is in this line: it is that figure
             exact = (whole and toks == name and got == ["no"] and len(rest) == 1 and len(name) >= 2 and words and not ref
                      and (not _CASE.search(h) or _CASE.search(f["name"])))
-            if exact and row["state"] == "missing":
+            if exact and c[:200] not in bare and (row["state"] == "missing" or row["state"] == "right" and not strict):
                 row["state"], row["said"] = "wrong", c[:200]
             elif not (others and (len(rest) == 1 or any(_match(n, g, c) == "yes" for g in others for n in rest))) and c[:200] != row["said"] and c[:200] not in row["look"] and len(row["look"]) < 3:
                 row["look"].append(c[:200])
+        if row["state"] != "wrong":                          # no thousand and no million anywhere: a person looks at it
+            row["look"] = list(dict.fromkeys([*bare, *row["look"]]))[:3]
         if row["state"] == "wrong":                          # said once, not a second time as something to check
             row["look"] = []
     return out
