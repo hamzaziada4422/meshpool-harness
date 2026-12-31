@@ -497,6 +497,20 @@ def test_p_permission_mode_plan_is_honoured(monkeypatch, proj, capfd):
     assert not (proj / "out.txt").exists()
 
 
+def test_plan_saved_in_the_settings_file_is_honoured_too(monkeypatch, proj, capfd):
+    """plan is not an access level, so normalize_mode drops it: read before normalizing, or -p edits files."""
+    monkeypatch.setenv("MH_AGENT_PERMISSIONS", "edits")         # a default that would let the write through
+    monkeypatch.delenv("MH_PERMISSION_MODE", raising=False)
+    read = T.C.read
+    monkeypatch.setattr(T.C, "read", lambda *a, **k: {**read(*a, **k), "MH_PERMISSION_MODE": "plan"})
+    script(monkeypatch, _call("write_file", {"path": "out.txt", "content": "x"}), "Plan: write out.txt")
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    rc, out, err = run_main(proj, capfd, prompt="write out.txt", json_out="json")
+    res = json.loads(out.strip().splitlines()[-1])
+    assert chats.read_meta(res["chat_id"]).get("plan") is True
+    assert not (proj / "out.txt").exists()
+
+
 def test_resumed_chat_takes_permission_mode_plan(monkeypatch, proj, capfd):
     script(monkeypatch, "first", "second")
     sid = chats.create({"workdir": str(proj), "no_mcp": True})["id"]
