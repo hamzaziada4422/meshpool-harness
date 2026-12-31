@@ -4603,12 +4603,14 @@ TOOLS = {
                   ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
-    "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer.",
+    "make_document": (make_document, "Save Markdown as a .docx. `brand`: the colours, fonts and page footer the user asked for, in their words.",
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
-    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or image file as text (OCR for scans), list an archive, or transcribe the speech in an audio or video file (mp3, m4a, wav, mp4, mov and more; timed, with speakers). Optional: `sheet`, `pages` (\"1-3,7\"), `range` (\"'Sheet'!A17:F24\": values and formulas), `language`, `ocr`.",
+    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or "
+                                     "image file as text (OCR for scans), list an archive, or transcribe an audio or video file (timed, with speakers)."
+                                     " `pages`: 1-3,7; `range`: 'Sheet'!A17:F24, values and formulas.",
                       {"path": S, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
-    "document_grid": (document_grid, "Ask many documents the same questions: a row for each file, a column for each question, every answer checked, with its page and words. "
-                      "`files`: files or folders. `save_as`: an .xlsx. `answers`: only when the result asks.",
+    "document_grid": (document_grid, "Ask many documents (or folders) the same questions: a row per file, a column per question, every answer checked, "
+                                     "with its page and words. `save_as`: an .xlsx. `answers`: only when the result asks.",
                       {"files": {"type": "array", "items": S}, "questions": {"type": "array", "items": S}, "answers": {"type": "array", "items": {"type": "object"}}, "save_as": S},
                       ["files", "questions"]),
     "document_tables": (document_tables, "Every table printed in `files` (documents, scans or folders) on clean sheets of an .xlsx, with page, unit and periods.",
@@ -4637,10 +4639,10 @@ TOOLS = {
                          "name cells as read), insert_rows, delete_rows, set_format.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
                           "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save a new text, written in Markdown, as a PDF (`filename`), never one from a file that is there already. A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
+    "make_pdf": (make_pdf, "Save a new text in Markdown as a PDF, never one from a file that is there already. A ```chart block with JSON {\"type\": "
+                           "bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
-    "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
-                         "docx). `to` is the target extension; `output` names the result.",
+    "convert_document": (convert_document, "Convert a document (docx, pptx, xlsx, md to pdf; pdf to docx). `to`: the extension.",
                          {"path": S, "to": S, "output": S}, ["path", "to"]),
     "find_icon": (find_icon, "Find icons by meaning in the open-licence sets; returns set:name and the SVG path. "
                   "list_sets=true lists the sets.",
