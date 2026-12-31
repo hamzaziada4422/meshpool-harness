@@ -350,3 +350,12 @@ def test_a_list_of_cells_and_of_their_errors_is_no_error(lines, tmp_path):
 def test_a_reference_typed_where_the_figure_belongs_is_still_found(tmp_path):
     got = told(tmp_path, book(Plan=PLAN, Summary=rows(1, ("EUR", 2026, "Remark"), ("Sales", "=Plan!B2", "as planned"), ("Profit", "Plan!B4", "before tax"))))
     assert [w for _, w in faults(got)] == ["Summary!B3"], got
+
+
+@pytest.mark.parametrize("form, value", [("hh:mm", 0), ("hh:mm", .25), ("[h]:mm", 1.5), ("h:mm AM/PM", 0)])
+def test_a_workbook_with_times_of_day_can_be_read(form, value, tmp_path):
+    wb = book(Shifts=rows(1, ("Shift", "Start", "Hours"), ("Early", value, 8), ("Late", .5, 8), ("Total", None, "=SUM(C2:C3)")), Heads=rows(1, ("Item", value, .5), ("Staff", 4, 5)))
+    for ws, cell in (("Shifts", "B2"), ("Shifts", "B3"), ("Heads", "B1"), ("Heads", "C1")):
+        wb[ws][cell].number_format = form
+    assert faults(told(tmp_path, wb)) == []
+    assert audit.report(str(tmp_path / "b.xlsx"))["opened"]

@@ -431,7 +431,7 @@ def period(v) -> tuple | None:
         return None
     if isinstance(v, (int, float)):
         return ("Y", int(v)) if float(v).is_integer() and 1950 <= v <= 2100 else None
-    return _period_text(v) if len(v) <= 48 else None
+    return _period_text(v) if isinstance(v, str) and len(v) <= 48 else None      # a time of day is none
 
 
 def step(text) -> bool:
