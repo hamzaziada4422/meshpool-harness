@@ -11,11 +11,21 @@ YEARS, LOSS = ["2023", "2024", "2025", "2026"], {"Loss": [2.1, 3.4, 5.2, 9.1]}
 WHY = ("**The rent** doubled when the lease was renewed", "**Two customers** moved to the port", "**Night shifts** stay until June")
 
 
+def _sheet(p):
+    """The room for a chart and its panel. On an upright sheet something stands under them, or most of it would be empty, as save() says."""
+    if D.W > D.H:
+        return p.body
+    top, low = p.body.rows(1, 1)
+    p.table(low, [["Step", "What happens", "Who"],
+                  *[["Move" if i % 2 else "Count", "The stock of one hall goes to the port", "Head of stores"] for i in range(10)]], title="How the halls are emptied")
+    return top
+
+
 def _beside(points=WHY, head="Why it grew", chart=True, marks=(), first=False, **look):
     """A chart with a panel beside it. marks: what a part says it brought out. Returns the deck, the page and the numbers asked for."""
     d, asked = Deck(**look), []
     p = d.page("Leeds lost more in each of the last four years", source="Accounts 2026")
-    a, b = p.body.cols(*((3, 2) if look.get("paper") else (2, 1)))
+    a, b = _sheet(p).cols(*((3, 2) if look.get("paper") else (2, 1)))
 
     def exhibit():
         if chart:
@@ -295,7 +305,7 @@ def test_good_pages_raise_nothing(tmp_path, look):
         return arabic if ar else en
     d = Deck(**look)
     p = d.page(w("Every store we opened paid for itself in two years", "كل متجر افتتحناه غطى تكلفته خلال سنتين"), source=w("Store accounts, 2026", "حسابات المتاجر، 2026"))
-    a, b = p.body.cols(*((3, 2) if look.get("paper") else (2, 1)))
+    a, b = _sheet(p).cols(*((3, 2) if look.get("paper") else (2, 1)))
     p.bars(a, ["2023", "2024", "2025", "2026"], {w("Result", "النتيجة"): [-1.2, 0.4, 2.3, 3.9]}, title=w("Result of a new store, EUR m", "نتيجة المتجر الجديد، مليون يورو"))
     p.panel(b, w("**Rent** is paid from the second year on", "**الإيجار** يُدفع من السنة الثانية"),
             w("**Staff** come from stores nearby", "**الموظفون** يأتون من متاجر قريبة"),

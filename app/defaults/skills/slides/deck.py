@@ -970,7 +970,7 @@ class Deck:
             p._number_marks()
         room = self._room(max((p.lines for p in pages), default=1))
         pages = [(p, p._slots()) for p in pages]
-        small = any(not p._fits(0, room, slots) for p, slots in pages)
+        small = any(p.read or not p._fits(0, room, slots) for p, slots in pages)
         for p, slots in pages:
             p._settle(2 if not p._fits(1, room, slots) else 1 if small else 0, room, slots)
         self.notes = [n for n in self.notes if "d.figures()" not in n[1]]            # said at an earlier save: a page may be hidden since
@@ -1487,7 +1487,7 @@ class Part:
     def __init__(self, what, slot, shapes, high, put, most=None, flex=False):
         self.what, self.slot, self.shapes, self.high, self.put, self.most, self.flex = what, slot, shapes, high, put, most or high, flex
         self.y, self.h = slot.y, slot.h if flex else high(0)
-        self.table = self.sum = False                        # sum: headline figures with "=" between them
+        self.table = self.sum = self.pane = False            # sum: headline figures with "=" between them; pane: a tinted panel, which reaches as far down as what stands beside it
 
     def table_args(self, table_step):
         return (table_step,) if self.table and table_step is not None else ()
@@ -1562,12 +1562,23 @@ class Tree:
             return p.high(step, *p.table_args(table_step))
         return self._sum([k.high(step, table_step) for k in self.kids])
 
+    def panes(self):
+        return all(p.pane for p in self.parts)
+
+    def _led(self):
+        """The kids that say how high a row is, and the panels that follow them. Panels among themselves are as high as the longest."""
+        led = [k for k in self.kids if not k.panes()]
+        return (led, [k for k in self.kids if k.panes()]) if led else (self.kids, [])
+
     def most(self, step, table_step=None):
         if self.way == "clash":
             return self._reach()
         if self.way == "one":
             p = self.parts[0]
             return max(self.high(step, table_step), p.most(step, *p.table_args(table_step)))
+        if self.way == "side":
+            led, panes = self._led()
+            return max([k.most(step, table_step) for k in led] + [k.high(step, table_step) for k in panes])
         return self._sum([k.most(step, table_step) for k in self.kids])
 
     def flex(self):
@@ -1584,7 +1595,12 @@ class Tree:
             p.y, p.h = y, p.put(step, y, h, *p.table_args(table_step))
             return p.h
         if self.way == "side":
-            return max(k.put(step, y, h, table_step) for k in self.kids)
+            led, panes = self._led()
+            low = max(k.put(step, y, h, table_step) for k in led)
+            for k in panes:                                                     # down to the foot of its neighbour, unless most of it would be bare
+                own, most = k.high(step, table_step), k.most(step, table_step)
+                k.put(step, y, max(own, low if most >= 0.5 * low else most), table_step)
+            return max(p.y + p.h for p in self.parts) - y
         each, most = [k.high(step, table_step) for k in self.kids], [k.most(step, table_step) for k in self.kids]
         for takes in ([k.flex() for k in self.kids], [True] * len(self.kids)):          # charts first, then rows and lines get air
             for _ in range(4):
@@ -1594,7 +1610,10 @@ class Tree:
                     break
                 for i in want:
                     each[i] = min(most[i], each[i] + left / len(want))
-        gap = GAP + max(0.0, min(GAP, (h - self._sum(each)) / max(1, len(each) - 1)))
+        left = max(0.0, h - self._sum(each))
+        if self.panes():
+            each, left = [e + left / len(each) for e in each], 0.0
+        gap = GAP + min(GAP, left / max(1, len(each) - 1))
         at = y
         for k, e in zip(self.kids, each):
             at += k.put(step, at, e, table_step) + gap
@@ -1604,15 +1623,26 @@ class Tree:
         return ([self] if self.way == "side" else []) + [s for k in self.kids for s in k.sides()]
 
 
+_EXHIBITS = ("the chart", "the table", "the comparison", "the timeline", "the picture", "the plan")      # how the name of such a part begins
+
+
 class Page:
     def __init__(self, deck, slide, cover=False):
         self.empty = 0.0                                     # the part of the page under the last thing on it
         self.made = []                                       # (part, box, what it was given), in the order of the script
         self.deck, self.slide, self.cover, self.body, self.parts, self.source, self.lines = deck, slide, cover, None, [], "", 1
-        self.air = {}
+        self.air, self.even = {}, []
+        self.read = False                                    # a page that is read rather than shown, such as one with a panel: it starts a step smaller
+        self.points, self.told, self.dots = [], [], 0        # what draws the number of each point on a panel; the names of the marks that have theirs; how many points have one
         self.remarks, self.marks, self.numbered = [], [], False   # said by save() as no fault; what mark= brought out; whether a panel gives it numbers
         deck.pages.append(self)
         self.n = len(deck.pages)
+
+    def __getattr__(self, name):
+        """Yesterday's script runs with today's parts: callout() is a panel() that takes no numbers. Not in the guide."""
+        if name == "callout":
+            return functools.partial(self._panel, numbered=False)
+        raise AttributeError(f"a page has no {name!r}: see help(Page)", name=name, obj=self)
 
     def fault(self, what):
         if (self.n, what) not in self.deck.faults:
@@ -1629,12 +1659,20 @@ class Page:
         self.marks.append((list(names), show))
 
     def _number_marks(self):
-        if self.numbered:
-            n = 1
-            for names, show in self.marks:
-                show(list(range(n, n + len(names))))
-                n += len(names)
-            self.numbered = False                            # a deck saved twice gets its circles once
+        """Gives what mark= brought out and the points of the panels the same numbers: the first point explains the first mark. What has its
+        number keeps it, so a deck can be saved twice."""
+        if not self.numbered:
+            return
+        for names, show in self.marks:
+            show(list(range(len(self.told) + 1, len(self.told) + len(names) + 1)))
+            self.told += names
+        self.marks = []
+        for n, name in enumerate(self.told, 1):
+            if self.points and n > len(self.points):
+                self.fault(f'mark {n} "{name}" has no point in the panel: say what it means there, or take it out of mark=')
+        for n in range(self.dots + 1, min(len(self.told), len(self.points)) + 1):
+            self.points[n - 1](n)
+            self.dots = n
 
     def _add(self, what, slot, shapes, high, put, most=None, flex=False):
         if slot.x < -0.01 or slot.y < -0.01 or slot.x + slot.w > W + 0.01 or slot.y + slot.h > H - 0.55:
@@ -1726,7 +1764,7 @@ class Page:
                 if min(a.x + a.w, b.x + b.w) - max(a.x, b.x) > 0.03 and min(a.y + a.h, b.y + b.h) - max(a.y, b.y) > 0.03:
                     self.fault(f"{p.what} and {q.what} overlap: give each a box of its own, from .cols() or .rows()")
         for p in self.parts:
-            if p.sum and p.slot.w > 0.85 * room.w and any(q.slot.y < p.slot.y - 0.05 and q.what.startswith(("the chart", "the table", "the comparison", "the timeline", "the picture"))
+            if p.sum and p.slot.w > 0.85 * room.w and any(q.slot.y < p.slot.y - 0.05 and q.what.startswith(_EXHIBITS)
                                                           for q in self.parts):
                 self.fault("the calculation stands under the rest of the page as a summary: put it at the top, over the chart or table, or in a column beside it")
         if slots:
@@ -1742,8 +1780,7 @@ class Page:
                     self.fault(bare)
             return
         for p in self.parts:
-            if p.what.startswith("the panel ") and any(q.slot.y < p.slot.y - 0.05 and q.slot.x < p.slot.x + p.slot.w - 0.05
-                                                       and p.slot.x < q.slot.x + q.slot.w - 0.05 for q in self.parts):
+            if p.pane and self._sums_up(p):
                 self.fault(f"{p.what} stands under the rest of the page as a summary: say it in the title and leave the panel out, "
                            "or give it a column of its own, with l, r = p.body.cols(3, 2)")
         tree = Tree(self.parts)
@@ -1756,13 +1793,15 @@ class Page:
         if step and over <= 0 and any(p.table for p in self.parts):
             table_step = next((s for s in range(step) if tree.high(step, s) <= room.h), None)
         for grown in dict.fromkeys((table_step, None)):                              # a larger table must not leave the words beside it short
-            self.air = {}
+            self.air, self.even = {}, []
             used = tree.put(step, room.y, min(room.h, tree.most(step, grown)), grown)
             for body, size, _ in self.air.values():                                 # points stand equally far apart on the whole page
                 _type(body, size, min(space for *_, space in self.air.values()))
+            for _, spread in self.even:                                              # and so do those on its panels
+                spread(min(gap for gap, _ in self.even))
             short = []
-            for side in tree.sides():
-                ends = [max(p.y + p.h for p in k.parts) - min(p.y for p in k.parts) for k in side.kids]
+            for side in tree.sides():                                               # a panel is as long as its words: the tint under them says nothing
+                ends = [max(p.y + (p.high(step) if p.pane and not side.panes() else p.h) for p in k.parts) - min(p.y for p in k.parts) for k in side.kids]
                 short += [(k, e / max(ends)) for k, e in zip(side.kids, ends) if max(ends) > 2.6 and e < 0.3 * max(ends)]          # three short points beside a chart are a good page
             if not short:
                 break
@@ -1773,6 +1812,16 @@ class Page:
         for k, part in short:
             self.fault(f"{k.parts[0].what} fills only about {max(5, 5 * round(20 * part))}% of the height beside it: say what caused the figures and what follows, "
                        "or give the chart the whole width")
+
+    def _sums_up(self, p):
+        """Whether this panel stands under the page as a summary: something other than panels is above it. What is also above the chart
+        or table at its side, as a strip of figures is, belongs to both."""
+        def over(q, r):
+            return q.slot.y < r.slot.y - 0.05 and min(q.slot.x + q.slot.w, r.slot.x + r.slot.w) - max(q.slot.x, r.slot.x) > 0.05
+
+        beside = [q for q in self.parts if q.what.startswith(_EXHIBITS) and min(q.slot.y + q.slot.h, p.slot.y + p.slot.h) - max(q.slot.y, p.slot.y) > 0.05
+                  and min(q.slot.x + q.slot.w, p.slot.x + p.slot.w) - max(q.slot.x, p.slot.x) < 0.05]
+        return any(over(q, p) and not q.pane and not any(over(q, r) for r in beside) for q in self.parts)
 
     # ---------------------------------------------------------------------------------------------------- words
     def _text(self, box, paras, size, color=INK, bold=False, bullet=False, align=None, anchor=MSO_ANCHOR.TOP, name="Text", space=8):
@@ -1847,12 +1896,72 @@ class Page:
             return high(step, space)
         self._add(f"the text {_plain(head or paras[0])[:40]!r}", box, [*heads, body], high, put, lambda step: high(step, AIR))
 
-    def callout(self, box, *paras, head=""):
-        """Words on a tinted panel, as high as they need, beside a chart or table and never under the rest of a page: one
-        condition or term, once in a deck. No summary and no decision, which the title says."""
-        head, paras = self._said(head), self._said(paras)
-        self.made.append(("callout", box, {"head": head, "words": _flat(paras)}))
-        self._panels(box, [box], [(head, _flat(paras))], f"the panel {_plain(head or _flat(paras)[0])[:40]!r}")
+    def panel(self, box, *points, head=""):
+        """What the chart or table beside it means, in one to four points: the cause, what follows, what is asked. Never its figures again, and
+        never under the rest of a page. When mark= brings something out, the first points get the same numbers by themselves, in that order."""
+        self._panel(box, *points, head=head)
+
+    def _panel(self, box, *points, head="", numbered=True):
+        if not isinstance(box, Box):
+            raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
+        head, points = self._said(head), [t for t in _flat(x for x in self._said(points) if x is not None) if t.strip()]
+        if not points and not head:
+            raise ValueError('there is nothing on the panel: give its points after the box, such as p.panel(b, "The rent doubled", "Two customers left", head="Why")')
+        self.made.append(("panel", box, {"head": head, "words": points}))
+        self.numbered, self.read = self.numbered or numbered, self.read or numbered and W > H
+        if numbered and len(points) > 4:
+            self.fault(f"{len(points)} points are too many for a panel: keep the three that matter")
+        pad, close, apart = 0.22 if W > H else 0.16, 8 / 72, 0.75                    # close, apart: between two points, at least and at most
+        inner = Box(box.x + pad, box.y + pad, box.w - 2 * pad, max(0.2, box.h - 2 * pad), box.rtl)
+        back = self._plain_shape(MSO_SHAPE.RECTANGLE, box, TINT, "Panel")
+        heads, top, head_at = self._head(inner, head, behind=TINT)
+        said = [self._text(inner, [t], BODY, self.deck._on(TINT)) for t in points]
+        sizes, n, dots = [BODY, MID, MIN], len(points), {}
+        shapes, wide, side = [back, *heads, *said], *((0.25, 0.38) if W > H else (0.2, 0.3))         # wide: of a circle; side: from its edge to the words
+
+        def tall(step):
+            return [_lines(t, sizes[step], inner.w - side * (k in dots)) * _high(sizes[step]) for k, t in enumerate(points)]
+
+        def number(k, at):
+            dot = dots[k] = self._plain_shape(MSO_SHAPE.OVAL, Box(inner.x + inner.w - wide if box.rtl else inner.x, inner.y, wide, wide), DARK, "Number")
+            frame = dot.text_frame
+            frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
+            frame.word_wrap, frame.vertical_anchor = False, MSO_ANCHOR.MIDDLE
+            _fill(frame.paragraphs[0], str(at), LABEL, self.deck._on(DARK), True)
+            frame.paragraphs[0].alignment = PP_ALIGN.CENTER
+            said[k]._element.addprevious(dot._element)                              # read out before its point
+            _place(said[k], Box(inner.x + (0.0 if box.rtl else side), inner.y, inner.w - side, 0.3))
+            shapes.append(dot)
+
+        def lead(gap):
+            return min(0.18, 0.25 * gap) if head else 0.0                           # points far apart stand off from their heading too
+
+        def high(step, gap=close):
+            return 2 * pad + top(step) + (lead(gap) + sum(tall(step)) + gap * (n - 1) if n else -0.09)
+
+        def put(step, y, h):
+            def spread(gap):
+                at = y + pad + top(step) + lead(gap)
+                for k, (shape, t) in enumerate(zip(said, tall(step))):
+                    _down([shape], at, t)
+                    if k in dots:                                                   # level with the first line
+                        _down([dots[k]], at + (_high(sizes[step]) - wide) / 2)
+                    at += t + gap
+            for shape in said:
+                _type(shape, sizes[step])
+            head_at(step, y + pad)
+            gap = close
+            for _ in range(3):                                                      # the heading takes its share of the room
+                gap = max(close, min(apart, gap + (h - high(step, gap)) / max(1, n - 1)))
+            spread(gap)
+            if n > 1:
+                self.even.append((gap, spread))
+            h = max(h, high(step))
+            _down([back], y, h)
+            return h
+        self._add(f"the panel {_plain(head or points[0])[:40]!r}", box, shapes, high, put, lambda step: high(step, apart))
+        self.parts[-1].pane = True
+        self.points += [functools.partial(number, k) for k in range(n)] if numbered else []
 
     def steps(self, box, *items):
         """Dated steps, options or parts side by side on panels: ("By 15 December", "Freight", "Rebook the two invoices")."""
@@ -3364,14 +3473,14 @@ def _told(page, *kinds):
 
 
 def _page_words(page):
-    return sum(len(_plain(t).split()) for t in _told(page, "text", "bullets", "callout", "steps", "timeline"))
+    return sum(len(_plain(t).split()) for t in _told(page, "text", "bullets", "panel", "steps", "timeline"))
 
 
 def _figure_told_thrice(page):
     """The first figure that the words of the page tell three times. Years, dates and counts below 10 stay out."""
     following = re.compile(r"[ \t]+([^\W\d_]{2,})\b")
     bits = [page.slide.shapes.title.text_frame.text or ""] if page.slide.shapes.title else []
-    bits += _told(page, "text", "bullets", "callout", "steps", "timeline")
+    bits += _told(page, "text", "bullets", "panel", "steps", "timeline")
     for kind, _, given in page.made:
         if kind == "numbers":
             for item in given.get("items") or []:
@@ -3476,7 +3585,7 @@ def _answer_comes_late(deck, pages):
         return bool(keys) and "?" not in text and all(k in text.lower() for k in keys)
 
     early = [p for p in deck.pages if p.n <= pages[0].n and p.slide._element.get("show") not in ("0", "false")]
-    if any(says(t) or _ADVICE.search(t) for p in early for t in [sh.text_frame.text for sh in p.slide.shapes if sh.has_text_frame] + _told(p, "numbers", "text", "bullets", "callout")):
+    if any(says(t) or _ADVICE.search(t) for p in early for t in [sh.text_frame.text for sh in p.slide.shapes if sh.has_text_frame] + _told(p, "numbers", "text", "bullets", "panel")):
         return None
     if any(kind == "compare" and given.get("pick") is not None for kind, _, given in pages[0].made):
         return None
@@ -3521,7 +3630,7 @@ def _money_without_currency(pages):
         if p.slide._element.get("show") in ("0", "false"):
             continue
         bits = [p.slide.shapes.title.text_frame.text] if p.slide.shapes.title else []
-        bits += _told(p, "text", "bullets", "callout", "steps", "timeline")
+        bits += _told(p, "text", "bullets", "panel", "steps", "timeline")
         for kind, _, given in p.made:
             if kind in ("bars", "line", "bridge"):
                 bits.append(given.get("title") or "")
@@ -3592,7 +3701,7 @@ def _advice_against_own_page(deck, pages):
     part = re.compile(r"^[A-Z]|(?i:\b(?:across|among|at|by|during|for|from|in|on|over|through|until|with)\b)")
 
     for p in pages:
-        bits = [deck._story_title(p)] + _told(p, "text", "bullets", "callout", "numbers", "steps", "timeline")
+        bits = [deck._story_title(p)] + _told(p, "text", "bullets", "panel", "numbers", "steps", "timeline")
         sentences = [_norm_fig_text(s) for bit in bits for s in re.split(r"(?<=[.!?])\s+|[\n\v]+", _plain(bit)) if s.strip()]
         explained = {i for i, s in enumerate(sentences) if concession.search(s) and
                      (mentions.search(s.casefold()) or any(same(amount(m), amounts[0]) for m in figures.finditer(s)))}
