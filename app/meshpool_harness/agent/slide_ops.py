@@ -567,16 +567,32 @@ def _chart_words(chart) -> list:
             and not any(a.tag in figures for a in v.iterancestors())]
 
 
-def _translate_chart(chart, want: dict) -> int:
+def _twice(tables: list, want: dict) -> set:
+    """The words of `want` to leave as they are, so that no table gets two columns of one name: Excel calls such a
+    workbook damaged."""
+    kept: set = set()
+    while True:
+        for names in tables:
+            now = [(x if x in kept else want.get(x, x)).strip().casefold() for x in names]
+            hit = [x for x, n in zip(names, now) if x in want and x not in kept and n != x.casefold() and now.count(n) > 1]
+            if hit:
+                kept.add(hit[-1])
+                break
+        else:
+            return kept
+
+
+def _translate_chart(chart, want: dict, twice: set) -> int:
     """The words of `want` changed in one chart and in the workbook behind it, where PowerPoint reads them again when
     the data is opened. Returns how many. Figures and formats stay; a word the workbook keeps (a link to a file
-    elsewhere, a formula) is not changed in the chart either."""
+    elsewhere, a formula) is not changed in the chart either. twice: gets the words left because another column of the
+    data has that name."""
     hits = [v for v in _chart_words(chart) if v.text.strip() in want]
     if hits and chart._element.find(qn("c:externalData")) is not None:
         found: set = set()
         try:
             book = chart.chart_workbook.xlsx_part
-            book.blob, found = _translate_book(book.blob, want)
+            book.blob, found = _translate_book(book.blob, want, twice)
         except (KeyError, ValueError, AttributeError, zipfile.BadZipFile, etree.XMLSyntaxError):
             pass
         hits = [v for v in hits if v.text.strip() in found or v.getparent().tag != qn("c:pt")]
@@ -585,12 +601,17 @@ def _translate_chart(chart, want: dict) -> int:
     return len(hits)
 
 
-def _translate_book(blob: bytes, want: dict) -> tuple[bytes, set]:
+def _translate_book(blob: bytes, want: dict, twice: set) -> tuple[bytes, set]:
     """(the .xlsx with the texts of `want` changed where a whole cell holds one, and the heads of its tables with them;
     the texts that were there)."""
     found: set = set()
     ns, out = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}", io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(blob)) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
+        tables = [[c.get("name", "").strip() for c in etree.fromstring(old.read(n)).iter(f"{ns}tableColumn")]
+                  for n in old.namelist() if re.fullmatch(r"xl/tables/[^/]+\.xml", n)]
+        same = _twice(tables, want)
+        twice |= same
+        want = {k: v for k, v in want.items() if k not in same}
         for info in old.infolist():
             data = old.read(info)
             if re.fullmatch(r"xl/(?:sharedStrings|worksheets/[^/]+|tables/[^/]+)\.xml", info.filename):
@@ -659,18 +680,22 @@ def _translate(prs, o, ctx):
         if tbl is not None and tbl.tblPr is not None:
             tbl.tblPr.set("rtl", "1" if rtl else "0")
         done += 1
-    in_chart = sum(_translate_chart(c, want) for c in charts)
+    twice: set = set()
+    in_chart = sum(_translate_chart(c, want, twice) for c in charts)
     left += [x for x in in_charts() if names(x) and x not in want.values()]
     fixed = [x for _n, s in scope for x in _fixed_words(s) if names(x)]
-    stuck = list(dict.fromkeys([x for x in left if x in want] + fixed))
+    stuck = list(dict.fromkeys([x for x in left if x in want and x not in twice] + fixed))
+    twice = [x for x in dict.fromkeys(left) if x in twice]
     left = [x for x in left if x not in want]
-    if not done and not in_chart:
+    if not (done or in_chart or twice):
         raise NotDone("translate: none of the words given are on those slides")
     left = list(dict.fromkeys(left))
     some = lambda xs: " | ".join(x[:60] for x in xs[:15]) + (f" and {len(xs) - 15} more" if len(xs) > 15 else "")   # noqa: E731
     return (f"translated {done} paragraph(s)" + (f" and {in_chart} word(s) in charts" if in_chart else "")
             + (f"; no translation was given for, so left as they were: {some(left)}" if left else "")
-            + (f"; in a diagram or chart whose words can't be changed here, so left as they were: {some(stuck)}" if stuck else ""))
+            + (f"; in a diagram or chart whose words can't be changed here, so left as they were: {some(stuck)}" if stuck else "")
+            + (f"; another column of the chart's data would have the same name, so left as they were (give another "
+               f"word): {some(twice)}" if twice else ""))
 
 
 _OPS = {"replace_text": _replace_text, "set_notes": _set_notes, "set_title": _set_title,

@@ -291,6 +291,36 @@ def test_a_table_head_in_the_charts_workbook_keeps_the_name_of_its_column(folder
     assert [c.name for c in ws.tables["Table1"].tableColumns] == [ws["A1"].value, ws["B1"].value] == ["Kind", "Coûts, EUR"]
 
 
+@pytest.mark.parametrize("texts, names, left", [
+    ({"Costs": "Coûts", "Expenses": "coûts"}, ["Kind", "Coûts", "Expenses"], "Expenses"),
+    ({"Costs": "Expenses"}, ["Kind", "Costs", "Expenses"], "Costs"),                            # a name that stands there
+    ({"Costs": "Expenses", "Expenses": "Costs"}, ["Kind", "Expenses", "Costs"], ""),            # changed places: no double
+])
+def test_two_series_with_one_translation_keep_two_names_in_the_table(folder, texts, names, left):
+    costs(folder)
+    prs = Presentation(folder / "costs.pptx")
+    chart = next(s.chart for s in prs.slides[0].shapes if s.has_chart)
+    data = CategoryChartData()
+    data.categories = ["2025", "2026"]
+    data.add_series("Costs", (1, 2))
+    data.add_series("Expenses", (3, 4))
+    chart.replace_data(data)
+    part = chart.part.chart_workbook.xlsx_part
+    wb = openpyxl.load_workbook(io.BytesIO(part.blob))
+    wb.active["A1"] = "Kind"
+    wb.active.add_table(Table(displayName="Table1", ref="A1:C3"))
+    out = io.BytesIO()
+    wb.save(out)
+    part.blob = out.getvalue()
+    prs.save(folder / "costs.pptx")
+    said = edit("costs.pptx", {"op": "translate", "language": "fr", "texts": {"Rent is the largest cost": "Le loyer", **texts}})
+    chart = chart_of(folder / "costs.pptx")
+    ws = openpyxl.load_workbook(io.BytesIO(chart.part.chart_workbook.xlsx_part.blob)).active
+    assert [c.name for c in ws.tables["Table1"].tableColumns] == [c.value for c in ws[1]] == names
+    assert [s.name for s in chart.plots[0].series] == names[1:]
+    assert said.partition("(give another word): ")[2] == left
+
+
 def test_a_chart_that_reads_a_file_elsewhere_and_a_diagram_are_named_not_half_changed(folder):
     costs(folder)
     prs = Presentation(folder / "costs.pptx")
