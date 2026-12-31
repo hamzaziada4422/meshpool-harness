@@ -55,6 +55,7 @@ AR = {"Source": "المصدر", "File": "الملف", "Page": "الصفحة", "C
       "Where the figures come from": "من أين جاءت الأرقام", BESIDE: "يفتح الملف بنقرة ما دام في مكانه بجانب هذا المصنف.", STAYS: "يفتح الملف بنقرة ما دام هو وهذا المصنف في مكانيهما.",
       "Where two sources disagree": "حيث يختلف مصدران", "Figure": "الرقم", "Used": "المستخدم", "Other figure": "الرقم الآخر", "Other source": "المصدر الآخر", "Why the first is used": "لماذا استُخدم الأول",
       "another source differs": "مصدر آخر يختلف", "for information": "للعلم", "closing is the first opening and every move": "الرصيد الأخير هو أول رصيد وكل الحركات"}
+MONTHS = "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر".split()
 WIDEST, LONG = 60, 22          # a column of words is at most this wide and then wraps; from here on it can give way
 
 
@@ -122,7 +123,11 @@ class Book:
     def source(self, name, file=None, page=None, cell=None, quote="", date=None, url="", read=None, other=None):
         """What stands behind a figure. file: from the folder the script runs in; page or cell: the place in it; quote: its words; date: of the
         figure or the paper; url and read: the address and the day it was read; other: (value, source, why the first is used)."""
-        s = Source(f"{name}, {self._t('page')} {page}" if page else f"{name}, {cell}" if cell else name)
+        name, own = str(name), Path(file).name if file else ""
+        say = own if own and Path(own).stem.casefold() == name.casefold() else f"{name} ({own})" if own and own.casefold() not in name.casefold() else name
+        when = self._day(date) if date else f"{self._t('Read on').lower()} {self._day(read)}" if read else ""
+        place = (f"{self._t('page')} {page}" if re.search(r"\d", str(page)) else str(page)) if page else ""
+        s = Source(", ".join([say, *(x for x in (place, str(cell or ""), when) if x and x not in name)]))
         if other:
             if len(other) != 3 or not str(other[2] or "").strip():
                 raise ValueError(f"{name}: other is (the other value, its source, why the first is used)")
@@ -130,6 +135,9 @@ class Book:
         s.on = {"Source": str(name), "File": Path(file) if file else None, "Page": page, "Cell": cell, "Words": quote, "Date": date,
                 "Link": url if not url or "://" in url else "https://" + url, "Read on": read, "other": other}
         return s
+
+    def _day(self, d):
+        return f"{d.day} {MONTHS[d.month - 1] if self.rtl else format(d, '%b')} {d.year}" if isinstance(d, dt.date) else str(d)
 
     def assumption(self, why):
         """A figure you chose, with the reason."""
