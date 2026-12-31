@@ -3,6 +3,7 @@ numbers. LibreOffice opened "00123" as 123, a 19-digit account number as 6.22123
 and a file with ";" in one column (hunt X1)."""
 from __future__ import annotations
 
+import bisect
 import csv
 import io
 import itertools
@@ -59,7 +60,7 @@ def calc_filter(text: str) -> str:
     return f"Text - txt - csv (StarCalc):{ord(sep)},34,76,{1 + skip},{columns},{language},false,false,false"
 
 
-LONGEST = 500                                       # lines in one cell
+LONG = 500                                          # lines in one cell, above which rows of the table in it are looked for
 
 
 def table(text: str, sep: str) -> tuple[list[list[str]], list[str]]:
@@ -99,23 +100,32 @@ def _with_broken_quotes(text: str, sep: str) -> tuple[list[list[str]], list[int]
         return list(csv.reader([x + "\n" for x in part], delimiter=sep, strict=strict))
 
     opens = ['"' in x and _inside(x, sep, False) for x in lines]
-    usual = Counter(len(read([x])[0]) for x, o in zip(lines, opens) if x.strip() and not o).most_common(1)
+    whole = Counter(len(r) for r in csv.reader(io.StringIO(text), delimiter=sep) if len(r) > 1).most_common(1)       # not the lines of a letter in one cell
+    usual = whole or Counter(len(read([x])[0]) for x, o in zip(lines, opens) if x.strip() and not o).most_common(1)
     usual = usual[0][0] if usual else 0
+    spaced = sep == "," and ", " in lines[0]
+
+    def prose(x: str) -> bool:                                    # "Dear Mona, as said, yes": a comma of a sentence has a space after it
+        return sep == "," and not spaced and x.count(", ") == x.count(",")
     rows, broken, i = [], [], 0
+    quoted = [n for n, x in enumerate(lines) if '"' in x]         # only these can close a quote
     while i < len(lines):
         got = None
         k = i
         if opens[i]:
             k, still = i, True
-            while still and k + 1 < len(lines) and k - i < LONGEST:
-                k += 1
-                still = _inside(lines[k], sep, True)
+            for q in range(bisect.bisect_right(quoted, i), len(quoted)):
+                k, still = quoted[q], _inside(lines[quoted[q]], sep, True)
+                if not still:
+                    break
             try:
                 got = None if still else read(lines[i:k + 1], strict=True)
             except csv.Error:
                 pass
-            if got and usual > 2 and k > i + 1 and all(len(_as_it_stands(x, sep)) == usual for x in lines[i:k + 1]):
-                got = None                                        # every line in it is a row of the table
+            if got and usual > 2 and k > i + 1:
+                like = sum(len(_as_it_stands(x, sep)) == usual and not prose(x) for x in lines[i:k + 1]) / (k + 1 - i)
+                if like == 1 or (k - i > LONG and like > 0.8):    # its lines are rows of the table
+                    got = None
             if got and len(got[0]) != usual and len(_as_it_stands(lines[i], sep)) == usual:
                 got = None
         else:

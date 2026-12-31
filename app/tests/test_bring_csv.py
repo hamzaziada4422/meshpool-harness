@@ -77,3 +77,30 @@ def test_a_big_table_cut_in_a_quote_is_not_called_broken_and_what_settles_a_figu
     assert "can be read as" in docread.extract(p)
     p.write_text("Name;Sales\n" + "Nile;1,200\n" * 5000 + "Delta;1,350,000\n")
     assert "can be read as" not in docread.extract(p)
+
+
+# ------------------------------------------------------------------------------------------------ review round 1
+_LETTER = ["Dear Mona, thank you", "The offer, as said, stands.", "", "Best regards, Omar"]
+
+
+@pytest.mark.parametrize("n, line", [(700, "line {i}"), (5000, "Dear Mona, line {i}"), (700, "a, b, line {i}"), (3, "x, y")])
+def test_a_quote_that_closes_is_one_cell_however_long_it_is(tmp_path, n, line):
+    letter = "\n".join([*_LETTER, *(line.format(i=i) for i in range(n)), *_LETTER])
+    text = _read(lambda p: p.write_text(f'id,note,state\n1,"{letter}",open\n2,short,closed\n3,"{letter}",open\n'), tmp_path, "t.csv")
+    assert "4 rows x 3 columns" in text and not _notes(text) and "| 2 | short | closed |" in text
+
+
+def test_a_quote_never_closed_above_a_long_table_loses_no_row(tmp_path):
+    """The next quote stands 2,000 rows further down, so all the rows between would be one cell."""
+    rows = [f"Shop {i},Nile {i},{i}" for i in range(2000)]
+    text = _read(lambda p: p.write_text("\n".join(['Branch,Name,Sales', 'Cairo,"Nile Foods,100', *rows, 'Giza,"Delta, Ltd",200', "Tanta,Oasis,300"])), tmp_path, "t.csv")
+    assert "2004 rows x 3 columns" in text and "line 2 has a quote mark that is never closed" in text
+
+
+def test_many_broken_quotes_in_a_long_table_take_no_time(tmp_path):
+    import time
+    p = tmp_path / "t.csv"
+    p.write_text("Branch,Name,Sales\n" + 'Cairo,"Nile Foods,100\nGiza,Delta,200\n' * 40_000)
+    t = time.monotonic()
+    text = docread.extract(p)
+    assert "80001 rows" in text and time.monotonic() - t < 20
