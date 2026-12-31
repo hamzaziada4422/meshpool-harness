@@ -302,3 +302,71 @@ def test_the_page_puts_the_cut_off_part_under_its_own_request(page):  # noqa: F8
         play(page, evs)
         assert page.evaluate("$$('#col > .turnfoot').map(f => $$('[data-undo]', f).map(b => b.dataset.undo).join())") == ["1", "2", "3"]
     assert page.errors == []
+
+
+# ---------- what shell commands changed in a code chat ----------------------------------------------------------------------
+SED = "sed -i 's/\"croissant\": 180/\"croissant\": 190/' prices.py"
+RUN = "python3 -m pytest -q -p no:cacheprovider tests"
+ASK_190 = "raise the croissant to 190 and check the tests"
+
+
+@pytest.fixture
+def shop(tmp_path, monkeypatch):
+    """A code chat of the kind that has exec_command, in a folder with a program and its test: play(ask, *steps) runs one
+    turn (a step is a command, or the reply) and gives (the line under the answer, what meshpool sent back)."""
+    import json
+    from meshpool_harness.agent import core as C
+    from meshpool_harness.checkpoints import Checkpoints
+    from meshpool_harness.hrouter import profiles as PROF
+    from meshpool_harness.hrouter.route import Route
+    monkeypatch.setattr(C, "SESSIONS", tmp_path / "_sessions")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "test-key-1234")
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MH_PRE_CI_REVIEW", "0")
+    monkeypatch.delenv("MH_VERIFY_FINISH", raising=False)
+    d = tmp_path / "proj"
+    (d / "tests").mkdir(parents=True)
+    (d / "prices.py").write_text('PRICES = {"croissant": 180}\n')
+    (d / "old.txt").write_text("old\n")
+    (d / "tests" / "test_prices.py").write_text("from prices import PRICES\n\ndef test_p():\n    assert PRICES['croissant'] == 180\n")
+    a = C.Agent(str(d), mode="auto", profile="code", emit=lambda e: None)
+    a.checkpoint = Checkpoints(str(d), tmp_path / "store", mode="journal")
+    a.set_route(Route(spec="code.build", family="code", sub="build", base="code", profile="c171", settings=PROF.settings("c171")), "")
+
+    def play(ask, *steps):
+        left = [{"content": "", "tool_calls": [{"id": f"c{i}", "type": "function", "function": {
+            "name": "exec_command", "arguments": json.dumps({"cmd": x[1:]})}}]} if x.startswith("$") else {"content": x}
+            for i, x in enumerate(steps)]
+        a._post = lambda base, key, body, stream: ({"choices": [{"message": left.pop(0) if left else {"content": "Nothing more."},
+                                                                 "finish_reason": "stop"}], "usage": {}}, False)
+        a.checkpoint.begin_turn(ask, len(a.messages), 0)
+        a.send(ask)
+        a.checkpoint.end_turn()
+        return a.last_receipt or "", [str(m["content"]) for m in a.messages if m["role"] == "user" and "[meshpool] The last check" in str(m["content"])]
+    play.agent, play.root = a, d
+    return play
+
+
+def test_the_changed_line_names_what_shell_commands_did(shop):
+    line, _ = shop("tidy up", f"${SED}", "$rm old.txt; printf hello > note.txt", "Done.")
+    first = line.splitlines()[0]
+    assert first.startswith("**Changed:** old.txt (deleted), prices.py (+1 -1), note.txt (new)"), line
+    assert "nothing was run after the last change" in line, line
+
+
+def test_a_test_that_fails_after_a_shell_change_is_sent_back_and_said(shop):
+    line, back = shop(ASK_190, f"${SED} && {RUN}", "The price is 190.", "One test still expects 180.")
+    assert len(back) == 1 and "failed" in back[0]
+    assert "prices.py (+1 -1)" in line and "1 failed" in line, line
+
+
+@pytest.mark.parametrize("cmd", [RUN, f"{RUN} > /dev/null", "cat prices.py", "touch prices.py", "printf x > a.txt && rm a.txt"])
+def test_a_turn_that_changed_nothing_gets_no_line(shop, cmd):
+    (shop.root / "prices.py").write_text('PRICES = {"croissant": 170}\n')          # the person's own edit, and a failing test
+    assert shop("run the tests and tell me what fails", f"${cmd}", "One test fails.") == ("", [])
+
+
+def test_a_report_written_on_request_is_not_pushed_into_edits(shop):
+    (shop.root / "prices.py").write_text('PRICES = {"croissant": 170}\n')
+    line, back = shop("check the tests and report", "$printf 'one fails' > report.md", f"${RUN}", "The report is there.")
+    assert back == [] and "report.md (new)" in line, line

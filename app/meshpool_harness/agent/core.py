@@ -6072,12 +6072,13 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     route = getattr(self, "route", None)
                     after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits]
                     # MH_VERIFY_FINISH: the same check on the c171 lane and when no route was chosen (profile code),
-                    # never on a look-only request (pace.report_only): a report is not pushed into edits
+                    # never on a look-only request (pace.report_only): a report is not pushed into edits. A turn that did
+                    # change the person's code was no such request, whatever it sounded like.
                     if cx:                                   # Codex lanes: a real check only, not a grep with no
                         after = [c for c in after if _is_test_cmd(str(c.get("cmd", "")))]   # match (exit 1)
                     if (((route is not None and route.family == "code" and not cx)
-                         or (self.profile == "code" and _CRITIC.enabled_verify() and not self._look_only(g)
-                             and (cx or route is None)))
+                         or (self.profile == "code" and _CRITIC.enabled_verify() and (cx or route is None)
+                             and (not self._look_only(g) or self._changed_code())))
                             and not self.plan and self.ws.edits > g["edits0"]
                             and after and after[-1]["code"] not in (0, None) and not g.get("verify_nudged")):
                         g["verify_nudged"] = True      # once per request: a failing check is not a finished fix
@@ -7304,7 +7305,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         files = sorted(getattr(self.ws, "turn_files", set()))
         made = Agent._office_made_by_script(self, files, Agent._GATE_EXT + (".pdf",))   # a deck, workbook or PDF a
         # script wrote is still this turn's work (QA report: a PDF the turn made was missing from Changed, 6/6)
-        if not files and not made:
+        # what its shell commands did (sed -i, git rm, printf >), which the edit tools never saw
+        code = (getattr(self, "profile", "") or "code") == "code"
+        shell = {p.replace("/", os.sep): st for p, st in (Agent._turn_changed(self) or [] if code else [])}
+        if not files and not made and not shell:
             return ""
         files = sorted(set(files) | set(made))
         import subprocess
@@ -7314,6 +7318,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 rel.append(os.path.relpath(f, self.root))
             except ValueError:
                 rel.append(f)
+        shell = {p: st for p, st in shell.items() if p not in rel}
+        rel += sorted(shell, key=lambda p: (shell[p] == "added", p))      # the person's own files before new ones
         stats = {k.replace("/", os.sep): v for k, v in Agent._turn_line_stats(self).items()}   # this turn's own lines
         missing = [r for r in rel if r not in stats]     # changed outside the edit tools (a script): git fills them in
         if missing:
@@ -7327,10 +7333,16 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             except Exception:  # noqa: BLE001, S110 - not a git repo, or git missing
                 pass
         created = {os.path.relpath(c, self.root) for c in getattr(self.ws, "turn_new", set()) if os.path.isabs(c)}
+        created |= {p for p, st in shell.items() if st == "added"}
+        stats.update({p: "deleted" for p, st in shell.items() if st == "deleted"})
         stats = {k: v for k, v in stats.items() if k not in created}   # a file this turn made reads "(new)"
         parts = [f"{r} ({stats[r]})" if r in stats else f"{r} (new)" if r in created else r for r in rel[:12]]
         more = f" and {len(rel) - 12} more" if len(rel) > 12 else ""
         after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits and c.get("kind") != "read"]
+        if shell:            # the command that wrote the file is not the check of it, unless it ran a test after writing
+            n = max((i for i, c in enumerate(after) if any(PR.writes(x) or _FILE_WRITE_CMD.search(x)
+                                                           for x in PR._segments(c["cmd"]) if not _is_test_cmd(x))), default=-1)
+            after = after[n if n >= 0 and _tests_after_own_edit(after[n]["cmd"]) else n + 1:]
         if after:
             real = [c for c in after if not _no_match(c["cmd"], c["code"], c.get("tail", ""))]
             tests = [c for c in real if _is_test_cmd(c["cmd"])]
@@ -7358,6 +7370,23 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             from meshpool_harness.agent import grader as GR
             check += "  \n**Independent check:** " + GR.receipt_line(rv)
         return f"**Changed:** {', '.join(parts)}{more}  \n**Checked:** {check}"
+
+    def _turn_changed(self) -> list | None:
+        """What the open turn did to the folder, by any tool (checkpoints.turn_changed); None when nothing can tell."""
+        try:
+            cp = getattr(self, "checkpoint", None)
+            return cp.turn_changed() if cp is not None else None
+        except Exception:  # noqa: BLE001 - without it, the edit tools' own list decides as before
+            return None
+
+    def _changed_code(self) -> bool:
+        """This turn changed or deleted a program file the person had. Whatever the request sounded like, a check that failed
+        after that is not left unsaid ("raise the price to 190 and check the tests" reads as a request to look)."""
+        did = self._turn_changed()
+        if did is None:
+            new = getattr(self.ws, "turn_new", ()) or ()
+            did = [(f, "modified") for f in getattr(self.ws, "turn_files", ()) or () if f not in new]
+        return any(st != "added" and Path(p).suffix.lower() in _CRITIC._CODE_EXT for p, st in did)
 
     _GATE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
 

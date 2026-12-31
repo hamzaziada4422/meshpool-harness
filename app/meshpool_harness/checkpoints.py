@@ -1308,6 +1308,19 @@ class Checkpoints:
         return list(dict.fromkeys(out + [p for p, v in after.items()
                                          if not p.endswith("/") and before.get(p) != v and not v.startswith("!")]))
 
+    def turn_changed(self) -> list[tuple] | None:
+        """[(path, "added", "modified" or "deleted")] of what the open turn's own steps did to the folder so far, a shell
+        command's too; not what another chat may have done. None when it cannot tell (no turn open, an outside agent)."""
+        with self._lk:
+            t = self._open_turn()
+            if t is None or self.mode != "journal":
+                return None
+            out = {c["path"]: c["status"] for c in self._changed(t) if not c.get("ambiguous")}
+            if getattr(self, "_bg", None) is not None:             # a background program is booked when it ends
+                for p in self.turn_written() or []:
+                    out.setdefault(p, "modified")
+        return sorted(out.items())
+
     def left_so(self, path) -> bool | None:
         """The file is as the open turn's own writes left it. False: somebody else changed or removed it since (the person, in
         another program). None: it cannot be told (no turn open, scan mode, a background process, a file the turn never booked)."""
