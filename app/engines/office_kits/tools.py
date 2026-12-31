@@ -4,8 +4,8 @@ Each tool is a thin wrapper: it runs one kit program in a subprocess with a time
 text being what the model can act on. Rules every wrapper keeps:
 
 * The user's file is never changed. Read-only tools run on a copy in a temporary folder (recalc.py rewrites the file
-  it is given); tools that make a file write a new one next to the input (or at `output`) and refuse to overwrite
-  the input.
+  it is given); tools that make a file write a new one next to the input (or at `output`), never over the input and never
+  over a file that is there (_out_path).
 * LibreOffice is the one the harness bundles (kitenv.find_soffice, then the usual places); SOFFICE is set for the
   child process.
 * A missing Python package or LibreOffice comes back as one plain sentence, not a traceback.
@@ -131,19 +131,42 @@ def _exists(*paths: str | None) -> str | None:
     return None
 
 
-def _ensure_parent(path: str) -> str:
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def _out_path(src: str, output: str | None, suffix: str) -> str:
-    """Where a made file goes: `output`, else next to the source as <stem>_<suffix>.<ext>. Never the source."""
+def _out_path(src: str, output: str | None, suffix: str, ext: str = "") -> str:
+    """Where a made file goes: `output`, else next to the source as <stem>_<suffix>.<ext>. Never the source, and never a file that is there: only what
+    was made for the same ask under the name given goes into its file again (the rule of _dest in agent/office_mcp_server.py). ext: the ending it
+    has to have."""
     s = Path(src)
-    o = Path(output) if output else s.with_name(f"{s.stem}_{suffix}{s.suffix}")
+    o = Path(output) if output else s.with_name(f"{s.stem}_{suffix}{ext or s.suffix}")
+    if ext and o.suffix.lower() != ext.lower():
+        o = o.with_suffix(ext)
     if o.resolve() == s.resolve():
-        raise ValueError(f"{o.name} is the input file; pass a different `output` name. The original is never changed.")
+        raise ValueError(f"{o.name} is the input file; pass a different name in `output`. The original is never changed.")
     o.parent.mkdir(parents=True, exist_ok=True)
-    return str(o)
+    return str(_free(o, bool(output)))
+
+
+def _free(o: Path, named: bool) -> Path:
+    """This path, or "name (2).ext" beside it when a file stands there that this ask did not make."""
+    from meshpool_harness.agent import office_mcp_server as S
+    deck = o.suffix.lower() == ".pptx"
+    if o.parent.parts[-2:] == (".meshpool", "kits") or ".meshpool-update" in o.name:       # the app's own working files are written anew
+        return o
+    if o.exists() and not ((named or deck) and S._mine_this_ask(o) or deck and S._chat_made(o)):
+        free = S._free(o)
+        if deck and named:                                                     # the caller takes the name it gave for a deck of this chat, to be changed in place
+            raise ValueError(f"{o.name} is there already and is not replaced. Call again with `output` {free.name}.")
+        o = free
+    if (ask := str(getattr(S._CALL, "asked", None) or "").strip()):
+        S._WROTE.setdefault((S._scope(), ask), set()).add(str(o.resolve()))
+    return o
+
+
+def _stays(out: str) -> str:
+    """Says that the name asked for was taken."""
+    o = Path(out)
+    m = re.fullmatch(r"(.+) \(\d+\)", o.stem)
+    there = m and o.with_name(m[1] + o.suffix)
+    return f"\n{there.name} was there already and stays as it is." if there and there.exists() else ""
 
 
 class _Copy:
@@ -181,10 +204,13 @@ def _result(text: str, rc: int, ok_codes=(0,)) -> tuple[str, bool]:
 def deck_profile(path: str, output: str | None = None) -> tuple[str, bool]:
     if (e := _exists(path)):
         return e, True
-    out = _ensure_parent(output or str(Path(path).with_name(Path(path).stem + "_profile.json")))
+    try:
+        out = _out_path(path, output, "profile", "" if output else ".json")
+    except ValueError as e:
+        return str(e), True
     text, rc = _run(DECKKIT, ["profile", path, "-o", out])
     if rc == 0:
-        text += (f"\nProfile written to {out}\nNext: this is a supplied template, so the procedure is deck-template-fill. "
+        text += (f"\nProfile written to {out}{_stays(out)}\nNext: this is a supplied template, so the procedure is deck-template-fill. "
                  "Call office_find with 'fill the attached client template' and follow what it returns (it lists the "
                  "steps and the checks that must pass). Fill the template's own slides; do not build a new deck.")
     return _result(text, rc)
@@ -193,9 +219,12 @@ def deck_profile(path: str, output: str | None = None) -> tuple[str, bool]:
 def deck_idmap(path: str, slide: int, output: str | None = None) -> tuple[str, bool]:
     if (e := _exists(path)):
         return e, True
-    out = _ensure_parent(output or str(Path(path).with_name(f"{Path(path).stem}_s{slide}_ids.png")))
+    try:
+        out = _out_path(path, output, f"s{slide}_ids", "" if output else ".png")
+    except ValueError as e:
+        return str(e), True
     text, rc = _run(DECKKIT, ["idmap", path, "--slide", slide, "-o", out], timeout=180)
-    return _result(f"{text}\nShape-id picture written to {out}" if rc == 0 else text, rc)
+    return _result(f"{text}\nShape-id picture written to {out}{_stays(out)}" if rc == 0 else text, rc)
 
 
 SPEC_HELP = ('{"slides": [{"slide": 2, "text": {"<shape id>": "new text"}, "table": {"<id>": [["a","b"]]}, '
@@ -310,7 +339,7 @@ def deck_fill(path: str, spec: str, output: str | None = None) -> tuple[str, boo
             text += "\n" + dropped
     if rc != 0 and "KeyError" in text:
         text += "\n" + SPEC_HELP
-    return _result(f"{text}\nFilled deck written to {out}" if rc == 0 else text, rc)
+    return _result(f"{text}\nFilled deck written to {out}{_stays(out)}" if rc == 0 else text, rc)
 
 
 def deck_structure(path: str, order: str, output: str | None = None) -> tuple[str, bool]:
@@ -445,7 +474,7 @@ def deck_place(path: str, component: str, slide: int, x: float, y: float, w: flo
     if center:
         args.append("--center")
     t, rc = _run(DECKKIT, args)
-    return _result(f"{t}\nDeck with the piece placed written to {out}" if rc == 0 else t, rc)
+    return _result(f"{t}\nDeck with the piece placed written to {out}{_stays(out)}" if rc == 0 else t, rc)
 
 
 def house_template(slides: str, output: str, rehue: str | None = None, logo: str | None = None,
@@ -456,9 +485,10 @@ def house_template(slides: str, output: str, rehue: str | None = None, logo: str
     src = source or str(HOUSE_TEMPLATE)
     if (e := _exists(src, logo)):
         return e, True
-    if Path(output).resolve() == Path(src).resolve():
-        return "`output` is the source template; pass a different name.", True
-    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    try:
+        output = _out_path(src, output, "house")
+    except ValueError as e:
+        return str(e), True
     args = [src, "--slides", slides, "-o", output, "--prune-layouts"]
     if rehue:
         args += ["--rehue", rehue.lstrip("#")]
@@ -499,11 +529,9 @@ def excel_whatif(path: str, sets: list, watch: str | None = None, output: str | 
     if not sets:
         return "Give at least one input change in `sets`, e.g. [\"Inputs!C8=0.12\"].", True
     try:
-        out = _out_path(path, output, "whatif")
+        out = _out_path(path, output, "whatif", Path(path).suffix)       # a workbook with macros under another ending doesn't open in Excel
     except ValueError as e:
         return str(e), True
-    if Path(out).suffix.lower() != Path(path).suffix.lower():            # a workbook with macros under another ending doesn't open in Excel
-        out = str(Path(out).with_suffix(Path(path).suffix))
     args = ["whatif", path, "-o", out]
     for s in sets:
         args += ["--set", s]
@@ -511,7 +539,7 @@ def excel_whatif(path: str, sets: list, watch: str | None = None, output: str | 
         args += ["--watch", watch]
     t, rc = _run(MODELMAP, args)
     if rc == 0:
-        t += f"\nChanged copy written to {out}" + _lost(path, out)
+        t += f"\nChanged copy written to {out}{_stays(out)}" + _lost(path, out)
     return _result(t, rc)
 
 
@@ -521,18 +549,16 @@ def excel_cases(path: str, cases: list, result: str | None = None, output: str |
     if (e := _exists(path)):
         return e, True
     try:
-        out = _out_path(path, output, "cases")
+        out = _out_path(path, output, "cases", Path(path).suffix)
     except ValueError as e:
         return str(e), True
-    if Path(out).suffix.lower() != Path(path).suffix.lower():
-        out = str(Path(out).with_suffix(Path(path).suffix))
     with _Copy(path) as c:
         made = str(Path(c.dir) / f"made{Path(path).suffix}")
         t, rc = _run(MODELMAP, ["cases", c.files[0], "--cases", json.dumps(cases, ensure_ascii=False), "--limit", limit or 0, *(["--result", result] if result else []), "-o", made])
         if rc == 0:
             said = _recalc(made)
             shutil.copy(made, out)
-            t += f"\nWritten to {out}. {Path(path).name} itself was not changed." + ("" if not said.startswith("recalc failed") else f" The copy holds no figures until Excel opens it: {said}")
+            t += f"\nWritten to {out}. {Path(path).name} itself was not changed.{_stays(out)}" + ("" if not said.startswith("recalc failed") else f" The copy holds no figures until Excel opens it: {said}")
             t += _lost(path, out)
     return _result(t, rc)
 
@@ -556,15 +582,16 @@ def excel_template(path: str, values: dict | None = None, sources: dict | None =
         if not values:
             t = F.as_text(F.read(path))
             return t if len(t) <= MAX_TEXT else f"{t[:MAX_TEXT]}\n... ({len(t) - MAX_TEXT} more characters cut)", False
-        out = Path(_out_path(path, output, "filled"))
-        out = out.with_suffix({".xltx": ".xlsx", ".xltm": ".xlsm"}.get(Path(path).suffix.lower(), Path(path).suffix))
-        got = F.write(path, values, str(out), sources=sources)
+        with _Copy() as c:                                               # it gets its name when it is known that something was placed
+            made = Path(c.dir) / f"{Path(output or path).stem}{ {'.xltx': '.xlsx', '.xltm': '.xlsm'}.get(Path(path).suffix.lower(), Path(path).suffix)}"
+            got = F.write(path, values, str(made), sources=sources)
+            if not got["placed"]:
+                return "No value found its cell, so nothing was saved.\n" + F.told(got).partition("\n")[2], True
+            out = _out_path(path, output, "filled", made.suffix)
+            shutil.copyfile(made, out)
     except ValueError as e:
         return str(e), True
-    if not got["placed"]:
-        out.unlink(missing_ok=True)
-        return "No value found its cell, so nothing was saved.\n" + F.told(got).partition("\n")[2], True
-    return f"Saved: {out}\n{F.told(got)}", False
+    return f"Saved: {out}{_stays(out)}\n{F.told(got)}", False
 
 
 def excel_diff(path: str, other: str, values: bool = True) -> tuple[str, bool]:
@@ -578,9 +605,12 @@ def excel_diff(path: str, other: str, values: bool = True) -> tuple[str, bool]:
 def excel_style(path: str, output: str | None = None) -> tuple[str, bool]:
     if (e := _exists(path)):
         return e, True
-    out = output or str(Path(path).with_name(Path(path).stem + "_style.json"))
+    try:
+        out = _out_path(path, output, "style", "" if output else ".json")
+    except ValueError as e:
+        return str(e), True
     t, rc = _run(MODELMAP, ["style", path, "-o", out])
-    return _result(f"{t}\nStyle written to {out}" if rc == 0 else t, rc)
+    return _result(f"{t}\nStyle written to {out}{_stays(out)}" if rc == 0 else t, rc)
 
 
 def excel_restyle(path: str, style: str, output: str | None = None) -> tuple[str, bool]:
@@ -591,7 +621,7 @@ def excel_restyle(path: str, style: str, output: str | None = None) -> tuple[str
     except ValueError as e:
         return str(e), True
     t, rc = _run(MODELMAP, ["restyle", path, "--style", style, "-o", out])
-    return _result(f"{t}\nRestyled copy written to {out}. Run excel_audit with the style's colours next."
+    return _result(f"{t}\nRestyled copy written to {out}.{_stays(out)} Run excel_audit with the style's colours next."
                    if rc == 0 else t, rc)
 
 

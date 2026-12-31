@@ -198,3 +198,85 @@ def test_a_sheet_that_reads_from_the_right_gets_its_words_in_arabic(tmp_path):
     _run_one(tmp_path, wb, [_case("B1", 400, 600, "أضعف سنة وأقواها")])
     ws = load_workbook(tmp_path / "c.xlsx")["الحالات"]
     assert ws.sheet_view.rightToLeft and "أكثر ما تعتمد عليه" in D.words_of(ws) and "What it depends" not in D.words_of(ws)
+
+
+def test_a_reason_from_a_document_is_never_a_formula(tmp_path):
+    """31 Dec 2026: a reason that starts with "=" stood on the sheet as a live formula."""
+    live = '=HYPERLINK("http://example.invalid","the two offers")'
+    text, bad, out, name = _run(tmp_path, cases=[{**CASES[0], "reason": live}, CASES[1]])
+    assert not bad and name, text
+    ws = load_workbook(out)[name]
+    formulas = [c for row in ws.iter_rows() for c in row if c.data_type == "f"]
+    assert len(formulas) == 1 and "These figures fit" in formulas[0].value, [c.value for c in formulas]
+    reason = D.find(ws, live, exact=True)
+    assert reason is not None and reason.quotePrefix, _rows(ws)
+
+
+def _base_year(heads=("2026A", "2027", "2028"), typed=400):
+    """Net debt of the last closed year, carried forward: a plan can't move it any more."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Plan"
+    for r in (["EGP thousand", *heads], ["Price", None, 10, 11], ["Units", None, 20, 21], ["Cash", None, "=C2*C3", "=D2*D3"], ["Loan", typed, None, None], ["Overdraft", 50, None, None],
+              ["Net debt", "=SUM(B5:B6)", "=B7-C4", "=C7-D4"], ["Net debt at the end", "=D7"]):
+        ws.append(r)
+    return wb
+
+
+def _levers(tmp_path, wb, cases):
+    wb.save(tmp_path / "m.xlsx")
+    text, bad = D.office("excel_cases", tmp_path, path="m.xlsx", output="c.xlsx", cases=cases, result="Plan!B8")
+    assert not bad, text
+    return text.split("It reaches")[1].split("Not moved")[0], text.split("It depends most on")[1].split("\n")[0], text
+
+
+PRICE = [{"input": "Plan!C2", "low": 9, "high": 11, "reason": "two offers"}]
+
+
+def test_a_figure_of_a_closed_year_is_no_lever(tmp_path):
+    turns, moves, text = _levers(tmp_path, _base_year(), PRICE)
+    assert "Plan!B5" not in turns + moves and "Plan!B6" not in turns + moves and "Plan!C2" in turns + moves, text
+    assert "Not moved" in text and "Plan!B5" in text.split("Not moved")[1], "it is said, not hidden"
+
+
+def test_a_value_of_the_years_beside_it_does_not_open_the_closed_year(tmp_path):
+    """The result stands in the first column, under 2026A, and is worked out from the years after it."""
+    wb = _base_year()
+    wb["Plan"]["B8"] = "=B7-SUM(C4:D4)/1.1"
+    turns, moves, text = _levers(tmp_path, wb, PRICE)
+    assert "Plan!B5" not in turns + moves and "Plan!B5" in text.split("Not moved")[1], text
+
+
+def test_a_closed_year_that_is_asked_for_is_moved(tmp_path):
+    turns, _, text = _levers(tmp_path, _base_year(), [{"input": "Plan!B5", "low": 380, "high": 420, "reason": "the auditor's two readings"}])
+    assert "Plan!B5" in turns, text
+
+
+def test_the_first_year_of_a_plan_is_a_lever(tmp_path):
+    """2027 is typed and 2028 grows from it: price times units is worked out in 2027, so it is a year of the plan."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Plan"
+    for r in (["EGP", 2027, 2028], ["Price", 10, "=B2*1.05"], ["Units", 100, "=B3*1.1"], ["Sales", "=B2*B3", "=C2*C3"], ["Rent", 300, 320], ["Profit", "=B4-B5", "=C4-C5"], [], ["Profit of both years", "=B6+C6"]):
+        ws.append(r)
+    turns, moves, text = _levers(tmp_path, wb, [{"input": "Plan!C5", "low": 310, "high": 330, "reason": "two offers"}])
+    assert "Plan!B2" in moves and "Plan!B3" in moves and "Not moved" not in text, text
+
+
+def test_a_first_year_without_a_mark_stays_a_lever(tmp_path):
+    turns, moves, text = _levers(tmp_path, _base_year(heads=("Dec 2026", "Jan 2027", "Feb 2027")), PRICE)
+    assert "Plan!B5" in turns + moves and "Not moved" not in text, text
+
+
+def test_the_title_shows_the_result_as_the_workbook_does(tmp_path):
+    wb = shop(price=10.123456)
+    wb["Summary"]["B1"].number_format = "#,##0.0"
+    _, _, out, name = _run(tmp_path, wb)
+    ws = load_workbook(out)[name]
+    assert "212.3 today, 10.0 in the low case and 760.0 in the high case" in ws["A1"].value, ws["A1"].value
+    wb = shop(price=10, units=100, cost=999.99)
+    wb["Summary"]["B1"].number_format = "#,##0"
+    (tmp_path / "next").mkdir()
+    _, _, out, name = _run(tmp_path / "next", wb, cases=[{**CASES[0], "low": 10, "high": 10.004}])
+    said = load_workbook(out)[name]["A1"].value
+    assert "0.01 today" in said and "0.41 in the high case" in said, said

@@ -189,3 +189,110 @@ def test_an_arabic_book_has_its_sources_in_arabic(tmp_path):
     b.save(tmp_path / "a.xlsx")
     wb = load_workbook(tmp_path / "a.xlsx")
     assert wb.sheetnames[1] == "المصادر" and wb["المدخلات"]["C4"].value == "عقد الإيجار, صفحة 7" and wb["المدخلات"]["C5"].value == "افتراض: متوسط سنتين"
+
+
+# --------------------------------------------------------------------------------------------- words from a document
+LIVE = '=HYPERLINK("http://example.invalid","Net sales")'
+
+
+def _live(wb) -> list:
+    return [c.coordinate for c in D.cells(wb) if c.data_type == "f" and "HYPERLINK" in str(c.value)]
+
+
+def test_words_taken_from_a_document_are_never_a_formula(tmp_path):
+    """31 Dec 2026: a quote that starts with "=" was written as a live formula, and so was the name of a source or a reason."""
+    said, wb = _made(tmp_path, lambda b: [
+        ("Rent", 1200, "#,##0", b.source("Lease", page=2, quote=LIVE, other=(1300, LIVE, LIVE))),
+        ("Wages", 900, "#,##0", b.source(LIVE)), ("Power", 80, "#,##0", b.source("Bill", cell="=A1+[Page]", quote="plain"))], info=["Wages"])
+    assert not _live(wb), _live(wb)
+    quoted = [c for c in D.cells(wb) if c.value == LIVE]
+    assert len(quoted) >= 4 and all(c.data_type == "s" and c.quotePrefix for c in quoted)
+    assert D.find(wb["Sources"], "=A1+[Page]", exact=True), "the words were changed"
+    b = K.Book()
+    ws = b.wb.create_sheet("By hand")
+    b.cite(ws["A1"], b.source(LIVE))
+    b.save(tmp_path / "h.xlsx")
+    assert not _live(load_workbook(tmp_path / "h.xlsx"))
+
+
+def test_a_long_quote_that_starts_with_an_equals_sign_is_shown_whole(tmp_path):
+    long = "= " + "the rent of the shop rises with the index of the statistics office every January " * 6
+    _, wb = _made(tmp_path, lambda b: [("Rent", 1200, "#,##0", b.source("Lease", quote=long)), ("Wages", 900, "#,##0", b.source("Payroll", quote=long[2:]))])
+    c, plain = (D.find(wb["Sources"], x, exact=True) for x in (long, long[2:]))
+    high = wb["Sources"].row_dimensions
+    assert abs(high[c.row].height - high[plain.row].height) <= 15 and high[c.row].height > 40
+
+
+def test_a_quoted_formula_does_not_count_as_a_reader_of_an_input(tmp_path):
+    said, _ = _made(tmp_path, lambda b: [("Rent", 1200, "#,##0", b.source("Old model", quote="=Inputs!B5*12")), ("Wages", 900, "#,##0", "Payroll")], use=["Rent"])
+    assert "no formula reads Wages" in said, said
+
+
+def test_formulas_the_script_writes_stay_formulas(tmp_path):
+    b = K.Book()
+    x = b.sheet("Inputs", "Inputs").inputs([("Rent", 1200, "#,##0", b.source("Lease", quote="1,200 a month")), ("A year", "=B4*12", "#,##0", "Rent times twelve")])
+    b.sheet("Plan", "Plan").table(["Line", "2027"], [["=Inputs!A4", "=" + x["A year"]]], total="Total")
+    b.save(tmp_path / "p.xlsx")
+    wb = load_workbook(tmp_path / "p.xlsx")
+    assert sum(c.data_type == "f" for c in D.cells(wb)) == 4
+
+
+# ------------------------------------------------------------------------------------------------- a file that is there
+def _book(rent=1200):
+    b = K.Book()
+    x = b.sheet("Inputs", "Inputs").inputs([("Rent", rent, "#,##0", "Lease")])
+    b.sheet("Plan", "Plan").table(["Line", "2027"], [["Rent", "=" + x["Rent"] + "*12"]])
+    return b
+
+
+def _rent(path):
+    return D.find(load_workbook(path)["Inputs"], "Rent", exact=True).offset(0, 1).value
+
+
+def test_saving_never_replaces_a_workbook_of_the_person(tmp_path, capsys):
+    from openpyxl import Workbook
+    theirs = Workbook()
+    theirs.active["A1"] = "my own work"
+    theirs.save(tmp_path / "Plan.xlsx")
+    was = (tmp_path / "Plan.xlsx").read_bytes()
+    for rent in (1200, 1300):                                                  # the script is mended and run again
+        b = _book(rent)
+        assert not b.save(tmp_path / "Plan.xlsx")
+        assert "Plan (2).xlsx" in capsys.readouterr().out
+    assert (tmp_path / "Plan.xlsx").read_bytes() == was and _rent(tmp_path / "Plan (2).xlsx") == 1300
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["Plan (2).xlsx", "Plan.xlsx"]
+
+
+def test_running_the_script_again_writes_the_same_file(tmp_path):
+    for rent in (1200, 1300):
+        _book(rent).save(str(tmp_path / "Plan.xlsx"))
+        wb = load_workbook(tmp_path / "Plan.xlsx")                             # a script goes over it once more, as the app's own tools do
+        wb["Plan"]["A1"] = "Rent by year"
+        wb.save(tmp_path / "Plan.xlsx")
+    assert _rent(tmp_path / "Plan.xlsx") == 1300 and len(list(tmp_path.iterdir())) == 1
+
+
+def test_a_workbook_made_here_that_someone_worked_on_since_is_theirs(tmp_path):
+    _book().save(tmp_path / "Plan.xlsx")
+    wb = load_workbook(tmp_path / "Plan.xlsx")
+    wb["Plan"]["D9"], wb.properties.lastModifiedBy = "agreed with Mona", "Karim"                  # what Excel writes when a person saves
+    wb.save(tmp_path / "Plan.xlsx")
+    _book(1300).save(tmp_path / "Plan.xlsx")
+    assert _rent(tmp_path / "Plan.xlsx") == 1200 and _rent(tmp_path / "Plan (2).xlsx") == 1300
+
+
+def test_the_sheet_of_sources_promises_only_what_holds(tmp_path):
+    """31 Dec 2026: a link into another folder stood under the words that a file opens while it stays beside the workbook."""
+    away, home = tmp_path / "uploads", tmp_path / "work"
+    for d in (away, home):
+        d.mkdir()
+        (d / "Lease.pdf").write_bytes(b"%PDF-1.4")
+    for k, (file, rtl) in enumerate([(home, False), (away, False), (home, True), (away, True)]):
+        b = K.Book(rtl=rtl)
+        x = b.sheet("Inputs", "Inputs").inputs([("Rent", 1200, "#,##0", b.source("Lease", file=file / "Lease.pdf"))])
+        b.sheet("Plan", "Plan").table(["Line", "2027"], [["Rent", "=" + x["Rent"]]])
+        b.save(home / f"{k}.xlsx")
+    said = [D.words_of(load_workbook(home / f"{k}.xlsx").worksheets[-1]) for k in range(4)]
+    beside, moved = K.BESIDE, K.STAYS
+    assert beside in said[0] and moved not in said[0] and moved in said[1] and beside not in said[1]
+    assert K.AR[beside] in said[2] and K.AR[moved] in said[3]

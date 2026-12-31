@@ -64,6 +64,7 @@ def test_right_stored_figures_are_not_worked_out_again(make, tmp_path, count):
 def test_the_answer_is_the_one_of_the_full_way(tmp_path, count):
     stored = _whatif(_book(tmp_path, A.small), tmp_path, ["Inputs!B2=0.2", "Inputs!B3=0.4"])
     n = count()
+    (tmp_path / "w.xlsx").unlink()                                             # a second copy would take the name "w (2).xlsx"
     bare = _whatif(_book(tmp_path, A.small, stored=False), tmp_path, ["Inputs!B2=0.2", "Inputs!B3=0.4"])
     assert stored == bare and count() - n == 2
 
