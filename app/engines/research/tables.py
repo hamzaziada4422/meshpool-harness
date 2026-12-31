@@ -67,10 +67,54 @@ class Word:
         return (self.y0 + self.y1) / 2
 
 
+# a note mark raised beside a figure is written with the raised digits, so that it is never read as a digit of the figure
+_UP = {ord(c): "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079\u207d\u207e"[i] for x in ("0123456789()", "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669") for i, c in enumerate(x)}
+_MARKS = rf"(?:[{''.join(sorted(set(_UP.values())))}][,\u060c]?\s?)+"
+
+
+def _noted(t: str) -> tuple[str, str]:
+    """(a printed cell without the note mark beside its figure, the mark): "450\u00b9" is ("450", "1"). 10\u00b3 is a power and stays."""
+    m = re.search(rf"(?<=[\d)%\u066a])\s?({_MARKS})$", t) or re.match(rf"({_MARKS})(?=[(\d$\u20ac\u00a3-])", t)
+    if not m or re.match(r"10\D", t):
+        return t, ""
+    return (t[:m.start()] + t[m.end():]).strip(), unicodedata.normalize("NFKC", m[1]).strip(" ,()")
+
+
+def _raised(chars: list) -> list:
+    """The letters of a page, with a small raised mark on the line of the letter it stands beside: its digits as raised digits."""
+    if len({round(c[4], 1) for c in chars}) < 2:
+        return chars
+    size, right, left, out, runs = 6.0, {}, {}, list(chars), []
+    for i, c in enumerate(chars):
+        right.setdefault((int(c[1] // size), int(c[2] // size)), []).append(i)
+        left.setdefault((int(c[0] // size), int(c[2] // size)), []).append(i)
+    most = max(c[4] for c in chars)
+
+    def beside(c, there: dict, own: int, its: int):
+        reach = 0.3 * min(most, 2.6 * c[4])
+        near = [chars[k] for x in range(int((c[own] - reach) // size), int((c[own] + reach) // size) + 1) for y in range(int(c[2] // size), int((c[2] + 2 * c[4]) // size) + 1) for k in there.get((x, y), ())]
+        fit = [o for o in near if c[4] <= 0.8 * o[4] and c[4] >= 0.35 * o[4] and 0.12 * o[4] < o[2] - c[2] < 0.75 * o[4] and -0.15 * o[4] <= (c[own] - o[its]) * (1 if own == 0 else -1) <= 0.3 * o[4]]
+        return min(fit, key=lambda o: abs(c[own] - o[its]), default=None)
+    for i in sorted((i for i, c in enumerate(chars) if c[4] <= 0.8 * most), key=lambda i: (round(chars[i][2], 1), chars[i][0])):
+        c, last = chars[i], chars[runs[-1][-1]] if runs else None
+        if last and abs(last[2] - c[2]) < 0.1 * c[4] and abs(last[4] - c[4]) < 0.1 and -0.1 * c[4] <= c[0] - last[1] <= 0.25 * c[4]:
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+    for run in runs:                                             # a mark is short: a small figure of its own is none
+        if len(run) > 4 or sum(chars[i][3].isdigit() for i in run) > 3:
+            continue
+        host = beside(chars[run[0]], right, 0, 1) or (beside(chars[run[-1]], left, 1, 0) if any(chars[i][3].isdigit() for i in run) else None)
+        for i in run if host else ():
+            c = chars[i]
+            out[i] = (*c[:2], host[2], c[3].translate(_UP), host[4], c[5])
+    return out
+
+
 def page_lines(page) -> list[list[Word]]:
     """The lines of a PDFium page, top to bottom, each a list of words from left to right. The order of the letters comes from where they stand: the
     readers give Arabic words, or the digits inside them, back to front, each in its own way (31 December 2026)."""
-    chars = _chars(page)
+    chars = _raised(_chars(page))
     if not chars:
         return []
     tall = statistics.quantiles([c[4] for c in chars], n=4)[2] if len(chars) > 1 else chars[0][4]
@@ -255,6 +299,8 @@ class Table:
     stray: list[str] = field(default_factory=list)          # figures printed in its area that belong to no column
     unsure: list[str] = field(default_factory=list)         # cells a scan did not show clearly
     edges: list[float] = field(default_factory=list)        # where its columns stand, to know it again on the next page
+    notes: dict[tuple[int, int], str] = field(default_factory=dict)          # the note mark printed beside a figure, by its place in rows
+    merged: list[str] = field(default_factory=list)         # amounts that stand in one cell over several columns
     first: bool = False                         # nothing but a running head stands above it on its page
     open: bool = False                          # nothing stands below it on its page
 
@@ -288,6 +334,7 @@ class _Bit(Word):
 
 
 def _is_figure(t: str) -> bool:
+    t = _noted(t)[0]
     n = N.parse(t)
     return bool(n and re.search(r"\d", t) and not (len(N.digits(t).strip()) == 4 and N.year_of(t)))
 
@@ -539,6 +586,11 @@ def _told(t: Table, above: list[str]) -> Table:
     """Title, and the unit in the words of the page: "EGP thousand"."""
     from engines.sheets.statement_checks import detect_units
     t.said = "\n".join(above)
+    for r, row in enumerate(t.rows):
+        for c, x in enumerate(row):
+            text, mark = _noted(x)
+            if mark and (_is_figure(text) or N.year_of(text)):
+                row[c], t.notes[r, c] = text, mark
     t.title = re.sub(r"\s+", " ", above[0] if above else "").strip(" :")
     for text in [*t.head[:1], *reversed(above), *t.head[1:]]:
         said = [x for x in re.findall(r"\(([^()]*)\)", text) if len(x) <= 45 and (_MONEY.search(x) or detect_units(x)[1]) and not re.search(r"\d{2}(?!0?')", x)]
@@ -558,6 +610,7 @@ def _joined(tables: list[Table]) -> list[Table]:
             again = t.heads and a.rows[:a.heads] == t.rows[:t.heads]
             level = not t.heads and all(abs(x - y) < 15 or abs(x2 - y2) < 15 for x, x2, y, y2 in zip(a.edges[::2], a.edges[1::2], t.edges[::2], t.edges[1::2]))
             if again or level:
+                a.notes |= {(r - t.heads + len(a.rows), c): x for (r, c), x in t.notes.items() if r >= t.heads}
                 a.rows += t.rows[t.heads:]
                 a.last, a.open = t.last, t.open
                 a.stray += t.stray
@@ -602,13 +655,23 @@ def _word(path: Path) -> list[Table]:
     from docx import Document
     from docx.oxml.ns import qn
     d, out, above = Document(str(path)), [], []
+    up = {s.style_id for s in d.styles if getattr(getattr(s, "font", None), "superscript", None)}
+    for r in d.element.body.iter(qn("w:r")):                     # a raised note mark is no digit of the figure before it
+        look = r.find(qn("w:rPr"))
+        how, style = (look.find(qn(k)) if look is not None else None for k in ("w:vertAlign", "w:rStyle"))
+        if how is not None and how.get(qn("w:val")) == "superscript" or how is None and style is not None and style.get(qn("w:val")) in up:
+            for t in r.iter(qn("w:t")):
+                t.text = (t.text or "").translate(_UP)
     for el in d.element.body.iter(qn("w:p"), qn("w:tbl")):
         if el.tag == qn("w:p"):
             if not any(a.tag == qn("w:tbl") for a in el.iterancestors()):
                 above = [*above, _word_text(el)][-3:]
             continue
-        rows = [[" ".join(t for t in (_word_text(p) for p in tc.findall(qn("w:p"))) if t) for tc in tr.iterchildren(qn("w:tc")) for _ in range(_span(tc, qn))]
-                for tr in el.iterchildren(qn("w:tr"))]
+        rows = []
+        for tr in _within(el, qn, "w:tr"):
+            beside = [int(x.get(qn("w:val")) or 0) if (x := tr.find(f"{qn('w:trPr')}/{qn(k)}")) is not None else 0 for k in ("w:gridBefore", "w:gridAfter")]
+            cells = [(" ".join(t for t in (_word_text(p) for p in _within(tc, qn, "w:p")) if t), _span(tc, qn)) for tc in _within(tr, qn, "w:tc")]
+            rows.append([("", 1)] * beside[0] + cells + [("", 1)] * beside[1])
         if len(out) or rows:
             near = []
             for t in reversed(above):
@@ -620,6 +683,15 @@ def _word(path: Path) -> list[Table]:
             _add(out, path, rows, near[-2:], f"table {len(out) + 1}")
             above = []
     return out
+
+
+def _within(el, qn, tag: str):
+    """The parts of a table, those inside a form's content controls among them."""
+    for c in el.iterchildren():
+        if c.tag == qn(tag):
+            yield c
+        elif c.tag in (qn("w:sdt"), qn("w:sdtContent"), qn("w:customXml")):
+            yield from _within(c, qn, tag)
 
 
 def _span(tc, qn) -> int:
@@ -639,17 +711,41 @@ def _slides(path: Path) -> list[Table]:
         title = slide.shapes.title.text_frame.text if slide.shapes.title is not None else ""
         for sh in slide.shapes:
             if getattr(sh, "has_table", False):
-                _add(out, path, [[c.text for c in r.cells] for r in sh.table.rows], [title] if title else [], f"slide {n}")
+                _add(out, path, [_slide_row(r) for r in sh.table.rows], [title] if title else [], f"slide {n}")
     return out
 
 
-def _add(out: list, path: Path, rows: list[list[str]], above: list[str], place: str) -> None:
-    """A table of a Word file or a slide, when it is one: two rows and two columns or more with something in them."""
-    wide = max(map(len, rows), default=0)
-    rows = [r + [""] * (wide - len(r)) for r in rows]
-    rows = [r for r in rows if any(r)]
-    if len(rows) > 1 and sum(any(c) for c in zip(*rows)) > 1:
-        out.append(_told(Table(path, "", rows, _heads(rows), place=place), above))
+def _slide_row(row) -> list[tuple[str, int]]:
+    out, skip = [], 0
+    for c in row.cells:
+        for r in (r for p in c.text_frame.paragraphs for r in p.runs):
+            if int((r._r.rPr.get("baseline") if r._r.rPr is not None else None) or 0) > 0:
+                r.text = r.text.translate(_UP)
+        if not skip:
+            out.append((c.text, c.span_width if c.is_merge_origin else 1))
+            skip = out[-1][1]
+        skip -= 1
+    return out
+
+
+def _add(out: list, path: Path, rows: list[list[tuple[str, int]]], above: list[str], place: str) -> None:
+    """A table of a Word file or a slide, when it is one: two rows and two columns or more with something in them. rows: (words, columns the cell covers).
+    A heading stands over each of its columns; under the headings a merged cell is written once, and an amount in one is asked about."""
+    rows = [r for r in rows if any(x for x, _ in r)]
+    flat = [[x for x, n in r for x in [x] * n] for r in rows]
+    wide, heads = max(map(len, flat), default=0), _heads(flat) if flat else 0
+    grid = [[y for x, n in r for y in ([x] * n if k < heads else [x] + [""] * (n - 1))] for k, r in enumerate(rows)]
+    grid = [r + [""] * (wide - len(r)) for r in grid]
+    if len(grid) > 1 and sum(any(c) for c in zip(*grid)) > 1:
+        t = _told(Table(path, "", grid, heads, place=place), above)
+        for k, r in enumerate(rows):
+            at = 0
+            for x, n in r:
+                if n > 1 and _is_figure(x):
+                    over = [t.head[c] if t.heads and t.head[c] else f"column {c + 1}" for c in range(at, at + n)]
+                    t.merged.append(f"{grid[k][0] if at else 'a row without a name'}: {x} stands in one cell over {' and '.join(over)}. Is it for all of them together, or for one?")
+                at += n
+        out.append(t)
 
 
 def extract(files: list) -> Found:
@@ -669,7 +765,7 @@ def extract(files: list) -> Found:
         except Exception as e:                                   # noqa: BLE001 - one damaged file does not stop the others
             found.left.append(f"{f.name}: it could not be read ({e})")
     for t in found.tables:
-        found.asked += _sums(t)
+        found.asked += [f"{t.file.name}, {_place(t)}, {x}" for x in t.merged] + _sums(t)
     return found
 
 
@@ -720,6 +816,7 @@ def as_text(found: Found) -> str:
 def to_excel(found: Found, path: str) -> str:
     """Contents: a line for each table, with its file, page, unit, periods and a link to its sheet. Then a sheet for each table, and "Not on a sheet"
     for what did not get there."""
+    from openpyxl.comments import Comment
     from openpyxl.styles import Alignment, Font
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.hyperlink import Hyperlink
@@ -758,6 +855,8 @@ def to_excel(found: Found, path: str) -> str:
             for i, r in enumerate(t.rows[t.heads:]):
                 v, fmt = _value(r[c], style)
                 x = put(ws, top + i, c + 1, v)
+                if note := t.notes.get((t.heads + i, c)):
+                    x.comment = Comment(f"Printed with the note mark {note}", "meshpool")
                 if fmt:
                     x.number_format = fmt
                 elif c and v:
@@ -766,7 +865,7 @@ def to_excel(found: Found, path: str) -> str:
         for col, w in fit_widths(ws).items():
             ws.column_dimensions[col].width = w if col != "A" else max(16, min(60, max(len(r[0]) for r in t.rows) + 2))
         here = f"{t.file.name}, {_place(t)}, "
-        check = [q[len(here):] for q in _sums(t)]
+        check = t.merged + [q[len(here):] for q in _sums(t)]
         check += [f"Not clear on the scan: {'; '.join(t.unsure[:10])}"] if t.unsure else []
         check += [f"Belongs to no column: {', '.join(t.stray)}"] if t.stray else []
         for c, v in enumerate([t.title or f"Table {k}", t.file.name, _place(t), t.unit or "not stated", ", ".join(map(N.digits, t.periods)), len(t.rows) - t.heads, "\n".join(check)], start=1):
