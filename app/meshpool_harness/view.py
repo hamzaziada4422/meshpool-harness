@@ -72,17 +72,30 @@ def _pick(pages, n: int) -> list[int]:
 texts: dict = {}          # picture file -> the text the file itself holds, for models that cannot see
 
 
-def _pdf_pages(pdf: Path, pages, out: Path, stem: str, width: int = 1200) -> tuple[list, list]:
+def _numbers(src: Path | None, drawn: int) -> tuple[list[int], int, list[str]]:
+    """(the slide's own number of each drawn page, the slides of the file, what to say of hidden ones). LibreOffice leaves a hidden
+    slide out, so "pages 3" showed slide 4."""
+    if src is None:
+        return list(range(1, drawn + 1)), drawn, []
+    from meshpool_harness import docfigures as DF
+    own, n, hidden = DF._numbers(src, drawn)
+    many = len(hidden) > 1
+    return own, n, [f"Slide{'s' if many else ''} {DF._span(hidden)} {'are' if many else 'is'} hidden in the file and can't be drawn."] if hidden else []
+
+
+def _pdf_pages(pdf: Path, pages, out: Path, stem: str, width: int = 1200, src: Path | None = None) -> tuple[list, list]:
+    """src: the deck the PDF was drawn from, whose slides are numbered in their own way."""
+    from meshpool_harness import docfigures as DF
     from meshpool_harness import pdfium_lock as PL
     with PL.document(pdf) as doc:                   # PDFium under the app-wide lock; pages closed before the doc
-        n = len(doc)
+        own, n, hidden = _numbers(src, len(doc))
         shots = []
-        for i in _pick(pages, n):
+        for i in [own.index(k + 1) for k in _pick(pages, n) if k + 1 in own] if pages else _pick(None, len(doc)):
             page = doc[i]
             try:
-                f = out / f"{stem}-p{i + 1:02d}.png"
-                PL.page_image(page, scale=width / page.get_width()).save(f, optimize=True)
-                shots.append((f"page {i + 1} of {n}", f))
+                f = out / f"{stem}-p{own[i]:02d}.png"
+                DF._page_picture(page, width).save(f, optimize=True)            # upright, whatever way the page lies
+                shots.append((f"page {own[i]} of {n}", f))
                 try:
                     tp = page.get_textpage()
                     try:
@@ -93,7 +106,7 @@ def _pdf_pages(pdf: Path, pages, out: Path, stem: str, width: int = 1200) -> tup
                     swallowed(_e, "view._pdf_pages")
             finally:
                 page.close()
-        notes = [f"{n} page{'s' if n != 1 else ''} in all."] + ([f"Showing the first {MAX_PAGES}; ask for others with pages."] if n > MAX_PAGES and not pages else [])
+        notes = [f"{n} page{'s' if n != 1 else ''} in all."] + ([f"Showing the first {MAX_PAGES}; ask for others with pages."] if len(doc) > MAX_PAGES and not pages else []) + hidden
         return shots, notes
 
 
@@ -103,28 +116,30 @@ def _pdf_n(pdf: Path) -> int:
         return len(doc)
 
 
-def _deck_sheets(pdf: Path, out: Path, stem: str, width: int = 1200) -> tuple[list, list]:
+def _deck_sheets(pdf: Path, out: Path, stem: str, width: int = 1200, src: Path | None = None) -> tuple[list, list]:
     """All pages of a long deck, at most MAX_SHEET_PAGES, as 2 by 2 sheets (engines.forge.review.contact_sheets)."""
     from engines.forge.review import contact_sheets
+    from meshpool_harness import docfigures as DF
     from meshpool_harness import pdfium_lock as PL
     with PL.document(pdf) as doc:
-        n = len(doc)
+        drawn = len(doc)
+        own, n, hidden = _numbers(src, drawn)
         pngs, page_text = [], {}
-        for i in range(min(n, MAX_SHEET_PAGES)):
+        for i in range(min(drawn, MAX_SHEET_PAGES)):
             page = doc[i]
             try:
-                f = out / f"{stem}-p{i + 1:02d}.png"
-                PL.page_image(page, scale=width / page.get_width()).save(f, optimize=True)
-                pngs.append((i + 1, f))
+                f = out / f"{stem}-p{own[i]:02d}.png"
+                DF._page_picture(page, width).save(f, optimize=True)
+                pngs.append((own[i], f))
                 try:
                     tp = page.get_textpage()
                     try:
-                        page_text[i + 1] = tp.get_text_range().strip()
+                        page_text[own[i]] = tp.get_text_range().strip()
                     finally:
                         tp.close()
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "view._deck_sheets")
-                    page_text[i + 1] = ""
+                    page_text[own[i]] = ""
             finally:
                 page.close()
     shots = []
@@ -135,8 +150,8 @@ def _deck_sheets(pdf: Path, out: Path, stem: str, width: int = 1200) -> tuple[li
         shots.append((f"pages {a} to {b} of {n}", f))
         texts[f] = "\n".join(f"page {i} of {n}\n{page_text.get(i, '')}".rstrip() for i in nums)
     notes = [f"{n} page{'s' if n != 1 else ''} in all.",
-             ("Every page is" if n <= MAX_SHEET_PAGES else f"Only the first {MAX_SHEET_PAGES} are")
-             + " shown small. Ask for pages to see one large" + (" or to see the others." if n > MAX_SHEET_PAGES else ".")]
+             ("Every page is" if drawn <= MAX_SHEET_PAGES else f"Only the first {MAX_SHEET_PAGES} are")
+             + " shown small. Ask for pages to see one large" + (" or to see the others." if drawn > MAX_SHEET_PAGES else "."), *hidden]
     return shots, notes
 
 
@@ -234,9 +249,9 @@ def render(path: str, pages=None, out_dir: Path | None = None, launch=None, widt
         with tempfile.TemporaryDirectory() as tmp:
             pdf = soffice_convert(str(_as_finished(p, Path(tmp))), "pdf", tmp)
             if p.suffix.lower() in DECK and not pages and _pdf_n(pdf) > MAX_PAGES:
-                shots, notes = _deck_sheets(pdf, out, stem)
+                shots, notes = _deck_sheets(pdf, out, stem, src=p)
             else:
-                shots, notes = _pdf_pages(pdf, pages, out, stem)
+                shots, notes = _pdf_pages(pdf, pages, out, stem, src=p if p.suffix.lower() in DECK else None)
         _own_text(p, shots)
     elif k == "web":
         if launch is None:
@@ -280,17 +295,18 @@ def _own_text(p: Path, shots: list) -> None:
                             yield from (f"{s.name}: " + ", ".join(f"{v:g}" for v in s.values if v is not None) for s in shown_series(pl))
                     elif sh.has_text_frame and sh.text_frame.text.strip():
                         yield sh.text_frame.text
-            shown = [s for s in Presentation(str(p)).slides if s._element.get("show") != "0"]     # hidden slides are not drawn
+            slides = list(Presentation(str(p)).slides)                       # the labels hold each slide's own number (_numbers)
             for label, f in shots:
                 m = re.match(r"page (\d+) of (\d+)", label)
-                if m and int(m.group(2)) == len(shown):
-                    texts[f] = "\n".join(words(shown[int(m.group(1)) - 1].shapes))
+                if m and int(m.group(2)) == len(slides):
+                    texts[f] = "\n".join(words(slides[int(m.group(1)) - 1].shapes))
                     continue
                 m = re.match(r"pages (\d+) to (\d+) of (\d+)", label)
-                if m and int(m.group(3)) == len(shown):
+                if m and int(m.group(3)) == len(slides):
                     bits = []
                     for i in range(int(m.group(1)), int(m.group(2)) + 1):
-                        bits.append(f"page {i} of {len(shown)}\n" + "\n".join(words(shown[i - 1].shapes)))
+                        if slides[i - 1]._element.get("show") != "0":         # a hidden one is not drawn
+                            bits.append(f"page {i} of {len(slides)}\n" + "\n".join(words(slides[i - 1].shapes)))
                     texts[f] = "\n".join(bits)
         elif p.suffix.lower() == ".docx" and any(re.search(r"[\u0600-\u06ff]", texts.get(f, "")) for _, f in shots):
             from docx import Document

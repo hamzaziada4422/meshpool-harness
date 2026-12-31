@@ -591,36 +591,18 @@ def make(pdf, out, exe: str | None = None, ends: float | None = None, stopped=la
         part.unlink(missing_ok=True)
 
 
-def _lies(page) -> int:
-    """How far to turn an open PDFium page clockwise so that its words are upright: 0, 90, 180 or 270, by the way most letters stand as the
-    page is shown. 0 for a page of few letters. The pictures of a page ask the same (docfigures._turn)."""
-    import ctypes
-    import math
-
-    import pypdfium2.raw as raw
-    tp, m, ways = page.get_textpage(), raw.FS_MATRIX(), [0, 0, 0, 0]
-    try:
-        n, at = tp.count_chars(), page.get_rotation() // 90
-        for i in range(0, n, max(1, n // 400)):
-            if chr(raw.FPDFText_GetUnicode(tp.raw, i) or 32).isalnum() and raw.FPDFText_GetMatrix(tp.raw, i, ctypes.byref(m)) and m.a * m.d > m.b * m.c:
-                ways[(round(math.degrees(math.atan2(m.b, m.a)) / 90) - at) % 4] += 1      # a mirrored letter says nothing
-    finally:
-        tp.close()
-    most = max(range(4), key=lambda i: ways[i])
-    return most * 90 if ways[most] >= 12 and ways[most] >= 0.7 * sum(ways) else 0
-
-
 def _upright(src: Path) -> None:
     """The copy with the pages turned that show their words upside down or on their side: the slides were made that way too."""
     from pypdf import PdfReader, PdfWriter
 
     from meshpool_harness import pdfium_lock as PL
+    from meshpool_harness.docfigures import _turn
     turns = {}
     with PL.document(src) as doc:
         for i in range(len(doc)):
             page = doc[i]
             try:
-                turns[i] = _lies(page)
+                turns[i] = _turn(page)
             finally:
                 page.close()
     PL.release(src)
@@ -692,6 +674,8 @@ def _make(pdf: Path, tmp: Path, exe, ends: float, go_on) -> Made:
                         page.close()
                 _as_picture(slide, prs, picture, f"Page {i + 1} of {pdf.name}")
         prs.save(str(deck))
+        from meshpool_harness.deck_add import tidy
+        tidy(deck)                                       # nothing past the edge, one number for each shape: else the end of the turn finds faults in it
         bad = sorted(faults)
         return Made(deck, n, bad, scans, wordless, unsure, _words(n, bad, scans, wordless, unsure), faults)
     finally:

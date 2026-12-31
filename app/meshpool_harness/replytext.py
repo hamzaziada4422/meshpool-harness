@@ -217,7 +217,7 @@ def wrong_language(user_texts, reply: str) -> tuple[str, str] | None:
     """(the user's language, the reply's language) when the reply is mostly in another script than the user's own
     messages, and the user did not ask for that language or a translation; else None. user_texts: the user's messages
     in this chat (newest last). Cheap: a count of character classes."""
-    texts = [str(t or "") for t in (user_texts or []) if str(t or "").strip()]
+    texts = [w for t in user_texts or [] if (w := MF.without_note(t).strip())]      # "Attached files (in ...)" is meshpool's English, not theirs
     body = str(reply or "").strip()
     if not texts or not body or body[:1] in "{[":       # a machine answer (JSON) is not prose
         return None

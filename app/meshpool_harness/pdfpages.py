@@ -128,19 +128,21 @@ def _page_info_of(page, i: int) -> PageInfo:
                     pi.images.append((max(0.0, l / w), max(0.0, 1 - t / h), min(1.0, r / w), min(1.0, 1 - b / h)))
         except Exception:  # noqa: BLE001
             continue
-    invisible = visible = 0
-    if best >= SCAN_COVER and pi.chars >= 200:       # text over a full-page picture: is it a hidden OCR layer?
+    invisible = visible = inside = 0
+    if best >= SCAN_COVER and pi.chars >= 5:         # text over a full-page picture: is it a hidden OCR layer?
         for obj in page.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT], max_depth=3):
             try:
                 if raw.FPDFTextObj_GetTextRenderMode(obj.raw) == 3:
                     invisible += 1
                 else:
                     visible += 1
+                    _, b, _, t = PL.obj_bounds(obj)
+                    inside += 0.1 * h < (b + t) / 2 < 0.9 * h      # not a stamp or a page number on a scan
             except Exception:  # noqa: BLE001
                 continue
     pi.cover = round(best, 3)
     bad = layer_problem(pi.text)
-    if best >= SCAN_COVER and (pi.chars < 200 or (invisible and not visible)):
+    if best >= SCAN_COVER and ((pi.chars < 200 and (invisible or inside < 2)) or (invisible and not visible)):
         pi.kind = "scan"
         pi.reason = "the page is one picture" + (" with a hidden text layer" if pi.chars else "")
         if bad:

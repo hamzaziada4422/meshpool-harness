@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from meshpool_harness import convert_notes, lo_session, office_runtime, pdf_deck
+from meshpool_harness import convert_notes, docfigures, lo_session, office_runtime, pdf_deck
 from tests import bring_files as BF
 
 pytest.importorskip("reportlab")
@@ -442,4 +442,4 @@ def test_a_page_with_words_on_its_side_is_not_turned(tmp_path):
     pdf_deck._upright(tmp_path / "axis.pdf")
     assert _sha(tmp_path / "axis.pdf") == before
     with PL.document(tmp_path / "axis.pdf") as doc:
-        assert [pdf_deck._lies(doc[i]) for i in range(3)] == [0, 0, 0]
+        assert [docfigures._turn(doc[i]) for i in range(3)] == [0, 0, 0]

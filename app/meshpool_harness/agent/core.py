@@ -3088,7 +3088,10 @@ def _off_slide_miss(root, since: float, scope: str = "", sent=()) -> str:
     try:
         theirs = {(sh.left, sh.top, sh.width, sh.height) for f in sent if str(f).lower().endswith(".pptx")
                   for slide in Presentation(str(f)).slides for sh in slide.shapes}
+        from meshpool_harness import deck_add as _DA
         for f in _recent_office(root, since, ".pptx"):
+            if _DA.origin(f)[0]:                              # made from the person's PDF: what bleeds off the page does so in the PDF
+                continue
             if scope:
                 from meshpool_harness.agent import office_jobs as _OJ
                 if _OJ.engine_built_since(f, scope, since):
@@ -4011,6 +4014,8 @@ def _office_card(name: str, args: dict, root) -> tuple[str, list]:
         return "Make a PDF" + (f", {base(args.get('filename'))}" if args.get("filename") else ""), [new_file]
     if tool == "add_slides":
         deck = base(args.get("deck"))
+        if deck.lower().endswith(".pdf"):
+            return f"Add slides to {deck}", [f"A PowerPoint file and a new PDF. {deck} stays as it is."]
         return f"Add slides to {deck or 'a deck'}", [f"It saves them into {deck or 'the deck'}; Undo puts the earlier "
                                                     "version back."]
     if tool == "analyze_data":

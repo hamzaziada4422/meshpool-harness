@@ -1719,9 +1719,11 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
                 doc.pages[info.index] = p
     settle_document({**doc.pages, **{f"{k}R": v for k, v in doc.halves.items()}})
     n_unsure = sum(1 for _ in doc.unsure())
-    if doc.pages:
-        done = len(doc.pages)
-        doc.notes.append(f"meshpool read {done} scanned page{'s' if done != 1 else ''} and checked the numbers"
+    read = [p for p in doc.pages.values() if p.rows or not p.error]                 # not a page that says "could not be read"
+    if read:
+        done = len(read)
+        checked = any(c.reads for p in read for r in p.rows for c in r.cells)      # as summarize() says it above each page
+        doc.notes.append(f"meshpool read {done} scanned page{'s' if done != 1 else ''}" + (" and checked the numbers" if checked else "")
                          + (f"; {n_unsure} number{'s are' if n_unsure != 1 else ' is'} unsure and shown with both readings." if n_unsure else "."))
     return doc
 

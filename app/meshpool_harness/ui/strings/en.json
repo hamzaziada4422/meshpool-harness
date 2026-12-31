@@ -1639,6 +1639,7 @@
  "ap.c_pictures_made": "{numn} already made for this message.",
  "pic.none": "No picture was made. Ask for it again, or try another model.",
  "undo.show_copies": "Show the copies",
+ "work.no_slide": "No slide was added to {names}.",
  "work.nothing": "No file was opened or changed for this answer.",
  "work.not_there": "“{part}” was not found in {names}. Check it before you use it.",
  "work.part": "“{part}” was not found in what was changed.",

@@ -18,6 +18,8 @@ import threading
 import time
 import urllib.request
 
+from meshpool_harness.core.swallowed import swallowed
+
 PROMPT = (
     "You are reading one scanned page of a financial report. Transcribe it. Return ONLY one JSON object:\n"
     '{"rotation": 0, "title": "<page title as printed>", "units": "<unit line as printed, e.g. SAR \'000 or بآلاف الريالات, or empty>",\n'
@@ -85,6 +87,21 @@ def usable() -> tuple[bool, str]:
     return True, ""
 
 
+def _refuses_pictures(e, base: str, model: str) -> bool:
+    """The endpoint said that this model takes no pictures. It is remembered, so the next page is not sent and the person is told."""
+    from meshpool_harness.core import client as CL
+    from meshpool_harness.core import modelcaps as MC
+    try:
+        said = e.read(4000).decode("utf-8", "replace")
+    except Exception as x:  # noqa: BLE001 - an answer without a body says nothing
+        swallowed(x, "visionread._refuses_pictures")
+        return False
+    if CL.classify_error(f"HTTP {e.code}: {said}") != "vision":
+        return False
+    MC.learn_no_vision(base, model)
+    return True
+
+
 def _post(body: dict) -> dict:
     fn = _TRANSPORT["fn"]
     if fn:
@@ -103,10 +120,13 @@ def _post(body: dict) -> dict:
         except Exception as e:  # noqa: BLE001
             last = e
             code = getattr(e, "code", 0)
+            if code in (400, 404, 415, 422) and _refuses_pictures(e, base, str(body.get("model") or "")):
+                raise RuntimeError("the model you chose cannot look at pictures") from None
             if code in (400, 401, 403, 404):
                 break
             time.sleep(2 + attempt * 3)
-    raise RuntimeError(f"the model could not read the page ({type(last).__name__})")
+    swallowed(last, "visionread._post")
+    raise RuntimeError("the model could not read the page")
 
 
 def _cache_path(key: str):
