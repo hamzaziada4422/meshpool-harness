@@ -24,7 +24,7 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
 - A model by period: b.periods([2026, 2027, 2028], units=True) gives each its column on every sheet, after one for the unit. s.lines([("Units", [10, 11, 12]), ("Price", [5, "=[Price -1]*1.02"]), ("Sales", "=[Units]*[Price]", "#,##0", "EGP k")]): [Units -1] is the period before, [Debt!Loan, closing]
   another sheet. s.roll("Loan", "=" + x["Loan"], [("Repaid", [-3, -3, -3]), ("Interest", "=[Opening]*" + x["Rate"])]): opening, moves, closing and its own check.
 - Outcomes over two inputs: s.grid("Value", "=" + cash + "/([Rate]-[Growth])", down=("Rate", x["Rate"], 0.01), across=("Growth", x["Growth"], 0.005), result=cell).
-- A layout of its own: ws = b.wb.create_sheet("Model") and plain openpyxl; b.cite(ws["H5"], source); b.column(2027) is a period's column. Without Book: from sheet import finish, and finish(wb) just before wb.save("Model.xlsx"); finish(ws) for one new sheet in a file the person gave.
+- A layout of its own: ws = b.wb.create_sheet("Model") and plain openpyxl; b.cite(ws["H5"], source) writes a source into an empty cell, or beside the figure that stands there; b.column(2027) is a period's column. Without Book: from sheet import finish, and finish(wb) just before wb.save("Model.xlsx"); finish(ws) for one new sheet in a file the person gave.
 - save() prints what a reader would trip over. Fix that in the script and run it again.
 """
 import csv
@@ -41,6 +41,7 @@ from urllib.parse import quote as escaped
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import MergedCell
+from openpyxl.comments import Comment
 from openpyxl.formatting.rule import CellIsRule
 from openpyxl.formula import Tokenizer
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -129,6 +130,7 @@ class Book:
         them. file: the person's own workbook. The new sheets go before theirs, which stay as they are and are read by formula ("=Sales!C4")."""
         self.when, self.units, self.cites, self.typed, self.later, self.rolls, self.tests, self.files = [], False, [], [], [], [], [], []
         self.reds, self.grids, self.home, self.rolled = set(), [], None, None
+        self.beside, self.figured = [], []
         self.small, self.file, self.theirs = small, file and Path(file), []
         self.wb, self.rtl, self.font, self.sheets, self.faults, self.sizes = Workbook() if not file else load_workbook(file, rich_text=True, keep_vba=self.file.suffix.lower() == ".xlsm"), rtl, font, [], [], {}
         if file:
@@ -183,10 +185,41 @@ class Book:
         return Source(text)
 
     def cite(self, cell, source):
-        """Writes a source into a cell of a sheet made by hand, with its link."""
-        _words(cell, source)
-        if getattr(source, "on", None):
-            self.cites.append((cell, source, None))
+        """Writes a source into an empty cell of a sheet made by hand, with its link. What stands in the cell stays: save() puts the source beside it,
+        or into a comment on it when that place is taken."""
+        if cell.value in (None, "") or cell.data_type == "s" and (cell.value == str(source) or any(c is cell for c, *_ in self.cites)):
+            self.cites = [x for x in self.cites if x[0] is not cell]
+            _words(cell, source)
+            if getattr(source, "on", None):
+                self.cites.append((cell, source, None))
+        elif not any(c is cell and s == source for c, s in self.beside):
+            self.beside.append((cell, source))
+
+    def _placed(self):
+        """The sources of cells that hold something already, once the sheets are filled: in the next cell when it is free, else in a comment."""
+        late = [x for x in self.cites if x[2] is None and x[0].value is not None and x[0].data_type != "s"]        # a figure came into the cell after its source
+        asked, self.beside = [x[:2] for x in late if x[:2] not in self.beside] + self.beside, []
+        self.cites = [x for x in self.cites if x not in late]
+        spots = {(c.parent.title.casefold(), c.row, c.column + 1) for c, _ in asked}
+        for sheet, _, text in _formulas(self.wb) if asked else ():             # words would spoil what reads the empty cell
+            spots -= {k for sh, r1, c1, r2, c2 in _areas(text, sheet) for k in spots if k[0] == sh.casefold() and r1 <= k[1] <= r2 and c1 <= k[2] <= c2}
+        for cell, s in asked:
+            ws, r, c = cell.parent, cell.row, cell.column + 1
+            tables = [t for own in self.sheets if own.ws is ws for t in own.tables]
+            near = [ws._cells.get((k, c)) for k in (r, r - 1, r + 1)]          # an empty cell between figures is a gap among them, no place for words
+            free = (ws.title.casefold(), r, c) in spots and not isinstance(near[0], MergedCell) and (near[0] is None or near[0].value in (None, "")) and not any(
+                x is not None and x.value is not None and x.data_type != "s" for x in near[1:])
+            if free and (not tables or any(t.first <= r <= t.last and c <= len(t.header) for t in tables)):
+                spot = ws.cell(r, c)
+                _words(spot, s)
+                spot.alignment = Alignment(horizontal="right" if self.rtl else "left", vertical=cell.alignment.vertical, wrap_text=bool(tables), indent=1)
+            else:
+                spot = cell
+                _remark(cell, s)
+            if getattr(s, "on", None):
+                label = next((x.value for x in ws[r] if x.data_type == "s" and x is not spot), cell.coordinate)
+                self.cites.append((spot, s, (label, "=" + _ref(ws, f"${letter(cell.column)}${r}"), cell.number_format)))
+                self.figured.append((cell, label, s))
 
     def _told(self, folder):
         """The sources of a small book: beside each figure stands also what another source says, and a click opens the file or the address."""
@@ -194,7 +227,8 @@ class Book:
             if s.on["other"]:
                 v, name, why = s.on["other"]
                 shown = _shown(v, _whole(v, of[2])) if of and type(v) in (int, float) else str(v)
-                _words(cell, f"{cell.value}. {self._t('Used instead of')} {shown} ({name}): {why}")
+                more = f"{self._t('Used instead of')} {shown} ({name}): {why}"
+                _words(cell, f"{cell.value}. {more}") if cell.data_type == "s" and cell.value.startswith(s) else _remark(cell, more)
             if s.on["Link"] and not s.on["Read on"]:
                 self.faults.append(f'{cell.parent.title}: "{s.on["Source"]}" has an address and no day: give read=, the day it was read')
             if s.on["File"] and s.on["File"].exists():
@@ -340,7 +374,7 @@ class Book:
         """Figures that the cell or line named in their source does not hold. In a table only a row with one typed figure can be told, and only
         when that figure stands near the cell that was named: a rank beside a name is not what the source is for. A source that names as many cells
         as its row has typed figures, or its column when its row has none, stands for all of them in order."""
-        asked = [(c, f'{c.parent.title}: "{n}"', c.value, s, True) for c, n, s, _ in self.typed if getattr(s, "on", None)]
+        asked = [(c, f'{c.parent.title}: "{n}"', c.value, s, True) for c, n, s, *_ in self.typed + self.figured if getattr(s, "on", None)]
         for cell, s, _ in self.cites:
             if not any(cell.parent is c.parent and cell.row == c.row for c, *_ in asked):
                 row = [x for x in cell.parent[cell.row] if type(x.value) in (int, float)]
@@ -420,6 +454,7 @@ class Book:
             if old:
                 m = page.ws.cell(old.first, 5)
                 m.value = f'=IF(AND(COUNTIF(E{old.first + 1}:E{old.last},"{ok}")=ROWS(E{old.first + 1}:E{old.last}),{more.split("!")[-1]}="{ok}"),"{ok}","{bad}")'
+        self._placed()
         self._asks()
         self._match()
         self._ask()
@@ -1404,9 +1439,17 @@ def _list(names, most=8):
     return ", ".join(names[:most]) + (f" and {len(names) - most} more" if len(names) > most else "")
 
 
+def _remark(cell, text):
+    """More words in the comment of a cell."""
+    text = f"{cell.comment.text}\n{text}" if cell.comment else str(text)
+    cell.comment = Comment(text, "meshpool", width=340, height=20 * _rows(text, 48) + 12)
+
+
 def _link(cell, book, target=None, location=None):
-    """A click on the cell leads there. The words in it stay."""
+    """A click on the cell leads there. What stands in it stays, and a figure keeps its colour."""
     cell.hyperlink = Hyperlink(ref=cell.coordinate, target=target, location=location)
+    if cell.data_type != "s":
+        return
     f = copy(cell.font)
     f.u, f.color = "single", book.main
     cell.font = f
