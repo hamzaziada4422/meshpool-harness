@@ -469,7 +469,7 @@ MORE_MISNAMED = {
     "picture named pdf": ("table.pdf", _put(lambda: _bytes_of(picture)), "picture", "500x300"),
     "sign-in page named pdf": ("invoice.pdf", _put(b"<!DOCTYPE html><html><body><p>Please sign in again</p></body></html>"), "web page", "sign in again"),
     "web page named csv": ("export.csv", _put(b"<html><table><tr><td>Cairo</td><td>1250</td></tr></table></html>"), "web page", "| Cairo | 1250 |"),
-    "an error named docx": ("offer.docx", _put(b'{"error": "This link has expired"}'), "plain text", "link has expired"),
+    "an error named docx": ("offer.docx", _put(b'{"error": "This link has expired"}'), "answer from a website", "link has expired"),
     "rtf named doc": ("notice.doc", _put(rb"{\rtf1\ansi The office moves on Friday.}"), "RTF", "moves on Friday"),
     "wiki page exported as doc": ("Plan.doc", _put(WIKI_DOC), "web page", "moves on Friday"),
     "zip named docx": ("bundle.docx", lambda p: _plain_zip(p), "zip archive", "notes.txt")}

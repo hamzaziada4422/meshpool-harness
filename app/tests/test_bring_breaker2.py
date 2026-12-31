@@ -103,7 +103,7 @@ _TABLE = "<table><tr><td>Date</td><td>Amount</td></tr><tr><td>1 March</td><td>1,
 def test_a_short_export_that_mentions_a_login_is_read(proj, name, page, holds):
     (proj / name).write_text(page)
     text = str(docread.extract(proj / name))
-    assert holds in text and "sign-in page" not in text, text
+    assert holds in text and "not the file itself" not in text, text
 
 
 def test_a_word_file_put_into_a_word_file_the_way_office_tools_write_it_is_read(proj):

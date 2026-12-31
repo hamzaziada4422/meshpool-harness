@@ -28,11 +28,6 @@ SIGN_IN = "<!DOCTYPE html><html><head><title>Sign in to your account</title></he
 
 
 @pytest.mark.parametrize("name, body, wanted", [
-    ("Q3 pack.pdf", SIGN_IN, "sign-in page"),
-    ("Budget.xlsx", '<html><body><form action="/x"><input name="u"><input type="password"></form></body></html>', "sign-in page"),
-    ("Deck.pptx", "<html><head><title>Example Corp - Log in</title></head><body>Please wait</body></html>", "sign-in page"),
-    ("Board.pptx", "<html><body><table><tr><td>User</td><td><input name=u></td></tr><tr><td>Password</td><td><input type=password></td></tr></table></body></html>", "sign-in page"),
-    ("Costs.xlsx", "<html><head><title>Sign in - Example</title><script>var a = '" + "x " * 900 + "'</script></head><body>You are being sent on</body></html>", "sign-in page"),
     ("Deck.pptx.crdownload", "PK\x03\x04 half of it", "did not finish"),
     ("Report.pdf.part", "%PDF-1.7 half", "did not finish"),
     ("model.gsheet", '{"url":"https://docs.google.com/open?id=1abc","doc_id":"1abc"}', "download it as Excel"),
@@ -69,8 +64,78 @@ def test_a_real_page_or_note_is_not_taken_for_one(tmp_path, name, body):
     p = tmp_path / name
     p.write_text(body)
     person, model = both(p)
-    for word in ("sign-in page", "helper file", "did not finish"):
+    for word in ("not the file itself", "helper file", "did not finish"):
         assert word not in person and word not in model
+
+
+def _page(title, body):
+    return f"<html><head><title>{title}</title></head><body>{body}</body></html>"
+
+
+@pytest.mark.parametrize("name, body, says", [
+    ("Q3 pack.pdf", SIGN_IN, "Sign in to SharePoint"),
+    ("Budget.xlsx", '<html><body><form action="/x"><input name="u"><input type="password"></form></body></html>', ""),
+    ("Deck.pptx", "<html><head><title>Example Corp - Log in</title></head><body>Please wait</body></html>", "Please wait"),
+    ("Board.pptx", "<html><body><table><tr><td>User</td><td><input name=u></td></tr><tr><td>Password</td><td><input type=password></td></tr></table></body></html>", "User"),
+    ("Costs.xlsx", "<html><head><title>Sign in - Example</title><script>var a = '" + "x " * 900 + "'</script></head><body>You are being sent on</body></html>", "You are being sent on"),
+    ("Q3 table.pdf", _page("Sign in to your account", "<form><table><tr><td>Home</td><td>Help</td></tr><tr><td>English</td><td>Arabic</td></tr><tr><td>User</td><td><input name=u></td></tr>"
+                           "<tr><td>Password</td><td><input type=password></td></tr></table></form>"), "Password"),
+    ("Q4 pack.xlsx", _page("Session expired", "<p>Your session has expired. Please log in again to download this file.</p>"), "Your session has expired"),
+    ("Q5 pack.xlsx", _page("Access denied", "<h1>403 Forbidden</h1><p>You do not have permission to download this file.</p>"), "403 Forbidden"),
+    ("sso.xlsx", _page("Working...", "<form method=post action='https://login.example.com/saml'><input type=hidden name=SAMLRequest value=x><noscript><p>Script is disabled. "
+                       "Click Submit to continue.</p><input type=submit value=Submit></noscript></form>"), "Click Submit to continue"),
+    ("expired.pdf", "<?xml version='1.0'?><Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>", "Request has expired"),
+    ("json.pptx", '{"error":"link expired","code":410}', "link expired"),
+    ("arabic.docx", _page("تسجيل الدخول", "<p>انتهت الجلسة</p>"), "انتهت الجلسة"),
+    ("portal.xls", _page("Payroll portal", '<form action="/login"><input type=text name=u><input type=password name=p><button>Go</button></form><p>Session ended</p>'), "Session ended"),
+])
+def test_a_short_page_in_the_place_of_a_file_is_said_and_what_it_says_is_passed_on(tmp_path, name, body, says):
+    """No words are looked for: refusals and expired links got the advice to rename them to .html, and a page about a guest network was not read
+    because of its title. One sentence is true of them all."""
+    p = tmp_path / name
+    p.write_text(body, encoding="utf-8")
+    person, model = both(p)
+    assert person.count("not the file itself") == 1 and "Open the link again" in person and "rename" not in person and "damaged" not in person
+    assert says in model and "not the file itself" in model and "Nothing in this file was read" not in model
+    assert "var a" not in model
+
+
+@pytest.mark.parametrize("name, body, holds", [
+    ("wifi.doc", _page("Sign in to the guest network", "<p>Ask at the desk for the code.</p>"), "Ask at the desk"),
+    ("erp.xls", _page("Trial balance", "<form>Log in as <input type=password name=x></form><table><tr><td>4001 Rent</td><td>1200.00</td></tr></table>"), "1200.00"),
+    ("Login.xls", _page("Login", "<table><tr><td>Attempts</td><td>1,204</td></tr></table>"), "1,204"),
+    ("one total.xls", _page("Sales", "<form method=post><input type=hidden name=v value=1><table><tr><th>May</th><td>1,200</td></tr></table></form>"), "1,200"),
+    ("report.xlsx", _page("Report", "<table><tr><td>Cash</td><td>100</td></tr></table>"), "100"),
+    ("staff.xlsx", _page("Staff", "<table><tr><td>Name</td><td>Branch</td></tr><tr><td>Mona</td><td>Cairo</td></tr><tr><td>Ali</td><td>Giza</td></tr></table>"), "Giza"),
+    ("How to log in.doc", _page("How to log in", "<p>Use your badge.</p>"), "Use your badge"),
+    ("items.xlsx", "Item,Amount\nRent,500\n", "500"),
+    ("budget.xls", "Item\tAmount\nRent\t500\n", "500"),
+])
+def test_a_right_export_or_note_is_read_and_not_called_a_page_in_its_place(tmp_path, name, body, holds):
+    p = tmp_path / name
+    p.write_text(body)
+    person, model = both(p)
+    assert holds in model and "not the file itself" not in person + model
+
+
+def test_a_finished_file_that_kept_the_name_of_a_download_is_read(tmp_path):
+    import openpyxl
+    from reportlab.pdfgen import canvas
+    wb = openpyxl.Workbook()
+    wb.active.append(["Cash", 41250])
+    wb.save(tmp_path / "book.xlsx")
+    whole = (tmp_path / "book.xlsx").read_bytes()
+    c = canvas.Canvas(str(tmp_path / "a.pdf"))
+    c.drawString(72, 700, "The fee is EGP 41250")
+    c.save()
+    pdf = (tmp_path / "a.pdf").read_bytes()
+    for name, blob, there in (("book.xlsx.download", whole, True), ("Unconfirmed 123.crdownload", whole, True), ("memo.pdf.part", pdf, True), ("x.pdf.crdownload", pdf, True),
+                              ("cut.xlsx.download", whole[:-60], False), ("cut.pdf.part", pdf[:-40], False), ("half.csv.part", b"a,b\n1,2\n", False)):
+        p = tmp_path / name
+        p.write_bytes(blob)
+        person, model = both(p)
+        assert ("41250" in model) is there and ("did not finish" in person + model) is not there, (name, person, model[:200])
+    assert "Excel workbook" in both(tmp_path / "book.xlsx.download")[0]
 
 
 def test_the_new_sentences_are_in_both_languages():
@@ -78,7 +143,7 @@ def test_the_new_sentences_are_in_both_languages():
     from pathlib import Path
     there = Path(docread.__file__).parent / "ui" / "strings"
     en, ar = (json.loads((there / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
-    for k in ("unfinished", "google_link", "helper", "signin"):
+    for k in ("unfinished", "google_link", "helper", "web_page"):
         assert "{name}" in en["read." + k] and "{name}" in ar["read." + k] and "\u2014" not in en["read." + k]
 
 

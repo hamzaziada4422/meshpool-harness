@@ -132,7 +132,7 @@ def test_a_misnamed_file_is_read_and_said_once(tmp_path, case):
     before = p.read_bytes()
     out = docread.extract(p)
     _, _, kind, words = BF.MORE_MISNAMED[case]
-    assert words in out and len(re.findall(rf"\breally\b[^.\n]*{kind}", out)) == 1 and out.startswith(f"# {p.name}\n"), out[:400]
+    assert words in out and len(re.findall(rf"\b(?:really|is only)\b[^.\n]*{kind}", out)) == 1 and out.startswith(f"# {p.name}\n"), out[:400]
     assert not TECH.search(out) and "meshpool-read-" not in out and str(tmp_path) not in out and p.read_bytes() == before
     assert not re.search(rf"\b{re.escape(p.stem)}\.(?!{p.suffix[1:]}\b)\w+", out)                 # nor the name of the copy it was read under
     assert docread.is_document(p) and docread.opens_as_text(p)

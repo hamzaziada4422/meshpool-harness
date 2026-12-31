@@ -100,34 +100,76 @@ def for_model(text: str) -> str:
 # A file that stands where another one should be: a download that did not finish, a link, Office's own helper file, a sign-in page.
 _UNFINISHED = {".crdownload", ".part", ".partial", ".download", ".opdownload"}
 _GOOGLE = {".gsheet": ("a Google Sheet", "Excel"), ".gdoc": ("a Google Doc", "Word"), ".gslides": ("a Google Slides file", "PowerPoint")}
-_IN = r"(?:sign(?:ing)?[- ]?in|log(?:ging)?[- ]?(?:in|on)|se connecter|connexion|anmelden|anmeldung|تسجيل الدخول)"
-_IN_FORM = re.compile(rf"(?i)\b{_IN}\b")
-_IN_TITLE = re.compile(rf"(?i)(?:[^<]{{0,60}}[-|:\u2013\u2014] *)?{_IN}(?: (?:to|with|bei|à|إلى)\b[^<]{{0,60}}| *[-|:\u2013\u2014][^<]{{0,60}})?")
 
 
-def _sign_in_page(page: str) -> bool:
-    """A website's sign-in page, and not a page that speaks of signing in: a table with data or some text of its own is what the person
-    wanted. "Login history" with three rows in it was refused by its title."""
-    page = re.sub(r"(?is)<!--.*?-->|<(script|style|noscript)\b.*?</\1\s*>", " ", page)
+def _whole(p: Path) -> bool:
+    """A finished file that kept the name of a download: a zip has its list of files at its end, and a PDF its last mark. Others don't say."""
+    try:
+        if (real := content(p)) == ".pdf":
+            with open(p, "rb") as fh:
+                fh.seek(max(0, p.stat().st_size - 2048))
+                return b"%%EOF" in fh.read()
+        if head_of(p, 4) == b"PK\x03\x04" and real:
+            with zipfile.ZipFile(p) as z:
+                return bool(z.namelist())
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return False
 
-    def words(html: str) -> str:
-        return " ".join(re.sub(r"(?s)<[^>]*>|&nbsp;", " ", html).split())
-    rows = [r for r in re.split(r"(?i)<tr\b", page)[1:] if not re.search(r"(?i)<input\b", r)]
-    if sum(sum(bool(words("<" + c)) for c in re.split(r"(?i)<t[dh]\b", r)[1:]) > 1 for r in rows) > 1:
-        return False
+
+def _words_of(html: str) -> str:
+    return " ".join(re.sub(r"(?s)<[^>]*>|&nbsp;", " ", html).split())
+
+
+def _is_data(page: str, forms: list) -> bool:
+    """Whether a page holds a table with something in it: one row with a figure is enough. The rows of a form that asks for a password only
+    lay it out."""
+    for f in forms:
+        if re.search(r"(?i)<input[^>]*type=[\"']?password", f):
+            page = page.replace(f, " ")
+    rows = [[w for c in re.split(r"(?i)<t[dh]\b", r)[1:] if (w := _words_of("<" + c))] for r in re.split(r"(?i)<tr\b", page)[1:] if not re.search(r"(?i)<input\b[^>]*type=[\"']?password", r)]
+    rows = [r for r in rows if len(r) > 1]
+    return len(rows) > 2 or any(any(ch.isdigit() for ch in "".join(r)) for r in rows)
+
+
+_INSTEAD = {".html": "a short web page", ".txt": "a short answer from a website"}
+
+
+def web_page(p: Path) -> tuple | None:
+    """(the sentence for the person, what the page says) when a website's short page stands where a PDF or an Office file should be: a sign-in
+    page, a refusal, an expired link. Which of them it is can't be told from its words in every language, so the sentence names all three
+    and what the page says is always passed on. None for a page with a table or some length: that is an export, and it is read as one."""
+    ext = p.suffix.lower()
+    if ext not in _SEALED - _PICTURE - {".rtf", ".msg"} or p.stat().st_size > 1_000_000 or (kind := content(p)) not in (".html", ".txt"):
+        return None
+    from meshpool_harness.docread import decode_text
+    page = decode_text(p.read_bytes()).strip("\ufeff \t\r\n")
+    if kind == ".txt" and not (page[:1] == "{" and page[-1:] == "}" or page[:1] == "<" and page[-1:] == ">" and "workbook" not in page[:2000].lower()):
+        return None
+    page = re.sub(r"(?is)<!--.*?-->|<(script|style)\b.*?</\1\s*>", " ", page)
     title = re.search(r"(?is)<title[^>]*>(.*?)</title>", page)
+    page = re.sub(r"(?is)<title[^>]*>.*?</title>", " ", page)
     forms = re.findall(r"(?is)<form\b.*?(?:</form>|$)", page)
-    rest = words(re.sub(r"(?is)<title[^>]*>.*?</title>|<form\b.*?(?:</form>|$)", " ", page))
-    if re.search(r"(?i)<input[^>]*type=[\"']?password", page):
-        return len(rest) < 600                                    # the small print around the form
-    return len(rest) < 60 and (any(_IN_FORM.search(words(f)) for f in forms) and sum(len(words(f)) for f in forms) < 600
-                               or bool(title and _IN_TITLE.fullmatch(words(title[1]))) and not re.search(r"\d", rest))
+    password = bool(re.search(r"(?i)<input[^>]*type=[\"']?password", page))
+    rest = page
+    for f in forms if password else ():
+        rest = rest.replace(f, " ")                               # its list of languages can be long
+    if len(_words_of(rest)) >= 600 or _is_data(page, forms):
+        return None
+    if ext in (".doc", ".xls") and not password and not (forms and len(_words_of(page)) < 200) and kind == ".html":
+        return None                                               # Word and Excel have saved such files as pages: a short one can be right
+    import html
+    what = _what(_INSTEAD[kind])
+    said = say("read.web_page", f"{p.name} is only {what}, not the file itself: the website may have asked you to sign in or refused the download, or the "
+               "link may have expired. Open the link again, download the file, and attach that.", name=p.name, what=what)
+    text = page if kind == ".txt" and page.startswith("{") else html.unescape("\n".join(x for x in (_words_of(title[1]) if title else "", _words_of(page)) if x))
+    return Unread(said), text
 
 
 def stand_in(p: Path) -> Unread | None:
     """The sentence for such a file: what it is, and how to get the real one. None for any other, by its name and its first bytes."""
     ext = p.suffix.lower()
-    if ext in _UNFINISHED and not is_part(p):
+    if ext in _UNFINISHED and not is_part(p) and not _whole(p):
         return Unread(say("read.unfinished", f"{p.name} is a download that did not finish, so the file is not all there. Download it again, and attach "
                           "the finished file.", name=p.name))
     if ext in _GOOGLE and p.stat().st_size < 10_000:
@@ -137,11 +179,6 @@ def stand_in(p: Path) -> Unread | None:
     if p.name.startswith("~$") and _same(ext) in _SEALED and p.stat().st_size < 2000:
         return Unread(say("read.helper", f"{p.name} is a small helper file that Office keeps while a document is open. Attach the document itself: its name "
                           "is the same without the ~$ at the start.", name=p.name))
-    if _same(ext) in _SEALED - _PICTURE and p.stat().st_size < 1_000_000 and content(p) == ".html":
-        from meshpool_harness.docread import decode_text
-        if _sign_in_page(decode_text(p.read_bytes())):
-            return Unread(say("read.signin", f"{p.name} is not the file you wanted: the download saved the website's sign-in page instead. Sign in to that "
-                              "website, download the file again, and attach that one.", name=p.name))
     return None
 
 
@@ -307,7 +344,7 @@ def is_document(p: Path) -> bool:
         return IW.is_iwork(p)
     if ext in SQLITE:
         return is_binary(head_of(p), p.name)
-    if is_part(p) or p.is_file() and stand_in(p) is not None:
+    if is_part(p) or p.is_file() and (stand_in(p) is not None or ext in _UNFINISHED):
         return True
     return ext in READS or (ext in SAY and ext != ".psd" and is_binary(head_of(p), p.name))
 
@@ -948,6 +985,8 @@ def misnamed(p: Path, head: bytes | None = None) -> str:
         return real
     if ext in IWORK or ext in SAY:
         return real if not text and not (real == ".zip" and ext not in ARCHIVE) and (ext, real) != (".ai", ".pdf") else ""
+    if ext in _UNFINISHED:
+        return real
     return real if real in _SEALED and real not in (".pdf", ".rtf") or real in (".locked", ".xlsb") else ""     # no ending, or one nobody knows
 
 
@@ -1003,6 +1042,8 @@ def _for_person(p: Path, sees: bool) -> list[str]:
         return [instead]
     if not p.stat().st_size:
         return [nothing(p)]
+    if (page := web_page(p)) is not None:
+        return [page[0]]
     real, ext = misnamed(p), p.suffix.lower()
     if real == ".locked":
         return [with_password(p)]

@@ -153,6 +153,7 @@ def test_every_key_has_a_string_with_the_same_values_in_both_languages():
         used |= {MORE._what(what).bits[0][1], MORE._what(way).bits[0][1]}
     used |= {MORE._name_of(real).bits[0][1] for real in MORE.IS}
     used |= {MORE._what(what).bits[0][1] for what, _ in MORE._GOOGLE.values()}
+    used |= {MORE._what(what).bits[0][1] for what in MORE._INSTEAD.values()}
     forms = lambda k, lang: [STRINGS[lang][x] for x in (k, *(f"{k}.{f}" for f in ("zero", "one", "two", "few", "many", "other"))) if x in STRINGS[lang]]  # noqa: E731
     named = lambda xs: set(re.findall(r"\{(\w+)\}", " ".join(xs)))  # noqa: E731
     for k in used:
