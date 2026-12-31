@@ -1802,6 +1802,12 @@ class _More:
 
     def _one(self, ln, line, col, last, d, x, y, got, real, typed, compare, left) -> None:
         xv, yv = _raw(getattr(x, "value", None)), _raw(getattr(y, "value", None))
+        if self._link(yv) is not None and text_of(self._forward(ln, None, pieces(yv, ln.title), None, last, col)) == text_of(pieces(yv, ln.title)):
+            if got is None and R._is_formula(xv) and not self._adds_up(pieces(xv, ln.title), ln, col):
+                left.append(x)                        # =Inputs!$B$5, the figure the plan starts from: it is of that period alone
+            if got is None:
+                return
+            y = yv = None
         if got is not None:
             cell, v, src = got
             if self._link(yv) is not None:

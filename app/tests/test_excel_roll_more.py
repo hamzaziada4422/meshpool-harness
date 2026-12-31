@@ -370,6 +370,35 @@ def test_a_link_with_no_figure_given_stays_a_forecast(tmp_path):
     assert f["Model", "C2"] == "=B2*1.1" and names_cell(msg, "Model", "C2") and f["Model", "C3"] == "=Actuals!C3" and f["Model", "C1"] == "2026A"         # the costs are there already
 
 
+@pytest.mark.parametrize("link", ["=Start!$B$1", "=Start!B$1", "=Start!$B1"])
+def test_the_figure_the_plan_starts_from_is_not_the_next_actual(tmp_path, link):
+    def book():
+        return AB.book(Start=[("Sales, 2025", 100), ("Costs, 2025", -60)], M=[["", "2025A", "2026E", "2027E"], ["Sales", link, "=B2*1.1", "=C2*1.1"], ["Costs", link.replace("1", "2"), "=-C2*0.6", "=-D2*0.6"], ["Net", "=B2+B3", "=C2+C3", "=D2+D3"]])
+    if link == "=Start!B$1":                          # this one moves with the periods: nothing stands in C1 yet, so nothing is linked to it
+        p = saved(tmp_path, book())
+        edit(p, {**ROLL, "periods": 0, "actual": "2026E"})
+        assert formulas(p)["M", "C2"] == "=B2*1.1"
+        return
+    p = saved(tmp_path, book())
+    msg = edit(p, {**ROLL, "periods": 0, "actual": "2026E"})
+    f = formulas(p)
+    assert f["M", "C2"] == "=B2*1.1" and f["M", "C3"] == "=-C2*0.6" and names_cell(msg, "M", "C2") and f["Start", "B1"] == 100
+    p = saved(tmp_path, book())
+    edit(p, {**ROLL, "periods": 0, "actual": "2026E", "actuals": [{"sheet": "M", "cell": "C2", "value": 104}]})
+    f = formulas(p)
+    assert f["M", "C2"] == 104 and f["Start", "B1"] == 100 and f["M", "D2"] == "=C2*1.1" and f["M", "C1"] == "2026A" and f["M", "C4"] == "=C2+C3"
+
+
+def test_an_actual_year_of_the_buyout_leaves_the_year_it_started_from(tmp_path):
+    p = tmp_path / "lbo.xlsx"
+    p.write_bytes((APP / "engines/office_kits/excel/examples/Example_LBO.xlsx").read_bytes())
+    was = formulas(p)
+    edit(p, {**ROLL, "actual": "2026E", "actuals": [{"sheet": "Operating", "cell": "D6", "value": 131}, {"sheet": "Operating", "cell": "D8", "value": 28.5}]})
+    f = formulas(p)
+    assert f["Operating", "D6"] == 131 and f["Operating", "D8"] == 28.5 and f["Operating", "D18"] == was["Operating", "D18"] and f["Operating", "C6"] == "=Inputs!$B$5"
+    assert [f["Inputs", f"B{r}"] for r in range(5, 14)] == [was["Inputs", f"B{r}"] for r in range(5, 14)] and near(shown(p, "Operating", "E6"), 131 * 1.09)
+
+
 def test_actual_and_forecast_over_the_years_move_by_one(tmp_path):
     wb = AB.book(M=[["", "Actual", None, "Forecast", None], ["EUR m", 2024, 2025, 2026, 2027], ["Sales", 90, 100, "=C3*1.05", "=D3*1.05"]])
     wb["M"].merge_cells("B1:C1")
