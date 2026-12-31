@@ -400,13 +400,14 @@ function mdRefs(state) {
   state.tokens = out;
 }
 const MD_RTL_RX = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/, MD_RTL_ALL_RX = /[\u05d0-\u05f2\u0620-\u064a\u066e-\u06d3\u0750-\u077f\u08a0-\u08c9\ufb1d-\ufdff\ufe70-\ufefc]/g;
-// A figure with a sign, a currency's sign or a percent. Between Arabic words the browser puts that sign on the figure's other side: "-450 (-2.5%)"
-// is drawn "450-" and "(%2.5-)". A date, a span ("5-10"), a phone number, a code ("TRF-55") and Arabic digits, whose sign stands left as it does
-// in Arabic writing, are none.
+// A figure with a sign, a currency or a percent. Between Arabic words the browser puts that on its other side: "-450" is drawn "450-".
+// A date, a span ("5-10"), a phone, a code ("TRF-55") and Arabic digits are none.
+// ar: "and" or "by" written onto it, or any word when it has a percent or currency.
 const MD_SIGNED_RX = (() => {
   const cur = "[$\u00a3\u20ac\u00a5\u20b9\u20ba\u20aa]", sp = "[ \\u00a0\\u202f]?", num = "(?:\\d{1,3}(?:[\\u00a0\\u202f]\\d{3})+(?:[.,]\\d+)?|\\d{1,3}(?: \\d{3}){2,}(?:[.,]\\d+)?|\\d+(?:[.,'\u2019]\\d+)*|\\.\\d+)";
   const share = "[%\u066a\u2030]", unit = `(?:${sp}(?:${share}|${cur}|\u00d7|(?:x|bps?|bn?|[BMmKk]|million|billion|thousand)(?![\\p{L}\\p{N}_]))|\u00b0[CF]?|[A-Za-z]{1,4}(?![\\p{L}\\p{N}_]))?`;
-  return new RegExp(`(?:(?<=^|[\\s([{"'\u00ab\u201c\u2018:\u060c\u061b;=~\u2248<>|\u0640])${cur}?[-\u2212\u2013+\u00b1](?:[A-Z]{1,3}(?![A-Za-z])${sp})?(?:${cur}${sp})?${num}${unit}`
+  const sign = "[-\u2212\u2013+\u00b1]", ar = `(?<=(?<![\\p{L}\\p{M}\\p{N}_])[\u0648\u0641\u0628\u0644\u0643\u0623]{1,3})|(?<=[\u0621-\u0652])(?=${sign}(?:${cur}|${num}${sp}(?:${share}|${cur})))`;
+  return new RegExp(`(?:(?:(?<=^|[\\s([{"'\u00ab\u201c\u2018:\u060c\u061b;=~\u2248<>|\u0640])|${ar})${cur}?${sign}(?:[A-Z]{1,3}(?![A-Za-z])${sp})?(?:${cur}${sp})?${num}${unit}`
     + `|(?<![A-Za-z\\p{N}_.,'\u2019\\\\@#])(?:${cur}\u00a0?${num}${unit}|${num}${sp}(?:${share}|${cur})))(?![A-Za-z\\p{N}_]|\\.[A-Za-z]|(?<=\\d)[.,:'\u2019\\/\\\\\u2013-]\\d)`, "gmu");
 })();
 const MD_PHONE_RX = /^\+\d[\d ().\u00a0-]{7,}\d(?![\d.,]*[%\u066a])/, mdIsRtl = c => c === "\u200f" || MD_RTL_RX.test(c || "");

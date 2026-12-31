@@ -82,7 +82,8 @@ MORE = {"after a bold name in Latin letters": ("المبيعات **EBITDA** -450
         "a line that begins in Latin": ("TRF 55 الفرق -450 جنيه في الفرع", ["-450"]), "a line of figures under a line of words": ("الفرق:\n-450 (-2.5%)", ["-450", "-2.5%"]),
         "the figure first": ("-450 هو الفرق\n+12% هو النمو", ["-450", "+12%"]), "English with an Arabic name": ("Sales at سموحة -450 fell 12% at المنار 12% more", ["-450", "12% at", "12% more"]),
         "glued to a word": ("زادت بـ12% وقلت بـ-7% والباقي و30%", ["12%", "-7%", "30%"]), "an Arabic comma": ("الفرق:-450، ثم +7.", ["-450", "+7"]), "one after the other": ("القيم -1، -2، -3% و 4%/5%", ["-1", "-2", "-3%", "4%", "5%"]),
-        "a note": ("زاد[^1].\n\n[^1]: الفرق -450 هنا", ["-450"]), "a folded part": ("<details open><summary>الفرق -450</summary>\n\nنص -7\n\n</details>", ["-450", "-7"])}
+        "and, by, or, for": ("القيم -5 و-120 وب-7 أو-3 ول-450 ف-9 ك+4.", ["-5", "-120", "-7", "-3", "-450", "-9", "+4"]), "a word onto a percent": ("الهامش-3% والربح-$450 والنمو+8 %", ["-3%", "-$450", "+8 %"]),
+        "and a currency": ("بين -£450 و-£1,120.50 و\u2212EGP 30", ["-£450", "-£1,120.50", "\u2212EGP 30"]), "a note": ("زاد[^1].\n\n[^1]: الفرق -450 هنا", ["-450"]), "a folded part": ("<details open><summary>الفرق -450</summary>\n\nنص -7\n\n</details>", ["-450", "-7"])}
 
 
 @pytest.mark.parametrize("name", MORE)
@@ -126,7 +127,7 @@ def test_a_long_answer_full_of_figures_is_drawn_quickly(pg):
 ALONE = {"code": "شغل `x = -5` ثم أعد", "link": "انظر [التقرير](https://example.com/a-5%25-b) الآن", "address": "انظر https://example.com/q-3 الآن",
          "date": "التاريخ 2026-12-30 أو 30-12-2026", "phone": "اتصل على +20 100 123 4567 الآن", "a phone number with lines": "اتصل على 010-1234-5678 الآن",
          "span of numbers": "من 5-10 أيام", "name": "الطلب COVID-19 والرمز TRF-55 هنا", "arabic digits": "الفرق ٤٥٠ جنيه", "arabic digits with a sign": "الفرق -٤٥٠ جنيه أي ٤٫٥٪",
-         "a phone number in one piece": "اتصل على +201001234567 الآن", "a phone number in threes": "اتصل على +966 500 123 456 الآن", "a name in arabic with a number": "لقاح كوفيد-19 متاح", "a time zone": "الموعد 10:30 GMT+3 مساء",
+         "a phone number in one piece": "اتصل على +201001234567 الآن", "a phone number in threes": "اتصل على +966 500 123 456 الآن", "a name in arabic with a number": "لقاح كوفيد-19 متاح", "a name after and": "وكوفيد-19 والمرحلة-2 والمادة-15", "a span after and": "أيام و5-10 ساعات", "a time zone": "الموعد 10:30 GMT+3 مساء",
          "a version": "الإصدار 2.5.1 متاح", "a dash between words": "البند 5 - الإيجار 450 جنيه", "a label in Latin": "أرباح EBITDA -450 هذا العام", "plain number": "لدينا 1,250 عميلا"}
 
 
