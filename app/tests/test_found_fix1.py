@@ -47,9 +47,9 @@ def _export(d):
     (d / "ledger.csv").write_text("id,amount\n" + "\n".join(f"{i},{i * 7 + 1000}.25" for i in range(9000)), encoding="utf-8")
 
 
-@pytest.mark.parametrize("beside, name, why", [(_report, "annual report.docx", "annual report.docx was not read to the end"),
-                                               (_photo, "team photo.jpg", "this check can't read team photo.jpg"),
-                                               (_damaged, "old.pdf", "this check can't read old.pdf"), (_export, "ledger.csv", "ledger.csv was not read to the end")])
+@pytest.mark.parametrize("beside, name, why", [(_report, "annual report.docx", "in annual report.docx the automatic comparison finds only figures that stand there, and totals"),
+                                               (_photo, "team photo.jpg", "the automatic comparison can't read team photo.jpg"),
+                                               (_damaged, "old.pdf", "the automatic comparison can't read old.pdf"), (_export, "ledger.csv", "in ledger.csv the automatic comparison finds only figures that stand there, and totals")])
 def test_an_invented_figure_beside_a_file_not_read_whole_is_told(tmp_path, beside, name, why):
     (tmp_path / "book.txt").write_text("\n".join(BOOK), encoding="utf-8")
     beside(tmp_path)

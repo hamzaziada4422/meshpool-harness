@@ -20,6 +20,8 @@ import re
 import time
 from pathlib import Path
 
+from meshpool_harness.agent import long_tables as TABLES, turn_trace as TRACE
+from meshpool_harness.agent.turn_trace import calls_of as _calls
 from meshpool_harness.core.deliver import OFFICE_PART_RX
 
 DELIVERABLE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
@@ -27,10 +29,6 @@ DELIVERABLE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
 # or anything else may be about somebody else, or be what they want changed: it can only show where a figure comes from.
 OWN_EXT = (".pdf", ".docx", ".docm", ".doc", ".odt", ".rtf", ".pages", ".xlsx", ".xlsm", ".xltx", ".xls", ".xlsb", ".ods", ".numbers",
            ".csv", ".tsv", ".txt", ".md", ".pptx", ".ppt", ".odp", ".png", ".jpg", ".jpeg", ".webp", ".heic", ".tif", ".tiff")
-# Files whose figures come from nobody's papers: programs and their settings, fonts, sound and video, drawings nothing here opens
-_NO_SOURCE = frozenset("""py js mjs cjs ts tsx jsx java c h cc cpp hpp cs go rs rb php sh bash zsh bat cmd ps1 swift kt lua pl r m vue svelte css scss sass less
-    lock map ini cfg conf env toml pyc pkl ico icns cur ttf otf woff woff2 eot exe dll so dylib msi pkg deb rpm apk class wasm o a lib bin dat tmp bak
-    dwg dwf psb ai indd sketch fig xd eps cdr skp rvt mobi azw3""".split())
 _SKIP_DIRS = {".git", ".meshpool", ".run", "node_modules", "__pycache__", ".venv", "venv"}
 MAX_FIGURES = 60
 MAX_SOURCES = 24                # files read for one check
@@ -79,13 +77,38 @@ def _photos(path: Path) -> bool:
         return any("/media/" in i.filename and i.file_size >= 30_000 for i in z.infolist())
 
 
+_PLACE = re.compile(r"\[\s*-?\d+(?:\.\d+)?(?:[eE]-?\d+)?(?:\s*,\s*-?\d+(?:\.\d+)?(?:[eE]-?\d+)?){1,2}\s*\]")
+
+
 def read_source(path: Path, cap: int = 60000) -> tuple[str, bool]:
     """(the file's own words, whether all of it could be read). A sentence that says a file was not read is not its text: the
     check took it for that, and every figure copied from a photo was "not in your files"."""
     try:
-        return _read(path, path.suffix.lower(), cap)
+        if not path.is_file() and not path.is_dir():         # a pipe or a device: reading one may never end
+            return "", False
+        text, whole = _read(path, path.suffix.lower(), cap)
+        if path.suffix.lower() in (".geojson", ".topojson") or path.suffix.lower() == ".json" and '"coordinates"' in text:
+            text = _PLACE.sub("[]", text)                    # where a place lies on a map is nobody's figure; what is said of the place may be
+        return text, whole
     except Exception:  # noqa: BLE001 - an unreadable file is simply not a source
         return "", False
+
+
+_THOUSANDS = re.compile(r"(?<![\d.,])\d{1,3}(?:,\d{3})+\.\d{1,2}(?![\d,])")
+
+
+def _split_apart(text: str, delim: str, rows: list | None) -> str:
+    """The lines of a comma table in which a comma may be part of a number ("Hall hire £2,318.40" saved without quotes): the table shows
+    £2 and 318.40. Only where the rows are not of one length; in "1,964.10" of an even table the 1 is a number of its own."""
+    if delim != "," or not _THOUSANDS.search(text):
+        return ""
+    import csv
+    import io
+    rows = rows if rows is not None else list(csv.reader(io.StringIO(text)))
+    if len({len(x) for x in rows if x}) < 2:
+        return ""
+    odd = [x for x in text.splitlines() if _THOUSANDS.search(x)][:300]
+    return "\n\nLines of it as they are written:\n" + "\n".join(odd)
 
 
 def _read(path: Path, ext: str, cap: int) -> tuple[str, bool]:
@@ -99,7 +122,8 @@ def _read(path: Path, ext: str, cap: int) -> tuple[str, bool]:
         if not is_binary(raw[:8192], path.name):
             text = docread.decode_text(raw[:cap], cut=len(raw) > cap).replace("\0", "")
             delim = "\t" if ext == ".tsv" else docread.sniff_delimiter(text[:200_000])
-            return "\n".join(" | ".join(r) for r in csv.reader(io.StringIO(text), delimiter=delim)), len(raw) <= cap
+            rows = list(csv.reader(io.StringIO(text), delimiter=delim))
+            return "\n".join(" | ".join(r) for r in rows) + _split_apart(text, delim, rows), len(raw) <= cap
     if ext in (".md", ".txt"):                               # a CSV row "580,690,13900" holds 690, not 580,690
         with open(path, "rb") as fh:
             raw = fh.read(cap * 4 + 4)
@@ -109,6 +133,11 @@ def _read(path: Path, ext: str, cap: int) -> tuple[str, bool]:
     text = docread.extract(path, max_chars=cap)
     if isinstance(text, docread.Unread):                     # an empty table was read: there is nothing in it
         return "", ext in (".csv", ".tsv") and not path.read_bytes()[:10_000].strip()
+    if ext == ".csv":
+        with open(path, "rb") as fh:
+            raw = fh.read(cap)
+        lines = docread.decode_text(raw, cut=True).replace("\0", "")
+        text += _split_apart(lines, docread.sniff_delimiter(lines), None)
     if _NOT_READ.match(text) or text.strip() == f"{path.name} is password-protected.":
         return "", False
     if _NO_TEXT.fullmatch(text):
@@ -176,81 +205,17 @@ def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
 _READ_TOOLS = re.compile(r"(fetch_url|web_research|web_search|read_document|read_file|(^|__)ocr)", re.I)
 
 
-def _calls(messages: list) -> list[tuple[str, dict, str]]:
-    """(tool name, arguments, output) for every tool call in the slice of messages."""
-    outs = {m.get("tool_call_id"): str(m.get("content") or "") for m in messages if m.get("role") == "tool"}
-    res = []
-    for m in messages:
-        for c in m.get("tool_calls") or []:
-            f = c.get("function") or {}
-            try:
-                a = json.loads(f.get("arguments") or "{}")
-            except ValueError:
-                a = {}
-            res.append((str(f.get("name") or ""), a if isinstance(a, dict) else {}, outs.get(c.get("id"), "")))
-    return res
-
-
-_READS = re.compile(r"(?:^|_)(?:get|read|list|search|fetch|query|find|lookup|view|open|show|download|export|retrieve|extract)(?:_|$)")
-_RUNS = re.compile(r"(?:^|_)(?:run|exec|execute|eval|code|script|python|shell|bash|terminal|notebook|create|update|write|send|save|edit|add|make)(?:_|$)")
-_SHELLS = ("bash", "shell", "exec_command", "powershell")
-_SHOWS = re.compile(r"\s*(?:cd|cat|head|tail|less|more|type|ls|dir|pwd|wc|sed -n|grep|rg|cut|sort|column|get-content)(?:\s|$)", re.I)
-
-
-def _shows_files(cmd: str) -> bool:
-    """A command that only shows what is in a file ("cd ~/Downloads && head -50 bank.csv"): what it prints is the file's."""
-    return bool(cmd.strip()) and not re.search(r"[>`]|\$\(|<<", re.sub(r"[12&]>(?:&1|\s*/dev/null)", "", cmd)) \
-        and all(_SHOWS.match(x) for x in re.split(r"&&|\|\|?|;|\n", cmd) if x.strip())
-
-
-def _wrote(args: str, name: str) -> bool:
-    """The call's arguments write a file of that name: "> out.csv", df.to_csv("out.csv"), open("out.csv", "w"), write_file's path."""
-    n = r"[^\s\"'\\]*" + re.escape(name.lower())
-    return bool(re.search(r"(?:>|\btee|-o|\bto_\w+\(|\bsave\w*\(|\bwrite\w*\()\s*(?:-a\s+)?\\?[\"']?" + n + r"|\bopen\(\s*\\?[\"']?" + n
-                          + r"\\?[\"']?\s*,\s*(?:mode\s*=\s*)?\\?[\"'][wax]|\*\*\* (?:add|update) file:\s*" + n, args))
-
-
-_WEB, _READ = "a web page the agent fetched", "what the agent read"
-
-
-def _what_was_read(messages: list, made: set) -> list[tuple[str, str]]:
-    """(what it was, its text) for everything the agent only read this turn: a page from the web, a file anywhere on the computer, a
-    mail or a table from a connector. A figure in one of them came from there. Not what the agent's own script printed, nor a
-    file it wrote itself (`made`: the names of the files of this turn)."""
-    out, before = [], ""
-    for name, args, text in _calls(messages):
-        n = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", name).replace("-", "_").lower()
-        server, tool = n.split("__")[1] if n.startswith("mcp__") else "", n.rsplit("__", 1)[-1]
-        paths = [str(v) for k, v in args.items() if k in ("path", "file_path", "file", "paths", "files") and v]
-        cmd = str(args.get("command") or args.get("cmd") or "") if tool in _SHELLS else ""
-        what = ""
-        if re.search(r"fetch_url|web_research|web_search", n):
-            what = _WEB
-        elif tool in ("read_document", "read_file") and paths or cmd and _shows_files(cmd) \
-                or server and not server.startswith("meshpool") and _READS.search(tool) and not _RUNS.search(tool):
-            named = {Path(x.replace("\\", "/")).name for x in paths} | set(re.findall(r"[^\s\"'/\\|;&]+\.\w{1,8}(?!\w)", cmd))
-            if not any(x in made or _wrote(before, x) or x.rsplit(".", 1)[-1].lower() in _NO_SOURCE for x in named):
-                what = _READ + (f" in {sorted(named)[0]}" if named else "")
-        if what and text.strip():
-            out.append((what, text))
-        before += _writing(name, args)
-    return out
-
-
-def _writing(name: str, args: dict) -> str:
-    """One call's arguments for _wrote: what a file tool writes looks like "> name" there."""
-    to = args.get("path") or args.get("file_path") or ""
-    return json.dumps(args, ensure_ascii=False).lower() + (f" > {to}".lower() if to and re.search(r"write|edit|create|patch", name) else "") + "\n"
-
-
 _SCAN: dict = {}        # root -> candidate source files; cleared at the start of every turn (new_turn)
+_NOT_ALL: set = set()   # the roots among them whose search stopped at one of these limits
 MAX_SCAN_DIRS = 400     # directories visited at most, so a huge tree never slows a turn
 MAX_CANDIDATES = 200    # source files listed at most before the first 24 are read
+SNIFF, SNIFF_S = 200, 3.0        # files of a kind nobody knows that are opened to see if they hold text, and the seconds for it
 
 
 def new_turn() -> None:
     """Forget the folder listing: the next source_texts call looks at the folder again, once for the whole turn."""
     _SCAN.clear()
+    _NOT_ALL.clear()
 
 
 def _skip_dir(name: str) -> bool:
@@ -259,46 +224,76 @@ def _skip_dir(name: str) -> bool:
             or low.endswith((".egg-info", ".venv", "-venv")))
 
 
-def _is_source(p: Path) -> bool:
+class _Unknown:
+    """Whether a file of a kind nobody knows (bank.ofx, statement.940) holds text. A few of each ending are opened: a folder of 20,000
+    scans took 14 seconds, and on a network drive each one may have to be fetched."""
+
+    def __init__(self):
+        self.left, self.until, self.binary = SNIFF, time.monotonic() + SNIFF_S, {}
+
+    def text(self, p: Path) -> bool:
+        from meshpool_harness import docread_more as MORE
+        ext = p.suffix.lower()
+        if self.left <= 0 or self.binary.get(ext, 0) >= 5 or time.monotonic() > self.until or not p.is_file():       # no pipe
+            return False
+        self.left -= 1
+        text = not MORE.is_binary(MORE.head_of(p) or b"\0" * 9, p.name)
+        self.binary[ext] = self.binary.get(ext, 0) + (not text)
+        return text
+
+
+def _is_source(p: Path, unknown: _Unknown | None = None) -> bool:
     """Every kind of file docread can open, or could if it were unpacked or saved another way. A name nobody knows
-    (bank.ofx, statement.940) counts when there is text in it."""
+    counts when there is text in it."""
     from meshpool_harness import docread, transcribe
     from meshpool_harness import docread_more as MORE
     ext = p.suffix.lower()
+    if TRACE.NOT_THEIRS.match(p.name):                       # the lists of versions a program keeps
+        return False
     if ext in OWN_EXT or ext in docread.DOC_EXT | docread.IMAGE_EXT | MORE.READS | MORE.ARCHIVE:
         return True
-    if ext[1:] in _NO_SOURCE or transcribe.is_media(p):
+    if ext[1:] in TRACE.NO_SOURCE or transcribe.is_media(p):
         return False
-    return ext in MORE.SAY or ext in MORE.TEXT or bool(ext) and not MORE.is_binary(MORE.head_of(p) or b"\0" * 9, p.name)
+    return ext in MORE.SAY or ext in MORE.TEXT or bool(ext) and (unknown or _Unknown()).text(p)
 
 
 def _candidates(root: Path) -> list[Path]:
-    """Source files up to three levels deep, never entering node_modules, hidden folders or virtual environments. Their
+    """Source files of the folder, the near ones first, never entering node_modules, hidden folders or virtual environments. Their
     tables and documents first; a folder full of pages or exports does not push those out."""
     key = str(root)
     if key in _SCAN:
         return _SCAN[key]
-    found, rest, visited = [], [], 0
-    try:
-        for cur, dirs, files in os.walk(root):
-            visited += 1
-            depth = len(Path(cur).relative_to(root).parts)
-            dirs[:] = sorted(d for d in dirs if not _skip_dir(d)) if depth < 2 and visited < MAX_SCAN_DIRS else []
-            for f in sorted(files):
-                if f.startswith((".", "~$")):                                # ~$: Word's note that a file is open
-                    continue
-                if f.lower().endswith(OWN_EXT):
-                    found.append(Path(cur) / f)
-                elif len(rest) < MAX_CANDIDATES and _is_source(Path(cur) / f):
-                    rest.append(Path(cur) / f)
-            if len(found) >= MAX_CANDIDATES:
+    found, rest, visited, unknown, level, depth = [], [], 0, _Unknown(), [str(root)], 0
+    while level and visited < MAX_SCAN_DIRS and len(found) < MAX_CANDIDATES:
+        below: list[str] = []
+        for at, cur in enumerate(level):
+            if visited >= MAX_SCAN_DIRS or len(found) >= MAX_CANDIDATES:
+                below = level[at:]
                 break
-    except OSError:
-        pass
+            visited += 1
+            try:
+                here = sorted(os.scandir(cur), key=lambda e: e.name)
+            except OSError:
+                continue
+            for e in here:
+                p = Path(cur) / e.name
+                try:
+                    if e.is_dir(follow_symlinks=False):
+                        below += [] if _skip_dir(e.name) else [str(p)]
+                    elif e.name.startswith((".", "~$")):                         # ~$: Word's note that a file is open
+                        continue
+                    elif e.name.lower().endswith(OWN_EXT):
+                        found.append((depth > 2, p))
+                    elif len(rest) < MAX_CANDIDATES and _is_source(p, unknown):
+                        rest.append(p)
+                except OSError:
+                    continue
+        level, depth = below, depth + 1
+    if level or len(found) > MAX_CANDIDATES:
+        _NOT_ALL.add(key)
     rest.sort(key=lambda p: (p.suffix.lower() in (".html", ".htm"), p))                      # a site's many pages come last
-    found = (sorted(found) + rest)[:MAX_CANDIDATES]
-    _SCAN[key] = found
-    return found
+    _SCAN[key] = out = ([p for _, p in sorted(found)] + rest)[:MAX_CANDIDATES]
+    return out
 
 
 def attached(messages: list) -> list[Path]:
@@ -330,19 +325,26 @@ def _unsaved_pictures(messages: list) -> int:
     return n
 
 
-def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] | None = None,
-                 missed: list | None = None, again: list | None = None) -> list[tuple[str, str]]:
-    """The user's files (not the deliverables), those they sent with a message first, and what the agent read this turn,
-    from the web, a connector or another folder. The names of files that were not read, or not all of them, are added to
-    `missed`, and their paths (of what the agent read: its name and text) to `again`."""
+FOLDER = "the rest of the folder"
+
+
+def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] | None = None, missed: list | None = None,
+                 again: list | None = None, trace: "TRACE.Trace | None" = None) -> list[tuple[str, str]]:
+    """The user's files (not the deliverables), those they sent with a message first, then those a call of this turn named, and what
+    the agent read this turn, from the web, a connector or another folder. The names of files that were not read, or not all of them, are
+    added to `missed`, and their paths (of what the agent read: its name and text) to `again`. A file outside the folder that only a
+    command named is not sent to the checking model, which may never have seen it: its figures are looked up (its name and path)."""
     out, used = [], 0
     skip_names = {p.name for p in skip}
     sent = list(sent or [])
+    trace = trace or TRACE.Trace(_calls(messages), root, skip_names)
+    named = [p for p in trace.named if p.name not in skip_names and p not in sent and _is_source(p)]
+    cand = sent + [p for p in named if p.is_relative_to(root)]
     have = {p.name for p in sent}
-    cand = sent + [p for p in _candidates(Path(root)) if p.name not in skip_names | have]
+    cand += [p for p in _candidates(Path(root)) if p not in cand and p.name not in skip_names | have]
     left = [(p.name, p) for p in cand[MAX_SOURCES:]]
     for p in cand[:MAX_SOURCES]:
-        t, whole = read_source(p, 40000)
+        t, whole = _rows_of(p, 40000, time.monotonic() + LOOK_S, 2_000_000) or read_source(p, 40000)     # docread goes through a big one twice for its size
         if t.strip() and used < MAX_SOURCE_CHARS:
             out.append((p.name, t))
             used += len(t)
@@ -351,12 +353,15 @@ def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] 
         left += [] if whole else [(p.name, p)]
     if _unsaved_pictures(messages):
         left.append(("a picture sent with the message", None))
-    for what, text in _what_was_read(messages, skip_names):
+    for what, text in trace.read:
         if used < MAX_SOURCE_CHARS:
             out.append((what, text[:40000]))
             used += min(len(text), 40000)
         if used >= MAX_SOURCE_CHARS or len(text) > 40000:
             left.append((what, (what, text)))
+    left += [(p.name, (p.name, p)) for p in named if not p.is_relative_to(root)]
+    if str(Path(root)) in _NOT_ALL:
+        left.append((FOLDER, None))
     if missed is not None:
         missed += [n for n, _ in left]
     if again is not None:
@@ -367,21 +372,51 @@ def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] 
 LOOK_S, LOOK_CHARS = 8.0, 5_000_000            # for the files the first look left out: seconds, and letters (0.7 s for a million)
 
 
-def _look_again(sources: list, missed: list, again: list) -> list[tuple[str, str]]:
+def _in_time(fn, seconds: float, *args):
+    """fn's answer, or None when it takes longer: one long PDF does not hold up the reply. It ends in the background, unseen."""
+    import threading
+    box: list = []
+    t = threading.Thread(target=lambda: box.append(fn(*args)), daemon=True)
+    t.start()
+    t.join(max(0.1, seconds))
+    return box[0] if box else None
+
+
+def _rows_of(p: Path, cap: int, until: float, least: int) -> tuple[str, bool] | None:
+    """The rows of a workbook of at least `least` bytes, None for any other file and for one that is written in an odd way."""
+    if p.suffix.lower() in (".xlsx", ".xlsm") and p.is_file() and p.stat().st_size > least:
+        try:
+            text, whole = TABLES.workbook_rows(p, cap, until)
+            if text.count("\n") > 200:
+                return text, whole
+        except Exception as e:  # noqa: BLE001 - an odd workbook: as docread reads it
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "agent.honesty.workbook_rows")
+    return None
+
+
+def _look_again(sources: list, missed: list, again: list) -> tuple[list[tuple[str, str]], set, set]:
     """The files that were left out or cut, read whole, only when a figure is still open. One that still fits goes to the model
-    with the others (26 short notes, a long report); of a longer one only its figures are looked up: returned."""
-    until, room, more = time.monotonic() + LOOK_S, MAX_SOURCE_CHARS - sum(len(t) for _, t in sources), []
+    with the others (26 short notes, a long report); in a longer one the figures are looked up by code: returned, with the names of those
+    that were read to their end and of those there was no time or room for."""
+    until, room, more, full, late = time.monotonic() + LOOK_S, MAX_SOURCE_CHARS - sum(len(t) for _, t in sources), [], set(), set()
     for p in again:
         cap = LOOK_CHARS - sum(len(t) for _, t in more)
         if time.monotonic() > until or cap < MAX_SOURCE_CHARS:
-            break
-        if isinstance(p, tuple):
-            more.append(p)
+            late.add(p[0] if isinstance(p, tuple) else p.name)
             continue
-        text, whole = read_source(p, cap)
+        inside = not isinstance(p, tuple)
+        if not inside and isinstance(p[1], str):             # what a tool returned: all of it is here
+            more.append(p)
+            full.add(p[0])
+            continue
+        p = p if inside else p[1]
+        got = _rows_of(p, cap, until, 100_000) or _in_time(read_source, until - time.monotonic(), p, cap)     # docread shows 200 rows of a sheet
+        text, whole = got or ("", False)
+        late |= set() if got else {p.name}
         at = next((i for i, (n, t) in enumerate(sources) if n == p.name and len(t) >= 40000 and text.startswith(t[:200])), None)
         had = len(sources[at][1]) if at is not None else 0
-        if whole and len(text) - had <= room:
+        if inside and whole and len(text) - had <= room:
             if at is not None:
                 sources[at] = (p.name, text)
             elif text.strip():
@@ -389,11 +424,12 @@ def _look_again(sources: list, missed: list, again: list) -> list[tuple[str, str
             room -= len(text) - had
         elif text.strip():
             more.append((p.name, text))
+            full |= {p.name} if whole else set()
             if not whole or re.search(r"\d", text):         # nothing can be worked out from a file without one digit
                 continue
         if whole:
             missed.remove(p.name)
-    return more
+    return more, full, late
 
 
 # ---------- 1. the claim-blind verifier ----------------------------------------------------------------------------------
@@ -421,14 +457,34 @@ def _chat(system: str, user: str, model: str = "") -> str:
     return ((r.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
 
 
+MANY = 1000              # numbers in one text; from here on almost any small figure lies near one of them
+
+
 def untraced(figs: list[dict], sources: list[tuple[str, str]], more=()) -> list[dict]:
-    """The figures whose numbers no source states in any formatting: the only ones the model has to look at. In `more`, files of
-    thousands of numbers, only the same number counts: something near it is always there."""
-    pool = []
-    for _, t in sources:
-        pool += _numbers(t, keep_years=True)
-    same = {round(abs(x.value), 6) for _, t in more for x in _numbers(t, keep_years=True)}
-    return [f for f in figs if any(round(abs(n.value), 6) not in same and not _held(n, pool) for n in f["nums"])]
+    """The figures whose numbers no source states in any formatting: the only ones the model has to look at. In a text of
+    thousands of numbers, and in `more`, only the same number counts: something near it is always there. A total of a table is
+    found too: no model adds up a long one."""
+    pool, same = [], set()
+    for i, (_, t) in enumerate([*sources, *more]):
+        if i >= len(sources) and t.count(" | ") > t.count("\n"):       # a long table: its cells hold no "million"
+            same |= {round(float(x.replace(",", "")), 6) for x in re.findall(r"\d+(?:,\d{3})*(?:\.\d+)?", t)}
+            continue
+        nums = _numbers(t, keep_years=True)
+        if i >= len(sources) or len(nums) > MANY:
+            same |= {round(abs(x.value), 6) for x in nums}
+        else:
+            pool += nums
+
+    def found(n) -> bool:
+        return round(abs(n.value), 6) in same or _held(n, pool)
+    left = [f for f in figs if not all(found(n) for n in f["nums"])]
+    until = time.monotonic() + LOOK_S / 2
+    for _, t in [*sources, *more]:
+        if not left:
+            break
+        sums = TABLES.totals(t, until)
+        left = [f for f in left if not all(found(n) or TABLES.found(n, sums) for n in f["nums"])]
+    return left
 
 
 def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
@@ -456,12 +512,12 @@ def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
     return False
 
 
-def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, missed=(), more=()) -> dict:
+def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, missed=(), more=(), full=(), late=()) -> dict:
     """Pass 1. Returns {"status": "ok"|"not_verified"|"no_sources"|"not_compared", "unsupported": [...], "why": str, "checked": n}.
     The model sees figures and sources only: never the reply, the request or the agent's reasoning. `missed`: files that were
     not read, or not to the end. A figure that is nowhere may stand in one of them, so then none is called missing from
     the person's files: they are "open", and the person is told which file it was. `more`: what a long one of those holds, to
-    look figures up in."""
+    look figures up in, `full` the names of those that were gone through to the end, `late` of those there was no time for."""
     if not figs:
         return {"status": "ok", "unsupported": [], "checked": 0, "why": ""}
     if not sources and not missed:
@@ -490,7 +546,7 @@ def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, mi
             raise ValueError("no items")
         if missed and bad:
             return {"status": "not_compared", "unsupported": [], "checked": len(figs) - len(bad), "todo": len(bad), "missed": list(missed),
-                    "in_part": any(n in missed for n, _ in [*sources, *more]),
+                    "in_part": [n for n in [*(n for n, _ in [*sources, *more]), *sorted(late)] if n in missed and n not in full], "looked_up": [n for n in full if n in missed],
                     "open": [{"file": f["file"], "line": f["line"]} for f in bad], "why": "not read, or not all of it: " + ", ".join(list(missed)[:5])}
         return {"status": "ok", "unsupported": bad, "checked": len(figs), "why": ""}
     except Exception as e:  # noqa: BLE001 - out of credit, offline, bad reply: not verified, never blocked
@@ -525,21 +581,32 @@ def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en"
 
 
 def _not_compared(res: dict, bad: list, ex: str, said: bool, ar: bool) -> str:
-    """Which figures could not be compared, and the file that is the reason."""
-    words = {_WEB: ("a web page I opened", "صفحة ويب فتحتها"), _READ: ("what I opened", "ما فتحته"),
+    """Which figures could not be compared, and the true reason: a file that could not be read, one that was not read to its end, or
+    one where a figure can only be found if it stands there or is a total."""
+    words = {TRACE.WEB: ("a web page I opened", "صفحة ويب فتحتها"), TRACE.READ: ("what I opened", "ما فتحته"),
              "a picture sent with the message": ("the picture you sent", "الصورة التي أرسلتها")}
-    names = list(dict.fromkeys(words[x][ar] if x in words else (f"«{x}»" if ar else x) for x in (
-        m.removeprefix(_READ + " in ") for m in res.get("missed") or [])))
-    part, one = res.get("in_part"), len(names) == 1
+
+    def names(some) -> list:
+        return list(dict.fromkeys(words[x][ar] if x in words else (f"«{x}»" if ar else x) for x in (m.removeprefix(TRACE.READ + " in ") for m in some)))
+    missed = res.get("missed") or []
+    part, looked = names(res.get("in_part") or []), names(res.get("looked_up") or [])
+    shut = [x for x in names(m for m in missed if m != FOLDER) if x not in part + looked]
+    many = len(bad) > 1 or len([n for n in _numbers(str(bad[0]["line"])) if _material(n)]) > 1
     if ar:
-        which = " و".join(names[:2]) + (" وملفات أخرى" if len(names) > 2 else "")
-        return (f"لم أتمكن من مقارنة {'بعض الأرقام' if len(bad) > 1 else 'أحد الأرقام'} في «{bad[0]['file']}» بما أعطيتني، لأن "
-                + (f"قراءة {which} لم تصل إلى النهاية" if part else f"هذا الفحص لا يستطيع قراءة {which}") + f"، فتأكد منها قبل استخدام الملف، مثل: «{ex}»."
-                + (" وما ورد أعلاه عن مطابقتها لم أتحقق منه." if said else ""))
-    which = " and ".join(names) if len(names) < 3 else f"{names[0]} and {len(names) - 1} other files"
-    why = f"{which} {'was' if one else 'were'} not read to the end" if part else f"this check can't read {which}"     # the model may have seen the photo
-    return (f"I could not compare {'some figures' if len(bad) > 1 else 'one figure'} in {bad[0]['file']} with your files, because "
-            f"{why}, so make sure of {'them' if len(bad) > 1 else 'it'} before you use it, for example \"{ex}\"."
+        def three(x):
+            return " و".join(x[:2]) + (" وملفات أخرى" if len(x) > 2 else "")
+        why = (f"المقارنة التلقائية لا تستطيع قراءة {three(shut)}" if shut else f"قراءة {three(part)} لم تصل إلى النهاية" if part
+               else f"المقارنة التلقائية لا تجد في {three(looked)} إلا الأرقام المكتوبة فيه ومجاميعها" if looked else "في المجلد ملفات أكثر مما تفتحه المقارنة التلقائية")
+        return (f"لم أتمكن من مقارنة {'بعض الأرقام' if len(bad) > 1 else 'أرقام أحد السطور' if many else 'أحد الأرقام'} في «{bad[0]['file']}» بما أعطيتني، لأن "
+                + why + f"، فتأكد منها قبل استخدام الملف، مثل: «{ex}»." + (" وما ورد أعلاه عن مطابقتها لم أتحقق منه." if said else ""))
+
+    def three(x):
+        return " and ".join(x) if len(x) < 3 else f"{x[0]} and {len(x) - 1} other files"
+    why = (f"the automatic comparison can't read {three(shut)}" if shut else f"{three(part)} {'was' if len(part) == 1 else 'were'} not read to the end" if part
+           else f"in {three(looked)} the automatic comparison finds only figures that stand there, and totals" if looked
+           else "the folder holds more files than the automatic comparison opens")       # not "I": the model may have seen the photo
+    return (f"I could not compare {'some figures in' if len(bad) > 1 else 'the figures in one line of' if many else 'one figure in'} {bad[0]['file']} with your files, because "
+            f"{why}, so make sure of {'them' if many else 'it'} before you use it, for example \"{ex}\"."
             + (" It says above that they tie out, which I could not check." if said else ""))
 
 
@@ -565,21 +632,6 @@ def _as_it_was(ds: list[Path], before, missed: list) -> list[tuple[str, str]]:
 
 
 _DRAWN = (".html", ".htm", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".tif", ".tiff")
-_UNPACKS = re.compile(r"\b(?:unzip|tar|7z|unrar|expand-archive|extractall|unpack_archive|zipfile)\b")
-
-
-def _made_itself(files: list[Path], messages: list) -> list[Path]:
-    """Those of the turn's files that hold only what the agent put there: no source, and no file of theirs that could not be read. A chart
-    or a page counts as made unless it was copied, unpacked or downloaded; anything else only when a tool or a script wrote it by
-    name, because a table may have been unpacked or converted from one of theirs."""
-    calls = [(_writing(n, a), o) for n, a, o in _calls(messages)] if files else []
-    all_ = "".join(c for c, _ in calls)
-
-    def brought(name: str) -> bool:
-        return any(_UNPACKS.search(c) or name.lower() in (c + o[:2000].lower()) and re.search(
-            r"https?://|\b(?:cp|mv|copy\w*|move|move-item|copy-item|rsync|shutil|download\w*|attachments?)\b", c) for c, o in calls)
-    return [p for p in files if _wrote(all_, p.name) and not re.search(r"https?://[^\n]*" + re.escape(p.name.lower()), all_)
-            or p.suffix.lower() in _DRAWN and not _wrote(all_, p.name) and not brought(p.name)]
 
 
 def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None,
@@ -592,10 +644,14 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: 
     figs = figures(ds)
     wrote = [("what the person wrote", said[:20000])] if any(_material(n) for n in _numbers(said)) else []      # the 3 of "a 3-slide deck" is no source
     missed, again = [], []
-    own = _made_itself([Path(root) / f for f in files or [] if Path(root) / f not in ds], messages)
-    sources = source_texts(root, ds + own, messages, sent, missed, again) + _as_it_was(ds + own, before, missed) + wrote
-    more = _look_again(sources, missed, again) if again and untraced(figs, sources) else []
-    res = blind_verify(figs, sources, chat, missed, more)
+    calls, made = _calls(messages), [q for f in files or [] if (q := Path(root) / f) not in ds]
+    trace = TRACE.Trace(calls, root, {p.name for p in ds})
+    # What holds only what the agent put there is no source, and no file of theirs that could not be read. A chart or a page counts as made
+    # unless it was copied, unpacked or downloaded; anything else only when a tool or a script wrote it.
+    own = [p for p in made if trace.own(p) or p.suffix.lower() in _DRAWN and not trace.brought(p)]
+    sources = source_texts(root, ds + own, messages, sent, missed, again, trace) + _as_it_was(ds + own, before, missed) + wrote
+    more, full, late = _look_again(sources, missed, again) if again and untraced(figs, sources) else ([], set(), set())
+    res = blind_verify(figs, sources, chat, missed, more, full, late)
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 
@@ -723,7 +779,7 @@ def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005) ->
         if not said:
             continue
         for fname, text in sources:
-            if not str(fname).lower().endswith(OWN_EXT) or fname.startswith(_READ):
+            if not str(fname).lower().endswith(OWN_EXT) or fname.startswith(TRACE.READ):
                 continue
             have = _metric_values(text, metric)
             if not have:

@@ -195,7 +195,7 @@ def test_the_whole_turn_accuses_nobody_over_a_photo_nobody_could_read(tmp_path, 
     monkeypatch.setattr(H, "_chat", lambda system, user, model="": honest(system, user))
     said = a._claims_gate({"msg0": 0, "t0": 0}, "The accounts are on one sheet.")
     assert not accused(said) and said.startswith("The accounts are on one sheet.\n\nI could not compare some figures in Club accounts 2026.docx "
-                                                 "with your files, because this check can't read cash book page.jpg")
+                                                 "with your files, because the automatic comparison can't read cash book page.jpg")
 
 
 def _pasted(d, tmp, size=(1600, 900), rows=200):

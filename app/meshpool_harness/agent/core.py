@@ -5712,6 +5712,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                   "after_plan": bool(getattr(self, "_prev_plan", False)), "grade_rounds": 0,
                   "trace0": len(getattr(self, "trace", []))})
         g["msg0_obj"] = self.messages[g["msg0"]] if self.messages else None
+        if not getattr(self, "_delegate_depth", 0):
+            from meshpool_harness.agent import turn_trace
+            turn_trace.began(self.root)              # a file older than this is not the agent's own (the figure check)
         g["turn_clock"] = _AwakeClock()           # the reply's hard time limit counts awake seconds (_turn_limit)
         try:      # the decks as the turn starts: the reply's claims about them are checked at its end (agent/claims.py)
             from meshpool_harness.agent import claims as _CLM, look as _LKC

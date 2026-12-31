@@ -551,8 +551,8 @@ _DOUBT = re.compile(r"\b(?:can(?:'|’|no)?t|cannot|could ?not|couldn(?:'|’)t|
 # What the app itself wrote into the reply at the end of the turn (agent/honesty.py compare_reply, _not_compared and rewrite_unbacked),
 # wherever it stands: "Checked · all good" stood under "Some figures in report.docx are not in your files".
 _FLAGGED = re.compile(r"not in your files, so make sure of them before you use it|في ملفاتك، فتأكد منها قبل استخدام|"
-                      r"in this session, so it is not verified\.|I could not compare (?:some figures|one figure) in [^\n]* with your files, because|"
-                      r"لم أتمكن من مقارنة (?:بعض|أحد) الأرقام في «")
+                      r"in this session, so it is not verified\.|I could not compare (?:(?:some figures|one figure) in|the figures in one line of) [^\n]* with your files, because|"
+                      r"لم أتمكن من مقارنة (?:بعض الأرقام|أحد الأرقام|أرقام أحد السطور) في «")
 
 
 def open_doubt(reply) -> bool:
