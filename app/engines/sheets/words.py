@@ -559,6 +559,15 @@ def format_unit(fmt) -> tuple:
 _OWN_FORMATS = frozenset(f.split(";")[0] for f in BUILTIN_FORMATS.values())
 
 
+_WRITTEN = re.compile(r"[\s()+\-\u2212$€£¥]*\d[\d\s.,'\u2019\u066b\u066c]*[\s()\-%\u066a$€£¥]*")
+
+
+@lru_cache(maxsize=20000)
+def written_number(text) -> bool:
+    """A number stored as text ("-65", "(1,250)", "12%", "٦٥"): a figure of its row, not the row's name."""
+    return bool(_WRITTEN.fullmatch(str(text).translate(_DIGITS)))
+
+
 @lru_cache(maxsize=20000)
 def unit(text) -> str:
     """'pct', 'bps', 'x', 'days', 'time', 'count' or 'money' for a unit cell ('%', 'x', 'days', '$m'), else ''."""

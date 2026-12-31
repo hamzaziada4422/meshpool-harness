@@ -117,6 +117,62 @@ def test_the_other_kits_leave_a_file_alone_too(tmp_path, monkeypatch):
     assert len(list((tmp_path / ".meshpool" / "kits").iterdir())) == 1
 
 
+def _stand_in(monkeypatch):
+    """A kit program that writes its own arguments where it is told to."""
+    def program(script, args, **kw):
+        from pathlib import Path
+        Path(args[args.index("-o") + 1]).write_text(" ".join(map(str, args)))
+        return "ok", 0
+    monkeypatch.setattr(KT, "_run", program)
+    monkeypatch.setattr(KT, "_lost", lambda *a: "")
+
+
+def _calls(folder):
+    (folder / "style.json").write_text("{}")
+    return {"T_whatif": lambda k, **c: D.office("excel_whatif", folder, path="T.xlsx", sets=[f"Plan!B2=12{k}"], **c),
+            "T_restyled": lambda k, **c: D.office("excel_restyle", folder, path="T.xlsx", style="style.json", **c)}
+
+
+@pytest.mark.parametrize("stem", ["T_whatif", "T_restyled"])
+@pytest.mark.parametrize("taken", [False, True], ids=["free", "the person's file stands there"])
+def test_many_calls_of_one_ask_leave_one_unnamed_file(stem, taken, tmp_path, monkeypatch):
+    _stand_in(monkeypatch)
+    _plan(tmp_path / "T.xlsx")
+    call = _calls(tmp_path)[stem]
+    if taken:
+        (tmp_path / f"{stem}.xlsx").write_text("theirs")
+    ask = {"_asked": f"try some values, {stem} {taken}", "_chat": "c5"}
+    for k in range(5):
+        text, bad = call(k, **ask)
+        assert not bad, text
+    made = f"{stem} (2).xlsx" if taken else f"{stem}.xlsx"
+    assert sorted(p.name for p in tmp_path.glob("T_*")) == sorted({made, f"{stem}.xlsx"}) and made in text
+    if taken:
+        assert (tmp_path / f"{stem}.xlsx").read_text() == "theirs"
+    before = (tmp_path / made).read_text()
+    call(9, _asked="and now something else", _chat="c5")
+    call(9, _asked=ask["_asked"], _chat="c6")
+    assert (tmp_path / made).read_text() == before, "a file of an earlier message or of another chat was replaced"
+    assert len(list(tmp_path.glob("T_*"))) == 3 + taken
+
+
+def test_an_unnamed_file_replaces_only_what_the_same_tool_made_from_the_same_source(tmp_path, monkeypatch):
+    _stand_in(monkeypatch)
+    _plan(tmp_path / "T.xlsx")
+    ask = {"_asked": "what if sales are higher?", "_chat": "c7"}
+    call = _calls(tmp_path)["T_whatif"]
+    call(1, output="T_whatif.xlsx", **ask)                                     # a name the ask gave
+    named = (tmp_path / "T_whatif.xlsx").read_text()
+    call(2, **ask)
+    assert (tmp_path / "T_whatif.xlsx").read_text() == named and (tmp_path / "T_whatif (2).xlsx").exists()
+    _plan(tmp_path / "P.xlsx")
+    (tmp_path / "P.xltx").write_bytes((tmp_path / "P.xlsx").read_bytes())       # both would be filled in as P_filled.xlsx
+    for src in ("P.xlsx", "P.xltx", "P.xlsx"):
+        text, bad = D.office("excel_template", tmp_path, path=src, values={"Plan!C2": 7}, **ask)
+        assert not bad, text
+    assert sorted(p.name for p in tmp_path.glob("P_*")) == ["P_filled (2).xlsx", "P_filled.xlsx"]
+
+
 def test_a_deck_that_is_not_the_chats_is_neither_replaced_nor_taken_for_its_own(tmp_path, monkeypatch):
     def program(script, args, **kw):
         from pathlib import Path
