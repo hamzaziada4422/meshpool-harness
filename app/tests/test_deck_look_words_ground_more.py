@@ -259,6 +259,8 @@ SOUND = {
     "rounded one by one": ("EUR 176m", "-", "EUR 41m", "=", "EUR 134m"),
     "money and a scale without money": ("EUR 176m", "-", "41m", "=", "EUR 135m"),
     "a bare number beside money": ("EUR 176m", "-", "41", "=", "EUR 120m"),
+    "one figure in whole millions": ("EUR 5m", "+", "EUR 790.41m", "=", "EUR 795.08m"),
+    "one figure in whole billions": ("EUR 8bn", "+", "EUR 114m", "-", "EUR 677m", "=", "EUR 8bn"),
     "about": ("~EUR 5m", "+", "EUR 3m", "=", "EUR 9m"),
     "divided by nothing": ("EUR 3m", "/", "0", "=", "EUR 1m"),
     "basis points": ("25 bps", "+", "50 bps", "=", "75 bps"),
@@ -296,6 +298,26 @@ def test_more_sums_that_are_wrong_are_told_with_both_values(tmp_path, bits, says
     d, _ = _strip(*bits)
     faults, _ = save(d, tmp_path / "bad.pptx")
     assert len(faults) == 1 and says in plain(faults[0]).replace("\u00a0", " "), faults
+
+
+def test_a_sum_worked_out_from_exact_figures_and_rounded_after_is_never_wrong():
+    """2,000 sums, each figure and the result rounded on its own, in millions, billions or thousands."""
+    import random
+    draw, by = random.Random(5), {"k": 1e3, "m": 1e6, "bn": 1e9}
+    say = lambda v, unit, places: f"EUR {v / by[unit]:,.{places}f}{unit}"  # noqa: E731
+    told = 0
+    for _ in range(2000):
+        n, unit, places = draw.randint(2, 4), draw.choice("k m bn".split()), draw.randint(0, 2)
+        units = [draw.choice([unit, unit, "m"]) for _ in range(n + 1)]
+        values, ops = [draw.uniform(0.5, 900) * by[u] for u in units[:n]], ["", *(draw.choice("+-") for _ in range(n - 1))]
+        exact = [places if draw.random() < 0.8 else draw.randint(0, 2) for _ in units]
+        total = sum(-v if op == "-" else v for v, op in zip(values, ops))
+        cells = [c for v, op, u, p in zip(values, ops, units, exact) for c in ([[op]] if op else []) + [[say(v, u, p), "Part"]]] + [["="]]
+        signs = [D._SIGNS.get(c[0]) if len(c) == 1 else None for c in cells] + [None]
+        shown = lambda v: D._strip_faults([*cells, [say(v, units[-1], exact[-1]), "Left"]], signs)  # noqa: E731, B023
+        assert shown(total) == [], (cells, total)
+        told += bool(shown(1.4 * total + 3 * by[units[-1]]))
+    assert told > 1950
 
 
 @pytest.mark.parametrize("bits", [("-", "EUR 4m", "=", "EUR 4m"), ("EUR 4m", "-", "=", "EUR 4m"), ("EUR 4m", "-", "EUR 1m", "=")])

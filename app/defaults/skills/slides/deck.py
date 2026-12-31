@@ -1771,7 +1771,7 @@ class Page:
         if not whole and used < (0.5 if W > H or proofs > 1 else 0.72) * room.h:
             self.fault(bare)
         for k, part in short:
-            self.fault(f"{k.parts[0].what} fills only {part:.0%} of the height beside it: say what caused the figures and what follows, "
+            self.fault(f"{k.parts[0].what} fills only about {max(5, 5 * round(20 * part))}% of the height beside it: say what caused the figures and what follows, "
                        "or give the chart the whole width")
 
     # ---------------------------------------------------------------------------------------------------- words
@@ -2783,10 +2783,10 @@ def _strip_faults(cells, signs):
         (a, b), (c, d) = ((c, d), (a, b)) if turned else ((a, b), (c, d))
         if b - a == 1 or scales - {0.0} and {"\u00d7", "\u00f7"} & set(signs[a:b]):
             continue
-        got, page = _worked_out(read[a:b], signs[a:b]), _term(read[c])
+        got, page = _worked_out(read[a:b], signs[a:b], read[c]), _term(read[c])
         if got is None or not _one_unit(got, page) or _meet(got, page):
             continue
-        if d - c > 1 and ((whole := _worked_out(read[c:d], signs[c:d])) is None or _meet(got, whole)):
+        if d - c > 1 and ((whole := _worked_out(read[c:d], signs[c:d], None)) is None or _meet(got, whole)):
             continue                                             # both sides are sums
         if not (page.cur or page.big or page.kind) and any(_meet(got, page, by) for by in (100, 0.01, 1e3, 1e-3, 1e6, 1e-6)):
             continue                                             # its unit may stand elsewhere
@@ -2802,10 +2802,12 @@ def _term(c, step=None):
     return _Term((c.raw - half) * by, (c.raw + half) * by, c.raw * by, "%" if c.unit == "pp" else c.unit, c.cur, c.scale > 1)
 
 
-def _worked_out(cells, signs):
-    """The sum from left to right, times and divided by first, as a _Term. None when it can't be worked out for certain."""
+def _worked_out(cells, signs, result):
+    """The sum from left to right, times and divided by first, as a _Term. None when it can't be worked out for certain. result: the
+    figure on the other side, or nothing."""
     only_sums = not {"\u00d7", "\u00f7"} & set(signs)
     whole = [c for c in cells if c is not None and c.raw == int(c.raw) and c.step >= 1]
+    alike = result is not None and all(c is None or c in whole and c.scale == result.scale for c in cells) and result.step >= 1
     terms = []
     for c in cells:
         if c is None:
@@ -2814,7 +2816,7 @@ def _worked_out(cells, signs):
         if c in whole:
             bare = not (c.unit or c.cur or c.scale)
             if only_sums:                                        # 100 less 40 is not 63: the figure beside it says how exact they are. Nobody rounds 3 and 4 to get 8
-                step = 0 if abs(c.raw) < 10 else min(x.step for x in whole if x.scale == c.scale)
+                step = 0 if abs(c.raw) < 10 and alike else min(x.step for x in whole if x.scale == c.scale)
             elif bare and abs(c.raw) < 100:
                 step = 0
         terms.append(_term(c, step))
