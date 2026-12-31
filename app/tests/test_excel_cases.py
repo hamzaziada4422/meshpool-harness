@@ -4,6 +4,7 @@ result left alone).
 Door: the office tool excel_cases(path, cases, result=None, output=None, limit=0). cases: [{"input": "Inputs!B2", "low": 9, "high": 12,
 "reason": "..."}]: in the low case every input has its low value, in the high case its high one. limit: the value of the result that the turning
 points are for, nothing when it is left out. The answer is a copy with one sheet more; the person's own file is not touched."""
+import datetime as dt
 import re
 
 import pytest
@@ -130,3 +131,70 @@ def test_building_a_model_of_any_kind_has_a_route():
     for ask in ("build a weekly cash forecast in Excel", "unit economics workbook for a subscription business", "debt schedule with a low and a high case"):
         said, bad = route.office_find(ask)
         assert not bad and "excel_cases" in said, (ask, said)
+
+
+# ------------------------------------------------------------------------------------------------- more ways a model is made
+def _one(formula, *rows, name="Bob's plan, 2027", rtl=False):
+    """Inputs on a sheet with an apostrophe and a comma in its name, and one result; $ stands for that sheet."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = name
+    for r in rows:
+        ws.append(list(r))
+    s = wb.create_sheet("Out")
+    s["A1"], s["B1"] = "Result", formula.replace("$", "'" + name.replace("'", "''") + "'!")
+    s.sheet_view.rightToLeft = rtl
+    return wb
+
+
+def _case(cell, low, high, reason="last year and the plan"):
+    return {"input": "'Bob''s plan, 2027'!" + cell, "low": low, "high": high, "reason": reason}
+
+
+def _run_one(tmp_path, wb, cases, **kw):
+    wb.save(tmp_path / "m.xlsx")
+    return D.office("excel_cases", tmp_path, path="m.xlsx", output="c.xlsx", **{"cases": cases, "result": "Out!B1", **kw})
+
+
+def test_a_result_that_jumps_past_the_limit_is_not_given_a_value(tmp_path):
+    text, bad = _run_one(tmp_path, _one("=IF($B1>100,900,-50)*$B2", ["Orders", 80], ["Fee", 5]), [_case("B1", 50, 120)])
+    assert not bad and re.search(r"Orders[^\n]*jumps past it at about 100", text), text
+
+
+def test_a_value_behind_an_error_is_found(tmp_path):
+    """500/(heads-9) is -100 with 4 heads; on the way there it divides by nothing."""
+    text, bad = _run_one(tmp_path, _one("=$B2/($B1-9)", ["Heads", 10], ["Sales", 500]), [_case("B1", 9, 12)], limit=-100)
+    assert not bad and re.search(r"Heads[^\n]*: 4\n", text) and "low case has no figure" in text and "#DIV/0!" in text, text
+
+
+def test_dates_and_shares_are_taken_as_a_person_writes_them(tmp_path):
+    text, bad = _run_one(tmp_path, _one("=(13-MONTH($B1))*$B2*$B3", ["Opening", dt.date(2027, 3, 1)], ["Sales a month", 40], ["Share kept", 0.5]),
+                         [_case("B1", "2027-05-01", "2027-01-01", "the builder's two dates"), _case("B3", "40%", "60%")])
+    assert not bad and "128 in the low case and 288 in the high case" in text, text
+
+
+def test_an_input_that_works_against_the_others_is_told(tmp_path):
+    text, _ = _run_one(tmp_path, _one("=$B1-$B2", ["Income", 500], ["Rent", 300]), [_case("B1", 400, 600), _case("B2", 250, 330)])
+    assert re.search(r"Rent: the low value moves the result the other way", text), text
+    text, _ = _run_one(tmp_path, _one("=$B1-$B2", ["Income", 500], ["Rent", 300]), [_case("B1", 400, 600), _case("B2", 330, 250)])
+    assert "other way" not in text and "70 in the low case and 350 in the high case" in text, text
+
+
+def test_a_second_run_takes_the_place_of_the_first(tmp_path):
+    _run(tmp_path)
+    text, bad = D.office("excel_cases", tmp_path, path="cases.xlsx", cases=CASES, output="again.xlsx")
+    assert not bad and "Profit 2027 (Summary!B1)" in text, text                                         # the sheet of the first run is not taken for the result
+    assert load_workbook(tmp_path / "again.xlsx").sheetnames == ["Inputs", "Model", "Summary", "Cases"]
+
+
+def test_the_audit_finds_nothing_on_the_new_sheet(tmp_path):
+    from engines.sheets import audit
+    _, _, out, name = _run(tmp_path)
+    assert not [f for f in audit.report(str(out))["findings"] if str(f.get("where", "")).startswith(name)]
+
+
+def test_a_sheet_that_reads_from_the_right_gets_its_words_in_arabic(tmp_path):
+    wb = _one("=$B1-$B2", ["المبيعات", 500], ["الإيجار", 300], rtl=True)
+    _run_one(tmp_path, wb, [_case("B1", 400, 600, "أضعف سنة وأقواها")])
+    ws = load_workbook(tmp_path / "c.xlsx")["الحالات"]
+    assert ws.sheet_view.rightToLeft and "أكثر ما تعتمد عليه" in D.words_of(ws) and "What it depends" not in D.words_of(ws)

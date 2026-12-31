@@ -511,11 +511,37 @@ def excel_whatif(path: str, sets: list, watch: str | None = None, output: str | 
         args += ["--watch", watch]
     t, rc = _run(MODELMAP, args)
     if rc == 0:
-        from meshpool_harness.agent.office_mcp_server import _xlsx_lost_parts
-        lost = _xlsx_lost_parts(Path(path))
-        t += f"\nChanged copy written to {out}" + (f"\nThe copy has lost its {', '.join(lost)}, which can't be kept here. Your own file still has them and was not touched: "
-                                                  "make the change there by hand if you want to keep it." if lost else "")
+        t += f"\nChanged copy written to {out}" + _lost(path)
     return _result(t, rc)
+
+
+def excel_cases(path: str, cases: list, result: str | None = None, output: str | None = None, limit: float = 0) -> tuple[str, bool]:
+    """A copy with the sheet Cases: the result in a low and a high case with reasons, what it depends on most, and what each input has to be for the
+    result to reach `limit` (engines.sheets.cases)."""
+    if (e := _exists(path)):
+        return e, True
+    try:
+        out = _out_path(path, output, "cases")
+    except ValueError as e:
+        return str(e), True
+    if Path(out).suffix.lower() != Path(path).suffix.lower():
+        out = str(Path(out).with_suffix(Path(path).suffix))
+    with _Copy(path) as c:
+        made = str(Path(c.dir) / f"made{Path(path).suffix}")
+        t, rc = _run(MODELMAP, ["cases", c.files[0], "--cases", json.dumps(cases, ensure_ascii=False), "--limit", limit or 0, *(["--result", result] if result else []), "-o", made])
+        if rc == 0:
+            said = _recalc(made)
+            shutil.copy(made, out)
+            t += f"\nWritten to {out}. {Path(path).name} itself was not changed." + ("" if not said.startswith("recalc failed") else f" The copy holds no figures until Excel opens it: {said}")
+            t += _lost(path)
+    return _result(t, rc)
+
+
+def _lost(path: str) -> str:
+    from meshpool_harness.agent.office_mcp_server import _xlsx_lost_parts
+    lost = _xlsx_lost_parts(Path(path))
+    return (f"\nThe copy has lost its {', '.join(lost)}, which can't be kept here. Your own file still has them and was not touched: "
+            "make the change there by hand if you want to keep it.") if lost else ""
 
 
 def excel_diff(path: str, other: str, values: bool = True) -> tuple[str, bool]:
@@ -603,49 +629,48 @@ TOOLS = {
     "deck_idmap": (deck_idmap, "Render one slide with every text, chart and table box labelled by shape id (a PNG).",
                    {"path": S, "slide": I, "output": S}, ["path", "slide"]),
     "deck_structure": (deck_structure, "Keep, reorder and repeat the slides of a deck or template before filling: `order` is "
-                       "source slide numbers (\"1,2,5,5,11\"; a number twice is duplicated, unlisted slides are dropped). "
-                       "Makes a new file.", {"path": S, "order": S, "output": S}, ["path", "order"]),
+                       "source slide numbers (\"1,2,5,5,11\"; a number twice is duplicated, unlisted slides are dropped).",
+                       {"path": S, "order": S, "output": S}, ["path", "order"]),
     "deck_fill": (deck_fill, "Write text, tables and chart data into existing shapes of a template deck by shape id, "
-                  "from a JSON spec; makes a new file and never changes the original. In the app, a deck this chat made "
-                  "(the slides engine's, or one this tool filled) is updated in place when `output` is left out or "
-                  "names the same file: no second copy.",
+                  "from a JSON spec; makes a new file. A deck this chat made is updated in place when `output` is left out or "
+                  "names the same file.",
                   {"path": S, "spec": S, "output": S}, ["path", "spec"]),
-    "deck_check": (deck_check, "Every kit check on a filled deck: text fit, sample text left over, theme/masters/layouts "
-                   "unchanged, overlaps, numbers, OOXML validity. `template` is the file it was filled from; "
-                   "`baseline` the unfilled structure deck (defaults to the template).",
+    "deck_check": (deck_check, "Every check on a filled deck: text fit, sample text left over, theme and layouts unchanged, overlaps, "
+                   "numbers, validity. `template`: the file it was filled from; `baseline`: the unfilled structure deck.",
                    {"path": S, "template": S, "baseline": S, "slides": S, "requested": S}, ["path"]),
-    "deck_search": (deck_search, "Search the house slide library (297 consulting slide parts) by text, category "
+    "deck_search": (deck_search, "Search the slide library by text, category "
                     "(chart, hierarchy_org, kpi_metrics, pyramid_funnel...) and scope (full_slide, partial_slide, shape).",
                     {"text": S, "category": S, "scope": S, "limit": I, "kb": S}, []),
     "deck_place": (deck_place, "Place a library component (.pptx) into a box on a slide of a deck (inches); makes a "
                    "new file.", {"path": S, "component": S, "slide": I, "x": N, "y": N, "w": N, "h": N,
                                  "output": S, "center": B}, ["path", "component", "slide", "x", "y", "w", "h"]),
     "house_template": (house_template, "No template supplied: build a clean house template from the bundled neutral one, "
-                       "keeping the slides in `slides` (\"1,4,7\"), recolouring to `rehue` (hex) and swapping in `logo`.",
+                       "with the slides in `slides` (\"1,4,7\"), recoloured to `rehue` (hex), with `logo`.",
                        {"slides": S, "output": S, "rehue": S, "logo": S, "logo_part": S, "palette": S, "source": S},
                        ["slides", "output"]),
-    "excel_map": (excel_map, "Understand any workbook before changing or checking it. First in a few lines: what it is, where the answer is and what moves it "
-                  "most; then problems, outputs, inputs ranked by how far a tenth more moves the answer, switches, sheets and the flows between them.", {"path": S}, ["path"]),
+    "excel_map": (excel_map, "Understand any workbook before changing or checking it: what it is, where the answer is and what moves it most; then problems, "
+                  "outputs, inputs, switches, sheets and the flows between them.", {"path": S}, ["path"]),
     "excel_trace": (excel_trace, "Trace a cell down to the typed inputs it is built from (or, with down, to what it feeds): label, period, "
                     "value and formula at each step, and what could not be followed. `depth` stops it earlier.",
                     {"path": S, "cell": S, "down": B, "depth": I}, ["path", "cell"]),
     "excel_whatif": (excel_whatif, "Change inputs (\"Inputs!C8=0.12\", \"Inputs!B3=8%\", \"Inputs!B4=2026-07-01\") in a copy, recalculate, and report "
                      "what moved: the main results before and after, new errors, checks that now fail. `watch` names cells to follow.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,
                                                      "output": S}, ["path", "sets"]),
+    "excel_cases": (excel_cases, "A main result in a low and a high case, what it depends on most, and what each input has to be for it to reach `limit` (0): a copy with that sheet. "
+                    "`cases`: [{\"input\": \"Inputs!B2\", \"low\": 9, \"high\": 12, \"reason\": \"why these two\"}].",
+                    {"path": S, "cases": {"type": "array", "items": {"type": "object"}}, "result": S, "limit": N, "output": S}, ["path", "cases"]),
     "excel_diff": (excel_diff, "What changed between two versions of a workbook: formulas, formulas typed over or cleared, inputs, names, "
-                   "and results that moved. After an inserted row every row below it is listed too.", {"path": S, "other": S, "values": B}, ["path", "other"]),
+                   "and results that moved.", {"path": S, "other": S, "values": B}, ["path", "other"]),
     "excel_style": (excel_style, "Read a company workbook's look (fonts, header and input colours, number formats) "
                     "into a style JSON.", {"path": S, "output": S}, ["path"]),
     "excel_restyle": (excel_restyle, "Apply a style JSON to a model by cell role without touching formulas or values; "
                       "makes a copy.", {"path": S, "style": S, "output": S}, ["path", "style"]),
-    "excel_audit": (excel_audit, "What is wrong with a workbook, whoever made it: slips in the logic, error values, circles, balances and checks, the one that "
-                    "changes the results most first, each with its cell, effect and repair; then questions, what was checked and what was not. "
-                    "Looks come last and are nothing to repair. Pass `style` to judge looks by a company's colours.",
+    "excel_audit": (excel_audit, "What is wrong with a workbook, whoever made it: slips in the logic, errors, circles, balances and checks, the largest effect first, "
+                    "each with its cell and repair; then questions, what was checked and what was not. Looks come last and are nothing to repair.",
                     {"path": S, "style": S, "strict": B}, ["path"]),
 }
 
 from engines.office_kits.route import office_find  # noqa: E402  (route reads TOOLS lazily)
 
 TOOLS["office_find"] = (office_find, "Start here for deck and workbook work: describe the task in a few words and get the route "
-                        "(tools in order), the skill to follow, the checks that must pass and the mistakes to avoid. A lookup "
-                        "table over the recipes, the skills and the tools.", {"query": S, "limit": I}, ["query"])
+                        "(tools in order), the skill to follow, the checks that must pass and the mistakes to avoid.", {"query": S, "limit": I}, ["query"])

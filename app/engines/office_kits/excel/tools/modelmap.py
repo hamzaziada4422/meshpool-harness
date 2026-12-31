@@ -15,6 +15,9 @@ Commands
            Change inputs in a copy, recalculate both, and report what moved: the main results before and after,
            counts per sheet, the largest moves with labels, watched cells, the checks, and any new errors. A value is
            written as a person would: 0.12, 12%, 1,200, 2026-07-01, TRUE, Base.
+  cases    MODEL.xlsx --cases '[{"input": "Inputs!B2", "low": 9, "high": 12, "reason": "..."}]' [--result "Summary!B1"] [--limit 0] -o OUT.xlsx
+           A copy with one sheet more: the result in a low and a high case with the reasons, the inputs that move it
+           most, and the value each input needs alone for the result to reach the limit.
   diff     OLD.xlsx NEW.xlsx [--values]
            What changed between two versions: sheets added or removed, formulas changed, formulas replaced by
            typed numbers (the commonest silent damage) or cleared, inputs changed, names and tables that point
@@ -908,6 +911,46 @@ def cmd_whatif(a):
         print(f"\nchanged workbook written: {a.o} (formulas only; recalculate before reading values)")
 
 
+# ---------------------------------------------------------------- cases
+def cmd_cases(a):
+    from engines.sheets import cases as CA
+    path, script, macros = a.model, recalc_script(a.recalc), a.model.lower().endswith(".xlsm")
+    wb = opened(path, keep_vba=macros)
+    if CA.clear(wb):                                                   # the sheet of an earlier run is no part of the model
+        path = os.path.join(_scratch("ca-"), "model_" + os.path.basename(a.model))
+        wb.save(path)
+    B = Book(path, script)
+    wb = wb if macros else B.wb
+    if not B.fresh:
+        sys.exit(f"Nothing was written: the workbook can't be recalculated here, so its cases can't be known. {B.why}.")
+
+    def full(changes, at):
+        """The result with these inputs in a copy that is recalculated whole."""
+        was = {x: wb[x.sheet].cell(x.r, x.c).value for x in changes}
+        try:
+            for x, v in changes.items():
+                wb[x.sheet].cell(x.r, x.c).value = v
+            p = os.path.join(_scratch("ca-"), "case.xlsm" if macros else "case.xlsx")
+            wb.save(p)
+        finally:
+            for x, v in was.items():
+                wb[x.sheet].cell(x.r, x.c).value = v
+        made, _ = recalculated_copy(p, script)
+        seen = load_workbook(made, read_only=True, data_only=True) if made else None
+        try:
+            return seen and next(seen[at.sheet].iter_rows(min_row=at.r, max_row=at.r, min_col=at.c, max_col=at.c, values_only=True), (None,))[0]
+        finally:
+            if seen:
+                seen.close()
+    try:
+        S = CA.study(B.graph, Machine(B.graph, seconds=60), json.loads(a.cases), a.result or "", a.limit, full, typed_value)
+    except CA.Refused as e:
+        sys.exit(f"Nothing was written. {e}")
+    name = CA.write(wb, S)
+    wb.save(a.o)
+    print(CA.words(S) + f"\nAll of it stands on the sheet {name}, with the reasons.")
+
+
 def formulas_at(b, k):
     return b.sheets.index(k[0]), k[1], k[2]
 
@@ -1212,6 +1255,8 @@ def main():
     p.add_argument("--depth", type=int, help="levels to show; without it down to the typed inputs, or as far as one reply holds"); p.add_argument("--width", type=int, default=12); p.set_defaults(f=cmd_trace)
     p = sp.add_parser("whatif"); p.add_argument("model"); p.add_argument("--set", action="append", required=True)
     p.add_argument("--watch"); p.add_argument("--top", type=int, default=20); p.add_argument("-o"); p.set_defaults(f=cmd_whatif)
+    p = sp.add_parser("cases"); p.add_argument("model"); p.add_argument("--cases", required=True); p.add_argument("--result"); p.add_argument("--limit", type=float, default=0.0)
+    p.add_argument("-o", required=True); p.set_defaults(f=cmd_cases)
     p = sp.add_parser("diff"); p.add_argument("old"); p.add_argument("new"); p.add_argument("--values", action="store_true"); p.set_defaults(f=cmd_diff)
     p = sp.add_parser("style"); p.add_argument("template"); p.add_argument("-o", required=True); p.set_defaults(f=cmd_style)
     p = sp.add_parser("restyle"); p.add_argument("model"); p.add_argument("--style", required=True); p.add_argument("-o", required=True); p.set_defaults(f=cmd_restyle)
