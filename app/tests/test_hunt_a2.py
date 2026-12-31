@@ -72,11 +72,19 @@ def _ended(*steps, more=()):
     ("grep -rn brioche tests; python3 -m orders.cli baguette:1", 1, "python3: No module named orders.cli\n",
      "python3: No module named orders.cli"),
     ("python3 build.py", 1, NO_MODULE, "ModuleNotFoundError: No module named 'openpyxl'"),
+    ("python3 build.py", 1, "Loading\n" + NO_MODULE, "ModuleNotFoundError: No module named 'openpyxl'"),
     ("cp report.txt tests/", 1, "cp: cannot stat 'report.txt'", "cp: cannot stat 'report.txt'"),
     ("pytest -q", 127, "bash: pytest: command not found", "bash: pytest: command not found"),
     ("make all", 2, "make: no rule\n" + "x" * 60_000, "make: no rule"),
     ("python3 build.py", 1, "[exit 1]\nno input file", "no input file"),
     ("false", 1, "", ""),
+    ("python3 -m pytest -q", 1, "/usr/bin/python3: No module named pytest", "/usr/bin/python3: No module named pytest"),
+    ("npm test", 1, 'npm error Missing script: "test"', 'npm error Missing script: "test"'),
+    ("make test", 2, "make: *** No rule to make target 'test'.  Stop.", "make: *** No rule to make target 'test'.  Stop."),
+    ("pytest tests/none.py", 4, "ERROR: file or directory not found: tests/none.py", "file or directory not found: tests/none.py"),
+    ("pytest -k none", 5, "3 deselected in 0.01s", "3 deselected in 0.01s"),
+    ("cd nowhere && pytest -q", 1, "bash: cd: nowhere: No such file or directory", "bash: cd: nowhere: No such file or directory"),
+    ("pip install pytest", 1, "ERROR: Could not find a version", "Could not find a version"),
 ])
 def test_the_reason_over_failed_steps_is_what_the_command_printed(cmd, code, said, why):
     got = _ended((cmd, code, said))
@@ -88,6 +96,8 @@ def test_the_reason_over_failed_steps_is_what_the_command_printed(cmd, code, sai
     [("cd shop && pytest -q", 1, "1 failed, 2 passed in 0.03s")],
     [("./run tests", 1, "3 failed, 9 passed in 2.1s")],
     [("npm test", 1, "[exit 1]\n1 failing")],
+    [("go test ./...", 1, "--- FAIL: TestTotal (0.00s)\nFAIL")],
+    [("ruff check .", 1, "a.py:1:1: F401 unused\nFound 2 errors.")],
     [("grep -rn brioche .", 1, "")],
     [("rg brioche src", 1, "[exit 1]\n(no output)")],
     [("cat missing.txt", 1, "cat: missing.txt: No such file"), ("pytest", 1, "1 failed in 0.1s")],
