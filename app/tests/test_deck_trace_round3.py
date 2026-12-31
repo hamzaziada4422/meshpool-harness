@@ -461,3 +461,9 @@ def test_a_line_under_the_same_name_is_a_place_to_look_and_no_value_to_put_in(he
     t = _trace({"n.md": "The members of the Surat and Thane branches are 49% of all.\n"}, ("words", ["Surat and Thane have 67% of the members"]))
     assert not t.wrong and [x.item.shown for x in t.untraced] == ["67%"]
     assert t.found[0].why.startswith("it may be the figure of n.md, line 1") and not t.found[0].should, t.found[0].why
+
+
+def test_an_average_is_not_sent_to_the_figure_itself(here):
+    """"Average order, EUR 2,236" was told that it may be the 4,210 orders."""
+    t = _trace({"w.csv": "Shop,Orders\nHarbour,4210\nHill,3907\n"}, ("table", "Harbour, 2025", [["", "2025"], ["Average order", "EUR 2,236"]]))
+    assert [x.state for x in t.found] == ["untraced"] and "4210" not in t.found[0].why.replace(",", ""), t.found[0].why

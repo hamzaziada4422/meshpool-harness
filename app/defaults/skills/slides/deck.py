@@ -7256,7 +7256,7 @@ def _nearest_by_name(out, known):
         for w in own:
             got = known.by_word.get(w, ())
             for f, theirs, v in got if len(got) < 3000 else ():
-                if f.unit != x.unit or not _curs_agree(f.cur, x.cur) or not _when(x.period, f.period) or own - theirs - f.more or f.end not in ("", "now") or f.col < 0 and not f.period and _was_before(f.quote, f.shown):
+                if f.unit != x.unit or not _curs_agree(f.cur, x.cur) or not _when(x.period, f.period) or (own | x.words & _AVERAGE) - theirs - f.more or f.end not in ("", "now") or f.col < 0 and not f.period and _was_before(f.quote, f.shown):
                     continue
                 if x.cur and theirs - x.words - x.more - _FILL - own:
                     continue                                     # the revenue of Paris is no word on what it lost
