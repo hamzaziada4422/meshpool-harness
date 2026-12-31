@@ -5011,11 +5011,11 @@ PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when t
 # BRIEF NEEDED answer, in an error message or in find_icon list_sets, which the model reaches only when it needs them.
 TOOLS = {
     "add_slides": (add_slides, "Add new slides (to change the old ones: edit_office_file) to a .pptx or a deck in PDF, in its own look, saved into it (Undo "
-                   "keeps the earlier version). 'save as a copy' in the request writes '<name> (updated).pptx'. Never "
-                   "hand-write slides with python-pptx. A PDF: call it without `new` for the pages and the shape of `new`, then with it; "
-                   "gives a .pptx and a PDF in seconds. A .pptx: 5-10 min.",
+                   "keeps the old one). 'save as a copy' in the request writes '<name> (updated).pptx'. Never "
+                   "hand-write slides with python-pptx. A PDF: call it without `new` for the pages and its shape, then with it; "
+                   "gives .pptx and PDF in seconds. A .pptx: 5-10 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
-                    "new": {"type": "array", "items": {"type": "object"}, "description": "Deck in PDF: [{after, title, body, chart or table, source}]; slide: number of one made here, to change or move it"},
+                    "new": {"type": "array", "items": {"type": "object"}, "description": "Deck in PDF: [{after, title, body, chart or table, source; slide: number of an added one}]"},
                     "files": FILES}, ["deck", "request"]),
     "revise_slides": (revise_slides, "Build slides of a .pptx again from their words, in meshpool's look; the others stay as they are. "
                       "For a deck make_deck made, or when the user asks for a new look (redesign, McKinsey style, icons): then "
