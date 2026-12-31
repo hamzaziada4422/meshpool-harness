@@ -189,7 +189,7 @@ def test_stop_now_with_nothing_running_is_nothing(chat):
 
 def test_an_ordinary_stop_is_as_it_was(chat, tmp_path):
     f = tmp_path / "pids"
-    s = chat(("bash", {"command": f"echo $$ > {f}; sleep 300"}))
+    s = chat(("bash", {"command": f"echo $$ > '{f}'; sleep 300"}))
     s.send("Run it")
     pids = _pids(f, 1)
     agent = s.agent
@@ -208,7 +208,7 @@ posix = pytest.mark.skipif(os.name == "nt", reason="signals of macOS and Linux")
 def _family(tmp_path, name="family"):
     (tmp_path / f"{name}.py").write_text(FAMILY)
     f = tmp_path / f"{name}.pids"
-    return f, f"{sys.executable} {tmp_path / name}.py {f} '{STUBBORN}time.sleep(300)'"
+    return f, f"{sys.executable} '{tmp_path / name}.py' '{f}' '{STUBBORN}time.sleep(300)'"
 
 
 @posix
