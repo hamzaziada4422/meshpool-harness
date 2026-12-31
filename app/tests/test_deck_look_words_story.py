@@ -77,7 +77,7 @@ def test_each_reason_points_to_the_page_that_proves_it(tmp_path, look):
     assert all(s.text.startswith("صفحة" if look.get("rtl") else "page") for s in refs.values())
     for n, s in refs.items():
         assert _linked_to(prs, s) == n
-        assert not list(s.shape._element.iter(qn("a:hlinkClick")))                    # PowerPoint would draw a linked run blue with a line under it
+        assert not list(s.shape._element.txBody.iter(qn("a:hlinkClick")))             # PowerPoint would draw a linked run blue with a line under it
         claim = saying(slide, THREE[n - 3][0])[0]
         assert s.x < claim.mx if look.get("rtl") else s.r > claim.mx
         assert claim.y - 0.1 <= s.my <= claim.b
@@ -116,7 +116,7 @@ def test_the_first_words_of_a_title_find_it_however_they_are_typed(tmp_path, wor
 
 
 def test_a_page_that_moves_takes_its_number_along(tmp_path):
-    for order, want in (([0, 1, 2], {"Leeds": 3, "June": 5}), ([2, 1, 0], {"Leeds": 5, "June": 3})):
+    for order, want in (([0, 1, 2], {"Leeds loses money": 3, "June is the only": 5}), ([2, 1, 0], {"Leeds loses money": 5, "June is the only": 3})):
         d, p, _ = _summary(THREE, order=order)
         save(d, tmp_path / "m.pptx")
         refs = _reference(p.slide)
@@ -215,7 +215,7 @@ def test_a_long_deck_says_on_each_page_where_it_is(tmp_path, look, parts):
         bold = [s.text for s in names if any(r.font.bold for q in s.shape.text_frame.paragraphs for r in q.runs)]
         assert bold == [parts[here - 1]]
         assert {s.text: _linked_to(prs, s) for s in names} == at
-        assert not any(list(s.shape._element.iter(qn("a:hlinkClick"))) for s in names)
+        assert not any(list(s.shape._element.txBody.iter(qn("a:hlinkClick"))) for s in names)
         assert not any(s.r > t.x + 0.01 for s, t in zip(sorted(names, key=lambda s: s.x), sorted(names, key=lambda s: s.x)[1:]))
     assert faint(prs) == [] and off_the_page(prs) == []
     assert not [x for x in items(prs) if x[1] in parts]
@@ -259,17 +259,16 @@ def test_forty_pages_with_eight_long_names_keep_the_tracker_on_one_line(tmp_path
 
 
 def test_the_tracker_costs_little_time(tmp_path):
-    def took(parts):
-        best = 99
-        for _ in range(3):
+    took, drawn = ([], []), []
+    for _ in range(3):                                                                 # in turn, and the time of this process alone: the machine may be busy
+        for parts, times in zip(([], PARTS), took):
             d = _long(40, parts)
-            t = time.perf_counter()
+            t = time.process_time()
             save(d, tmp_path / "time.pptx")
-            best = min(best, time.perf_counter() - t)
-        return best, len(_tracker(d.pages[-1].slide))
-    (without, none), (with_, drawn) = took([]), took(PARTS)
-    assert (none, drawn) == (0, 4)
-    assert with_ <= 1.5 * without, (with_, without)
+            times.append(time.process_time() - t)
+            drawn.append(len(_tracker(d.pages[-1].slide)))
+    assert drawn[:2] == [0, 4]
+    assert min(took[1]) <= 1.5 * min(took[0]), took
 
 
 # ------------------------------------------------------------------------------------------------------------------- a case
@@ -293,7 +292,7 @@ def test_a_case_shows_situation_approach_and_result(tmp_path, look):
     prs = opened(tmp_path / "c.pptx")
     heads = [next(s for s in shapes(p.slide) if s.text == w) for w in WORDS["en"]]
     if look.get("paper"):
-        assert [s.y for s in heads] == sorted({round(s.y, 9) for s in heads}, key=float)            # one under the other
+        assert [round(s.y, 9) for s in heads] == sorted({round(s.y, 9) for s in heads})            # one under the other
     else:
         assert len({round(s.y, 2) for s in heads}) == 1
         xs = [s.x for s in heads]

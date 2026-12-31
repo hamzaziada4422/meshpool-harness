@@ -45,7 +45,7 @@ def _hide(page):
 
 
 def test_outline_stores_json_story_replaces_and_documents():
-    assert PROOFS == ("numbers", "bars", "line", "bridge", "table", "compare", "timeline", "steps", "picture", "text")
+    assert PROOFS == ("numbers", "bars", "line", "scatter", "bridge", "table", "compare", "reasons", "case", "plan", "timeline", "steps", "picture", "text")
     assert Deck.outline.__doc__ and "answer" in Deck.outline.__doc__ and "pages" in Deck.outline.__doc__
 
     d = Deck()
