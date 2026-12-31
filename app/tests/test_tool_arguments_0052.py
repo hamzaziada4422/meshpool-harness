@@ -98,20 +98,25 @@ def test_a_bad_argument_is_named(proj, monkeypatch, name, args, says):
 
 # ---- edit_office_file: a step that cannot run is named, the others run
 def test_one_bad_step_does_not_cost_the_others(proj):
-    text, failed = call("edit_office_file", {"path": "b.xlsx", "operations": [
+    steps = [
         {"op": "set_cell", "sheet": "S", "cell": "D1", "value": 7},
         {"op": "set_cell", "sheet": "S", "cell": "D2", "value": {"a": 1}},
         {"op": "set_cell", "sheet": "S", "value": 1},
         {"op": "set_cell", "sheet": "S", "cell": "A1:C3", "value": 1},
         {"op": "set_range", "sheet": "S", "start": "F1", "values": [[1, [2]]]},
-        {"op": "delete_rows", "sheet": "S", "row": "soon"},
         {"op": "add_sheet", "name": "x" * 40},
         {"op": "add_row", "sheet": "T", "values": [1, "x\x0b"]},
         {"op": "clear_cell", "sheet": "S", "range": "A:A"},
-        {"op": "set_range", "sheet": "S", "range": "H1:I2", "values": [[1, 2], [3, None]]}]})
+        {"op": "set_range", "sheet": "S", "range": "H1:I2", "values": [[1, 2], [3, None]]}]
+    was = (proj / "b.xlsx").read_bytes()
+    # one that would have moved cells costs the call: the steps after it name cells as if it had been done
+    text, failed = call("edit_office_file", {"path": "b.xlsx", "operations": steps[:5] + [{"op": "delete_rows", "sheet": "S", "row": "soon"}] + steps[5:]})
+    assert failed and "step 6 (delete_rows)" in text and "`row` must be a whole number" in text and not PYTHON_WORDS.search(text), text
+    assert (proj / "b.xlsx").read_bytes() == was
+    text, failed = call("edit_office_file", {"path": "b.xlsx", "operations": steps})
     assert not failed and not PYTHON_WORDS.search(text), text
     for said in ("step 2 (set_cell) not run: `value`", "step 3 (set_cell) not run: it needs `cell`", "step 4", "values[0][1]",
-                 "step 6 (delete_rows) not run: `row` must be a whole number", "cannot name a sheet"):
+                 "cannot name a sheet"):
         assert said in text, (said, text)
     wb = openpyxl.load_workbook(proj / "b.xlsx")
     s = wb["S"]
