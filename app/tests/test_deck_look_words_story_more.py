@@ -3,7 +3,7 @@
 import pytest
 from pptx.util import Inches
 
-from deck_look import named, opened, save, saying, shapes
+from deck_look import IDS, SIDES, faint, items, named, off_the_page, opened, save, saying, shapes, words_over_words
 import deck as D
 from deck import Deck
 
@@ -251,3 +251,73 @@ def test_a_high_page_number_is_no_figure(tmp_path):
     assert faults == [] and _references(p) == ["page 15"] and [n for n, what in d.notes if "15" in what or "7.7" in what] == [9]
     assert [n for n in named(d.pages[2].slide, "Tracker") if "7.7" in n.text]
     assert [x.slide for x in D._slide_items(opened(tmp_path / "x.pptx")) if "7.7" in x.shown] == [9]         # on its own page, not on the twelve that name it
+
+
+# -------------------------------------------------------------------------------------------------------------------- the case
+CASE = ("The dairy sold milk under the names of others and had no say over the price.", ["Closed two halls that stood half empty", "Bought power for three years ahead", "Moved the night shift to the port"])
+RESULT = (("31%", "of sales", "from 12% in 2022"), ("EUR 4m", "saved a year", "power and rent"), ("98%", "of customers stayed", "a year later"))
+
+
+@pytest.mark.parametrize("look", SIDES, ids=IDS)
+@pytest.mark.parametrize("n", [1, 2, 3])
+def test_one_to_three_results_are_right(tmp_path, look, n):
+    d = Deck(**look)
+    p = _page(d, "A northern dairy tripled its own brand in three years")
+    p.case(p.body, *CASE, *RESULT[:n])
+    faults, _ = save(d, tmp_path / "x.pptx")
+    assert faults == [] or look.get("paper") and all("empty" in f for f in faults)
+    prs = opened(tmp_path / "x.pptx")
+    assert words_over_words(prs.slides[0]) == [] and off_the_page(prs) == [] and faint(prs) == []
+    boxes = [s for s in shapes(p.slide) if s.name == "Panel"]
+    if not look.get("paper"):                                                          # one under the other, down to the foot of the lines
+        assert len({round(s.x, 2) for s in boxes}) == 1 and all(a.b < b.y for a, b in zip(boxes, boxes[1:]))
+    assert sorted(f for _, f in items(prs)) == sorted([r[0] for r in RESULT[:n]] + ["12%"])
+
+
+@pytest.mark.parametrize("situation,done,results", [(CASE[0], "Closed two halls", RESULT[:1]), ([CASE[0], "It lost money."], CASE[1], ("31%",)), (CASE[0], (*CASE[1], None, ""), (["31%", None, None], None))])
+def test_a_case_given_in_another_way_is_drawn_too(tmp_path, situation, done, results):
+    d = Deck()
+    p = _page(d, "A northern dairy tripled its own brand in three years")
+    p.case(p.body, situation, done, *results)
+    assert save(d, tmp_path / "x.pptx")[0] == [] and not saying(p.slide, "None") and len(named(p.slide, "Figure")) == 1
+
+
+@pytest.mark.parametrize("given", [("", CASE[1]), (CASE[0], []), (None, None)])
+def test_a_case_without_words_is_an_error_with_an_example(given):
+    d = Deck()
+    p = _page(d, "A northern dairy tripled its own brand in three years")
+    with pytest.raises(ValueError, match=r"p\.case\(p\.body"):
+        p.case(p.body, *given)
+    with pytest.raises(TypeError, match="box"):
+        p.case(*CASE, RESULT[0])
+
+
+def test_figures_by_name_stand_in_a_case_and_a_case_with_figures_needs_a_source(tmp_path):
+    for source in ("Project files, 2025", ""):
+        d = Deck()
+        d.figures({"share": "31%", "before": "12%"})
+        p = _page(d, "A northern dairy tripled its own brand in three years", source)
+        p.case(p.body, "The dairy sold {before} under its own name.", ["Raised its own share to {share}", "Closed two halls"], ("{share}", "of sales", "from {before}"))
+        faults, _ = save(d, tmp_path / "x.pptx")
+        assert [("no source" in f) for f in faults] == ([] if source else [True]) and not saying(p.slide, "{") and p.made[-1][2]["results"] == [["31%", "of sales", "from 12%"]]
+
+
+def test_two_cases_on_a_page_and_one_beside_a_chart(tmp_path):
+    d = Deck()
+    p = _page(d, "Two dairies closed a site and kept their customers")
+    for b in p.body.rows(1, 1):
+        p.case(b, CASE[0], CASE[1][:2], RESULT[0])
+    p = _page(d, "A northern dairy tripled its own brand in three years")
+    a, b = p.body.cols(1, 1)
+    p.bars(a, YEARS, {"Own brand": [12, 17, 24, 31]}, title="Own brand, % of sales")
+    p.case(b, CASE[0], CASE[1][:2], RESULT[1])
+    faults, _ = save(d, tmp_path / "x.pptx")
+    assert faults == [] and all(words_over_words(p.slide) == [] for p in d.pages)
+
+
+def test_three_cases_in_a_row_are_meant_to_look_alike(tmp_path):
+    d = Deck()
+    for town in ("Hull", "York", "Genk"):
+        p = _page(d, f"A dairy in {town} tripled its own brand in three years", "Project files, 2025")
+        p.case(p.body, f"The dairy in {town} sold milk under the names of others and had no say over the price that shops asked for it.", CASE[1], *RESULT[:2])
+    assert save(d, tmp_path / "x.pptx") == ([], [])

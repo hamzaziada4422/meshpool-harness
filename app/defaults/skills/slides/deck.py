@@ -2143,6 +2143,61 @@ class Page:
         self._add(f"the reasons {_plain(rows[0][0][0])[:40]!r}", box, shapes, high, put, lambda step: high(step, far()))
         self.pointers += [(k, to, functools.partial(write, k)) for k, (_, to) in enumerate(rows) if to is not None]
 
+    def case(self, box, situation, approach, *results):
+        """What was done elsewhere and what came of it: the situation, up to five things done, and one to three results as for numbers():
+        p.case(p.body, "Two sites did the work of one", ["Told customers first", "Moved at night"], ("EUR 2.6m", "saved a year", "rent and power")).
+        The headings come by themselves."""
+        example = 'p.case(p.body, "Two sites did the work of one", ["Told customers first", "Moved at night"], ("EUR 2.6m", "saved a year", "rent and power"))'
+        if not isinstance(box, Box):
+            raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
+        situation, done = ([str(t) for t in _flat([self._said(x)]) if t.strip() and t != "None"] for x in (situation, approach))
+        cells = [["" if x is None else str(x) for x in (it if isinstance(it, (list, tuple)) else [it])] for it in self._said(results) if it]
+        if not situation or not done:
+            raise ValueError(f"a case needs its situation, a list of what was done, and what came of it: {example}")
+        self.made.append(("case", box, {"words": [*situation, *done], "head": "", "results": cells}))
+        if len(done) > 5:
+            self.fault(f"{len(done)} things done are too many for one case: keep the three to five that made the difference")
+        if len(cells) > 3:
+            self._remark(f"the case has {len(cells)} results: keep the three that matter")
+        if not any(re.search(r"\d", c[0]) for c in cells):
+            self._remark("the case shows no figure as its result: say what changed, in a figure")
+        heads = _CASE_HEADS[_kit_tongue(self.deck, self.deck._story_title(self), " ".join(situation), " ".join([*situation, *done, *(t for c in cells for t in c)]))]
+        rows = W < H or box.w < 7
+        boxes = box.rows(1, 1, 1)[:2 + bool(cells)] if rows else box.cols(*(1, 1.3, 1)[:2 + bool(cells)])
+        mine = len(self.parts)
+        self._words(boxes[0], situation, heads[0], None, False)
+        self._words(boxes[1], done, heads[1], None, len(done) > 1)
+        blocks = [(lambda step: 0.0, lambda step, y: None, p) for p in self.parts[mine:]]
+        over = []
+        if cells:
+            over, top, head_at = self._head(boxes[2], heads[2])
+            self._numbers(boxes[2], cells, upright=not rows)
+            blocks.append((top, head_at, self.parts[-1]))
+        kids = self.parts[mine:]
+        del self.parts[mine:]                                                       # one part of the page, so its columns stay together
+        lines = [self._hairline(a.x, a.y, a.w) if rows else self._hairline((min(a.x + a.w, b.x + b.w) + max(a.x, b.x)) / 2, a.y, 0, a.h) for a, b in zip(boxes, boxes[1:])]
+        close, apart = 1.2 * GAP, 0.3                                               # between two rows, at least and how much more at most
+
+        def high(step, most=False):
+            each = [top(step) + (p.most if most else p.high)(step) for top, _, p in blocks]
+            return sum(each) + (close + apart * most) * (len(each) - 1) if rows else max(each)
+
+        def put(step, y, h):
+            gap = max(close, min(close + apart, close + (h - high(step)) / (len(blocks) - 1)))
+            at, ends = y, []
+            for k, (top, head_at, p) in enumerate(blocks):
+                head_at(step, at)
+                own = top(step) + p.put(step, at + top(step), (p.high(step) if rows else h - top(step)))
+                ends.append(at + own)
+                if rows:
+                    at += own + gap
+                    if k < len(lines):
+                        _down([lines[k]], at - gap / 2)
+            if not rows:
+                _down(lines, y, max(ends) - y)
+            return max(ends) - y
+        self._add(f"the case {_plain(situation[0])[:40]!r}", box, [*over, *(x for p in kids for x in p.shapes), *lines], high, put, lambda step: high(step, True))
+
     def _hairline(self, x, y, w, h=0.0):
         """A thin grey line between two things of one part, as long as they are."""
         line = self.slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(x), Inches(y), Inches(x + w), Inches(y + h))
@@ -2402,6 +2457,10 @@ class Page:
             raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
         cells = [[str(x) for x in (it if isinstance(it, (list, tuple)) else [it])] for it in self._said(items)]
         self.made.append(("numbers", box, {"items": cells}))
+        self._numbers(box, cells)
+
+    def _numbers(self, box, cells, upright=False):
+        """upright: the results of a case, one under the other, the first of them dark. They grow a little to fill the height beside them."""
         signs, figs, before = [_SIGNS.get(c[0].strip()) if len(c) == 1 else None for c in cells], [], {}
         for c, sign in zip(cells, signs):
             if sign is None:
@@ -2419,7 +2478,7 @@ class Page:
         n, step = len(figs), 0.42 if W > H else 0.34                               # step: the place of a sign
         wide = [step if k in before else GAP for k in range(1, n)]                 # between two figures
         w = (box.w - sum(wide)) / n
-        under = n > 1 and w < ((1.9 if W > H else 1.5) if before else 1.3)
+        under = upright or n > 1 and w < ((1.9 if W > H else 1.5) if before else 1.3)
         side = step if under and before else 0.0                                   # upright, a sign stands before its line
         w = box.w - side if under else w
         xs = [box.x + (0.0 if box.rtl else side)] * n if under else [box.x + sum(wide[:k]) + k * w for k in range(n)]
@@ -2431,7 +2490,7 @@ class Page:
         if size is None:
             size = MIN
             self.fault("a headline figure is too long for its place: only the number and its unit, the rest goes under it")
-        results = _results(signs)
+        results = {0} if self.made[-1][0] == "case" else _results(signs)
         first, rows, marks = _high(size) + 0.03, [], []
         for k, (x, (big, *more)) in enumerate(zip(xs, figs)):
             fill, more = DARK if k in results else TINT, [t for t in more if t.strip()]
@@ -2454,19 +2513,23 @@ class Page:
         most = max(r[3] for r in rows)
         highs, air = [r[3] if under else most for r in rows], 0.5 * GAP
 
-        def high(step):
-            return sum(highs) + air * (n - 1) if under else most
+        def high(step, grown=1.0):
+            return grown * sum(highs) + air * (n - 1) if under else most
 
         def put(step, y, h):
-            ys = [y + sum(highs[:k]) + air * k if under else y for k in range(n)]
-            for (back, big, label, _), at, tall in zip(rows, ys, highs):
-                _down([back], at, tall)
+            grown = max(1.0, min(1.4, (h - air * (n - 1)) / sum(highs))) if upright else 1.0
+            tall = [grown * x for x in highs]
+            ys = [y + sum(tall[:k]) + air * k if under else y for k in range(n)]
+            for (back, big, label, _), at, own, to in zip(rows, ys, highs, tall):
+                _down([back], at, to)
+                at += (to - own) / 2
                 _down([big], at + over, first)
-                _down([label] if label is not None else [], at + over + first, tall - 2 * over - first)
+                _down([label] if label is not None else [], at + over + first, own - 2 * over - first)
             for k, sign in marks:
-                _down([sign], ys[k] + (highs[k] - _high(TITLE)) / 2, _high(TITLE))
-            return high(step)
-        self._add("the headline figures", box, [x for r in rows for x in r[:3] if x is not None] + [x for _, x in marks], high, put)
+                _down([sign], ys[k] + (tall[k] - _high(TITLE)) / 2, _high(TITLE))
+            return high(step, grown)
+        self._add("the headline figures", box, [x for r in rows for x in r[:3] if x is not None] + [x for _, x in marks], high, put,
+                  (lambda step: high(step, 1.4)) if upright else None)
         self.parts[-1].sum = "=" in signs
 
     # --------------------------------------------------------------------------------------------------- tables
@@ -2883,6 +2946,10 @@ def _tongue(title, text):
         return "ar" if sum(w.startswith("ال") or w in ("في", "من", "على", "إلى") for w in words) > 1 else ""
     found = sorted(((sum(w in small.split() for w in words), name) for name, small in _SMALL_WORDS.items()), reverse=True)
     return found[0][1] if found[0][0] > 1 and found[0][0] > found[1][0] else ""
+
+
+_CASE_HEADS = {"en": ("Situation", "Approach", "Result"), "fr": ("Situation", "Démarche", "Résultat"), "de": ("Ausgangslage", "Vorgehen", "Ergebnis"),
+               "es": ("Situación", "Enfoque", "Resultado"), "ar": ("الوضع", "ما فعلناه", "النتيجة")}
 
 
 def _kit_tongue(deck, title, *texts):
