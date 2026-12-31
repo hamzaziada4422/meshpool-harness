@@ -288,11 +288,8 @@ class Watch:
     def _say(self, path: str = "", saves: int = 0) -> None:
         a = self.agent
         path = path or _within(self._saved) or ""
-        # no file of any kind has changed. Else the card says only how long it has worked
-        none = not path and (names(self.ask) or any(s[0] == "change" for s in self.steps)) and \
-            _within(lambda: changed(a.root, self.t0, self.wrote, kinds=("",))) == []
         ev = {"type": "checkin", "id": "ci-" + uuid.uuid4().hex[:8], "mins": max(1, round(self.total / 60)), "tried": self.tried(),
-              "blocked": "" if saves else self.blocked(bool(path), none)}
+              "blocked": "" if saves else self.blocked(bool(path))}
         if saves:
             ev["saves"] = saves
         if path:
@@ -301,8 +298,6 @@ class Watch:
                 ev["path"] = Path(path).relative_to(a.root).as_posix()       # what Open on the card opens
             except ValueError:
                 pass                                     # on the Desktop
-        elif none:
-            ev["none"] = True
         with self.lock:
             if self.over or a._stop:
                 return
@@ -340,6 +335,16 @@ class Watch:
                 return real, Path(p).with_name(real)
         return (want[-1] if want else ""), None
 
+    def _somewhere(self, name: str) -> bool:
+        """A file of this name is in a folder of the chat, also where _walk does not go (dist, .github), or not all of it was looked at."""
+        n = 0
+        for root in (self.agent.root, *(getattr(self.agent.ws, "extra_roots", None) or ())):
+            for _, _, files in os.walk(str(root)):
+                n += len(files)
+                if n > 20000 or any(f.lower().endswith(name.lower()) for f in files):
+                    return True
+        return False
+
     def _in_the_file(self) -> str:
         """The sentence about the file itself, "" when nothing is wrong with it."""
         from meshpool_harness.core import permrules as PR
@@ -353,12 +358,13 @@ class Watch:
                 return _words("open", name=shown)
             if bad and at.exists() and not os.access(at, os.W_OK):
                 return _words("locked", name=shown)
-        elif any(name.lower() in s[4] for s in bad):        # (a new file that the request names isn't there either)
+        elif any(name.lower() in s[4] for s in bad) and not self._somewhere(name):        # (a new file that the request names isn't there either)
             return _words("not_found", name=shown)
         return ""
 
-    def blocked(self, there: bool = False, none: bool = False) -> str:
-        """What is in the way, "" when nothing is known to be. there: a file is saved already; none: no file at all has changed."""
+    def blocked(self, there: bool = False) -> str:
+        """What is in the way, "" when nothing is known to be. there: a file is saved already. That no file was found says nothing:
+        one may be saved where nobody looks (dist, .github, another folder of the chat), so no card says that nothing is saved."""
         a, now = self.agent, time.time()
         said = "" if there else _within(self._in_the_file, _words("no_drive"))
         if said:
@@ -372,9 +378,7 @@ class Watch:
             return _words("model_quiet", n=round(quiet / 60) or 1)
         ended = [s[1] for s in self.steps if s[1] is not None]
         bad = next((i for i, ok in enumerate(reversed(ended)) if ok), len(ended))
-        if bad >= 2:
-            return _words("failing", n=bad)
-        return _words("not_saved") if none and any(s[0] == "change" for s in self.steps) else ""
+        return _words("failing", n=bad) if bad >= 2 else ""
 
     # -- the choice
     def choose(self, card: str, choice: str) -> None:
@@ -438,7 +442,9 @@ class Watch:
             a.emit({"type": "assistant", "text": cut, "streamed": True, "has_tools": False, "partial": True})
         files = self._changed()
         a.messages.append({"role": "user", "content": NOTE.format(files=(
-            "These files were changed: " + ", ".join(files) + "." if files else "No file was changed: say so."))})
+            "These files were changed: " + ", ".join(files) + "." if files else
+            "The chat's folder shows no changed file, but not every place was looked at: say that something is saved, or that nothing is, "
+            "only when the steps above show it."))})
         text, streamed = "", False
         try:
             if not self.gave_up:
@@ -476,11 +482,10 @@ class Watch:
         ar = re.search(r"[\u0600-\u06ff]", self.ask)
         if ar:
             return (f"انتهى العمل دون رد أخير من النموذج. ملفات تغيرت: {'، '.join(files)}. افتحها وراجعها قبل استخدامها." if files else
-                    "انتهى العمل دون رد أخير من النموذج، ولم يتغير أي ملف. أرسل الطلب مرة أخرى، أو اختر نموذجا آخر.")
+                    "انتهى العمل دون رد أخير من النموذج. أرسل الطلب مرة أخرى، أو اختر نموذجا آخر.")
         return (f"The work has ended without a last answer from the model. Files that changed: {', '.join(files)}. Open them and "
                 "check them before you use them." if files else
-                "The work has ended without a last answer from the model, and no file was changed. Send the request again, or pick "
-                "another model.")
+                "The work has ended without a last answer from the model. Send the request again, or pick another model.")
 
     def _offer(self) -> None:
         """A sound copy with the change in it that the work had not put in the folder yet: said, and offered as a draft."""

@@ -188,20 +188,43 @@ def test_a_copy_a_broken_file_or_a_script_is_not_said_to_be_there(turn, name):
     assert "file" not in card
 
 
-def test_no_file_has_changed_is_said_only_when_it_is_so(turn):
-    w = turn("In plan.xlsx change cell B4 to 120")
+@pytest.mark.parametrize("ok", [True, False, None], ids=["worked", "failed", "still runs"])
+@pytest.mark.parametrize("step", [("bash", "python3 fill.py"), ("bash", "python3 -c \"wb.save('dist/rent.xlsx')\""), ("write_file", "../notes/one.md"),
+                                  ("mcp__drive__put_file", "rent.xlsx")], ids=["a script", "a script that says so", "write_file", "a connector"])
+def test_the_card_never_says_that_no_file_has_changed(turn, step, ok):
+    """A step can save where nobody looks, or save and then fail, so that no changed file was found is no proof that there is none."""
+    w = turn("Correct the rent")
     w.look()
+    w.step(*step, ok=ok)
+    w.work(4 if ok is None else 0)
+    w.work(11 - w.total / 60)
+    card, = w.cards_said()
+    assert not {"none", "file"} & set(card) and card["blocked"] == ("The current step has been running for 10 min." if ok is None else "")
+
+
+@pytest.mark.parametrize("place", ["dist", ".drafts", "../another folder", ""])
+def test_a_file_is_called_missing_only_when_it_is(turn, place):
+    """It is in dist, a step failed on it, and the card said: There is no rent.xlsx in this chat's folder."""
+    w = turn("In rent.xlsx change cell B4 to 120")
+    w.agent.ws.extra_roots = [w.folder.parent / "another folder"]
+    if place:
+        (w.folder / place).mkdir(parents=True)
+        _made(w, f"{place}/rent.xlsx", b"x")
+        os.utime(w.folder / place / "rent.xlsx", (1e9, 1e9))
+    w.step("bash", "python3 fill.py rent.xlsx", False)
     w.work(11)
-    assert w.cards_said()[-1]["none"]
-    p = turn("Change the title in index.html to Falcon")
-    p.look()
-    _made(p, "titles.json", b"{}")
-    p.step("bash", "sed -i s/a/b/ titles.json")
-    p.work(11)
-    assert "none" not in p.cards_said()[-1] and p.cards_said()[-1]["blocked"] == ""
-    q = turn("What is a covenant?")
-    q.work(11)
-    assert "none" not in q.cards_said()[-1] and q.cards_said()[-1]["blocked"] == ""      # an answer was asked for, not a file
+    card, = w.cards_said()
+    assert card["blocked"] == ("" if place else "There is no rent.xlsx in this chat's folder.")
+
+
+@pytest.mark.parametrize("ask", ["Correct the rent in dist: it is 120", "Corrige le loyer dans dist : 120", "صحح الإيجار في المجلد dist: القيمة 120"], ids=["en", "fr", "ar"])
+def test_nor_does_the_answer_that_meshpool_gives_itself(turn, ask):
+    w = turn(ask)
+    w.look()
+    (w.folder / "dist").mkdir()
+    _made(w, "dist/rent.xlsx", b"x")
+    said = w.no_words()
+    assert not re.search(r"no file|was changed|لم يتغير", said) and re.search("[\u0600-\u06ff]" if "صحح" in ask else "Send the request again", said)
 
 
 def test_an_old_picture_in_the_folder_is_not_of_this_turn(turn):
@@ -211,7 +234,7 @@ def test_an_old_picture_in_the_folder_is_not_of_this_turn(turn):
     os.utime(w.folder / "logo.png", (1e9, 1e9))
     w.work(11)
     card, = w.cards_said()
-    assert "file" not in card and card["none"]
+    assert "file" not in card
 
 
 def test_a_file_that_a_command_saved_on_the_desktop_counts(turn, tmp_path):
@@ -266,7 +289,7 @@ def test_the_folder_is_walked_only_when_the_card_is_due(turn, monkeypatch):
     w.work(9)
     assert not walks
     w.work(60)
-    assert 1 <= len(walks) <= 2                          # an Office file, a PDF or a picture; and if none, any file
+    assert 1 <= len(walks) <= 2                          # at the first look, and for the card
 
 
 # ---- what is in the way -----------------------------------------------------------------------------------------------------
@@ -399,7 +422,7 @@ def test_what_was_tried_is_counted_from_the_steps(turn):
     card = _card(w)
     assert card["tried"] == ["Tries to change or save a file: 3 (failed: 2)", "Files opened, listed or searched: 2",
                              "Pages read or searched on the web: 1"]
-    assert card["blocked"] == "The change was tried, but nothing is saved in the folder yet."
+    assert card["blocked"] == ""
     f = turn("In plan.xlsx change cell B4 to 120")
     for ok in (True, False, False, False):
         f.step("bash", "python3 fix.py", ok)
@@ -607,11 +630,11 @@ def test_the_terminal_says_it_too():
     from meshpool_harness.agent import tui
     out = io.StringIO()
     t = tui.Terminal(out=out, width=80)
-    t.emit({"type": "checkin", "id": "ci-1", "mins": 10, "none": True, "tried": ["Commands run: 4 (failed: 2)"],
+    t.emit({"type": "checkin", "id": "ci-1", "mins": 10, "tried": ["Commands run: 4 (failed: 2)"],
             "blocked": "plan.xlsx is open in another program (for example Word or Excel). Close it there so that it can be changed."})
     t.emit({"type": "checkin_done", "id": "ci-1", "choice": "keep"})
     said = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", out.getvalue()).split())
-    assert "10 min of work, and no file has changed yet" in said and "press Ctrl+C to stop it" in said
+    assert "10 min of work so far. The work goes on" in said and "press Ctrl+C to stop it" in said
     assert "Commands run: 4 (failed: 2)" in said and "Close it there" in said and "ci-1" not in said
     out.seek(0), out.truncate()
     t.emit({"type": "checkin", "id": "ci-2", "mins": 10, "file": "plan.xlsx", "path": "plan.xlsx", "tried": ["Commands run: 4"], "blocked": ""})

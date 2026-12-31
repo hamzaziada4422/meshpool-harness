@@ -182,6 +182,78 @@ def test_an_answer_that_comes_too_late_or_twice_does_nothing(chat, A):  # noqa: 
     assert not [e for e in s.events[n:] if e["type"] in ("interrupted", "checkin")]
 
 
+# ---- a file that is saved where the card does not look ---------------------------------------------------------------------
+SET = "python3 -c \"from openpyxl import load_workbook as L; w=L('{p}'); w.active['B4']=120; w.save('{p}')\""
+NEW = "python3 -c \"from openpyxl import Workbook as W; w=W(); w.active['B4']=120; w.save('{p}')\""
+PLACES = {"script, cd into the added folder": lambda o: ("bash", {"command": f"cd '{o}' && " + SET.format(p="rent.xlsx")}),
+          "script, whole path in the added folder": lambda o: ("bash", {"command": SET.format(p=o / "rent.xlsx")}),
+          "script, dist": lambda o: ("bash", {"command": "mkdir -p dist; " + NEW.format(p="dist/rent.xlsx")}),
+          "edit_office_file in the added folder": lambda o: ("mcp__meshpool-office__edit_office_file", {
+              "path": str(o / "rent.xlsx"), "in_place": True, "operations": [{"op": "set_cell", "sheet": "Sheet", "cell": "B4", "value": 120}]})}
+
+
+def _says_nothing_untrue(s):
+    """One card. It names the saved file, or says only how long the work has taken: never that nothing has changed."""
+    card, = _said(s, "checkin")
+    assert card["blocked"] == "" and "none" not in card and set(card) >= {"mins", "tried"}, card
+
+
+@pytest.fixture
+def other():
+    """A second folder of the person's, added to the chat."""
+    o = Path.home() / "the other folder"
+    o.mkdir(parents=True, exist_ok=True)
+    return o
+
+
+@pytest.mark.parametrize("ask", ["Correct the rent in the other folder: it is 120", "In rent.xlsx change cell B4 to 120"], ids=["no name", "named"])
+@pytest.mark.parametrize("how", PLACES)
+def test_a_workbook_saved_elsewhere_is_not_denied(chat, other, how, ask):
+    """The rent was 120 on the disk, and the card said: The change was tried, but nothing is saved in the folder yet."""
+    from openpyxl import Workbook, load_workbook
+    Workbook().save(other / "rent.xlsx")
+    s = chat(9, lambda n: PLACES[how](other) if n == 0 else None, after=1.5)
+    s.agent.ws.extra_roots = [other]
+    s.send(ask)
+    _over(s)
+    assert load_workbook((s.proj / "dist" if "dist" in how else other) / "rent.xlsx").active["B4"].value == 120
+    _says_nothing_untrue(s)
+
+
+@pytest.mark.parametrize("rel", ["guide.md", ".github/workflows/ci.yml", "dist/index.js", "build/report.txt"])
+@pytest.mark.parametrize("how", ["write_file", "bash"])
+def test_a_text_saved_in_a_folder_nobody_looks_in_is_not_denied(chat, how, rel):
+    step = ("write_file", {"path": rel, "content": "on: push\n"}) if how == "write_file" else (
+        "bash", {"command": f"mkdir -p $(dirname {rel}); echo 'on: push' > {rel}"})
+    s = chat(9, lambda n: step if n == 0 else None, after=1.5)
+    s.send(f"Set up {Path(rel).name} so that it runs on every push")
+    _over(s)
+    assert (s.proj / rel).read_text().strip() == "on: push"
+    _says_nothing_untrue(s)
+
+
+@pytest.mark.parametrize("how", ["write_file", "bash"])
+def test_notes_saved_one_by_one_in_another_folder_are_not_denied(chat, other, how):
+    def step(n):
+        return ("write_file", {"path": str(other / f"note{n}.md"), "content": "new\n"}) if how == "write_file" else (
+            "bash", {"command": f"echo new > '{other}/note{n}.md'"})
+    s = chat(9, step, after=1.5)
+    s.agent.ws.extra_roots = [other]
+    s.send("Write one note per supplier in the other folder")
+    _over(s)
+    assert len(list(other.glob("note*.md"))) == 9
+    _says_nothing_untrue(s)
+
+
+def test_the_model_is_not_told_that_nothing_was_changed(chat, A):  # noqa: F811
+    s = chat(200, lambda n: ("bash", {"command": "mkdir -p dist; echo x > dist/index.js"}) if n == 0 else None)
+    s.send("Set up index.js")
+    A.session_action(s.id, "checkin", {"id": _card(s)["id"], "choice": "have"})
+    _over(s, 15)
+    last = json.dumps(s.srv.asked[-1])
+    assert "Tools are off" in last and "No file was changed" not in last and "only when the steps above show it" in last
+
+
 def test_the_card_is_in_the_page_in_both_languages():
     js = (UI / "app.js").read_text(encoding="utf-8")
     assert 'case "checkin"' in js and "/checkin" in js
@@ -189,3 +261,4 @@ def test_the_card_is_in_the_page_in_both_languages():
     keys = [k for k in en if k.startswith("checkin.")]
     assert len(keys) >= 4 and all(re.search("[\u0600-\u06ff]", ar.get(k, "")) for k in keys)
     assert not [en[k] for k in keys if re.search("[—–]", en[k])]
+    assert not [t[k] for t in (en, ar) for k in keys if re.search("no file|[Nn]othing is|لم يتغير أي|لم يكن أي|لم يُحفظ شيء", t[k])]      # never known

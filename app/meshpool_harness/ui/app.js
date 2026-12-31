@@ -2728,7 +2728,7 @@ function evStoppedPart(ev, cur, add) {
 // Ten minutes of work without an answer (agent/check_in.py): which file is saved already, else what was tried and what is in the
 // way, and three choices. The work goes on while it stands, and nothing happens when nobody presses.
 // ... or a file has been saved again and again: saves says how often.
-const ciHead = (k, ev) => T(`checkin.${k}${ev.saves ? "_saves" : ev.file ? "_file" : ev.none ? "" : "_time"}`, {n: ev.saves || ev.mins, name: MP_LANG === "ar" ? `\u2068${ev.file}\u2069` : ev.file});
+const ciHead = (k, ev) => T(`checkin.${k}${ev.saves ? "_saves" : ev.file ? "_file" : "_time"}`, {n: ev.saves || ev.mins, name: MP_LANG === "ar" ? `\u2068${ev.file}\u2069` : ev.file});
 function evCheckin(ev, cur, add) {
   const tried = (ev.tried || []).map(x => `<li dir="auto">${esc(x)}</li>`).join("");
   const btns = ["keep", "have", "stop"].map(c => `<button class="btn" type="button" data-ci="${c}">${esc(T("checkin." + c))}</button>`).join("");
