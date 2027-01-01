@@ -448,3 +448,38 @@ def test_references_that_may_be_a_list_or_results_stay_and_are_asked_about(lines
 @pytest.mark.parametrize("lines, name", [((("Output", "Cell"), *OUT), "Guide"), ((("Output", "Where it stands"), *OUT), "Guide"), ((("Output", "Goes to"), *OUT), "Map")])
 def test_a_list_that_says_it_names_cells_is_not_asked_about(lines, name, tmp_path):
     assert told(tmp_path, book(**{name: rows(1, *lines)}, Valuation=VALUATION)) == []
+
+
+# ---------------------------------------------------------------- a purchase among the sales of a stock ledger
+def stock(moves, cost="=G{p}", amount=False):
+    w = rows(1, ("Date", "What", "Units", "Amount" if amount else "Cost per unit", "Units after", "Value after", "Average cost"))
+    for k, (day, what, units, price) in enumerate(moves, 2):
+        p = k - 1
+        d = price * units if amount and price else price or (f"=C{k}*G{p}" if amount else cost.format(p=p))
+        v = f"D{k}" if amount else f"C{k}*D{k}"
+        w |= rows(k, (day, what, units, d, f"=C{k}" if k == 2 else f"=E{p}+C{k}", f"={v}" if k == 2 else f"=F{p}+{v}", f"=F{k}/E{k}"))
+    return book(Stock=w)
+
+
+DAYS = [f"2025-{m:02d}-28" for m in range(1, 13)]
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+MANY = [400, 300, -260, 240, -310, -120, 360, -330, -50]
+ONCE = [400, -30, -30, -30, 240, -30, -30, -30, -30]
+
+
+@pytest.mark.parametrize("days", [DAYS, [f"{m} 2025" for m in MONTHS]], ids=["days", "months"])
+@pytest.mark.parametrize("units", [MANY, ONCE], ids=["many purchases", "one purchase"])
+@pytest.mark.parametrize("more", [{}, {"cost": "=F{p}/E{p}"}, {"amount": True}], ids=["the average before", "value over units", "the amount"])
+def test_a_price_paid_in_a_stock_ledger_is_no_fault(days, units, more, tmp_path):
+    got = told(tmp_path, stock([(d, "Bought" if u > 0 else "Sold", u, 7 + k / 10 if u > 0 else None) for k, (d, u) in enumerate(zip(days, units))], **more))
+    assert faults(got) == [] and all(fix is None for *_, fix in got), got
+
+
+@pytest.mark.parametrize("cells, at", [
+    (rows(1, ("Item", "Units", "Price", "Amount"), *[(f"Item {k}", k + 1, 9 + k, f"=B{k}*C{k}") for k in range(2, 11)]), "D6"),
+    (rows(1, ("Entry", "In", "Out", "Balance"), *[(f"Entry {k}", 100 + k, 40 + k, f"=B{k}-C{k}" if k == 2 else f"=D{k - 1}+B{k}-C{k}") for k in range(2, 11)]), "D6"),
+    (rows(1, ("Month", "Opening", "In", "Out", "Closing"), *[(f"{m} 2026", 50 if k == 2 else f"=E{k - 1}", 100 + k, 40 + k, f"=B{k}+C{k}-D{k}") for k, m in enumerate(MONTHS, 2)]), "B6")],
+    ids=["an invoice", "a running balance", "an opening balance"])
+def test_a_figure_typed_over_the_formula_of_its_list_is_still_a_fault(cells, at, tmp_path):
+    got = told(tmp_path, book(List=cells | {at: 5000}))
+    assert ("typed", f"List!{at}") in faults(got), got
