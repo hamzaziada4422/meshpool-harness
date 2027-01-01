@@ -51,3 +51,9 @@ def test_the_guide_names_every_proof_and_stays_short():
 def test_help_answers_for_each_part(cls):
     for name in _public(cls) - {"fault", "cover", "section"}:
         assert len(inspect.getdoc(getattr(cls, name)) or "") > 25, name
+
+
+def test_the_guide_shows_each_exhibit_over_the_whole_page():
+    """1 Jan 2027: a weak writer copies the examples. Each of them stood in a part of the page with something beside it, so each page had a panel."""
+    for name in ("reasons", "bars", "line", "bridge", "scatter", "table", "compare", "case", "plan"):
+        assert set(re.findall(rf"\bp\.{name}\(([^,]+),", GUIDE)) == {"p.body"}, name
