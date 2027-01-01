@@ -807,7 +807,7 @@ class Deck:
 
         for p in pages:
             if _chart_says_nothing_new(p):
-                say(p.n, "chart", "leave the chart out or show what the figures don't: over time, by part, against a limit")
+                say(p.n, "chart", "show what the figures don't, over time, by part or against a limit, or leave the chart out")
             nwords, most = _page_words(p), 180 if any(kind == "reasons" for kind, _, _ in p.made) else 110         # the page of reasons is the whole case, for who reads no other
             if nwords > most:
                 say(p.n, "words", f"this page has {nwords} words: cut to at most about {most}")
@@ -831,7 +831,7 @@ class Deck:
             elif p.hole and not _calm(p):
                 share, last, wide = p.hole
                 say(p.n, "empty", f"{share:.0%} of the page is empty under {last.what}, beside what goes on: " + (
-                    "give the exhibit more of the width, with p.body.cols(3, 1)" if last.pane or last.what.startswith("the text")
+                    "leave the words out, or give the exhibit more of the width with p.body.cols(3, 1)" if last.pane or last.what.startswith("the text")
                     else "put it over the rest of the page, with p.body.rows(1, 3)" if last.what.startswith("the headline")
                     else "put the two one under the other, with p.body.rows(1, 1), or leave out the one that the title does not need"))
             for what in p.remarks:
@@ -2285,8 +2285,8 @@ class Page:
         for k, part in short:
             chart, figures = any(p.what.startswith("the chart") for p in self.parts), k.parts[0].what.startswith("the headline figures")
             self.fault(f"{k.parts[0].what} {'fill' if figures else 'fills'} only about {max(5, 5 * round(20 * part))}% of the height beside {'them' if figures else 'it'}: "
-                       + ("put them over the rest of the page, with t, b = p.body.rows(1, 3)" if figures else "say what caused the figures and what follows"
-                          + (", or give the chart the whole width" if chart else ", or give the rest of the page the whole width")))
+                       + ("put them over the rest of the page, with t, b = p.body.rows(1, 3)" if figures else f"leave it out and give {'the chart' if chart else 'the rest of the page'} the whole width"
+                          + ", or say what caused the figures and what follows"))
 
     def _sums_up(self, p):
         """Whether this panel stands under the page as a summary: something other than panels is above it. What is also above the chart
@@ -2375,9 +2375,9 @@ class Page:
         self._add(f"the text {_plain(head or paras[0])[:40]!r}", box, [*heads, body], high, put, lambda step: high(step, AIR))
 
     def panel(self, box, *points, head=""):
-        """What the chart or table beside it means, in one to four points: the cause, what follows, what is asked. Never its figures again, and
-        never under the rest of a page. A point about something that mark= brings out can name it, {"Leeds": "Its largest customer left"}: two such
-        points and more have a number, here and at the mark."""
+        """What the chart or table beside it can't say, in one to three points: the cause, what follows. Most pages need none: say it in the title
+        and give the exhibit the whole page. Each claim has its own figure, never one that the exhibit shows. Never under the rest of a page.
+        Where two marks each need a word of their own, name them: {"Leeds": "Its largest customer left", "Hull": "A third shift since May"}."""
         self._panel(box, *points, head=head)
 
     def _panel(self, box, *points, head="", new=True):
@@ -2434,7 +2434,7 @@ class Page:
         self.points += [(self._said(names[p]), k, number) for k, p in enumerate(points) if p in names]
 
     def reasons(self, box, *items):
-        """Two to four reasons for the title, the first page of a longer deck: (claim, support, first words of the title of the page that proves it).
+        """Two to four reasons for the title, over the whole first page of a longer deck: (claim, support with its figure, first words of the title of the page that proves it).
         save() finds that page, writes its number and links it, so a page can move. Support and page may be left out."""
         example = 'p.reasons(p.body, ("Leeds loses money", "Six years in a row", "Leeds loses"), ("June is cheap", "The lease ends then", "The lease ends"))'
         _in_a_box(box)
@@ -3006,7 +3006,7 @@ class Page:
 
     def table(self, box, rows, widths=None, total=False, mark=(), size=None, title=""):
         """rows[0] is the header. Columns of figures are set right by themselves. title: what it shows and its unit, when the
-        header's first cell does not say it. total=True: the last row is the total. mark: numbers of the rows (header 0) to
+        header's first cell does not say it. Two or three figures are better drawn. total=True: the last row is the total. mark: numbers of the rows (header 0) to
         bring out, or their first words, five at most. widths: shares, such as [3, 1, 1]."""
         title, rows, mark = self._said(title), [self._said(list(r)) for r in rows], self._said(mark)
         self.made.append(("table", box, {"title": title, "rows": rows, "mark": mark}))
@@ -3153,7 +3153,7 @@ class Page:
         """Columns, or bars lying down with across=True. series: {"Budget": [..], "Actual": [..]}; the last one is the one that
         speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line.
         stacked: True, or "100%" for the share each part has in its column, worked out here from the amounts.
-        mark: up to five names to bring out: "2025", a series, or ("2025", "Rent") for one bar of a group or one part of a stack.
+        mark: the one the title speaks of, "2025", a series, or ("2025", "Rent") for one bar of a group or one part of a stack; up to five.
         split=True: a small chart for each series, up to twelve, all on one scale. Returns the list of them.
         A range is a pair: {"Value": [(167, 211), (178, 222)], "Offer": [176, 176]}. It lies from the one to the other, and a series
         that never changes is a dashed line across all of them. An offer that is a range itself, "Offer": [(230, 250)] * 4, stands over them and is a band across them.
@@ -3512,7 +3512,7 @@ class Page:
     def line(self, box, names, series, title="", fmt="", low=None, mark=(), split=False):
         """Lines over time; the last series is the one that speaks and the last point of each is labelled. A series that never
         changes is a limit, drawn dashed. low: where the axis starts, when it should not be worked out from the figures.
-        mark: up to five names to bring out: a line, "2024", or ("2024", "Leeds") for one point of one line.
+        mark: what the title speaks of: a line, "2024", or ("2024", "Leeds") for one point of one line; up to five.
         split=True: a small chart for each line, up to twelve, all on one scale. Returns the list of them."""
         title, names = self._said(title), self._said(list(names))
         series = self._plotted("line", names, series, title, fmt)
@@ -4403,7 +4403,7 @@ class Page:
     def scatter(self, box, points, title="", x="", y="", fmt="", mark=(), corners=()):
         """Points on two measures: {"Leeds": (3, 0.6), "Hull": (7, 4.1)}. x and y: what they measure, with the unit; "Ease, 0 to 10" also
         sets the ends of that axis. A third figure is the size of the dot: the title says what it stands for.
-        mark: up to five names to bring out; with a panel on the page they get numbers, and the panel's points the same ones.
+        mark: the names the title speaks of, up to five.
         corners: four names make a two-by-two, from the top left as the page is seen, the top row first, in a right-to-left deck too:
         ["Later", "Now", "Leave", "Refit"]. The one with most of the marked points is tinted. The lines between them stand in the middle
         of each axis: at 5 on "Ease, 0 to 10", and at 6 when it says "Ease, 0 to 12".
@@ -7262,7 +7262,7 @@ _CUR_NAMED = re.compile(r"[$€£¥]|\b(?!(?:" + _CUR_WORDS + r")\b)(?:" + _CUR_
 
 
 def _chart_says_nothing_new(page):
-    """A bars chart of one or two bars, or whose every value already stands in a table or the headline figures."""
+    """A bars chart of one or two bars that is not the whole page, or whose every value already stands in a table or the headline figures."""
     charts = [given for kind, _, given in page.made if kind == "bars"
               and not any(isinstance(v, (list, tuple)) for vs in (given.get("series") or {}).values() for v in vs)]          # ranges are the comparison
     if not charts or any(kind == "panel" for kind, *_ in page.made):         # a panel says why: that is not in the figures
@@ -7290,8 +7290,8 @@ def _chart_says_nothing_new(page):
     ranks_shown = _table_and_headline_refs(tabled) if rank_series else []
     for given in charts:
         series, names = given.get("series") or {}, given.get("names") or []
-        if len(series) == 1 and len(names) <= 2:
-            return True
+        if len(series) == 1 and len(names) <= 2 and not (len(names) == 2 and page.body and len(page.made) == 1 and page.made[0][1].w * page.made[0][1].h > 0.9 * page.body.w * page.body.h):
+            return True                                      # two bars over the whole page are the comparison that its title names
         vals = [(name, v) for name, vs in series.items() for v in vs if v is not None]
         if vals and (shown or ranks_shown) and not (wide and len(series) == 1 and len(names) >= 4) and all(
                 _chart_amount_shown(v, given.get("title") or "", ranks_shown if name in rank_series else shown) for name, v in vals):
@@ -7366,10 +7366,10 @@ def _chart_amount_shown(v, title, refs):
     return False
 
 
-_ROOM_LEFT = {"reasons": "say under each claim what proves it, in a sentence or two, and beside the reasons what the reader has to decide",
+_ROOM_LEFT = {"reasons": "say under each claim what proves it, in a sentence or two with its figure",
               "case": "a further result with its figure, or a chart of what changed beside the case",
-              "plan": "join it with another page, or show beside the plan what it rests on",
-              "compare": "join it with another page, or say beside the table what decides the choice",
+              "plan": "join it with another page",
+              "compare": "join it with another page, or add the measures that are missing",
               "steps": "join it with another page",
               "timeline": "join it with another page",
               "table": "add what the title is measured against as a column, such as last year or the budget, or join it with another page"}

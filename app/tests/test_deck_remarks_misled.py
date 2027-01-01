@@ -130,6 +130,16 @@ def test_chart_remark_keeps_short_and_repeated_charts():
     assert _chart_says_nothing_new(p)
 
 
+def test_two_bars_over_the_whole_page_are_its_comparison():
+    d = Deck()
+    p = d.page("The offer pays 9.1 times EBITDA, and peers trade at 7.7 times")
+    p.bars(p.body, ["Peers", "Offer"], {"Multiple": [7.7, 9.1]}, title="Value to EBITDA, times")
+    assert not _chart_says_nothing_new(p)
+    p = d.page("The offer pays 9.1 times EBITDA")
+    p.bars(p.body, ["Offer"], {"Multiple": [9.1]}, title="Value to EBITDA, times")
+    assert _chart_says_nothing_new(p)
+
+
 def test_chart_remark_keeps_a_chart_that_plots_the_ranks_in_the_table():
     d = Deck()
     p = d.page("The yards changed places")
