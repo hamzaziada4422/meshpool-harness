@@ -777,3 +777,90 @@ def test_an_install_cut_off_at_its_start_is_not_blamed_for_an_older_one(monkeypa
         AU.begin_apply()
     _started_again()
     assert AU._ST["state"] == "ready" and AU._ST["error"] != "old", AU._ST
+
+
+def test_a_result_that_comes_after_the_app_has_opened_counts_too(monkeypatch, tmp_path):
+    """The old app was opened by hand while the helper still removed the version that had not started."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    now = [1_700_000_000.0]
+    monkeypatch.setattr(AU.time, "time", lambda: now[0])
+    staged = Path(AU._ST["staged"])
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    shutil.rmtree(staged)                                              # the helper has it
+    _started_again()
+    (AU.udir() / "result.json").write_text(json.dumps({"ok": False, "message": "the old one was put back", "rolled_back": True,
+                                                       "sha256": state["sha"]}), encoding="utf-8")
+    assert AU.status(consume=True)["last_result"]["rolled_back"]
+    now[0] += AU.BACKOFF_MAX + 1
+    AU.tick()
+    assert AU._ST["state"] == "ready"
+    AU.on_quit()
+    assert len(launched) == 1 and "the old one was put back" in AU._ST["error"]
+
+
+def test_no_version_that_was_put_back_is_ever_forgotten(monkeypatch, tmp_path):
+    _setup_mac(monkeypatch, tmp_path)
+    for i in range(60):
+        AU._put_back(f"{i:064x}", "the old one was put back")
+    _started_again()
+    assert all(AU._did_not_start(f"{i:064x}") for i in range(60))
+
+
+def test_an_older_check_does_not_remove_a_newer_update(monkeypatch, tmp_path):
+    """It looked at the mended files of the version that waited, while another check downloaded the next version."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    AU._note(put_back={state["sha"]: "the old one was put back"})
+    nested = []
+
+    def sums(v):
+        if not nested:
+            nested.append(1)
+            state["payload"] = b"the next version"
+            state["sha"] = hashlib.sha256(state["payload"]).hexdigest()
+            state["tags"], state["newest"] = ["v0.2.0", "v0.3.0"], "v0.3.0"
+            AU.tick()
+            assert AU._ST["state"] == "ready" and AU._ST["tag"] == "v0.3.0"
+            return {"Meshpool.dmg": "0" * 64}
+        return {"Meshpool.dmg": state["sha"]}
+    monkeypatch.setattr(U, "_sums", sums)
+    AU.tick()
+    assert AU._ST["state"] == "ready" and AU._ST["tag"] == "v0.3.0" and Path(AU._ST["staged"]).exists()
+
+
+def test_a_mended_release_with_another_file_name_is_downloaded(monkeypatch, tmp_path):
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    AU._note(put_back={state["sha"]: "the old one was put back"})
+    state["payload"] = b"replacement dmg bytes"
+    state["sha"] = hashlib.sha256(state["payload"]).hexdigest()
+    new = {"Meshpool-arm64.dmg": state["sha"]}
+    monkeypatch.setattr(U, "_asset", lambda v: {**v["assets"][0], "name": "Meshpool-arm64.dmg", "size": len(state["payload"])})
+    monkeypatch.setattr(U, "_sums", lambda v: new)
+    monkeypatch.setattr(U, "_fresh_sums", lambda v: new)
+    AU.tick()
+    assert AU._ST["state"] == "ready" and AU._ST["sha256"] == state["sha"] and not AU._ST["error"]
+
+
+def test_an_old_result_that_cannot_be_removed_is_not_about_the_next_version(monkeypatch, tmp_path):
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    (AU.udir() / "result.json").write_text(json.dumps({"ok": False, "message": "old", "rolled_back": True, "sha256": "f" * 64}),
+                                           encoding="utf-8")
+    real = Path.unlink
+
+    def unlink(p, *a, **k):
+        if p.name == "result.json":
+            raise PermissionError(p)
+        return real(p, *a, **k)
+
+    class PowerCut(BaseException):
+        pass
+
+    def cut(*a, **k):
+        raise PowerCut
+    with monkeypatch.context() as m:
+        m.setattr(Path, "unlink", unlink)
+        m.setattr(AU, "launch_helper", cut)
+        with pytest.raises(PowerCut):
+            AU.begin_apply()
+    _started_again()
+    assert AU._ST["state"] == "ready" and AU._ST["error"] != "old", AU._ST
+    assert AU._did_not_start("f" * 64) and not AU._did_not_start(state["sha"])

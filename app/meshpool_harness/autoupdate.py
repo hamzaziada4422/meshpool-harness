@@ -292,9 +292,7 @@ def _load() -> None:
         if migrated:
             _persist()
         st = dict(_ST)
-    r = _read_result() or {}
-    if r.get("rolled_back"):                        # also when the new version, which had opened, already ended the entry
-        _put_back(r.get("sha256"), r.get("message") or "")
+    _last_result()                                  # also when the new version, which had opened, already ended the entry
     if st["state"] == "installing":
         _resolve_installing(st)
     elif st["state"] == "ready" and not _intact(st):
@@ -310,6 +308,8 @@ def _resolve_installing(st: dict) -> None:
         _go("idle", **{**_ENTRY, "tag": tag, "latest": st.get("latest") or tag.lstrip("v")}, need_installer=None)
         return
     r = _read_result() or {}
+    if r.get("sha256") and r["sha256"] != st.get("sha256"):     # an older one that could not be removed
+        r = {}
     msg = (r.get("message") or "").strip() or "The update did not finish."
     n = int(st.get("install_failures") or 0) + 1
     if r.get("rolled_back"):
@@ -329,10 +329,11 @@ def _put_back(sha, why: str) -> None:
     with _LOCK:
         seen = {k: v for k, v in (_ST.get("put_back") or {}).items() if k != sha}
         if sha and (_ST.get("put_back") or {}).get(sha) != why:
-            _note(put_back=dict([*seen.items(), (sha, why)][-50:]))
+            _note(put_back=dict([*seen.items(), (sha, why)]))
 
 
 def _did_not_start(sha) -> bool:
+    _last_result()                                  # the helper may have written it after this app was opened
     return bool(sha) and sha in (_ST.get("put_back") or {})
 
 
@@ -382,6 +383,8 @@ def _last_result(consume: bool = False) -> dict | None:
     p = udir() / "result.json"
     with _LOCK:                                     # or a result that an install removes meanwhile is written back
         r = _read_result()
+        if (r or {}).get("rolled_back"):
+            _put_back(r.get("sha256"), r.get("message") or "")
         if r is None or r.get("seen"):
             return None
         if consume:
@@ -1241,11 +1244,11 @@ def _code_update(v: dict, base: dict) -> bool:
 
 
 def _mended(s: dict, v: dict) -> bool:
-    """Whether this entry holds files that did not start once, and the release has others now under the same name."""
+    """Whether this entry holds files that did not start once, and the release has others now under the same version."""
     if not _did_not_start(s.get("sha256")):
         return False
     try:
-        new = (U._sums(v) or {}).get(Path(s.get("file") or "").name)
+        new = (U._sums(v) or {}).get((U._asset(v) or {}).get("name"))
     except Exception:  # noqa: BLE001
         return False
     return bool(new) and new != s["sha256"]
@@ -1318,7 +1321,7 @@ def tick(force: bool = True, manual: bool = False) -> dict:
             if _intact(s) and not _mended(s, v):
                 return status()
             with _LOCK:
-                if _ST.get("state") != "ready":                 # "Restart to update" was pressed meanwhile
+                if any(_ST.get(k) != s.get(k) for k in ("state", "tag", "sha256")):     # the button, or another check
                     return status()
                 _drop(s)                                        # M10-04: its files are gone, or were mended: download again
         elif U._key(v["tag"]) <= U._key(tag):
