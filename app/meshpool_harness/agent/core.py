@@ -10021,7 +10021,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 detail = CW.SCHEDULE_NOTE + DETAILS_MARK + json.dumps(args, indent=1, ensure_ascii=False)[:3000]
             if tool == "memory_forget" and isinstance(args.get("text"), str):      # the sentence that goes, not the call
                 from meshpool_harness import assistant as AS
-                detail = ("\n".join(f["text"] for f in AS.to_forget(args["text"], str(self.root))) or args["text"])[:3000]
+                detail = ("\n".join(f["text"] for f in AS.to_forget(args["text"], AS.chat_scope(getattr(self.mcp, "chat", ""), str(self.root)))) or args["text"])[:3000]
         outside_edit = kind == "edit" and group == "edit" and not self._edit_inside(name, args)
         if outside_edit:
             where = [os.path.relpath(p, str(self.root)) if not self._outside_path(p) else p

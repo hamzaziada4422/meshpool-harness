@@ -254,10 +254,10 @@ def _MS():
     return MS
 
 
-def memory(root: str = "") -> str:
+def memory(scope: str = "") -> str:
     """Saved facts for every chat: the active, everywhere-scope facts, one "- fact" line each (Memory v3 store). With a
-    chat's folder, what is remembered for that chat's own project stands under them."""
-    here = _MS().lines(project_scope(root)) if root else []
+    `scope` (chat_scope), what is remembered for that chat's own project stands under them."""
+    here = _MS().lines(scope) if scope else []
     return "\n\n".join(x for x in (_MS().text("everywhere"), "Only in this project:\n" + "\n".join("- " + n for n in here) if here else "") if x)
 
 
@@ -270,6 +270,21 @@ def project_scope(root: str) -> str:
         swallowed(_e, "assistant.project_scope")
         pid = ""
     return f"project:{pid}" if pid else _folder_scope(root)
+
+
+def chat_scope(chat: str, root: str) -> str:
+    """Where what is remembered for the project of this chat is kept, or "" when that isn't certain. The chat's own record
+    says which project it is in. A folder says it only when it was made for the chat or belongs to no project: two projects
+    can share a linked folder, and a chat can be taken out of its project and still work there."""
+    from meshpool_harness import project_store as PS
+    from meshpool_harness.ui.agent_api import read_meta
+    m = read_meta(chat) if chat else {}
+    if m.get("incognito") or m.get("project_unbound") or not root:
+        return ""
+    if m.get("project_id"):
+        return f"project:{m['project_id']}"
+    at = project_scope(root)
+    return at if at == _folder_scope(root) or PS.is_scratch(root) else ""
 
 
 def set_memory(text: str, base: str | None = None):
@@ -290,10 +305,10 @@ def remember(fact: str, kind: str = "stated", source: dict | None = None, scope:
     return "Saved to memory." if made else "Already in memory."
 
 
-def saved_beside(said: str, fact: str, root: str = "") -> str:
+def saved_beside(said: str, fact: str, scope: str = "") -> str:
     """What the memory tools answer after a save: `said`, and the saved lines nearest to the new one. "He pays everything
     now, correct that" left the old line beside the new one, and every later chat got both as facts. Nothing is removed here."""
-    near = _MS().nearest(fact, {"everywhere", project_scope(root)} if root else {"everywhere"}) if said.startswith("Saved") else []
+    near = _MS().nearest(fact, {"everywhere", scope}) if said.startswith("Saved") else []
     if not near:
         return said
     return (said + " Already saved, and closest to it:\n" + "\n".join("- " + f["text"] for f in near) + "\nIf the new line "
@@ -304,12 +319,11 @@ def _norm_fact(line: str) -> str:
     return re.sub(r"\s+", " ", line).strip().lstrip("-•* ").strip().rstrip(".").strip().lower()
 
 
-def to_forget(text: str, root: str = "") -> list[dict]:
+def to_forget(text: str, scope: str = "") -> list[dict]:
     """The saved lines forget() would take: those that say exactly this, else the one that matches it best, among the
-    lines for every chat and those of the project of the chat in `root`. Never another project's."""
+    lines for every chat and those of `scope` (chat_scope). Never another project's."""
     key = _norm_fact(text or "")
-    scopes = {"everywhere", project_scope(root)} if root else {"everywhere"}
-    facts = [(f, _norm_fact(f["text"])) for f in _MS().load() if f["scope"] in scopes and f["status"] == "active"] if key else []
+    facts = [(f, _norm_fact(f["text"])) for f in _MS().load() if f["scope"] in ("everywhere", scope) and f["status"] == "active"] if key else []
     drop = [f for f, n in facts if n == key]
     if not drop:
         near = [(difflib.SequenceMatcher(None, key, n).ratio(), f["id"], f) for f, n in facts if key in n]
@@ -321,14 +335,14 @@ def to_forget(text: str, root: str = "") -> list[dict]:
     return drop
 
 
-def forget(text: str, root: str = "") -> str:
+def forget(text: str, scope: str = "") -> str:
     """Archive the memory lines that say this (to_forget). They stay on the memory page, in Archived, so nothing is
     lost for good."""
     if not _norm_fact(text or ""):
         raise ValueError("Say what to forget.")
     MS = _MS()
     with MS._lock():
-        drop = to_forget(text, root)
+        drop = to_forget(text, scope)
         if not drop:
             return "Nothing in memory matched that."
         for f in drop:

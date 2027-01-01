@@ -248,6 +248,34 @@ def test_the_page_names_the_file_that_was_replaced(page):  # noqa: F811
     assert add(("Minutes 2023.txt", b"third paper"), ("Lease.txt", b"lease")) == "Replaced Minutes 2023.txt. File added"
 
 
+# ---------- what is remembered for a project, in a folder that two projects share -----------------------------------------------------------
+def test_the_memory_tools_of_a_chat_know_its_own_project_only(office, monkeypatch):
+    from meshpool_harness.agent import assistant_mcp_server as M
+    a, b = office.project(), office.project()
+    PS.memory_add(a, "Client A pays 1.2 million")
+    PS.memory_add(b, "The fee of the Bergen office is 0.9 million")
+    mine, theirs = office.chat(a), office.chat(b)
+    PS.update(b, description="used last")
+
+    def tool(s, name, **args):
+        monkeypatch.setenv("MESHPOOL_PROJECT", s.workdir)
+        monkeypatch.setenv("MH_CHAT_ID", s.id)
+        return M.TOOLS[name].fn(**args)
+    for s, own, other in ((mine, "Client A pays 1.2 million", "Bergen"), (theirs, "The fee of the Bergen office is 0.9 million", "Client A")):
+        said = tool(s, "memory_view")
+        assert own in said and other not in said
+    assert tool(mine, "memory_forget", text="The fee of the Bergen office is 0.9 million") == "Nothing in memory matched that." and "Bergen" in PS.memory(b)
+    # a note for another project's folder is saved there, and names none of its lines
+    far = PS.new_scratch(b)
+    assert tool(mine, "project_note", note="The fee of the Bergen office is 0.8 million", folder=far) == "Saved to this project's memory."
+    assert "The fee of the Bergen office is 0.9 million" in tool(theirs, "project_note", note="The fee of the Bergen office is 0.7 million")
+    # taken out of its project, or never in one: the folder alone doesn't say whose notes to show
+    for s in (mine, office.chat("", workdir=str(office.folder))):
+        A.write_meta(s.id, project_id="", project_unbound=s is mine)
+        assert tool(s, "memory_view") == "Memory is empty."
+    assert "Removed 1" in tool(theirs, "memory_forget", text="The fee of the Bergen office is 0.9 million") and "0.9" not in PS.memory(b)
+
+
 # ---------- the folder of a project was moved ------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("how", ["changed", "unlinked first", "the old one is still there"])
 def test_the_chats_of_a_project_go_on_in_the_new_place_of_its_folder(office, how):
