@@ -1,0 +1,162 @@
+"""What the last blind comparison of the new look showed: a legend that kept the grey, a limit drawn as two bars, a marker a month late, 2.1x for
+2.0497, and figures of titles and bridges behind "and 15 more places"."""
+import contextlib
+import io
+
+import pytest
+
+from deck_look import SIDES, IDS, charts, named, opened, plain, save, shapes
+import deck as D
+from deck import Deck
+
+
+def _made(tmp_path, draw, title="The lamp costs more than you may give", options=(), **look):
+    d = Deck(**look)
+    if options:
+        d.options(*options)
+        d.limits([])
+    p = d.page(title, source="Accounts 2026")
+    draw(p, p.body)
+    faults, _ = save(d, tmp_path / "m.pptx")
+    return opened(tmp_path / "m.pptx").slides[0], faults
+
+
+def _hue(form):
+    c = form.fill.fore_color
+    return c.theme_color, round(c.brightness, 2)
+
+
+# ------------------------------------------------------------------------------------------------ the legend and mark=
+def _bars(chart):
+    """[(colour in the legend, [the colour of each bar])] of each series."""
+    from pptx.oxml.ns import qn
+    out = []
+    for s in chart.plots[0].series:
+        own = {int(p.find(qn("c:idx")).get("val")) for p in s._element.iterfind(qn("c:dPt"))}
+        out.append((_hue(s.format), [_hue(s.points[j].format) if j in own else _hue(s.format) for j in range(len(s.values))]))
+    return out
+
+
+TWO = {"Budget": [5, 7, 6], "Actual": [4, 8, 9]}
+THREE = {**TWO, "Last year": [3, 5, 8]}
+
+
+@pytest.mark.parametrize("look", SIDES, ids=IDS)
+@pytest.mark.parametrize("series,mark,how,seen", [(TWO, ["York"], {}, {(0, 2), (1, 2)}), (THREE, ["Leeds", "York"], {}, {(i, j) for i in range(3) for j in (0, 2)}), (THREE, [("York", "Actual")], {}, {(1, 2)}),
+                                                  (TWO, ["York"], {"across": True}, {(0, 2), (1, 2)}), (THREE, ["York"], {"stacked": True}, {(i, 2) for i in range(3)})], ids=["two", "three", "one bar", "lying", "stack"])
+def test_the_legend_has_the_colour_of_what_is_brought_out(tmp_path, look, series, mark, how, seen):
+    """With mark= it kept the grey, and nothing on the page explained the two blues of the marked bars."""
+    slide, _ = _made(tmp_path, lambda p, box: p.bars(box, ["Leeds", "Hull", "York"], series, title="Sales, EUR m", mark=mark, **how), **look)
+    for i, (key, bars) in enumerate(_bars(charts(slide)[0])):
+        for j, hue in enumerate(bars):
+            assert (hue == key) == ((i, j) in seen or not any(i == x for x, _ in seen)), (i, j, key, bars)
+
+
+def test_an_option_keeps_its_full_colour_in_the_legend(tmp_path):
+    slide, _ = _made(tmp_path, lambda p, box: p.bars(box, ["2025", "2026"], {"Close Leeds": [2, 3], "Keep Leeds": [2.4, 1]}, title="Cash, EUR m", mark=["2026"]), options=("Close Leeds", "Keep Leeds"))
+    got = _bars(charts(slide)[0])
+    assert [key for key, _ in got] == [(D.MAIN, 0), (D.DARK, 0)] and all(bars[1] == key != bars[0] for key, bars in got)
+
+
+# ------------------------------------------------------------------------------------------------ a limit over two names
+@pytest.mark.parametrize("across", [False, True])
+@pytest.mark.parametrize("name", ["Your limit", "Covenant", "Limite de la banque", "الحد"])
+def test_a_limit_is_a_line_over_two_names_as_well(tmp_path, name, across):
+    slide, faults = _made(tmp_path, lambda p, box: p.bars(box, ["A wet book", "A broken lamp"], {name: [50, 50], "Damage": [30, 80]}, title="Damage, EUR", across=across))
+    assert faults == [] and [s.name for s in charts(slide)[0].plots[0].series] == ["Damage"]
+    assert [" ".join(s.text.split()) for s in named(slide, "Limit" if across else "Series name") if "50" in s.text] == [f"{name} 50"]
+
+
+@pytest.mark.parametrize("name", ["Orders over the limit", "Budget", "Hull", "الوحدة"])
+def test_two_equal_figures_under_another_name_stay_bars(tmp_path, name):
+    slide, _ = _made(tmp_path, lambda p, box: p.bars(box, ["2025", "2026"], {name: [50, 50], "Leeds": [30, 80]}, title="Orders"))
+    assert [s.name for s in charts(slide)[0].plots[0].series] == [name, "Leeds"]
+
+
+# ------------------------------------------------------------------------------------------------ a marker of a plan
+def _gate(tmp_path, when, look):
+    """Where the marker stands, as a share of the time from the start of the first task to the end of the last, 1 January 2027 to 31 December 2028."""
+    tasks = {"Money": [("Raise the price", "January 2027", "December 2027", "Ada"), ("Look for funders", "January 2028", "December 2028", "Ben")]}
+    slide, faults = _made(tmp_path, lambda p, box: p.plan(box, tasks, gates=[(when, "Cut starts")]), **look)
+    bars, stone = [s for s in shapes(slide) if s.name.startswith("Bar, ")], named(slide, "Gate")[0]
+    first, last = min(b.x for b in bars) - 0.01, max(b.r for b in bars) + 0.01
+    at = (stone.mx - first) / (last - first)
+    assert faults == []
+    return 24 * (1 - at if look.get("rtl") else at)                          # months since 1 January 2027
+
+
+@pytest.mark.parametrize("look", SIDES, ids=IDS)
+@pytest.mark.parametrize("when,least,most", [("January 2028", 12.3, 12.7), ("1 January 2028", 11.95, 12.1), ("end of January 2028", 12.9, 13.1), ("Q1 2028", 13.3, 13.7), ("2028", 17.8, 18.2)])
+def test_a_marker_stands_in_the_month_it_names(tmp_path, look, when, least, most):
+    """ "January 2028" stood at the end of it, where one reads February, for a cut that starts on 1 January."""
+    assert least <= _gate(tmp_path, when, look) <= most
+
+
+# ------------------------------------------------------------------------------------------------ a sum and its rounding
+def _said(tmp_path, figures, text="", draw=None, title="The debt stays below the limit of the bank"):
+    d = Deck()
+    d.given(text=text or "The notes of the finance team.")
+    d.figures(figures)
+    p = d.page(title, source="Accounts 2026")
+    (draw or (lambda p: p.text(p.body, "Words without a figure.")))(p)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        d.save(tmp_path / "s.pptx")
+    return out.getvalue().splitlines()
+
+
+@pytest.mark.parametrize("says,how,right", [("2.1x", "310 / 151.239", "2.0x"), ("2.1x", "310 / (43 + 48 + 39 + 24 / 1.13 - 6 + 21 - 15)", "2.0x"), ("EUR 5.7m", "9.46 - 3.82", "EUR 5.6m"), ("35%", "35.62 / 100", "36%"),
+                                            ("EUR 1,240", "1200 + 31.4", "EUR 1,230"), ("EUR 0.13m", "0.1 + 0.021", "EUR 0.12m"), ("-1.8%", "0.5 - 0.5173", "-1.7%")])
+def test_a_figure_that_its_sum_rounds_to_another_is_told(tmp_path, says, how, right):
+    """A whole step of the last digit was let through, so 2.1x passed for 2.0497. It is said with both values, and it is no fault: some figures are rounded up on purpose."""
+    told = [x for x in _said(tmp_path, {"now": (says, how)}) if "its sum gives" in x]
+    assert len(told) == 1 and f"says {says}" in told[0] and f"which is {right} when rounded" in told[0], told
+
+
+@pytest.mark.parametrize("says,how", [("2.0x", "310 / 151.239"), ("2.1x", "4.1 / 2"), ("2.0x", "4.1 / 2"), ("15%", "(10.5 - 8.9) / 10.5"), ("EUR 24.9m", "8.3 + 8.3 + 8.4"), ("EUR 1,200m", "1100 + 63"), ("EUR 950m", "900 + 47"),
+                                      ("EUR 1.2m", "1200000 + 34000"), ("EUR 400,000", "380000 + 5200"), ("EUR 8m", "(310 + 89) / 2.5 - 151.2"), ("39%", "28 / (28 + 12 + 17 + 8 / 1.13 + 5 + 3)"), ("0.5%", "0.49 / 100"), ("EUR 3.8m", "4.7 - 0.9"), ("12", "12")])
+def test_a_figure_rounded_as_people_round_raises_nothing(tmp_path, says, how):
+    assert [x for x in _said(tmp_path, {"now": (says, how)}) if "its sum gives" in x] == []
+
+
+def test_a_figure_that_the_source_says_itself_is_not_asked_for(tmp_path):
+    """The source rounded it from more than the two figures in the sum."""
+    lines = _said(tmp_path, {"margin": ("24%", "3.1 / 13.2")}, "The margin was 24% in 2026.", lambda p: p.text(p.body, "The margin was 24% in 2026."))
+    assert not [x for x in lines if "its sum gives" in x], lines
+
+
+# ------------------------------------------------------------------------------------------------ what save() lists first
+def test_open_figures_of_titles_and_bridges_come_first_and_all_of_them(tmp_path):
+    """-1.8 in a bridge, where -1.7 was right, was told as one of "15 more places"."""
+    d = Deck()
+    d.given(text="Notes without a figure.")
+    d.figures({})
+    for k in range(10):
+        p = d.page(f"Site {'ABCDEFGHIJ'[k]} works on without a stop", source="Accounts 2026")
+        p.text(p.body, f"The site has {311 + 7 * k} machines and {1411 + 13 * k} tools.")
+    p = d.page("The gap falls by EUR 447m in one year", source="Accounts 2026")
+    steps = [("Gap in 2028", 447.5), ("Ticket", -102.3), ("Friends", -40.1), ("Shop", -104.2), ("Pupils", -29.6), ("Officer", 63.2), ("Pumps", -66.4), ("Lights", -41.6), ("Posts", -126.5), ("Gap left", 0.0)]
+    p.bridge(p.body, steps, title="Yearly gap, EUR thousand")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        d.save(tmp_path / "s.pptx")
+    lines = [plain(x) for x in out.getvalue().splitlines()]
+    rest = lines[next(i for i, x in enumerate(lines) if x.startswith("Not traced")) + 1:]
+    last = max(i for i, x in enumerate(rest) if x.startswith("slide 11:"))
+    assert all(x.startswith("slide 11:") for x in rest[:last + 1]) and "The gap falls by EUR 447m" in rest[0], rest
+    assert all(any(name in x for x in rest) for name, v in steps if v), rest
+
+
+# ------------------------------------------------------------------------------------------------ what save() advises
+@pytest.mark.parametrize("box", ["short", "under"])
+def test_save_asks_for_the_reason_before_it_speaks_of_taking_words_out(tmp_path, box):
+    """Pages that say why won against pages that only show: nothing that save() says starts with leaving the words out."""
+    d = Deck()
+    p = d.page("Leeds lost more in each of the last four years", source="Accounts 2026")
+    a, b = p.body.cols(3, 2) if box == "short" else p.body.rows(3, 1)
+    p.line(a, ["2023", "2024", "2025", "2026"], {"Loss": [2.1, 3.4, 5.2, 9.1]}, title="Loss of Leeds, EUR m")
+    (p.text if box == "short" else p.panel)(b, "One customer left.")
+    faults, remarks = save(d, tmp_path / "x.pptx")
+    said = " ".join([*faults, *remarks])
+    assert faults and "leave the words out" not in said and "leave it out" not in said and "leave the panel out" not in said
+    assert ("say what caused the figures and what follows, or" if box == "short" else "give it a column of its own beside the exhibit") in said, said

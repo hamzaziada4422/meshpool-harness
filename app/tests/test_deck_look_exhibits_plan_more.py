@@ -156,7 +156,7 @@ def test_names_of_gates_have_a_place_of_their_own(tmp_path, look, gates):
 
 
 def test_gates_on_one_day_share_a_diamond(tmp_path):
-    slide, faults, _ = _plan(tmp_path, gates=[("Jun", "Board decides"), ("30 June", "Bank agrees")])
+    slide, faults, _ = _plan(tmp_path, gates=[("end of June", "Board decides"), ("30 June", "Bank agrees")])
     assert faults == [] and len(_diamonds(slide)) == 1 and len(saying(slide, "Board decides, Bank agrees")) == 1
 
 

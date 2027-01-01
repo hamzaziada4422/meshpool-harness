@@ -1452,7 +1452,7 @@ class Deck:
         faults = list(dict.fromkeys((x.item.slide, _wrong_said(x)) for x in got.wrong if not (x.by == "sum" and "/bridge" in x.item.group and x.item.slide in open_bridge)))
         notes = list(dict.fromkeys((x.item.slide, _differ_said(x)) for x in got.traced if x.others))
         self.faults, self.notes = self.faults + faults, self.notes + notes
-        self._trace, self._trace_told, self._traced_said = got, (faults, notes), _count_said(got, bool(sources))
+        self._trace, self._trace_told, self._traced_said = got, (faults, notes), _count_said(got, bool(sources), {p.n: " ".join(self._story_title(p).split()) for p in self.pages})
 
     def _traced_to_a_source(self):
         """{(slide, figure as shown)} that the check of the figures found in a source, so that no other remark asks where it is from."""
@@ -1500,6 +1500,8 @@ class Deck:
                     said = f"its sum gives {_sum_said(text, got)} ({how})"
                     note = (at, f'the figure "{key}" says {text}, {said}')
                     self.notes += [note] * (note not in self.notes and not any(said in what for _, what in self.faults))          # on a slide it is a fault, with its place
+                elif (right := _rounds_to(text, got)) and str(text).strip() not in {shown for _, shown in self._traced_to_a_source()}:          # a source that says so rounded it from more than the sum has
+                    self.notes.append((at, f'the figure "{key}" says {text}, and {keep[0]} {_sum_said(text, got)} ({how}), which is {right} when rounded. Rounded up on purpose, it is right'))
                 elif edge := _on_the_edge(text, how, self._figs.values()):
                     fig, exact, got = edge
                     self.notes.append((at, f'the figure "{key}" says {text}, and {keep[0]} {_sum_said(text, got)} with "{fig.name}" before it was rounded ({exact:.10g}): name the figure in the sum, not its number'))
@@ -1708,6 +1710,18 @@ def _sum_differs(text, got):
         return False
     number, step, _ = shown
     return not any(abs(abs(got) * 1000.0 ** k * h - number) <= step * (1 + 1e-9) for k in range(-4, 5) for h in (1.0, 100.0, 0.01))
+
+
+def _rounds_to(text, got):
+    """What this sum gives when it is rounded as the figure is, where that is another one: 2.0497 is 2.0x and no 2.1x. None when the figure is
+    right, and when it lies a whole step away, as the sum of parts that were each rounded does."""
+    number, step, _ = _plain_figure(text) or (0.0, 1.0, False)
+    near = min((abs(got) * 1000.0 ** k * h for k in range(-4, 5) for h in (1.0, 100.0, 0.01)), key=lambda v: abs(v - number))
+    if not number or not step / 2 * (1 + 1e-9) < abs(near - number) < step * (1 - 1e-9):
+        return None
+    found = re.search(r"\d[\d,]*(?:\.(\d+))?", str(text))
+    right = f"{math.floor(near / step + 0.5) * step:{',' if ',' in found[0] else ''}.{len(found[1] or '')}f}"
+    return str(text)[:found.start()] + right + str(text)[found.end():]
 
 
 def _exact(fig):
@@ -3245,10 +3259,12 @@ class Page:
                 color = MUTED if hues else color             # a bar that is no option must not look like one
                 own.update(hues)                             # wins over mark: the option keeps its colour
             here = {j: MAIN if (j, i) in points else accents[i] for j in range(len(names)) if k > 1 and i not in rows and {(j, i), (j, None)} & points and s.values[j] is not None}
-            if hue is None or k == 1:
-                own.update(here)
-            elif points and i not in rows:                   # an option keeps its colour, and is paler where it is not what matters
-                own, color = dict.fromkeys(here, color), (color, 0.45)
+            if here:                                         # a legend shows the colour of the series, so that is the one of what is brought out, and the other bars step back one by one
+                back, color = (color, collections.Counter(here.values()).most_common(1)[0][0]) if hue is None else ((color, 0.45), color)          # an option keeps its colour, and is paler elsewhere
+                tone = {j: back if j not in here else here[j] if hue is None else color for j, v in enumerate(s.values) if v is not None}
+                own = {j: c for j, c in tone.items() if c != color}
+            elif hue is not None and k > 1 and points and i not in rows:
+                color = (color, 0.45)
             inks.append([self.deck._on(*_shared(own.get(j, color))) for j in range(len(names))])
             tones.append((str(s.name), color))
             self._paint(s.format, color)
@@ -4661,7 +4677,7 @@ class Page:
         """Who does what from when to when: {"Sites": [("Move the stock", "Jan", "Mar", "Ada"), ..], "People": [..]}, a task with its start, its
         end and its owner, 14 tasks at most. Dates as people write them: "12 May", "March 2027", "Q3", "end of June", "2028", or counted from the
         start: "Week 5". An end counts to its last day. Days are drawn in weeks; long plans in months, quarters or years.
-        gates: dates on which somebody decides or something opens, [("Apr", "Board decides on the hall")]. A third item is the date the gate had before, ("Jul", "Hull runs alone", "May"): its old place is drawn hollow
+        gates: dates on which somebody decides or something opens, [("12 Apr", "Board decides on the hall")]. A month alone stands in its middle. A third item is the date the gate had before, ("Jul", "Hull runs alone", "May"): its old place is drawn hollow
         and its name says when that was."""
         _in_a_box(box)
         example = 'p.plan(box, {"Sites": [("Move the stock", "Jan", "Mar", "Ada")]}, gates=[("Apr", "Board decides")])'
@@ -4799,12 +4815,15 @@ class Page:
             """How far a moment lies from the side the lines start from."""
             i = max(0, min(count - 1, bisect.bisect_right(edges, t) - 1))
             return f.left + (box.w - f.left) / count * (i + (t - edges[i]) / (edges[i + 1] - edges[i]))
+        def moment(span):
+            """Where a gate stands: a day at its end, and a month, a quarter or a week in its middle, as nobody said which day of it is meant."""
+            return span[1] if span[1] - span[0] <= 1 and unit not in ("in week", "in month", "in year") else sum(span) / 2
         # gates on one day share a diamond
         gates = {}
-        for words, new, old, was in sorted(stones, key=lambda s: s[1][1]):
-            held, moved = gates.setdefault(new[1], [[], []]), old and old[1] != new[1]
+        for words, new, old, was in sorted(stones, key=lambda s: moment(s[1])):
+            held, moved = gates.setdefault(moment(new), [[], []]), old and old[1] != new[1]
             held[0].append(f"{words} ({_PLAN_WAS[tongue]} {was})" if moved else words)
-            held[1] += [old[1]] if moved else []
+            held[1] += [moment(old)] if moved else []
         gates = [((", " if tongue != "ar" else "، ").join(words), day, olds) for day, (words, olds) in gates.items()]
         stone = 1.3 * LABEL / 72
         for f in {id(f): f for f in ways}.values():
@@ -5280,9 +5299,16 @@ def _as_long(names, series):
         raise ValueError(f"{bad!r} has {len(series[bad])} values for {len(names)} names")
 
 
+_CALLED_LIMIT = re.compile(r"(?i)(?<!\w)(?:limits?|covenants?|minimum|maximum|ceiling|threshold|limite|plafond|seuil|l[ií]mite|umbral|(?:ober|unter)?grenze|höchstwert|mindestwert)(?!\w)|(?<!\w)(?:ال)?(?:حد|سقف)(?!\w)")
+_PAST_LIMIT = re.compile(r"(?i)(?<!\w)(?:over|above|below|under|within|outside|past|breach\w*|broke\w*)(?!\w)")
+
+
 def _limits(series):
-    """The series that hold one figure all along, beside others that move: a covenant, a minimum, a target."""
-    flat = [n for n, v in series.items() if len(v) > 2 and None not in v and len(set(v)) == 1]
+    """The series that hold one figure all along, beside others that move: a covenant, a minimum, a target. Two equal figures can be chance, so
+    with two names it must be called a limit, as "Your limit" is and "Orders over the limit" is not."""
+    def called(n):
+        return _CALLED_LIMIT.search(str(n)) and not _PAST_LIMIT.search(str(n))
+    flat = [n for n, v in series.items() if (len(v) > 2 or len(v) == 2 and called(n)) and None not in v and len(set(v)) == 1]
     return flat if len(flat) < len(series) else []
 
 
@@ -12601,7 +12627,7 @@ def _passed_over(prs, items):
     return False
 
 
-def _count_said(trace, sources):
+def _count_said(trace, sources, titles=None):
     """The lines under a saved deck: how many of its figures were traced, and which were not. Never "all": what it did not read as a figure it does not know."""
     if not trace.total:
         return []
@@ -12616,17 +12642,22 @@ def _count_said(trace, sources):
     if trace.untraced:
         out.append("Not traced, which is no fault. " + ("Take it from the files, give its sum in d.figures(), (\"8 points\", \"26 - 18\"), or write \"assumed\" there and say so on the slide."
                                                         if sources else "Name the files the figures come from: d.given(\"accounts.xlsx\")."))
-        groups = {}
-        for t in trace.untraced:
+        def after(x):
+            """A title is read first and a bridge is a sum: their figures come before the others, and none of them is cut off."""
+            title = (titles or {}).get(x.slide)              # an amount that is kept together in its line is read as words
+            return 0 if x.where == "the title" or title and x.where.startswith(f'the words "{title[:60]}') else 1 if "/bridge" in x.group else 2
+        groups, open_ = {}, sorted(trace.untraced, key=lambda t: after(t.item))
+        most = max(8, len({(t.item.slide, t.item.where, t.item.label) for t in open_ if after(t.item) < 2}))
+        for t in open_:
             x = t.item
             if t.remark or t.why.startswith((_DIFFER, _ELSE_SAID)):
                 continue
             groups.setdefault((x.slide, x.where, x.label if x.label not in x.where else ""), []).append(x.shown + (f" ({x.period})" if x.period and x.period not in x.label else ""))
-        out += list(dict.fromkeys(f"slide {t.item.slide}: {_name_said(t.item)}: the slide says {t.item.shown}, and {t.why}" for t in trace.untraced if t.remark or t.why.startswith((_DIFFER, _ELSE_SAID))))[:8]
-        for (n, where, label), shown in list(groups.items())[:8]:
+        out += list(dict.fromkeys(f"slide {t.item.slide}: {_name_said(t.item)}: the slide says {t.item.shown}, and {t.why}" for t in open_ if t.remark or t.why.startswith((_DIFFER, _ELSE_SAID))))[:most]
+        for (n, where, label), shown in list(groups.items())[:most]:
             out.append(f"slide {n}: {where}{f', {label}' if label else ''}: {', '.join(shown[:8])}{' ..' if len(shown) > 8 else ''}")
-        if len(groups) > 8:
-            out.append(f"and {len(groups) - 8} more places")
+        if len(groups) > most:
+            out.append(f"and {len(groups) - most} more places")
     return out
 
 
