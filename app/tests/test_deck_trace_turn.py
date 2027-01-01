@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -709,7 +710,7 @@ def _kit():
 
 
 def _played(home, monkeypatch, run, steps, asked):
-    """One message to the real agent over HTTP. steps: per answer a command for the shell, or the words of the reply. Returns the reply,
+    """One message to the real agent over HTTP, or a list of them, one turn after the other. steps: per answer a command for the shell, or the words of the reply. Returns the reply,
     and the last message of each request of the chat. The one who answers is a script: no live result."""
     AM = _kit()
     srv = AM.Server(0, home / "model")
@@ -736,7 +737,8 @@ def _played(home, monkeypatch, run, steps, asked):
     try:
         a = core.Agent(str(home / "work"), mode="auto", profile="work")
         CK.begin(run)
-        return a.send(asked), seen, a
+        replies = [a.send(x) for x in ([asked] if isinstance(asked, str) else asked)]
+        return replies[0] if isinstance(asked, str) else replies, seen, a
     finally:
         stop.set()
         t.join(5)
@@ -780,6 +782,42 @@ def test_played_through_the_agent_a_model_that_ignores_not_traced_is_told_once(h
     assert len(back) == 1 and "37%" in back[0] and "slide 2" in back[0], back
     assert "8 of 9 figures traced. Look at slide 2." in CK.summary("p3")["line"]
     assert (Path(a.dir) / "figures" / "Year.json").is_file() and sorted(p.name for p in work.iterdir()) == ["Year.pptx", "accounts.csv"]
+
+
+# ------------------------------------------------------------------------------- a right figure that the source has for another time
+def _december(path, *texts, last="What comes next"):
+    prs = Presentation()
+    for name, lines in (("Results 2025", texts), (last, ["The new contracts start in the north"])):
+        s = prs.slides.add_slide(prs.slide_layouts[5])
+        s.shapes.title.text = name
+        for i, t in enumerate(lines):
+            s.shapes.add_textbox(Inches(1), Inches(1.6 + i), Inches(8), Inches(0.9)).text_frame.text = t
+    prs.save(str(path))
+
+
+@pytest.mark.parametrize("asked", [("Make a deck on December from fin.csv", "Call the second slide What we do next"), ("اعمل عرضا عن ديسمبر من fin.csv", "غيّر عنوان الشريحة الثانية")], ids=["en", "ar"])
+@pytest.mark.parametrize("kept, told", [(["EUR 48.2m\nnet sales, December 2025"], False), (["EUR 48.2m\nnet sales, 2025", "December"], True)], ids=["in its own text", "in a box beside it"])
+def test_played_through_the_agent_a_right_figure_for_december_stays_when_the_writer_writes_the_month_beside_it(home, monkeypatch, kept, told, asked):
+    """The file has the year, the slide a month. The writer is asked whether they are the same figure, keeps its own and writes "December". In the
+    figure's own text the month is read, and the person hears nothing. In a box of its own it is not: they read both values once, with the "if".
+    In the turn after neither is asked about it."""
+    work = home / "work"
+    (work / "fin.csv").write_text("EUR m,2024,2025\nNet sales,431.2,455.1\nGross profit,170.0,181.4\nEBITDA,46.3,50.9\n", encoding="utf-8")
+    _old(work / "fin.csv")
+    _december(home / "first.pptx", "EUR 48.2m\nnet sales, 2025")
+    _december(home / "month.pptx", *kept)
+    _december(home / "next.pptx", *kept, last="What we do next")
+    steps = [x for name in ("first", "month", "next") for x in (["bash", "-c", f"cp '{home / name}.pptx' Year.pptx"], "Done: Year.pptx.")]
+    replies, seen, _ = _played(home, monkeypatch, "p4", steps, list(asked))
+    prs = Presentation(str(work / "Year.pptx"))
+    assert [s.text_frame.text for s in prs.slides[0].shapes][1:] == kept and prs.slides[1].shapes.title.text == "What we do next"          # nothing was put back or changed
+    back = [x for x in seen if "[meshpool] Before you finish" in x]
+    assert len(seen) == 6 and len(back) == 1, seen               # two requests for each deck, and only the first was asked about
+    assert "This figure has another value elsewhere:\n- Year.pptx, slide 1 has EUR 48.2m for net sales, 2025; fin.csv, line 2 has 455.1 (EUR m).\nAre they the same figure?" in back[0], back[0]
+    assert "keep it and say on the slide which" in back[0] and not re.search(r"(?i)\bwrong|\berror|mistake|correct", back[0]), back[0]
+    if_one = "إذا كان المقصود بالقيمتين الرقم نفسه، فيجب تغيير إحداهما." if "ا" in asked[0] else "If both are meant to be the same figure, one of them needs changing."
+    assert all((x in replies[0]) is told for x in (if_one, "48.2m", "455.1")), replies[0]
+    assert not any(x in replies[1] for x in (if_one, "48.2", "455.1")), replies[1]
 
 
 @pytest.mark.parametrize("short", ["Yes", "Ok", "Yes please"])
