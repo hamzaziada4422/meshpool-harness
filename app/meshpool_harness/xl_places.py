@@ -15,6 +15,104 @@ from meshpool_harness import xl_refs as R
 _REF = re.compile(r"(\$?[A-Za-z]{1,3})?(\$?)([1-9]\d*)?(?::(\$?[A-Za-z]{1,3})?(\$?)([1-9]\d*)?)?")
 
 
+def _number(v) -> int:
+    try:
+        return max(0, int(float(str(v))))
+    except (ValueError, OverflowError):
+        return 0
+
+
+class _Counted:
+    """The sheets whose rows are not as the next steps count them, because a step that puts rows in or takes them out was turned away."""
+
+    def __init__(self, wb, ops: str):
+        self.names, self.ops = {n: wb[n] for n in wb.sheetnames}, ops.split(", ")      # a sheet this edit makes: a list, as it has no rows yet
+        self.here = self.names[wb.active.title]            # the one a step without a name is about
+        self.off: dict = {}                                # id of a sheet, or "" for steps without a name: the first row that isn't as counted
+        self.out: dict = {}                                # how many rows steps took out of it
+
+    def moves(self, op) -> bool:
+        return op in ("add_row", "insert_rows", "delete_rows") or op not in self.ops and bool({"row", "rows"} & set(str(op).split("_")))
+
+    @staticmethod
+    def row(o: dict):
+        return next((o[k] for k in ("row", "start", "idx") if o.get(k) is not None), None)
+
+    def sheet(self, name):
+        return self.names.get(str(name)) if name else self.here
+
+    def fails(self, o: dict, op) -> bool:
+        if self.sheet(o.get("sheet")) is None or op not in self.ops:
+            return True
+        return o.get("values") is None if op == "add_row" else not _number(self.row(o)) or op == "insert_rows" and _number(o.get("count") or o.get("amount")) > 100000
+
+    def missed(self, o: dict, op) -> None:
+        from difflib import get_close_matches
+        at, on = self.row(o), [self.sheet(o.get("sheet"))]
+        if on == [None]:                                   # no sheet of that name: the only one, one with nearly this name, or the one a step without a name is about
+            low = {n.casefold(): w for n, w in self.names.items()}
+            on = list(low.values()) if len(low) == 1 else ["", *(low[n] for n in get_close_matches(str(o["sheet"]).casefold(), low, 9, .6))]
+        for w in on:
+            first = _number(at) if at is not None else _number(o["after"]) and _number(o["after"]) + 1 if o.get("after") is not None else 0
+            if op == "add_row" and at is None and o.get("after") is None and hasattr(w, "_cells"):      # it would have gone in above the first total
+                rows = XE._values_by_row(w)
+                first = next((r for r in sorted(rows) if XE._is_total(w, r, rows[r])), max(rows, default=0) + 1) - self.out.get(id(w), 0)
+            key = w if w == "" else id(w)
+            self.off[key] = min(max(1, first), self.off.get(key, 1 << 30))
+
+    def wrong(self, name, row: int) -> bool:
+        low = str(name or "").casefold()
+        w = next((w for n, w in self.names.items() if n.casefold() == low), None) if name else self.here
+        return row >= min(self.off.get(id(w), 1 << 30), self.off.get("" if not name else None, 1 << 30))
+
+    def names_one(self, o: dict, op) -> str:
+        """What in a step names a row that isn't as it was counted, or ""."""
+        name = o.get("sheet")
+        if self.moves(op) and op != "add_row" and self.wrong(name, 1 << 29) or self.wrong(name, _number(self.row(o))):
+            return f"row {self.row(o)}"
+        for ref in [*(o.get("cells") or []), *(o.get(k) for k in ("cell", "range", "start"))]:
+            on, _, ref = ref.rpartition("!") if isinstance(ref, str) else ("", "", "")
+            a = _REF.fullmatch(ref.strip())
+            last = max(_number(a.group(3)), _number(a.group(6))) if a else 0
+            if last and self.wrong(on.strip().strip("'") or name, last + (len(o.get("values") or [1]) - 1 if op == "set_range" else 0)):
+                return ref
+        for v in (o.get("value"), o.get("formula"), *(v for row in o.get("values") or [] for v in (row if isinstance(row, list) else [row]))):
+            for on, _, r1, _, r2, text in R.refs(v) if R._is_formula(v) else ():
+                if self.wrong(on or name, max(r1, r2 or 0)):
+                    return f"{text} in a formula"
+        return ""
+
+
+def counted_right(wb, steps: list, gone: dict, op_of, ops: str) -> tuple[list, list]:
+    """(the steps to run, a line for each of the others.) A step that puts rows in or takes them out and is turned away leaves the rows where
+    they were, and a step after it, written for the sheet with it, would write over a line that should stay. gone: {a place in `steps`: the
+    steps that were turned away right before it}. ops: the names of all steps."""
+    c, good, bad = _Counted(wb, ops), [], []
+    for i, o in enumerate([*steps, {}]):
+        for g in gone.get(i, ()):
+            if c.moves(op_of(g)):
+                c.missed(g, op_of(g))
+        op, new = op_of(o), o.get("name") or o.get("title") or o.get("new_sheet")
+        if c.off and (what := c.names_one(o, op)):
+            bad.append(f"{op} ({what}) not run, as a step before it that changes the sheet's rows was not: the numbers of the rows are not what this step counts on")
+            if c.moves(op):
+                c.missed(o, op)
+            continue
+        good.append(o)
+        if c.moves(op) and c.fails(o, op):
+            c.missed(o, op)
+        elif op == "delete_rows":
+            w = id(c.sheet(o.get("sheet")))
+            c.out[w] = c.out.get(w, 0) + (_number(o.get("count") or o.get("amount")) or 1)
+        elif op == "add_sheet" and (new or o.get("sheet")):
+            c.names.setdefault(str(new or o["sheet"]), [])
+        elif op == "rename_sheet" and new and str(new).strip() not in c.names:
+            old = next((n for n, w in c.names.items() if w is c.sheet(o.get("sheet"))), None)
+            if old:
+                c.names[str(new).strip()] = c.names.pop(old)
+    return good[:len(steps) - len(bad)], bad
+
+
 class _View:
     """One sheet: rows[v - 1] is the row that row v of the view is in now; past its end the two are the same."""
 

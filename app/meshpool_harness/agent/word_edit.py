@@ -142,21 +142,37 @@ class Editor:
         self.links: list[str] = []                         # links that go elsewhere now, to be said
         self.after: dict = {}                              # (table, place): the row that `after` named, the last one added under it
 
-    def run(self, operations: list) -> None:
-        off: set = set()                                   # the tables whose rows are not as the next steps count them
-        for o in operations:
-            op = str(o.get("op") or "")
-            op = ALIASES.get(op.strip().lower(), op.strip())
+    def run(self, operations: list, gone: dict | None = None) -> None:
+        """gone: {a place in `operations`: the steps that were turned away right before it}"""
+        off: set = set()                                   # the tables whose rows are not as the next steps count them; None: it can't be told which
+
+        def table(o: dict):
+            try:
+                return self._table(o)[0]
+            except (NotDone, TypeError):                   # no such table: the only one was meant, or another
+                return 1 if len(self._tables()) == 1 else str(o["table"]) if o.get("table") is not None else None
+
+        def name(o: dict) -> str:
+            op = str(o.get("op") or "").strip()
+            return ALIASES.get(op.lower(), op)
+
+        def moves(op: str) -> bool:
+            return op in ("add_row", "delete_rows") or not hasattr(self, f"_op_{op}") and bool({"row", "rows"} & set(op.lower().split("_")))
+        for i, o in enumerate(operations):
+            off.update(table(x) for x in (gone or {}).get(i, ()) if moves(name(x)))
+            op = name(o)
             if op == "replace_text" and _flag(o, "tracked"):
                 op = "tracked_replace"                     # replace_text{tracked: true} asks for a tracked change
             if op == "add_comment" and not o.get("find") and o.get("cell"):
                 o = {**o, "find": o["cell"]}
             fn = getattr(self, f"_op_{op}", None)
             if fn is None:
+                if moves(op):
+                    off.add(table(o))
                 self.errors.append(f"unknown op {op!r}. Word steps: {OPS}")
                 continue
             try:
-                if (off and op in ("set_table_cell", "add_row", "delete_rows") and str(o.get("table") or 1) in off
+                if (off and op in ("set_table_cell", "add_row", "delete_rows") and (None in off or table(o) in off)
                         and next((o[x] for x in ("row", "after", "after_row", "start", "idx") if o.get(x) is not None), None) is not None):
                     raise NotDone("not run, as a step before it that changes this table's rows was not: the numbers of the rows are not what this step counts on")
                 self.links.clear()
@@ -167,7 +183,7 @@ class Editor:
                 self.done.append(said)
             except NotDone as e:
                 if op in ("add_row", "delete_rows"):
-                    off.add(str(o.get("table") or 1))
+                    off.add(table(o))
                 self.errors.append(f"{op}: {e}" if not str(e).startswith((op, "text not found", "comment anchor")) else str(e))
 
     # ---- finding -----------------------------------------------------------------------------------------------

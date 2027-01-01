@@ -2970,9 +2970,9 @@ _ONE_CELL = re.compile(r"\$?[A-Za-z]{1,3}\$?[1-9]\d{0,6}")
 _NEEDS_CELL = {"set_cell": True, "add_comment": True, "freeze_panes": False}       # op -> its cell must be given
 
 
-def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
+def _fit_steps(steps: list, fields: dict, ext: str = "", gone: dict | None = None) -> tuple[list, list]:
     """(the steps that can run, each field in its type; one line for each that cannot, naming the step and the field).
-    One bad step never costs the others, and never stops the tool half-way."""
+    One bad step never costs the others, and never stops the tool half-way. gone: takes the steps that cannot, {how many can before it: [it]}."""
     from meshpool_harness.core.toolargs import Misfit, fit_object, fit_value
     good, bad = [], []
     for i, o in enumerate(steps, 1):
@@ -2981,7 +2981,7 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
             continue
         o = {k: v for k, v in o.items() if v is not None or k == "value"}
         op = str(o.get("op") or "")
-        at = f"step {i} ({op[:40]})" if op else f"step {i}"
+        at, had = f"step {i} ({op[:40]})" if op else f"step {i}", len(bad)
         try:
             o = fit_object(o, {"properties": {k: v for k, v in fields.items() if o.get(k) is not None}})
             if "values" in o:                               # rows of cells, or one row's cells
@@ -2990,17 +2990,17 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
                                for r, row in enumerate(o["values"])]
         except Misfit as e:
             bad.append(f"{at} not run: {e}")
-            continue
         except RecursionError:
             bad.append(f"{at} not run: its fields are nested too deep to read")
-            continue
-        if ext == ".xlsx":
+        if ext == ".xlsx" and len(bad) == had:
             op = str(o.get("op") or "")                    # as it was read: ["set_cell"] is set_cell
             why = _step_misses(_XLSX_ALIASES.get(op, op), o)
             if why:
                 bad.append(f"{at} not run: {why}")
-                continue
-        good.append(o)
+        if len(bad) == had:
+            good.append(o)
+        elif gone is not None:
+            gone.setdefault(len(good), []).append(o)
     return good, bad
 
 
@@ -3169,7 +3169,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 "rename_sheet{sheet,name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}, set_row_height{sheet,row,height}. " + SLIDE_STEPS), operations != []
     given = copy.deepcopy(operations)                        # as they came in: a second try, or the edit of the copy, names what can't run too
-    operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
+    gone: dict = {}                                          # the steps turned away, and where they stood
+    operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext, gone)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
     found = SF.stamp(p)
@@ -3209,7 +3210,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             from docx import Document
             doc = Document(str(p))
             step = WE.Editor(doc, _docx_paragraphs, _docx_image, _docstyle())
-            step.run(operations)
+            step.run(operations, gone)
             done, errors = done + step.done, errors + step.errors
             doc.save(str(part))
         elif ext in (".xlsx", ".xlsm"):
@@ -3220,10 +3221,14 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             from meshpool_harness import xl_edit as XE
             from meshpool_harness import xl_refs as XR
             from meshpool_harness.xl_order import Rows
+            from meshpool_harness.xl_places import counted_right
             from meshpool_harness.xl_pictures import Beside
             wb, keep_rich = XE.open_book(p)              # bold words inside a cell stay bold
             heads, fresh = XE.table_heads(wb), []        # fresh: sheets made here, whose columns fit what is written
-            new_rows = Rows(wb, operations, lambda s: _XLSX_ALIASES.get(s.get("op"), s.get("op")))
+            op_of = lambda s: _XLSX_ALIASES.get(str(s.get("op")), s.get("op"))       # noqa: E731
+            operations, off = counted_right(wb, operations, gone, op_of, XLSX_OPS)
+            errors += off
+            new_rows = Rows(wb, operations, op_of)
             places, photos = new_rows.places, Beside(wb)
             for o in operations:
                 op, ws = o.get("op"), None
