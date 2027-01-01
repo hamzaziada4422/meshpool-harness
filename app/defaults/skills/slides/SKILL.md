@@ -36,7 +36,7 @@ What makes it good:
 - The message picks the layout: a change over time is a line, what moved a total a bridge, many of a kind bars, a choice compare, dates a timeline, tasks a table. Chart or table beside points: not three pages in a row, nor on most.
 - A page proves its title against something (budget, last year, a limit) and says why and what follows, in at most 110 words. A figure stands once, not in title, chart and bullet. No summary at the foot.
 - How things compare: every measure in a table, a chart for the one that decides.
-- "Only", "highest", "every" in a title must hold for each figure on the page.
-- What is left out or assumed and could change the decision is said on the page. The source line: source and date only.
-Fix what save() says in one go, then look at every page (view_output; without it, a PDF): title proved, nothing cut, crowded, empty? Fix once, look again, stop.
+- "Only", "highest", "every" in a title must hold for each figure.
+- What is left out or assumed and could change the decision is said on the page. Source line: source and date.
+Fix what save() says in one go (two values: the same figure?), then look at every page (view_output; without it, a PDF): title proved, nothing cut, crowded, empty? Fix once, look again.
 Later: rerun the changed script; a file they edited: python-pptx; right-to-left tables: edit_office_file.

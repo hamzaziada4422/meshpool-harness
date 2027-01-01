@@ -131,13 +131,13 @@ def _is_reply(wire: str, data) -> bool:
     return isinstance(data.get("choices"), list)
 
 
-def _not_reply_msg(data) -> str:
+def _not_reply_msg(data, key="") -> str:
     """A 200 that is not a model reply: the service's own words in any common shape ({"error"}, {"detail"},
     {"message"}), else that it did not answer like a model API."""
     from meshpool_harness.core.errtext import _from_json
     txt = _from_json(data) if isinstance(data, (dict, list)) else ""
     if txt:
-        return str(txt)[:200]
+        return EP.shown(str(txt), 200, key)
     return "The address answered, but not like a model API."
 
 
@@ -175,7 +175,13 @@ def _get(url: str, headers: dict, timeout: float = 15.0, body: dict | None = Non
             status = r.status
             _note_spend(getattr(r, "headers", None))
     except urllib.error.HTTPError as e:
-        raw, status = e.read(200_000), e.code
+        raw, status = b"", e.code
+        try:
+            raw = e.read(200_000)
+        except (http.client.HTTPException, OSError) as cut:                  # of a fault the status says enough
+            swallowed(cut, "provider_setup._get")
+            if status < 500:
+                return 0, None, "not_http"
     except (socket.timeout, TimeoutError):
         return 0, None, "timeout"
     except http.client.HTTPException:
@@ -417,7 +423,7 @@ def test(base_url: str, api_key=None, wire: str = "auto", env: str = "", model: 
                            error="Connected, but this endpoint does not list models: type a model name.")
                 return out
             if st == 200 and not note:
-                note = _not_reply_msg(dt)
+                note = _not_reply_msg(dt, key)
         out["error"] = (note + " " if note and not note.startswith("The address answered") else "") + \
             f"The address answered, but not like a model API ({last_status}). Check the address: it should end in " \
             "/v1 for most services."

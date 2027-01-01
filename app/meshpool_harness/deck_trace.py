@@ -16,11 +16,13 @@ figures that were not found. close() keeps the record with the chat's own files,
 sentence under the reply (checks.traced). No model is called and nothing leaves the computer."""
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -34,10 +36,12 @@ RULE = "figure:differs"
 BOOKS = (".xlsx", ".xlsm")
 NOTES = (".md", ".markdown", ".txt", ".text", ".docx", ".docm", ".pptx", ".pptm", "")      # written in this turn: the agent's own words
 LYING = (*BOOKS, ".csv", ".tsv", ".docx", ".md", ".txt", ".pdf", ".html", ".htm", ".eml", ".msg", ".xls", ".ods", ".odt", ".rtf")
-EXACT = (".eml", ".msg", ".odt", ".rtf")                       # read in full by docread; an old workbook is cut after some rows
+EXACT = (".eml", ".msg", ".odt", ".rtf")                       # read in full by docread
+OTHER_BOOKS, BOOK_S = (".ods", ".xls"), 30.0                   # read as the .xlsx that LibreOffice makes of them, with their rows and columns: the seconds it gets for one
 MAX_LYING, MAX_LYING_MB, MAX_ALL_MB, MAX_DIRS = 20, 20, 60, 400
 LYING_S = 5.0                                                  # seconds of one look for the files that merely lie in the folder: a turn has two, as a rule
-_TOO_SLOW = "was left out: it takes too long to be read at the end of a turn"
+_LEFT_OUT = "was left out, because "                            # not begun or not finished, to save time: the file itself may be sound
+_TOO_SLOW = _LEFT_OUT + "it takes too long to be read at the end of a turn"
 MAX_SCAN = 12                                                  # pages of a scan read here: the end of a turn must end
 QUALIFIES = 3                                                  # figures found by name before a file that merely lies there may accuse
 _OLD_KIND = "is of a kind that can't be read here"             # deck.py's words for a file it has no reader for
@@ -100,7 +104,8 @@ def _go_on() -> None:
 
 def _unless_stopped(work, stopped):
     """work()'s result. The work has a thread of its own, so that Stop is felt at once, whatever is being read. It then ends at
-    the next source or row, and nothing it found is used."""
+    the next source or row, and nothing it found is used. It is waited for a moment: two threads in python-pptx can mix up files
+    (engines/forge/apart.py), and what follows may build slides."""
     if stopped is None:
         return work()
     from meshpool_harness.agent.core import Interrupted
@@ -120,6 +125,7 @@ def _unless_stopped(work, stopped):
         t.join(0.1)
         if stopped():
             halt.set()
+            t.join(1.0)
             raise Interrupted()
     if "error" in box:
         raise box["error"]
@@ -145,7 +151,7 @@ def _keep_what_was_read(mod) -> None:
             _go_on()
             return fn(*a, **k)
         return then
-    for name in ("_let_go", "_fact", "_level"):                  # a row of a workbook, a figure, a line: what a reader does again and again
+    for name in ("_let_go", "_fact", "_level", "_sentence", "_pdf_lines", "_judged"):          # a row of a workbook, a figure, a line, 800 letters of a long one, a page, a figure of the deck
         if getattr(mod, name, None) is not None:
             setattr(mod, name, asked_first(getattr(mod, name)))
 
@@ -202,6 +208,7 @@ class _Src:
     name: str = ""
     old: bool = False            # the copy from before this turn changed the file
     place: str = ""              # "page 3" for one page of a scan
+    read: Path | None = None     # the copy that is read in its place
 
     @property
     def named(self) -> bool:     # somebody chose it: when it can't be read, the person hears of it
@@ -209,7 +216,7 @@ class _Src:
 
     def said(self, mod):
         kind = {"chat": "chat", "web": "web", "ocr": "ocr", "made": "made", "folder": "folder"}.get(self.how, "file")
-        return mod._Source(self.name, "" if self.text is not None else str(self.path), self.text, self.accuse, kind)
+        return mod._Source(self.name, "" if self.text is not None else str(self.read or self.path), self.text, self.accuse, kind)
 
 
 @dataclass
@@ -237,32 +244,27 @@ def _skip_name(name: str) -> bool:
 
 
 def _claims_of(mod, deck: Path, temp: str = "") -> dict:
-    """What the script that made the deck left for this check: its files, sums and cells. In the temp folder of whoever ran it: the
-    app's own, or the private one of the chat's commands (core/tools.py _scratch). Claims are looked at again, never believed."""
-    places = [Path(t) for t in (temp, tempfile.gettempdir()) if t]
-    try:
-        places += [d for d in Path(tempfile.gettempdir()).glob("meshpool-scratch-*") if d.is_dir()]
-    except OSError:
-        pass
-    best: tuple = (0.0, None)
-    for d in dict.fromkeys(places):
-        f = Path(mod._claims_file(deck, str(d)))
+    """What the script that made the deck left for this check: its files, sums and cells. In the private temp folder of the chat's commands
+    (temp, core/tools.py _scratch), or the system's for an agent outside the app. Only when it was written for what the deck says now: a note
+    from an older script, perhaps of another chat, had its own files read. Claims are looked at again, never believed."""
+    now = mod._contents_of(deck)
+    own = Path(mod._claims_file(deck, temp or tempfile.gettempdir()))
+    # in the chat's folder also by what it says: a script may save beside the deck and move it there. The system's folder may hold ten thousands
+    for f in [own, *(sorted(own.parent.glob("*.json"), key=_mtime, reverse=True)[:50] if temp else [])]:
         try:
             st = f.stat()
         except OSError:
             continue
         if hasattr(os, "getuid") and st.st_uid != os.getuid():  # somebody else's file on a shared computer
             continue
-        if st.st_mtime > best[0]:
-            best = (st.st_mtime, f)
-    try:
-        data = json.loads(best[1].read_text(encoding="utf-8")) if best[1] else {}
-    except (OSError, ValueError):
-        data = {}
-    if not isinstance(data, dict):
-        return {}
-    return {"given": [str(x) for x in data.get("given") or [] if isinstance(x, str)],
-            "claims": [c for c in data.get("claims") or [] if isinstance(c, dict) and isinstance(c.get("text"), str)]}
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and now and data.get("contents") == now:
+            return {"given": [str(x) for x in data.get("given") or [] if isinstance(x, str)],
+                    "claims": [c for c in data.get("claims") or [] if isinstance(c, dict) and isinstance(c.get("text"), str)]}
+    return {}
 
 
 def _lying(root: Path, beside: Path, unread: list) -> list[Path]:
@@ -281,7 +283,7 @@ def _lying(root: Path, beside: Path, unread: list) -> list[Path]:
         except OSError:
             continue
         if size > MAX_LYING_MB * 1_000_000 or size > room or len(out) >= MAX_LYING:
-            unread.append((p.name, "is too large to be read at the end of a turn" if size > MAX_LYING_MB * 1_000_000 else "was left out: there are many files in the folder", False))
+            unread.append((p.name, _LEFT_OUT + ("it is too large to be read at the end of a turn" if size > MAX_LYING_MB * 1_000_000 else "there are many files in the folder"), False))
             continue
         room -= size
         out.append(p)
@@ -291,7 +293,7 @@ def _lying(root: Path, beside: Path, unread: list) -> list[Path]:
 def said_by_the_person(words: str) -> str:
     """The person's own words: without what only the model sees, and without the lines that name their files."""
     from meshpool_harness.ui.message_files import without_note
-    parts = [t.split("\u200b")[0] for t in re.split(r"(?:^|\n\n)(?:Latest message|Earlier messages):[^\S\n]*\n|\f", str(words or ""))]
+    parts = [t.split("\u200b")[0] for t in re.split(r"(?:^|\n\n)(?:Latest message|Earlier messages):[^\S\n]*\n|\f", re.sub(r"(\s{200})\s+", r"\1", str(words or "")))]          # without_note takes time by the square of a run of spaces
     return "\n\f\n".join(t for x in parts if (t := _NOT_THEIRS.sub("", without_note(x)).strip()))          # deck.py reads what a \f parts on its own
 
 
@@ -423,12 +425,30 @@ def _read_elsewhere(src: _Src, why: str) -> tuple[list, str]:
     p, ext = src.path, src.path.suffix.lower()
     if ext == ".pdf" or ext in DR.IMAGE_EXT:
         return _read_picture(p, ext, src)
+    if ext in OTHER_BOOKS:
+        return _read_book(src)
     if not DR.is_document(p) or DR.MORE.__name__ and ext in getattr(DR.MORE, "ARCHIVE", ()):
         return [], why
     text = DR.extract(p, ocr="never")
     if isinstance(text, DR.Unread) or text.startswith(DR._NOT_CACHED) or not text.strip():
         return [], "can't be read"
     return [_Src(p, src.how, src.accuse and ext in EXACT, text, src.name, src.old)], ""
+
+
+def _read_book(src: _Src) -> tuple[list, str]:
+    """An .ods or an old .xls. Its text alone has no rows or no end: a figure could be credited to the cell of another, or be missed."""
+    from meshpool_harness import odd_sheets
+    until = getattr(_MEMO, "until", None)
+    what = odd_sheets.kind(src.path)
+    if what:                                                   # an .xls that is a web page, text or XML
+        return [_Src(src.path, src.how, False, odd_sheets.read(src.path, what, 1_000_000), src.name, src.old)], ""
+    try:
+        made = _MEMO.copies.enter_context(odd_sheets.through_libreoffice(src.path, BOOK_S if until is None else max(1.0, until - time.monotonic())))
+    except (ValueError, OSError, subprocess.SubprocessError) as e:
+        swallowed(e, "deck_trace.read_book")
+        _go_on()
+        return [], "can't be read as a table"
+    return [replace(src, accuse=False, read=Path(made))], ""
 
 
 def _read_picture(p: Path, ext: str, src: _Src) -> tuple[list, str]:
@@ -447,7 +467,7 @@ def _read_picture(p: Path, ext: str, src: _Src) -> tuple[list, str]:
         from meshpool_harness import pdfium_lock as PL
         n = PL.page_count(p)
         if n > MAX_SCAN:
-            return [], f"is a scan of {n} pages, too long to be read at the end of a turn"
+            return [], f"{_LEFT_OUT}a scan of {n} pages takes too long to be read at the end of a turn"
         pages = [(i + 1, _no_head(ocr.describe(img, f"page {i + 1}"))) for i, img in ocr.pdf_page_images(p, list(range(n)))]
     out = [_Src(p, "ocr", False, t, f"{src.name}, page {n}" if n else f"{src.name}, the picture", place=f"page {n}" if n else "the picture")
            for n, t in pages if re.search(r"\d", t)]
@@ -479,7 +499,7 @@ def _run(mod, prs, srcs: list, claims: list):
 def _trace_deck(mod, prs, got: _Found):
     """(the trace, the sources it used, [(name, why, named)] not read). First the files somebody chose. Only when a figure is not
     found in them, or stands there with another value, the rest of the folder, other kinds of files and pictures are read too."""
-    _MEMO.read = {}
+    _MEMO.read, _MEMO.copies = {}, contextlib.ExitStack()
     try:
         srcs = got.files
         tr = _run(mod, prs, srcs, got.claims)
@@ -514,6 +534,7 @@ def _trace_deck(mod, prs, got: _Found):
         return tr, srcs, unread
     finally:
         _MEMO.read = None
+        _MEMO.copies.close()
 
 
 def _is_large(s: _Src) -> bool:
@@ -653,6 +674,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
     by = {s.name: s for s in srcs}
     pages = _pages(mod, prs, [x.item for x in tr.found])
     told_before = before.told
+    from meshpool_harness.filereply import differs_said
     rows, differs, tell, lines, differ = [], [], [], [], {}
     chat = " ".join(s.text or "" for s in srcs if s.how == "chat")
     for x in tr.found:
@@ -670,21 +692,27 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
             lines.append(f"Slide {x.item.slide}: {mod._differ_said(replace(x, others=others))}"[:300])
             for o in others:
                 differ.setdefault(("", o.file), []).append(x.item.slide)
+        two = {"slide": x.item.slide, "shown": x.item.shown, "name": _short(mod._called(x.item)), "file": Path(s.path.name if s and s.path else f.file).name if f and x.by == "source" else "",
+               "has": mod._worth_said(f) if f and x.by == "source" else x.should, "place": _place(s, f)} if x.state == "differs" else {}
         rows.append({"slide": x.item.slide, "where": x.item.where, "figure": x.item.label, "shown": x.item.shown, "value": float(f"{x.item.value:.12g}"),
                      "unit": x.item.unit or x.item.cur, "period": x.item.period, "state": x.state, "by": x.by, "source": (s.path.name if s and s.path else f.file) if f else "",
-                     "path": str(s.path) if s and s.path else "", "place": _place(s, f), "quote": f.quote if f else "", "why": x.why or x.should if x.state != "differs" else x.should,
-                     "others": [f"{o.file}: {o.quote} ({o.place})" for o in others][:4], "kind": s.how if s else ""})
+                     "path": str(s.path) if s and s.path else "", "place": _place(s, f), "quote": f.quote if f else "", "why": differs_said([two]) if two else x.why or x.should,
+                     "others": [f"{o.file}: {o.quote} ({o.place})" for o in others][:4], "kind": s.how if s else "", "found": x.unnamed})
+        if two:
+            rows[-1]["two"] = two
         if said_then:
             rows[-1].update({n: said_then.get(n, "") for n in ("by", "source", "path", "place", "quote", "kind")})
+        if x.state == "traced" and f is not None and f.place.endswith(mod._HIDDEN):
+            lines.append(f"Slide {x.item.slide}: the figure {x.item.shown} ({_short(x.item.label or x.item.where)}) is from {rows[-1]['source']}, {f.place}")
         if x.state == "differs":
-            said = f"Slide {x.item.slide}: {mod._wrong_said(x)}"
+            line = differs_said([two])
+            line = line[0].upper() + line[1:]
             newly = s is not None and s.path is not None and (s.how == "made" or _mtime(s.path) >= since - 1)
             if (stood or not before.known) and not newly:                # it stood there when this turn began, and its source is as it was
-                lines.append(f"{said}. This figure was there before this turn")
+                lines.append(f"{line} This figure was there before this turn.")
             else:
-                lines.append(said)
-                differs.append({"message": said[:600], "differs": {"slide": x.item.slide, "shown": x.item.shown, "name": _short(", ".join(y for y in (x.item.label or x.item.where, x.item.period if x.item.period not in (x.item.label or x.item.where) else "") if y)),
-                                "file": Path(s.path.name if s and s.path else f.file).name if f and x.by == "source" else "", "has": mod._worth_said(f) if f and x.by == "source" else x.should, "place": _place(s, f)}})
+                lines.append(line)
+                differs.append({"message": f"Slide {x.item.slide} {mod._wrong_said(x)}"[:600], "differs": two})
         elif x.state == "untraced":
             near = (getattr(x, "like", ()) or x.should or getattr(x, "doubt", None) or getattr(x, "remark", False)) and x.why or ""          # its digits or its name do stand in a source, or its rows add up to something else: say it, not that it is in none
             lines.append(f"Slide {x.item.slide}: the figure {x.item.shown} ({_short(x.item.label or x.item.where)}) was not found in a source" + (f" under this name: {near}" if near else ""))
@@ -695,15 +723,16 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
     used = {x.fact.file for x in tr.found if x.fact}
     quiet = {n for n, _, _ in unread}
     usable = [s for s in srcs if s.name not in quiet or s.name in used]
-    some = {s.path.name for s in srcs if s.path and s.name in used}
+    some = {s.path.name for s in srcs if s.path and s.name in used} | {n for n, why, _ in unread if why.startswith("has a cell of more than")}          # all but that cell was read
     all_found = len(tr.traced) == tr.total
     unread = list(dict.fromkeys(unread))
     say = [n for n, _, named in unread if named or not all_found and not any(s.named for s in usable)]
     say = [n for n in say if "proves nothing" not in next(w for m, w, _ in unread if m == n)]
+    left_out = [n for n in say if n not in some and any(m == n and w.startswith(_LEFT_OUT) for m, w, _ in unread)]
     has_facts = bool(tr.traced or tr.differs) or any(s.how != "chat" for s in usable)
-    return {"total": tr.total, "traced": len(tr.traced), "differs": len(tr.differs), "untraced": len(tr.untraced), "passed": tr.passed, "slides": list(tr.slides),
-            "open_slides": sorted({x.item.slide for x in tr.untraced}), "source": has_facts, "unread": [n for n in say if n not in some],
-            "partly": [n for n in say if n in some], "why_unread": [[n, w] for n, w, _ in unread], "differ": [[sorted(set(v)), a, b] for (a, b), v in differ.items()],
+    return {"total": tr.total, "traced": len(tr.traced), "found": len(tr.unnamed), "differs": len(tr.differs), "untraced": len(tr.untraced), "passed": tr.passed, "slides": list(tr.slides),
+            "open_slides": sorted({x.item.slide for x in tr.untraced}), "source": has_facts, "unread": [n for n in say if n not in some and n not in left_out],
+            "left_out": left_out, "partly": [n for n in say if n in some], "why_unread": [[n, w] for n, w, _ in unread], "differ": [[sorted(set(v)), a, b] for (a, b), v in differ.items()],
             "pages": [pages[n] for n in sorted(pages)], "ours": before.chats, "rows": rows, "fails": differs, "tell": tell, "lines": lines, "rel": rel,
             "sources": [{"name": s.name, "path": str(s.path or ""), "kind": s.how, "may_accuse": s.accuse} for s in srcs]}
 
@@ -781,8 +810,7 @@ def _look(decks: list, root: Path, since: float, sent, words: str, heard, scope:
             if res is None:
                 res = _figures(mod, deck, f["file"], got, since, then)
                 res["sha"] = _sha256(deck)
-                late = {n for n, why in res["why_unread"] if why == _TOO_SLOW}
-                if not set(res["unread"]) - late:              # what could not be read may be readable at the next look
+                if not res["unread"]:                          # what could not be read may be readable at the next look
                     with _LOCK:
                         _DONE[sign] = res
                         while len(_DONE) > 8:
@@ -855,8 +883,10 @@ def recheck(report: dict | None, root, look_again, session_dir) -> bool:
 
 def tell(report: dict) -> str:
     """What the writer is told, once, of the figures that were not found ("" for none). What stood in the deck before this turn, what an
-    earlier turn was told, and what the slides engine drew are left out."""
-    lines, more, unread, names, theirs, stand, chat, near, more_there = [], 0, [], [], [], [], False, False, 0
+    earlier turn was told, and what the slides engine drew are left out. Of the files that merely lie in the folder, and that nobody spoke
+    of, only those are named whose figure is quoted here: nobody chose to show the others."""
+    lines, more, unread, names, theirs, stand, chat, more_there = [], 0, [], [], [], [], False, 0
+    lay, shut = set(), set()
     for f in (report or {}).get("files") or []:
         g = f.get("figures") or {}
         if f.get("engine_built") or not g.get("tell"):
@@ -867,12 +897,16 @@ def tell(report: dict) -> str:
         stand += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']}): {x['near']}" for x in there[:12]]
         more_there += max(0, len(there) - 12)
         lines += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" + (f": {x['near']}" if x.get("near") else "") for x in rest[:12]]
-        near = near or any(x.get("near") for x in rest[:12])
         theirs += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" for x in said[:12]]
         more += max(0, len(rest) - 12)
         chat = chat or any(s["kind"] == "chat" for s in g["sources"])
-        unread += [f"{n} {w}." for n, w in g["why_unread"] if f"{n} {w}." not in unread]
-        names += [s["name"] for s in g["sources"] if s["kind"] != "chat" and s["name"] not in names]
+        away = [n for n, _ in g["why_unread"] if n not in g["partly"]]
+        kinds = {s["name"]: s["kind"] for s in g["sources"]}
+        lies = {n for n, k in kinds.items() if k == "folder"} | {n for n, w in g["why_unread"] if n not in kinds and w.startswith(_LEFT_OUT)}
+        unread += [f"{n} {w}." for n, w in g["why_unread"] if n not in lies and f"{n} {w}." not in unread]
+        names += [s["name"] for s in g["sources"] if s["kind"] not in ("chat", "folder") and s["name"] not in names and s["name"] not in away]
+        lay |= lies - set(away)
+        shut |= lies & set(away)
     own = ["The numbers of these figures are in the person's message, so keep them. Only check that each stands beside the right name and unit, and name the person as the source:",
            *theirs] if theirs else []
     if stand:
@@ -880,20 +914,22 @@ def tell(report: dict) -> str:
                 *stand, *([f"- and {more_there} more"] if more_there else [])]
     if not lines:
         return "\n".join(own)
-    looked = [*names[:6], *(["others"] if len(names) > 6 else []), *(["the person's message"] if chat else [])]
-    where = f"in none of the sources ({', '.join(looked)})" if names or chat else "in no source: no file was given for them"
-    if near and (names or chat):
-        where += " under the name that they have on the slide"
-    return "\n".join([f"These figures on the slides stand {where}, and no sum or assumption is stated for them:", *lines, *([f"- and {more} more"] if more else []), *unread[:4],
-                      "Look each one up. If you mistyped it, correct it. If you worked it out, write how on the slide or in the source line. If it is an assumption or an "
+    names += sorted(n for n in lay if any(n in x for x in (*lines, *stand)))
+    rest, count = len(lay - set(names)), lambda n: f"{n} other file{'s' * (n > 1)} in the folder"
+    looked = [*names[:6], *(["others"] if len(names) > 6 else []), *([count(rest)] if rest else []), *(["the person's message"] if chat else [])]
+    where = f"were not found under the name they have on the slide ({'looked at: ' + ', '.join(looked)})" if looked else "have no source: no file could be looked at" if shut or unread else "have no source: no file was given for them"
+    if shut:
+        unread.insert(0, f"{count(len(shut))} {'were' if len(shut) > 1 else 'was'} not read.")
+    return "\n".join([f"These figures on the slides {where}, and no sum or assumption is stated for them:", *lines, *([f"- and {more} more"] if more else []), *unread[:5],
+                      "Look each one up. If you mistyped it, change it. If you worked it out, write how on the slide or in the source line. If it is an assumption or an "
                       "estimate, say so there. If it comes from somewhere else, name that. If you know none of this, ask the person where it comes from, or say on the slide that it is an assumption. Never make up a source.", *own])
 
 
 # ---------- the record and the line ----------------------------------------------------------------------------------------
 _HEAD = {"en": ["Slide", "Figure", "On the slide", "Value", "State", "Source file", "Place", "Quoted words", "Note"],
          "ar": ["الشريحة", "الرقم", "كما يظهر", "القيمة", "الحالة", "ملف المصدر", "الموضع", "نص المصدر", "ملاحظة"]}
-_STATE = {"en": {"traced": "traced", "differs": "differs from its source", "untraced": "not traced"},
-          "ar": {"traced": "له مصدر", "differs": "يختلف عن مصدره", "untraced": "دون مصدر"}}
+_STATE = {"en": {"traced": "traced", "differs": "another value elsewhere", "untraced": "not traced", "found": "found, its name is in another language"},
+          "ar": {"traced": "له مصدر", "differs": "له قيمة أخرى في موضع آخر", "untraced": "دون مصدر", "found": "موجود، واسمه بلغة أخرى"}}
 
 
 def record_name(rel: str) -> str:
@@ -931,9 +967,9 @@ def _write_record(folder: Path, rel: str, deck: str, g: dict) -> None:
     from openpyxl.styles import Alignment, Font
 
     from meshpool_harness import fsio
-    from meshpool_harness.filereply import language
+    from meshpool_harness.filereply import differs_said, language
     folder.mkdir(parents=True, exist_ok=True)
-    data = {"deck": deck, "at": time.strftime("%Y-%m-%d %H:%M:%S"), **{k: g[k] for k in ("total", "traced", "differs", "untraced", "slides", "sha", "ours", "pages")},
+    data = {"deck": deck, "at": time.strftime("%Y-%m-%d %H:%M:%S"), **{k: g[k] for k in ("total", "traced", "found", "differs", "untraced", "slides", "sha", "ours", "pages")},
             "sources": g["sources"], "not_read": [{"file": n, "why": w} for n, w in g["why_unread"]]}
     # one figure to a line: whoever looks up "14.7" gets the whole of it with that line
     rows = ",\n".join(json.dumps(r, ensure_ascii=False) for r in g["rows"])
@@ -943,7 +979,7 @@ def _write_record(folder: Path, rel: str, deck: str, g: dict) -> None:
     ws = wb.active
     ws.title = "Figures" if lang == "en" else "الأرقام"
     ws.sheet_view.rightToLeft = lang == "ar"
-    rows = [[r["slide"], r["figure"], r["shown"], r["value"], _STATE[lang][r["state"]], r["source"], r["place"], r["quote"], "; ".join(x for x in (r["why"], *r["others"]) if x)] for r in g["rows"]]
+    rows = [[r["slide"], r["figure"], r["shown"], r["value"], _STATE[lang]["found" if r.get("found") else r["state"]], r["source"], r["place"], r["quote"], "; ".join(x for x in (differs_said([r["two"]], lang) if r.get("two") else r["why"], *r["others"]) if x)] for r in g["rows"]]
     for i, row in enumerate([_HEAD[lang], *rows], 1):
         for j, v in enumerate(row, 1):
             c = ws.cell(i, j)
@@ -991,4 +1027,4 @@ def close(report: dict, session_dir) -> None:
                 _stop(e)
                 swallowed(e, "deck_trace.record")
         if g["total"]:
-            CK.traced(name, g["total"], g["traced"], g["slides"] if g["source"] else [], g["open_slides"], g["source"], g["unread"], g["partly"], g["differ"], g["lines"], g.get("passed", False))
+            CK.traced(name, g["total"], g["traced"], g["slides"] if g["source"] else [], g["open_slides"], g["source"], g["unread"], g["partly"], g["differ"], g["lines"], g.get("passed", False), g.get("left_out", ()), g.get("found", 0))

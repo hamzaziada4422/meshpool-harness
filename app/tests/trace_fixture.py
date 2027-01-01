@@ -204,6 +204,14 @@ def all_traced(said):
     return int(m[1]) if m else 0
 
 
+TWO_VALUES = re.compile(r"has .+ for .+; .*\d")
+
+
+def two_values(faults):
+    """The remarks of save() on a figure that has another value in a source: "has 8.8 for Revenue, 2026; accounts.csv, line 2 has 8.94"."""
+    return [w for _, w in faults if TWO_VALUES.match(w)]
+
+
 def points_at(faults, *words, slide=None):
     """The faults that hold every one of the words, on that slide. 8940 and 8,940 are one word."""
     def flat(text):

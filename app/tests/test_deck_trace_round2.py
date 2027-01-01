@@ -4,7 +4,7 @@ from __future__ import annotations
 import deck_trace_cases as K
 import pytest
 from test_deck_trace_breaker import D, _by_hand, _pages, _raised, _trace, _wrong, here  # noqa: F401 - here is a fixture
-from trace_fixture import Deck, saved
+from trace_fixture import Deck, saved, two_values
 
 FIN = {"p.csv": "EUR m,2024,2025\nRevenue,231.0,247.7\nEBITDA,41.2,44.6\n"}
 
@@ -111,14 +111,14 @@ def test_a_joined_name_cell_in_a_workbook_and_a_word_file(here):
 
 
 def test_a_message_names_the_file_and_the_unit_of_the_column(here):
-    """"uploads/a1b2/hospital.csv says 3,120 (CHF k)" for visits in thousands."""
+    """"uploads/a1b2/hospital.csv has 3,120 (CHF k)" for visits in thousands."""
     import os
     os.makedirs("uploads/a1b2")
     files = {"uploads/a1b2/hospital.csv": "\"All amounts in CHF k\"\n\nSite,Visits 2025 (thousand),Income 2025\nLenz,3120,84200\nMurg,2475,61300\n"}
     t = _trace(files, ("table", "Sites in 2025", [["Site", "Visits (thousand)", "Income, CHF m"], ["Lenz", "3,210", "84.2"], ["Murg", "2,475", "61.3"]]))
     assert len(t.wrong) == 1 and len(t.traced) == 3, [(x.item.shown, x.state, x.why) for x in t.found]
     said = _wrong(t)[0]
-    assert "hospital.csv says 3120 (k)" in said and "uploads" not in said and "CHF" not in said, said
+    assert "hospital.csv, line 4 has 3120 (k)" in said and "uploads" not in said and "CHF" not in said, said
 
 
 ANSWERS = [("shares", "Question,Yes,No\nWould buy again,62%,38%\nPrice is fair,55%,45%\n", "38%", "45%", "54%"), ("counts", "Question,Yes,No\nWould buy again,620,380\nPrice is fair,550,450\n", "380", "450", "540"),
@@ -451,7 +451,7 @@ def test_a_claim_excuses_only_its_own_figure(here, figures, excused):
     p = d.page("Private label share by category", source="Company figures")
     p.table(p.body, [["Category", "Private label share"], ["Dairy", "31%"], ["Snacks", "12%"], ["Frozen", "0%"]], title="Share by category")
     faults, said = saved(d, "claim.pptx")
-    assert bool([w for _, w in faults if "the slide says" in w]) is not excused, (faults, said)
+    assert bool(two_values(faults)) is not excused, (faults, said)
     if excused:
         assert "s.csv says" in said, said
     if "6 / 50" in str(figures) or "43 - 31" in str(figures):
@@ -469,9 +469,9 @@ def test_the_writer_is_told_where_a_figure_stands_under_another_name():
     from meshpool_harness import deck_trace as DT
     figure = {"slide": 2, "shown": "EUR 2.9m", "label": "Research cost", "told": False}
     said = lambda **more: DT.tell({"files": [{"file": "d.pptx", "figures": {"tell": [{**figure, **more}], "sources": [{"kind": "file", "name": "f.md"}], "why_unread": []}}]})
-    assert "none of the sources (f.md), and" in said() and "under the name that they have on the slide" not in said()
+    assert "not found under the name they have on the slide (looked at: f.md), and" in said() and "none of the sources" not in said()
     told = said(near='EUR 2.9m is in f.md for another one: line 1, "Marketing cost EUR 2.9m."')
-    assert "Marketing cost EUR 2.9m." in told and "none of the sources (f.md) under the name that they have on the slide" in told
+    assert "Marketing cost EUR 2.9m." in told and "not found under the name they have on the slide (looked at: f.md)" in told
 
 
 def test_an_assumption_beside_another_value_in_a_source_is_said_in_the_line():

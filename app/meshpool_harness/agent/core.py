@@ -1666,6 +1666,10 @@ def _shrink_args(messages: list, keep: int = 200) -> None:
             f["arguments"] = json.dumps(a, ensure_ascii=False)
 
 
+# Tools that share the workspace limit. Tools with their own output limits do not take a share.
+_SIZED = {"read_file", "grep", "glob", "bash", "bash_start", "bash_output", "shell", "run_tests", "trace"}
+
+
 def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images: int = 0) -> None:
     """Make the conversation fit: elide older tool outputs, keeping fewer recent ones verbatim until it is under
     `limit`, then shorten long tool-call arguments. hard (the endpoint said the request is over the model's context):
@@ -6218,6 +6222,16 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 step_out = []
                 edit_failed: list = []                   # the files whose edit failed in this step
                 held = False
+                from meshpool_harness.core import context as CTX
+                try:
+                    win = self._ctx_window()
+                except Interrupted:
+                    raise
+                except Exception as _swx:  # noqa: BLE001 - use the existing limit if the window is unavailable
+                    swallowed(_swx, "agent.core._turn")
+                else:
+                    count = sum((name := c["function"]["name"]) in _SIZED or name.startswith("mcp__") for c in calls)
+                    self.ws.max_tool_chars = CTX.agent_tool_chars(win, count)
                 for batch in _batches(calls):
                     self._check_stop()
                     # an edit in this step failed: a check, a commit or a deck may be built on it, so those wait. A look, or
@@ -6626,6 +6640,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                   was=getattr(getattr(self, "checkpoint", None), "was", None),
                                                   turn=DT.turn_began(self.checkpoint) if getattr(self, "checkpoint", None) else None,
                                                   stopped=lambda: self._stop,
+                                                  temp=str(getattr(getattr(self, "ws", None), "_scratch_dir", "") or getattr(self, "dir", "") or ""),          # no command ran in this chat: no note is its own
                                                   read=lambda system, user, room: self._aux_complete(      # the slides against each other
                                                       system, user, getattr(self, "_turn_usage", None) or {"in": 0, "cached": 0, "out": 0, "calls": 0},
                                                       max_tokens=room, source="slides", limit=READ_SECONDS),
@@ -7365,7 +7380,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 swallowed(e, "agent.final_gate")
                 results.append({"file": os.path.basename(f), "status": "not_run", "why": "the check could not run"})
         # what the finish step knows is still wrong: "meshpool's own check passed" stood under a page with words over words
-        left = {os.path.basename(f["file"]): f["fails"] for f in getattr(self, "_office_left", None) or []}
+        # (a figure that has another value elsewhere is no such thing: both values are told, and nobody here knows if they are meant to be one)
+        left = {os.path.basename(f["file"]): [x for x in f["fails"] if "differs" not in x] for f in getattr(self, "_office_left", None) or []}
         results = [dict(r, status="fail", why=re.split(r"(?<!\d)\. |\.$", left[r["file"]][0]["message"])[0]) if r["status"] == "pass"
                    and left.get(r["file"]) else r for r in results]
         bad = [r for r in results if r["status"] == "fail"]
@@ -9016,7 +9032,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     return _tag(hid.reply(res)), got_text
                 if not anthropic and stream:
                     res = sse_to_chat(lines(), on_text=hid.live(on_text), on_reasoning=hid.live(on_reasoning), data_idle=first, check=check,
-                                      room=_MC.reply_room(base, _bare), live_calls=live_calls)
+                                      room=_MC.reply_room(base, _bare), live_calls=live_calls, key=key)
                     hid.end(res)
                     flush_thought()
                     return _tag(hid.reply(res)), got_text
@@ -9031,7 +9047,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     return _tag(hid.reply(AW.from_response(data) if anthropic and isinstance(data, dict) else data)), False
                 except ValueError:                       # a gateway that streams anyway, or sends an error page
                     if raw_body.lstrip().startswith(b"data:"):
-                        return _tag(hid.reply(sse_to_chat(raw_body.splitlines(keepends=True)))), False
+                        return _tag(hid.reply(sse_to_chat(raw_body.splitlines(keepends=True), key=key))), False
                     raise RuntimeError(f"HTTP 0: the endpoint sent an unreadable reply ({raw_body[:80]!r})")
         except RuntimeError:
             if got_text and not left():              # a reply cut short after some text: the retry starts clean

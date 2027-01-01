@@ -1313,7 +1313,8 @@ class Session:
             # An outside engine's own error ("unexpected status 404 Not Found: ..., url: http://...") in plain words;
             # its raw text goes in the Details fold (core/errtext.outside).
             from meshpool_harness.core import errtext as ET
-            plain, raw = ET.outside(str(ev.get("text") or ""))
+            ev = dict(ev, text=HR.hide_keys(ev.get("text") or "", self.harness, getattr(self, "agent", None)))
+            plain, raw = ET.outside(ev["text"])
             if raw:
                 ev = dict(ev, text=plain, detail=raw)
         if t in _REPLY and ("\u200b" in str(ev.get("text") or "") or "Today is " in str(ev.get("text") or "")):
@@ -2420,7 +2421,7 @@ class Session:
                 self.handoff(target, f"{self.harness.get('name', 'This agent')} cannot make {CAP.labels(caps)}")
         except Exception as e:  # noqa: BLE001 - the current agent still answers
             from meshpool_harness.core import errtext as ET
-            plain, raw = ET.outside(str(e))
+            plain, raw = ET.outside(HR.hide_keys(e, self.harness, self.agent))
             self.emit({"type": "status", "text": f"Could not check which agent can do this: {plain}",
                        **({"detail": raw} if raw else {})})
         self._office_ready()
@@ -2695,6 +2696,7 @@ class Session:
                 return False
             self._fallback_done = True
             from meshpool_harness.core import errtext as ET
+            raw = HR.hide_keys(raw, self.harness, self.agent)
             plain, _ = ET.outside(raw)
             if not ET.is_raw(raw) and plain:
                 plain = "It could not start."
@@ -3278,8 +3280,9 @@ class Session:
                     if not shown:
                         self.emit({"type": "user", "text": text.split("\u200b")[0].strip(), "images": []})
                     from meshpool_harness.core import errtext as ET
-                    plain, raw = ET.outside(str(e)[:2000])
-                    self.emit({"type": "error", "text": f"This message could not run: {(plain or str(e))[:300]}",
+                    error = HR.hide_keys(e, self.harness, self.agent, 2000)
+                    plain, raw = ET.outside(error)
+                    self.emit({"type": "error", "text": f"This message could not run: {(plain or error)[:300]}",
                                **({"detail": raw} if raw else {})})
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "ui.agent_api.Session._start_turn.go")
@@ -3535,8 +3538,9 @@ class Session:
                             own=self.cp.own_write if self.cp else None)
         except Exception as e:  # noqa: BLE001 - said, never a stuck turn
             from meshpool_harness.core import errtext as ET
-            plain, raw = ET.outside(str(e)[:2000])
-            self.emit({"type": "error", "text": f"meshpool could not build the DCF workbook either: {plain or e}",
+            error = HR.hide_keys(e, getattr(self, "harness", None), self.agent, 2000)
+            plain, raw = ET.outside(error)
+            self.emit({"type": "error", "text": f"meshpool could not build the DCF workbook either: {plain or HR.hide_keys(e, getattr(self, 'harness', None), self.agent)}",
                        **({"detail": raw} if raw else {})})
             return ""
         self.emit({"type": "status", "text": NET.message(res)})
@@ -5061,7 +5065,7 @@ def _create(body: dict, made: list) -> dict:
     if wt:
         wd = wt["workdir"]                          # the chat works in its own isolated copy of the folder
     try:
-        s = Session(workdir=wd, mode=body.get("mode"), harness=harness,
+        s = Session(workdir=wd, mode=C.normalize_mode(body.get("mode"), None) or C.new_chat_mode(body.get("mode_shown")), harness=harness,
                     kind=kind, model=model, plan=bool(plan), no_mcp=bool(body.get("no_mcp")), no_internet=no_net)
     except BaseException as e:
         if scratch:                                 # the private folder made above must not be left behind

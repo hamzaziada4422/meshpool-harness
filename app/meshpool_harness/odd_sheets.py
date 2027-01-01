@@ -125,17 +125,20 @@ def read(p: Path, what: str, rows: int = 200) -> str:
 
 
 @contextlib.contextmanager
-def through_libreoffice(p: Path):
+def through_libreoffice(p: Path, seconds: float = 120):
     """A copy of a workbook openpyxl finds no sheets in, as LibreOffice writes it; ValueError when that is not
     possible, so that it is never taken for an empty workbook."""
+    import time
+
     from meshpool_harness import lo_run, lo_session, office_runtime
+    ends = time.monotonic() + seconds
     why = office_runtime.missing_reason() if not (exe := office_runtime.find_soffice()) else ""
     if exe:
         with tempfile.TemporaryDirectory(prefix="meshpool-sheets-") as tmp:
-            made = lo_session.convert(exe, str(p), "xlsx", tmp, 120)
+            made = lo_session.convert(exe, str(p), "xlsx", tmp, seconds)
             if made is None:
                 r = lo_run.run_soffice([exe, f"-env:UserInstallation={(Path(tmp) / 'lo').as_uri()}", "--headless", "--calc",
-                                        "--convert-to", "xlsx", "--outdir", tmp, str(p)], 120)
+                                        "--convert-to", "xlsx", "--outdir", tmp, str(p)], max(1.0, ends - time.monotonic()) if seconds < 120 else 120)
                 made = Path(tmp) / (p.stem + ".xlsx")
                 why = lo_run.failure_reason(r.returncode, r.stderr or r.stdout or "", exe) if not made.is_file() else ""
             if Path(made).is_file():

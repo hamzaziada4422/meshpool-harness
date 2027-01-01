@@ -551,11 +551,14 @@ def fix_message(report: dict) -> str:
         lines += [f"- {plain(x['message'], x['rule'])}" for x in fails[:PER_FILE]]
         if len(fails) > PER_FILE:
             lines.append(f"- and {len(fails) - PER_FILE} more")
-    if other := [(f["file"], x["message"]) for f in todo for x in f["fails"] if "differs" in x]:          # nobody here knows whether it was changed on purpose
-        lines += [f"{'' if lines else '[meshpool] Before you finish. '}These figures have another value in their source. Correct each one and save the file under the same name, or, if the change is meant, keep it and say why, "
-                  f"on the slide or in your answer.{'' if lines else ' ' + how}", *(f"- {name}, {said[:1].lower()}{said[1:]}" for name, said in other[:PER_FILE])]
+    if other := [(f["file"], x) for f in todo for x in f["fails"] if "differs" in x]:          # two values, and nobody here knows whether they are meant to be one figure: that is asked first
+        from meshpool_harness import deck_trace
+        alone = not lines
+        lines += [f"{'[meshpool] Before you finish. ' if alone else ''}{'This figure has' if len(other) == 1 else 'These figures have'} another value elsewhere:",
+                  *(f"- {name}, {x['message'][:1].lower()}{x['message'][1:]}." for name, x in other[:PER_FILE])]
         if len(other) > PER_FILE:
             lines.append(f"- and {len(other) - PER_FILE} more")
+        lines.append(deck_trace.lib()._same_figure(len(other), {bool(x["differs"].get("file")) for _, x in other}) + f" Save a changed file under the same name.{' ' + how if alone else ''}")
     return "\n".join(lines + [REPLY_AGAIN])
 
 
@@ -658,8 +661,8 @@ class Gate:
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None,
                  told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None, read=None,
-                 said: str = "", heard=(), turn=None, stopped=None):
-        self.said, self.heard, self.turn, self.stopped = said, heard, turn, stopped     # for the trace of a deck's figures (deck_trace.look)
+                 said: str = "", heard=(), turn=None, stopped=None, temp: str = ""):
+        self.said, self.heard, self.turn, self.stopped, self.temp = said, heard, turn, stopped, temp     # for the trace of a deck's figures (deck_trace.look)
         self.printed = printed or {}       # the figures the app read from the pictures of this chat (photo_figures.seen)
         self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
         self.sent = sent                   # the files the person sent in this chat
@@ -708,7 +711,8 @@ class Gate:
         """Every figure of the decks, looked up in the files of the chat."""
         from meshpool_harness import deck_trace
         deck_trace.look(report, self.root, self.since, sent=self.sent, words=self.said or self.words or _words(self.scope, self.request),
-                        heard=self.heard, scope=self.scope, was=self.was, there=self.before or (), kept=self.session_dir, turn=self.turn, stopped=self.stopped)
+                        heard=self.heard, scope=self.scope, was=self.was, there=self.before or (), kept=self.session_dir, turn=self.turn, stopped=self.stopped,
+                        temp=self.temp)
         return report
 
     def hold(self, must: list, asked: str) -> None:

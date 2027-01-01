@@ -181,7 +181,8 @@ function ev010(ev) {
     if (ev.warn && S.cur && S.cur.ready && typeof announce === "function") announce(ev.text);   // a warning is said, not only shown
     // "Checked · all good": a short muted line in the footer; what was looked at and found is in the fold
     const openChk = ev.warn || /not checked|to look at/i.test(ev.text || "");   // M37: a warning shows its reason without a click; "all good" stays one quiet line
-    under010(`<details class="chkline${ev.warn ? " warn" : ""}"${openChk ? " open" : ""}><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(chkSay(ev.text))}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(chkSay(ev.summary))}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
+    const figs = (ev.details || []).filter(isFig), det = (ev.details || []).filter(d => !isFig(d));          // a figure of a deck that was not traced did not fail a check
+    under010(`<details class="chkline${ev.warn ? " warn" : ""}"${openChk ? " open" : ""}><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(chkSay(ev.text))}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(chkSay(ev.summary))}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${det.length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${det.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}${figs.length ? `<p class="chkdet">${esc(T("chk.trace"))}:</p><ul class="chkdet">${figs.map(d => `<li>${esc(figSay(d))}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
   }
   if (ev.type === "deck_preview") { deckResult010(ev); return; }    // the result card (below)
   if (ev.type === "task_receipt") {
@@ -738,6 +739,8 @@ document.addEventListener("click", e => {
   b.closest(".deckprog010")?.querySelector(".dk-act")?.remove(); if (typeof retryLast === "function") retryLast();
 });
 
+// A line on one figure of a deck (deck_trace.py): "Year.pptx: Slide 1 has 8.8 for Revenue, 2026; accounts.csv, line 2 has 8.94. If both are ..."
+const isFig = d => /^.+?: Slide \d+(?: has .+ If both are meant to be the same figure|: .+ was not found in a source)/.test(String(d)), figSay = d => TW("figline.", d) ?? d;
 /* the result: title, slide count, Open and Show, a strip of the slides and one plain line on the checks */
 function deckChecks010(ev) {
   const n = Number(ev.slides) || (ev.images || []).length, nc = ev.not_checked || [];
@@ -769,7 +772,7 @@ function deckResult010(ev) {
   const cards = Object.entries(cur.deckCards || {}).filter(([, c]) => (c.dataset.end === "ok" || c.dataset.bg) && c.isConnected);
   const hid = cards.flatMap(([, c]) => (c._hid || []).filter(x => x.isConnected));
   const has = hid.length || (ev.checks && ev.checks !== ck.text) || (ev.details || []).length;
-  const more = has ? `<details class="dr-det"><summary>${T('file.details')}</summary>${ev.checks && ev.checks !== ck.text ? `<p>${esc(chkSay(ev.checks))}</p>` : ""}${(ev.details || []).length ? `<ul>${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}${hid.length ? `<p class="dr-steps"><button class="linkbtn" type="button" data-dr="steps" aria-expanded="false">${T('file.show_the_steps_meshpool_took')}</button></p>` : ""}</details>` : "";
+  const more = has ? `<details class="dr-det"><summary>${T('file.details')}</summary>${ev.checks && ev.checks !== ck.text ? `<p>${esc(chkSay(ev.checks))}</p>` : ""}${(ev.details || []).length ? `<ul>${ev.details.map(d => `<li>${esc(figSay(d))}</li>`).join("")}</ul>` : ""}${hid.length ? `<p class="dr-steps"><button class="linkbtn" type="button" data-dr="steps" aria-expanded="false">${T('file.show_the_steps_meshpool_took')}</button></p>` : ""}</details>` : "";
   const html = `<div class="dr-head"><div class="dr-ttl"><b title="${nm}">${esc(title)}</b><span>${n ? (n === 1 ? T("file.one_slide") : T("file.n_slides", {n})) : T("file.a_deck")}${ev.hidden ? T("file.n_hidden", {n: ev.hidden}) : ""}</span></div>${act}</div>${thumbs}<p class="dr-chk ${ck.ok ? "ok" : "warn"}">${ck.ok ? ICON.check2 : ICON.warn}<span>${esc(ck.text)}</span></p>${more}`;
   const d = under010(html, "deckres010"); if (!d) return;
   d.dataset.root = root; d.dataset.rel = rel; d.dataset.deck = String(ev.deck || ""); d._hid = hid;

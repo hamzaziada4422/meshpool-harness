@@ -177,7 +177,13 @@ function globalKeys(e) {
 }
 
 /* ================================== data loads ================================== */
-async function loadSettings() { S.settings = await api("/api/settings"); accessWords(); const k = $("#kdot"); if (k) k.className = "kdot" + (S.settings.ready ? " ok" : ""); }
+async function loadSettings() {
+  const all = get0("MH_DANGEROUSLY_SKIP_PERMISSIONS");
+  S.settings = await api("/api/settings"); accessWords(); const k = $("#kdot"); if (k) k.className = "kdot" + (S.settings.ready ? " ok" : "");
+  if (!S.booted) return;
+  renderBar();                                          // the mode by Send
+  if (S.cur && all !== get0("MH_DANGEROUSLY_SKIP_PERMISSIONS")) { clearTimeout(S.cur.pollT); poll(); }      // Skip in every chat: the open one too
+}
 async function loadModels(refresh) {
   try { S.models = await api("/api/models" + (refresh ? "?refresh=1" : "")); } catch (e) { S.models = {models: [], favorites: [], default: "", error: e.message}; }
   if (!S.draft.model) S.draft.model = S.models.default;

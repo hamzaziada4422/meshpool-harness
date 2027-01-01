@@ -631,10 +631,11 @@ def _own_limit(st: int, d: dict) -> str:
     return OL.kind(f"HTTP {st}: {_message(d)}")
 
 
-def _why(st: int, d: dict, base: str) -> str:
-    """One plain sentence for a call that failed: no codes, no JSON."""
+def _why(st: int, d: dict, base: str, key: str = "") -> str:
+    """One plain sentence for a call that failed: no codes, no JSON, and not the key it was made with."""
     from urllib.parse import urlparse
 
+    from meshpool_harness.core import endpoint as EP
     from meshpool_harness.core import errtext as ET
     from meshpool_harness.core import own_limits as OL
     own = _own_limit(st, d)
@@ -658,7 +659,7 @@ def _why(st: int, d: dict, base: str) -> str:
     if st == 413:
         return "The picture is too large for the image service. Make it smaller and try again."
     if 400 <= st < 500 and said and not re.search(r"[{}<>]|https?:", said):
-        return "The image service did not accept this request. It said: " + said[:240]
+        return "The image service did not accept this request. It said: " + EP.shown(said, 240, key, repr(key)[1:-1])
     return "The image service had a problem, so this did not work. Try again in a minute."
 
 
@@ -694,7 +695,7 @@ def _batch(agent, job: dict, left: int) -> tuple[list[bytes], str]:
             continue
         else:
             job["why"] = _why_key(st, d)
-            return [], _why(st, d, job["base"])
+            return [], _why(st, d, job["base"], job["key"])
         job["models"] = job["models"][1:]
     job["why"] = "pic.no_clear" if clear else job["why"]
     return [], ("The image model on this account cannot make a clear background, so nothing was made. Ask the user if a "

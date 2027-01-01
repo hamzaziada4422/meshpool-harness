@@ -9,7 +9,7 @@ import deck_trace_cases as K
 import pytest
 from test_deck_trace_app import _csv, _turn, _wrongs, home          # noqa: F401 (a fixture)
 from test_deck_trace_breaker import here          # noqa: F401 (a fixture)
-from trace_fixture import Deck, saved
+from trace_fixture import Deck, saved, two_values
 
 import deck as D
 
@@ -102,7 +102,7 @@ def test_a_stated_sum_that_works_out_is_never_wrong(here, name, how, missing):
     p = d.page(TITLE, source="group.csv")
     p.table(p.body, [*ROWS[:2], ["EBIT", "31.0", "{" + name + "}" if " " not in name else "32.4"], ROWS[3]], title="Revenue and EBIT, EUR m")
     faults, _ = saved(d, "sum.pptx")
-    assert not [w for _, w in faults if "the slide says" in w], faults
+    assert not two_values(faults), faults
     x = next(x for x in d._trace.found if x.item.shown == "32.4")
     assert x.state == "untraced" and missing in x.why and "35" in x.why, (x.state, x.why)
 
