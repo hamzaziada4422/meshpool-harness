@@ -573,11 +573,22 @@ def _reported_gone(name: str, what: str, asked: str) -> bool:
                               and not _asked_name(name, str(asked or "").lower()))
 
 
+def _due(reply: str, made: list[dict], asked: str) -> set:
+    """The endings of the files the person asked for, when this turn saved none and the reply says the work is done and asks nothing:
+    "The memo is ready: Board memo.docx, one page" went out though there was no such file. Else an empty set."""
+    from meshpool_harness import file_net as FN
+    if any(m.get("new", True) for m in made) or re.search(r"[?\u061f]", reply) or FN.asks_back(reply):
+        return set()
+    exts = {x for k in FN.wanted(asked) for x in FN.KINDS[k]}
+    from meshpool_harness.agent.core import claims_done
+    return exts if exts and claims_done(reply) else set()
+
+
 _MARK = re.compile(r"^[*_\"'\[`(\u2013\u2014]+|^[^\s\u2013\u2014]*[\u2013\u2014](?=\w)")     # also "list\u2014Price list.xlsx"
 
 
 def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=(),
-                   past=(), given=(), calls: str = "", turn=None) -> list[str]:
+                   past=(), given=(), calls: str = "", turn=None, named: bool = True) -> list[str]:
     """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files; `asked`: the
     person's message this turn (a .txt or .json is checked only when it asked for one). A bare name with spaces
     ("Q3 Priorities - Team Meeting (2).pptx" in bold) is matched by its tail ("2).pptx"), so the words before it are
@@ -586,12 +597,14 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
     `earlier`: names of the files this chat delivered before it (_exists_somewhere); `past`: the rows of those it wrote
     itself, for a name the reply says one of them was built under ("I built deck.pptx first", _ON_THE_WAY). `given`
     (given_names) and `calls`: the person's own files are there, wherever they are kept (_theirs). `turn`: how the
-    turn left its files (checkpoints.turn_left), for one it deleted or moved (_reported_gone)."""
+    turn left its files (checkpoints.turn_left), for one it deleted or moved (_reported_gone). `named`: also the files of
+    the kind asked for that it only names, when the turn saved none (_due)."""
     root = Path(root)
     known = {str(m.get("name", "")).lower() for m in made}
     how = {_loose(p): h for p, h in sorted((turn or {}).items(), key=lambda x: x[1] == "there")}
-    try:
-        out, looked, rows = [], set(), _whole_names(list(_claims(reply)))
+
+    def not_there(rows: list, named_only: bool = False) -> list:
+        out, looked = [], set()
         done = [next((how[x] for c in (shown, *longer, nm) if (x := _loose(c)) in how), "") for nm, longer, shown in rows]
         for (nm, longer, shown), what in zip(rows, done):
             if _internal(nm) or (Path(nm).suffix.lower() in _WORKING_EXT and not _asked_for(nm, asked)):
@@ -599,12 +612,18 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
             if shown.lower() in looked or any(_base(x) == _base(shown) and _base(x) in (x.lower(), shown.lower()) for x in out):
                 continue                         # the same file named again, with its folder or without
             looked.add(shown.lower())
-            if "there" in done and _reported_gone(shown, what, asked):
+            if "there" in done and _reported_gone(shown, what, asked) or named_only and what == "gone":
                 continue
             # "(Price list 2026.xlsx)", "*Price list 2026.xlsx*": the mark before the first word is the sentence's, not the name's
             names = list(dict.fromkeys((nm, *longer, *(_MARK.sub("", c) for c in longer), shown)))
             if not (any(_exists_somewhere(c, root, known, since, earlier) for c in names) or _theirs(names, given, calls, since)):
                 out.append(shown)
+        return out
+
+    try:
+        out = not_there(_whole_names(list(_claims(reply))))
+        if named and not out and (exts := _due(reply, made, asked)):
+            out = not_there([r for r in _whole_names(list(_claims(reply, True))) if Path(r[0]).suffix.lower() in exts], True)
         out = _without_drafts(out, reply, made, asked)
         then = [r for r in past if Path(str(r.get("abs") or "")).is_file()]
         way = [nm for nm in out if then and _on_the_way(nm, reply)]
@@ -872,16 +891,35 @@ _SAVED_COLON = re.compile(r"\b(saved|wrote|created|exported|generated|built|read
                           r"(?=(?:(?!\.\s)[^\n:]){1,80}\.(?:" + _EXT + r")[ \t.]*(?:\n|$))", re.I)
 
 
-def _claims(reply: str):
+def _with_lead(text: str):
+    """(what leads up to it, the sentence before, a sentence), line by line: "I will save two files:" leads up to each line of the
+    list below it. With nothing that leads up to a list, the sentence before it is before each of its lines."""
+    lead = before = ""
+    for line in filter(str.strip, text.splitlines()):
+        item = re.match(r"\s*(?:[-*\u2022]|\d+[.)])\s+", line)
+        lead = lead if item else ""
+        for sent in re.split(r"(?<=[.!?])\s+(?=[A-Z*\-\d])", line[item.end() if item else 0:]):
+            yield lead, "" if lead else before, sent
+            before = before if item else sent
+        if line.rstrip('" ').endswith(":"):
+            lead = before
+
+
+def _claims(reply: str, any_word: bool = False):
     """(name, longer names that end in it) for each file name a reply says it made. The longer ones take up to eight
-    words before a bare name, nearest first: a file name with spaces that was not quoted."""
+    words before a bare name, nearest first: a file name with spaces that was not quoted. any_word: also where no word of
+    making stands beside the name (_due), read with what stands before it, which has to say that the work is done."""
+    from meshpool_harness.agent.core import claims_done
     text = re.sub(r"```.*?```", " ", _MD_ESCAPE.sub(r"\1", str(reply or "")), flags=re.S)
     text = _URL_RX.sub(" ", _LINK.sub(_link_name, text))
     text = re.sub(r"\*\*|[\u201c\u201d]", '"', text).replace("\u2018", "'").replace("\u2019", "'")   # **bold**: a quote
     text = _SAVED_COLON.sub(r"\1 = ", text)
     seen = set()
-    for sent in re.split(r"(?<=[.!?:])\s+(?=[A-Z*\-\d])|\n+", text):
-        if not _CLAIM_WORD.search(_DENIED.sub(" ", sent)) or _NOT_A_CLAIM.search(sent):
+    for lead, before, sent in _with_lead(text) if any_word else ((None, "", x) for x in re.split(r"(?<=[.!?:])\s+(?=[A-Z*\-\d])|\n+", text)):
+        if any_word:
+            if _NOT_A_CLAIM.search(f"{lead} {sent}") or _DENIED.search(f"{before}\n{sent}") or not claims_done(f"{before}\n{lead}\n{sent}"):
+                continue
+        elif not _CLAIM_WORD.search(_DENIED.sub(" ", sent)) or _NOT_A_CLAIM.search(sent):
             continue
         for m in _NAME_RX.finditer(sent):
             nm = re.sub(r"^[=#*>|:\s-]+", "", (m.group(1) or m.group(2) or "")).strip(" .,;")   # "=== deck.pptx ==="
