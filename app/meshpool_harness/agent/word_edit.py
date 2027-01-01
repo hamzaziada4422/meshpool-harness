@@ -97,10 +97,10 @@ def _slide_put(pp, a: int, b: int, new: str) -> None:
         pos += len(r.text)
         if t:
             look = b"" if r._r.rPr is None else tostring(r._r.rPr)
-            looks.append((look, b"hlinkClick" in look, t))
+            looks.append((look, b"hlinkClick" in look, WT.raised(look), t))
     parts = [(0, b - a, new)]
     if len(looks) > 1 and new and "**" not in new:
-        parts = WT.pieces("".join(x[2] for x in looks), new, [x[:2] for x in looks for _ in x[2]])
+        parts = WT.pieces("".join(x[3] for x in looks), new, [x[:3] for x in looks for _ in x[3]])
     for i, j, text in reversed(parts):
         _slide_write(pp, a + i, a + j, text)
 

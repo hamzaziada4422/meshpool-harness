@@ -300,7 +300,7 @@ _PIECE = re.compile(r"\s|(?:[\w\u0300-\u036f\u0640\u064b-\u065f\u0670\u200b-\u20
 def pieces(old: str, new: str, looks: list) -> list[tuple[int, int, str]]:
     """What to write where, so that `old` reads `new` and the words both have keep their own look: a letter sent "again with
     another date" lost its bold date, or went bold from end to end. looks: of each character of `old`, (its look, whether it
-    is in a link). Whole words only. New words take the look of those they stand for, most of them; words put in between
+    is in a link, whether it is raised or lowered). Whole words only. New words take the look of those they stand for, most of them; words put in between
     take that of the word they lean on."""
     from difflib import SequenceMatcher
     a, b, n = _PIECE.findall(old), _PIECE.findall(new), 0
@@ -328,8 +328,9 @@ def pieces(old: str, new: str, looks: list) -> list[tuple[int, int, str]]:
     for _, i, j, k, m in ops:
         i, j, text = at[n + i], at[n + j], "".join(y[k:m])
         if i < j and text:
-            of = [look for look, _ in looks[i:j]]
-            first = i + of.index(max(dict.fromkeys(of), key=of.count))
+            low = [x for x in looks[i:j] if not x[2]] or looks[i:j]         # "1st" with its st raised: "2nd" is not raised as a whole
+            of = [x[0] for x in low]
+            first = next(k for k in range(i, j) if looks[k][0] == max(dict.fromkeys(of), key=of.count))
             out += [(i, first, "")] * (first > i) + [(first, j, text)]
         elif i < j:                                        # "**Monday 4 May** from" without " 4 May": the plain blank stays, not the bold one
             back = i > 0 and old[i - 1] == old[j - 1] and old[j - 1].isspace() and looks[i - 1] == looks[j - 2] != looks[j - 1]
@@ -338,8 +339,21 @@ def pieces(old: str, new: str, looks: list) -> list[tuple[int, int, str]]:
             back = i == len(old) or i > 0 and (text[0].isspace() or not text[-1].isspace())
             if 0 < i < len(old) and looks[i - back][1] and not looks[i - (not back)][1]:
                 back = not back                            # not into a link
+            elif 0 < i < len(old) and looks[i - back][2] and not looks[i - (not back)][2] and not looks[i - (not back)][1]:
+                back = not back                            # nor up beside the st of "1st"
+            k = i
+            while back and k and looks[k - 1][2]:
+                k -= 1
+            if 0 < k < i and not looks[i - 1][1]:          # at the very end: with the word, in the look of its first part
+                out.append((k - 1, i, old[k - 1:i] + text))
+                continue
             out.append((i - 1, i, old[i - 1] + text) if back else (i, i + 1, text + old[i]))
     return out
+
+
+def raised(look: bytes) -> bool:
+    """Superscript or subscript, in Word or on a slide."""
+    return bool(re.search(rb'vertAlign [^>]*"(?:super|sub)script"|baseline="-?[1-9]', look))
 
 
 def put(p, a: int, b: int, new: str) -> None:
@@ -352,11 +366,12 @@ def put(p, a: int, b: int, new: str) -> None:
         t = run_text(r)
         if t and pos < b and pos + len(t) > a:
             rpr, link = r.find(qn("w:rPr")), next(r.iterancestors(qn("w:hyperlink")), None)
-            looks.append(((b"" if rpr is None else tostring(rpr), link), link is not None, t[max(0, a - pos):b - pos]))
+            look = b"" if rpr is None else tostring(rpr)
+            looks.append(((look, link), link is not None, raised(look), t[max(0, a - pos):b - pos]))
         pos += len(t)
     parts = [(0, b - a, new)]
     if len(looks) > 1 and new and "**" not in new:
-        parts = pieces("".join(x[2] for x in looks), new, [x[:2] for x in looks for _ in x[2]])
+        parts = pieces("".join(x[3] for x in looks), new, [x[:3] for x in looks for _ in x[3]])
     for i, j, text in reversed(parts):
         _write(p, a + i, a + j, text)
 

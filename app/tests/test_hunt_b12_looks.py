@@ -103,3 +103,28 @@ def test_a_link_a_field_and_a_note_mark_stay_where_they_are(tmp_path):
     seen = [(WT.run_text(r) or next((x.tag.rpartition("}")[2] for x in r), ""), r.getparent().tag.rpartition("}")[2]) for r in WT.runs(p._p)]
     assert seen == [("See ", "p"), ("our site", "hyperlink"), (" today for the fee", "p"), ("footnoteReference", "p"), (", page ", "p"), ("fldChar", "p"),
                     ("instrText", "p"), ("fldChar", "p"), ("3", "p"), ("fldChar", "p"), (" of 10", "p")]
+
+
+RAISED = [(["We meet on 1", "^st", " May"], "We meet on 2nd May"), (["the 3", "^rd", " of May and the 4", "^th", " of June"], "the 5th of May and the 6th of June"),
+          (["We meet on 1", "^st", " May"], "We meet on 1st sunny May"), (["We meet on 1", "^st"], "We meet on 1st morning"), (["٥", "^م", " في مايو"], "٦ في مايو")]
+
+
+@pytest.mark.parametrize("parts, new", RAISED)
+def test_no_digit_is_raised_with_the_letters_after_it(tmp_path, parts, new):
+    def up(p):
+        for t in parts:
+            r = p.add_run(t.lstrip("^"))
+            r.font.superscript = True if t[0] == "^" else None
+    runs = [(r.text, bool(r.font.superscript)) for r in _word(tmp_path, up, new).runs if r.text]
+    assert "".join(t for t, _ in runs) == new and not any(t.strip("stndrhم") for t, raised in runs if raised)
+    s = Presentation()
+    p = s.slides.add_slide(s.slide_layouts[6]).shapes.add_textbox(0, 0, 5000000, 900000).text_frame.paragraphs[0]
+    for t in parts:
+        r = p.add_run()
+        r.text = t.lstrip("^")
+        if t[0] == "^":
+            r._r.get_or_add_rPr().set("baseline", "30000")
+    s.save(tmp_path / "a.pptx")
+    O.edit_office_file(str(tmp_path / "a.pptx"), [{"op": "replace_text", "find": "".join(parts).replace("^", ""), "replace": new}], in_place=True)
+    runs = Presentation(tmp_path / "a.pptx").slides[0].shapes[0].text_frame.paragraphs[0].runs
+    assert "".join(r.text for r in runs) == new and not any(r.text.strip("stndrhم") for r in runs if r._r.rPr is not None and r._r.rPr.get("baseline"))
