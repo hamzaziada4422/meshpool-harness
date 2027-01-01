@@ -227,6 +227,18 @@ def made_this_turn(cp, path) -> bool:
         return False
 
 
+def link_ours(cp, path, **chat) -> list[str]:
+    """The references typed as text that came in with this turn become formulas (xl_values.link_text_refs), before anything is said of the workbook.
+    chat: the files of the chat (xl_origin.of_agent). What stood in one of them is the person's in a new file, too."""
+    try:
+        from meshpool_harness import xl_origin
+        from meshpool_harness.xl_values import link_text_refs
+        return link_text_refs(path, (lambda: xl_origin.words_before(cp, path, **chat)) if made_this_turn(cp, path) else before_turn(cp, path))
+    except Exception as e:  # noqa: BLE001 - the results are still filled in
+        swallowed(e, "xl_keep.link_ours")
+        return []
+
+
 def before_turn(cp, path) -> bytes | None:
     """The bytes `path` had before the chat's open turn, from its checkpoints (what Undo would put back); None for a
     new file, or when they are not kept."""

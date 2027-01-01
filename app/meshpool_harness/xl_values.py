@@ -475,43 +475,54 @@ def saved_errors(path) -> list[tuple[str, str, str, int]]:
     return out
 
 
-def link_text_refs(path, stood=None) -> list[str]:
+def _texts(path) -> dict:
+    """{sheet: {cell: the text it holds, 0 for a figure or a formula, None for nothing}} of a workbook, from its parts."""
+    with zipfile.ZipFile(path) as z:
+        shared, out = _shared_strings(z), {}
+        for sh, part in _sheet_parts(z).items():
+            held = out[sh] = {}
+            for m in _CELL.finditer(z.read(part).decode("utf-8")):
+                if ref := _REF.search(m.group(1) or ""):
+                    t = _cell_text(m.group(1), m.group(2), shared)
+                    held[ref.group(1)] = t if t is not None else 0 if "<v" in (m.group(2) or "") or "<f" in (m.group(2) or "") else None
+    return out
+
+
+def link_text_refs(path, stood=b"") -> list[str]:
     """Turn every reference typed as text ('Valuation!$B$58' in a Cover answer cell, 0.0.35 live DCF) into the formula
     it should be, so the cell shows its number; fill() then stores the value. The rest of the file stays byte for byte.
-    stood() gives the words that stood in the person's files before the turn (xl_origin.words_before): a reference among them is the
-    person's own text and stays. None: that isn't known, so nothing is turned.
-    Returns the cells changed ("Cover!B14"); [] when none or when it could not be done (the file is left as it was)."""
+    Returns the cells changed ("Cover!B14"); [] when none or when it could not be done (the file is left as it was).
+    stood: the workbook as the person had it before the turn, b"" for one that the turn made, None when that isn't known. What stood there as text is the
+    person's and stays: the answer says so (1 Jan 2027: asked for a bold heading, the app turned their cells into formulas after "I left it as it is"). For
+    a new file it may be a function that gives the words of the person's other workbooks (xl_origin.words_before), since a sheet copied from one of them is
+    theirs, too; it is asked only when there is such a reference, and None from it means that nobody knows."""
+    import io
+
     from openpyxl.utils.cell import coordinate_to_tuple
 
     from meshpool_harness import xl_cells as XC
     path = Path(path)
-    if _open_elsewhere(path):
+    if stood is None or _open_elsewhere(path):
         return []
     changed: list[str] = []
     tmp = path.with_name(path.name + f".meshpool-link-{os.getpid()}.tmp")
     try:
         with zipfile.ZipFile(path) as zin:
             parts = _sheet_parts(zin)
-            shared = _shared_strings(zin)
             names = list(parts)
-            new_parts = {}
-            theirs = None
+            now, had = _texts(path), {sh: {str(t).strip() for t in held.values() if t} for sh, held in (_texts(io.BytesIO(stood)) if isinstance(stood, bytes) and stood else {}).items()}
+            new_parts, words = {}, None
             for sh, part in parts.items():
                 if XC.LISTING_SHEET.search(sh):
                     continue
                 xml = zin.read(part).decode("utf-8")
-                held = {}
-                for m in _CELL.finditer(xml):
-                    if ref := _REF.search(m.group(1) or ""):
-                        t = _cell_text(m.group(1), m.group(2), shared)
-                        held[ref.group(1)] = t if t is not None else 0 if "<v" in (m.group(2) or "") or "<f" in (m.group(2) or "") else None
+                held = now[sh]
                 at = {coordinate_to_tuple(ref): ref for ref in held}
                 hits = {at[k]: f for k, f in XC.text_ref_cells({k: held[ref] for k, ref in at.items()}, names).items()}
-                if hits and stood is not None:
-                    theirs = stood() if theirs is None else theirs
-                    if theirs is None:
-                        return []
-                    hits = {ref: f for ref, f in hits.items() if str(held[ref]).strip() not in theirs}
+                if hits and callable(stood) and (words := stood() if words is None else words) is None:
+                    return []
+                theirs = (words or ()) if callable(stood) else had.get(sh, set().union(*had.values()))      # a sheet under a new name: whatever stood anywhere
+                hits = {ref: f for ref, f in hits.items() if str(held[ref]).strip() not in theirs}
 
                 def sub(m, hits=hits):
                     ref = _REF.search(m.group(1) or "")

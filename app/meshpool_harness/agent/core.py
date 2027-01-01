@@ -2884,7 +2884,8 @@ def _office_walk(root, since: float, cap: int = 20000) -> list:
         for k, old in list(cache.items()):
             if got[0] - old[0] > 2:
                 cache.pop(k, None)
-    return list(got[1])
+    from meshpool_harness.turn_steps import mine
+    return mine(root, got[1])
 
 
 def _begin_clock(clock, root, since: float) -> None:
@@ -2954,7 +2955,11 @@ def _rename_generic_outputs(agent, since: float, pre: set) -> str:
             if str(p) in pre or not outname.is_generic(p.name) or p.name.lower() in asked or p.name.startswith("~$"):
                 continue
             dest, _n = outname.choose(p.parent, p.name, p.suffix, getattr(agent, "_asked_text", "") or "")
+            book = getattr(agent, "_book", None)
+            own = book is not None and book.owns(p)
             os.replace(p, dest)
+            if own:
+                book.wrote(dest)
             notes.append(f"{p.name} is now {dest.name}")
     except OSError as e:
         swallowed(e, "core.rename_generic_outputs")
@@ -3545,6 +3550,7 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
                         xl_charts.print_one_page_wide(f, mine.sheets, mine.bare)
                     except Exception as _swx:  # noqa: BLE001 - the workbook stays as it was written
                         swallowed(_swx, "agent.core.free_charts")
+                xl_keep.link_ours(cp, f, **(chat or {}))
                 n += xl_values.fill(f, before=xl_keep.before_turn(cp, f), notes=notes)
             if cp is not None:                        # so that a later turn knows its own sheets again
                 xl_origin.remember(cp, f, mine.sheets)
@@ -5693,11 +5699,41 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         done = threading.Event()
         self._last_ev_at = time.time()
         threading.Thread(target=self._stall_watch, args=(done,), daemon=True, name="stall-watch").start()
+        from meshpool_harness import turn_steps as TS
+        shared = getattr(self, "_book_of", None)     # a sub-agent's steps are its chat's
+        book = self._book = shared or TS.begin(
+            self, key="" if getattr(self, "_is_grader", False) else str(getattr(self, "dir", "") or ""),
+            scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""), files=lambda: getattr(self.ws, "turn_files", ()))
+        if shared is None:
+            for bid, e in list((getattr(self.ws, "_bg", None) or {}).items()):
+                if e.get("end") is None:                 # started in an earlier turn and still at work
+                    book.begin("bg:" + bid, e.get("command"))
+                    book.goes_on("bg:" + bid, lambda e=e: e.get("end"))
+        from meshpool_harness import end_time as ET
+        here, clock = TS.NOW.set(book), ET.NOW.get()
         try:
             return self._turn_inner()
         finally:
+            TS.NOW.reset(here)
+            ET.NOW.set(clock)                        # a Stop of this turn is not the next check's
+            if shared is None:
+                book.close()
             done.set()
             self._stuck_model = ""                   # an escalated model lasts for one turn only
+
+    def _step_over(self, book, cid, name: str, args, out, ok: bool) -> None:
+        """A step that could write returned (turn_steps). A command that goes on in the background ends later."""
+        sid = T.exec_session_id(str(out)) if ok and name in ("exec_command", "write_stdin") else None
+        if name == "write_stdin" and isinstance(args, dict):
+            book.end(f"exec:{args.get('session_id')}") if sid is None else None
+        if name == "bash_start" and ok and getattr(self.ws, "_bg", None):
+            e = list(self.ws._bg.values())[-1]
+            book.goes_on(cid, lambda: e.get("end"))
+        elif name == "exec_command" and sid is not None:
+            book.begin(f"exec:{sid}", args)
+            book.end(cid)
+        else:
+            book.end(cid)
 
     def _status(self, text: str) -> None:
         """A plain status line for the chat's working line ("Researching: ..."), so the first minutes of a turn say what
@@ -7467,6 +7503,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except Exception:  # noqa: BLE001 - without it, the time alone decides as before
             changed = None
         changed = {str(Path(root) / r) for r in changed} if changed is not None else None
+        from meshpool_harness.turn_steps import mine
         out = []
         try:
             for dp, dn, fn in os.walk(str(root)):
@@ -7476,7 +7513,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 for f in fn:
                     q = os.path.join(dp, f)
                     if f.lower().endswith(exts) and not f.startswith("~$") and q not in known \
-                            and os.path.getmtime(q) >= t0 - 1 and (changed is None or q in changed):
+                            and os.path.getmtime(q) >= t0 - 1 and (changed is None or q in changed) and mine(root, [q]):
                         out.append(q)
                 if len(out) >= 6:
                     break
@@ -7507,8 +7544,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     else:
                         cache[key] = Agent._clock(self).step(lambda: final_gate(  # noqa: B023 - run at once
                             f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None,  # noqa: B023
-                            attached(getattr(self, "messages", None) or [])),
-                            {"file": os.path.basename(f), "status": "not_run", "why": "the time for its check ran out"})
+                            attached(getattr(self, "messages", None) or []))) or {
+                            "file": os.path.basename(f), "status": "not_run", "why": "its check was stopped" if getattr(self, "_stop", False) else "the time for its check ran out"}
                 results.append(cache[key])
             except Exception as e:  # noqa: BLE001 - the gate never stops the receipt
                 swallowed(e, "agent.final_gate")
@@ -8105,6 +8142,27 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                 "usage": getattr(self, "_last_usage", None)})
         return reply, flag
 
+    def _add_step_effort(self, body: dict, base: str) -> None:
+        from types import SimpleNamespace
+        from meshpool_harness import providers as PV
+        from meshpool_harness.agent.compaction import _least_effort
+        from meshpool_harness.core import modelcaps as MC
+        from meshpool_harness.profiles import for_model
+        if isinstance(body.get("reasoning_effort"), MC.StepEffort):
+            body.pop("reasoning_effort")
+        if PV.wire_for(base) != "openai":
+            return
+        if ("reasoning_effort" in body or (self.effort or "").strip() or getattr(self, "_less_think", False)
+                or os.environ.get("MH_REASONING_EFFORT", "").strip() or not MC.step_effort(self.messages, "low")):
+            return
+        prof = for_model(self._body_model, os.environ.get("MH_PROFILE"))
+        caps = MC.resolve(base, body["model"], prof)
+        if (str(prof.get("reasoning_effort") or "").strip() or caps.step_effort_refused
+                or "reasoning_effort" in {*caps.refused, *MC.refused(base, body["model"])}):
+            return
+        if _least_effort(SimpleNamespace(base_url=base), body["model"]):
+            body["reasoning_effort"] = MC.StepEffort("low")
+
     def _chat_call_raw(self, turn: dict) -> tuple[dict, bool]:
         body = self._body()
         # The model's provider decides where the call goes (providers.py): the key endpoint in settings or the
@@ -8119,6 +8177,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             raise RuntimeError(f"No API key. Add MESHPOOL_API_KEY to {C.config_path()} or open Settings in the app.")
         if wire != "chatgpt" and PV.key_problem(key):
             raise RuntimeError(PV.key_problem(key))
+        step_effort = os.environ.get("MH_STEP_EFFORT", "0") == "1"  # Ask for low effort on routine tool steps after the main work is written.
         stream = wire == "chat" and os.environ.get("MH_STREAM", "1") != "0"
         self.emit({"type": "model_start"})
         resp, streamed, cleaned, shrunk, last = None, False, False, False, None
@@ -8187,6 +8246,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     if h.is_down() and not self._await_endpoint(h, base, key, body["model"]):
                         why = getattr(h, "last_why", "")         # what its last probe said (DNS, refused ...)
                         raise _EndpointDown("HTTP 0: the model endpoint did not come back" + (f" ({why})" if why else ""))
+                    if step_effort and ("step_effort", base, body["model"]) not in fixed:
+                        self._add_step_effort(body, base)
                     slot = h.acquire(self._check_stop, self.emit)
                     sent = True
                     resp, streamed = self._post_slotted(h, slot, base, key, body, stream)
@@ -8220,6 +8281,12 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 if sent:                                   # QA report: a failed request still counts as a call
                     usage.record_failed(body["model"], base=base, source=self._src(), task=task, reservation=res,
                                         why=msg[:120])
+                if step_effort:
+                    from meshpool_harness.core import modelcaps as MC
+                    if MC.drop_step_effort(body, msg, base, body["model"]):
+                        fixed.add(("step_effort", base, body["model"]))
+                        attempt -= 1
+                        continue
                 if isinstance(e, _EndpointDown):           # it already waited the whole recovery time
                     raise
                 if type(e).__name__ == "UsageLimit":
@@ -10760,9 +10827,11 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                    "diff": _rd(self._diff(name, args)) if name in ("edit", "write_file", "apply_patch") and not bad else ""})
         ok, denied, ci_note = True, False, ""
         cp = getattr(self, "checkpoint", None)          # the chat's checkpoints (journal mode); sub-agents have none
-        cp_ctx = cp.tool(name, args, read_only=name in READ_ONLY - WRITES_FILES or self._inspection(
-            name, raw if isinstance(raw, str) else json.dumps(raw))) if cp else None
+        looks = name in READ_ONLY - WRITES_FILES or self._inspection(name, raw if isinstance(raw, str) else json.dumps(raw))
+        cp_ctx = cp.tool(name, args, read_only=looks) if cp else None
         cp_on = False                                    # opened only once the call may run: never across an approval wait
+        book = None if looks or name in PLAN_MCP - {"mcp__meshpool_office__recalc_values"} else getattr(self, "_book", None)
+        booked = f"{id(self)}:{cid}:{time.time_ns()}"    # sub-agents share the book, and some models number their calls anew
         try:
             if bad:
                 raise bad
@@ -10778,6 +10847,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             if cp_ctx and allowed and not steer:
                 cp_ctx.__enter__()
                 cp_on = True
+            if book is not None and allowed and not steer and not bad:
+                book.begin(booked, args)
             if steer:
                 out, ok = steer, False
             elif not allowed and self._stop:
@@ -10986,6 +11057,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             from meshpool_harness.core.toolerr import describe
             out, ok = "ERROR: " + describe(e, name), False       # the full traceback goes to the incident log
         finally:
+            if book is not None:
+                self._step_over(book, booked, name, args, locals().get("out"), ok and not denied)
             if cp_on:
                 cp_ctx.__exit__(None, None, None)
                 from meshpool_harness import xl_origin
@@ -11002,6 +11075,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             out += self._flake_note(self.ws.commands[-1], out, self._stuck_note) if _envn is None else _envn
         if ok and not denied and not bad and name in ("bash", "shell", "exec_command", "bash_many"):
             out += self._ci_after(name, args, t0)      # a push or workflow run: its GitHub Actions runs, waited for
+        if ok and not denied and (name == "office_task" or name.startswith("mcp__meshpool_office__")) and getattr(self, "_book", None):
+            self._book.saved(out)
         if cp_on and ok and not denied and "Call office_job_status with this id" in out:
             cp.window_open()                            # the engine goes on building: its files land later this turn
         out += self._lookup_note(name, args)

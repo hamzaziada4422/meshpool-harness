@@ -14,6 +14,7 @@ from meshpool_harness import office_finish as OF  # noqa: E402
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.agent import review_loop as RL  # noqa: E402
 from meshpool_harness.agent.core import Agent  # noqa: E402
+from turn_step import made_in_turn, step  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -108,7 +109,8 @@ def test_rebuilds_that_change_nothing_stop_the_build_and_the_reply_says_what_is_
 
     def rebuild(n):                                  # before each model call: the last step rewrote the workbook
         if n > 1:
-            _workbook(book)
+            with step(a):
+                _workbook(book)
     replies = [_call(i) for i in range(1, 30)]
     stop = {"role": "assistant", "content": "Blocked: the WACC reconciliation would not converge. The file stands as "
                                             "saved, value per share 42.5."}
@@ -139,7 +141,8 @@ def test_rebuilds_that_move_the_results_do_not_trip_the_breaker(tmp_path, monkey
 
     def rebuild(n):
         if n > 1:
-            _workbook(book, value_per_share=40 + n)              # each rebuild changes the value per share
+            with step(a):
+                _workbook(book, value_per_share=40 + n)              # each rebuild changes the value per share
     _script(a, [_call(i) for i in range(1, 8)] + [{"role": "assistant", "content": "Done: model.xlsx."}],
             on_call=rebuild)
     a.send("Build a DCF of Edita in model.xlsx")
@@ -250,7 +253,7 @@ _CHOICE = ("There are two readings of 'stake': your shares, or the company's sta
 @pytest.mark.parametrize("reply", [_OFFER, _CHOICE])
 def test_an_offer_ends_the_turn_and_is_never_sent_back_to_be_taken_up(tmp_path, monkeypatch, reply):
     a = Agent(str(tmp_path), mode="auto")
-    _workbook(tmp_path / "edita.xlsx", wacc=0.241)   # the workbook says what the reply says: the figure check passes
+    made_in_turn(a, lambda: _workbook(tmp_path / "edita.xlsx", wacc=0.241))   # the workbook says what the reply says: the figure check passes
     _script(a, [_call(1), {"role": "assistant", "content": reply}],
             default={"role": "assistant", "content": "I added the second case."})
     final = a.send("Value Edita for me")
@@ -262,7 +265,7 @@ def test_no_setting_brings_the_push_on_an_offer_back(tmp_path, monkeypatch):
     """MH_OFFER_ENDS_TURN=0 used to restore a go-on message that picked up the agent's own offer. The message is gone."""
     monkeypatch.setenv("MH_OFFER_ENDS_TURN", "0")
     a = Agent(str(tmp_path), mode="auto")
-    _workbook(tmp_path / "edita.xlsx")
+    made_in_turn(a, lambda: _workbook(tmp_path / "edita.xlsx"))
     _script(a, [_call(1), {"role": "assistant", "content": _CHOICE}],
             default={"role": "assistant", "content": "I saved the consolidated model."})
     a.send("Value Edita for me")

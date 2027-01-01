@@ -657,65 +657,132 @@ def close_window() -> None:
             swallowed(_e, "ui.desktop.close_window")
 
 
-def run() -> int:
-    if not os.environ.get("MESHPOOL_HOME"):
+_CHECK_BUDGET_S = 35.0
+
+
+def _fetch_whole(opener, url: str, timeout: float) -> bytes | None:
+    """Read one loopback response and confirm it returned 200 with its full Content-Length."""
+    import http.client
+    try:
+        with opener.open(url, timeout=max(1.0, timeout)) as r:
+            if getattr(r, "status", 200) != 200:
+                return None
+            data = r.read()
+            cl = r.headers.get("Content-Length")
+            if cl is not None and len(data) != int(cl):
+                return None
+            return data
+    except (OSError, http.client.HTTPException, ValueError):
+        return None
+
+
+def _check_server(port: int, url: str, deadline: float) -> bool:
+    """Prove the local server returns its startup page and every script it loads whole over loopback HTTP."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    page = _fetch_whole(opener, url, deadline - time.monotonic())
+    if not page:
+        return False
+    low = page.lower()
+    from meshpool_harness.ui.server import page_scripts
+    scripts = page_scripts(page.decode("utf-8", "replace"))
+    if b"<html" not in low or b"</html>" not in low or "app.js" not in scripts:
+        return False
+    return all((_fetch_whole(opener, f"http://127.0.0.1:{int(port)}/ui/{s}", deadline - time.monotonic()) or b"").strip()
+               for s in scripts)
+
+
+def run(check: bool = False) -> int:
+    check = bool(check or os.environ.get("MESHPOOL_START_CHECK") == "1")
+    if check:
+        if not (os.environ.get("MESHPOOL_HOME") or "").strip():
+            print("MESHPOOL_HOME must be set for start-up check.", file=sys.stderr)
+            return 1
+    elif not os.environ.get("MESHPOOL_HOME"):
         os.environ["MESHPOOL_HOME"] = str(C.user_home_default())
+    deadline = 0.0
+    if check:
+        from meshpool_harness.updater import START_CHECK_TIMEOUT
+        # Let the caller time out first so a slow start does not discard the update.
+        deadline = time.monotonic() + max(_CHECK_BUDGET_S, START_CHECK_TIMEOUT + 5)
     _hide_child_consoles()
     C.ensure_home()
-    _log_to_file()
-    _crash_log()
-    from meshpool_harness.logfiles import install_crash_handlers
-    install_crash_handlers(C.runs_dir())      # a native crash leaves every thread's stack in runs/crash.log
-    if sys.platform == "darwin":
-        _mac_environment()
+    if not check:
+        _log_to_file()
+        _crash_log()
+        from meshpool_harness.logfiles import install_crash_handlers
+        install_crash_handlers(C.runs_dir())      # a native crash leaves every thread's stack in runs/crash.log
+        if sys.platform == "darwin":
+            _mac_environment()
     C.load_into_env()
-    _bundled_tools()
-    ensure_cli()
-    url = _running_instance()
-    restarted = os.environ.pop("MESHPOOL_RESTARTED", None)
-    if url and restarted:                                      # started by an update restart: the old app is closing
-        end = time.time() + 90
-        while url and time.time() < end:
-            time.sleep(0.5)
-            url = _running_instance()
-    from meshpool_harness.ui import instance as INST
-    try:
-        url = url or _wait_for_other()                         # two clicks on the icon: the first copy is still starting
-    except OSError as e:                                       # TimeoutError too: never a second app on the same chats
-        text = INST.cannot_start_text(e)
-        print(text)
-        notify("meshpool could not start", text)
-        return 1
-    if url:
-        if not _show_running(url) and not _background_launch():
-            open_window(url)
-        return 0
+    if not check:
+        _bundled_tools()
+        ensure_cli()
+        url = _running_instance()
+        restarted = os.environ.pop("MESHPOOL_RESTARTED", None)
+        if url and restarted:                                      # started by an update restart: the old app is closing
+            end = time.time() + 90
+            while url and time.time() < end:
+                time.sleep(0.5)
+                url = _running_instance()
+        from meshpool_harness.ui import instance as INST
+        try:
+            url = url or _wait_for_other()                         # two clicks on the icon: the first copy is still starting
+        except OSError as e:                                       # TimeoutError too: never a second app on the same chats
+            text = INST.cannot_start_text(e)
+            print(text)
+            notify("meshpool could not start", text)
+            return 1
+        if url:
+            if not _show_running(url) and not _background_launch():
+                open_window(url)
+            return 0
     from meshpool_harness.ui import server as SV
 
     ready = threading.Event()
     box: dict = {}
 
     def on_ready(port: int):
-        try:
-            (C.runs_dir() / ".app.json").write_text(json.dumps({"port": port, "pid": os.getpid()}), encoding="utf-8")
-        except OSError as e:                      # a full disk: the window opens all the same
-            swallowed(e, "ui.desktop.run")
-        INST.set_port(port)
+        if not check:
+            try:
+                (C.runs_dir() / ".app.json").write_text(json.dumps({"port": port, "pid": os.getpid()}), encoding="utf-8")
+            except OSError as e:                      # a full disk: the window opens all the same
+                swallowed(e, "ui.desktop.run")
+            INST.set_port(port)
         box["port"] = port
+        box["httpd"] = SV.HTTPD[0]
         ready.set()
 
-    SV.NATIVE[0] = True
-    SV.ON_SHOW.append(show_window)
-    SV.ON_QUIT.append(close_window)
-    t = threading.Thread(target=lambda: box.update(rc=SV.serve(int(os.environ.get("MH_UI_PORT", "8765")),
-                                                                open_browser=False, desktop=True,
-                                                                on_ready=on_ready)), daemon=True)
+    if not check:
+        SV.NATIVE[0] = True
+        SV.ON_SHOW.append(show_window)
+        SV.ON_QUIT.append(close_window)
+
+    def _serve_target():
+        try:
+            port = 0 if check else int(os.environ.get("MH_UI_PORT", "8765"))
+            box["rc"] = SV.serve(port, open_browser=False, desktop=True, on_ready=on_ready, check=check)
+        except BaseException as exc:  # noqa: BLE001
+            box["exc"] = exc
+            if not check:
+                raise
+        finally:
+            ready.set()
+
+    t = threading.Thread(target=_serve_target, daemon=True)
     t.start()
     try:
-        if not ready.wait(60):
+        wait_s = max(1.0, deadline - time.monotonic()) if check else 60
+        if not ready.wait(wait_s):
+            print("The meshpool server did not start. See the lines above.")
+            return 1
+        if "exc" in box:
+            raise box["exc"]
+        if "port" not in box:
             print("The meshpool server did not start. See the lines above.")
             return 1
         url = SV.open_url(box["port"])                 # a one-time key: only this window gets the API token
+        if check:
+            return 0 if _check_server(box["port"], url, deadline) else 1
         QUICK_URL[0] = SV.open_url(box["port"]) + "#quick"
         if os.name == "nt":
             shown = _window_process(url) == "closed"    # blocks until the window closes
@@ -730,13 +797,19 @@ def run() -> int:
             t.join()
         return 0
     finally:
-        try:                                      # only its own: a copy started by an update may have written it since
-            p = C.runs_dir() / ".app.json"
-            if json.loads(p.read_text(encoding="utf-8")).get("pid") == os.getpid():
-                p.unlink()
-        except (OSError, ValueError, AttributeError):
-            pass
-        INST.release()
+        if check:
+            srv = box.get("httpd")
+            if srv is not None and t.is_alive():
+                threading.Thread(target=srv.shutdown, daemon=True).start()
+            t.join(max(0.5, min(5.0, deadline - time.monotonic())))
+        else:
+            try:                                      # only its own: a copy started by an update may have written it since
+                p = C.runs_dir() / ".app.json"
+                if json.loads(p.read_text(encoding="utf-8")).get("pid") == os.getpid():
+                    p.unlink()
+            except (OSError, ValueError, AttributeError):
+                pass
+            INST.release()
 
 
 # ---------- helpers the page calls ------------------------------------------------------------------------------

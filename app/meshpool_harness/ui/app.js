@@ -4709,7 +4709,7 @@ async function renderSection(sec) {
     const missing = Object.entries(u.by_model || {}).filter(([, r]) => noPrice(r) > 0).map(([m]) => m);
     const cell = (r, models = []) => `<td class="n" title="${esc(why(r, models))}">${esc(money(r))}${r.unpriced_calls ? `<small>${esc(unpriced(r))}</small>` : ""}</td>`;
     const tile = (id, r, label, models) => `<div id="${id}" title="${esc(why(r, models))}"><b>${esc(money(r))}</b><span>${esc(label)}</span>${r.unpriced_calls ? `<small>${esc(unpriced(r))}</small>` : ""}</div>`;
-    const SRC = [["Chat", /^chat$/], ["Engines", /^engine:/], ["Reviewers and grader", /^(review|grader)/], ["Checks and tools", /^helper:/], ["Sub-agents", /^subagent/], ["External agents", /^external:/], ["Background", /^background/]];
+    const SRC = [["Chat", /^chat$/], ["Engines", /^engine:/], ["Recordings", /^audio$/], ["Reviewers and grader", /^(review|grader)/], ["Checks and tools", /^helper:/], ["Sub-agents", /^subagent/], ["External agents", /^external:/], ["Background", /^background/]];
     const bySrc = {}; for (const [k, r] of Object.entries(u.by_source || {})) { const name = (SRC.find(([, re]) => re.test(k)) || ["Other"])[0]; const b = bySrc[name] || (bySrc[name] = {in: 0, cached: 0, out: 0, calls: 0, cost: 0, unpriced_calls: 0, failed_calls: 0}); for (const f in b) b[f] += r[f] || 0; }
     const srcRows = [...SRC.map(x => x[0]), "Other"].filter(n => bySrc[n]);
     const gw = (u.gateway || []).filter(g => g.inflight || g.waiting);

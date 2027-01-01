@@ -54,9 +54,10 @@ def _engines() -> None:
 
 
 def changed(root, since: float, limit: int = 12) -> list[str]:
-    """The office files under root written or changed since `since` (project-relative, newest first)."""
+    """The office files under root that the turn wrote or changed since `since` (project-relative, newest first)."""
     from meshpool_harness.agent.goal import office_files
-    return [r for r in office_files(root, since, limit) if r.lower().endswith(OFFICE)]
+    from meshpool_harness.turn_steps import mine
+    return mine(root, [r for r in office_files(root, since, 10_000) if r.lower().endswith(OFFICE)][:200])[:limit]
 
 
 ONLY_TOLD = ("P42", "P43")        # two slides that do not agree may speak of two shops, or show what their words do not say: the person is told, the deck does not go back
@@ -162,7 +163,9 @@ LOOK_SECONDS = 45.0                               # of it for the logic and what
 LATE = "the logic of every formula: the time for it ran out"
 OVER = "the results and the logic of every formula: the time for them ran out"
 HUGE = "the results and the logic of every formula: too many cells"
-_IN_PART = (LARGE, LATE, OVER, HUGE)
+STOPPED = {x: x.partition(":")[0] + ": it was stopped" for x in (LATE, OVER)}         # after Stop no time ran out
+_CUT = {*STOPPED, *STOPPED.values()}
+_IN_PART = (LARGE, HUGE, *sorted(_CUT))
 
 
 def _light(p: Path, ext: str, out: dict) -> int:
@@ -329,7 +332,8 @@ def _in_time(check, out: dict, seconds: float) -> dict:
     if end_time.apart(run, seconds, clock.over if clock is not None else lambda: False)[0]:
         return out
     got = {k: list(v) if isinstance(v, list) else v for k, v in out.items() if k != "results"}
-    got["unchecked"] = [u for u in got["unchecked"] if u not in _IN_PART] + [LATE if out.get("results") else OVER]
+    cut = LATE if out.get("results") else OVER
+    got["unchecked"] = [u for u in got["unchecked"] if u not in _IN_PART] + [STOPPED[cut] if clock is not None and clock.over() else cut]
     return _levels(got)
 
 
@@ -348,12 +352,12 @@ def _bare(out: dict) -> dict:
 
 
 def _proved_before(p: Path, rel: str, out: dict, looked: dict) -> None:
-    """The faults an earlier look of this turn proved stay told when this look ran out of time and nothing they rest on has changed since: a slip the first
+    """The faults an earlier look of this turn proved stay told when this look was cut and nothing they rest on has changed since: a slip the first
     look had sent back was followed by "No fault was found in the rest", because the second look was cut (1 Jan 2027)."""
     from engines.sheets.still import standing
     proved = looked.setdefault("proved", {})
     was, had = proved.get(rel) or (b"", [])
-    if had and {LATE, OVER} & set(out["unchecked"]):
+    if had and _CUT & set(out["unchecked"]):
         clock = end_time.NOW.get()
         known = {(x["rule"], x.get("where") or x["message"]) for q in ("fails", "tell") for x in out[q]}
         had = [(q, x) for q, x in had if (x["rule"], x.get("where") or x["message"]) not in known]
@@ -562,6 +566,14 @@ def _not_ours(p: Path, found: list, old: bytes | None, request: str, looked: dic
     a, b = _earlier(p, old, looked, raw_cells), raw_cells(p)
     built = any(str(a.get(k, "")).startswith("=") or str(b.get(k, "")).startswith("=") or (k in a) != (k in b) and not isinstance(a.get(k, b.get(k)), str)
                 for k in a.keys() | b.keys() if a.get(k) != b.get(k))           # a formula or a line of figures came, went or changed
+    for f in [f for f in found if f["rule"] == "text_reference"]:                  # a column of them may be partly theirs and partly new: two findings
+        from engines.sheets.audit import as_text
+        parts = [[c for c in f["cells"] if (a.get(_cell(c)) == b.get(_cell(c))) is same] for same in (True, False)]
+        if all(parts):
+            found.remove(f)
+            for cells in parts:
+                said = as_text(len(cells), b.get(_cell(cells[0])))
+                found.append({**f, "where": cells[0], "cells": cells, "said": said, "message": f"{f['message'].partition(': ')[0] if cells[0] == f['where'] else cells[0]}: {said}. {f['why']}. {f['should']}."})
     for f in found:
         k = _cell(f["where"])
         same = a.get(k) == b.get(k)
@@ -573,7 +585,7 @@ def _not_ours(p: Path, found: list, old: bytes | None, request: str, looked: dic
             f["keep"] = True
 
 
-_POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "keep", "unsure", "before", "asked", "also", "cells", "amount")
+_POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "keep", "unsure", "before", "asked", "also", "cells", "amount", "sums")
 
 
 def _logic(p: Path, out: dict, broken: list, sent=(), light: bool = False, old: bytes | None = None, request: str = "", looked: dict | None = None, end: float | None = None) -> None:
@@ -1393,20 +1405,23 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
         return ""
     g = Gate(root, since, session_dir, render, request, before, scope=scope, read=read)
     clock = end_time.Clock(stopped)
-    end_time.NOW.set(clock)
-    while True:
-        clock.begin([g.root / rel for rel in changed(root, since)])
-        msg = g.step()
-        if not msg or stopped():
-            break
-        ask(msg)
-        if stopped():
-            break
-    if not g.done:                      # stopped mid-way: a half-made repair is not kept, what is known is recorded
-        g.done = True
-        if g.keep is not None:
-            g.settle()
-        g.close()
+    here = end_time.NOW.set(clock)
+    try:
+        while True:
+            clock.begin([g.root / rel for rel in changed(root, since)])
+            msg = g.step()
+            if not msg or stopped():
+                break
+            ask(msg)
+            if stopped():
+                break
+        if not g.done:                  # stopped mid-way: a half-made repair is not kept, what is known is recorded
+            g.done = True
+            if g.keep is not None:
+                g.settle()
+            g.close()
+    finally:
+        end_time.NOW.reset(here)        # its Stop is not the next check's
     if undone is not None:
         undone += (g.report or {}).get("kept") or []
     note = Note(g.note)

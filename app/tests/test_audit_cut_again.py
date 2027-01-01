@@ -134,3 +134,21 @@ def test_an_edit_that_was_cut_before_its_error_values_were_looked_at_does_not_cl
     g = OF.Gate(tmp_path, since, request="Add a line", before={"plan.xlsx"}, was=lambda q: old)
     g.step("The line is in.")
     assert "its results and the logic of its formulas were not tested" in g.note and "looked at" not in g.note, g.note
+
+
+def test_after_a_stop_no_time_ran_out(tmp_path, monkeypatch):
+    """Stopped after 3 seconds, the answer said "because it is a large workbook and the time for it ran out"."""
+    from engines.forge import validate_xlsx
+    from meshpool_harness.filereply import problems
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
+    pressed, since = [], time.time() - 2
+    monkeypatch.setattr(validate_xlsx, "validate", lambda *a, **k: pressed.append(1) or [time.sleep(0.1) for _ in range(300)])
+    plan(tmp_path / "plan.xlsx")
+    note = OF.run(tmp_path, since, lambda msg: None, render=False, request="Build me a plan as plan.xlsx", before=set(), stopped=lambda: bool(pressed))
+    assert "were not tested, because the check was stopped." in note and "ran out" not in note and "large" not in note, note
+    monkeypatch.setattr(validate_xlsx, "validate", lambda *a, **k: {"failures": []})
+    assert not OF.check_file(tmp_path, "plan.xlsx", render=False)["unchecked"]                # that Stop is not the next check's
+    for cut in (OF.LATE, OF.OVER):
+        for lang, why, time_ in (("en", "the check was stopped", "ran out"), ("ar", "الفحص أُوقف", "الوقت"), ("fr", "a été arrêtée", "écoulé")):
+            said = problems({"files": [{"file": "plan.xlsx", "unchecked": [OF.STOPPED[cut]], "fails": [], "points": [], "large": True}]}, lang)
+            assert why in said and time_ not in said, said

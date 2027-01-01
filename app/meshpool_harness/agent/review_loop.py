@@ -658,9 +658,10 @@ class ReviewLoopMixin:
         """Office files under the project written since the last look (the turn's start at first): one bounded walk.
         Scratch copies (_recalc.xlsx), lock files and hidden folders are left out."""
         from meshpool_harness.agent.core import _recent_files
+        from meshpool_harness.turn_steps import mine
         seen = g.setdefault("rb_seen", {})
         out = []
-        for p in _recent_files(self.root, float(g.get("t0", 0)) - 1, _OFFICE):
+        for p in mine(self.root, _recent_files(self.root, float(g.get("t0", 0)) - 1, _OFFICE)):
             if p.name.startswith(("_", "~$", ".~lock")):
                 continue
             s = _sig(p)

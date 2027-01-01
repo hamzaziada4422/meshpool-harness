@@ -418,6 +418,39 @@ def test_a_difference_named_a_check_still_fails(tmp_path):
     assert faults(got) == [("check_fails", "Plan!B5")], got
 
 
+CHECKED = ("Cash", "=Plan!B2", "=Ledger!B2", "=B2-C2"), ("Loan", "=Plan!B3", "=Ledger!B3", "=B3-C3")
+
+
+def checked(*heads, book_says=610):
+    return book(Plan=rows(1, ("EUR", 2026), ("Cash", 900), ("Loan", 610)), Ledger=LEDGER | {"A3": "Loan", "B3": book_says}, Agreed=rows(1, heads, *CHECKED))
+
+
+def test_a_difference_in_a_table_of_checks_has_to_be_0(tmp_path):
+    assert faults(told(tmp_path, checked("Check", "Found", "Should be", "Difference", book_says=590))) == [("check_fails", "Agreed!D3")]
+
+
+@pytest.mark.parametrize("heads", [("Check", "Actual", "Budget", "Difference"), ("Item", "Found", "Should be", "Difference"), ("Check", "Found", "Should be", "Still to pay")])
+def test_a_difference_that_need_not_be_0_is_no_check(heads, tmp_path):
+    assert faults(told(tmp_path, checked(*heads, book_says=590))) == []
+
+
+# ---------------------------------------------------------------- a 0 on a sheet named Check
+SALES = rows(1, ("USD", 2026, 2027), ("Sales", 900, 950), ("Costs", -300, -320), ("Net", "=B2+B3", "=C2+C3"))
+
+
+@pytest.mark.parametrize("name, lines", [
+    ("Check", (("Check", 2026, 2027), ("Units sold without a price", 3, 0), ("Sales lost", "=B2*12", "=C2*12"))),
+    ("Check", (("Check", 2026, 2027), ("Shop A, open items", 2, 0), ("Shop B, open items", 1, 0), ("All open items", "=B2+B3", "=C2+C3"), ("Cost of them", "=B4*30", "=C4*30"))),
+    ("Summary", (("USD", 2026), ("Sales", "=Plan!B2"), ("Costs", "=-Plan!B2"), ("Overall result", "=B2+B3")))], ids=["sales lost", "a cost", "an overall result"])
+def test_a_figure_that_is_0_is_no_check_that_fails(name, lines, tmp_path):
+    assert faults(told(tmp_path, book(**{name: rows(1, *lines)}, Plan=SALES))) == []
+
+
+def test_all_checks_that_say_0_still_fail(tmp_path):
+    got = told(tmp_path, book(Checks=rows(1, ("Check", None, "Result"), ("Net is there", None, "=IF(Plan!B4>0,1,0)"), ("All checks", None, "=C2*(Plan!B4=5)")), Plan=SALES))
+    assert ("check_fails", "Checks!C3") in faults(got), got
+
+
 # ---------------------------------------------------------------- results typed as references
 VALUATION = rows(1, ("USD m", 2026), ("EBITDA", 120), ("Multiple", 8), ("Enterprise value", "=B2*B3"), ("Debt", -200), ("Equity value", "=B4+B5"), ("Shares", 50), ("Value per share", "=B6/B7"))
 OUT = ("Equity value", "Valuation!$B$6"), ("Value per share", "Valuation!$B$8")
@@ -485,29 +518,58 @@ def test_a_figure_typed_over_the_formula_of_its_list_is_still_a_fault(cells, at,
     assert ("typed", f"List!{at}") in faults(got), got
 
 
-# ---------------------------------------------------------------- a typed balance sheet without years
-def two_dates(closing=(655, 262, 373, 635), heads=("Opening", "Closing")):
-    return book(Balance=rows(1, ("USD thousand", *heads), *[(n, a, c) for n, a, c in zip(("Total assets", "Total liabilities", "Total equity", "Total liabilities and equity"), (610, 250, 360, 610), closing)]))
+# ---------------------------------------------------------------- a typed balance sheet and a column that shows a part of it
+ALL = (1055, 475, 580, 1055)
+DUE = (300, 425, 0, 425), (250, 50, 0, 50), (505, 0, 580, 580)
 
 
-def test_a_typed_balance_sheet_that_is_off_is_told_without_a_year_over_it(tmp_path):
-    two_dates().save(tmp_path / "b.xlsx")
+def sheet(heads, *cols, k=1):
+    names = ("Total assets", "Total liabilities", "Total equity", "Total liabilities and equity")
+    return book(Balance=rows(1, *([heads] if isinstance(heads[0], str) else heads), *[(n, *(c[i] and c[i] * k for c in cols)) for i, n in enumerate(names)]))
+
+
+@pytest.mark.parametrize("k", [1, 1000])
+@pytest.mark.parametrize("heads, cols", [
+    (("EUR thousand", "31 December", "Of which in dollars"), (ALL, (350, 200, 0, 200))), (("EUR thousand", 2026, "Due within a year"), (ALL, (445, 385, 0, 385))), (("EUR thousand", 2026, "Members' share"), (ALL, (520, 400, 90, 490))),
+    (("EUR thousand", "31.12.2026", "Of which in yen (m)"), (ALL, (47900, 21300, 0, 21300))), (((None, "Total", None, "Pledged"), ("EUR thousand", 2026, 2025, 2026, 2025)), (ALL, (1000, 450, 550, 1000), (350, 0, 0, 0), (330, 0, 0, 0))),
+    (("EUR thousand", 2027, 2028, 2029, "Total"), (*DUE, ALL)), (("EUR thousand", 2027, 2028, 2029), DUE), (("Thousand", "EUR", "USD", "Total"), ((750, 350, 450, 800), (305, 125, 130, 255), ALL)),
+    (("EUR thousand", "Exposure in dollars"), ((350, 200, 0, 200),)), (("USD", "Opening", "Closing"), ((610, 250, 360, 610), (635, 262, 373, 635)))],
+    ids=["in dollars", "within a year", "a share", "in yen", "pledged, two years", "by year due", "by year due, no total", "by currency", "in dollars alone", "opening and closing"])
+def test_a_column_that_shows_a_part_of_the_balance_sheet_need_not_balance(heads, cols, k, tmp_path):
+    sheet(heads, *cols, k=k).save(tmp_path / "b.xlsx")
+    assert office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"] == []
+
+
+@pytest.mark.parametrize("heads, cols", [
+    (("EUR thousand", 2026, 2025), ((1055, 475, 560, 1035), (1000, 450, 550, 1000))), (("EUR thousand", 2026, 2025, "Of which in dollars"), ((1055, 475, 560, 1035), (1000, 450, 550, 1000), (350, 200, 0, 200))),
+    ((("EUR thousand", "31.12.2026", "31.12.2025"), (None, "Actual", "Actual")), ((1055, 475, 560, 1035), (1000, 450, 550, 1000))), (("EUR thousand", "Closing"), ((1055, 475, 560, 1035),))],
+    ids=["years", "beside a part", "dates", "one column"])
+def test_a_typed_balance_sheet_that_is_off_is_still_told(heads, cols, tmp_path):
+    sheet(heads, *cols).save(tmp_path / "b.xlsx")
     said = [x["message"] for x in office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"]]
-    assert len(said) == 1 and "655" in said[0] and "635" in said[0], said
+    assert len(said) == 1 and "1,055" in said[0] and "1,035" in said[0], said
 
 
-@pytest.mark.parametrize("wb", [two_dates((635, 262, 373, 635)), two_dates((3, 4, 5, 6), ("Amount", "Page")), two_dates((12, 14, 15, 16), ("USD", "Note")), two_dates((112, 114, 115, 116), ("USD", "Page"))],
-                         ids=["it balances", "pages", "notes", "high page numbers"])
+@pytest.mark.parametrize("wb", [sheet(("EUR", "Amount", "Page"), ALL, (3, 4, 5, 6)), sheet(("USD", "USD", "Note"), ALL, (12, 14, 15, 16)), sheet(("Contents", "Page"), (112, 114, 115, 116))], ids=["pages", "notes", "high page numbers"])
 def test_pages_and_notes_beside_a_typed_balance_sheet_need_not_balance(wb, tmp_path):
     wb.save(tmp_path / "b.xlsx")
     assert office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"] == []
 
 
 # ---------------------------------------------------------------- typed totals under a heading in numbers
+def asked(tmp_path, wb):
+    """The questions about typed figures, the same at the end of a turn and in the audit. None of them is a fault."""
+    wb.save(tmp_path / "b.xlsx")
+    gate, got = office_finish.check_file(tmp_path, "b.xlsx", request="a workbook"), audit.report(str(tmp_path / "b.xlsx"))
+    assert gate["fails"] == [] and not gate["error"] and not faults([(f["rule"], f["where"], f["level"], None) for f in got["findings"]])
+    both = [sorted(x["message"] for x in xs if x["rule"].removeprefix("logic:") in ("sum_typed", "sides_not_equal")) for xs in (gate["tell"], got["findings"])]
+    assert both[0] == both[1] and not any("Put in" in x or "Write" in x for x in both[0]), both
+    assert ("question" in audit.words(got)) == bool(got["findings"])
+    return both[0]
+
+
 def totals(tmp_path, *lines):
-    from engines.review.asked_for import _book_totals
-    book(Plan=rows(1, *lines)).save(tmp_path / "b.xlsx")
-    return [x["message"] for x in _book_totals(tmp_path / "b.xlsx")]
+    return asked(tmp_path, book(Plan=rows(1, *lines)))
 
 
 NORTH, SOUTH, TOTAL = ("North", 100, 110, 120), ("South", 80, 85, 90), ("Total", 180, 195, 210)
@@ -517,12 +579,169 @@ NORTH, SOUTH, TOTAL = ("North", 100, 110, 120), ("South", 80, 85, 90), ("Total",
     (("USD", 2026, 2027, 2028), NORTH, SOUTH, TOTAL), (("EUR", 2028, 2027, 2026), NORTH, SOUTH, TOTAL), (("Plan for the board",), (None, 2026, 2027, 2028), NORTH, SOUTH, ("الإجمالي", 180, 195, 210)),
     (("USD", 2026), NORTH[:2], SOUTH[:2], TOTAL[:2]), ((None, "Actual", "Actual", "Budget"), ("USD", 2026, 2027, 2028), NORTH, SOUTH, TOTAL), (("Month", 1, 2, 3), NORTH, SOUTH, TOTAL),
     (("EUR", "Note", 2025, 2026), ("North", 4, 100, 110), ("South", 5, 80, 85), ("Total", None, 180, 195)),
-    (("Price", 12), ("Units", 100), ("Total", 1200)), (("EUR", 2026, 2027), ("Staff", 4, 5), ("Cost of one", 100, 110), ("Total", 400, 550)), (("Sales", 100), ("Costs", 80), ("Total", 20))],
-    ids=["years", "the last one first", "a title", "one year", "words over the years", "months", "a column of notes", "price and units", "staff and cost", "what is left"])
-def test_a_right_typed_total_is_not_called_wrong(lines, tmp_path):
+    (("Price", 12), ("Units", 100), ("Total", 1200)), (("EUR", 2026, 2027), ("Staff", 4, 5), ("Cost of one", 100, 110), ("Total", 400, 550)), (("Sales", 100), ("Costs", 80), ("Total", 20)),
+    (("Grade", "Tonnes", "Price", "Sales"), ("Armour", 1200, 31, 37200), ("Gravel", 8800, 11.5, 101200), ("Sand", 15100, 7.2, 108720), ("Total", 25100, 9.84, 247120)),
+    (("Team", "People", "Monthly wage"), ("Kitchen", 6, 2100), ("Floor", 11, 1850), ("Office", 2, 2900), ("Total", 19, 2039.47)), (("Product", "Sales", "Margin %"), ("Tea", 1200, 35), ("Coffee", 5400, 62), ("Cake", 900, 20), ("Total", 7500, 52.6)),
+    (("GBP", 2026), ("Tickets", 800), ("Shop", 200), ("Total", 1000), ("Staff", -600), ("Hall", -150), ("Total costs", -750)), (("EUR", "2026"), ("Rent", 900), ("Service", 120), ("Total", 1020), ("Repairs", 300), ("Insurance", 80), ("Total", 380)),
+    (("Item", "Amount"), ("Timber", 400), ("Nails", 50), ("Subtotal", 450), ("Labour", 700), ("Transport", 90), ("Subtotal", 790), ("VAT 20%", 248), ("Total", 1488)), (("Item", "EUR"), ("Rent", 400), ("Power", 100), ("Subtotal", 500), ("Total (two sites)", 1000)),
+    (("Month", "In", "Stock at the end"), ("Jan", 50, 130), ("Feb", 40, 110), ("Mar", 70, 150), ("Total", 160, 150)),
+    (("EUR m", 2026), ("North", 14), ("South", 24), ("East", 34), ("West", 44), ("Total", 118)), (("EUR m", 2026), ("North", 1.4), ("South", 2.4), ("East", 3.4), ("West", 4.4), ("Total", 12)),
+    (("Site", "Highest load"), ("North", 40), ("South", 75), ("East", 60), ("Total", 75)), (("Item", "EUR"), ("Rent", 100), ("Power", "n/a"), ("Fuel", 50), ("Total", 150)),
+    (("EUR", 2026), ("Opening", 1000), ("Drawn", 200), ("Repaid", 300), ("Total", 900)), (("EUR", 2026), ("Sales", 1000), ("Cost of sales", 400), ("Gross profit", 600), ("Wages", 250), ("Rent", 50), ("Total", 300)),
+    (("Item", "EUR"), ("Rent", 100), ("Power", "=B2*2"), ("Fuel", 50), ("Water", 20), ("Total", 370))],
+    ids=["years", "the last one first", "a title", "one year", "words over the years", "months", "a column of notes", "price and units", "staff and cost", "what is left",
+         "an average price", "an average wage", "a margin", "a second total", "two totals", "subtotals", "two sites", "stock at the end", "rounded", "a rounded total", "the largest", "a line without a figure", "a loan", "costs without a sign", "a formula among the lines"])
+def test_a_typed_total_that_the_figures_explain_is_not_asked_about(lines, tmp_path):
     assert totals(tmp_path, *lines) == []
 
 
-def test_a_wrong_typed_total_under_years_is_told_without_the_year_in_the_sum(tmp_path):
-    said = totals(tmp_path, ("USD", 2026, 2027, 2028), NORTH, SOUTH, ("Total", 180, 205, 210))
-    assert len(said) == 1 and "Plan!C4 is 205" in said[0] and "add up to 195." in said[0]
+@pytest.mark.parametrize("head", ["Amount", 2026])
+def test_a_typed_total_that_counts_a_subtotal_twice_is_told(head, tmp_path):
+    said = totals(tmp_path, ("EUR", head), ("Timber", 400), ("Nails", 50), ("Subtotal", 450), ("Labour", 700), ("Total", 1600))
+    assert len(said) == 1 and "Plan!B6, 'Total': it says 1,600" in said[0] and "add up to 1,150, a difference of 450" in said[0]
+
+
+@pytest.mark.parametrize("lines, cell, total, run, gap", [
+    ((("USD", "Actual", "Budget"), (None, 2026, 2026), NORTH[:3], SOUTH[:3], ("Total", 180, 205)), "C5", "205", "195", "10"),
+    ((("Item", "EUR"), ("Rent", 1200), ("Wages", 5300), ("Power", 410), ("Insurance", 290), ("Total", 7900)), "B6", "7,900", "7,200", "700"), ((("EUR", 2026), ("Rent", 1200), ("Wages", 5300), ("Total", 7900)), "B4", "7,900", "6,500", "1,400"),
+    ((("Course", "Members"), ("Swimming", 80), ("Yoga", 45), ("Chess", 20), ("Total", 112)), "B5", "112", "145", "33"), ((("USD", 2026, 2027, 2028), NORTH, SOUTH, ("Total", 180, 205, 210)), "C4", "205", "195", "10"),
+    ((("Item", "EUR"), ("Rent", 100), ("Power", "-"), ("Fuel", 50), ("Water", 20), ("Total", 200)), "B6", "200", "170", "30"), ((("Item", "EUR"), ("Pens", 2.5), ("Ink", 3.25), ("Total", 7.75)), "B4", "7.75", "5.75", "2")],
+    ids=["years without a name", "a list", "under a year", "members counted once", "one year of three", "a line without a figure", "cents"])
+def test_a_typed_total_unlike_its_lines_is_a_question_to_the_person(lines, cell, total, run, gap, tmp_path):
+    said = totals(tmp_path, *lines)
+    assert len(said) == 1 and said[0].startswith(f"Plan!{cell}, 'Total': it says {total}, and the lines above it add up to {run}, a difference of {gap}."), said
+
+
+def test_the_person_reads_the_question_and_no_repair(tmp_path):
+    from meshpool_harness import filereply
+    book(Costs=rows(1, ("Item", "EUR"), ("Rent", 1200), ("Wages", 5300), ("Total", 7900))).save(tmp_path / "b.xlsx")
+    tell = office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["tell"]
+    for lang in ("en", "ar", "fr"):
+        (got,), _ = filereply.questions([("b.xlsx", tell)], lang)
+        assert got["n"] == 1 and "Costs!B4" in got["lines"][0] and (lang != "en" or "it says 7,900, and the lines above it add up to 6,500, a difference of 1,400" in got["lines"][0]), got
+
+
+@pytest.mark.parametrize("lang, total, more, sides", [
+    ("ar", "المجموع لا يساوي حاصل جمع البنود التي فوقه، فالمكتوب 1,234.56 وحاصل الجمع 1,200.5، والفرق 34.06", "؛ وفي C4 المكتوب 205 وحاصل جمع بنوده 195",
+     "جانبا الميزانية العمومية غير متساويين، فإجمالي الأصول 655 والالتزامات مع حقوق الملكية 635، والفرق 20"),
+    ("fr", "le total n'est pas la somme des lignes au-dessus, il indique 1\u202f234,56 et elles donnent 1\u202f200,5, soit un écart de 34,06", " ; C4 indique 205, ses lignes 195",
+     "les deux côtés du bilan ne sont pas égaux, l'actif est de 655, le passif et les capitaux propres de 635, soit un écart de 20")])
+def test_the_question_has_its_figures_in_every_language(lang, total, more, sides, tmp_path):
+    """"The total leaves out a line or takes in one too many" stood there in Arabic and French, without a figure (1 Jan 2027)."""
+    from meshpool_harness import filereply
+
+    def said(name, wb):
+        wb.save(tmp_path / name)
+        (got,), _ = filereply.questions([(name, office_finish.check_file(tmp_path, name, request="a workbook")["tell"])], lang)
+        return " ".join([*got["lines"], *got["points"]])
+    assert total in said("a.xlsx", book(Costs=rows(1, ("Item", "EUR"), ("Rent", 1000.25), ("Wages", 200.25), ("Total", 1234.56))))
+    assert more in said("b.xlsx", book(Plan=rows(1, ("USD", 2026, 2027), NORTH[:3], SOUTH[:3], ("Total", 190, 205))))
+    assert sides in said("c.xlsx", sheet(("USD", "Opening", "Closing"), (610, 250, 360, 610), (655, 262, 373, 635)))
+
+
+def test_a_sheet_gets_one_question_about_its_typed_totals(tmp_path):
+    wrong = (("USD", 2026, 2027, 2028), NORTH, SOUTH, ("Total", 190, 205, 220))
+    said = asked(tmp_path, book(Plan=rows(1, *wrong), Budget=rows(1, *wrong)))
+    assert len(said) == 2 and all(f"{c}4 says" in x for x in said for c in "CD"), said
+
+
+@pytest.mark.parametrize("k", [1, 1000])
+def test_a_closing_balance_that_is_off_is_a_question(k, tmp_path):
+    said = asked(tmp_path, sheet(("USD", "Opening", "Closing"), (610, 250, 360, 610), (655, 262, 373, 635), k=k))
+    assert len(said) == 1 and said[0].startswith("Balance!C2, 'Total assets': it says 655") and "are 635" in said[0] and "a difference of 20" in said[0], said
+
+
+@pytest.mark.parametrize("across", [False, True], ids=["down a column", "along a row"])
+def test_a_long_list_of_references_costs_no_more_a_line_than_a_short_one(across):
+    """3,000 lines "Field | Goes to" took 27 seconds to look at and 8 to link after a small edit (1 Jan 2027). Counted in calls, not seconds."""
+    import sys
+
+    from meshpool_harness.xl_cells import text_ref_cells
+
+    def work(n):
+        cells, calls = {(1, 1): "Field", (1, 2): "Goes to"}, 0
+        for i in range(2, n + 2):
+            cells |= {(2, 1): "Field", (2, i): f"Plan!B{i}"} if across else {(i, 1): f"Field {i}", (i, 2): f"Plan!B{i}"}
+
+        def count(frame, event, arg):
+            nonlocal calls
+            calls += event in ("call", "c_call")
+        sys.setprofile(count)
+        try:
+            text_ref_cells(cells, ["Fields", "Plan"], {})
+        finally:
+            sys.setprofile(None)
+        return calls
+    assert work(400) < 2.5 * work(200)
+
+
+DAIRY = {"Guide": rows(1, ("Dairy plan, how to read it",), (), ("Figure", "Value"), ("Milk cheque", "Plan!B4"), ("Profit", "Plan!B6")),
+         "Plan": rows(1, (None, 2027, 2028), ("Cows", 120, 130), ("Cheque per cow", 3100, 3150), ("Milk cheque", "=B2*B3", "=C2*C3"), ("Feed", -140000, -151000), ("Profit", "=B4+B5", "=C4+C5"))}
+
+
+@pytest.mark.parametrize("theirs", [True, False], ids=["the person's workbook", "one of this turn"])
+def test_the_app_changes_no_text_of_the_person_and_says_what_is_true(theirs, tmp_path, monkeypatch):
+    """Asked for a bold heading: "I left it as it is" stood in the answer, and the app then made formulas of Guide!B4 and B5."""
+    import time
+    import types
+
+    from openpyxl.styles import Font
+
+    from meshpool_harness import checkpoints, xl_values
+    from meshpool_harness.ui.agent_api import Session
+    p, cp, since = tmp_path / "w" / "dairy.xlsx", checkpoints.Checkpoints(tmp_path / "w", tmp_path / "turns"), time.time() - 1
+    p.parent.mkdir()
+    wb = book(**DAIRY)
+    if theirs:
+        wb.save(p)
+        xl_values.fill(p)
+    old = p.read_bytes() if theirs else b""
+    cp.begin_turn("Make the heading bold in dairy.xlsx", 0)
+    wb["Guide"]["A1"].font = Font(bold=True)
+    wb["Guide"]["A7"], wb["Guide"]["B7"] = "Feed", "Plan!B5"                      # this one the turn wrote
+    wb.save(p)
+    gate = office_finish.Gate(p.parent, since, request="Make the heading bold in dairy.xlsx", before={"dairy.xlsx"} if theirs else set(), render=False, was=lambda f: old)
+    sent = gate.step("The heading is bold.")
+    wb["Guide"]["B7"] = "=Plan!B5" if theirs else "Plan!B5"                         # the model puts its own right
+    wb.save(p)
+    while gate.step("The heading is bold."):
+        pass
+    said = gate.note
+    Session._finish_values(types.SimpleNamespace(cp=cp, agent=types.SimpleNamespace(), emit=lambda e: None, attachments_dir=lambda: tmp_path / "sent"))
+    now = openpyxl.load_workbook(p)["Guide"]
+    assert [now[c].value for c in ("B4", "B5", "B7")] == (["Plan!B4", "Plan!B6", "=Plan!B5"] if theirs else ["=Plan!B4", "=Plan!B6", "=Plan!B5"])
+    if theirs:
+        assert "Guide!B4, 'Milk cheque'" in said and "it and 1 more hold the name of a cell as text, 'Plan!B4'" in said and "B7" not in said, said
+        assert "Guide!B7: it holds the name of a cell as text, 'Plan!B5'" in sent, sent       # and that one goes back, without theirs
+
+
+def test_text_of_the_person_stays_when_nobody_knows_what_stood_there(tmp_path):
+    from meshpool_harness.xl_values import link_text_refs
+    book(**DAIRY).save(tmp_path / "a.xlsx")
+    was = (tmp_path / "a.xlsx").read_bytes()
+    assert link_text_refs(tmp_path / "a.xlsx", None) == [] == link_text_refs(tmp_path / "a.xlsx", was)
+    wb = book(**{"How to read": DAIRY["Guide"], "Plan": DAIRY["Plan"]})              # the sheet under a new name
+    wb.save(tmp_path / "b.xlsx")
+    assert link_text_refs(tmp_path / "b.xlsx", was) == [] and link_text_refs(tmp_path / "b.xlsx") == ["How to read!B4", "How to read!B5"]
+
+
+@pytest.mark.parametrize("lang, words", [("en", "holds the name of a cell as text"), ("ar", "اسم خلية مكتوب كنص"), ("fr", "le nom d'une cellule")])
+def test_a_reference_as_text_in_the_persons_workbook_is_told_in_plain_words(lang, words, tmp_path):
+    from meshpool_harness.filereply import points
+    book(**{"My guide": {k: v for k, v in DAIRY["Guide"].items() if not k.endswith("5")}, "Plan": DAIRY["Plan"]}).save(tmp_path / "dairy.xlsx")
+    got = [f for f in audit.points(str(tmp_path / "dairy.xlsx"))[0] if f["rule"] == "text_reference"]
+    assert [(f["where"], f["level"], f["said"]) for f in got] == [("My guide!B4", "fault", "it holds the name of a cell as text, 'Plan!B4'")]
+    said = points([("dairy.xlsx", [{**got[0], "keep": True, "before": True}])], lang)[0]
+    assert words in said and "formula(s)" not in said and "رقم محفوظ" not in said and "un nombre" not in said, said
+
+
+def test_what_the_app_mends_itself_is_mended_before_anything_is_said_of_it(tmp_path):
+    from meshpool_harness import checkpoints
+    from meshpool_harness.agent.core import _cache_formula_values
+    (tmp_path / "w").mkdir()
+    p, cp = tmp_path / "w" / "dairy.xlsx", checkpoints.Checkpoints(tmp_path / "w", tmp_path / "turns")
+    cp.begin_turn("Build me a dairy plan as dairy.xlsx", 0)
+    book(**DAIRY).save(p)
+    _cache_formula_values(p.parent, 0, cp)
+    assert openpyxl.load_workbook(p)["Guide"]["B4"].value == "=Plan!B4"
+    assert not [x for x in office_finish.check_file(p.parent, "dairy.xlsx", render=False)["fails"] if "as text" in x["message"]]

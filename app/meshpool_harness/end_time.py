@@ -4,7 +4,8 @@ Some twenty checks each open the files of a turn. For a small workbook that is a
 eight and a half minutes, Stop did nothing meanwhile, and a normal kill didn't end the process (1 Jan 2027). So:
 - a workbook with more than ONCE_BYTES of sheets is read by the end check alone (once_only);
 - from LARGE_BYTES on, one Clock holds over every step from the last answer to delivery. A step that isn't done in time is left where it is, and the
-  turn goes on without it; Stop, and a signal that ends the process, go through at any moment."""
+  turn goes on without it;
+- Stop, and a signal that ends the process, go through at any moment and at every size: 20,000 formulas in 1.5 MB went on for 24 seconds after Stop."""
 from __future__ import annotations
 
 import contextvars
@@ -21,6 +22,7 @@ FIRST_SECONDS = 20.0                                 # of them for the small che
 AGAIN_SECONDS = 30.0                                 # what an answer after a repair gets at least
 LEFT_OUT = "how its pages look, and the figures of the reply against it"
 CUT = "some of the last checks"
+STOP_GRACE = 5.0                                     # what a small workbook's results still get after Stop: without them it opens empty in a preview
 
 ENDING = threading.Event()                           # the process was told to end: no check starts any more
 NOW: contextvars.ContextVar = contextvars.ContextVar("end_clock", default=None)
@@ -101,45 +103,53 @@ class Clock:
     """One turn's. begin() at each last answer; step() for each check until the file is there."""
 
     def __init__(self, stopped=lambda: False):
-        self.stopped, self.on, self.used, self.cut, self._files = stopped, False, 0.0, False, []      # _files: what the turn made
+        self.stopped, self.on, self.limit, self.used, self.cut, self._files = stopped, False, False, 0.0, False, []      # _files: what the turn made
         self.first = self.until = 0.0
+        self.found: dict = {}                            # what the workbook rules said of a file, by its bytes, for the next check of this turn that asks
 
     def begin(self, files) -> None:
         """The last answer is there, and these files with it: every document of the turn, as the last checks look at each of them."""
         from meshpool_harness import checks as CK
         big = [f for f in files if large(f)]
         now = time.monotonic()
-        self.on, self._files = bool(big), big + [f for f in files if f not in big]
+        self.on, self.limit, self._files = bool(files), bool(big), big + [f for f in files if f not in big]
         self.first, self.until = now + FIRST_SECONDS, now + max(ALL_SECONDS - self.used, AGAIN_SECONDS)
         for f in big:
             if once_only(f):
                 CK.not_checked("end_once", LEFT_OUT, "it is a large workbook", Path(f).name)
 
     def left(self) -> float:
-        return max(self.until - time.monotonic(), 0.0) if self.on else float("inf")
+        return max(self.until - time.monotonic(), 0.0) if self.limit else float("inf")
 
     def over(self) -> bool:
         """Nothing more is to be started."""
-        return ENDING.is_set() or self.on and bool(self.stopped())
+        return ENDING.is_set() or bool(self.stopped())
 
-    def step(self, fn, default=None, first: bool = False, cut=None):
+    def step(self, fn, default=None, first: bool = False, cut=None, grace: float = 0.0):
         """fn(), or `default` when the time is up before it is done. first: a check that comes before the check of the file. cut(): what is done then,
-        where the step has its own words for it."""
+        where the step has its own words for it. grace: the seconds it still has after a Stop, unless the workbook is large."""
         if ENDING.is_set():
             return default
         if not self.on or _INSIDE.get():
             return fn()
-        if self.stopped():
+        grace, pressed = 0.0 if self.limit else grace, []
+        if self.stopped() and not grace:
             return default
         began = time.monotonic()
-        seconds = (self.first if first else self.until) - began
+        seconds = (self.first if first else self.until) - began if self.limit else float("inf")
+
+        def stopped() -> bool:
+            if self.stopped() and not pressed:
+                pressed.append(time.monotonic())
+            return bool(pressed) and time.monotonic() - pressed[0] >= grace
 
         def run():
             from engines.sheets import qa
             _INSIDE.set(True)
-            qa.UNTIL.set(began + seconds)
+            if self.limit:
+                qa.UNTIL.set(began + seconds)
             return fn()
-        done, out = apart(run, seconds, self.stopped) if seconds > 0 else (False, None)
+        done, out = apart(run, seconds, stopped) if seconds > 0 else (False, None)
         self.spent(time.monotonic() - began)
         if not done and not self.over() and cut is not None:
             cut()

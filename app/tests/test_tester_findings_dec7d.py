@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from meshpool_harness import checks as CK  # noqa: E402
 from meshpool_harness import figures_match as FM  # noqa: E402
+from turn_step import step  # noqa: E402
 
 INVOICES = [("INV-1001", "Acme", 1200.00), ("INV-1002", "Birch", 450.50), ("INV-1003", "Cedar", 812.25)]
 
@@ -171,8 +172,9 @@ def test_the_agent_turn_tells_the_model_about_a_double_count(tmp_path, monkeypat
         seen.append(body["messages"])
         if len(seen) == 1:
             rows = INVOICES + [INVOICES[1]]
-            _book(work / "book.xlsx", rows)
-            _memo(work / "memo.docx", f"Total billed: ${sum(r[2] for r in rows):,.2f}.")
+            with step(a):
+                _book(work / "book.xlsx", rows)
+                _memo(work / "memo.docx", f"Total billed: ${sum(r[2] for r in rows):,.2f}.")
             return {"choices": [{"message": {"role": "assistant", "content": "Done: book.xlsx and memo.docx."},
                                  "finish_reason": "stop"}], "usage": {}}, False
         return {"choices": [{"message": {"role": "assistant", "content": "INV-1002 was counted twice: fixed."},
