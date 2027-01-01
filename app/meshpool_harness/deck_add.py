@@ -2057,34 +2057,113 @@ def every_page(pdf, deck, out: Path) -> Path:
 
 
 def only_seen(pdf, hidden: list) -> bool:
-    """Take the pages of the hidden slides, from 1, off the PDF, with all that tells of them: their words and pictures, their bookmarks, their fields, and
-    the tags for reading aloud (of the whole file: they go by page). False, and no file, when no page would be left."""
+    """Take the pages of the hidden slides, from 1, off the PDF, with all that tells of them: their words and pictures, their bookmarks, their fields and
+    articles, and what goes by page for the whole file: the tags for reading aloud and the names of the pages. False, and no file, when no page would be left."""
     import io
 
     from pypdf import PdfReader, PdfWriter
-    from pypdf.generic import ArrayObject, NameObject, NullObject
+    from pypdf.generic import NameObject, NullObject
     w = PdfWriter(clone_from=PdfReader(str(pdf)))
     if len(hidden) >= len(w.pages):
         Path(pdf).unlink()
         return False
     root = w._root_object
-    for key in ("/StructTreeRoot", "/MarkInfo"):
+    for key in ("/StructTreeRoot", "/MarkInfo", "/PageLabels"):
         root.pop(NameObject(key), None)
-    off = [w.pages[n - 1] for n in hidden]
-    fields = {getattr(a, "idnum", 0) for p in off for a in (p["/Annots"].get_object() if "/Annots" in p else [])}
-    form = root["/AcroForm"].get_object() if "/AcroForm" in root else {}
-    if "/Fields" in form:
-        form[NameObject("/Fields")] = ArrayObject(f for f in form["/Fields"].get_object() if getattr(f, "idnum", 0) not in fields)
+    off, stay = [w.pages[n - 1] for n in hidden], [p for i, p in enumerate(w.pages, 1) if i not in hidden]
+    gone = _forget_fields(root, off, stay) | _forget_articles(root, off, stay)
     for n in sorted(hidden, reverse=True):
         w.remove_page(n - 1)
-    for p in off:
-        w._objects[p.indirect_reference.idnum - 1] = NullObject()      # what led there leads nowhere
+    for n in {p.indirect_reference.idnum for p in off} | gone:
+        w._objects[n - 1] = NullObject()                  # what led there leads nowhere
     _forget_places(root)
     got, clean = io.BytesIO(), io.BytesIO()
     w.write(got)
     PdfWriter(clone_from=PdfReader(got)).write(clean)     # copies only what can be reached: nothing of these pages stays in the file
     Path(pdf).write_bytes(clean.getvalue())
     return True
+
+
+def _forget_fields(root, off: list, stay: list) -> set:
+    """Take out of a PDF's form every field that no page shows when the pages `off` are gone; the numbers of the objects that go. A form that can't be
+    followed goes whole: the fields on the other pages keep their look."""
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject
+
+    def on(pages) -> set:
+        return {getattr(a, "idnum", 0) for p in pages for a in (p["/Annots"].get_object() if "/Annots" in p else [])} - {0}
+    shown, kept = on(stay), {p.indirect_reference.idnum for p in stay}
+    gone, seen = on(off) - shown, set()
+    form = root["/AcroForm"].get_object() if "/AcroForm" in root else None
+    if form is None:
+        return gone
+
+    def stays(ref, deep=0) -> bool:
+        n, one = getattr(ref, "idnum", 0), ref.get_object()
+        if not isinstance(one, DictionaryObject) or deep > 40 or n and n in seen:
+            raise ValueError("a form that can't be followed")
+        seen.add(n)
+        kids = list(one["/Kids"].get_object()) if "/Kids" in one else []
+        left = [k for k in kids if stays(k, deep + 1)]
+        if left and len(left) < len(kids):
+            one[NameObject("/Kids")] = ArrayObject(left)
+            if all("/T" in k.get_object() for k in left):        # fields of their own: what the one above says, they say themselves
+                for key in ("/V", "/DV", "/RV", "/TU"):
+                    if key in one:
+                        value = one.pop(NameObject(key))
+                        for k in left:
+                            if key != "/TU" and key not in k.get_object():
+                                k.get_object()[NameObject(key)] = value
+        if left or n not in gone and (n in shown or "/P" in one and getattr(one.raw_get("/P"), "idnum", 0) in kept):
+            return True
+        gone.add(n)
+        return False
+    try:
+        form[NameObject("/Fields")] = ArrayObject([f for f in form["/Fields"].get_object() if stays(f)] if "/Fields" in form else [])
+        for key in ("/XFA", "/CO"):                       # the whole form once more, and the order it is worked out in
+            form.pop(NameObject(key), None)
+    except Exception:  # noqa: BLE001 - whatever is odd about it, what was hidden must not stay
+        root.pop(NameObject("/AcroForm"))
+        for p in stay:
+            for a in p["/Annots"].get_object() if "/Annots" in p else []:
+                if a.get_object().get("/Subtype") == "/Widget":
+                    a.get_object().pop(NameObject("/Parent"), None)
+    return gone - {0}
+
+
+def _forget_articles(root, off: list, stay: list) -> set:
+    """Take out of a PDF the articles (a text to be read on from page to page) that stand on one of the pages `off`, with their titles; the numbers of the
+    objects that go. All of them, when one can't be followed."""
+    from pypdf.generic import ArrayObject, NameObject
+    if "/Threads" not in root:
+        for p in stay:                                    # a piece leads to its article, listed or not
+            p.pop(NameObject("/B"), None)
+        return set()
+    hidden, gone, left = {p.indirect_reference.idnum for p in off}, set(), []
+    try:
+        for ref in root["/Threads"].get_object():
+            one, pieces = ref.get_object(), {}
+            at = one.raw_get("/F")
+            while at.idnum not in pieces:
+                piece = at.get_object()
+                pieces[at.idnum], at = piece.raw_get("/P").idnum, piece.raw_get("/N") if "/N" in piece else at
+            if hidden & set(pieces.values()):
+                gone |= {ref.idnum, *pieces}
+                if "/I" in one and hasattr(one.raw_get("/I"), "idnum"):
+                    gone.add(one.raw_get("/I").idnum)
+            else:
+                left.append(ref)
+    except Exception:  # noqa: BLE001 - whatever is odd about it, what was hidden must not stay
+        left = []
+    if left:
+        root[NameObject("/Threads")] = ArrayObject(left)
+    else:
+        root.pop(NameObject("/Threads"))
+    for p in stay:
+        pieces = [b for b in p["/B"].get_object() if b.idnum not in gone] if left and "/B" in p else []
+        p.pop(NameObject("/B"), None)
+        if pieces:
+            p[NameObject("/B")] = ArrayObject(pieces)
+    return gone
 
 
 def _forget_places(root) -> None:

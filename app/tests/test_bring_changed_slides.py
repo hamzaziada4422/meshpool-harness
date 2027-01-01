@@ -450,6 +450,75 @@ def test_nothing_of_a_hidden_page_stays_in_the_file(tmp_path):
     assert not DA.only_seen(tmp_path / "a.pdf", [1, 2]) and not (tmp_path / "a.pdf").exists()
 
 
+def _form(tmp_path, change, hidden=(2,)):
+    """What is left in the file, and its form and articles: three pages with a field each, some under others, and an article over page 2 and one over 3."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, NumberObject, TextStringObject
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(tmp_path / "a.pdf"), pagesize=(960, 540), pageCompression=0)
+    for name in ("Opening", "Secret", "Closing"):
+        c.drawString(50, 300, f"{name} words")
+        c.acroForm.textfield(name=f"{name}Field", value=f"{name} value", x=50, y=100)
+        c.showPage()
+    c.save()
+    w = PdfWriter(clone_from=PdfReader(str(tmp_path / "a.pdf")))
+
+    def d(**k):
+        return w._add_object(DictionaryObject({NameObject(f"/{a}"): TextStringObject(b) if isinstance(b, str) else b for a, b in k.items()}))
+
+    def over(name, *fields):
+        """A field above these."""
+        one = d(T=name, V=f"{name} above", Kids=ArrayObject(fields))
+        for f in fields:
+            f.get_object()[NameObject("/Parent")] = one
+        return one
+
+    def article(name, *pages):
+        beads = [d(P=w.pages[n - 1].indirect_reference, R=ArrayObject(map(NumberObject, (0, 0, 9, 9)))) for n in pages]
+        one = d(I=DictionaryObject({NameObject("/Title"): TextStringObject(f"{name} article")}), F=beads[0])
+        for k, (b, n) in enumerate(zip(beads, pages)):
+            b.get_object().update({NameObject("/T"): one, NameObject("/N"): beads[(k + 1) % len(beads)], NameObject("/V"): beads[k - 1]})
+            w.pages[n - 1][NameObject("/B")] = ArrayObject([*(w.pages[n - 1].get("/B") or []), b])
+        return one
+    form = w._root_object["/AcroForm"].get_object()
+    f = list(form["/Fields"].get_object())
+    threads = [article("Secret", 2), article("Secret both", 1, 2), article("Closing", 3, 1)]
+    form[NameObject("/Fields")] = ArrayObject(change(w, f, over, d, threads) or f)
+    form[NameObject("/CO")] = ArrayObject(f)
+    form[NameObject("/XFA")] = TextStringObject("Secret once more")
+    w._root_object[NameObject("/Threads")] = ArrayObject(threads)
+    w.write(str(tmp_path / "a.pdf"))
+    assert _all_text(tmp_path / "a.pdf").count("Secret") > 6
+    assert DA.only_seen(tmp_path / "a.pdf", list(hidden))
+    r, said = PdfReader(str(tmp_path / "a.pdf")), _all_text(tmp_path / "a.pdf")
+    assert "Secret" not in said and "Opening value" in said and "Closing value" in said, said      # what a field on a page shows
+    return {k: v.get("/V") for k, v in (r.get_fields() or {}).items()}, [t.get_object()["/I"]["/Title"] for t in r.trailer["/Root"].get("/Threads") or []], [
+        len(p.get("/B") or []) for p in r.pages]
+
+
+def test_a_field_of_a_hidden_page_goes_from_under_other_fields_and_its_articles_go(tmp_path):
+    """Only the fields at the top of the form were looked at, so one under another kept its name and its value in the file."""
+    both, left = {"OpeningField": "Opening value", "ClosingField": "Closing value"}, (["Closing article"], [1, 1])
+    assert _form(tmp_path, lambda w, f, over, d, t: None) == (both, *left)
+    assert _form(tmp_path, lambda w, f, over, d, t: [f[0], over("Secret group", over("Secret inner", f[1])), f[2]]) == (both, *left)
+    fields, *more = _form(tmp_path, lambda w, f, over, d, t: [over("plan", f[0], over("Secret inner", f[1])), f[2]])
+    assert fields == {"plan": None, "plan.OpeningField": "Opening value", "ClosingField": "Closing value"} and tuple(more) == left
+    assert _form(tmp_path, lambda w, f, over, d, t: [*f, d(T="SecretData", V="no page shows it")]) == (both, *left)
+
+
+def test_a_form_or_articles_that_cannot_be_followed_go_whole(tmp_path):
+    def round_about(w, f, over, d, t):
+        one = over("Secret group", f[0], f[1])
+        one.get_object()["/Kids"].append(one)
+        return [one, f[2]]
+
+    def no_page(w, f, over, d, t):
+        t[0].get_object()["/F"].get_object().pop("/P")
+    both = {"OpeningField": "Opening value", "ClosingField": "Closing value"}
+    assert _form(tmp_path, round_about) == ({}, ["Closing article"], [1, 1])
+    assert _form(tmp_path, no_page) == (both, [], [0, 0])
+
+
 def test_a_new_slide_takes_nothing_from_the_slide_beside_it(proj):
     """It is a copy of an ordinary slide: the comment, the transition and the hidden state of that one came along."""
     assert not O.convert_document("deck.pdf", "pptx")[1]
