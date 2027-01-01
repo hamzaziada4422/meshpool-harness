@@ -1,6 +1,8 @@
 """Faults the standing hunt found, round 7: a command in a shell of its own over a file that is open in Office asks."""
 from __future__ import annotations
 
+import shlex
+
 import pytest
 from test_hunt_b6 import budget, shared  # noqa: F401
 
@@ -49,3 +51,79 @@ def test_a_name_with_a_space_in_a_shell_of_its_own_asks_too(shared):  # noqa: F8
 def test_a_shell_of_its_own_that_only_reads_asks_nothing(shared, cmd):  # noqa: F811
     _open_plan(shared)
     assert PR.open_office_write(cmd, shared) == ""
+
+
+# ---------- Python over a workbook that is open in Office: only what it writes asks ------------------------------------------------------------
+NAMES = ["Open 2027.xlsx", "Plan (v2).xlsx", "ميزانية 2027.xlsx", "Paul's offer.xlsx"]
+
+
+@pytest.fixture
+def opened(tmp_path):
+    (tmp_path / "To do").mkdir()
+    for n in (*NAMES, "Plan.xlsx", "To do/Open 2028.xlsx"):
+        (tmp_path / n).write_bytes(b"x")
+        (tmp_path / n).with_name("~$" + n.split("/")[-1]).write_bytes(b"x")
+    return tmp_path
+
+
+def _fed(code, args="", more=""):
+    return f"python3 - {args}<<'PY'{more}\nimport sys, os, shutil, openpyxl\nimport pandas as pd\n{code}\nPY"
+
+
+READS = [
+    lambda n: "python3 -c " + shlex.quote(f'import pandas as pd; pd.read_excel("{n}").to_excel("out.xlsx")'),
+    lambda n: _fed(f'df = pd.read_excel("{n}", sheet_name="A")\ndf.to_excel("out.xlsx", index=False)\nprint(f"{{len(df)}} rows")', more=" > log.txt"),
+    lambda n: _fed(f'src = "{n}"\npd.read_excel(src).to_csv("out.csv")\nprint("read", src)'),
+    lambda n: _fed(f'wb = openpyxl.load_workbook("{n}")\nwb.save("out.xlsx")'),
+    lambda n: _fed(f'with pd.ExcelWriter("out.xlsx") as w:\n    pd.read_excel("{n}").to_excel(w, sheet_name="A")'),
+    lambda n: _fed(f'd = open("{n}", "rb").read()\nopen("out.xlsx", "wb").write(d)\nshutil.copy("{n}", "copy.xlsx")'),
+    lambda n: _fed('pd.read_excel(sys.argv[1]).to_excel("out.xlsx")', shlex.quote(n) + " "),
+    lambda n: f'cat > s.py <<\'PY\'\nimport pandas as pd\npd.read_excel("{n}").to_excel("out.xlsx")\nPY\npython3 s.py',
+    lambda n: f"ls -l {shlex.quote(n)}; cd . && " + _fed(f'pd.read_excel("{n}").to_excel("out.xlsx")'),
+    lambda n: "bash -lc " + shlex.quote(_fed(f'pd.read_excel("{n}").to_excel("out.xlsx")')),
+]
+WRITES = [
+    lambda n: _fed(f'pd.read_excel("{n}").to_excel("{n}")'),
+    lambda n: _fed(f'p = "{n}"\nwb = openpyxl.load_workbook(p)\nwb.save(p)'),
+    lambda n: _fed(f'pd.read_excel("{n}").to_excel("t.xlsx")\nos.replace("t.xlsx", "{n}")'),
+    lambda n: _fed(f'pd.read_excel("{n}").to_excel("t.xlsx")\nshutil.move("t.xlsx", dst="{n}")'),
+    lambda n: _fed(f'with pd.ExcelWriter("{n}", mode="a") as w:\n    pd.read_excel("new.xlsx").to_excel(w)'),
+    lambda n: _fed(f'pd.read_excel("{n}").to_excel("out.xlsx")\nopen("{n}", "wb").write(b"")'),
+    lambda n: _fed(f'pd.read_excel("{n}").to_excel("out.xlsx")\nfix("{n}")'),
+    lambda n: _fed(f'pd.read_excel("{n}").to_excel("out.xlsx")') + f"\nmv out.xlsx {shlex.quote(n)}",
+    lambda n: _fed(f'pd.read_excel("{n}").to_excel("out.xlsx")', more=f" > {shlex.quote(n)}"),
+    lambda n: "bash -lc " + shlex.quote(_fed(f'pd.read_excel("{n}").to_excel("t.xlsx")') + f"\ncp t.xlsx {shlex.quote(n)}"),
+    lambda n: f"sh -c 'python3 -c \"print(1)\"; cp new.xlsx \"$1\"' _ {shlex.quote(n)}",
+    # the target is not spelled out
+    lambda n: _fed(f'pd.read_excel("{n}").to_excel(sys.argv[1])'),
+    lambda n: _fed(f'x = "a"\npd.read_excel("{n}").to_excel(f"{{x}}.xlsx")'),
+    lambda n: _fed(f'import glob\nwb = openpyxl.load_workbook("{n}")\nfor f in glob.glob("*.xlsx"): wb.save(f)'),
+    lambda n: _fed(f'pd.read_excel("{n}").to_excel("out.xlsx")\nshutil.copy("{n}", "To do")'),
+    lambda n: _fed(f'import shutil as sh\npd.read_excel("{n}").to_excel("t.xlsx")\nsh.copy("t.xlsx", sys.stdin.readline())'),
+    lambda n: _fed(f'import subprocess\npd.read_excel("{n}").to_excel("out.xlsx")\nsubprocess.run(["make"])'),
+    lambda n: _fed(f'pd.read_excel("{n}").to_excel("out.xlsx"'),
+]
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_python_that_reads_an_open_workbook_and_writes_another_asks_nothing(opened, name):
+    for make in READS:
+        assert PR.open_office_write(make(name), opened) == "", make(name)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_python_that_writes_the_open_workbook_or_does_not_say_what_it_writes_asks(opened, name):
+    for make in WRITES:
+        assert PR.open_office_write(make(name), opened) == name, make(name)
+
+
+def test_python_over_an_open_workbook_without_a_space_asks_as_before(opened):
+    for make in [*READS[:6], *READS[7:], *WRITES]:
+        assert PR.open_office_write(make("Plan.xlsx"), opened) == "Plan.xlsx", make("Plan.xlsx")
+
+
+def test_python_that_reads_from_a_folder_and_writes_the_same_name_here_asks_nothing(opened):
+    read = 'wb = openpyxl.load_workbook("To do/Open 2028.xlsx")\nwb.save("%s")'
+    assert PR.open_office_write(_fed(read % "Open 2028.xlsx"), opened) == ""
+    assert PR.open_office_write(_fed(read % "To do/Open 2028.xlsx"), opened) == "Open 2028.xlsx"
+    assert PR.open_office_write("cd 'To do' && " + _fed(read.replace("To do/", "") % "Open 2028.xlsx"), opened) == "Open 2028.xlsx"

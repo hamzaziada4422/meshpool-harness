@@ -1639,6 +1639,17 @@ def open_office_write(cmd: str, root, cwd=None) -> str:
     """The open Office file a command may overwrite ("" for none): persona run, 0.0.18, `cp new.pptx Q3.pptx` replaced
     the deck the user had open in PowerPoint, without a question once ordinary work stopped asking. Such a command
     asks again; a command that only reads the open file does not."""
+    name = _may_write_open(cmd, root, cwd)
+    if name and not ((writes(cmd) or _REWRITES.search(cmd)) and _open_without_spaces(cmd, root, cwd)):
+        from meshpool_harness.core import python_reads
+        code = python_reads.may_write(cmd)
+        if code:                                                 # Python that reads "Budget 2027.xlsx" and saves another file
+            return _may_write_open(code[1], root, cwd) or _open_and_named(code[0], str(cwd or root), code[1])
+    return name
+
+
+def _may_write_open(cmd: str, root, cwd=None) -> str:
+    """The open Office file named in a command, or in a script in it, that writes something."""
     for script, win in _inner_scripts(cmd) if cmd else ():
         if script == cmd and (writes(script) or _REWRITES.search(script)):
             name = _open_in_command(cmd, root, cwd)
@@ -1654,12 +1665,16 @@ def open_office_write(cmd: str, root, cwd=None) -> str:
 
 def _open_in_command(cmd: str, root, cwd=None) -> str:
     """The open Office file the command names, or ""."""
+    return _open_without_spaces(cmd, root, cwd) or _open_and_named(cmd, str(cwd or root))
+
+
+def _open_without_spaces(cmd: str, root, cwd=None) -> str:
     for m in _OFFICE_FILE.finditer(cmd):
         v = os.path.expanduser(m.group(0).strip("'\""))
         f = v if os.path.isabs(v) else os.path.join(str(cwd or root), v)
         if office_lock(f):
             return os.path.basename(f)
-    return _open_and_named(cmd, str(cwd or root))
+    return ""
 
 
 def _bare(text: str) -> str:
@@ -1667,10 +1682,11 @@ def _bare(text: str) -> str:
     return re.sub(r"""[\\'"]""", "", unicodedata.normalize("NFC", text)).casefold()
 
 
-def _open_and_named(cmd: str, cwd: str) -> str:
+def _open_and_named(cmd: str, cwd: str, more: str = "") -> str:
     """An open Office file that the command names, found from the other end: the lock files in the folders it works in or names,
-    and then whether the command holds the name one of them stands for. The pattern above cuts "Budget 2027.xlsx" at the space."""
-    words = [x for q in "'\"" for x in re.findall(f"{q}([^{q}\n]{{1,500}}){q}", cmd)] + (_tokens(cmd) or cmd.split())
+    and then whether the command holds the name one of them stands for. The pattern above cuts "Budget 2027.xlsx" at the space.
+    more: a text that names folders only."""
+    words = [x for c in (cmd, more) for x in [x for q in "'\"" for x in re.findall(f"{q}([^{q}\n]{{1,500}}){q}", c)] + (_tokens(c) or c.split())]
     folders = [cwd]
     for w in dict.fromkeys(x.replace("\\", "/") for x in words[:400] if len(x) < 500 and "\0" not in x):
         for base in folders[:8]:                             # one may be named from another: cd "To do" && cp x "May/..."
