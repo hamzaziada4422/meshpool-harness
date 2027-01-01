@@ -560,6 +560,20 @@ def max_output(win: int, wanted: int | None) -> int:
     return max(256, min(wanted, win // 4))
 
 
+def agent_tool_chars(win: int, calls: int = 1) -> int:
+    raw = os.environ.get("MH_TOOL_CHARS", "")  # Agent tool result limit in characters (at least 600; capped at 8,000 below 65,536 tokens). Default: 16,000. The Code chat shell has its own limit.
+    try:
+        cap = int(raw)
+    except ValueError:
+        cap = 0
+    if cap < 600:
+        cap = 16_000
+    if win < 65_536:
+        cap = min(cap, 8_000)
+    share = int(win * CHARS_PER_TOKEN / (4 * max(1, calls)))
+    return tool_output_chars(win, min(cap, max(8000, share)))
+
+
 def tool_output_chars(win: int, default: int = 8000) -> int:
     """Characters one tool result may keep: the usual 8000, but at most ~10% of the window."""
     return int(max(600, min(default, win * 0.10 * CHARS_PER_TOKEN)))
