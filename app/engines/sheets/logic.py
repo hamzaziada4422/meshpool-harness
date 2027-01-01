@@ -506,6 +506,44 @@ class Logic(Parts, More, Meaning, Beside):
             return {(q.sheet, q.c if q.sheet != x.sheet or q.c != z.c else (q.r if q.r > x.r else "in"), _shape(q.tree)) for q in readers(z)}
         return ways(y) <= set().union(*(ways(z) for z in like))
 
+    def _another_way(self, x: Cell, y: Cell) -> bool:
+        """y reaches the total x through something else that x reads, over however many steps and sheets: the euros of a company behind its pounds, the gross
+        behind the net, the whole behind our share. Then it isn't left out. A figure of another period is no such way: next year's sales grow out of this year's."""
+        b, p = self.b, self.b_period(y)
+        todo = [z for z in b.reads(x) if z.key != y.key and z.tree is not None and not (p and (q := self.b_period(z)) and q != p)]
+        seen, passed = {x.key} | {z.key for z in todo}, set()
+        while todo:
+            for n in todo.pop().refs:
+                if n[1:6] in passed:
+                    continue
+                passed.add(n[1:6])
+                if n[1] == y.sheet and n[2] <= y.r <= n[4] and n[3] <= y.c <= n[5]:
+                    return True
+                for z in b.inside(n):
+                    if z.key not in seen and z.tree is not None:
+                        seen.add(z.key)
+                        todo.append(z)
+        return False
+
+    def _from(self, z: Cell, y: Cell) -> bool:
+        return z.tree is not None and (y.key in {q.key for q in self.b.reads(z)} or self._another_way(z, y))
+
+    def _missing(self, x: Cell, left: list) -> list:
+        """What a total really lacks of the figures that it doesn't add: none that reaches it another way, and of two where one is worked out from the other
+        the last, which is the one to add."""
+        left = [y for y in left if not self._another_way(x, y)]
+        return [y for y in left if not any(z is not y and self._from(z, y) for z in left)]
+
+    def _moved_on(self, x: Cell, y: Cell, peers) -> bool:
+        """y reaches x another way, and the totals beside x that add y's neighbours have no such way: then x only takes it elsewhere."""
+        def like(p):                                               # what is to p as y is to x
+            q = self.b.cells.get((y.sheet, y.r + p.r - x.r, y.c + p.c - x.c))
+            return y if y.key in {z.key for z in self.b.reads(p)} or q is None else q
+        return self._another_way(x, y) and not any(self._another_way(p, like(p)) for p in peers)
+
+    def _currencies(self, cells) -> int:
+        return len({m[0][0] for y in cells if (m := self.b.money(y)) and m[0][0]})
+
     def _lists_missed(self, todo: list) -> None:
         """The average, the median, the lowest or the highest of a list that leaves out a line which the figures beside it take."""
         b = self.b
@@ -519,7 +557,8 @@ class Logic(Parts, More, Meaning, Beside):
                 if fn not in _STATS or x.where in told or W._has(b.name(x), _SOME + _WITHOUT) or any(t.of == "period" and t.down for y in b.inside(n)[:1] for t, _, _ in b.place.get(y.key, ())):
                     continue
                 own = n[2], n[4]
-                near = Counter((m[2], m[4]) for z, g, m in xs if z is not x and (z.c == x.c and m[3] == n[3] and abs(z.r - x.r) <= 8 or z.r == x.r and m[3] - z.c == n[3] - x.c) and max(m[2], n[2]) <= min(m[4], n[4]))
+                peers = [((m[2], m[4]), z) for z, g, m in xs if z is not x and (z.c == x.c and m[3] == n[3] and abs(z.r - x.r) <= 8 or z.r == x.r and m[3] - z.c == n[3] - x.c) and max(m[2], n[2]) <= min(m[4], n[4])]
+                near = Counter(e for e, _ in peers)
                 (best, k) = near.most_common(1)[0] if near else (own, 0)
                 rows = b.by_sheet[n[1]]
                 def cell(r):
@@ -527,6 +566,7 @@ class Logic(Parts, More, Meaning, Beside):
                     return y if y is not None and y.num and not is_check(y) and y.key != x.key else None
                 if k and own != best and near[own] < k and best[0] <= own[0] and own[1] <= best[1]:
                     left = [y for r in range(best[0], best[1] + 1) if not own[0] <= r <= own[1] for y in [cell(r)] if y is not None]
+                    left = [y for y in left if not self._moved_on(x, y, [z for e, z in peers if e == best])]
                     if left:
                         self.say("sum_period", x, f"{_neat(x.f)} leaves out {b.called(left[0])} in {left[0].at}", f"The figures beside it take rows {best[0]} to {best[1]}", f"Take rows {best[0]} to {best[1]}",
                                  level=None if k >= 2 else "question", fix=swapped(x, n, best[0], n[3], best[1], n[3]))
@@ -547,6 +587,10 @@ class Logic(Parts, More, Meaning, Beside):
             for ln, x, n, js in took.values():
                 left = [j for j in inside if j not in js and j in ln.cells and ln.cells[j].v]
                 if left and len(js) >= 2 and (whole or len(inside) == 4 and len(took) == 1):
+                    lost = self._missing(x, [ln.cells[j] for j in left])
+                    if not lost:
+                        continue
+                    left = [j for j in left if ln.cells[j] in lost]
                     a, c = min(inside), max(inside)
                     self.say("sum_period", x, f"{_neat(x.f)} leaves out {t.heads[left[0]].text}", f"It stands under {h.text}, and {show(ln.cells[left[0]].v)} is missing",
                              f"Take {_span(ln, sorted(inside))}", fix=swapped(x, n, a, n[3], c, n[5]) if t.down else swapped(x, n, n[2], a, n[4], c))
@@ -574,7 +618,7 @@ class Logic(Parts, More, Meaning, Beside):
             ys = [y for y in W.years(label)]
             if len(ys) >= 2 and t.heads[order[0]].period[0] == "Y":
                 want = [i for i in order if min(ys) <= t.heads[i].period[1] <= max(ys)]
-                if want and want != used:
+                if want and want != used and not any(self._another_way(x, ln.cells[i]) for i in want if i not in used):
                     miss = [t.heads[i].text for i in want if i not in used]
                     self.say("sum_period", x, f"{_neat(x.f)} covers {t.heads[used[0]].text} to {t.heads[used[-1]].text}",
                              f"Its name says {min(ys)} to {max(ys)}" + (f", so {', '.join(miss)} is left out" if miss else ""), f"Take {_span(ln, want)}", fix=over(want[0], want[-1]))
@@ -594,16 +638,24 @@ class Logic(Parts, More, Meaning, Beside):
                 wider, equal = sum(k for e, k in ends.items() if e[1] >= after[-1]), sum(k for e, k in ends.items() if e[1] == hi)
                 if equal >= max(1, wider) and not (fn in ("IRR", "NPV") and len(after) == 1 and ln.cells[after[0]].v) or not (wider or (len(after) == 1 and len(used) >= 2 and (W.total(label) or fn in ("NPV", "IRR") or W.kind(label) == ln.kind or fn in _STATS and W.tokens(label) & W.tokens(ln.label)) or fn in _STATS and self._speaks_of(label, ln) or fn in ("IRR", "NPV") and len(after) == 1)):
                     return
+                if self._another_way(x, ln.cells[after[0]]):
+                    return
                 self.say("sum_period", x, f"{_neat(x.f)} stops at {t.heads[used[-1]].text}", f"The row runs to {t.heads[after[-1]].text} ({show(ln.cells[after[0]].v)} left out)",
                          f"Take {_span(ln, [i for i in order if i >= lo])}", fix=over(lo, after[-1]))
             elif before and sum(k for e, k in ends.items() if e[0] <= before[0]) >= 2 and not any(e[0] == lo for e in ends):
+                if self._another_way(x, ln.cells[before[0]]):
+                    return
                 self.say("sum_period", x, f"{_neat(x.f)} starts at {t.heads[used[0]].text}", f"The other totals of this table start at {t.heads[before[0]].text}",
                          f"Take {_span(ln, [i for i in order if i <= hi])}", fix=over(before[0], hi))
             elif before and fn in _STATS and self._speaks_of(label, ln) and not any(e[0] == lo for e in ends) and all(ln.cells[i].num and (ln.cells[i].tree is not None) == (ln.cells[lo].tree is not None) and ln.cells[i].v for i in before) \
                     and i_kind(ln.cells[before[0]]) == i_kind(ln.cells[lo]):
+                if self._another_way(x, ln.cells[before[0]]):
+                    return
                 self.say("sum_period", x, f"{_neat(x.f)} starts at {t.heads[used[0]].text}", f"The row starts at {t.heads[before[0]].text} ({show(ln.cells[before[0]].v, ln.cells[before[0]])} left out), and the name doesn't say so",
                          f"Take {_span(ln, [i for i in order if i <= hi])}", level="question", fix=over(before[0], hi))
             elif before and sum(k for e, k in ends.items() if e[0] <= before[0]) >= 2 and not any(e[0] == lo for e in ends):
+                if self._another_way(x, ln.cells[before[0]]):
+                    return
                 self.say("sum_period", x, f"{_neat(x.f)} starts at {t.heads[used[0]].text}", f"The other totals of this table start at {t.heads[before[0]].text}",
                          f"Take {_span(ln, [i for i in order if i <= hi])}", fix=over(before[0], hi))
             return
@@ -668,8 +720,8 @@ class Logic(Parts, More, Meaning, Beside):
         if x.r > n[4] and x.r - n[4] <= 4:
             gap = [rows[r][c] for r in range(n[4] + 1, x.r) if r in rows and c in rows[r] and rows[r][c].num]
             if gap and gap[0].r == n[4] + 1 and all(fits(y) and y.key not in read and (not ({z.key for z in b.reads(y)} & keys) or self._fee(y)) for y in gap) \
-                    and all(fits(y) for y in inside):
-                y = gap[0]
+                    and all(fits(y) for y in inside) and (lacks := self._lost_at(x, n, 4, gap)):
+                y = lacks[0]
                 others = sum(1 for z in b.readers(y.key) if z.sheet == sh and z.c == c and z.r > x.r and x.key in {q.key for q in b.reads(z)})
                 like, unlike = self._totals_beside(x, n, 4, y.r)
                 named = {w for w in W.tokens(b.name(x)) if not W.total(w)}
@@ -678,29 +730,42 @@ class Logic(Parts, More, Meaning, Beside):
                 lost = unlike and named and not like and pure and sum(z.v == 0 for z in line) >= 2 and sum(z.v != 0 for z in line) == 1 and not any(b.is_read(z.key) for z in line)
                 if not others and y.v and (W.total(b.name(x)) or pure) and not self._said_apart(x, y) and (like or lost or not (unlike and named)):
                     # the totals beside it take the line, or it is the plain total of one list; else the name may say why the line stays out
-                    sure = not b.beside(x) and (like > unlike or not like and not unlike and not named and not {z.key for z in b.reads(y)} & keys)
+                    sure = len(lacks) == len(gap) and self._currencies([y, *inside]) < 2 and not b.beside(x) and (like > unlike or not like and not unlike and not named and not {z.key for z in b.reads(y)} & keys)
                     self.say("sum_row", x, f"{_neat(x.f)} stops above {b.called(y)} in {y.at}", f"The totals beside it take it, and {show(y.v, y)} is missing here" if like > unlike else f"{show(y.v, y)} is left out of the total",
-                             f"Take the range down to {gap[-1].at}" + ("" if sure else ", or say why it stays out"), level="fault" if sure else "question", fix=swapped(x, n, n[2], c, gap[-1].r, c))
+                             (f"Take the range down to {gap[-1].at}" if len(lacks) == len(gap) else f"Add {y.at}") + ("" if sure else ", or say why it stays out"), level="fault" if sure else "question",
+                             fix=swapped(x, n, n[2], c, gap[-1].r, c) if len(lacks) == len(gap) else None)
                     return
         y = rows.get(n[2] - 1, {}).get(c)
         if x.r <= n[4] or x.r - n[4] > 4 or y is None or y.key in read or not y.v or not all(fits(z) for z in (y, *inside)) or i_kind(y) != i_kind(inside[0]) or W.total(b.name(y)) or W.opening(b.name(y)) \
                 or W.period(y.v) or not b.row_name(*y.key)[0] or not pure or self._said_apart(x, y) or {z.key for z in b.reads(y)} & keys:
             return
+        if not self._lost_at(x, n, 2, [y]):
+            return
         like, unlike = self._totals_beside(x, n, 2, y.r)
         dated = any(t.of == "period" and not t.down for t, _, _ in b.place.get(x.key, ()))
         first = n[2] - 2 in b.head_rows[sh] or not any(q.num or q.tree is not None for q in rows.get(n[2] - 2, {}).values())
         if like > unlike:
-            why, level = f"The totals beside it start at row {y.r}, and {show(y.v, y)} is missing here", "fault" if like >= 2 else "question"
+            why, level = f"The totals beside it start at row {y.r}, and {show(y.v, y)} is missing here", "fault" if like >= 2 and self._currencies([y, *inside]) < 2 else "question"
         elif not like and not dated and first and len(inside) >= 2 and all(z.typed == y.typed and z.v * y.v >= 0 for z in inside):
             why, level = f"{y.at} is the first line of the list, and {show(y.v, y)} is left out", "question"
         else:
             return                                                 # every period starts there: visitors above the takings are no part of them
         self.say("sum_row", x, f"{_neat(x.f)} starts below {b.called(y)} in {y.at}", why, f"Start the range at {y.at}" + ("" if level == "fault" else ", or say why it stays out"), level=level, fix=swapped(x, n, y.r, c, n[4], c))
 
+    def _lost_at(self, x: Cell, n: tuple, end: int, gap: list) -> list:
+        """The lines next to the range of a total that it really lacks, by the totals beside it or by the way the lines are worked out."""
+        peers = [q for m, q in self._spans_beside(x, n, end) if (m <= gap[0].r if end == 2 else m >= gap[0].r)]
+        if len(peers) > self._totals_beside(x, n, end, gap[0].r)[1]:
+            return [] if self._moved_on(x, gap[0], peers) else gap
+        return self._missing(x, gap)
+
     def _totals_beside(self, x: Cell, n: tuple, end: int, row: int) -> tuple:
         """(how many sums in the row of a total reach as far as `row`, how many stop where it does); `end` 2: at the top, 4: at the bottom."""
-        got = [m[end] for q in self.b.by_sheet[x.sheet].get(x.r, {}).values() if q.tree is not None and q.key != x.key for fn, m in self._spans(q) if fn == "SUM" and m[1] == x.sheet and m[3] == m[5] == q.c and m[6 - end] == n[6 - end]]
+        got = [m for m, _ in self._spans_beside(x, n, end)]
         return sum(k <= row if end == 2 else k >= row for k in got), sum(k == n[end] for k in got)
+
+    def _spans_beside(self, x: Cell, n: tuple, end: int) -> list:
+        return [(m[end], q) for q in self.b.by_sheet[x.sheet].get(x.r, {}).values() if q.tree is not None and q.key != x.key for fn, m in self._spans(q) if fn == "SUM" and m[1] == x.sheet and m[3] == m[5] == q.c and m[6 - end] == n[6 - end]]
 
     def _said_apart(self, x: Cell, y: Cell) -> bool:
         """The name of a total, or a note beside it, says that something stays out."""
@@ -722,11 +787,20 @@ class Logic(Parts, More, Meaning, Beside):
                 if len(cols) < 2 or x.c in cols or max(cols) > x.c:
                     continue
                 left = [c for c in range(min(cols), x.c) if c not in cols and c in ln.cells and c in t.heads]
-                left = [c for c in left if not W.total(t.heads[c].text) and not any(p in W.norm(t.heads[c].text) for p in _MEMO + _GROUP) and self._plain(ln.cells[c])
+                def adds(c):                                       # a subtotal, and no "Kilsheen group" that is the one figure of "Kilsheen local" in the group's money
+                    head = W.norm(t.heads[c].text)
+                    return (W.total(head) or any(p in head for p in _GROUP)) and sum(self._from(ln.cells[c], ln.cells[k]) for k in range(min(cols), x.c) if k != c and k in ln.cells) != 1
+                left = [c for c in left if not any(p in W.norm(t.heads[c].text) for p in _MEMO) and not adds(c) and self._plain(ln.cells[c])
                         and ln.cells[c].v and bool(t.heads[c].period) == any(t.heads[k].period for k in cols if k in t.heads) and not W.unit(t.heads[c].text)]
-                if len(left) == 1 and not (set(k for k in cols) & {y.c for y in self.b.reads(ln.cells[left[0]]) if y.r == x.r}):
-                    self.say("sum_column", x, f"{_neat(x.f)} leaves out {t.heads[left[0]].text} in {ln.cells[left[0]].at}",
-                             f"{show(ln.cells[left[0]].v)} is missing from the total", "Add every column of the group", fix=f"{x.f}+{ln.cells[left[0]].at}")
+                lost = self._missing(x, [ln.cells[c] for c in left])
+                if len(lost) == 1 and not (cols & {y.c for y in self.b.reads(lost[0]) if y.r == x.r}):
+                    y = lost[0]
+                    others = [{q.c for q in self.b.reads(z) if q.r == z.r} for m in t.lines if m is not ln for z in [m.cells.get(i)] if z is not None and z.tree is not None]
+                    takes, without = sum(cols | {y.c} <= o for o in others), sum(cols <= o and y.c not in o for o in others)
+                    # the totals above and below it take the column; that it stands there proves nothing, and euros beside pounds still less
+                    sure = takes > without and self._currencies([y, *(ln.cells[c] for c in cols if c in ln.cells)]) < 2
+                    self.say("sum_column", x, f"{_neat(x.f)} leaves out {t.heads[y.c].text} in {y.at}", "The totals beside it take it" if sure else f"{show(y.v)} is in no total",
+                             "Add every column of the group" if sure else f"Add {y.at}, or say why it stays out", level=None if sure else "question", fix=f"{x.f}+{y.at}" if sure else None)
 
     def _rows_not_added(self) -> None:
         """A total written as =B3+B4+B6 that skips B5, which nothing else reads."""
@@ -738,16 +812,20 @@ class Logic(Parts, More, Meaning, Beside):
             rows = [n[2] for s, n in ts if n[0] == "r" and not n[7] and n[1] == x.sheet and n[3] == x.c]
             if len(ts) < 2 or len(rows) != len(ts) or len({s for s, _ in ts}) != 1 or x.r <= max(rows):
                 continue
-            for r in range(min(rows) + 1, x.r):
-                y = b.by_sheet[x.sheet].get(r, {}).get(x.c)
-                if r in rows or y is None or not self._plain(y) or not y.v or W.total(b.name(y)):
-                    continue
+            holes = [y for r in range(min(rows) + 1, x.r) if r not in rows for y in [b.by_sheet[x.sheet].get(r, {}).get(x.c)] if y is not None and self._plain(y) and y.v and not W.total(b.name(y))]
+            if len(holes) > 12:
+                continue                                           # a choice of a few lines out of a long list
+            lost = self._missing(x, holes)
+            # a line that reaches the total through another one, or would through the one line that is worked out from it alone
+            there = rows + [y.r for y in holes if y not in lost and (self._another_way(x, y) or any(self._from(z, y) and sum(self._from(z, q) for q in holes if q is not z) == 1 for z in lost))]
+            for y in lost:
+                r = y.r
                 read = b.is_read(y.key)
                 if read and not self._belongs(y, x, [z for q in rows for z in [b.by_sheet[x.sheet].get(q, {}).get(x.c)] if z is not None]):
                     continue
-                if (not {z.key for z in b.reads(y)} & {(x.sheet, q, x.c) for q in rows} or self._fee(y)) and sorted(rows + [r]) == list(range(min(rows), max(rows + [r]) + 1)) and x.r - max(rows + [r]) <= 1:
+                if (not {z.key for z in b.reads(y)} & {(x.sheet, q, x.c) for q in rows} or self._fee(y)) and sorted({*there, r}) == list(range(min(rows), max(there + [r]) + 1)) and x.r - max(there + [r]) <= 1:
                     kinds = {b.kind(z) for z in [x, *(b.by_sheet[x.sheet][q][x.c] for q in rows)]}
-                    sure = not read and self._fee(y) and not kinds & {"debt", "equity", "revenue"}      # a fee is a part of what is spent, and none of what is owed or earned
+                    sure = not read and self._fee(y) and not kinds & {"debt", "equity", "revenue"} and self._currencies([y, *(b.by_sheet[x.sheet][q][x.c] for q in rows)]) < 2      # a fee is a part of what is spent, and none of what is owed or earned
                     self.say("sum_row", x, f"{_neat(x.f)} skips {b.called(y)} in {y.at}", f"{show(y.v, y)} is in no total", f"Add {y.at}, or say why it stays out",
                              level=None if sure else "question", fix=f"{x.f}{'+' if ts[0][0] > 0 else '-'}{y.at}" if sure else None)
                     break
@@ -843,6 +921,9 @@ class Logic(Parts, More, Meaning, Beside):
                     continue                                       # a count of shares doesn't move by an amount of money
                 known = m.kind in _ROLL_UP.get(what, ()) + _ROLL_DOWN.get(what, ()) or any(p in W.norm(m.label) for p in _MOVES)
                 if y.key not in seen:
+                    line = [q.cells[i] for q in mid if q.kind == m.kind and i in q.cells and q.cells[i].num and q.cells[i].key not in seen]
+                    if y not in self._missing(x, line):
+                        continue                                   # the euros behind the pounds that the balance takes, or that it lacks
                     if (known or not b.is_read(y.key)) and m.kind not in ("interest", "interest_income") and not W.total(m.label) and not (
                             {z.key for z in b.reads(y)} & seen and not known) and not any(z.key in seen for z in self._down(y, 2)):
                         self.say("roll_misses", x, f"{_neat(x.f)} leaves out {b.called(y)} in {y.at}", f"{show(y.v, y)} of movement never reaches the closing balance",
@@ -1557,6 +1638,8 @@ class Logic(Parts, More, Meaning, Beside):
             if y is None or not y.v or b.is_ratio(y):
                 continue
             behind = self._behind(x, 10)
+            if self._another_way(x, y) or any(o is not m and o.kind == m.kind and i in o.cells and (o.cells[i].key in behind and self._currencies([y, o.cells[i]]) > 1 or self._another_way(o.cells[i], y)) for o in above):
+                continue                                           # the line in pounds counts, or is what is missing
             if y.key in behind or {z.key for z in b.reads(y) if z.v and b.kind(z) == m.kind} & behind or any(z.key in behind for z in self._down(y, 2)):
                 continue
             if any(b.kind(b.cells[q]) == m.kind and q[0] != x.sheet for q in behind):
@@ -1795,14 +1878,15 @@ class Logic(Parts, More, Meaning, Beside):
                 continue
             r, c = next(iter(at))
             lab = b.name(b.cells[used[0], r, c]) if (used[0], r, c) in b.cells else ""
-            for sh in b.sheets:
+            left = []
+            for sh in b.sheets if lab else ():
                 y = b.cells.get((sh, r, c))
-                if sh in used or sh == x.sheet or y is None or not y.num or not y.v or not lab or b.name(y) != lab or W.total(sh) or W._has(sh, _GROUP) or W.case(sh):
+                if sh in used or sh == x.sheet or y is None or not y.num or not y.v or b.name(y) != lab or W.total(sh) or W._has(sh, _GROUP) or W.case(sh):
                     continue
-                if x.key in {z.key for z in b.reads(y)} or not self._alike(sh, used[0]):
-                    continue
-                self.say("group_part", x, f"{_neat(x.f)} leaves out {sh}", f"{y.where} holds {show(y.v, y)} of the same line", f"Add {y.where}, or say why it stays out", level="question")
-                break
+                if x.key not in {z.key for z in b.reads(y)} and self._alike(sh, used[0]):
+                    left.append(y)
+            for y in self._missing(x, left)[:1]:
+                self.say("group_part", x, f"{_neat(x.f)} leaves out {y.sheet}", f"{y.where} holds {show(y.v, y)} of the same line", f"Add {y.where}, or say why it stays out", level="question")
 
     def _alike(self, s1: str, s2: str) -> bool:
         if not hasattr(self, "_first_words"):

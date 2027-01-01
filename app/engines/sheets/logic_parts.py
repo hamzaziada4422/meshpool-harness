@@ -88,7 +88,7 @@ class Rows:
             return []
         a, c = self._added(x.tree), self._added(full)
         left = [self.b.cells[k] for k in c if k not in a] if a and c else []
-        left = [z for z in left if z.num and z.v]
+        left = [z for z in left if z.num and z.v and not self._moved_on(x, z, [y])]
         if not left or len(c) < 2 or any(c.get(k) != s for k, s in a.items()):
             return []
         sure = len(rest) >= 2
