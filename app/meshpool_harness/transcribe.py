@@ -340,7 +340,8 @@ def _count(model, base, key, reply, held, *, failed=""):
             usage.record_failed(model, base=base, source="audio", task=task, reservation=res, why=failed)
             return
         if not known:                                                        # no amount is made up in the list, but the limit
-            extra.update({"in": 0, "est": False, "cost": None, "budget_cost": most,       # counts what was held for it
+            extra.update({"in": 0, "est": False, "cost": None,                # counts what was held for it, not for a refusal
+                          "budget_cost": 0.0 if failed else most,
                           "price_src": "unknown", "peak_hour": False, "saved": None})
         usage.record(model, raw, base=base, source="audio", task=task, reservation=res, extra=extra,
                      served=str(reply.get("model") or ""))
@@ -720,15 +721,17 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
             stem = dest.stem.encode("utf-8")[:255 - len(tail.encode("utf-8"))].decode("utf-8", "ignore")
             part = dest.with_name(stem + tail)
             try:
-                with open(part, "xb") as f:                                       # nor of any other file
-                    f.write((text + "\n").encode("utf-8"))
-                break
+                f = open(part, "xb")                                              # nor of any other file
             except OSError as e:
                 if not (isinstance(e, FileExistsError) or os.path.lexists(part)):    # Windows refuses the name of a folder in other words
                     raise
                 with contextlib.suppress(OSError):                                # a folder, a pipe, not readable: the next name
                     if part.is_file() and part.read_bytes() == (text + "\n").encode("utf-8"):
                         break
+            else:
+                with f:
+                    f.write((text + "\n").encode("utf-8"))                         # a full disk ends it here
+                break
             n += 1
         why = "The spending limit was reached before the end." if text.startswith(LIMIT_MARK) else "Some parts could not be transcribed."
         raise RuntimeError(f"{why} What was read is in {part.name}.")

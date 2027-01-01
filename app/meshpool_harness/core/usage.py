@@ -1381,7 +1381,7 @@ def record(model: str, raw_usage: dict | None, *, base: str = "", source: str | 
     return rec
 
 
-def failed_why(e: BaseException) -> str:
+def failed_why(e: BaseException, key: str = "") -> str:
     """What the usage list keeps about a failed request: its status and the service's own error code. Never the words of
     the error: a service can repeat the request in them, with a part of the chat or the key."""
     said = str(e)
@@ -1392,7 +1392,7 @@ def failed_why(e: BaseException) -> str:
             body = json.JSONDecoder().raw_decode(said, said.index("{"))[0]
     err = body.get("error") if isinstance(body, dict) else None
     code = (err.get("code") or err.get("type")) if isinstance(err, dict) else None
-    if not (isinstance(code, str) and re.fullmatch(r"[A-Za-z][A-Za-z_.]{1,39}", code)):
+    if not (isinstance(code, str) and re.fullmatch(r"[A-Za-z][A-Za-z_.]{1,39}\d{0,3}", code)) or key and key in code:
         code = ""
     return " ".join(x for x in (f"HTTP {m[1]}" if m else type(e).__name__, code) if x)
 

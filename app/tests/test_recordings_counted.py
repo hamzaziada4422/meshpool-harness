@@ -1158,3 +1158,46 @@ def test_a_place_that_takes_no_file_is_told_and_not_tried_for_ever(monkeypatch, 
     with pytest.raises(PermissionError):
         TX.write_transcript(tmp_path / "call.mp3")
     assert len(tried) == 1
+
+
+def test_a_full_disk_is_told_and_not_taken_for_a_name_in_use(monkeypatch, tmp_path):
+    made = []
+
+    class Full:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def write(self, data):
+            raise OSError(28, "No space left on device")
+
+    def no_room(path, *a, **k):
+        made.append(path)
+        assert len(made) < 5, "one name after the other"
+        open(path, *a, **k).close()
+        return Full()
+
+    monkeypatch.setattr(TX, "open", no_room, raising=False)
+    monkeypatch.setattr(TX, "transcribe", lambda path, language="": TX.LIMIT_MARK + "\nMine.")
+    with pytest.raises(OSError, match="No space left"):
+        TX.write_transcript(tmp_path / "call.mp3")
+    assert len(made) == 1
+
+
+def test_a_refusal_that_names_no_seconds_adds_nothing_to_the_limit(monkeypatch, tmp_path):
+    path, calls = _sound(monkeypatch, tmp_path, count=2, part=b"x" * 120_000), []
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    monkeypatch.setenv("MH_PRICES", '{"test-chat":{"in":10,"out":1}}')
+
+    def answer(req, *a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(req.full_url, 400, "", {}, BytesIO(b'{"error":{"message":"no"},"duration":0}'))
+        return BytesIO(json.dumps(_reply("Part words.", prompt_tokens=10)).encode())
+    monkeypatch.setattr(endpoint, "urlopen", answer)
+    monkeypatch.setattr(TX, "route", lambda: ("chat", "test-chat"))
+    with usage.bind(usage.start_task("room", budget_usd=0.05)):
+        text = TX.transcribe(path)
+    assert len(calls) == 2 and "Part words." in text and text.startswith(TX.ERROR_MARK)
