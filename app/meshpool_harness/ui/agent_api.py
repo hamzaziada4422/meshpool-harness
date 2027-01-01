@@ -1619,6 +1619,12 @@ class Session:
                 missing = []                         # a plan names the file it will make
             if getattr(getattr(self, "agent", None), "_folder_gone", False):
                 bad = missing = []                   # the folder's drive went away: the reply says it, and nothing is to be made again
+            elif self.__dict__.get("cp") and (bad or any(e.get("type") == "interrupted" for e in turn)):
+                for rel in [p for p, kept in self.cp.torn() if kept]:       # Undo brings back the one from before: the line says so
+                    row = next((b for b in bad if os.path.normpath(root / str(b["path"])) == os.path.normpath(root / rel)), None)
+                    if row is None:
+                        bad.append(row := {"path": rel, "why": DL.check_file(root / rel)["why"]})
+                    row["kept"] = True
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
                 from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
                 said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")
@@ -2173,7 +2179,7 @@ class Session:
                 with self.lock:
                     said = "\n".join(json.dumps(e, ensure_ascii=False, default=str) for e in self.events if e.get("type") in ("assistant", "tool_start"))
                 got = [(p, sure) for p, sure in got if sure or Path(p).name in said]
-            return DS.changed([p for p, _ in got], code=self.kind == "code")
+            return DS.changed([p for p, _ in got], code=self.kind == "code") + DS.torn(self.cp.torn(30) if self.cp else [])
         except Exception as e:  # noqa: BLE001 - a note never blocks a message
             swallowed(e, "ui.agent_api.Session._changed_outside")
             return ""

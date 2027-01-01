@@ -54,6 +54,7 @@ import re
 import shutil
 import socket
 import stat
+import tempfile
 import threading
 import time
 import zlib
@@ -815,6 +816,43 @@ class Checkpoints:
         for path, x in theirs.items():                 # of a turn that is gone; not from before one that was cut off
             if x["n"] > cut:
                 look(path, x["left"], True)
+        return out
+
+    def torn(self, turns: int = 1) -> list[tuple[str, bool]]:
+        """The Office files and PDFs that the last turns wrote and that no program opens as they left them: [(path, kept)]. kept: a
+        version that opens was there before, and Undo of the turn that replaced it brings it back. Stop while a script saves over a
+        good workbook left half of it, and nobody said that the whole one is still kept (1 Jan 2027)."""
+        from meshpool_harness.core import deliver as DL
+
+        def opens(v, path: str) -> bool:
+            try:
+                with tempfile.TemporaryDirectory() as d:
+                    f = Path(d) / ("x" + Path(path).suffix)
+                    f.write_bytes(self._get(_sha(v)))
+                    return DL.check_file(f)["ok"]
+            except OSError:
+                return False
+        with self._lk:
+            if self.disabled:
+                return []
+            rows, rules, seen, out = [], _ignore_rules(self.root), set(), []
+            for t in reversed(self._load()["turns"][-turns:]):
+                try:
+                    rows.append((t, *self._pre_post(t, live=turns == 1)))
+                except (OSError, ValueError):          # the record is damaged: of this turn and the older ones nothing is said
+                    break
+            for i, (_t, _pre, post) in enumerate(rows):
+                for path in [p for p in post if p not in seen and Path(p).suffix.lower() in DL._ZIPPED | {".pdf"}][:50]:
+                    seen.add(path)
+                    f = self.root / path
+                    if not f.is_file() or DL.check_file(f)["ok"] or not _same(self._value_of(path, rules, store=False), post[path]):
+                        continue
+                    kept = False
+                    for t, pre, _post in rows[i:]:
+                        if kept or any(c["path"] == path and c.get("ambiguous") for c in t.get("changed") or []):
+                            break                      # Undo leaves a file that may be another chat's
+                        kept = _stored(pre.get(path)) and opens(pre[path], path)
+                    out.append((path, kept))
         return out
 
     def _has(self, sha: str) -> bool:

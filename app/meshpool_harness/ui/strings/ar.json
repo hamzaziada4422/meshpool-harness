@@ -1131,6 +1131,7 @@
  "chat.open_settings": "افتح الإعدادات",
  "chat.continue": "متابعة",
  "chat.put_back": "أعدها إلى مربع الرسالة",
+ "chat.torn_kept": "نسخة {names} التي كانت قبل هذا الرد محفوظة. يعيدها زر «تراجع» أسفل هذا الرد.",
  "chat.stopped": "توقفت.",
  "chat.draft": "مسودة قبل أن يراجعها meshpool",
  "chat.closed_working": "أُغلق meshpool أثناء العمل على هذا، فتوقف.",

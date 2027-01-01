@@ -1130,6 +1130,7 @@
  "chat.open_settings": "Open Settings",
  "chat.continue": "Continue",
  "chat.put_back": "Put it back in the message box",
+ "chat.torn_kept": "The version of {names} from before this reply is kept. Undo under this reply brings it back.",
  "chat.stopped": "Stopped.",
  "chat.draft": "Draft before meshpool checked it",
  "chat.closed_working": "meshpool closed while this was running, so it stopped.",

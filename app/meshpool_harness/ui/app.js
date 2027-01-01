@@ -2962,7 +2962,8 @@ function applyEvRaw(ev) {
       if (cur.lostNote && cur.lostNote.names.every(n => here.has(n))) { cur.lostNote.el.remove(); cur.lostNote = null; }      // the agent went back and saved it
       const none = "it does not exist", bad = (ev.broken || []).filter(b => b.why !== none).map(b => `${last(b.path)} (${b.why})`);
       const lost = [...(ev.broken || []).filter(b => b.why === none).map(b => last(b.path)), ...(ev.missing || []).map(last)].filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n));   // the app's own saved tool results are never a file to deliver
-      if (bad.length) add(esc(`This did not come out right: ${bad.join(", ")}.`), "note warn");
+      const kept = (ev.broken || []).filter(b => b.kept).map(b => last(b.path)).join(", ");
+      if (bad.length) add(esc(`This did not come out right: ${bad.join(", ")}.` + (kept ? " " + T("chat.torn_kept", {names: kept}) : "")), "note warn");
       if (lost.length && !cur.turnPlan) {                // a plan names the file it will make. The owner, 0.0.55: the old line told the person to ask for it again
         const el = add(esc(`The answer names ${lost.map(n => `"${n}"`).join(", ")}, but no such file was saved.`), "note warn"), b = document.createElement("button");
         b.className = "linkbtn"; b.textContent = lost.length === 1 ? "Make it now" : "Make them now";
