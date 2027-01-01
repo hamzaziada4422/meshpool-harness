@@ -2333,6 +2333,15 @@ function steadyHistory(conv, col) {
   new MutationObserver(rs => { for (const r of rs) r.addedNodes.forEach(watch); }).observe(col, {childList: true});
 }
 
+// Back in the message box: its words first, then what was typed meanwhile; its pictures and files go the same way. The box is no
+// filled-in message of Undo (S.filled): a second Take back, or an Undo, adds to it and never puts another message in its place.
+function putBefore(text, images, gap) {
+  const inp = $("#input"), typed = inp.value, had = S.attachments.length;
+  inp.value = ""; S.filled = null; fillInput(text, {images});
+  S.attachments.unshift(...S.attachments.splice(had)); S.attachments.forEach(a => { delete a.filled; }); renderAttach();
+  if (typed) { inp.value += (inp.value ? gap : "") + typed; inp.dispatchEvent(new Event("input")); }
+  S.filled = null;
+}
 document.addEventListener("click", async e => {              // Take back: a message sent while the agent worked
   const b = e.target.closest?.("[data-takeback]"); if (!b || !S.cur) return;
   b.disabled = true;
@@ -2340,13 +2349,7 @@ document.addEventListener("click", async e => {              // Take back: a mes
     const r = await post(`/api/agent/${S.cur.id}/take_back`, {since: 1e9});
     const t = r.taken?.text;
     if (t == null) { toast("The agent has already read it."); b.remove(); return; }
-    // Its words first, then what was typed meanwhile; its pictures and files go the same way. The box is no filled-in message
-    // of Undo (S.filled): a second Take back, or an Undo, adds to it and never puts another message in its place.
-    const inp = $("#input"), typed = inp.value, had = S.attachments.length;
-    inp.value = ""; S.filled = null; fillInput(t, {images: r.taken.images});
-    S.attachments.unshift(...S.attachments.splice(had)); S.attachments.forEach(a => { delete a.filled; }); renderAttach();
-    if (typed) { inp.value += (inp.value ? "\n" : "") + typed; inp.dispatchEvent(new Event("input")); }
-    S.filled = null;
+    putBefore(t, r.taken.images, "\n");
     clearTimeout(S.cur.pollT); poll();
   } catch (err) { toast(err.message); b.disabled = false; }
 });
@@ -2723,11 +2726,19 @@ function evInterrupted(ev, cur, add) {
     + (ev.restarted ? btn("cont", "chat.continue") : "") + (ev.resend ? btn("resend", "chat.put_back") : "")
     + (ev.restarted || ev.resend || next || added ? "" : btn("again", "chat.try_again")), "note warn");
   n.dataset.stopped = "1"; cur.stopped = ev.restarted ? "closed" : "stopped"; cur.stopTook = cur.askT && ev.t && !ev.restarted ? Math.round(ev.t - cur.askT) : 0;
-  const on = (k, fn) => $(`[data-${k}]`, n)?.addEventListener("click", e => { if (!e.currentTarget.isConnected || k !== "resend" && cfg().busy) return; dropStopLinks(n); fn(); });
-  const fill = t => { const inp = $("#input"); inp.value = t; inp.dispatchEvent(new Event("input")); return inp; };
-  on("cont", () => { fill(RESUME_NEXT); sendNow(false); });
-  on("resend", () => fill(ev.resend).focus());
-  on("again", () => retryLast());
+  const on = (k, fn) => $(`[data-${k}]`, n)?.addEventListener("click", e => { if (!e.currentTarget.isConnected || k !== "resend" && cfg().busy) return; fn(e.currentTarget); });
+  on("cont", b => goOn(b));                                 // what stands in the message box stays there
+  on("resend", b => { b.remove(); putBefore(ev.resend, [], "\n\n"); $("#input").focus(); });      // Continue stays until something is sent
+  on("again", () => { dropStopLinks(n); retryLast(); });
+}
+// Continue: the app's own words are sent past the message box. The links go with the message that arrives (evUser).
+async function goOn(b) {
+  if (!S.settings?.ready) { showOnboarding(); return; }
+  const cur = S.cur; b.disabled = true; S.sendHold = Date.now() + 2500; setWorking("Sending");
+  try { await post(`/api/agent/${cur.id}/send`, {text: RESUME_NEXT, since: 1e9}); if (cur.view) cur.view.state = "working"; }
+  catch (e) { b.disabled = false; toast(e.message, 5000); if (S.cur === cur) { S.sendHold = 0; setWorking(null); } }
+  if (S.cur !== cur) return;
+  renderBar(); clearTimeout(cur.pollT); poll(); setTimeout(loadThreads, 500);
 }
 function evTurnEnd(ev, cur, add) {
   const col = colEl();

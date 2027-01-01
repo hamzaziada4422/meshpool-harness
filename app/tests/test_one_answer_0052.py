@@ -252,9 +252,9 @@ def test_the_links_of_a_stopped_turn_go_with_the_next_message(page):  # noqa: F8
 
 def test_continue_is_pressed_once(page):  # noqa: F811
     _live(page, [ASK, {"type": "interrupted", "restarted": True, "resend": "x", "text": "meshpool closed."}])
-    sent = page.evaluate("""() => { let n = 0; const was = window.sendNow; window.sendNow = () => { n++; };
-        const b = $('#col [data-cont]'); b.click(); b.click(); window.sendNow = was; return [n, $$('#col [data-cont], #col [data-resend]').length]; }""")
-    assert sent == [1, 0]
+    sent = page.evaluate("""() => { const was = window.fetch, out = []; window.fetch = (u, o) => { if (o?.method === 'POST') out.push([String(u).split('/').pop(), JSON.parse(o.body).text]); return was('/nothing'); };
+        const b = $('#col [data-cont]'); b.click(); b.click(); window.fetch = was; return out; }""")
+    assert sent == [["send", "Continue where you left off."]]          # the links go when the message stands in the chat (the test above)
 
 
 def test_a_stop_takes_the_waiting_lines_away_and_leaves_one_try_again(page):  # noqa: F811
