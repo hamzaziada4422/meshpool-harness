@@ -4091,6 +4091,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     damaged = lo_run.bad_input(src)
     if damaged:          # LibreOffice would read it as text for minutes, or fail; running it again changes nothing
         return (f"{src.name} was not converted: {damaged}. Ask the user for an undamaged copy of the file."), True
+    if never := convert_notes.no_way(src, to):
+        return never, True
     exe = _soffice()
     if not exe:
         from meshpool_harness import office_runtime
@@ -4130,6 +4132,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
             if r.returncode != 0 or not made.exists():
                 from meshpool_harness import lo_run
                 why = lo_run.failure_reason(r.returncode, r.stderr or r.stdout or "", exe)
+                if "no export filter" in why:
+                    return convert_notes.no_filter(src, to), True
                 return f"LibreOffice could not convert {src.name}: {why}\nIt was not converted. {_CONVERT_NEXT}", True
         if to == "csv" and not is_csv and (zeros or csv_out.has_dates(Path(made))):
             into, left = Path(tmp) / "shown", max(CONVERT_MIN_TRY, ends - time.monotonic())

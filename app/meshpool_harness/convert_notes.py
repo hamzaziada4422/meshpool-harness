@@ -37,6 +37,36 @@ def locked(p: Path) -> str:
     return ""
 
 
+_KINDS = {"calc": ("a spreadsheet", "a workbook", (".xlsx", ".xlsm", ".xls", ".xlsb", ".ods", ".csv", ".tsv")),
+          "writer": ("a text document", "a Word file", (".docx", ".docm", ".doc", ".odt", ".rtf", ".md")),      # a .txt may be a table
+          "impress": ("a presentation", "a presentation", (".pptx", ".pptm", ".ppsx", ".ppt", ".odp"))}
+_INSTEAD = {"calc": "write its table to a .csv file and convert that one to xlsx with convert_document", "writer": "build the Word file with make_document",
+            "impress": "build the deck with make_deck"}
+NO_WAY = "Running convert_document again changes nothing. "
+
+
+def _wanted(to: str) -> str:
+    return next((k for k, (_, _, ext) in _KINDS.items() if f".{to}" in ext and to not in ("csv", "tsv", "md")), "")
+
+
+def no_filter(p: Path, to: str) -> str:
+    """The same sentence for a pair that only LibreOffice knows it can't make."""
+    return (f"{p.name} was not converted: a {p.suffix.lower()} file can't be saved as .{to}. {NO_WAY}"
+            f"Read it with read_document, then {_INSTEAD.get(_wanted(to), 'build the file with the tool for that kind')}.")
+
+
+def no_way(p: Path, to: str) -> str:
+    """Why p can never become a `to` (a workbook a Word file, a letter a workbook), and which tool makes that file; "" when it can, or may."""
+    from meshpool_harness import lo_run
+    want = _wanted(to)
+    have = lo_run.module_of(p)
+    have = have if have in _KINDS else next((k for k, (_, _, ext) in _KINDS.items() if p.suffix.lower() in ext), "")
+    if not want or not have or want == have:
+        return ""
+    return (f"{p.name} was not converted: it is {_KINDS[have][0]}, and no conversion makes {_KINDS[want][1]} of that. {NO_WAY}"
+            f"Read it with read_document, then {_INSTEAD[want]}.")
+
+
 def _n(n: int, one: str) -> str:
     return f"{n} {one}{'' if n == 1 else 's'}"
 
