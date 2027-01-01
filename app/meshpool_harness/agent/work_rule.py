@@ -2,7 +2,8 @@
 nothing has changed after that, one true line stands below it. A reply is never removed, shortened or rewritten.
 
   untouched   the message names a file of the folder, and the turn ends without a single step. Nothing can have been read or
-              changed, whatever the reply says.
+              changed, whatever the reply says. When an editor sent the file's text along with a question, the reply does not go
+              back, but the line that nothing was changed stands below it: "can you sort it out?" is a question too.
   left_out    a file was changed, and words the person put in quotation marks, or a figure, stand in nothing the turn wrote or read.
               Figures count in a short message only: a long brief is full of dates and limits that belong in no file.
   not_there   the message asks about a named file, nothing was changed, and the answer gives a figure that nothing in the chat and no
@@ -68,14 +69,15 @@ def _came_along(agent) -> set:
     return {re.split(r"[/\\]", p)[-1].lower() for p in paths}             # by name: an editor beside a container has another path for it
 
 
-def untouched(agent, g: dict) -> list:
-    """The named files, when no step ran in this turn, none of the chat's earlier steps names them and the disk shows no change."""
+def untouched(agent, g: dict, here=None) -> list:
+    """The named files, when no step ran in this turn, none of the chat's earlier steps names them and the disk shows no change.
+    here: the files that count as read already (_came_along, unless another set is given)."""
     start = g.get("msg0", 0)
     if _off(agent) or _calls(agent, start) or not agent._turn_ask_is_own(g):
         return []
     before = " ".join(a for _, a in _calls(agent, 0)).lower()
     mine = own(agent).lower()
-    here = _came_along(agent)
+    here = _came_along(agent) if here is None else here
     names = [n for n in _named(agent) if "@" + n.lower() not in mine and n.lower() not in here]     # @name puts the file's text in the message
     try:
         if any(os.stat(os.path.join(agent.root, n)).st_mtime > g.get("t0", 0) for n in names):
@@ -320,8 +322,10 @@ def line(agent, g: dict, final: str) -> str:
         from meshpool_harness import replytext
         if replytext.wrong_language(agent._user_texts(), final):
             return say(agent, "work.language")
-    if _asks_something(final) or not g.get("work_back"):
+    if _asks_something(final):
         return ""
+    if not g.get("work_back"):
+        return say(agent, "work.unchanged") if _came_along(agent) and not untouched(agent, g) and untouched(agent, g, set()) else ""
     if untouched(agent, g):
         return say(agent, "work.nothing")
     words, figures = left_out(agent, g)

@@ -37,12 +37,21 @@ def editor(tmp_path, monkeypatch, _env):  # noqa: F811
 
 
 SAID = "Because of the +1 at the end."
+UNCHANGED = {False: "No file was changed for this answer.", True: "لم يُغيَّر أي ملف من أجل هذه الإجابة."}
 
 
-@pytest.mark.parametrize("words", ["why does total add one in", "Is total right?", "لماذا يزيد المجموع واحدًا؟", "Was macht total?"])
-def test_a_question_about_a_file_sent_along_is_answered_once(editor, words):
+@pytest.mark.parametrize("words", ["why does total add one in", "Is total right?", "لماذا يزيد المجموع واحدًا؟", "Was macht total?",
+                                   # a request put as a question: no list of verbs knows them all, so the line stands under each
+                                   "Can you take care of the off-by-one in total?", "Könntest du total reparieren?", "Peux-tu corriger total ?",
+                                   "هل يمكنك تصحيح المجموع؟", "why does it add one, and could you sort it out?"])
+def test_a_question_about_a_file_sent_along_is_answered_once_and_says_nothing_changed(editor, words):
     asked, _, shown = editor(words, [SAID] * 3)
-    assert asked == 1 and shown == SAID
+    assert asked == 1 and shown == f"{SAID}\n\n{UNCHANGED[words[-1] == chr(0x61f)]}"
+
+
+def test_no_line_when_the_answer_asks_back(editor):
+    asked, _, shown = editor("Can you sort total out?", ["Shall I take the +1 away?"] * 3)
+    assert asked == 1 and shown == "Shall I take the +1 away?"
 
 
 @pytest.mark.parametrize("words", ["fix total", "why does total add one? Fix it.", "can you remove the +1?", "صحّح المجموع"])
