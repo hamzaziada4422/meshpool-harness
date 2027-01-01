@@ -201,7 +201,7 @@ def test_the_numbers_of_a_table_stand_in_a_narrow_first_column(tmp_path, mark, r
     slide, faults, _ = _table(tmp_path, numbered=True, look={"rtl": rtl}, mark=mark)
     table, = tables(slide)
     assert faults == [] and [r[0] for r in cells(table)] == ["", "1", "", "2"] and [r[1:] for r in cells(table)] == SITES
-    assert table.columns[0].width / 914400 < 0.6
+    assert table.columns[len(table.columns) - 1 if rtl else 0].width / 914400 < 0.6                            # the kit turns the columns of an Arabic table itself
     assert circles(slide) == {}
 
 
@@ -327,23 +327,6 @@ def test_a_bridge_starts_at_the_side_where_one_reads_first(tmp_path, rtl):
     right(d, tmp_path / "br.pptx")
     assert chart.category_axis.reverse_order is rtl
     assert len(items(opened(tmp_path / "br.pptx"))) == 4
-
-
-def test_that_a_picture_may_show_a_table_mirrored_is_said_once(tmp_path):
-    def said(rtl, table):
-        d = Deck(rtl=rtl)
-        for i in range(2):
-            p = d.page(f"يكلف موقع ليدز أقل من النصف في السنة {i + 1}", source="الحسابات 2026")
-            a, b = p.body.cols(3, 2)
-            if table:
-                p.table(a, SITES, title="الكلفة، مليون يورو")
-            else:
-                p.bars(a, YEARS, LOSS, title="الخسارة، مليون يورو")
-            p.bullets(b, "ارتفع الإيجار", "رحل عميلان", "بقيت الورديات")
-        return [r for r in save(d, tmp_path / "m.pptx", every=True)[1] if "mirror" in r]
-    assert len(said(True, True)) == 1
-    assert " may " in said(True, True)[0]                                                # not known of the program that ships with the app
-    assert said(False, True) == [] and said(True, False) == []
 
 
 @pytest.mark.parametrize("panel", [True, False])

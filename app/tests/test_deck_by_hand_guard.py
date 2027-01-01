@@ -49,8 +49,8 @@ def test_a_company_look_from_settings_is_still_drawn_by_the_engine(monkeypatch):
 def test_every_call_in_the_note_works_as_written(tmp_path):
     """What the note shows the model is run as it stands, so the two cannot drift apart."""
     note = CHAT.file_note(["presentation"], ASK)
-    lines = [x for x in note.splitlines() if x.startswith(("import os", "d = Deck", "f = ", "d.cover", "Boxes", "p.", "p.bridge"))]
-    code = "\n".join(lines[:-1]).replace("Boxes: ", "")
+    lines = [x for x in note.splitlines() if x.startswith(("import os", "d = Deck", "f = ", "d.cover", "The usual page", "p.", "p.bridge"))]
+    code = "\n".join(lines[:-1]).replace("The usual page is one exhibit over p.body. Else ", "")
     code = code.replace('"Price cost"), ..)', '"Price cost"), ("The lease ends", "No penalty is due"))')         # one reason is no list of reasons
     code = code.replace('"Budget": [..]', '"Budget": [3, 4]').replace('"Actual": [..]', '"Actual": [2, 5]').replace(', ".."', ', "Costs"')
     code = re.sub(r", \.\.([)\]}])", r"\1", code).replace("; p.picture(b, file, about=\"\")", "")
@@ -218,8 +218,14 @@ def test_an_arabic_page_reads_from_the_right_here_and_in_powerpoint(tmp_path):
     assert chart.category_axis.reverse_order                                       # the first company stands at the right
     drawn = for_libreoffice(f, tmp_path / "x" if (tmp_path / "x").mkdir() else tmp_path / "x")
     rows = lambda q: [[c.text for c in r.cells] for s in Presentation(str(q)).slides[0].shapes if s.has_table for r in s.table.rows]   # noqa: E731
-    assert rows(f)[0] == ["الشركة", "العائد"] and rows(drawn)[0] == ["العائد", "الشركة"]
-    assert drawn != f and b"rtl" not in etree.tostring(next(s for s in Presentation(str(drawn)).slides[0].shapes if s.has_table)._element.graphic.graphicData.tbl.tblPr)
+    assert rows(f)[0] == rows(drawn)[0] == ["العائد", "الشركة"]                         # a table of the kit is turned already, and is not turned twice
+    theirs = Presentation(str(f))                                                      # one that PowerPoint marks: a copy is turned for LibreOffice
+    next(s for s in theirs.slides[0].shapes if s.has_table).table._tbl.tblPr.set("rtl", "1")
+    theirs.save(str(tmp_path / "theirs.pptx"))
+    (tmp_path / "y").mkdir()
+    drawn = for_libreoffice(tmp_path / "theirs.pptx", tmp_path / "y")
+    assert rows(drawn)[0] == ["الشركة", "العائد"]
+    assert b"rtl" not in etree.tostring(next(s for s in Presentation(str(drawn)).slides[0].shapes if s.has_table)._element.graphic.graphicData.tbl.tblPr)
     shot = tmp_path / "p.png"
     view._own_text(f, [("page 1 of 1", shot)])
     assert "التوزيعات أعلى من النقد في شركة واحدة" in view.texts[shot] and "القصر | 6.3%" in view.texts[shot] and "العائد: 6.3, 6.1" in view.texts[shot]
@@ -340,7 +346,7 @@ def test_what_stands_under_a_short_panel_moves_up_and_its_chart_grows(tmp_path):
     p.bars(low, Q, {"Cash": [5, 4, 3, 6]}, title="Cash, EUR million")
     end = low.y + low.h
     d.save(tmp_path / "x.pptx")
-    panel, chart = (next(x for x in p.slide.shapes if x.name == n) for n in ("Panel", "Chart"))
+    panel, chart = (next(x for x in p.slide.shapes if x.name == n) for n in ("Text", "Chart"))
     name = next(x for x in p.slide.shapes if x.name == "Chart title")                   # over the chart since every chart says what it shows
     gap = (name.top - panel.top - panel.height) / 914400
     assert 0.3 < gap < 0.4 and abs((chart.top + chart.height) / 914400 - end) < 0.02, gap

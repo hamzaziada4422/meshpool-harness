@@ -13,16 +13,16 @@ Work out the case first: the answer, two to four reasons each with its proof, th
 import os, sys; sys.path.insert(0, os.environ["TMPDIR"]); from deck import Deck, Page
 d = Deck(colors={"main": "1F6F68", "dark": "183A37"}, font="Calibri", rtl=False)   # their colours, or template="their.pptx"; paper="A4" only to print
 d.given("facts.md", "pl.xlsx")   # the sources; text="..": from the chat
-f = d.figures({"margin": ("pl.xlsx", "Q2!C12"), "ebitda": ("pl.xlsx", "Q2!C9", "EUR 0.0m"), "budget": "EUR 10.5m", "gap": ("15%", "1.6 / 10.5"), "rent": ("EUR 40k", "assumed")})   # each amount once, with its currency: its cell (third: the form), its sum, or "not given". No years, dates or counts
+f = d.figures({"margin": ("pl.xlsx", "Q2!C12"), "ebitda": ("pl.xlsx", "Q2!C9", "EUR 0.0m"), "budget": "EUR 10.5m", "gap": ("15%", "1.6 / budget"), "rent": ("EUR 40k", "assumed")})   # each amount once, with its currency: its cell (third: the form), its sum, or "not given". No years, dates or counts
 Then names, not figures: "ebitda" in bars, line, bridge; "{ebitda}" in all words.
 d.options("Close Leeds", "Keep Leeds")   # only for a choice, your advice first
 d.limits([("Cash left", "at least", 1, {"Close Leeds": "2.1 - 0.4", "Keep Leeds": 0.9})])   # what a choice must keep
 d.outline("Close Leeds in June.", [("Price cost EUR 1.6m", "bridge", ["ebitda"]), ..])   # per page: title, proof, figures. Proof: numbers, bars, line, scatter, bridge, table, compare, reasons, case, plan, timeline, steps, picture or text
-d.cover(title, under); d.section(title); p = d.page(title, source="June accounts", notes="")
-Boxes: a, b = p.body.cols(2, 1); top, low = p.body.rows(1, 3)   # no three pages in a row cut alike
+d.cover(title, under, company="", date=""); d.section(title); p = d.page(title, source="June accounts", notes="")
+The usual page is one exhibit over p.body. Else a, b = p.body.cols(2, 1); top, low = p.body.rows(1, 3)   # no three pages in a row cut alike
 p.reasons(a, ("Prices fell", "Rivals cut theirs", "Price cost"), ..)   # opens a deck of five pages: claim, support, first words of the title that proves it
-p.panel(b, "**Leeds** lost its main customer", "..", head="")   # beside an exhibit: why and what follows, never its figures. Its points take the numbers of mark=
-p.bars(a, names, {"Budget": [..], "Actual": [..]}, title="Revenue, EUR m", mark=["2024"], stacked=False, across=False)   # a flat series: a dashed limit; stacked="100%": shares; pairs (62, 84): ranges; split=True: one chart each
+p.panel(b, "**Leeds** lost its main customer", "..", head="")   # only where the page needs the why; never its figures. {"Leeds": "Lost ..", "Hull": ".."}: numbers for what mark= names too
+p.bars(a, names, {"Budget": [..], "Actual": [..]}, title="Revenue, EUR m", mark=["2024"], stacked=False, across=False)   # a flat series: a dashed limit; stacked="100%": shares; pairs (62, 84): ranges, an offer in every row is a band across them; split=True: one chart each
 p.line(a, names, series, title="Cash, EUR m", mark=[])
 p.scatter(a, {"Leeds": (3, 0.6), ..}, x="Ease, 0 to 10", y="Saving, EUR m", mark=[], corners=["Later", "Now", "Leave", "Refit"])   # corners from top left: a two-by-two
 p.bridge(a, [("Budget", "budget"), ("Price", -1.6), ("Actual", "ebitda")], title="EBITDA, EUR m")   # costs: ("Rent", 0.4, "bad"), ("Fuel", -0.2, "good")

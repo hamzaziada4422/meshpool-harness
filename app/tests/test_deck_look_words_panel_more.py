@@ -34,52 +34,39 @@ def _chart(p, box):
     p.bars(box, YEARS, LOSS, title="Loss of Leeds, EUR m")
 
 
-def _edges(slide, name):
-    s = named(slide, name)[-1]
-    return round(s.y, 2), round(s.b, 2)
-
-
 @pytest.mark.parametrize("look", SIDES[:2], ids=IDS[:2])
-def test_a_panel_ends_with_what_stands_beside_it(tmp_path, look):
+def test_the_points_of_a_panel_stand_one_gap_apart_beside_any_exhibit(tmp_path, look):
     d = Deck(**look)
     p = _page(d)
     a, b = p.body.cols(3, 2)
     p.table(a, ROWS, title="Rent and loss")
     p.panel(b, SAY[0], SAY[1], head="Why")
     save(d, tmp_path / "t.pptx")
-    (_, foot), (_, low) = _edges(p.slide, "Table"), _edges(p.slide, "Panel")
-    assert abs(foot - low) < 0.03
     said = [s for s in shapes(p.slide) if s.text.startswith(("The rent", "Two customers"))]
-    assert 0 < said[1].y - said[0].b <= 0.76
+    assert abs(said[1].y - said[0].b - 0.2) < 0.01
 
 
-def test_panels_beside_each_other_are_as_high_as_the_longest_and_their_points_stand_equally_far_apart(tmp_path):
+def test_the_points_of_all_panels_of_a_page_stand_equally_far_apart(tmp_path):
     d = Deck()
     p = _page(d, "We know the market and still lack people in the north")
     for row, words in zip(p.body.rows(1, 1), (((SAY[0] * 2, SAY[1]), (SAY[1], SAY[2])), ((SAY[2],), (SAY[0], SAY[1], SAY[2])))):
         for b, points in zip(row.cols(1, 1), words):
             p.panel(b, *points, head="Side")
     save(d, tmp_path / "g.pptx")
-    boxes = named(p.slide, "Panel")
-    assert abs(boxes[0].b - boxes[1].b) < 0.02 and abs(boxes[2].b - boxes[3].b) < 0.02
-    gaps = []
-    for x in boxes:
-        said = [s for s in named(p.slide, "Text") if x.x < s.mx < x.r and x.y < s.my < x.b]
-        assert all(s.b < x.b for s in said)
-        gaps += [b.y - a.b for a, b in zip(said, said[1:])]
-    assert len(gaps) == 4 and max(gaps) - min(gaps) < 0.02
+    said = named(p.slide, "Text")
+    gaps = [b.y - a.b for a, b in zip(said, said[1:]) if a.x == b.x and b.y > a.y]
+    heads = named(p.slide, "Heading")
+    assert len(gaps) == 4 and max(gaps) - min(gaps) < 0.02 and heads[0].y == heads[1].y < heads[2].y == heads[3].y
 
 
-def test_one_short_line_beside_a_tall_chart_is_still_called_thin(tmp_path):
+def test_one_short_line_beside_a_wide_chart_is_a_calm_page(tmp_path):
+    """The old panel was a grey box as high as the chart, and one line in it looked lost. It is only its words now, so nothing is thin."""
     d = Deck()
     p = _page(d)
-    a, b = p.body.cols(2, 1)
+    a, b = p.body.cols(3, 1)
     _chart(p, a)
     p.panel(b, "The rent doubled")
-    faults, _ = save(d, tmp_path / "s.pptx")
-    assert len(faults) == 1 and "fills only about" in faults[0]
-    (_, foot), (_, low) = _edges(p.slide, "Chart"), _edges(p.slide, "Panel")
-    assert abs(low - foot) < 0.03                                                  # a panel that ended halfway down looked forgotten
+    right(d, tmp_path / "s.pptx")
 
 
 ABOVE = {"a strip over a chart and its panel": False, "a chart over a table and its panel": False, "two panels beside a chart": False, "a table over the panel, a chart beside both": True,
@@ -168,7 +155,7 @@ def test_two_panels_are_numbered_through(tmp_path):
     p, asked = _marked(d, [[{"2024": "Two customers left", "2023": "The rent doubled"}], [SAY[1], {"2026": "Night shifts stay"}]], [["2023", "2024", "2026"]])
     assert save(d, tmp_path / "two.pptx")[0] == []
     got = circles(p.slide)
-    assert asked == [[(1, "2023"), (2, "2024"), (3, "2026")]] and sorted(got) == [1, 2, 3] and got[1][0].y < got[2][0].y < named(p.slide, "Panel")[1].y < got[3][0].y
+    assert asked == [[(1, "2023"), (2, "2024"), (3, "2026")]] and sorted(got) == [1, 2, 3] and got[1][0].y < got[2][0].y < got[3][0].y
 
 
 def test_what_is_added_between_two_saves_goes_on_counting(tmp_path):
@@ -183,13 +170,13 @@ def test_what_is_added_between_two_saves_goes_on_counting(tmp_path):
 
 
 @pytest.mark.parametrize("look", [*SIDES, {"colors": {"dark": "F2C200"}}, {"colors": {"tint": "183A37"}}], ids=[*IDS, "a light dark", "a dark tint"])
-def test_a_number_stands_inside_the_panel_before_its_point_and_can_be_read(tmp_path, look):
+def test_a_number_stands_before_its_point_and_can_be_read(tmp_path, look):
     d = Deck(**look)
     p, _ = _marked(d, [[{"Rent": "It doubled when the lease was renewed, and nobody told the owners of the hall in time", "Two customers": "They moved to the port"}, SAY[2]]], [["Rent", "Two customers"]])
     save(d, tmp_path / "n.pptx")
-    box, everything = named(p.slide, "Panel")[0], shapes(p.slide)
+    everything = shapes(p.slide)
     for n, (dot,) in circles(p.slide).items():
-        assert box.x < dot.x and dot.r < box.r and box.y < dot.y and dot.b < box.b and abs(dot.w - dot.h) < 0.01
+        assert abs(dot.w - dot.h) < 0.01
         assert everything[[id(s.shape._element) for s in everything].index(id(dot.shape._element)) + 1].text.startswith(("Rent", "Two customers")[n - 1])
     assert faint(opened(tmp_path / "n.pptx")) == []
     assert not p._own()                                                            # our own circles are no drawing of the writer
@@ -354,7 +341,6 @@ def test_a_pitch_and_a_workshop_deck_draw_as_they_should(tmp_path, look):
     a, b = p.body.cols(2, 1)
     p.bars(a, YEARS, {"Result": [-1.2, 0.4, 2.3, 3.9]}, title="Result of a new store, EUR m")
     p.panel(b, "**Rent** is paid from the second year on", "**Staff** come from stores nearby", "**The next three** need the same start", head="Why it works")
-    p._mark(["2024", "2026"], lambda numbers: None)
     p = _page(d, "We know the market and still lack people in the north")
     for i, row in enumerate(p.body.rows(1, 1)):
         for j, b in enumerate(row.cols(1, 1)):
@@ -374,17 +360,18 @@ def test_english_and_arabic_on_one_page_keep_the_side_of_the_deck(tmp_path, rtl)
     p = _page(d, "خسائر Leeds ارتفعت كل عام منذ 2023" if rtl else "Leeds (ليدز) lost more in each of the last four years")
     a, b = p.body.cols(2, 1)
     _chart(p, a)
-    p.panel(b, "**الإيجار** بلغ EUR 2.1m بعد تجديد العقد مع Hull Estates", "**The bank** (البنك) wants a plan before the summer", head="لماذا Why")
-    p._mark(["2024", "2026"], lambda numbers: None)
+    p.panel(b, {"2024": "الإيجار بلغ EUR 2.1m بعد تجديد العقد مع Hull Estates", "2026": "The bank (البنك) wants a plan before the summer"}, head="لماذا Why")
+    brought_out(p, ["2024", "2026"], [])
     p = _page(d, "العمل موزع حتى يوليو" if rtl else "The work is shared out until July")
     p.steps(p.body, ("12 May", "الاتصال بـ Hull Estates بشأن EUR 40k", "CFO"), ("20 مايو", "Sign the new lease", "المدير المالي"), ("June", "نقل المخزون", "COO"), ("30 يونيو", "Hand back the keys", "COO"))
     right(d, tmp_path / "m.pptx")
     prs = opened(tmp_path / "m.pptx")
-    box, dots = named(prs.slides[0], "Panel")[0], circles(prs.slides[0])
-    assert all((dot.mx > box.mx) == rtl for (dot,) in dots.values()) and sorted(dots) == [1, 2]
+    dots, said = circles(prs.slides[0]), [s for s in shapes(prs.slides[0]) if s.text.startswith("202") and ":" in s.text]
+    assert all((dot.mx > s.mx) == rtl for (dot,), s in zip(dots.values(), said)) and sorted(dots) == [1, 2] and len(said) == 2
     shown, = tables(prs.slides[1])
     assert shown._tbl.tblPr.get("rtl") != "1" and plain(shown.cell(0, 2 if rtl else 0).text) == ("الموعد" if rtl else "Date")         # turned by the kit, not by the table
-    assert {par.get("rtl", "0") for par in shown._tbl.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}pPr")} == {"1" if rtl else "0"}
+    ways = {plain(c.text): c.text_frame.paragraphs[0]._p.pPr.get("rtl", "0") for c in shown.iter_cells() if c.text}
+    assert all(way == ("0" if words.isascii() or not rtl else "1") for words, way in ways.items()), ways       # a line in English runs from the left, or its full stop stands at its head
     assert "EUR 40k" in [f for _, f in items(prs)]
     drawn_right(tmp_path, "m.pptx")
 

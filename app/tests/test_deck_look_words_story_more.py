@@ -269,7 +269,7 @@ def test_one_to_three_results_are_right(tmp_path, look, n):
     assert faults == [] or look.get("paper") and all("empty" in f for f in faults)
     prs = opened(tmp_path / "x.pptx")
     assert words_over_words(prs.slides[0]) == [] and off_the_page(prs) == [] and faint(prs) == []
-    boxes = [s for s in shapes(p.slide) if s.name == "Panel"]
+    boxes = [s for s in shapes(p.slide) if s.name == "Figure"]
     if not look.get("paper"):                                                          # one under the other, down to the foot of the lines
         assert len({round(s.x, 2) for s in boxes}) == 1 and all(a.b < b.y for a, b in zip(boxes, boxes[1:]))
     assert sorted(f for _, f in items(prs)) == sorted([r[0] for r in RESULT[:n]] + ["12%"])
@@ -382,16 +382,16 @@ def _strategy(**look):
     line(w("Leeds sells less while its rent rises every year", "يبيع ليدز أقل بينما يرتفع إيجاره كل سنة"), [41, 38, 33, 29], w("Sales of Leeds, EUR m", "مبيعات ليدز، مليون يورو"))
     table(w("No other site loses money", "لا يخسر أي موقع آخر"), rows, w("The five sites in 2026", "المواقع الخمسة في 2026"))
     d.section(w("Room in Hull", "السعة في هال"))
-    bars(t[1], [88, 71, 60, 52], w("Halls in use at Hull, %", "القاعات المستخدمة في هال، %"), (2, 3))
+    bars(t[1], [88, 71, 60, 52], w("Halls in use at Hull, %", "القاعات المستخدمة في هال، %"))
     line(w("Hull reaches nine in ten customers of Leeds within a day", "يصل هال إلى تسعة من كل عشرة من عملاء ليدز خلال يوم"), [80, 84, 88, 91], w("Customers reached in a day, %", "العملاء خلال يوم، %"))
     p = d.page(w("A dairy in the north did the same in ten weeks", "فعل مصنع ألبان في الشمال الأمر نفسه في عشرة أسابيع"), source=w("Project files, 2025", "ملفات المشروع، 2025"))
     p.case(p.body, w("Two of its sites did the work of one, and the smaller one had lost money for years. The owners feared that customers would leave.", "كان موقعان يؤديان عمل موقع واحد، وظل الأصغر يخسر لسنوات. وخشي الملاك أن يرحل العملاء."),
            [w("Told customers in person", "أبلغ العملاء شخصيًا"), w("Offered every driver a place on the larger site", "عرض على كل سائق مكانًا في الموقع الأكبر"), w("Moved the stock at night, hall by hall", "نقل المخزون ليلًا، قاعة بعد قاعة")],
            ("EUR 2.6m", w("saved a year", "وفر سنوي"), w("rent and power", "الإيجار والكهرباء")), ("98%", w("of customers stayed", "من العملاء بقوا"), w("a year later", "بعد سنة")))
     d.section(w("The way there", "الطريق إلى ذلك"))
-    bars(t[2], [1.1, 3.0, 3.4, 3.9], w("Cost of closing, EUR m", "كلفة الإغلاق، مليون يورو"), (1, 1), [w("June", "يونيو"), w("July", "يوليو"), w("August", "أغسطس"), w("September", "سبتمبر")])
+    bars(t[2], [1.1, 3.0, 3.4, 3.9], w("Cost of closing, EUR m", "كلفة الإغلاق، مليون يورو"), (3, 2), [w("June", "يونيو"), w("July", "يوليو"), w("August", "أغسطس"), w("September", "سبتمبر")])
     table(w("Every hall of Leeds has a place to go", "لكل قاعة في ليدز مكان تنتقل إليه"), [[w("Goods", "البضائع"), w("From", "من"), w("To", "إلى"), w("Nights", "الليالي")],
-          *[[g, sites[0], x, str(k)] for g, x, k in ((w("Milk", "الحليب"), sites[1], 4), (w("Cheese", "الجبن"), sites[1], 6), (w("Fruit", "الفاكهة"), sites[2], 3), (w("Fish", "السمك"), sites[3], 5))]], w("Moves by kind of goods", "النقل حسب نوع البضائع"))
+          *[[g, sites[0], x, str(k)] for g, x, k in ((w("Milk", "الحليب"), sites[1], 4), (w("Cheese", "الجبن"), sites[1], 6), (w("Fruit", "الفاكهة"), sites[2], 3), (w("Fish", "السمك"), sites[3], 5), (w("Eggs", "البيض"), sites[4], 2))]], w("Moves by kind of goods", "النقل حسب نوع البضائع"))
     line(w("Most drivers of Leeds live closer to Hull than to the port", "يسكن معظم سائقي ليدز أقرب إلى هال من الميناء"), [51, 58, 63, 70], w("Drivers who live closer, %", "السائقون الأقرب، %"))
     p = d.page(w("The first steps fall in May, before the lease ends", "تقع الخطوات الأولى في مايو قبل انتهاء العقد"), source=src)
     a, b = p.body.rows(1, 1)
@@ -408,7 +408,7 @@ def test_a_strategy_recommendation_with_its_tracker_raises_nothing(tmp_path, loo
     faults, remarks = save(d, tmp_path / "s.pptx")
     if look.get("paper"):                                                              # one chart is little for a whole sheet
         faults, remarks = ([x for x in found if "empty" not in x] for found in (faults, remarks))
-    assert (faults, remarks) == ([], [])
+    assert (faults, remarks) == ([], []), remarks
     prs = opened(tmp_path / "s.pptx")
     assert faint(prs) == [] and off_the_page(prs) == [] and all(words_over_words(s) == [] for s in prs.slides)
     assert [int(re.search(r"\d+", s.text)[0]) for s in named(prs.slides[2], "Page reference")] == [5, 9, 13]

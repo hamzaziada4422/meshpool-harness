@@ -3,7 +3,7 @@ showed when the exhibits and the words around them met."""
 import pytest
 from pptx.oxml.ns import qn
 
-from deck_look import IDS, SIDES, Colours, cells, charts, circles, drawn_right, faint, items, lum, mark_points, off_the_page, opened, right, save, tables
+from deck_look import IDS, SIDES, Colours, cells, charts, circles, drawn_right, faint, items, lum, mark_points, off_the_page, opened, plain, right, save, tables
 from deck import DARK, MAIN, Deck
 from test_deck_look_words_template import their_file
 
@@ -101,20 +101,28 @@ def test_the_numbers_of_the_reasons_are_no_figures(tmp_path):
 
 
 # ------------------------------------------------------------------------------------------------------ what the two halves say together
-@pytest.mark.parametrize("order", ["steps", "table and steps", "steps and table"])
-def test_a_table_that_may_be_shown_mirrored_is_said_once_and_steps_never_are(tmp_path, order):
-    d = Deck(rtl=True)
-    for what in order.split(" and "):
-        p = d.page("ثلاث خطوات قبل الإغلاق في يونيو", source="تقرير الإدارة")
-        if what == "steps":
-            p.steps(p.body, ("12 مايو", "الاتصال بالبنك", "المدير المالي"), ("20 مايو", "إبلاغ الموظفين", "المدير العام"), ("10 يونيو", "نقل المخزون", "مدير العمليات"))
+def test_the_columns_of_every_arabic_table_are_written_from_the_right(tmp_path):
+    """LibreOffice does not know the mark rtl="1" and drew tables and comparisons with the first column on the left. PowerPoint turns the
+    columns only of a table with that mark. So the columns are written the other way round, without it: both start at the right."""
+    d, title = Deck(rtl=True), "جدة تكلف أقل من الدمام في كل سنة"
+    for part in ("table", "numbered", "compare", "scored", "steps"):
+        p = d.page(title, source="تقرير الإدارة")
+        if part == "compare":
+            p.compare(p.body, ["جدة", "الدمام"], [("الكلفة", "6.2", "5.8"), ("المدة", "3", "5")], pick=0)
+        elif part == "scored":
+            p.compare(p.body, ["جدة", "الدمام"], [("الكلفة", 9, 4), ("المدة", 8, 5)], weights=[60, 40])
+        elif part == "steps":
+            p.steps(p.body, ("12 مايو", "الاتصال بالبنك", "المدير المالي"), ("20 مايو", "إبلاغ الموظفين", "المدير العام"))
         else:
-            p.table(p.body, [["البند", "2025", "2026"], ["الإيجار", "5.0", "6.0"], ["الخسارة", "5.2", "9.1"]], title="ليدز، مليون يورو")
-    remarks = save(d, tmp_path / "a.pptx", every=True)[1]
-    assert sum("mirrored" in r for r in remarks) == (order != "steps")
-    at = order.split(" and ").index("steps")                 # the kit turns the columns of the steps itself: the first stands on the right in every picture
-    row = [c.text_frame.text for c in list(tables(opened(tmp_path / "a.pptx").slides[at])[0].rows)[-3].cells]
-    assert row == ["المدير المالي", "الاتصال بالبنك", "12 مايو"]
+            p.table(p.body, [["البند", "2025", "2026"], ["الإيجار", "5.0", "6.0"], ["الخسارة", "5.2", "9.1"]], **({"mark": ["الإيجار", "الخسارة"]} if part == "numbered" else {}))
+    d.save(tmp_path / "a.pptx")
+    first = {"table": "البند", "numbered": "البند", "compare": "الكلفة", "scored": "جدة", "steps": "12 مايو"}
+    for (part, name), slide in zip(first.items(), opened(tmp_path / "a.pptx").slides):
+        table, = tables(slide)
+        assert table._tbl.tblPr.get("rtl") is None
+        rows = [[plain(c.text) for c in r.cells] for r in table.rows]                     # as the file has them, which is as both programs draw them
+        assert any(row[-1] == name for row in rows) and not any(row[0] == name for row in rows), part
+        assert any(row[0] == name for row in cells(table))
 
 
 def test_a_scatter_whose_axes_say_what_they_measure_needs_no_title(tmp_path):
@@ -193,7 +201,7 @@ def whole(look):
     p.scatter(a, {"Hull": (7.6, 4.1), "York": (8.4, 1.2), "Genk": (2.4, 3.0), "Lille": (3.4, 0.6)}, title="Four places for the work of Leeds", x="Ease, 0 to 10", y="Saving, EUR million", mark=["Hull"], corners=["Later", "Now", "Leave", "Refit"])
     p.panel(b, "The empty hall in Hull has the cold rooms that Leeds would need", "Genk would need a new permit first", head="What decides it")
     p = page("Closing scores highest because the saving counts for half", "Site visits, spring 2026")
-    p.compare(p.body, ["Keep Leeds", "Close Leeds", "Sell Leeds"], [("Yearly saving", 2, 9, 7), ("Risk for customers", 8, 7, 3), ("Speed", 9, 6, 4)], title="Marks out of ten", pick=1, weights=(50, 30, 20))
+    p.compare(p.body, ["Keep Leeds", "Close Leeds", "Sell Leeds", "Share it with Norr", "Move it to York"], [("Yearly saving", 2, 9, 7, 5, 6), ("Risk for customers", 8, 7, 3, 5, 6), ("Speed", 9, 6, 4, 3, 5)], title="Marks out of ten", pick=1, weights=(50, 30, 20))
     p = page("A dairy in the group did the same in ten weeks", "Project files, 2024")
     p.case(p.body, "Two dairies did the work of one, forty miles apart.", ["Told the customers before the staff heard it elsewhere", "Moved one line each weekend", "Kept the old hall for a month"],
            ("98%", "of customers stayed", "a year later"), ("10 weeks", "from decision to move", "planned: 12"))
@@ -270,12 +278,13 @@ def test_a_low_mark_on_a_dark_page_is_nearer_to_the_page_and_not_black(tmp_path)
 
 @pytest.mark.parametrize("near", [False, True], ids=["on its dot", "beside its dot"])
 def test_the_number_of_a_point_stands_on_a_circle_of_its_own_colour(tmp_path, near):
-    """LibreOffice draws the dot over the circle: a dark number stood on a blue dot, where PowerPoint shows it on a pale circle."""
+    """LibreOffice draws the dot over the circle: a dark number stood on a blue dot, where PowerPoint shows it on a pale circle.
+    The dot that a circle covers has its colour, and one beside its circle keeps the accent."""
     d = Deck(template=str(their_file(tmp_path / "t.pptx", dark="map")))
     p = d.page("Hull saves most and is easy to move to", source="Site visits")
     a, b = p.body.cols(3, 1)
     p.scatter(a, {"Hull": (7.6, 4.1), "Hull north": (7.65 if near else 3, 4.1), "York": (8.4, 1.2)}, title="Saving by ease", x="Ease, 0 to 10", y="Saving, EUR million", mark=["Hull", "Hull north"])
-    p.panel(b, "It has the cold rooms", "It has the staff")
+    p.panel(b, {"Hull": "It has the cold rooms", "Hull north": "It has the staff"})
     save(d, tmp_path / "s.pptx")
     fills = {s.name: s.marker.format.fill.fore_color.theme_color for s in charts(opened(tmp_path / "s.pptx").slides[0])[0].plots[0].series if s.name in ("Hull", "Hull north")}
     assert fills == {"Hull": DARK, "Hull north": MAIN if near else DARK}

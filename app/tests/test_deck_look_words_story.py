@@ -91,8 +91,8 @@ def test_the_parts_of_a_reason_have_their_sizes(tmp_path):
 
     def size(text):
         return next(r.font for s in saying(p.slide, text) for q in s.shape.text_frame.paragraphs for r in q.runs if text in plain(r.text))
-    assert size("Leeds loses money").bold and size("Leeds loses money").size.pt == 16              # these pages are read: the middle step
-    assert 14 <= size("It has lost money").size.pt <= 16
+    assert size("Leeds loses money").bold and size("Leeds loses money").size.pt == 18              # as large as on every other page when there is room
+    assert 16 <= size("It has lost money").size.pt <= 18
     first = next(s for s in shapes(p.slide) if s.text == "1")
     run = first.shape.text_frame.paragraphs[0].runs[0]
     assert run.font.size.pt == 28 and run.font.bold and run.font.color.theme_color == D.MAIN
@@ -300,8 +300,7 @@ def test_a_case_shows_situation_approach_and_result(tmp_path, look):
     colours = Colours(prs)
     figs = named(prs.slides[0], "Figure")
     assert [s.text for s in figs] == ["31%", "EUR 4m"]
-    behind = [colours.behind(prs.slides[0], s) for s in figs]
-    assert behind[0] == colours.slot["dk2"] != behind[1]
+    assert not named(prs.slides[0], "Panel") and {colours.behind(prs.slides[0], s) for s in figs} == {colours.page(prs.slides[0])}          # no boxes
     assert [k for k, _, _ in p.made] == ["case"]
     assert words_over_words(prs.slides[0]) == [] and faint(prs) == [] and off_the_page(prs) == []
     got = dict((f, k) for k, f in items(prs))
@@ -414,7 +413,7 @@ def test_pages_that_are_read_take_the_middle_size(tmp_path, part):
     save(d, tmp_path / "m.pptx")
     sizes = {r.font.size.pt for s in shapes(p.slide) if s.text and not s.shape.is_placeholder and s.name not in ("Source", "Figure") and not s.text.isdigit()
              for q in s.shape.text_frame.paragraphs for r in q.runs}
-    assert sizes and max(sizes) <= 16 and min(sizes) >= 11, sizes
+    assert sizes and max(sizes) <= 18 and min(sizes) >= 11, sizes                            # as large as on every other page
 
 
 # ------------------------------------------------------------------------------------------------------------- whole decks

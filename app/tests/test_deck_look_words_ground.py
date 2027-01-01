@@ -13,6 +13,7 @@ from deck import Box, Deck
 
 EMPTY = "of the page is empty"
 SITES = [["Site", "Cost, EUR m"], ["Leeds", "3.1"], ["Hull", "4.2"], ["York", "5.3"], ["Total", "12.6"]]
+MORE = [*SITES[:-1], ["Genk", "2.4"], ["Breda", "1.9"], ["Total", "16.9"]]                # enough rows for the height of a page
 OFFER = (("EUR 176m", "Offer", "letter of 4 November"), "-", ("EUR 41m", "Net debt", "at 31 October"), "=", ("EUR 135m", "Left for the owners", ""))
 
 
@@ -194,7 +195,7 @@ def test_a_page_with_only_the_writers_own_drawing_is_not_empty(tmp_path, own):
 
 
 # ------------------------------------------------------------------------------------------------------ headline figures
-def _numbers(*what, box=lambda b: b.rows(1, 3), figures=None, **look):
+def _numbers(*what, box=lambda b: b.rows(1, 3), figures=None, rows=SITES, **look):
     d = Deck(**look)
     if figures:
         d.figures(figures)
@@ -204,28 +205,19 @@ def _numbers(*what, box=lambda b: b.rows(1, 3), figures=None, **look):
     if look.get("paper"):                                                              # a sheet holds more
         low, foot = low.rows(1, 2)
         p.bars(foot, ["2023", "2024", "2025", "2026"], {"Net debt": [66, 58, 49, 41]}, title="Net debt, EUR m")
-    p.table(low, SITES, total=True)
+    p.table(low, rows, total=True)
     return d, p
-
-
-def _panel(slide, s):
-    """The filled shape a figure stands on."""
-    under = [x for x in shapes(slide) if x.shape._element is not s.shape._element and x.shape._element.find(qn("p:spPr") + "/" + qn("a:solidFill")) is not None
-             and x.x <= s.x + 0.01 and x.r >= s.r - 0.01 and x.y <= s.y + 0.01 and x.b >= s.b - 0.01]
-    return under[-1] if under else None
 
 
 @pytest.mark.parametrize("look", SIDES, ids=IDS)
 @pytest.mark.parametrize("n", [1, 2, 4])
-def test_every_headline_figure_stands_on_a_panel_with_its_label(tmp_path, n, look):
+def test_every_headline_figure_stands_on_the_page_over_its_label(tmp_path, n, look):
     d, p = _numbers(*[(f"EUR {i}.5m", f"Site {i}", "in 2026") for i in range(1, n + 1)], **look)
     right(d, tmp_path / "n.pptx")
     figs, labels = named(p.slide, "Figure"), named(p.slide, "Figure label")
-    panels = [_panel(p.slide, f) for f in figs]
-    assert len(figs) == n and all(panels), "a figure without a frame"
-    assert [_panel(p.slide, x).shape._element for x in labels] == [x.shape._element for x in panels]
-    assert len({round(x.h, 2) for x in panels}) == 1 and len({round(x.y, 2) for x in panels}) == 1
-    assert max(r.font.size.pt for f in figs for q in f.shape.text_frame.paragraphs for r in q.runs) <= 28
+    assert len(figs) == len(labels) == n and not named(p.slide, "Panel")                    # no grey boxes
+    assert all(abs(f.x - x.x) < 0.02 and -0.01 < x.y - f.b < 0.05 for f, x in zip(figs, labels))
+    assert max(r.font.size.pt for f in figs for q in f.shape.text_frame.paragraphs for r in q.runs) <= 34
 
 
 def _signs(slide):
@@ -248,10 +240,9 @@ def test_the_strip_shows_the_sum_and_brings_out_its_result(tmp_path, look):
     if side_by_side:
         xs = [s.mx for s in order]
         assert xs == sorted(xs, reverse=bool(look.get("rtl")))
-    colours = Colours(prs)
-    fills = {k: colours.fill(_panel(slide, s).shape) for k, s in figs.items()}
-    assert fills["EUR 135m"] == colours.slot["dk2"] and fills["EUR 176m"] == fills["EUR 41m"] != fills["EUR 135m"]
-    assert contrast(fills["EUR 176m"], "FFFFFF") < 1.6
+    assert not named(slide, "Panel")
+    inks = {k: s.shape.text_frame.paragraphs[0].runs[0].font.color.theme_color for k, s in figs.items()}
+    assert inks["EUR 176m"] == inks["EUR 41m"] != inks["EUR 135m"]                          # the accent is for what comes out of the sum
     assert faint(prs) == [] and words_over_words(slide) == []
     for basis in ("letter of 4", "at 31"):
         assert len(saying(slide, basis)) == 1
@@ -339,12 +330,11 @@ def test_more_than_five_figures_are_too_many(tmp_path):
 
 @pytest.mark.parametrize("rtl", [False, True])
 def test_a_strip_in_a_narrow_column_stands_upright(tmp_path, rtl):
-    d, p = _numbers(*OFFER, box=lambda b: b.cols(1, 2), rtl=rtl)
+    d, p = _numbers(*OFFER, box=lambda b: b.cols(1, 2), rows=MORE, rtl=rtl)
     right(d, tmp_path / "u.pptx")
     figs = [s for s in named(p.slide, "Figure") if "EUR" in s.text]
-    panels = [_panel(p.slide, s) for s in figs]
     assert [s.text for s in sorted(figs, key=lambda s: s.y)] == ["EUR 176m", "EUR 41m", "EUR 135m"]
-    assert not any(crossing(a, b) for i, a in enumerate(panels) for b in panels[i + 1:])
+    assert not any(crossing(a, b) for i, a in enumerate(figs) for b in figs[i + 1:])
     assert words_over_words(p.slide) == []
 
 
@@ -362,7 +352,7 @@ def test_headline_figures_in_their_right_places_are_no_summary(tmp_path):
     d = Deck()
     p = d.page("The offer leaves EUR 135m for the owners", source="Letter of 4 November")
     a, b = p.body.cols(2, 1)
-    p.table(a, SITES, total=True)
+    p.table(a, MORE, total=True)
     t, l = b.rows(1, 1)                                                                # a column beside the exhibit
     p.text(t, "The owners keep what the debt leaves.", "The bank is paid on the day of the sale.", head="Who gets what")
     p.numbers(l, ("EUR 135m", "Left for the owners", "after debt"))
@@ -392,7 +382,7 @@ def test_good_pages_raise_nothing(tmp_path, look):
     if look.get("paper"):
         b, c = b.rows(1, 2)
         p.line(c, ["2023", "2024", "2025", "2026"], {"Northern towns": [21, 26, 31, 34]}, title="Northern towns, share of revenue, %")
-    p.table(b, [["Customer", "Share of revenue"], ["Northern towns", "34%"], ["Retail chain", "21%"], ["Hospitals", "15%"], ["Others", "30%"]])
+    p.table(b, [["Customer", "Share of revenue"], ["Northern towns", "34%"], ["Retail chain", "21%"], ["Hospitals", "15%"], ["Schools", "12%"], ["Others", "18%"]])
     right(d, tmp_path / "good.pptx")
     prs = opened(tmp_path / "good.pptx")
     assert faint(prs) == [] and off_the_page(prs) == [] and all(words_over_words(s) == [] for s in prs.slides)

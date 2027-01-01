@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from deck_look import IDS, SIDES, cells, charts, circles, crossing, drawn_right, explained, items, mark_points, marked_columns, named, off_the_page, opened, plain, save, tables, workbook
+from deck_look import IDS, SIDES, cells, charts, circles, crossing, drawn_right, explained, items, mark_points, marked_columns, named, off_the_page, opened, plain, save, shapes, tables, workbook
 import deck as D
 from deck import Deck
 
@@ -117,7 +117,7 @@ def test_a_marked_row_that_breaks_over_two_lines_still_fits(tmp_path, look):
     prs, faults, _ = _page(tmp_path, lambda p, a: p.table(a, rows, title="Cost, EUR m", mark=["Leeds", "York"]), look=look)
     table = tables(prs.slides[0])[0]
     assert faults == [] and [r[0] for r in cells(table)] == ["", "1", "", "2"]
-    assert abs(sum(c.width for c in table.columns) / 914400 - named(prs.slides[0], "Table")[0].w) < 0.02
+    assert abs(sum(c.width for c in table.columns) / 914400 - next(s for s in shapes(prs.slides[0]) if s.name.startswith("Table")).w) < 0.02
     assert [r[1:] for r in cells(table)] == [[plain(c) for c in r] for r in rows]
 
 

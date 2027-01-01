@@ -20,9 +20,8 @@ IDS = ["left to right", "right to left", "A4"]
 NUMBER = re.compile(r"\s*[1-9]\s*")
 
 
-def save(d, path, every=False):
-    """(faults, remarks) of save(), as texts. Remarks are what a reader will notice. That a picture may show a table from right to
-    left mirrored is said once for every such deck, however good it is, so it is left out here unless every=True."""
+def save(d, path):
+    """(faults, remarks) of save(), as texts. Remarks are what a reader will notice."""
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         faults = d.save(path)
@@ -36,7 +35,7 @@ def save(d, path, every=False):
             break
     assert "did not run" not in out.getvalue(), out.getvalue()                # a look that broke is no silence
     assert "were not checked" not in out.getvalue() and "was not checked" not in out.getvalue(), out.getvalue()
-    return [w for _, w in faults], remarks if every else [r for r in remarks if "mirror" not in r]
+    return [w for _, w in faults], remarks
 
 
 def right(d, path):
@@ -60,7 +59,7 @@ def items(prs):
 
 
 def plain(text):
-    return " ".join(str(text).replace("\u00a0", " ").replace("\u2212", "-").split())
+    return " ".join(str(text).replace("\u00a0", " ").replace("\u2212", "-").replace("\u200e", "").split())
 
 
 def shapes(slide):
@@ -106,7 +105,9 @@ def tables(slide):
 
 
 def cells(table):
-    return [[plain(c.text) for c in r.cells] for r in table.rows]
+    """Row by row in the order a person reads them: the kit writes the columns of an Arabic table from the right."""
+    turned = next(a for a in table._tbl.iterancestors() if a.tag == qn("p:graphicFrame")).nvGraphicFramePr.cNvPr.get("name").endswith("from the right")
+    return [[plain(c.text) for c in list(r.cells)[::-1 if turned else 1]] for r in table.rows]
 
 
 def crossing(a, b, tol=0.02):

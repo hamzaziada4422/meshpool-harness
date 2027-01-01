@@ -39,7 +39,7 @@ def test_a_total_that_is_not_the_sum_is_printed_as_given_and_both_are_named(tmp_
 
 def test_a_total_that_is_the_sum_as_it_is_rounded_is_not_remarked_on(tmp_path):
     slide, faults, remarks, _ = _page(tmp_path, lambda p, a: p.bars(a, YEARS, {"Rent": [3.4, 3.1, 3.0], "Pay": [6.4, 7.2, 8.1], "Total": [9.9, 10.4, 11.1]}, title="Cost, EUR m", stacked=True))
-    assert faults == remarks == []
+    assert faults == [] == [r for r in remarks if "empty under the panel" not in r]              # two short points leave half the page beside a chart
 
 
 def test_a_total_with_a_word_more_is_not_added_to_its_own_parts(tmp_path):
@@ -68,7 +68,7 @@ def test_a_total_that_has_no_place_is_said_to_be_left_out(tmp_path, kw, pay):
 @pytest.mark.parametrize("how", [{"mark": ["Total"]}, {"mark": [("2025", "Total")]}, {"highlight": ["Total"]}], ids=["mark", "one column", "highlight"])
 def test_a_total_can_be_brought_out(tmp_path, how):
     slide, faults, remarks, _ = _stack(tmp_path, [900, 950, 1000], **how)
-    assert faults == [] and remarks == []
+    assert faults == [] == [r for r in remarks if "empty under the panel" not in r]
 
 
 def test_no_total_stands_over_a_column_of_one_part(tmp_path):
@@ -155,7 +155,7 @@ def test_arabic_steps_stand_from_the_right_in_every_program(tmp_path):
     rows = [("12 مايو", "توقيع عقد القاعة", "مدير العمليات"), ("20 مايو", "نقل 40 موظفا إلى المبنى", "مدير الموارد"), ("1 يونيو", "إغلاق الموقع القديم", "المدير المالي")]
     slide, faults, remarks, got = _page(tmp_path, lambda p, a: p.steps(a, *rows), title="ثلاث خطوات تنقل العمل إلى القاعة الجديدة", panel=False, rtl=True)
     table = tables(slide)[0]
-    assert faults == [] and cells(table)[0][::-1] == list(D._STEP_HEADS["ar"]) and [plain(c) for c in cells(table)[1][::-1]] == list(rows[0])
+    assert faults == [] and cells(table)[0] == list(D._STEP_HEADS["ar"]) and cells(table)[1] == list(rows[0]) and plain(table.cell(1, 2).text) == rows[0][0]
     assert table._tbl.tblPr.get("rtl") is None and not any("mirror" in r for r in remarks)
     assert [(n.partition(",")[0], v) for n, v in got] == [("20 مايو", "40")], "the check of the figures reads it from the right"
 
@@ -231,7 +231,7 @@ def test_figures_in_a_tall_column_stand_under_each_other_and_fill_it(tmp_path, n
     p.reasons(a, *REASONS)
     p.numbers(b, *figures)
     faults, _ = save(d, tmp_path / "a.pptx")
-    panels = [s for s in named(opened(tmp_path / "a.pptx").slides[0], "Panel") if s.x > b.x - 0.1]
+    panels = [s for s in named(opened(tmp_path / "a.pptx").slides[0], "Figure") if s.x > b.x - 0.1]
     assert faults == [] and len({round(s.x, 2) for s in panels}) == 1 and len({round(s.y, 2) for s in panels}) == n
 
 

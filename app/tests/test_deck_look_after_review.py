@@ -26,8 +26,8 @@ def _deck(tmp_path, draw, marks=(), panel=True, cols=(3, 2), **kw):
     p = d.page("Leeds costs more than it earns", source="June accounts")
     a, b = p.body.cols(*cols) if panel else (p.body, None)
     draw(p, a, list(marks))
-    if panel:
-        p.panel(b, *WHY)
+    if panel:                                                # numbers stand only where the panel names what is marked
+        p.panel(b, dict(zip(marks, WHY)) if len(marks) > 1 else WHY)
     return save(d, tmp_path / "a.pptx")
 
 
@@ -136,8 +136,9 @@ def test_the_number_of_one_part_stands_at_that_part_and_its_series_alone_is_loud
     ch, = charts(slide)
     dots = named(slide, "Mark")
     assert faults == [] and [d.text for d in dots] == ["1", "2"]
-    loud = {s.name: s.format.fill.fore_color.theme_color for s in ch.plots[0].series}
-    assert loud["Rent"] == D.MAIN and D.MAIN not in [c for n, c in loud.items() if n != "Rent"] and D.DARK not in loud.values()
+    loud = {s.name: {c.get("val") for q in s._element.findall(qn("c:dPt")) for c in q.iter(qn("a:schemeClr"))} for s in ch.plots[0].series}
+    assert loud == {"Rent": {"accent1"}, "Pay": set(), "Fuel": set()}                              # the two marked parts have the accent, and all others step back to grey
+    assert not {s.format.fill.fore_color.theme_color for s in ch.plots[0].series} & {D.MAIN, D.DARK}
     frame, = named(slide, "Chart")
     if stacked:                                              # Rent is the lowest part of its column
         assert all(d.my > frame.y + 0.5 * frame.h for d in dots)
@@ -262,8 +263,8 @@ def test_a_range_whose_ends_round_alike_says_a_decimal(tmp_path):
 
 
 def test_the_circles_grow_with_the_type_of_a_wall(tmp_path):
-    small = named(_alone(tmp_path, DRAWN["lying"], ["2025"])[0], "Mark")[0]
-    large = named(_alone(tmp_path, DRAWN["lying"], ["2025"], paper="wall")[0], "Mark")[0]
+    small = named(_alone(tmp_path, DRAWN["lying"], ["2023", "2025"])[0], "Mark")[0]
+    large = named(_alone(tmp_path, DRAWN["lying"], ["2023", "2025"], paper="wall")[0], "Mark")[0]
     assert large.h > 1.5 * small.h
 
 

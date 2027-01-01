@@ -175,7 +175,7 @@ def test_compare_rtl_puts_criteria_on_right_and_a4(tmp_path):
 
     sl = Presentation(str(out)).slides[0]
     gf = next(sh for sh in sl.shapes if sh.has_table)
-    assert gf.table._tbl.tblPr.get("rtl") == "1"
+    assert gf.table._tbl.tblPr.get("rtl") is None and opts[0] in gf.table.cell(0, 2).text        # the columns are written from the right, see test_deck_look_joined.py
     x, y, w, h = _box_in(gf)
     assert x >= -0.01 and x + w <= D.W + 0.01 and y + h <= D.H - 0.55 + 0.02
 

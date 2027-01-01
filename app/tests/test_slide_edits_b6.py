@@ -410,6 +410,21 @@ def test_an_arabic_deck_is_translated_to_english_and_reads_left_to_right(arabic)
     same(b, arabic, changed=[1])
 
 
+def test_a_table_the_kit_wrote_from_the_right_is_turned_back_for_english(tmp_path, arabic):
+    """The deck kit writes the columns of an Arabic table from the right and sets no mark, so a translation has to turn them."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "defaults" / "skills" / "slides"))
+    from deck import Deck
+    d = Deck(rtl=True)
+    p = d.page("باعت ليدز أقل من العام الماضي", source="الحسابات 2026")
+    p.table(p.body, [["الموقع", "المبيعات"], ["ليدز", "3.2"], ["هال", "5.6"]])
+    d.save(arabic.parent / "Kit.pptx")
+    texts = {"الموقع": "Site", "المبيعات": "Sales", "ليدز": "Leeds", "هال": "Hull", "باعت ليدز أقل من العام الماضي": "Leeds sold less than last year"}
+    O.edit_office_file("Kit.pptx", [{"op": "translate", "language": "en", "texts": texts}])
+    table = next(x for x in slides(arabic.parent / "Kit.pptx")[0].shapes if x.has_table)
+    assert table.name == "Table" and table._element.graphic.graphicData.tbl.tblPr.get("rtl") != "1"
+    assert [[c.text for c in r.cells] for r in table.table.rows] == [["Site", "Sales"], ["Leeds", "3.2"], ["Hull", "5.6"]]
+
+
 def test_each_step_sees_the_deck_as_the_last_one_left_it(board):
     b = F.slide_bytes(board)
     msg, err = O.edit_office_file(board.name, [

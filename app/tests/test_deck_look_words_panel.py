@@ -43,29 +43,27 @@ def _beside(points=WHY, head="Why it grew", chart=True, marks=(), first=False, *
     return d, p, asked
 
 
-def _panel(p):
-    return next(s for s in shapes(p.slide) if s.name == "Panel")
-
-
 # -------------------------------------------------------------------------------------------------------------- the panel
 @pytest.mark.parametrize("look", SIDES, ids=IDS)
 def test_a_panel_beside_a_chart_is_a_good_page(tmp_path, look):
     d, p, _ = _beside(**look)
     right(d, tmp_path / "p.pptx")
-    box = _panel(p)
-    for words in ("Why it grew", "The rent doubled", "Two customers", "Night shifts"):
-        s, = saying(p.slide, words)
-        assert box.x < s.x and s.r < box.r and box.y < s.y and s.b < box.b + 0.01
+    said = [saying(p.slide, words)[0] for words in ("Why it grew", "The rent doubled", "Two customers", "Night shifts")]
+    assert len({round(s.x, 2) for s in said}) == 1 and all(a.b <= b.y for a, b in zip(said, said[1:]))
     assert circles(p.slide) == {}                                                  # nothing is marked, so nothing is numbered
     prs = opened(tmp_path / "p.pptx")
     assert faint(prs) == [] and off_the_page(prs) == [] and words_over_words(prs.slides[0]) == []
 
 
-def test_a_panel_is_as_high_as_the_exhibit_beside_it(tmp_path):
-    d, p, _ = _beside()
+@pytest.mark.parametrize("points", [WHY[:2], WHY], ids=["two", "three"])
+def test_a_panel_is_as_high_as_its_words_and_has_no_ground(tmp_path, points):
+    """It was a grey box down to the foot of the chart with its points pulled apart to fill it."""
+    d, p, _ = _beside(points)
     save(d, tmp_path / "h.pptx")
-    box, chart = _panel(p), named(p.slide, "Chart")[0]
-    assert box.h >= 0.8 * chart.h and box.b <= chart.b + 0.3
+    said, chart = [saying(p.slide, t.split("**")[1])[0] for t in points], named(p.slide, "Chart")[0]
+    colours = Colours(opened(tmp_path / "h.pptx"))
+    assert not named(p.slide, "Panel") and all(colours.fill(s.shape) is None for s in said)
+    assert all(abs(b.y - a.b - 0.2) < 0.01 for a, b in zip(said, said[1:])) and said[-1].b < chart.b - 1
 
 
 def test_a_panel_is_remembered_in_one_word(tmp_path):
@@ -211,7 +209,7 @@ def test_a_two_by_two_of_panels_raises_nothing(tmp_path, look):
     d, p = _grid("panel", 2, 2, **look)
     faults, remarks = save(d, tmp_path / "swot.pptx")
     assert [f for f in faults if not (look.get("paper") and "empty" in f)] == [] and not any(" words" in r for r in remarks)      # a sheet needs more than this
-    assert len([s for s in shapes(p.slide) if s.name == "Panel"]) == 4 and words_over_words(p.slide) == []
+    assert len([s for s in shapes(p.slide) if s.name == "Heading"]) == 4 and words_over_words(p.slide) == []
 
 
 @pytest.mark.parametrize("above", ["bars", "table", "text", "numbers", "mixed"])
@@ -264,7 +262,7 @@ def test_steps_with_an_owner_are_a_table(tmp_path, look):
     assert [k for k, _, _ in p.made] == ["steps"]
     table, = tables(p.slide)
     turned = bool(look.get("rtl"))                                                  # from right to left the kit turns the columns itself, the date stands on the right
-    rows = [r[::-1] if turned else r for r in cells(table)]
+    rows = cells(table)
     assert [r for r in rows if r[0] == "12 May"] == [["12 May", "Call the bank", "CFO"]]
     assert [r[0] for r in rows if r[0][:1].isdigit()] == [x[0] for x in NEXT]
     assert not named(p.slide, "Panel") and items(opened(tmp_path / "s.pptx")) == []
