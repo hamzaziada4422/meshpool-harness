@@ -3205,14 +3205,19 @@ function attTarget(f) {
 const nfc = s => String(s ?? "").normalize("NFC");
 const ownAtt = o => !!S.cur?.id && !!o.root && o.path.startsWith(`_uploads/chat-${S.cur.id}/`);
 function noteAtts(ev, cur) { for (const f of splitAtt(ev.text).files) { const o = attTarget(f); if (o.root) (cur.att ||= new Map()).set(nfc(baseName(f)), o); } }
+// A changed copy of an attachment lies beside it ("Ledger (edited).xlsx") and no list names it: it is looked for there last.
 async function openNamed(path, root) {
   const at = root ? null : S.cur?.att?.get(nfc(path)), here = curRoot(), id = S.cur?.id;
-  if (!at || !ownAtt(at)) return openPreview(root || here, path);
-  let s = null; try { s = await api(`/api/fs/stat?root=${encodeURIComponent(here)}&path=${encodeURIComponent(path)}`); } catch (e) { /* not a place the app reads */ }
-  if (S.cur?.id !== id) return;
-  if (s && !s.gone) return openPreview(here, path);
+  const box = root || /[\\/]/.test(path) ? null : [...S.cur?.att?.values() || []].find(ownAtt);
+  if (!(at && ownAtt(at)) && !box) return openPreview(root || here, path);
+  const there = async (r, p) => { try { const s = await api(`/api/fs/stat?root=${encodeURIComponent(r)}&path=${encodeURIComponent(p)}`); return !!s && !s.gone; } catch (e) { return false; } };      // false: also not a place the app reads
+  const open = (r, p) => { if (S.cur?.id === id) openPreview(r, p); };
+  if (await there(here, path)) return open(here, path);
   const made = outputFiles().filter(o => nfc(baseName(o.path)) === nfc(path)).pop();
-  return made ? openPreview(here, made.path) : openPreview(at.root, at.path);
+  if (made) return open(here, made.path);
+  if (at && ownAtt(at)) return open(at.root, at.path);
+  for (const n of new Set([path, nfc(path), path.normalize("NFD")])) { const p = `_uploads/chat-${id}/${n}`; if (await there(box.root, p)) return open(box.root, p); }
+  open(here, path);
 }
 // A message of yours as the chat shows it: the files sent with it as chips (a click opens them), not the line the
 // server adds for the model ("Attached files (in this chat's folder): ..."). What was sent is unchanged.

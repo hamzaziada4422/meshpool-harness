@@ -5,12 +5,14 @@ import json
 import os
 import re
 import sys
+import unicodedata
 import zipfile
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_hunt_a7_page import CID, OPENED, chat  # noqa: E402,F401 - fixtures
 from test_ux018 import _chats, _fake_chat, app, page, sync_api  # noqa: E402,F401 - fixtures
 
 pytest.importorskip("playwright.sync_api")
@@ -77,3 +79,36 @@ def test_a_data_link_in_an_answer_still_does_nothing(page):  # noqa: F811
     page.click("#dl")
     page.wait_for_timeout(500)
     assert got == []
+
+
+# ---------- the changed copy of an attached file ----------------------------------------------------------------------
+def test_the_changed_copy_of_an_attachment_opens_from_the_answer(chat):  # noqa: F811
+    """Found in use 10.1-h1: 'Brackley sales ledger (edited).xlsx' lay beside the attachment, and the link to it said 'was moved, renamed or deleted'."""
+    page, runs, work, box = chat  # noqa: F811
+    nfd = unicodedata.normalize("NFD", "Café (edited).csv")
+    copies = ["Till report (edited).csv", "Till report (edited) (2).csv", "تقرير المبيعات (edited).csv", "Plan [v2] 50% (edited).csv", nfd]
+    for n in copies:
+        (box / n).write_text("a,b\n1,3\n", encoding="utf-8")
+    other = box.parent / "chat-20261231-211731-ffff"
+    other.mkdir(exist_ok=True)
+    (other / "theirs (edited).csv").write_text("a\n")
+    at = f"_uploads/chat-{CID}/"
+    for n in copies[:4]:
+        assert page.evaluate(OPENED, [f"It is in [the ledger](<{n}>).", ""]) == [runs, at + n], n
+        assert page.evaluate(OPENED, [f"It is in [the ledger](<{box / n}>).", ""]) == [runs, at + n], n                # by its full path
+    assert page.evaluate(OPENED, ["See [it](<Café (edited).csv>).", ""]) == [runs, at + nfd]                          # as a Mac writes it
+    assert page.evaluate(OPENED, ["From [it](<Till report.csv>).", ""]) == [runs, at + "Till report.csv"]             # the original is still the attachment
+    assert page.evaluate(OPENED, ["See [it](<theirs (edited).csv>).", ""]) == [work, "theirs (edited).csv"]           # never another chat's
+    (box / copies[1]).unlink()
+    assert page.evaluate(OPENED, [f"See [it](<{copies[1]}>).", ""]) == [work, copies[1]]                              # really gone: said as before
+    (Path(work) / copies[0]).write_text("a,b\n7,7\n")
+    assert page.evaluate(OPENED, [f"See [it](<{copies[0]}>).", ""]) == [work, copies[0]]                              # the folder's own file wins
+    page.evaluate("t => { applyEv({type: 'assistant', text: t, i: 30}); S.cur.lastAi.querySelector('.flink').click(); }", f"See [it](<{copies[3]}>).")
+    page.wait_for_function("() => document.querySelector('#pvName')?.textContent.includes('50% (edited)') && document.querySelector('#pvStage')?.innerText.includes('3')")
+    with page.expect_response("**/api/fs/save_downloads") as r:                                                       # and it can be saved from there
+        page.click("#pvDl")
+    assert Path(r.value.json()["path"]).read_bytes() == b"a,b\n1,3\n"
+    _picture(page, "copy")
+    page.evaluate("() => { S.cur.id = 'another-chat'; }")
+    assert page.evaluate(OPENED, [f"See [it](<{copies[3]}>).", ""]) == [work, copies[3]]
+    assert page.errors == []
