@@ -552,13 +552,20 @@ def _parse(text: str) -> dict:
     out = {}
     for line in text.splitlines():
         line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+        if not line or line.startswith("#"):
             continue
-        k, v = line.split("=", 1)
+        k, sign, v = line.partition("=")
+        k = k.strip()
+        mode = next((m for m in _MODE_KEYS if re.match(m + r"\b", k)), None)
+        if mode and (not sign or k != mode):              # a mode with a colon, or a line that was cut off: an unclear mode
+            out[mode] = "?"
+            continue
+        if not sign:
+            continue
         v = v.strip()
         if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
             v = v[1:-1]
-        out[k.strip()] = v
+        out[k] = v
     return out
 
 
@@ -612,8 +619,8 @@ def _file_mode(vals: dict, limit=str) -> str | None:
     somebody's choice: ask. `limit` lowers each line to what a company allows, before the two are compared."""
     new, old = (_mode_word(vals.get(k)) for k in _MODE_KEYS)
     said = [MODE_ALIASES[w] for w in (new, old) if w in MODE_ALIASES]
-    if new and new not in MODE_ALIASES or old and not said:
-        return "ask"
+    if new and new not in MODE_ALIASES or old and old not in MODE_ALIASES and (old != "plan" or not said):
+        return "ask"                                      # plan is no mode of its own: the saved one stays below it
     return _stricter(*map(limit, said)) if said else None              # Full access and Skip: the older line, as before
 
 

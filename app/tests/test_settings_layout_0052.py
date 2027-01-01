@@ -57,10 +57,10 @@ def test_the_access_mode_says_what_it_means_under_the_dropdown(page):  # noqa: F
     opts = page.eval_on_selector_all("#capMode option", "os => os.map(o => o.textContent)")
     assert opts[0] == "Asks before risky steps" and all(len(o) < 40 for o in opts), opts
     assert page.inner_text("#capModeD").startswith("Works in your folder.")
-    page.route(re.compile(r"/api/settings$"), lambda route, request: route.fulfill(status=200, content_type="application/json", body="{}")
-               if request.method == "POST" else route.continue_())
     page.select_option("#capMode", "edits")
     assert page.inner_text("#capModeD").startswith("Changes files in your folder without asking.")
+    page.wait_for_function("() => document.querySelector('#capRes').textContent")
+    assert page.inner_text("#capModeD").startswith("Changes files in your folder without asking.")      # saved, so it stays
 
 
 @pytest.mark.parametrize("w,h", SIZES)

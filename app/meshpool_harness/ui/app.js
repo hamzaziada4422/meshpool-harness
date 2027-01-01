@@ -4764,7 +4764,7 @@ async function renderSection(sec) {
         const v = e.target.value, sure = {skip: [SKIP_ASK], bypass: [BYPASS_ASK, BYPASS_ASK2]}[v] || [];
         for (const q of sure) if (!await ask(q)) { e.target.value = mode; return; }
         const values = v === "ask" || v === "ask_all" ? {MH_AGENT_PERMISSIONS: "ask", MH_SANDBOX_AUTO: v === "ask" ? "1" : "0"} : {MH_AGENT_PERMISSIONS: v};
-        try { await post("/api/settings", {values}); await loadSettings(); S.draft.mode = ""; renderBar(); draw(); toast(T("set.new_chats_saved", {mode: T("access." + v)})); }
+        try { await post("/api/settings", {values}); await loadSettings(); S.draft.mode = ""; renderBar(); draw(); const now = defaultMode(); toast(T("set.new_chats_saved", {mode: now === values.MH_AGENT_PERMISSIONS ? T("access." + v) : MODE_NAME[now]})); }
         catch (err) { $("#permAutoRes", b).className = "res bad"; $("#permAutoRes", b).textContent = err.message; }
       };
       $("#permSkipAll", b)?.addEventListener("change", async e => {
