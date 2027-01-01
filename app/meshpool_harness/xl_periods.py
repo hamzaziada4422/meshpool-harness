@@ -213,7 +213,7 @@ def text_on(text: str, a: When, b: When, around=()) -> str | None:
                 new, done_part = _digits(part1, w), True
             elif len(w) == 4 and v in (y0, y0 + 1) and (v == y0 or done_year):
                 new, done_year = _digits(v + y1 - y0, w), True
-            elif len(w) == 2 and done_year and v == (y0 + 1) % 100 and before in tuple("/-\u2013\u2014"):
+            elif len(w) == 2 and done_year and v == (y0 + 1) % 100 and (before == "/" or before and unicodedata.category(before) == "Pd"):        # 2025/26, and any dash
                 new = _digits((y1 + 1) % 100, w)
             elif len(w) == 2 and not long and not done_year and v == y0 % 100:
                 new, done_year = _digits(y1 % 100, w), True
