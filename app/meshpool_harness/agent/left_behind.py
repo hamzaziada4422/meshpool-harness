@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import re
 import tempfile
+from bisect import bisect_left
 from pathlib import Path
 
 from meshpool_harness import figures_match as FM
@@ -58,9 +59,9 @@ def _is(shown: tuple, v: float) -> bool:
     return abs(shown[1] - v) <= shown[2] * 1.0001
 
 
-def _cells(path) -> dict:
+def _cells(path, typed: dict | None = None) -> dict:
     from engines.forge.own_layout import raw_cells
-    return {k: float(v) for k, v in raw_cells(path).items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+    return {k: float(v) for k, v in (raw_cells(path) if typed is None else typed).items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
 
 
 def _figures(path) -> list:
@@ -81,15 +82,17 @@ def _heads(path) -> dict:
     from openpyxl.utils.cell import coordinate_to_tuple
 
     from engines.forge.own_layout import raw_cells
-    figures, words = _cells(path), {}
-    for (sheet, at), v in raw_cells(path).items():
-        if (sheet, at) not in figures and not str(v).startswith("=") or v in range(1900, 2101):
-            words[(sheet, *coordinate_to_tuple(at))] = v
-    out = {}
-    for (sheet, at), v in figures.items():
+    typed = raw_cells(path)
+    figures, out, above, left, row = _cells(path, typed), {}, {}, None, None
+    for (sheet, at), v in typed.items():                   # row by row: the last words met in each column, and in this row
         r, c = coordinate_to_tuple(at)
-        out[(sheet, at)] = (v, next((_head(words[k], v) for i in range(c - 1, 0, -1) if (k := (sheet, r, i)) in words), None),
-                            next((words[k] for i in range(r - 1, 0, -1) if (k := (sheet, i, c)) in words), None))
+        if (sheet, r) != row:
+            row, left = (sheet, r), None
+        mine = (sheet, at) in figures
+        if mine:
+            out[(sheet, at)] = (figures[(sheet, at)], left, above.get((sheet, c)))
+        if not mine and not str(v).startswith("=") or v in range(1900, 2101):
+            left = above[(sheet, c)] = v
     return out
 
 
@@ -136,18 +139,27 @@ def _places(path) -> dict:
     return out
 
 
+def _among(v: float, values: list) -> bool:
+    """Whether a value is in a sorted list: only the two beside its place can be it."""
+    i = bisect_left(values, v)
+    return any(abs(x - v) < 1e-9 for x in values[max(0, i - 1):i + 1])
+
+
 def _changes(before, after) -> list:
     """(old figure, new figure) as _read gives them, for each one that is another now, the old one gone from the whole file.
     Only pairs that are certain: a wrong one would tell the writer to put a wrong figure into the other files."""
     pairs = []
     if Path(after).suffix.lower() in _BOOK:
         was, now = _heads(before), _heads(after)
-        for k, (v, *heads) in was.items():
+        here = sorted(v for v, _beside, _above in now.values())
+        for k, (v, left, above) in was.items():
+            new, beside, over = now.get(k) or (v, None, None)
             # a small whole number (a year count, a row number) says nothing about another file
-            if k in now and now[k][0] != v and now[k][1:] == tuple(heads) and any(heads) and (v != int(v) or abs(v) >= 1000):
-                pairs.append(((f"{v:,.10g}", v, 1e-9, None), (f"{now[k][0]:,.10g}", now[k][0], 1e-9, None)))
+            if new != v and above == over and (left or above) and (v != int(v) or abs(v) >= 1000) and _head(left, v) == _head(beside, new):
+                pairs.append(((f"{v:,.10g}", v, 1e-9, None), (f"{new:,.10g}", new, 1e-9, None)))
     else:
         was, now = _places(before), _places(after)
+        here = sorted(f[1] for f in _figures(after))
         old = {round(f[1], 9) for lines in was.values() for line in lines for f in line}
         for where, lines in now.items():
             first = was.get(where) or []
@@ -156,12 +168,11 @@ def _changes(before, after) -> list:
             alone = len(lines) == 1 and len(lines[0]) == 1
             pairs += [(a, b) for x, y in zip(first, lines) for a, b in zip(x, y)
                       if a[1] != b[1] and a[3] == b[3] and (alone or round(b[1], 9) not in old)]     # "from 5 to 6" may have moved on
-    here = _figures(after)
     to: dict = {}
     for a, b in pairs:
         to.setdefault(round(a[1], 9), set()).add(round(b[1], 9))
     pairs = list({(a[1], a[3]): (a, b) for a, b in pairs if len(to[round(a[1], 9)]) == 1
-                  and not any(abs(f[1] - a[1]) < 1e-9 for f in here)}.values())
+                  and not _among(a[1], here)}.values())
     return pairs if len(pairs) <= MANY else []
 
 
