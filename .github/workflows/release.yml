@@ -190,6 +190,12 @@ jobs:
           let_go() { touch "$T/go"; wait; }
           mark() { for d in $ALL; do rm -rf "$I/$d.old"; echo mine > "$I/$d/mine.txt"; done; }
           leftover() { mkdir -p "$I/$1.old"; echo half > "$I/$1.old/half.txt"; }     # what an update that was cut off left behind
+          move() { mv "$1" "$2" || say "could not prepare the case: $1"; }
+          cut_off() {     # the power went after app and runtime were replaced: what the installer leaves then
+            for d in app runtime; do move "$I/$d" "$I/$d.old"; mkdir "$I/$d"; echo half > "$I/$d/half.txt"; done
+            for d in git node harness-docs bin uv; do mkdir -p "$I.new/$d"; echo new > "$I.new/$d/new.txt"; done
+            echo > "$I.new/moving"
+          }
           kept() {      # name [folder whose locked leftover may stay]
             for d in $ALL; do
               [ -e "$I/$d/mine.txt" ] || say "$1: $d of the version that was there is gone"
@@ -210,18 +216,30 @@ jobs:
           [ $rc = 2 ] || say "exit code $rc, not 2"
           kept "leftover open" runtime
           echo "== an update was cut off after it moved app aside, and a file in node is open"
-          mark; mv "$I/app" "$I/app.old"; hold "$I/node/mine.txt"
+          mark; move "$I/app" "$I/app.old"; hold "$I/node/mine.txt"
           install; rc=$?; let_go
           [ $rc = 2 ] || say "exit code $rc, not 2"
           kept "cut off"
           echo "== the power went between two folders, and an older leftover of bin cannot be removed"
-          mark; leftover bin
-          mv "$I/app" "$I/app.old"; mkdir "$I/app"; echo half > "$I/app/half.txt"; mv "$I/runtime" "$I/runtime.old"
-          for d in runtime git node harness-docs bin uv; do mkdir -p "$I.new/$d"; echo new > "$I.new/$d/new.txt"; done
+          mark; cut_off; leftover bin; rm -rf "$I/runtime"; mkdir "$I.new/runtime"
           hold "$I/bin.old/half.txt"
           install; rc=$?; let_go
           [ $rc = 2 ] || say "exit code $rc, not 2"
           kept "power cut" bin
+          echo "== the power went while the files were unpacked, runtime has an older leftover, and a file in node is open"
+          mark; leftover runtime; mkdir -p "$I.new/app"; hold "$I/node/mine.txt"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          kept "cut off while unpacking"
+          echo "== the power went after runtime was replaced, and at the first try the new runtime is in use"
+          mark; cut_off; hold "$I/runtime/half.txt"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          [ -e "$I/runtime.old/mine.txt" ] || say "first try: runtime of the version that was there is gone"
+          hold "$I/node/mine.txt"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          kept "second try"
           echo "== nothing is open any more"
           install; rc=$?
           [ $rc = 0 ] || say "exit code $rc, not 0"
