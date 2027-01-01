@@ -223,9 +223,9 @@ class Template:
         if here is None and x is None and isinstance(value, str) and value.strip() and not N.looks_like_number(value):
             what = self._what(Cell(*k, None, None, "General"))
             if what["heading"] and not self.b.wb[k[0]].protection.sheet:
-                return k, value, ""                            # words in a column for words: remarks, an explanation
+                return self._day(k, value) or (k, value, "")                            # words in a column for words: remarks, an explanation
         if here is None and x is None and self._beside_label(k):
-            return k, value, ""
+            return self._day(k, value) or (k, value, "")
         if here is None:
             if x is None:
                 what = self._what(Cell(*k, None, None, "General"))
@@ -248,13 +248,8 @@ class Template:
             return (None, None, why) if why else (k, Formula(value), "")
         if isinstance(value, float) and not math.isfinite(value):
             return None, None, f"{value} is no figure: give it as a plain number"
-        if is_date_format(look := str(here.get("format") or "")) and re.search(r"[dy]", re.sub(r"\[[^\]]*\]|\"[^\"]*\"", "", look), re.I) and (plain := N.digits(str(value)).strip()) and not (re.fullmatch(r"\d+(\.\d+)?", plain) and not 1900 <= float(plain) <= 2100) \
-                and not isinstance(value, (_dt.date, _dt.time, _dt.timedelta)):       # 46477 is how Excel counts a day, 2027 is a year
-            got = days(str(value))
-            if len(got) == 1:
-                return k, got[0], ""
-            return None, None, (f"{value} can be {' or '.join(f'{d.day} {d:%B %Y}' for d in got)}: give it as {' or '.join(map(str, got))}" if got else
-                                f"a date belongs there, not \"{str(value)[:40]}\": give it as 2027-03-31")
+        if (got := self._day(k, value, here.get("format"))) is not None:
+            return got
         if isinstance(value, str) and (here.get("period") or "value" in here and not isinstance(here["value"], str) or here.get("format", "General") not in ("General", "@")
                                        or here.get("blank") and here.get("format") != "@" and self.b.is_read(k) and N.looks_like_number(value) and not re.match(r"0\d", value.strip())):
             num = N.parse(value)
@@ -265,6 +260,19 @@ class Template:
             value = num.value / 100 if num.percent else num.value
         return k, value, ""
 
+
+    def _day(self, k: tuple, value, look=None) -> tuple | None:
+        """What takes() gives for a cell that shows dates; None for another cell, and for a value that is stored as it is."""
+        look = str(look or getattr(self.b.wb[k[0]]._cells.get(k[1:]), "number_format", "") or "")
+        plain = N.digits(str(value)).strip()
+        if not is_date_format(look) or not re.search(r"[dy]", re.sub(r"\[[^\]]*\]|\"[^\"]*\"", "", look), re.I) or not plain or isinstance(value, (_dt.date, _dt.time, _dt.timedelta)) \
+                or re.fullmatch(r"\d+(\.\d+)?", plain) and not 1900 <= float(plain) <= 2100:       # 46477 is how Excel counts a day, 2027 is a year
+            return None
+        got = days(str(value))
+        if len(got) == 1:
+            return k, got[0], ""
+        return None, None, (f"{value} can be {' or '.join(f'{d.day} {d:%B %Y}' for d in got)}: give it as {' or '.join(map(str, got))}" if got else
+                            f"a date belongs there, not \"{str(value)[:40]}\": give it as 2027-03-31")
 
     def _beside_label(self, k: tuple) -> bool:
         """The empty cell right of a label in the head of a form: "Borrower | ", "Unit | ", under or over another such line and in no table."""

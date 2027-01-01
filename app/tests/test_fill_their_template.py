@@ -525,3 +525,19 @@ def test_a_date_with_two_readings_or_none_is_asked_about(said, asks, tmp_path):
 def test_the_same_day_and_month_has_one_reading(tmp_path):
     from engines.sheets import fill_in as F
     assert [str(d) for d in F.days("04/04/2027")] == ["2027-04-04"] and len(F.days("03/04/2027")) == 2
+
+
+@pytest.mark.parametrize("value, stored, why", [("31/03/2027", "2027-03-31", ""), ("31 March 2027", "2027-03-31", ""), ("03/04/2027", None, "3 April 2027"), ("2027", None, "a date belongs there"), ("soon", None, "a date belongs there")])
+def test_a_date_beside_a_label_that_no_formula_reads_is_a_date_too(value, stored, why, tmp_path):
+    from engines.sheets import fill_in as F
+    wb = Workbook()
+    ws = wb.active
+    for r, name in enumerate(("Borrower", "Signing date", "First payment"), 1):
+        ws.cell(r, 1, name)
+    ws["B2"].number_format = ws["B3"].number_format = "dd/mm/yyyy"
+    ws["A6"], ws["B6"], ws["A7"], ws["B7"] = "Amount", 500, "Twice", "=B6*2"
+    wb.save(tmp_path / "f.xlsx")
+    got = F.write(tmp_path / "f.xlsx", {"Sheet!B2": value, "Sheet!B1": "Harbour 2027"}, tmp_path / "o.xlsx", check=False)
+    at = load_workbook(tmp_path / "o.xlsx")["Sheet"]
+    assert str(at["B2"].value)[:10] == str(stored) and at["B1"].value == "Harbour 2027", got
+    assert why in " ".join(x["why"] for x in got["not_placed"]), got
