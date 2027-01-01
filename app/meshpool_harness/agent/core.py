@@ -10723,8 +10723,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     if sent:
                         args = {**args, "_sent": [str(f) for f in sent]}
                 if name.endswith("view_output") and str(args.get("path") or "").lower().endswith(".xlsx"):
+                    from meshpool_harness import xl_origin
                     made, new = self._sheets_made(Path(self.root) / os.path.expanduser(str(args["path"])))
-                    args = {**args, "_made": sorted(made.sheets) if new else []}        # those that are tidied at the end are shown so
+                    args = {**args, "_made": sorted(made.sheets) if new else [],        # those that are tidied at the end are shown so
+                            "_theirs": xl_origin.others(Path(self.root) / os.path.expanduser(str(args["path"])), made)}
                 with self._page_gate(name) as gate:
                     out, err = self._wait(self.mcp.call, name, {**args, "_gate": gate} if gate else args,
                                           on_stop=getattr(self.mcp, "abort_calls", None))

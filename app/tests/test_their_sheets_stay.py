@@ -546,3 +546,22 @@ def test_a_sheet_meshpool_made_keeps_its_colours_and_the_answer_says_which_it_wa
     for sheet, words in (("Prices", "in the look the sheet has"), ("Ours", "1 input (blue on yellow)")):
         out, failed = O.write_cells(str(p), sheet, [{"ref": "B3", "value": 7}])
         assert not failed and words in out and ("blue" in out) == (sheet == "Ours"), out
+
+
+@pytest.mark.parametrize("theirs", [["Plan", "Suppliers"], []])
+def test_the_look_names_the_sheets_whose_page_stays(tmp_path, monkeypatch, theirs):
+    from meshpool_harness import view as V
+    from meshpool_harness.agent import browser_mcp_server as S, mcp_stdio as M
+    monkeypatch.setattr(S.B, "run", lambda fn, timeout=0: fn())
+    monkeypatch.setattr(V, "render", lambda *a, **k: {"shots": [], "notes": ["3 pages in all."], "file": str(tmp_path / "a.xlsx")})
+    monkeypatch.setattr(S, "_outputs_dir", lambda *a: tmp_path)
+    monkeypatch.setattr(M._CALL, "private", {"_made": ["Summary"], "_theirs": theirs}, raising=False)
+    said = str(S.view_output(str(tmp_path / "a.xlsx")))
+    assert ("taken as the person's: Plan, Suppliers. Their page setup stays" in said) == bool(theirs) == ("person" in said)
+
+
+def test_the_sheets_named_are_those_the_turn_did_not_make(tmp_path):
+    t = Turn(tmp_path)
+    (tmp_path / "sent.xlsx").write_bytes(plain())
+    p = t.save("Plan.xlsx", _add(_open(plain())))
+    assert XO.others(p, XO.made(t.cp, p, sent=[tmp_path / "sent.xlsx"])) == ["Plan", "Suppliers"]

@@ -889,6 +889,7 @@ def ui_smoke(url: str) -> list:
 def view_output(path: str, pages: str = "") -> list:
     from meshpool_harness import view as V
     gate, made = private_args().get("_gate"), private_args().get("_made") or ()
+    theirs = private_args().get("_theirs") or []
 
     def go():
         k = V.kind(path)
@@ -909,6 +910,9 @@ def view_output(path: str, pages: str = "") -> list:
         files = [str(f) for _, f in res["shots"]]
         head = f"{Path(res['file']).name}: " + " ".join(res["notes"]) + "\nPictures saved: " + ", ".join(files)
         ask = ("\n" + V.LOOK_QUESTIONS) if Path(res["file"]).suffix.lower() in V.DECK else ""
+        if theirs:
+            head += (f"\nNot made in this turn, so taken as the person's: {', '.join(theirs[:8])}{' and others' if len(theirs) > 8 else ''}. Their page "
+                     "setup stays, also where the picture cuts them, unless the person asked for another.")
         ocr_text = V.reading(res["shots"])
         return [text(head + _stopped(gate) + ask + ("\n" + ocr_text if ocr_text else ""))] + _images(files, V.MAX_PAGES)
     return B.run(go, timeout=300)

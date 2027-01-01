@@ -311,6 +311,16 @@ def made(cp, path, sent=(), named=(), folders=()) -> Made:
         return NOTHING
 
 
+def others(path, made_: Made) -> list:
+    """The sheets of a workbook, in its order, that aren't known as made by the turn."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            return [s for s in _worksheets(z) if s not in made_.sheets]
+    except Exception as e:  # noqa: BLE001 - the look itself says what is wrong with the file
+        swallowed(e, "xl_origin.others")
+        return []
+
+
 def words_before(cp, path, sent=(), named=(), folders=()) -> set:
     """The words with a "!" in them that stood in `path` before the turn, or, when it is new, in any workbook of the chat."""
     from meshpool_harness import xl_keep
