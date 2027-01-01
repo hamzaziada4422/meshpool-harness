@@ -54,9 +54,10 @@ def _engines() -> None:
 
 
 def changed(root, since: float, limit: int = 12) -> list[str]:
-    """The office files under root written or changed since `since` (project-relative, newest first)."""
+    """The office files under root that the turn wrote or changed since `since` (project-relative, newest first)."""
     from meshpool_harness.agent.goal import office_files
-    return [r for r in office_files(root, since, limit) if r.lower().endswith(OFFICE)]
+    from meshpool_harness.turn_steps import mine
+    return mine(root, [r for r in office_files(root, since, 10_000) if r.lower().endswith(OFFICE)][:200])[:limit]
 
 
 ONLY_TOLD = ("P42", "P43")        # two slides that do not agree may speak of two shops, or show what their words do not say: the person is told, the deck does not go back

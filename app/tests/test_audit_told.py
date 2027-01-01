@@ -15,6 +15,7 @@ import audit_books as A
 from engines.forge.common import find_soffice
 from engines.sheets import audit
 from meshpool_harness import office_finish as OF
+from turn_step import step
 
 BUILD = "Build me a three year model of the company in Excel"
 EFFECT = [{"cell": "Summary!B1", "label": "Net 2027", "now": 21.0, "fixed": 23.475}]
@@ -399,7 +400,8 @@ def _played(tmp_path, monkeypatch, found, after, request="Change growth to 12% i
 
     def post(base, key, body, stream):
         if not asked:
-            A.small().save(work / "model.xlsx")
+            with step(a):
+                A.small().save(work / "model.xlsx")
         asked.append(body["messages"][-1])
         text = replies.pop(0) if replies else ""
         return {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}], "usage": {}}, False

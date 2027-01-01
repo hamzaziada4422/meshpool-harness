@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from meshpool_harness import office_finish as OF  # noqa: E402
 from meshpool_harness import office_runtime as OR  # noqa: E402
+from turn_step import step  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -164,7 +165,8 @@ def test_the_native_agent_is_sent_back_once_then_says_what_still_fails(tmp_path,
     def fake(base, key, body, stream):
         seen.append(body)
         if len(seen) == 1:
-            _docx(proj / "report.docx", broken=True)      # the agent wrote the file in this turn
+            with step(a):
+                _docx(proj / "report.docx", broken=True)      # the agent wrote the file in this turn
         return {"choices": [{"message": {"role": "assistant", "content": "Saved report.docx."},
                              "finish_reason": "stop"}], "usage": {}}, False
     a._post = fake
@@ -191,7 +193,8 @@ def test_the_native_agent_turn_ends_quietly_when_the_file_passes(tmp_path, monke
 
     def fake(base, key, body, stream):
         calls.append(1)
-        _docx(proj / "report.docx")
+        with step(a):
+            _docx(proj / "report.docx")
         return {"choices": [{"message": {"role": "assistant", "content": "Saved report.docx."},
                              "finish_reason": "stop"}], "usage": {}}, False
     a._post = fake

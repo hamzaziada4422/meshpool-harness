@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from meshpool_harness import checks as CK  # noqa: E402
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.agent import look as L  # noqa: E402
+from turn_step import made_in_turn  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -236,7 +237,7 @@ def test_a_check_that_did_not_run_is_said_by_the_app_and_not_argued_about(tmp_pa
     a = core.Agent(str(tmp_path), mode="auto")
     CK.begin("r6")
     CK.not_checked("deck_rules", "how the slides look when drawn", "LibreOffice did not start", "deck.pptx")
-    (tmp_path / "deck.pptx").write_bytes(b"x")
+    made_in_turn(a, lambda: (tmp_path / "deck.pptx").write_bytes(b"x"))
     sent = _script(a, [{"role": "assistant", "content": reply}] * 3)
     a.send("make the deck")
     assert len(sent) == 1 and not [t for t in _texts(sent[-1]) if t.startswith("[meshpool]")]

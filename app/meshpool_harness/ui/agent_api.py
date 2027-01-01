@@ -3521,6 +3521,7 @@ class Session:
             return None
         from meshpool_harness import dcf_agent as DCFA
         from meshpool_harness import dcf_net as NET
+        from meshpool_harness import turn_steps
         with self.lock:
             evs = list(self.events[ev0:])
         raw = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0]
@@ -3541,8 +3542,10 @@ class Session:
             return ""
         self.emit({"type": "status", "text": "No model file was written: meshpool is building the DCF workbook."})
         try:
-            res = NET.build(folder, need if isinstance(need, Path) else None, ask,
-                            own=self.cp.own_write if self.cp else None)
+            def own(paths):                             # the app's own file, and so this turn's
+                turn_steps.app_wrote(self.agent, [paths] if isinstance(paths, (str, os.PathLike)) else paths)
+                return self.cp.own_write(paths)
+            res = NET.build(folder, need if isinstance(need, Path) else None, ask, own=own if self.cp else None)
         except Exception as e:  # noqa: BLE001 - said, never a stuck turn
             from meshpool_harness.core import errtext as ET
             error = HR.hide_keys(e, getattr(self, "harness", None), self.agent, 2000)
@@ -3568,12 +3571,14 @@ class Session:
         wrote = self.cp.turn_written()
         if not wrote:
             return 0
-        from meshpool_harness import xl_keep, xl_values
+        from meshpool_harness import turn_steps, xl_keep, xl_values
         from meshpool_harness.end_time import STOP_GRACE, once_only
         n = 0
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
             if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file() or once_only(p):
+                continue
+            if not turn_steps.by(self.agent, p, getattr(self, "t_turn", 0)):     # another chat's, or saved by the person meanwhile
                 continue
             kept: list = []
 

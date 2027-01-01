@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from meshpool_harness import filereply as FR
+from turn_step import step
 
 BANK = json.loads((Path(__file__).parent / "fixtures" / "file_replies_bank.json").read_text(encoding="utf-8"))
 OURS = re.compile(r"(?i)check_\w+|\bmeshpool'?s?\b.{0,20}\bcheck|\bchecks? pass|\bcheck result|\blast check|\bMD (?:check|style|standard)|\[W\d|"
@@ -251,7 +252,8 @@ def _turn(tmp_path, monkeypatch, ask, name, replies, fails):
         if len(seen) == 1:
             d = Document()
             d.add_paragraph("The office moves on 19 March 2027.")
-            d.save(str(proj / name))
+            with step(a):
+                d.save(str(proj / name))
         return {"choices": [{"message": {"role": "assistant", "content": seq.pop(0)}, "finish_reason": "stop"}], "usage": {}}, False
     a._post = fake
     s = A.Session.__new__(A.Session)
