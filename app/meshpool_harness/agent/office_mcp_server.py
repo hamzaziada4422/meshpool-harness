@@ -1637,6 +1637,9 @@ def _own_copy(p: Path, why: str, edit):
         return None
     if not copy:
         return None
+    if why == _OUTSIDE:                                      # Undo doesn't cover the copy: the second customer's invoice went over the first one's
+        return (f"Did not change {p.name}: {why}, and this chat's changes to it are in its copy {copy}. To go on in that copy, give its "
+                f"path. For a separate version made from {p.name}, give edit_office_file an `output`."), True
     if read_since:
         return f"Did not change {p.name}: {why}. This chat's changes so far are in {copy}. Read that file, and give its path and what it holds.", True
     with _edit_lock(copy):
@@ -3134,7 +3137,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     LibreOffice. A file in the project folder is changed itself (the chat's Undo puts it back), unless in_place=false
     or `output` asks for a copy. A copy '<name> (edited).<ext>' is made instead when another app has the file open
     (its lock file is next to it), when openpyxl would drop parts of the workbook, or for a file outside the project
-    folder, which Undo does not cover; the next change of that file goes on in the copy. Maya's Flowers: the model left in_place out, the approval card said "Change
+    folder, which Undo does not cover; the next change names that copy, or `output` for another one. Maya's Flowers: the model left in_place out, the approval card said "Change
     Bouquet Price List.xlsx?", and a stray "(edited)" copy appeared while the file the user asked about stayed as it
     was."""
     with _edit_lock(path):
@@ -3184,7 +3187,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     aside = place is None and not output and out != p        # a copy nobody asked for: one is enough
     if out == p and (lost or shut) or aside:
         more = _own_copy(p, _OUTSIDE if aside else f"it is open in {shut}" if shut else f"openpyxl would drop its {', '.join(lost)}",
-                         lambda c: _edit_office_file(c, given, None, None, True))
+                         lambda c: _edit_office_file(c, given, None, True))
         if more:
             return more
     if lost and out.resolve() == p.resolve():          # never rewrite the user's own file without those parts
@@ -3497,7 +3500,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
             msg += _undo_note(p) + ("; no backup copy is needed. " if not outside else ". ")
         elif aside:
-            msg += f"{p.name} is unchanged: {_OUTSIDE}. Further changes go into the copy; for a separate version give `output`. "
+            msg += f"{p.name} is unchanged: {_OUTSIDE}. For further changes give the path of the copy; for a separate version give `output`. "
     msg += "; ".join(done)
     if ext in (".xlsx", ".xlsm") and broken:
         msg += (f"\nBroken formula after this edit: {', '.join(broken[:8])}"
