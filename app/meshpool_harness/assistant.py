@@ -101,12 +101,43 @@ CHAT_MODE_OFFICE = ("read_document reads a Word, Excel, PowerPoint or PDF file w
                     "with openpyxl, python-docx or python-pptx. Keep the file's look, then look at the page.")
 
 
+_FIG, _UNIT, _CLOCK = r"\d[\d.,:٫٬]*", r"(?:[^\W\d_]+(?:\.[^\W\d_]+)*\.?|[%٪$€£¥°])", r"(?:[AaPp]\.?[Mm]\.?|[صم])"
+# what stands on both sides of a dash that says "to": hours, figures with the same unit behind them, and with the same one in front
+_SPANS = [(re.compile(rf"(?<![\w.,:]){x}$"), re.compile(y)) for x, y in (
+    (rf"{_FIG}\s?{_CLOCK}", rf"{_FIG}\s?{_CLOCK}(?![^\W_])"),
+    (rf"(?P<n>{_FIG})\s?(?P<u>{_UNIT})", rf"(?P<n>{_FIG})\s?(?P<u>{_UNIT})(?![^\W_])"),
+    (rf"(?P<u>{_UNIT})\s?(?P<n>{_FIG})(?P<m>[^\W\d_]{{1,2}})?", rf"(?P<u>{_UNIT})\s?(?P<n>{_FIG})"))]
+_AR = re.compile(r"[\u0621-\u064a\u066e-\u06d3]")
+
+
+def _dash(m: re.Match) -> str:
+    """An en dash that says "to" as a hyphen: between words or figures without a blank, or between two figures of one unit ("5% \u2013 7%"). Those go up
+    ("12 trays \u2013 3 trays were broken" is no range), and a small word in front of them is no unit ("in 2025 \u2013 in 2026")."""
+    def val(x: str) -> float:
+        return float(x.rstrip(".,:٫٬").replace(",", "").replace("٬", "").replace("٫", ".").replace(":", "."))
+    left, right = m.string[max(0, m.start() - 40):m.start()], m.string[m.end():m.end() + 40]
+    if len(m[0]) == 1 and left[-1:].isalnum() and right[:1].isalnum():
+        return "-"
+    for before, after in _SPANS:
+        a, b = before.search(left), after.match(right)
+        x, y = (a.groupdict(), b.groupdict()) if a and b else ({}, {})
+        with contextlib.suppress(ValueError):
+            if a and b and (not x or x["u"] == y["u"] and ("m" not in x or not x["u"][0].isalpha() or x["u"][0].isupper())
+                            and (x.get("m") or val(x["n"]) < val(y["n"]))):
+                return "-"
+    return m[0]
+
+
 def dashless(text: str) -> str:
-    """Text without em or en dashes used as punctuation: "a — b" reads "a, b"; a range "2025–2029" keeps a hyphen."""
-    t = re.sub(r"(?<=\d)\s*[\u2013\u2014]\s*(?=\d)", "-", text or "")
+    """Text without em or en dashes used as punctuation: "a — b" reads "a, b"; a range "2025–2029" or "Mon–Fri" keeps a hyphen."""
+    def comma(m: re.Match) -> str:                       # between Arabic words it is the Arabic one
+        near = [next((c for c in part if c.isalpha()), "") for part in (reversed(m.string[max(0, m.start() - 60):m.start()]), m.string[m.end():m.end() + 60])]
+        return "، " if all(map(_AR.match, near)) else ", "
+    t = re.sub(r"[^\S\n]*\u2013[^\S\n]*", _dash, text or "")
+    t = re.sub(r"(?<=\d)\s*[\u2013\u2014]\s*(?=\d)", "-", t)
     t = re.sub(r"\s*[\u2014\u2013]\s*$", "", t, flags=re.M)
-    t = re.sub(r"\s*[\u2014\u2013]\s*", ", ", t)
-    return re.sub(r",\s*,", ",", t)
+    t = re.sub(r"\s*[\u2014\u2013]\s*", comma, t)
+    return re.sub(r"([,،])\s*\1", r"\1", t)
 
 
 # What memory is not for: the user's tasks, to-dos, bugs, feature requests and plans for a product they are building.
