@@ -354,7 +354,7 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
     def value(wb, k):
         v = wb[k[0]].cell(k[1], k[2]).value if wb is not None and k[0] in wb.sheetnames else None
         return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-    out, right, lone, rows = [], {}, [], {}
+    out, right, lone, rows, wrong = [], {}, [], {}, []
 
     def check(label, y, k, p, printed, room, name=""):
         v = value(now, k)
@@ -363,6 +363,7 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
         if SN.same_print(v, printed, room, False):
             right.setdefault(y, set()).update(x.name for q in p if q.line.total for x in q.parts())
             return
+        wrong.extend((y, q) for q in p if q.line.total)
         before = value(was, k) if y not in new else None
         out.append(f"{label} {y} works out to {v:,.10g} ({k[0]}!{letters(k[2])}{k[1]}) and {printed:,.10g} is printed ({r.name}, page {p[0].line.page}{': ' + name if name else ''})."
                    + (" It was the printed figure before." if before is not None and SN.same_print(before, printed, room, False) else "") + " What is missing?")
@@ -371,28 +372,46 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
     for label, y, k, f in free:
         if not W.names_check(label):
             rows.setdefault((label, *k[:2]), {})[y] = k, f
-    for (label, *_), at in rows.items():
+    held_ = {(sh, *F.coordinate_to_tuple(at)): x["now"] for x in got["fill"] + got["changes"] for sh, _, at in [x["cell"].rpartition("!")]}
+    off = {(x.name, y) for y, x in wrong}                     # printed totals that theirs of the same name don't come to
+    for (label, sh, r0), at in rows.items():
         room = lambda y: r.step * at[y][1] * 1.5
 
         def same(wb) -> list:
             have = {y: v for y, (k, _) in at.items() if y not in new and (v := value(wb, k)) is not None}
             if not any(abs(v) > 10 * room(y) for y, v in have.items()):
                 return []
-            return [p for p in r.lines if p.line.total and all(y in p.line.values and SN.same_print(v, p.line.values[y] * at[y][1], room(y), False) for y, v in have.items())]
+            return [p for p in r.lines if p.line.total and _one_measure(label, p) and all(y in p.line.values and SN.same_print(v, p.line.values[y] * at[y][1], room(y), False) for y, v in have.items())]
         hits = same(was) or same(now)
         for y, (k, f) in at.items():
-            if k not in moved:
+            v = value(now, k)
+            if k not in moved or v is None:
                 continue
-            if len({p.line.values.get(y) for p in hits}) == 1 and y in hits[0].line.values:
+            if found := [p for p in r.lines if p.line.total and y in p.line.values and SN.same_print(v, p.line.values[y] * f, room(y), False)]:
+                right.setdefault(y, set()).update(x.name for p in found for x in p.parts())      # a printed total, whatever they call it
+            elif len({p.line.values.get(y) for p in hits}) == 1 and y in hits[0].line.values:
                 check(label, y, k, hits[:1], hits[0].line.values[y] * f, room(y), hits[0].name)
-            elif y in new:
+                off.add((hits[0].name, y))
+            elif y in new and (sums := O.leaves(b, k, held_)) and len(sums) > 1 and abs(v) > 10 * room(y):
                 lone.append(label)
-    asked = {n for y in sorted(years) for n in O._unused(lines, [r], {y})[0] if n not in right.get(y, ())}
+    totals = {y: [p for p in r.lines if p.line.total and y in p.line.values] for y in years}
+    asked = set()
+    for y in sorted(years):                                    # a line is missing where a total that holds it is not the printed one, or where none could be set against the print
+        mine = [p for p in totals[y] if (p.name, y) in off] or ([] if y in right else totals[y])
+        held = {x.name for p in mine for x in p.parts()} - right.get(y, set())
+        asked |= {n for n in O._unused(lines, [r], {y})[0] if n in held}
     if left := [x.name for x in r.lines if x.name in asked]:
         out.append(f"Printed and used in none of the lines: {_first(left)}. Should {'it' if len(left) == 1 else 'they'} go into one?")
     if lone and now is not None:
         out.append(f"No printed total could be found for these, so there was nothing to compare: {_first(lone)}.")
     return list(dict.fromkeys(out))
+
+
+def _one_measure(label: str, p: O.Printed) -> bool:
+    """Whether a total of theirs is called by another plain name of a printed one: EBIT and operating profit. "EBIT before impairment" and "Net income to
+    shareholders" say more than the name of the measure, and may be something else though one year was equal."""
+    kind = W.kind(label)
+    return bool(kind) and kind == W.kind(p.line.label) and W.plainly(label) and W.plainly(p.line.label)
 
 
 def _first(names: list, most: int = 20) -> str:

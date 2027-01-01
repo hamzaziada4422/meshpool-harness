@@ -141,3 +141,45 @@ def test_a_report_in_another_language_is_told_why_nothing_was_read(tmp_path):
                  lambda: SN.build_spread(empty, tmp_path / "o.xlsx")):
         with pytest.raises(ValueError, match="read in English and Arabic"):
             door()
+
+
+# --------------------------------------------------------------------------- right workbooks that were asked about (a fresh pair of eyes, 1 Jan 2027)
+def _plain(path, name, parts, pl_rows):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "P&L"
+    ws["A1"], ws["A2"] = "Income statement", "EUR thousand"
+    ws.append(["Line", 2023, 2024, 2025])
+    for row in pl_rows:
+        ws.append(row if len(row) > 2 else [row[0], *("=" + row[1].replace("#", c) for c in "BCD")])
+    wb.save(path)
+    return str(path)
+
+
+TOP = [("Revenue", 36000, 39000), ("Cost of sales", -22000, -23600), ("Gross profit", "#4+#5"), ("Selling and distribution expenses", -4700, -5000), ("Administrative expenses", -2300, -2400)]
+REST = [("Finance costs", -1400, -1500), ("PBT", "#9+#10"), ("Income tax", -1400, -1600), ("Net income", "#11+#12")]
+
+
+@pytest.mark.parametrize("name", ["EBIT before impairment", "Underlying operating profit", "Adjusted EBIT"])
+def test_a_total_that_says_more_than_its_measure_is_not_set_against_the_print(name, tmp_path):
+    """Last year had no impairment, so the two were equal. This year 9,130 is right, and 8,530 is another thing."""
+    src = _plain(tmp_path / "m.xlsx", name, None, [*TOP, (name, "SUM(#6:#8)"), ("Impairment of goodwill", 0, 0), ("Operating profit", "#9+#10")])
+    got = N.update(src, _report(), str(tmp_path / "o.xlsx"))
+    said = " ".join(got["notes"])
+    assert "works out to" not in said and "Should" not in said, said
+
+
+def test_earnings_before_interest_are_not_the_profit_before_tax_of_a_year_without_debt(tmp_path):
+    pl = [("Revenue", 42000, 39000), ("Cost of sales", -25200, -23600), ("Gross profit", 16800, 15400), ("Administrative expenses", -7000, -6400), ("Finance costs", -1480, 0), ("Profit before tax", 8320, 9000)]
+    src = _plain(tmp_path / "m.xlsx", "", None, [*TOP[:3], ("Administrative expenses", -6000, -6400), ("EBIT", "#6+#7"), ("Finance costs", -200, 0), ("PBT", "#8+#9")])
+    said = " ".join(N.update(src, _report(pl), str(tmp_path / "o.xlsx"))["notes"])
+    assert "works out to" not in said, said
+
+
+@pytest.mark.parametrize("more", [[("Earnings per share", 1.25, 1.1)], [("Profit attributable to owners", 5000, 4700), ("Non-controlling interests", 329, 200)]])
+def test_lines_that_no_total_misses_are_not_asked_about(more, tmp_path):
+    src = _plain(tmp_path / "m.xlsx", "", None, [*TOP, ("EBIT", "SUM(#6:#8)"), *REST])
+    pl = [*WITHOUT, *more]
+    fin = _report(pl)
+    said = " ".join(N.update(src, fin, str(tmp_path / "o.xlsx"))["notes"])
+    assert "none of the lines" not in said and "works out to" not in said, said
