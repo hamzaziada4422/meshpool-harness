@@ -21,9 +21,11 @@ def test_the_card_says_what_is_written_when_the_file_is_open_or_not_kept(tmp_pat
     itself, copy, kept = "It changes the file itself. Undo can put it back.", f"It saves a copy, {f.stem} (edited).xlsx; {f.name} stays as it is.", "It changes the file itself. Undo does not take this back."
     assert [_card(f.name, tmp_path), _card(f, tmp_path, in_place=True), _card(f, tmp_path, in_place=False)] == [itself, itself, copy]
     assert _card(f.name, tmp_path, output="New.xlsx") == f"It saves the result as New.xlsx; {f.name} stays as it is."
+    for same in (f.name, f"./{f.name}", str(f)):              # an output that is the file itself: found by the review
+        assert [_card(f.name, tmp_path, output=same), _card(f, tmp_path, output=same, in_place=False)] == [itself, itself]
     lock = tmp_path / f"~${f.name}"
     lock.write_bytes(b"")
-    assert [_card(f.name, tmp_path), _card(f, tmp_path, in_place=True)] == [copy, copy]
+    assert [_card(f.name, tmp_path), _card(f, tmp_path, in_place=True), _card(f.name, tmp_path, output=f.name)] == [copy] * 3
     lock.unlink()
     (tmp_path / "New.xlsx").write_bytes(f.read_bytes())
     (tmp_path / "~$New.xlsx").write_bytes(b"")

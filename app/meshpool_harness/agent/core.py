@@ -3980,9 +3980,16 @@ def _section_name(head: str) -> str:
 
 def office_in_place(args: dict, root=None) -> bool:
     """edit_office_file changes the file itself: in_place=true, or (since ad27fe76) in_place left out for a file in
-    the project folder with no `output`. The same reading as office_mcp_server.edit_office_file."""
-    v = args.get("in_place")
-    if args.get("output") and v is None:
+    the project folder with no `output`, or an `output` that is the file itself. The same reading as office_mcp_server.edit_office_file."""
+    v, out = args.get("in_place"), args.get("output")
+    if out:
+        try:
+            one, two = (Path(root or "") / os.path.expanduser(str(x)) for x in (args.get("path") or "", out))
+            if one.resolve() == two.resolve():
+                return True
+        except (OSError, ValueError, RuntimeError):
+            pass
+    if out and v is None:
         return False
     if v is not None:
         return v in (True, "true", 1, "yes")           # in_place=true wins over output there too
