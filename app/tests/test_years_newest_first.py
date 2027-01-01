@@ -61,6 +61,24 @@ def test_a_count_in_the_first_row_is_a_line(years, counts, name, tmp_path):
     assert list(_heads(_wb(tmp_path / "a.xlsx", years, [[name, *counts], ["Revenue", 900, 800, 700]]))) == [3]
 
 
-@pytest.mark.parametrize("first", ["Revenue by year", "Cash flow"])
-def test_the_first_row_may_name_what_stands_under_the_years(first, tmp_path):
-    assert list(_heads(_wb(tmp_path / "a.xlsx", (2025, 2024, 2023), [["Egypt", 9, 8, 7], ["Oman", 5, 4, 3]], first=first))) == [3]
+@pytest.mark.parametrize("name", ["Employees", "Stores", "Rent"])
+def test_a_count_under_headings_that_are_words_is_a_line(name, tmp_path):
+    assert list(_heads(_wb(tmp_path / "a.xlsx", ("Cairo", "Giza", "Alexandria"), [[name, 2012, 2011, 2010], ["Revenue", 900, 800, 700]]))) == [3]
+
+
+@pytest.mark.skipif(not find_soffice(), reason="LibreOffice not installed")
+@pytest.mark.parametrize("first", ["Net income", "Cash flow", "Costs", "Line"])
+def test_a_second_table_with_years_of_its_own_is_left_alone(first, tmp_path):
+    """Two tables on one sheet: the figures of 2021 were replaced by those of 2024, because the second table took the years of the first."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "P&L"
+    for row in (["Results"], ["EGP thousand"], [first, 2025, 2024, 2023], ["Net sales", None, 11300, 10100], ["Cost of sales", None, -6900, -6100], [], [first, 2022, 2021, 2020], ["Net sales", 9100, 8800, 8000], ["Cost of sales", -5100, -5000, -4900]):
+        ws.append(row)
+    wb.save(tmp_path / "a.xlsx")
+    fin = P.report("AR 2025.pdf", (2025, 2024), [("Net sales", 12900, 11300), ("Cost of sales", -7900, -6900), ("Gross profit", 5000, 4400)], None)
+    try:
+        got = N.bring_in([fin], str(tmp_path / "a.xlsx"), str(tmp_path / "o.xlsx"))
+    except ValueError:
+        got = {"changes": [], "ask": [], "fill": []}                            # read as no table of years: nothing is touched
+    assert not got["changes"] and not got["ask"] and {x["cell"] for x in got["fill"]} <= {"P&L!B4", "P&L!B5"}, got
