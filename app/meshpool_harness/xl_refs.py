@@ -160,6 +160,8 @@ def RowMap(at: int, n: int) -> Map:                   # noqa: N802 - it was a cl
 def _move(text: str, host: str | None, sheet: str, rows: Map, tops=None) -> str:
     """`text` with its references to `sheet` moved. tops: what tops() says of the area a colour rule or a drop-down covers
     on that sheet: its rows without a $ count from the first of them."""
+    if not _same(host or "", sheet) and sheet.replace("'", "''").casefold() not in text.casefold():
+        return text                                    # nothing in it can name that sheet: most formulas of a large workbook
     by_col, d = rows.axis == "col", (tops[1] - tops[0]) if tops else 0
 
     def ends(a: int, fixed_a, b: int, fixed_b):

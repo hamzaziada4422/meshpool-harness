@@ -675,9 +675,37 @@ def _gap(ln: Line) -> str:
     return ""
 
 
+def _in_days(b: Book) -> dict:
+    """{(sheet, axis, line): "M!B1 to N1 go on by 7 days each"} of the dates that step by less than a month."""
+    out = {}
+    for sh in b.sheets:
+        for axis in ("col", "row"):
+            for line, xs in _across(b, sh, axis).items():
+                at = [(p, d) for p, x in sorted(xs.items()) for d in [_day_of(x)] if d]
+                steps = {y - x for (_, x), (_, y) in zip(at, at[1:])}
+                if len(at) >= 4 and len(steps) == 1 and 0 < (n := steps.pop()) < 28 and n == int(n):
+                    a, z = (xs[p] for p in (at[0][0], at[-1][0]))
+                    out[sh, axis, line] = f"{sh}!{R.name_of('col', a.c)}{a.r} to {R.name_of('col', z.c)}{z.r} go on by {int(n)} day{'' if n == 1 else 's'} each"
+    return out
+
+
+def _day_of(x) -> float:
+    """The serial number of a date, typed or worked out; 0 for what is none."""
+    v = x.v
+    if isinstance(v, (_dt.datetime, _dt.date)):
+        return (_dt.datetime(v.year, v.month, v.day) - _dt.datetime(1899, 12, 30)).days
+    return float(v) if x.f and isinstance(v, (int, float)) and not isinstance(v, bool) and 36000 < v < 73000 and re.search(r"[A-Z]+\$?\d+\s*\+\s*\d+$|TODAY|DATE", str(x.f).upper()) else 0
+
+
 def choose(b: Book, lines: list, sheet: str | None, to) -> tuple[list, list]:
     """(the timelines that go on together, the others)."""
+    def days(says: str):
+        raise Refused(f"{says}, and only months, quarters, half years and years can be rolled forward. Put in the new columns or rows with insert_columns or insert_rows, and fill them from the last one")
+    short = _in_days(b)
     if not lines:
+        for (sh, *_), says in short.items():
+            if not sheet or sh == sheet:
+                days(says)
         raise Refused("no row or column of month, quarter or year headings was found that goes on from one to the next, so there is no timeline to roll forward")
     for ln in lines:
         _own(b, ln)
@@ -687,6 +715,9 @@ def choose(b: Book, lines: list, sheet: str | None, to) -> tuple[list, list]:
     want = P.read(to) if to not in (None, "") else None
     fits = [ln for ln in pool if want is None or want.kind == ln.kind and want.span >= min(c.at.span for c in ln.cols)] or pool
     main = max(fits, key=lambda ln: (_heavy(b, ln), len(ln.cols)))
+    for k in main.lines:
+        if (main.title, main.axis, k) in short:
+            days(short[main.title, main.axis, k])
     if _heavy(b, main) == 0:
         raise Refused(f"there are no figures under the headings of {main.title}, so there is nothing to roll forward")
     if main.mixed:
@@ -2744,6 +2775,7 @@ class _More:
         by = {id(c): (c, v, src) for c, v, src in given}
         gaps, rows = [], []
         said_as = next((ln.shown(ln.find(key, end)) for ln in lines), "")
+        known = bool(lines) and all(W.actual(_marks(ln, ln.find(key, end))) for ln in lines)      # 2025A gets a better figure: the rows that none is given for are no forecast
         for ln in lines:
             col, same = ln.find(key, end), ln.of(key)
             before = same[:same.index(col)]
@@ -2757,7 +2789,7 @@ class _More:
         for with_figure in (True, False):             # every figure first, then the rows that are worked out from them, whichever stands on top
             for ln, line, col, last, d, real in rows:
                 x, y = ln.cell(line, col.pos + d), ln.cell(line, last.pos + d) if last else None
-                if (id(x) in by) is with_figure or not with_figure and id(x) not in self.done:
+                if (id(x) in by) is with_figure and (with_figure or not known) or not with_figure and not known and id(x) not in self.done:
                     self._one(ln, line, col, last, d, x, y, by.get(id(x)), real, typed, compare, left)
                     self.done.add(id(x))
         for k, (cell, v, src) in by.items():
@@ -2947,8 +2979,16 @@ class _More:
                 self._as_actuals(ln, line, col, d, x, y, new)
                 return
             left.append(x)
-        elif isinstance(yv, (int, float)) and not (R._is_formula(xv) and self._adds_up(pieces(xv, ln.title), ln, col)):
+        elif isinstance(yv, (int, float)) and not (R._is_formula(xv) and (self._adds_up(pieces(xv, ln.title), ln, col) or self._opens(xv, ln, line, col))):
             left.append(x)
+
+    def _opens(self, text: str, ln: Line, line: int, col: Col) -> bool:
+        """=B8 for the opening cash: what another row ended the period before with. A row that goes on as it was (=B5 in row 5) is a forecast."""
+        ref = pieces(text, ln.title)[1] if self._link(text) is not None else None
+        home = _finds(ref, self.lines) if ref is not None else None
+        hit = home.hit(ref.ends(home.axis)[0][1]) if home is not None else None
+        at = ref.ends("row" if home.axis == "col" else "col")[0][1] if hit is not None else line
+        return hit is not None and hit[0].end < col.end and (home.ws is not ln.ws or at != line)
 
     def _still_read(self, x) -> bool:
         """A formula as it stands now reads the cell."""
