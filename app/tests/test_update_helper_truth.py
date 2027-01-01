@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -226,6 +227,23 @@ def test_a_second_helper_leaves_the_record_of_the_first(monkeypatch, tmp_path):
     finally:
         os.killpg(first.pid, signal.SIGKILL)
         first.wait(timeout=5)
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
+def test_a_helper_gives_up_its_record_before_the_lock(monkeypatch, tmp_path):
+    """With the lock gone first, the next helper could write its number just before this one removed the record."""
+    apps, _, launched = _setup_mac(monkeypatch, tmp_path)
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    lock, removed = apps / ".meshpool.installing", tmp_path / "removed"
+    stubs = _make_stubs(tmp_path, pgrep_body="exit 1")
+    (stubs / "rm").write_text(
+        f'#!/bin/bash\n[ "${{@: -1}}" = {shlex.quote(str(AU.helper_pid_path()))} ] && '
+        f'{{ [ -e {shlex.quote(str(lock))} ] && echo held || echo free; }} >> {shlex.quote(str(removed))}\n'
+        f'exec {shutil.which("rm")} "$@"\n', encoding="utf-8")
+    (stubs / "rm").chmod(0o755)
+    _run_helper(Path(launched[0][-1]), stubs, {}, short_wait=True)
+    assert removed.read_text(encoding="utf-8").split() == ["held"]
+    assert not lock.exists() and not AU.helper_pid_path().exists()
 
 
 @needs_sh

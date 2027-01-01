@@ -8,6 +8,7 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import types
 from pathlib import Path
@@ -627,6 +628,82 @@ def test_a_version_that_was_put_back_is_not_installed_by_a_later_quit(monkeypatc
     if not other_files:
         assert "the old one was put back" in AU._ST["error"]            # Settings says why it waits for the button
         assert AU._ST["state"] == "ready" and AU.begin_apply()["ok"] and len(launched) == 2
+
+
+@pytest.mark.parametrize("between", ["downloads switched off and on", "a day without a network", "replaced while it came"])
+def test_a_version_that_was_put_back_is_known_again_by_its_files(monkeypatch, tmp_path, between):
+    """Each of these took the note away that the version had not started, and a quit installed it."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    now = [1_700_000_000.0]
+    monkeypatch.setattr(AU.time, "time", lambda: now[0])
+    first = state["sha"]
+    if between == "replaced while it came":                             # the checksums were read before, the file came after
+        AU._drop(dict(AU._ST))
+        state["payload"] = b"replacement dmg bytes"
+        state["sha"] = hashlib.sha256(state["payload"]).hexdigest()
+        with monkeypatch.context() as m:
+            m.setattr(U, "_sums", lambda v: {"Meshpool.dmg": first})
+            AU.tick()
+        assert AU._ST["state"] == "ready"
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    _put_back()
+    if between != "replaced while it came":
+        now[0] += AU.BACKOFF_MAX + 1
+        with monkeypatch.context() as m:
+            if between == "a day without a network":
+                def no_network(v):
+                    raise OSError("no network")
+                m.setattr(U, "_sums", no_network)
+            else:
+                m.setattr(AU, "settings", lambda: {"auto_download": False, "install_on_quit": True})
+            AU.tick()
+        assert AU._ST["state"] in ("failed", "available")
+        now[0] += AU.BACKOFF_MAX + 1
+    AU.tick()
+    assert AU._ST["state"] == "ready"
+    _started_again()
+    AU.on_quit()
+    assert len(launched) == 1 and "the old one was put back" in AU._ST["error"]
+
+
+def test_a_mended_release_is_offered_while_the_bad_one_waits(monkeypatch, tmp_path):
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    now = [1_700_000_000.0]
+    monkeypatch.setattr(AU.time, "time", lambda: now[0])
+    assert AU.begin_apply()["ok"]
+    _put_back()
+    now[0] += AU.BACKOFF_MAX + 1
+    AU.tick()
+    AU.tick()                                                          # the same files: nothing is downloaded again
+    n = state["downloads"]
+    assert AU._ST["state"] == "ready" and n == 2
+    state["payload"] = b"replacement dmg bytes"
+    state["sha"] = hashlib.sha256(state["payload"]).hexdigest()
+    AU.tick()
+    assert AU._ST["state"] == "ready" and state["downloads"] == n + 1 and not AU._ST["error"]
+    AU.on_quit()
+    assert len(launched) == 2
+
+
+def test_an_open_settings_page_does_not_bring_back_the_last_result(monkeypatch, tmp_path):
+    """The page had read the last result when the next install removed it, and then wrote it back as seen."""
+    _, _, launched, _ = _setup_mac(monkeypatch, tmp_path)
+    (AU.udir() / "result.json").write_text(json.dumps({"ok": False, "message": "old", "rolled_back": True}), encoding="utf-8")
+    real, was_read, go_on = AU._read_result, threading.Event(), threading.Event()
+
+    def slow():
+        r = real()
+        if threading.current_thread() is page and not was_read.is_set():
+            was_read.set()
+            go_on.wait(1)
+        return r
+    page = threading.Thread(target=lambda: AU.status(consume=True), daemon=True)
+    monkeypatch.setattr(AU, "_read_result", slow)
+    page.start()
+    assert was_read.wait(10) and AU.begin_apply()["ok"]
+    go_on.set()
+    page.join(10)
+    assert not page.is_alive() and not (AU.udir() / "result.json").exists()
 
 
 def test_an_install_cut_off_at_its_start_is_not_blamed_for_an_older_one(monkeypatch, tmp_path):

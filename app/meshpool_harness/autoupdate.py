@@ -94,7 +94,7 @@ WORKING = ("downloading", "verifying", "staging")
 # What is written to state.json. Progress (done, total) and other in-memory-only values are not.
 PERSIST = ("state", "mode", "tag", "latest", "file", "sha256", "sums_fp", "staged", "stage_root", "needs_admin",
            "bundle", "url", "stage", "manual", "error", "message", "fail", "confirmed_at", "install_failures",
-           "attempt", "check_error", "checked_at", "need_installer", "withdrawn_at")
+           "attempt", "check_error", "checked_at", "need_installer", "withdrawn_at", "put_back")
 
 # The fields of one update entry (the download, its files and what happened to it). Cleared when it is dropped.
 _ENTRY = dict(mode=None, file=None, sha256=None, sums_fp=None, staged=None, stage_root=None, stage=None,
@@ -309,12 +309,22 @@ def _resolve_installing(st: dict) -> None:
     r = _read_result() or {}
     msg = (r.get("message") or "").strip() or "The update did not finish."
     n = int(st.get("install_failures") or 0) + 1
+    if r.get("rolled_back"):
+        # The files that did not start, by their own hash. Kept whatever happens to the entry: see _did_not_start.
+        _note(put_back={"sha256": st.get("sha256"), "error": msg})
     if r.get("rolled_back") or not _intact(st):
         _cleanup(st)
         _fail(tag, st.get("latest") or tag.lstrip("v"), st.get("url") or "", msg, sums_fp=st.get("sums_fp"),
               manual=bool(st.get("manual")), rolled_back=bool(r.get("rolled_back")), install_failures=n)
         return
     _go("ready", install_failures=n, error=msg, attempt=None)
+
+
+def _did_not_start(sha) -> bool:
+    """Whether these files are the ones that did not start once, so that the old app was put back. A quit tries them
+    without a window on an empty data folder, so they would pass and stay: only "Restart to update" installs them, which
+    puts the old app back again when they do not start."""
+    return bool(sha) and sha == (_ST.get("put_back") or {}).get("sha256")
 
 
 def _read_settings() -> dict:
@@ -361,15 +371,16 @@ def _last_result(consume: bool = False) -> dict | None:
     """What the helper reported on its last run. Shown to the user once: reading does not mark it seen, only
     ``consume=True`` (the page's own status request) does."""
     p = udir() / "result.json"
-    r = _read_result()
-    if r is None or r.get("seen"):
-        return None
-    if consume:
-        r = dict(r, seen=True)
-        try:
-            fsio.atomic_write_json(p, r)
-        except OSError:
-            pass
+    with _LOCK:                                     # or a result that an install removes meanwhile is written back
+        r = _read_result()
+        if r is None or r.get("seen"):
+            return None
+        if consume:
+            r = dict(r, seen=True)
+            try:
+                fsio.atomic_write_json(p, r)
+            except OSError:
+                pass
     return r
 
 
@@ -796,8 +807,9 @@ OLD_PAT={q(old_pat)}
 REOPEN={1 if reopen else 0}
 NEED_ADMIN={1 if needs_admin else 0}
 cleanup() {{
-  [ "$(cat "$LOCK" 2>/dev/null || true)" = "$$" ] && rm -f "$LOCK" 2>/dev/null || true
+  # The lock goes last: while it is held, no other helper puts its own number in the record.
   [ -n "$HELPER_PID" ] && [ "$(cat "$HELPER_PID" 2>/dev/null || true)" = "$$" ] && rm -f "$HELPER_PID" 2>/dev/null || true
+  [ "$(cat "$LOCK" 2>/dev/null || true)" = "$$" ] && rm -f "$LOCK" 2>/dev/null || true
 }}
 trap 'cleanup' EXIT
 trap 'cleanup; trap - EXIT INT TERM; exit 130' INT
@@ -1196,11 +1208,8 @@ def _pipeline(v: dict, download: bool, manual: bool, ctx: dict) -> None:
     else:
         _go("staging")
         st = dict(mode="mac-swap", file=str(dst), sha256=got, **stage_mac(dst, v, mac_bundle(), work))
-    last = _ST.get("fail") or {}
-    if last.get("rolled_back") and last.get("tag") == v["tag"] and last.get("sums_fp") == ctx["sums_fp"]:
-        # These files did not start once and the old app was put back. A quit tries them without a window, so they would
-        # pass and stay: only "Restart to update" installs them, which puts the old app back again when they do not start.
-        base.update(error=last.get("error") or "")
+    if _did_not_start(got):
+        base.update(error=_ST["put_back"].get("error") or "")
         st["install_failures"] = 1
     _go("ready", **{**base, "confirmed_at": time.time(), "fail": None, "install_failures": 0, "attempt": None, "stage": None,
                     "sums_fp": ctx.get("sums_fp"), **st})
@@ -1219,6 +1228,17 @@ def _code_update(v: dict, base: dict) -> bool:
         _note(need_installer=v["tag"])
         return False
     raise UpdateError(r.get("error") or "The code update failed.")
+
+
+def _mended(s: dict, v: dict) -> bool:
+    """Whether this entry holds files that did not start once, and the release has others now under the same name."""
+    if not _did_not_start(s.get("sha256")):
+        return False
+    try:
+        new = (U._sums(v) or {}).get(Path(s.get("file") or "").name)
+    except Exception:  # noqa: BLE001
+        return False
+    return bool(new) and new != s["sha256"]
 
 
 def _failed_may_wait(v: dict, manual: bool) -> bool:
@@ -1285,9 +1305,9 @@ def tick(force: bool = True, manual: bool = False) -> dict:
         return status()
     if state == "ready":
         if tag == v["tag"]:
-            if _intact(s):
+            if _intact(s) and not _mended(s, v):
                 return status()
-            _drop(s)                                            # M10-04: its files are gone: download again
+            _drop(s)                                            # M10-04: its files are gone, or were mended: download again
         elif U._key(v["tag"]) <= U._key(tag):
             return status()                                     # a ready update newer than the offer: keep it
     if v["kind"] == "dev":
@@ -1395,7 +1415,8 @@ def _start_install(st: dict, reopen: bool = True) -> dict:
     """ready -> installing (saved before anything starts, so a crash or a failed helper is seen at the next start),
     then the helper. The caller holds the install lock."""
     try:
-        (udir() / "result.json").unlink(missing_ok=True)         # before the state says installing: it is about the last install
+        with _LOCK:                                              # before the state says installing: it is about the last install
+            (udir() / "result.json").unlink(missing_ok=True)
     except OSError as e:
         swallowed(e, "autoupdate._start_install")
     _go("installing", attempt={"tag": st.get("tag"), "started": time.time(), "pid": os.getpid(), "reopen": reopen},
