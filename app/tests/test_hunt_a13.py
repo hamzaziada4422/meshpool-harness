@@ -263,3 +263,34 @@ def test_a_picture_left_out_of_a_table_or_heading_is_said(tmp_path, monkeypatch,
         Image.new("RGB", (90, 70), (200, 90, 60)).save(tmp_path / f"p/{n}.jpg")
     answer = getattr(OM, make)(markdown=text, filename="list")[0]
     assert answer.startswith("Saved") and (f"Pictures left out: {said}." in answer if said else "left out" not in answer), answer
+
+
+# ---- a chat that left Skip permissions or Full access ----------------------------------------------------------------------------------------
+def _notes(tmp_path, monkeypatch, modes, **how):
+    """Which of the notes on the mode each message carries, one letter each (Skip, Full, Asks, -), sent in these modes one after the other."""
+    from meshpool_harness.agent import core
+    for k, v in {"MESHPOOL_API_KEY": "test-key-1234", "MESHPOOL_HOME": str(tmp_path / "home"), "MH_LEAN_WORK": how.get("lean", "0")}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    (tmp_path / "proj").mkdir()
+    a = core.Agent(str(tmp_path / "proj"), mode=modes[0], profile="work", emit=lambda e: None, approve=lambda *x, **k: ("no", ""))
+    bodies = []
+    a._post = lambda base, key, body, stream: (bodies.append(body) or {"choices": [{"message": {"content": "Hello."}, "finish_reason": "stop"}], "usage": {}}, False)
+    for i, m in enumerate(modes):
+        a.mode, a.plan, a._is_grader = m, how.get("plan") == i, bool(how.get("grader"))
+        a.messages[1:2] = [dict(x, content=[{"type": "text", "text": x["content"]}]) for x in a.messages[1:2]] if how.get("picture") else a.messages[1:2]
+        a.send(f"say hello {i}")
+    sent = [str(x["content"]) for x in bodies[-1]["messages"] if x["role"] == "user" and "say hello" in str(x["content"])]
+    assert len({str(b["messages"][0]) for b in bodies}) == 1                      # the instructions stay as they are: the cache
+    return "".join("".join(k for k, n in (("S", "Skip permissions is on: the"), ("F", "Full access is on: the"), ("A", "nor Full access is on any more")) if n in s) or "-" for s in sent)
+
+
+@pytest.mark.parametrize("modes,notes,how", [
+    (["skip", "ask", "ask"], "SA-", {}), (["auto", "edits", "ask"], "FA-", {}), (["skip", "ask"], "SA", {"picture": True}),     # down: said once
+    (["skip", "ask", "skip", "skip", "ask"], "SAS-A", {}), (["skip", "auto", "skip"], "SFS", {}),                      # the newest word is the true one
+    (["ask", "edits", "ask"], "---", {}), (["ask", "skip", "skip"], "-S-", {}),                                       # as before
+    (["skip", "ask", "ask"], "S-A", {"plan": 1}), (["skip", "ask"], "--", {"grader": True}),
+    (["skip", "ask", "auto"], "SAF", {"lean": "1"}), (["auto", "ask"], "--", {"lean": "1"}),                          # Codex style: Full access has no note of its own
+])
+def test_the_model_hears_once_that_the_mode_went_down(tmp_path, monkeypatch, modes, notes, how):
+    assert _notes(tmp_path, monkeypatch, modes, **how) == notes

@@ -810,6 +810,8 @@ SKIP_NOTE = ("\n\n\u200b[meshpool] Skip permissions is on: the user wants this d
              "disk, deleting cloud resources) and before a file or something private it read goes to another computer, so just "
              "make the call and meshpool will ask. Use ask_user only for a "
              "fact only the user has (a secret, a choice no file or tool can settle).")
+ASKS_NOTE = ("\n\n\u200b[meshpool] Neither Skip permissions nor Full access is on any more. What was said before about acting without "
+             "asking no longer holds, and the instructions you began with do again, also where they say to ask or confirm first.")
 SKIP_GO = ("[meshpool] Skip permissions is on, so the user has already said yes to everything except real "
            "destruction, which meshpool asks about itself. Do not ask for permission or confirmation: carry on with "
            "the remaining work now and finish the task.")
@@ -5651,16 +5653,19 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             body = ("[Plan mode] Investigate as needed with read-only tools, then reply with a clear, numbered plan "
                     "for the request below. Do not change any files or run commands that change anything; the user "
                     "will review the plan and switch to building.\n\n" + text)
-        note = SKIP_NOTE if self.mode in C.SKIP_MODES else AUTO_NOTE
-        if self.mode in C.FULL_MODES and not self.plan and os.environ.get("MH_AUTO_NOTE", "1") != "0" \
-                and not getattr(self, "_is_grader", False) and not (self._style() and self.mode not in C.SKIP_MODES) \
-                and not any(m.get("role") == "user" and note in str(m.get("content") or "")
-                            for m in self.messages):
+        # the newest of the three notes in the chat (by its first words: a message with a picture is no plain text)
+        said = next((n for m in reversed(self.messages) if m.get("role") == "user" for n in (SKIP_NOTE, AUTO_NOTE, ASKS_NOTE)
+                     if n[3:60] in str(m.get("content") or "")), "")
+        note = SKIP_NOTE if self.mode in C.SKIP_MODES else AUTO_NOTE if self.mode in C.FULL_MODES else ASKS_NOTE if said else ""
+        if note and note != said and not self.plan and os.environ.get("MH_AUTO_NOTE", "1") != "0" \
+                and not getattr(self, "_is_grader", False) and not (self._style() and note == AUTO_NOTE and not said):
             body += note                             # Full access: no check-ins (hidden, like RESUME_NOTE), once per
-                                                     # chat. Codex-style lanes carry approval_policy "never" instead.
+                                                     # chat. Codex-style lanes carry approval_policy "never" instead,
+                                                     # and hear it only when another of the notes stands in the chat.
                                                      # Skip permissions: on every lane, and again once the user moves
                                                      # a chat into it (the system prompt's "ask before" rules stay
-                                                     # byte-stable for the cache, so this note overrides them)
+                                                     # byte-stable for the cache, so this note overrides them).
+                                                     # ASKS_NOTE: once, when the user has left both modes again
         body = self.fit_notes(body)
         if not any(m.get("role") == "user" for m in self.messages) and not getattr(self, "_is_grader", False):
             from meshpool_harness.replytext import language_note
