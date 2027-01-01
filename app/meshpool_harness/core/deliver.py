@@ -180,6 +180,13 @@ def _prose(cand: str) -> bool:
     return "," in c and "/" not in c and "\\" not in c and len(c.split()) > 3
 
 
+def _step_of(end: dict, evs) -> tuple[int, dict]:
+    """(where it stands, the start of the step) of a step's end: by its id, else the last start before it."""
+    at = next((i for i, e in enumerate(evs) if e is end), len(evs))
+    starts = [(i, e) for i, e in enumerate(evs[:at]) if e.get("type") == "tool_start"]
+    return next((x for x in reversed(starts) if end.get("id") and x[1].get("id") == end["id"]), starts[-1] if starts else (at, {}))
+
+
 def paths_in_events(evs, root) -> list[str]:
     """Paths a turn's tool events say they wrote (write_file/edit starts, "Saved X" outputs), as given. Order kept."""
     out: list[str] = []
@@ -198,17 +205,18 @@ def paths_in_events(evs, root) -> list[str]:
 _WROTE = re.compile(r"\b(?:saved|wrote|created|exported|generated|built|written)\b", re.I)
 
 
-def _written_names(evs) -> set[str]:
-    """The names a step said it wrote ("Saved x.docx", write_file), not only named ("File: x.docx", "Output: x.docx",
-    which a script prints about a file it read)."""
-    out = {_base(e.get("summary") or "") for e in evs if e.get("type") == "tool_start"
-           and e.get("name") in ("write_file", "edit", "write", "append_file")}
-    for e in evs:
-        if e.get("type") == "tool_end" and e.get("ok") and e.get("output"):
+def _written_names(evs) -> dict[str, int]:
+    """{name: the step that wrote it last} of the files a step said it wrote ("Saved x.docx", write_file), not of those it only
+    named ("File: x.docx", "Output: x.docx", which a script prints about a file it read)."""
+    out = {}
+    for i, e in enumerate(evs):
+        if e.get("type") == "tool_start" and e.get("name") in ("write_file", "edit", "write", "append_file"):
+            out[_base(e.get("summary") or "")] = i
+        elif e.get("type") == "tool_end" and e.get("ok") and e.get("output"):
             for m in _written(e["output"]):
                 name = _base(m.group(1)).split(" ")[-1]
                 if _WROTE.search(m.group(0)[:len(m.group(0)) - len(name)]):
-                    out |= {_base(m.group(1)), name}
+                    out[_base(m.group(1))] = out[name] = _step_of(e, evs)[0]
     return out
 
 
@@ -782,25 +790,40 @@ def _without_drafts(missing: list, reply: str, made: list[dict], asked: str, ear
 _MOVED = re.compile(r"\b(?:mv|move|move-item|ren|rename|rename-item|rm|del|remove|remove-item|unlink|replace)\b", re.I)
 
 
+# the same by a pattern or a loop, which names no file: "rm Flu*.pdf", os.remove(f) over a glob
+_REMOVES = re.compile(r"\b(?:mv|move|move-item|ren|rename|rename-item|rm|del|remove|remove-item|unlink|rmtree|os\.replace)\b|\s-delete\b", re.I)
+
+
+def _said(path: str, words: str) -> bool:
+    """Is this file named in `words` (_loose): by its name, or by its name without the ending when that is more than one word?"""
+    name = _loose(path)
+    stem = name.rsplit(".", 1)[0]
+    return name in words or " " in stem and stem in words
+
+
 def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked: str = "",
                  since: float = 0.0, given=(), calls: str = "") -> list[dict]:
     """The rows of verified()'s `bad` the person should hear about. `given`, `calls`: as in claims_missing, for a file no
     step said it wrote. A file that is there but empty or damaged always is.
     One a step said it wrote and that does not exist now is not when it was put elsewhere since the turn began
-    (`since`; a script ran in a subfolder), when a step only named it and it is somewhere, when a step moved or deleted it, or when it is a working name a delivered
-    file stands for. Never raises."""
+    (`since`; a script ran in a subfolder), when a step only named it and it is somewhere, when a step moved or deleted it (by its name, or by a pattern after it was
+    made, and neither the reply nor the request names it), or when it is a working name a delivered file stands for. Never raises."""
     try:
         root, known = Path(root), {str(m.get("name", "")).lower() for m in made if m.get("new", True)}
         steps = [part.lower() for e in evs if e.get("type") == "tool_start"
                  for part in re.split(r"&&|[;|\n]", str(e.get("summary") or "")) if _MOVED.search(part)]
         out, gone, wrote = [], [], _written_names(evs)
+        emptied = max((i for i, e in enumerate(evs) if e.get("type") == "tool_start" and _REMOVES.search(str(e.get("summary") or ""))), default=-1)
+        words = re.sub(r"[\s_-]+", " ", f"{reply} {asked}".lower())
         for b in bad:
-            t0 = since if {_base(b["path"]), _base(b["path"]).split(" ")[-1]} & wrote else 0.0
+            at = [wrote[n] for n in (_base(b["path"]), _base(b["path"]).split(" ")[-1]) if n in wrote]
+            t0 = since if at else 0.0
             if b.get("why") != "it does not exist":
                 out.append(b)
             elif not (_exists_somewhere(str(b["path"]), root, known, t0, inside_since=t0)
                       or (not t0 and _theirs((str(b["path"]),), given, calls, since))
-                      or any(_base(b["path"]) in s for s in steps)):
+                      or any(_base(b["path"]) in s for s in steps)
+                      or (at and max(at) <= emptied and not _said(str(b["path"]), words))):
                 gone.append(b)
         keep = _without_drafts([str(b["path"]) for b in gone], reply, made, asked)
         return out + [b for b in gone if str(b["path"]) in keep]

@@ -1,0 +1,35 @@
+"""A customer's office, round 11: what counts as a file of the reply (core/deliver.py)."""
+import pytest
+
+from meshpool_harness.core import deliver as DL
+
+LETTERS = ("Flu letter A.pdf", "Flu letter B.pdf")
+ONE = "All letters.pdf has all of them to print."
+
+
+def _step(name, said, output="[exit 0]", n=0):
+    return [{"type": "tool_start", "id": n, "name": name, "summary": said}, {"type": "tool_end", "id": n, "name": name, "ok": True, "output": output}]
+
+
+def _told(root, *then, reply=ONE, first=()):
+    """The files the person hears about after two letters were made and `then` was run."""
+    (root / "All letters.pdf").write_bytes(b"%PDF-1.4\n" + b"x" * 3000)
+    evs = [*first, *(e for i, f in enumerate(LETTERS) for e in _step("convert_document", f[:-4] + ".docx", f"Saved: {root}/{f}", i + 1)), *then]
+    good, bad = DL.verified([*DL.paths_in_events(evs, root), "All letters.pdf"], root)
+    return [b["path"].rsplit("/", 1)[-1] for b in DL.still_broken(bad, evs, root, good, reply, "each their own letter, and all in one pdf to print")]
+
+
+@pytest.mark.parametrize("command", [
+    "rm Flu*.pdf", 'pdfunite Flu*.pdf "All letters.pdf" && rm Flu*.pdf', 'for f in Flu*.pdf; do rm "$f"; done', "find . -name 'Flu*.pdf' -delete",
+    "python -c \"import glob,os; [os.remove(f) for f in glob.glob('Flu letter *.pdf')]\"", "Remove-Item Flu*.pdf", "mv Flu*.pdf /tmp/x/",
+])
+def test_files_made_on_the_way_and_removed_by_a_pattern_are_no_loss(tmp_path, command):
+    assert _told(tmp_path, *_step("exec_command", command, n=9)) == []
+
+
+def test_a_file_that_was_lost_is_still_told(tmp_path):
+    rm = _step("exec_command", "rm Flu*.pdf", n=9)
+    assert _told(tmp_path) == list(LETTERS)                                                     # nobody of this turn removed it
+    assert _told(tmp_path, first=rm) == list(LETTERS)                                           # the folder was emptied before they were made
+    assert _told(tmp_path, *rm, reply="I made Flu letter A.pdf and the rest.") == [LETTERS[0]]  # the answer promises it
+    assert _told(tmp_path, *rm, reply='The letters are "Flu letter A" and "Flu_letter_B".') == list(LETTERS)
