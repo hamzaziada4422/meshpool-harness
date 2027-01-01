@@ -30,6 +30,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from copy import deepcopy
@@ -2146,16 +2147,32 @@ def _go_on():
     return go_on
 
 
+def _claimed(path: Path) -> Path:
+    """This path, or the next free name when another call took it a moment ago: the file is there, empty, from now on."""
+    while True:
+        try:
+            with open(path, "xb"):
+                return path
+        except FileExistsError:
+            path = _free(path)
+
+
 @contextlib.contextmanager
-def _not_after_stop(path):
-    """A file written in here is not left behind when Stop came meanwhile."""
-    from meshpool_harness.agent.mcp_stdio import Stopped
+def _saving(path):
+    """(the path to write to) A file of this call alone. It is not left behind when Stop comes meanwhile or the writing fails; one of the same ask, which it
+    would have replaced, is then there as before."""
+    path = Path(path)
+    was = path.read_bytes() if path.exists() else None
+    _go_on()()
+    path = path if was is not None else _claimed(path)
     try:
+        yield path
         _go_on()()
-        yield
-        _go_on()()
-    except Stopped:
-        Path(path).unlink(missing_ok=True)
+    except BaseException:
+        if was is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_bytes(was)
         raise
 
 
@@ -2326,12 +2343,11 @@ def _document_grid_now(_path: str, files, questions, answers=None, save_as=None)
     values, note = {}, ""
     if save_as or any(c.state == "formula" for c in t.grid.cells.values()):
         from meshpool_harness import xl_values
-        path = _dest(save_as, "Answers from documents.xlsx", ".xlsx") if save_as else _project() / ".meshpool" / "grid" / "last.xlsx"
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        with _not_after_stop(path):
-            G.to_excel(t.grid, t.corpus, str(path), t.left)
-            xl_values.fill(path, timeout=60)
-        values = G.worked(t.grid, path)
+        with tempfile.TemporaryDirectory(prefix="meshpool-grid-") as own:            # only to work the columns out: of this call alone
+            with _saving(_dest(save_as, "Answers from documents.xlsx", ".xlsx") if save_as else Path(own) / "grid.xlsx") as path:
+                G.to_excel(t.grid, t.corpus, str(path), t.left)
+                xl_values.fill(path, timeout=60)
+                values = G.worked(t.grid, path)
         note = f"\n\nSaved as: {path}. A click on an answer leads to its line on Sources, and from there to the file." if save_as else ""
     text = G.as_text(t, values)
     if not model and any(c.state == "open" for c in t.grid.cells.values()):
@@ -2360,8 +2376,7 @@ def _document_tables_now(_path: str, files, save_as=None):
     got.left = left + got.left
     if not got.tables:
         return f"There is no table in {'this file' if len(found) == 1 else f'these {len(found)} files'}, so no workbook was made." + "".join(f"\n- {x}" for x in got.left), False
-    path = _dest(save_as, "Tables from documents.xlsx", ".xlsx")
-    with _not_after_stop(path):
+    with _saving(_dest(save_as, "Tables from documents.xlsx", ".xlsx")) as path:
         T.to_excel(got, str(path))
     return _capped(T.as_text(got), found[0], "tables") + f"\n\nSaved as: {path}. The sheet Contents leads to each table, and from there to its file.", False
 
