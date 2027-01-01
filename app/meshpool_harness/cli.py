@@ -370,6 +370,30 @@ def _stdin_has_data(explicit: bool) -> bool:
         return False
 
 
+def _piped() -> str:
+    """The text on standard input in its own words: a list in Windows-1256 or UTF-16 (PowerShell) reached the model as junk, and
+    a picture too. ValueError, for the person, when it is no text or its encoding can't be told."""
+    raw = getattr(sys.stdin, "buffer", None)
+    if raw is None:
+        return sys.stdin.read()
+    data = raw.read()
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = "\0"
+    if "\0" in text:
+        from meshpool_harness import docread
+        from meshpool_harness import text_guess as TG
+        enc, text = docread.encoding_of(data)[0], docread.decode_text(data)
+        if not enc.startswith("utf") and "\0" not in text and not TG.reads_right(enc, text.replace("\u00a3", "")):
+            text = data.decode("utf-8", "replace")
+            if text.count("\ufffd") > max(3, len(text) // 200):      # more than the few stray bytes of a log
+                raise ValueError("the encoding of the text on standard input can't be told. Save it as UTF-8 and try again.")
+    if data.startswith(b"%PDF-") or "\0" in text or len(re.findall("[\x01-\x07\x0e-\x1a\x1c-\x1f]", text)) > 3 + len(text) // 50:
+        raise ValueError("what came in on standard input is not text. Name the file in the request instead.")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _stdin_is_console() -> bool:
     """Windows: True when stdin is a real console. Python says isatty() is True for NUL too (what a script gets from
     stdin=DEVNULL), and a prompt then reads end-of-file forever instead of saying a terminal is needed."""
@@ -412,9 +436,8 @@ def _mcp_add_json(args: list) -> int:
               "  optional: \"enabled_tools\": [...] offers only those tools, \"disabled_tools\": [...] hides those",
               file=sys.stderr)
         return 2
-    raw = sys.stdin.read() if args[1] == "-" else args[1]
     try:
-        spec = json.loads(raw)
+        spec = json.loads(_piped() if args[1] == "-" else args[1])
     except ValueError as e:
         print(f"meshpool: not valid JSON: {e}", file=sys.stderr)
         return 2
@@ -619,7 +642,11 @@ def _main(argv=None):
         from meshpool_harness.agent.tui import main as agent_main
         prompt = a.prompt
         if prompt is not None and _stdin_has_data(prompt == "-"):   # cat notes.txt | meshpool -p "summarise this"
-            piped = sys.stdin.read()
+            try:
+                piped = _piped()
+            except ValueError as e:
+                print(f"error: {e}", file=sys.stderr)
+                return 2
             prompt = (prompt + "\n\n" + piped) if prompt not in ("", "-") else piped
         if prompt is not None and not prompt.strip():
             print("error: -p needs a request (an empty one was given)", file=sys.stderr)

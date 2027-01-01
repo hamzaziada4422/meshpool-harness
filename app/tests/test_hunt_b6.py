@@ -447,3 +447,48 @@ def test_schedule_keeps_the_whole_folder_and_refuses_one_or_an_agent_that_is_not
         assert schedule(capsys, "add", "--name", "Y", "--prompt", "p", *args)[0]
     assert [(x["folder"], x["harness"]) for x in AS.tasks()] == [(str((shared / "Reports").resolve()), "meshpool-work")]
     assert schedule(capsys, "update", t["id"], "--folder", "", "--agent", "")[0] == 0 and AS.tasks()[0]["folder"] == ""
+
+
+# ---- meshpool -p with text on standard input ---------------------------------------------------------------------------------
+@pytest.fixture
+def piped(shared, monkeypatch):
+    """run(bytes, prompt): (exit code, the request the agent got or None), as `meshpool -p prompt < file`."""
+    from meshpool_harness import cli
+    from meshpool_harness.agent import tui
+    got = []
+    monkeypatch.setattr(tui, "main", lambda _dir, prompt, *a, **k: got.append(prompt) or 0)
+
+    def run(data: bytes, prompt: str = "sum this up", pipe: bool = False):
+        got.clear()
+        (shared / "in.txt").write_bytes(data)
+        if pipe:
+            at, to = os.pipe()
+            os.write(to, data)
+            os.close(to)
+        with open(at if pipe else shared / "in.txt", encoding="utf-8") as f:
+            monkeypatch.setattr(sys, "stdin", f)
+            return cli._main(["-p", prompt]), (got or [None])[0]
+    return run
+
+
+ARABIC = "فاتورة رقم 12 إلى شركة النور\nالمبلغ المطلوب 4500 جنيه من العميل\n"
+
+
+@pytest.mark.parametrize("data,text", [
+    (ARABIC.encode(), ARABIC), (ARABIC.encode("cp1256"), ARABIC), (ARABIC.encode("utf-16"), ARABIC), (ARABIC.encode("utf-8-sig"), ARABIC),
+    ("Total 12\r\nRent 1,900\r\n".encode("utf-16-le"), "Total 12\nRent 1,900\n"), ("Réunion à 9 h, 40 €\n".encode("cp1252"), "Réunion à 9 h, 40 €\n"),
+    (b"\x1b[31mred\x1b[0m\r\n" * 9, "\x1b[31mred\x1b[0m\n" * 9), (b"ok\n" * 999 + b"\xd8\xff cut\n", "ok\n" * 999 + "\ufffd\ufffd cut\n"),
+])
+def test_piped_text_reaches_the_model_in_its_own_words(piped, data, text):
+    assert piped(data) == (0, "sum this up\n\n" + text)
+    assert piped(data, "-", pipe=True) == (0, text)
+
+
+@pytest.mark.parametrize("data", [
+    b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\1\0" + bytes(range(256)) * 4, b"%PDF-1.7\n1 0 obj << /Type /Catalog >>\n", bytes(range(1, 256)) * 9,
+    "Счёт за аренду офиса за январь, всего 12 тысяч рублей\n".encode("cp1251") * 9,
+])
+def test_a_binary_or_unknown_file_on_standard_input_is_refused(piped, capsys, data):
+    code, request = piped(data)
+    err = capsys.readouterr().err
+    assert code and request is None and err.startswith("error: ") and err.count("\n") == 1
