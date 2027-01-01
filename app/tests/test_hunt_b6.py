@@ -379,3 +379,14 @@ def test_schedule_run_waits_for_the_task_and_says_how_it_ended(shared, monkeypat
     assert got[0] == code and says in got[1] and "chat: " in got[1]
     assert (shared / "brief.md").exists() == (how == "answers")
     A.LIVE.clear()
+
+
+def test_schedule_run_in_the_terminal_session_neither_waits_nor_makes_it_unattended(shared, monkeypatch):
+    from meshpool_harness import assistant as AS
+    from meshpool_harness import cli_app
+    from meshpool_harness.ui import agent_api as A
+    monkeypatch.setattr(A, "run_scheduled", lambda t: "chat-1")
+    monkeypatch.delenv("MESHPOOL_HEADLESS", raising=False)
+    t = AS.add_task("Brief", "write the brief", "daily")
+    assert cli_app.run_text(["schedule", "run", t["id"]]) == (0, "run: started\nchat: chat-1")
+    assert "MESHPOOL_HEADLESS" not in os.environ

@@ -95,6 +95,7 @@ TOPICS = {
                  "no prompt, reply or tool text unless MH_OTEL_CONTENT=1. Nothing is sent without the endpoint.",
 }
 INTERNAL = {"app", "acp"}
+_SESSION: list = []                    # not empty while a command runs inside the terminal session (run_text)
 
 
 def _out(obj, as_json: bool, lines=None):
@@ -379,6 +380,10 @@ def _schedule(a):
         r = AS.api_action(dict(body, action="task_update", id=_need(pos, 1, "schedule")[0]))
     elif sub == "delete":
         r = AS.api_action({"action": "task_delete", "id": _need(pos, 1, "schedule")[0]})
+    elif sub == "run" and _SESSION:                          # /schedule run: the terminal goes on, and so does the run
+        r = AS.api_action({"action": "task_run", "id": _need(pos, 1, "schedule")[0]})
+        _out(r, js, ["run: started", f"chat: {r['thread']}"])
+        return 0
     elif sub == "run":                                       # this program ends after it, so it waits for the run
         from meshpool_harness import scheduler_os as SO
         sid, why = SO.run_now(_need(pos, 1, "schedule")[0])
@@ -566,6 +571,10 @@ def main(argv) -> int:
 def run_text(argv) -> tuple[int, str]:
     """The same handlers for the terminal's slash commands: (exit code, what they printed)."""
     buf, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
-        rc = main(argv)
+    _SESSION.append(1)
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            rc = main(argv)
+    finally:
+        _SESSION.pop()
     return rc, (buf.getvalue() + err.getvalue()).rstrip()
