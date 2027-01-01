@@ -173,7 +173,7 @@ def test_rows_added_together_come_out_as_one_by_one(tmp_path, monkeypatch, case)
         msg = edit(p, *ops[:3], {"op": "set_cell", "cell": "A2", "value": "Flat"}, *ops[3:])
         ws = openpyxl.load_workbook(p).active
         got.append((rows(p), [t.ref for t in ws.tables.values()], [c.number_format for c in ws["B"]],
-                    re.sub(r"(total in row|cell B)\s?\d+", r"\1", msg.split("needed. ")[-1])))
+                    re.sub(r"(total in row|cell B)\s?\d+", r"\1", msg.replace(str(d), ""))))
     assert got[0] == got[1]
 
 
