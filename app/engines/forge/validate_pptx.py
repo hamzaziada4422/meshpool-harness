@@ -1810,9 +1810,9 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         failures = [f for f in failures if not _template_owned(f)]
     ran = RULES + _VRULES + _TRULES + ["P42"] + (["P30"] if follows else [])
     if any_maker and provenance is None and storyline is None:
-        from .own_layout import WRONG, past_edge, wrong
+        from .own_layout import ASKED, WRONG, past_edge, wrong
         failures += [F("P1", "off_slide", said, slide=n, shape=name) for n, name, said in past_edge(m)]
-        failures, ran = [f for f in failures if wrong(f)], [r for r in ran if r in WRONG]
+        failures, ran = [f for f in failures if wrong(f) or f.get("check") in ASKED], [r for r in ran if r in WRONG]
     rules_status = summarize(failures, ran)
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks

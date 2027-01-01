@@ -320,8 +320,8 @@ def _p24(n, sl, out):
         out.append(F("P24", "empty_box", f"Slide {n}: {'; '.join(empty[:3])}. Fill it or drop it.", slide=n,
                      measured=len(empty), fix_scope="renderer"))
     if holes:                                             # a net, VAT or total row has no owner and no price for one piece: only a
-        # person can say whether something is missing, so this is a question and never sent back (own_layout.WRONG)
-        out.append(F("P24", "empty_cell", f"Slide {n}: {'; '.join(holes[:3])}. Is that on purpose?", slide=n,
+        # person can say whether something is missing, so this is a question (own_layout.ASKED), never sent back
+        out.append(F("P24", "empty_cell", f"Slide {n}: {'; '.join(holes[:3])}{f'; and {len(holes) - 3} more columns' if len(holes) > 3 else ''}. Is that on purpose?", slide=n,
                      measured=len(holes), severity="info", fix_scope="renderer"))
 
 

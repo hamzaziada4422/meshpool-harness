@@ -84,6 +84,9 @@ WRONG = {"P0": None, "P1": None, "P2": None, "P3": {"table_as_picture"}, "P5": {
          "P25": {"cut_sentence"}, "P28": None, "P33": None, "P34": None, "P35": None, "P36": None, "P38": None, "P42": None, "P43": None}
 
 
+ASKED = {"empty_cell"}                                # no fault: a question to whoever reads the check (findings.report), in any deck
+
+
 def not_engine_made(path, jobs=None) -> bool:
     """No plan of the slides engine lies with this deck, and none of the chat's runs (jobs: their folder) made it."""
     from .integrity import sidecar_path

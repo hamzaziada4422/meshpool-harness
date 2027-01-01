@@ -559,4 +559,26 @@ def test_empty_cells_of_a_table_are_a_question_and_never_sent_back(tmp_path, row
     said = [f for f in out if "table column" in f["message"]]
     assert len(said) == 1 and named in said[0]["message"] and said[0]["message"].endswith("Is that on purpose?") and "Fill it" not in said[0]["message"]
     assert said[0]["severity"] == "info"
-    assert report({"rules": {"P24": "warn"}, "failures": said}, said) == "Nothing to put right."
+    told = report({"rules": {"P24": "warn"}, "failures": said}, said)
+    assert told.startswith("Nothing to put right.\nQuestions, no faults") and told.count("Is that on purpose?") == 1 and named in told
+
+
+@pytest.mark.parametrize("any_maker", [True, False])
+def test_the_question_about_an_empty_cell_reaches_the_writer_once_apart_from_the_faults(tmp_path, any_maker):
+    """The last row lacks its owner. Main called it a fault; then it was told to nobody, in a deck a script drew not even found."""
+    from engines.forge import tools as T
+    from engines.forge import validate_pptx as V
+    from engines.forge.findings import ASKS, counts
+    from meshpool_harness import office_finish as OF
+    p = str(_hand_table(tmp_path / "t.pptx", _ASKS[:3] + [["Nurse", "-7", "Call list", ""]]))
+    res = V.validate(p, render=False, any_maker=any_maker)
+    text = V.report_text(res)
+    faults, _, questions = text.partition(ASKS)
+    assert text.count("'Owner'") == 1 and "'Owner' has empty cells in row 3. Is that on purpose?" in questions and counts(text)["failed"] == 0
+    assert res["rules"]["P24"] == "warn"
+    out = {"fails": [], "unchecked": []}
+    OF._forge(res, out)
+    assert not [x for x in out["fails"] if x.get("check") == "empty_cell"]                    # nothing goes back for it at the end of the turn
+    if any_maker:
+        said, _bad = T.check_deck(p, render=False)
+        assert said.startswith("Nothing to put right.\n" + ASKS) and said.count("'Owner'") == 1 and "to repair the file" not in said
