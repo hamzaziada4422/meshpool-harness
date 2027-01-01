@@ -30,7 +30,8 @@ _FILE = frozenset("csv tsv pdf doc docx xls xlsx xlsm xlsb ppt pptx odt ods odp 
 _FILE_OR_DOMAIN = frozenset(("zip", "md", "pub", "mov"))         # "ana@acme.md" is an address, "ana@acme.io.md" may be a file
 _SPELLED_MARK = re.compile(r"\\u005b((?:email|ssn)-\d{1,6})(?:\\u005d|\])|\[((?:email|ssn)-\d{1,6})\\u005d", re.I)
 _LONGEST = len("[email-999999]")
-# row[EMAIL-1], f()[EMAIL-1] and rows[0][EMAIL-1] are code. What only looks so: the end of "\\n", "\\x0a", "%3A" or a colour code
+# row[EMAIL-1], f()[EMAIL-1] and rows[0][EMAIL-1] are code; [email-1], spelled as we write it, always stands for the value.
+# What only looks like code: the end of "\\n", "\\x0a", "%3A" or a colour code
 _CODE = re.compile(r"(?:[A-Za-z0-9]_*|[)\]])\Z")           # not "_[email-1]_": that is text in italics
 _NO_CODE = re.compile(r"(?:\\(?:[A-Za-z]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;]*[A-Za-z])\Z")
 _IN_JSON = re.compile(r'(?:[^"\\]|\\.)*\Z', re.S)
@@ -89,7 +90,6 @@ class PrivateWords:
         self._mark: dict[tuple[str, str], str] = {}      # (kind, value) -> its placeholder
         self._value: dict[str, str] = {}                 # placeholder -> value
         self._next: dict[str, int] = {}
-        self._behind: set[tuple[str, str]] = set()       # (")", placeholder): a value that really stood right behind one
         self._own: set[str] = set()                      # placeholder-like words that came from the person or a file
         self._seen: OrderedDict = OrderedDict()
         self._said: OrderedDict = OrderedDict()          # replies with an escape in them: with the values -> as written
@@ -104,8 +104,9 @@ class PrivateWords:
                     self._said.popitem(last=False)
             return self._said.get(shown)
 
-    def _is_code(self, before: str, mark: str) -> bool:
-        return _CODE.search(before) is not None and (before[-1], mark.lower()) not in self._behind and not _NO_CODE.search(before)
+    @staticmethod
+    def _is_code(before: str, mark: str) -> bool:
+        return mark != mark.lower() and _CODE.search(before) is not None and not _NO_CODE.search(before)
 
     def _put(self, text: str, start: int = 0, before=_before, write=str) -> str:
         """text from start on, with the values in the place of our placeholders."""
@@ -121,13 +122,7 @@ class PrivateWords:
         return "".join(out) + text[at:]
 
     # ---- out
-    def _assign(self, kind: str, value: str, before: str = "") -> str:
-        mark = self._word(kind, value)
-        if _CODE.search(before):
-            self._behind.add((before[-1], mark))
-        return mark
-
-    def _word(self, kind: str, value: str) -> str:
+    def _assign(self, kind: str, value: str) -> str:
         key = (kind, value)
         mark = self._mark.get(key)
         if mark is None:
@@ -160,10 +155,10 @@ class PrivateWords:
                 return m.group(0)
             lead = _LEAD.match(m.group(1)).group(0)
             address = m.group(0)[len(lead):]
-            return m.group(0) if _unclear(m, lead, address) else lead + self._assign("email", address, lead or _before(s, m.start()))
+            return m.group(0) if _unclear(m, lead, address) else lead + self._assign("email", address)
         if self.level == "all":
             s = R._EMAIL.sub(one, s)
-        return R._SSN.sub(lambda m: self._assign("ssn", m.group(0), _before(m.string, m.start())), s)
+        return R._SSN.sub(lambda m: self._assign("ssn", m.group(0)), s)
 
     def hide(self, text: str) -> str:
         """text with each personal value as its placeholder. The same value gets the same one for the whole chat: what was

@@ -1,5 +1,6 @@
 """A word in brackets that is code stays code: row[EMAIL-1] is a place in a list, not the address the chat knows."""
 import json
+import re
 
 import pytest
 
@@ -21,12 +22,12 @@ def _words():
     return w
 
 
-CODE = ["x = row[EMAIL-1]", "x = row[email-1]", "a = d2[SSN-1]", "b = rows_[EMAIL-1]", "b = rows__[EMAIL-1]", "c = rows()[EMAIL-1]",
-        "d = rows[0][EMAIL-1]", "e = rows[EMAIL-1][SSN-1]", "f = {}\ng = f.get(k)[ssn-1] + 1"]
+CODE = ["x = row[EMAIL-1]", "x = row[Email-1]", "a = d2[SSN-1]", "b = rows_[EMAIL-1]", "b = rows__[EMAIL-1]", "c = rows()[EMAIL-1]",
+        "d = rows[0][EMAIL-1]", "e = rows[EMAIL-1][SSN-1]", "f = {}\ng = f.get(k)[SSN-1] + 1"]
 TEXT = ["[email-1]", "Write to [email-1].", "mailto:[email-1]", "<[email-1]>", "'[email-1]'", "To:\n[email-1]", "a=[email-1],[ssn-1]",
         "\u0625\u0644\u0649[email-1]", "alex\u674e[email-1]", r'print("To:\n[email-1]")', r'print("a\t[ssn-1]")',
         r"echo -e '\033[1m[email-1]\033[0m'", "\x1b[1m[email-1]", "?to%3A[email-1]", "[email-1][ssn-1]", "{name}[email-1]",
-        "See _[email-1]_ now", "__[email-1]__ or *[ssn-1]*", "_[email-1]"]
+        "See _[email-1]_ now", "__[email-1]__ or *[ssn-1]*", "_[email-1]", "x[email-1]", "7[ssn-1]", "(1)[email-1]", "Mail [EMAIL-1] or [Ssn-1].", r'print("To:\n[EMAIL-1]")']
 
 
 @pytest.mark.parametrize("code", CODE)
@@ -43,7 +44,7 @@ def test_code_is_left_as_the_model_wrote_it(code):
 @pytest.mark.parametrize("text", TEXT)
 def test_a_placeholder_in_text_still_becomes_the_value(text):
     w = _words()
-    want = text.replace("[email-1]", MAIL).replace("[ssn-1]", SSN)
+    want = re.sub(r"(?i)\[ssn-1\]", SSN, re.sub(r"(?i)\[email-1\]", MAIL, text))
     assert w.show(text) == want
     assert json.loads(w.show_arguments(json.dumps({"text": text}))) == {"text": want}
     assert json.loads(w.show_arguments(json.dumps({"text": text}, ensure_ascii=False))) == {"text": want}
