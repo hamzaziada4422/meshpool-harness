@@ -3427,7 +3427,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     done[-1] += before
             done += XE.settle(wb)
             XE.full_names(wb)
-            done += XE.rename_columns(wb, heads) + XR.not_taken_in(wb)
+            done += XE.rename_columns(wb, heads) + XR.not_taken_in(wb) + XR.formulas_left_out(wb)
             for ws in fresh:
                 XE.refit(ws, None)
             broken = _broken_formulas(wb)

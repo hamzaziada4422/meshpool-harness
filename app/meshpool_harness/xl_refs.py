@@ -438,6 +438,36 @@ def not_taken_in(wb) -> list[str]:
     return out
 
 
+def formulas_left_out(wb) -> list[str]:
+    """Cells left empty in a line that an edit put between two others (ws.new_rows), where both of those have the same formula: a product
+    put into a stock list had no balance, and the total left it out. Said, never filled: it may be empty on purpose."""
+    from openpyxl.formula.translate import Translator
+    from openpyxl.utils import get_column_letter as L
+
+    from meshpool_harness import xl_edit as XE
+    out = []
+    for ws in wb.worksheets:
+        new = set(getattr(ws, "new_rows", None) or ())
+        runs = [[r] for r in sorted(new) if r - 1 not in new]
+        for run in runs:
+            while run[-1] + 1 in new:
+                run.append(run[-1] + 1)
+            a, b = run[0], run[-1]
+            if a < 2:
+                continue
+            up, down = (XE._row_values(ws, r, range(1, ws.max_column + 1)) for r in (a - 1, b + 1))
+            before = RowMap(a, a - b - 1)                   # as they read without the new rows
+            same = [c for c, v in up.items() if isinstance(v, str) and isinstance(w := down.get(c), str) and _is_formula(v) and _is_formula(w) and
+                    Translator(_move(v, ws.title, ws.title, before), f"{L(c)}{a - 1}").translate_formula(f"{L(c)}{a}") == _move(w, ws.title, ws.title, before)]
+            for r in run if same else ():
+                cells = XE._row_values(ws, r, range(1, ws.max_column + 1))
+                empty = [f"{L(c)}{r}" for c in same if c not in cells and type(ws._cells.get((r, c))).__name__ != "MergedCell"]
+                if empty and XE._has_figure(cells) and not XE._is_total(ws, r, cells):
+                    out.append(f"{', '.join(empty[:12])}{' and more' if len(empty) > 12 else ''} on {ws.title} {'is' if len(empty) == 1 else 'are'} empty; "
+                               f"rows {a - 1} and {b + 1} have a formula there. If row {r} is a line like those, set_cell them too")
+    return out[:6]
+
+
 def _first_row(ws) -> int:
     m = re.search(r"\d+", ws.sheet_view.topLeftCell or "")
     return int(m.group()) if m else 1
