@@ -27,7 +27,7 @@ from openpyxl.utils.cell import column_index_from_string, get_column_letter, ran
 
 from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
-from .ooxml_check import check as ooxml_check
+from .ooxml_check import Locked, check as ooxml_check
 from .plain_budget import adds_days, gives_date, is_check, is_plain_budget, literals, said_in, verdict
 from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
@@ -304,6 +304,8 @@ def _opens_cleanly(path, failures):
     """X0: the file opens in Office without a repair prompt (schema + cross-part checks, ooxml_check.py)."""
     try:
         r = ooxml_check(path)
+    except Locked:
+        raise
     except Exception as e:  # a file we cannot even unzip
         failures.append(F("X0", "package", f"Not a readable Office package: {e}", fix_scope="renderer"))
         return

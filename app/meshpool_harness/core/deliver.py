@@ -76,7 +76,8 @@ _URL_RX = re.compile(r"https?://\S+")
 
 
 def check_file(path) -> dict:
-    """{ok, size, why}: exists, non-empty, and a real container for its type. why is a plain sentence when not ok."""
+    """{ok, size, why}: exists, non-empty, and a real container for its type. why is a plain sentence when not ok, or when it
+    could not be looked into: a file with a password is a good file."""
     p = Path(path)
     try:
         if not p.exists():
@@ -89,6 +90,9 @@ def check_file(path) -> dict:
         ext = p.suffix.lower()
         if ext in _ZIPPED:
             if not zipfile.is_zipfile(p):
+                from meshpool_harness.docread import ole_kind
+                if ole_kind(p) == "encrypted":
+                    return {"ok": True, "size": n, "why": "it has a password, so it could not be checked"}
                 return {"ok": False, "size": n, "why": "it is not a valid Office file"}
         elif ext == ".pdf":
             with open(p, "rb") as f:

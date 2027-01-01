@@ -29,7 +29,7 @@ from pathlib import Path
 from .common import ARABIC, AR_WORDS, load_rules, soffice_convert, summarize
 from .common import candidates as _candidates, numbers as _numbers  # one extractor (render records with it)
 from .common import failure as F
-from .ooxml_check import check as ooxml_check
+from .ooxml_check import Locked, check as ooxml_check
 from .measure_pptx import measure, public
 from meshpool_harness.core.swallowed import swallowed
 
@@ -1082,6 +1082,8 @@ def _opens_cleanly(path, failures):
     """P0: the file opens in Office without a repair prompt (schema + cross-part checks, ooxml_check.py)."""
     try:
         r = ooxml_check(path)
+    except Locked:
+        raise
     except Exception as e:  # a file we cannot even unzip
         failures.append(F("P0", "package", f"Not a readable Office package: {e}", fix_scope="renderer"))
         return

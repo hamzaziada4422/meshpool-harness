@@ -256,6 +256,9 @@ def final_gate(path: str | Path, jobs: str | Path | None = None, sent=()) -> dic
     ext = p.suffix.lower()
     if ext not in (".pptx", ".xlsx", ".xlsm", ".docx"):
         return {"file": p.name, "status": "not_run", "why": "this kind of file has no check"}
+    from meshpool_harness.docread import ole_kind
+    if ole_kind(p) == "encrypted":
+        return {"file": p.name, "status": "not_run", "why": "it has a password, so it could not be checked"}
     with tempfile.TemporaryDirectory(prefix="mh-gate-") as td:
         d = Path(td) / p.name
         shutil.copy2(p, d)

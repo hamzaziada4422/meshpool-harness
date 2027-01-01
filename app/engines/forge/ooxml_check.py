@@ -172,7 +172,12 @@ def _tables(root, part, problems):
 _CHART = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 
 
+class Locked(ValueError):
+    """The file has a password. Nothing can be said of it: called damaged, it was sent back to be written again, without the password."""
+
+
 def check(path, schemas: str | None = None, _name: str | None = None) -> dict:
+    """What is wrong with the file (the head of this module). Raises Locked for a file with a password."""
     try:
         if isinstance(path, (str, bytes, os.PathLike)):
             with open(path, "rb") as fh:                   # read once: no handle stays open (Windows locks it)
@@ -180,6 +185,9 @@ def check(path, schemas: str | None = None, _name: str | None = None) -> dict:
         else:
             z = zipfile.ZipFile(path)
     except zipfile.BadZipFile:
+        from meshpool_harness.docread import ole_kind
+        if isinstance(path, (str, os.PathLike)) and ole_kind(Path(path)) == "encrypted":
+            raise Locked("it has a password, so it could not be checked") from None
         return {"ok": False, "schema_validation": "skipped", "parts_validated": 0,
                 "problems": [{"part": str(_name or (Path(path).name if isinstance(path, (str, os.PathLike)) else "package")), "check": "zip",
                               "detail": "not a valid Office file (the zip container is unreadable)"}]}
