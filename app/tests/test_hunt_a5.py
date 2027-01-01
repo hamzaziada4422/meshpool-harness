@@ -99,3 +99,42 @@ def test_the_other_ways_into_a_project(office, how):
     mine = s.attachments_dir() / "knowledge" / "Survey.txt"
     assert (f"- Survey.txt ({mine})" in said and mine.read_text() == SURVEY) if how != "incognito" else \
         ("Survey.txt" not in said and not mine.exists())
+
+
+# ---------- which passages of a project's files go with the question -----------------------------------------------------------------------
+def _book(filler: str, hit: str) -> bytes:
+    return "\n\n".join([f"{i}. " + filler * 6 for i in range(1, 30)] + [hit] + [f"{i}. " + filler * 6 for i in range(31, 60)]).encode()
+
+
+@pytest.mark.parametrize("filler, hit, asked", [
+    ("The manager looks after the stairs and reports each quarter. ", "Penalty for late delivery: 2 per cent a week.", "what is the penalty for late delivery?"),
+    ("يلتزم المدير بنظافة السلالم ويقدم تقريراً كل ربع سنة. ", "غرامة التأخير في التسليم: ٢٪ عن كل أسبوع.", "كم غرامة التأخير في التسليم؟"),
+    ("Управляющий следит за чистотой лестниц и отчитывается раз в квартал. ", "Штраф за просрочку поставки: 2 процента в неделю.", "какой штраф за просрочку поставки?"),
+    ("Ο διαχειριστής φροντίζει τις σκάλες και αναφέρει κάθε τρίμηνο. ", "Ποινική ρήτρα καθυστέρησης: 2 τοις εκατό την εβδομάδα.", "ποια είναι η ποινική ρήτρα καθυστέρησης;"),
+    ("管理人负责楼梯并每季度报告。", "逾期交货违约金：每周百分之二。", "逾期交货的违约金是多少？")], ids=["English", "Arabic", "Russian", "Greek", "Chinese"])
+def test_the_clause_asked_for_goes_along_in_every_script(office, filler, hit, asked):
+    pid = office.project()
+    PS.knowledge_add(pid, "contract.txt", _book(filler, hit))
+    got = PS.knowledge_context(pid, asked)
+    assert hit in got and got == PS.knowledge_context(pid, asked)                   # and the same each time
+
+
+def test_a_file_with_the_common_words_in_every_paragraph_doesnt_push_out_the_answer(office):
+    pid, asked = office.project(), "what does the surveyor say about the roof over block C? quote the sentence"
+    rules = "\n\n".join(f"{i}. Nobody may say that the roof of a block is theirs; block C has a sentence on the roof. " + "Ask the office. " * 60 for i in range(40))
+    PS.knowledge_add(pid, "Minutes 2023.txt", rules.encode())
+    PS.knowledge_add(pid, "Survey 2026.txt", ("\n\n".join(["The stairs are sound. " * 50] * 40) + "\n\nSlates are missing over block C, and the surveyor puts the roof at 186,400.").encode())
+    got = PS.knowledge_context(pid, asked)
+    assert "186,400" in got and "[Minutes 2023.txt, passage" in got                 # the room is shared
+    for i in range(5):                                                              # short notes don't take all of it either
+        PS.knowledge_add(pid, f"A note {i}.txt", (f"Note {i}. " + "Bins go out on Monday. " * 60).encode())
+    assert "186,400" in PS.knowledge_context(pid, asked)
+    assert all(f"[A note {i}.txt]" in PS.knowledge_context(pid, "hello") for i in range(4))         # nothing else to show: as many as fit
+
+
+def test_a_file_that_has_the_whole_answer_keeps_its_passages(office):
+    pid = office.project()
+    PS.knowledge_add(pid, "Lease.txt", "\n\n".join(f"Dilapidations under the lease, part {i}. " + "Plain words here. " * 55 for i in range(4)).encode())
+    PS.knowledge_add(pid, "Diary.txt", "\n\n".join(f"Day {i}: read the lease. " + "Plain words here. " * 60 for i in range(20)).encode())
+    got = PS.knowledge_context(pid, "what are the dilapidations under the lease?")
+    assert got.count("[Lease.txt, passage") >= 3

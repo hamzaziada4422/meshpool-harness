@@ -20,6 +20,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import math
 import re
 import shutil
 import threading
@@ -554,12 +555,23 @@ def knowledge_path(pid: str, name: str) -> Path:
     return p
 
 
-_STOP = {"the", "and", "for", "with", "that", "this", "what", "when", "which", "who", "how", "are", "was", "you",
-         "your", "can", "will", "from", "have", "has", "not", "all", "any", "but", "our", "about", "into", "please"}
-
-
-def _terms(t: str) -> set:
-    return {w for w in re.findall(r"[a-z0-9]{3,}", (t or "").lower()) if w not in _STOP}
+def _scores(task: str, passages: list[str]) -> list[float]:
+    """How much of the question each passage has. Words of every script, by their stems (finder/language.py); a word that
+    few passages have says more than one that stands in all of them."""
+    from meshpool_harness.finder import language as L
+    asked = list(dict.fromkeys(frozenset(L.forms(w)) for w in L.words(task or "", asked=True) if not L.small(w)))
+    met: dict[str, frozenset] = {}                         # a piece of text between two spaces -> the asked words it has
+    found = []
+    for c in passages:
+        has: set = set()
+        for t in set(c.split()) if asked else ():
+            if t not in met:
+                stems = {f for w in L.words(t) for f in L.forms(w)}
+                met[t] = frozenset(k for k, forms in enumerate(asked) if forms & stems)
+            has |= met[t]
+        found.append(has)
+    n = [sum(k in has for has in found) for k in range(len(asked))]
+    return [sum(math.log((len(passages) + 1) / n[k]) for k in sorted(has)) for has in found]
 
 
 def knowledge_context(pid: str, task: str = "", at: dict | None = None) -> str:
@@ -577,35 +589,33 @@ def knowledge_context(pid: str, task: str = "", at: dict | None = None) -> str:
     for n in names:
         e = idx[n]
         lines.append(f"- {n}" + (f" ({at[n]})" if n in at else "") + (f": {e['head']}" if e.get("head") else " (no text could be read from it)"))
-    budget = CTX_FILES
-    body = []
-    big = []
-    for n in names:
-        e = idx[n]
-        chunks = e.get("chunks") or []
-        if e.get("chars", 0) and e["chars"] <= CTX_WHOLE and budget > 0:
-            t = "\n\n".join(chunks)[:budget]
-            body.append(f"[{n}]\n{t}")
-            budget -= len(t)
-        else:
-            big += [(n, i, c) for i, c in enumerate(chunks)]
-    q = _terms(task)
-    if big and budget > 0:
-        scored = []
-        for n, i, c in big:
-            s = len(q & _terms(c)) if q else 0
-            scored.append((-s, n.lower(), i, n, c))
-        scored.sort()
-        picked = [x for x in scored if x[0] < 0] or scored[:2]
-        used = []
-        for _, _, i, n, c in picked:
-            if budget < 200:
-                break
-            c = c[:budget]
-            used.append((n, i, c))
-            budget -= len(c)
-        for n, i, c in sorted(used, key=lambda x: (x[0].lower(), x[1])):
-            body.append(f"[{n}, passage {i + 1}]\n{c}")
+    small = {n for n in names if 0 < idx[n].get("chars", 0) <= CTX_WHOLE}
+    pool = [(n, i, c) for n in names for i, c in enumerate(["\n\n".join(idx[n].get("chunks") or [])] if n in small else idx[n].get("chunks") or [])]
+    score = _scores(task, [c for _, _, c in pool])
+    big = [k for k, x in enumerate(pool) if x[0] not in small]
+    hits = [k for k in big if score[k] > 0]
+    whole = sorted((k for k in range(len(pool)) if pool[k][0] in small), key=lambda k: (-score[k], k))
+    left, used = CTX_FILES, {}
+
+    def take(k: int, room: int) -> None:
+        nonlocal left
+        used[k] = pool[k][2][:room]
+        left -= len(used[k])
+    for k in whole:                                        # small files whole, at most half of the room while a larger one has an answer too
+        if left > 0 and (not hits or CTX_FILES - left + len(pool[k][2]) <= CTX_FILES // 2):
+            take(k, left)
+    hits = hits or big[:2]
+    had: dict[str, int] = {}
+    while hits and left >= 200:                            # the best passage first; each one a file has given makes its next count less
+        k = max(hits, key=lambda k: (score[k] / (1 + had.get(pool[k][0], 0)), -k))
+        hits.remove(k)
+        had[pool[k][0]] = had.get(pool[k][0], 0) + 1
+        take(k, left)
+    for k in whole:
+        if left > 0 and k not in used:
+            take(k, left)
+    body = [f"[{pool[k][0]}" + ("" if pool[k][0] in small else f", passage {pool[k][1] + 1}") + f"]\n{used[k]}"
+            for k in sorted(used, key=lambda k: (pool[k][0] not in small, k))]
     return "\n".join(lines) + ("\n\n" + "\n\n".join(body) if body else "")
 
 
