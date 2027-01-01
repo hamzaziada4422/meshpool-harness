@@ -1,6 +1,7 @@
 """A word in brackets that is code stays code: row[EMAIL-1] is a place in a list, not the address the chat knows."""
 import json
 import re
+import time
 
 import pytest
 
@@ -23,11 +24,12 @@ def _words():
 
 
 CODE = ["x = row[EMAIL-1]", "x = row[Email-1]", "a = d2[SSN-1]", "b = rows_[EMAIL-1]", "b = rows__[EMAIL-1]", "c = rows()[EMAIL-1]",
-        "d = rows[0][EMAIL-1]", "e = rows[EMAIL-1][SSN-1]", "f = {}\ng = f.get(k)[SSN-1] + 1"]
+        "d = rows[0][EMAIL-1]", "e = rows[EMAIL-1][SSN-1]", "f = {}\ng = f.get(k)[SSN-1] + 1", 'x = {0: "ok"}[EMAIL-1]']
 TEXT = ["[email-1]", "Write to [email-1].", "mailto:[email-1]", "<[email-1]>", "'[email-1]'", "To:\n[email-1]", "a=[email-1],[ssn-1]",
         "\u0625\u0644\u0649[email-1]", "alex\u674e[email-1]", r'print("To:\n[email-1]")', r'print("a\t[ssn-1]")',
         r"echo -e '\033[1m[email-1]\033[0m'", "\x1b[1m[email-1]", "?to%3A[email-1]", "[email-1][ssn-1]", "{name}[email-1]",
-        "See _[email-1]_ now", "__[email-1]__ or *[ssn-1]*", "_[email-1]", "x[email-1]", "7[ssn-1]", "(1)[email-1]", "Mail [EMAIL-1] or [Ssn-1].", r'print("To:\n[EMAIL-1]")']
+        "See _[email-1]_ now", "__[email-1]__ or *[ssn-1]*", "_[email-1]", "x[email-1]", "7[ssn-1]", "(1)[email-1]", "Mail [EMAIL-1] or [Ssn-1].", r'print("To:\n[EMAIL-1]")',
+        r'print("To:\012[EMAIL-1]")', "[email-1]" + "[SSN-1]" * 20]
 
 
 @pytest.mark.parametrize("code", CODE)
@@ -55,6 +57,13 @@ def test_a_line_that_begins_with_a_placeholder_in_the_json_of_a_call():
     assert w.show_arguments(r'{"text": "To:\n[email-1]\t[ssn-1]"}') == r'{"text": "To:\n' + MAIL + r'\t' + SSN + '"}'
     assert w.show_arguments(r'{"text": "x = row[EMAIL-1]\n[email-1]') == r'{"text": "x = row[EMAIL-1]\n' + MAIL      # cut off
     assert json.loads(w.show_arguments(r'{"text": "row\u005bEMAIL-1\u005d \u005bemail-1\u005d"}')) == {"text": f"row[EMAIL-1] {MAIL}"}
+
+
+@pytest.mark.parametrize("mark", ["[email-1]", "[EMAIL-1]"])
+def test_a_long_run_of_backslashes_in_front_costs_no_time(mark):
+    w, t = _words(), time.perf_counter()
+    assert json.loads(w.show_arguments(json.dumps({"pad": "\\" * 20_000, "text": mark})))["text"] == MAIL
+    assert time.perf_counter() - t < 2                   # it took a quarter of a minute
 
 
 @pytest.mark.parametrize("text", CODE + TEXT)
