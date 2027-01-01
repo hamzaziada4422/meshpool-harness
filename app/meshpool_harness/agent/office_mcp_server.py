@@ -3317,7 +3317,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     if kept:
                         errors.append(f"{ws.title}: {', '.join(kept[:6])} hold formulas and were left as they were; "
                                       "pass replace_formula=true if the user wants them gone")
-                    done.append(f"{ws.title}: {len(o.get('values') or [])} row(s) written from {start[0]}{start[1]}" + (f", row {at} now" if (at := places.view(ws).row(r0)) != r0 else ""))
+                    done.append(f"{ws.title}: {len(o.get('values') or [])} row(s) written from {start[0]}{start[1]}")
                 elif op == "delete_rows":
                     first = int(o.get("row") or o.get("start") or o.get("idx") or 0)
                     n = int(o.get("count") or o.get("amount") or 1)
