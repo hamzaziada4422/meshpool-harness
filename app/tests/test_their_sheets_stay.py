@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import textwrap
+import time
 import zipfile
 from pathlib import Path
 
@@ -519,6 +520,112 @@ def test_a_workbook_the_turn_makes_in_another_font_is_the_turns(tmp_path):
 
 HERE = "wb = Workbook()\nwb.active.title = 'Plan'\nfor r in ROWS: wb.active.append(r)\nwb.save({0})\n"
 READ = HERE.replace("{0}", "'more.xlsx'")
+OUTSIDE = "'../draft/Report.xlsx'"
+BRING = "shutil.copyfile(glob.glob('../draft/*')[0], 'more.xlsx')"
+RESTYLE = "wb = load_workbook(SRC)\nwb.active['A1'].font = Font(bold=True)\nwb.save('more.xlsx')"
+
+
+def _next_turn(t):
+    time.sleep(3)                                                                       # a file keeps whole seconds, and a turn takes two before it for its own
+    t.cp.begin_turn("the next one")
+
+
+@pytest.mark.parametrize("step", [BRING, RESTYLE], ids=["brought in", "styled"])
+@pytest.mark.parametrize("make", [NEW, PANDAS, WRITER, XLSXWRITER], ids=["openpyxl", "pandas", "ExcelWriter", "XlsxWriter"])
+def test_a_workbook_written_outside_the_folder_in_an_earlier_turn_is_the_chats(tmp_path, make, step):
+    """The second turn only brings it in. It was taken for the person's for its date, which lies before that turn."""
+    t, src = Turn(tmp_path), tmp_path / "draft" / "Report.xlsx"
+    src.parent.mkdir()
+    t.run(make.replace("{0}", OUTSIDE))
+    t.cp.end_turn()
+    _next_turn(t)
+    t.run(step, src=src)
+    p, chat = t.root / "more.xlsx", _steps(f"load_workbook('{src}')")
+    assert XO.whose(t.cp, p, **chat) == (["Plan"], [], [])
+    t.end(p, **chat)
+    assert _pages(p) == {"Plan": "landscape"}
+
+
+@pytest.mark.parametrize("closed", [True, False], ids=["stopped", "app killed"])
+def test_a_workbook_of_a_turn_that_was_cut_off_is_the_chats(tmp_path, closed):
+    """The end of that turn never wrote down whose its sheets are."""
+    t = Turn(tmp_path)
+    t.run(READ)
+    if closed:
+        t.cp.end_turn()
+    _next_turn(t)
+    t.run("wb = load_workbook(OUT)\nwb.create_sheet('Costs').append(['Wages', 'Paid every month without fail', *range(40, 52)])\nwb.save('v2.xlsx')")
+    p = t.root / "v2.xlsx"
+    assert XO.whose(t.cp, p) == (["Plan", "Costs"], [], [])
+    t.end(p)
+    assert _pages(p) == {"Plan": "landscape", "Costs": "landscape"}
+
+
+def _by_ines(p: Path):
+    """As if Excel had made it: her name in it, and her page."""
+    wb = openpyxl.load_workbook(p)
+    wb.properties.creator = wb.properties.lastModifiedBy = "Ines Brandt"
+    wb.save(p)
+
+
+@pytest.mark.parametrize("step", [BRING, RESTYLE], ids=["brought in", "opened"])
+@pytest.mark.parametrize("make,by,when", [(NEW, None, "between"), (XLSXWRITER, None, "between"), (NEW, _by_ines, "between"), (NEW, _by_ines, "turn 1")],
+                         ids=["openpyxl", "XlsxWriter", "Excel", "Excel, while turn 1 ran"])
+def test_a_file_the_person_made_while_the_chat_was_open_is_theirs(tmp_path, make, by, when, step):
+    t, src = Turn(tmp_path), tmp_path / "draft" / "Report.xlsx"
+    src.parent.mkdir()
+    if when == "between":
+        t.cp.end_turn()
+        time.sleep(1.1)
+    (tmp_path / "hers.py").write_text(HEAD + make.replace("{0}", "sys.argv[1]"))
+    subprocess.run([sys.executable, str(tmp_path / "hers.py"), str(src), ""], check=True, timeout=60)
+    if by:
+        by(src)
+    if when != "between":
+        t.cp.end_turn()
+    _next_turn(t)
+    t.run(step, src=src)
+    for chat in ({}, _steps(f"load_workbook('{src}')")):
+        assert XO.whose(t.cp, t.root / "more.xlsx", **chat)[0] == []
+        t.end(t.root / "more.xlsx", **chat)
+    assert _pages(t.root / "more.xlsx") == {"Plan": None}
+
+
+def test_a_draft_of_the_chat_that_the_person_changed_outside_the_folder_is_theirs(tmp_path):
+    t, src = Turn(tmp_path), tmp_path / "draft" / "Report.xlsx"
+    src.parent.mkdir()
+    t.run(NEW.replace("{0}", OUTSIDE))
+    t.cp.end_turn()
+    time.sleep(1.1)
+    wb = openpyxl.load_workbook(src)
+    wb["Plan"].page_setup.orientation = "portrait"
+    wb.save(src)
+    _next_turn(t)
+    t.run(RESTYLE, src=src)
+    t.end(t.root / "more.xlsx", **_steps(f"load_workbook('{src}')"))
+    assert _pages(t.root / "more.xlsx") == {"Plan": "portrait"}
+
+
+@pytest.mark.parametrize("zone", ["Asia/Tokyo", "America/New_York"])
+def test_a_date_in_the_local_time_of_the_computer_counts_too(tmp_path, monkeypatch, zone):
+    """wb.properties.created = datetime.now() is hours ahead of the turn there, or behind it."""
+    monkeypatch.setenv("TZ", zone)
+    time.tzset()
+    try:
+        t = Turn(tmp_path)
+        t.run(HERE.replace("wb.save({0})", "import datetime\nwb.properties.created = datetime.datetime.now()\nwb.save(OUT)"))
+        p = t.root / "more.xlsx"
+        assert XO.whose(t.cp, p) == (["Plan"], [], [])
+        t.end(p)
+        assert _pages(p) == {"Plan": "landscape"}
+        wb = _own(("Plan",))
+        wb.properties.created -= __import__("datetime").timedelta(hours=3)                # a file of the person from this morning
+        assert XO.whose(t.cp, t.save("hers.xlsx", wb)) == ([], [], ["Plan"])
+        wb.properties.created = __import__("datetime").datetime(1, 1, 1)                  # no day at all, as some programs write it
+        assert XO.whose(t.cp, t.save("none.xlsx", wb)) == ([], [], ["Plan"])
+    finally:
+        monkeypatch.undo()
+        time.tzset()
 
 
 @pytest.mark.parametrize("steps", [

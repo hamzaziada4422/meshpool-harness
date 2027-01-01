@@ -7,15 +7,19 @@ sheets were set to landscape, one page wide, with wider columns. Nobody had aske
 made() looks at each sheet instead. Where it would have to guess, the sheet counts as the person's and stays.
 - A new workbook that says it was made during this turn is the turn's: openpyxl, pandas and XlsxWriter write the moment into it, and it keeps it
   however often and under whatever name a step opens it again. The person's figures in it have no look of their own. A sheet of it is theirs
-  when it holds one of their sheets and looks like it.
+  when it holds one of their sheets and looks like it. So is one from an earlier turn of the chat, written outside the folder or before the turn
+  was cut off, when the file says that openpyxl or XlsxWriter made it and nobody saved it between the turns (_Runs).
 - A workbook opened from a file has the day of that file. The sheets of the file are the person's under any name, and so are copies of them;
   what is left is the turn's, when every sheet of the file is accounted for. With one missing, a sheet that looks new may be that one.
 - What this chat made in an earlier turn is still its own while the file is as the chat left it (remember, _left).
 Files of the chat: those sent with a message, those the steps of the turn name, those the folder held before the turn and those in folders the
 person added. A new workbook with an older day, or with none, that fits none of these comes from somewhere else, and nobody knows whose
 sheets it holds.
-The limit: openpyxl writes the day of today into a file that has none. Such a file of the person, opened from a place that is none of these and
-saved under a new name, can't be told from a new one and is tidied with it, unless it has colours of its own."""
+The limits. openpyxl writes the day of today into a file that has none. Such a file of the person, opened from a place that is none of these and
+saved under a new name, can't be told from a new one and is tidied with it, unless it has colours of its own. And these of the chat's own stay
+as they are, because they could be the person's: a CSV that LibreOffice made an .xlsx of (it has no day), a workbook of an earlier turn that
+XlsxWriter wrote and openpyxl saved again (nothing in it says who made it), one written outside the folder in a turn that was cut off, and one
+dated in the local time of another zone than the computer's."""
 from __future__ import annotations
 
 import datetime as dt
@@ -73,6 +77,8 @@ class _Head(NamedTuple):
     """What a workbook says without its cells: read in a millisecond, so that few have to be read as a whole."""
     sheets: dict                      # {name: {(column, width)} that somebody set}
     created: dt.datetime | None
+    saved: dt.datetime | None
+    library: bool                     # the file says that openpyxl or XlsxWriter made it and no other program saved it since
     kind: str                         # "blank": font and colours of a script's library; "font": only its colours; "office": LibreOffice saved it; "": neither
     bare: frozenset
     looks: frozenset                  # the fonts and fills in it that aren't those every new workbook has
@@ -224,10 +230,12 @@ def _head(data) -> _Head:
         if i and (name not in ("", "Calibri") or float(size or 11) != 11 or colour not in ("", "1", "FF000000", "00000000")):
             looks.add((name, size, colour, "b" in has, "i" in has))
     looks |= {x.get("rgb") or x.get("theme") for x in root.findall("{*}fills/{*}fill/{*}patternFill/{*}fgColor")}
-    day = re.search(r"<(?:\w+:)?created\b[^>]*>\s*([^<]+?)\s*<", core)
+    said = {k: v.strip() for k, v in re.findall(r"<(?:\w+:)?(created|modified|creator|lastModifiedBy)\b(?:[^>]*[^>/])?>([^<]*)<", core)}
+    # XlsxWriter says it is Excel 2007 and leaves both names empty; a file that openpyxl opened and saved keeps the name of its maker
+    library = not said.get("lastModifiedBy") and (b"Openpyxl" in app and said.get("creator") == "openpyxl" or b"<AppVersion>12.0000<" in app and said.get("creator") == said.get("lastModifiedBy") == "")
     new = [first.get(k) for k in ("name", "sz", "scheme", "color")] == [("Calibri", ""), ("11", ""), ("minor", ""), ("", "1")]
     kind = "office" if b'"libreoffice"' in theme or b"LibreOffice" in app else "" if theme and not (b"1f497d" in theme and b"4f81bd" in theme) else "blank" if new else "font"
-    return _Head(sheets, _when(day.group(1)) if day else None, kind, frozenset(bare_fonts(styles).values()), frozenset(looks))
+    return _Head(sheets, _when(said.get("created", "")), _when(said.get("modified", "")), library, kind, frozenset(bare_fonts(styles).values()), frozenset(looks))
 
 
 def _read(data, end: float) -> dict:
@@ -274,6 +282,31 @@ def named(messages: list, last: int = 400) -> list[Path]:
     return list(out)[:60]
 
 
+def _within(day: dt.datetime | None, start: dt.datetime, end: dt.datetime) -> bool:
+    """Whether that is the time, taken for UTC, as it should be, or for the local time that datetime.now() gives."""
+    if day is None or start <= day <= end:
+        return day is not None
+    try:
+        return start <= day.replace(tzinfo=None).astimezone() <= end
+    except (OverflowError, ValueError, OSError):           # the year 1, which some programs write for no day at all
+        return False
+
+
+class _Runs:
+    """When the turns of the chat ran. A file that the person made or saved between two of them is none of the chat's."""
+    def __init__(self, cp, turn: dict):
+        self.start, self.end = _start(turn), dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=2)
+        self.before = [(_start(t), dt.datetime.fromtimestamp(float(t["end"]), dt.timezone.utc)) for t in cp._load()["turns"] if t.get("end") and t is not turn]
+
+    def now(self, h: _Head) -> bool:
+        return _within(h.created, self.start, self.end)
+
+    def earlier(self, h: _Head | None) -> bool:
+        """Made by a library in an earlier turn, and saved last in a turn. Only as UTC: with two readings a file from between them may fit."""
+        return h is not None and h.library and h.kind == "blank" and h.created is not None and h.saved is not None and any(
+            a <= h.created <= b for a, b in self.before) and any(a <= h.saved <= b for a, b in (*self.before, (self.start, self.end)))
+
+
 class _File(NamedTuple):
     src: object                       # the path, or the bytes from before the turn; None: no copy was kept
     name: str
@@ -296,7 +329,7 @@ def _walk(folder: Path, end: float, kinds: tuple = BOOKS, most: int = 20_000):
 def _files(cp, turn: dict, path: Path, start: dt.datetime, end: float, sent, named, folders) -> list:
     """What the files of the chat held before the turn, the likeliest first: those sent last, those with a name like this one, the newest."""
     from meshpool_harness import checkpoints as CP
-    pre, mine = cp._pre_post(turn, live=True)[0], _left(cp)
+    pre, mine, runs = cp._pre_post(turn, live=True)[0], _left(cp), _Runs(cp, turn)
     root = os.path.realpath(cp.root) + os.sep
     seen = {os.path.realpath(Path(cp.root) / r) for r in [*pre, *(cp.turn_written() or [])]} | {os.path.realpath(path)}
     stem, out = path.stem.casefold(), []
@@ -315,9 +348,11 @@ def _files(cp, turn: dict, path: Path, start: dt.datetime, end: float, sent, nam
             continue
         seen.add(real)
         at = os.stat(real).st_mtime
-        if i >= len(given) and not real.startswith(root) and at >= start.timestamp() and (h := _head_of(p)) and h.created and h.created >= start:
+        if i >= len(given) and not real.startswith(root) and at >= start.timestamp() and (h := _head_of(p)) and runs.now(h):
             continue                                                                       # a draft the turn made in another folder
         own = mine.get(hashlib.sha1(p.read_bytes()).hexdigest(), frozenset()) if mine else frozenset()
+        if not own and len(given) <= i < len(given) + len(named) and not real.startswith(root) and runs.earlier(h := _head_of(p)):
+            own = frozenset(h.sheets)                                                      # a draft of an earlier turn
         out.append(((0, -i, 0) if i < len(given) else (1, not like(p.name), -at), _File(p, p.name, own)))
     return [f for _, f in sorted(out, key=lambda x: x[0])]
 
@@ -366,12 +401,26 @@ def _left(cp) -> dict:
     from meshpool_harness import checkpoints as CP
     out: dict = {}
     for t in cp._load()["turns"]:
-        if t.get("own") and cp._done(t) and not t.get("pruned"):
-            post = cp._pre_post(t)[1]
-            out.update({h: frozenset(names) for rel, names in t["own"].items() if names and (h := CP._hashed(post.get(rel)))})
+        if not cp._done(t) or t.get("pruned") or "before" in t:
+            continue
+        pre, post = cp._pre_post(t)
+        own = t.get("own") or {}
+        out.update({h: frozenset(names) for rel, names in own.items() if names and (h := CP._hashed(post.get(rel)))})
+        for rel, v in post.items():                       # new in a turn that was cut off before its end: what the file says itself
+            if rel in own or rel not in pre or pre[rel] or not rel.lower().endswith(BOOKS) or not CP._stored(v):
+                continue
+            sha = CP._sha(v)
+            if sha not in _CUT_OFF:
+                while len(_CUT_OFF) >= 500:
+                    _CUT_OFF.pop(next(iter(_CUT_OFF)))
+                _CUT_OFF[sha] = _head_of(cp._get(sha))
+            h = _CUT_OFF[sha]
+            if h is not None and h.library and h.kind == "blank" and h.created is not None and h.created >= _start(t):
+                out[sha] = frozenset(h.sheets)
     return out
 
 
+_CUT_OFF: dict = {}
 _WROTE: dict = {}
 
 
@@ -477,7 +526,7 @@ def _start(turn: dict) -> dt.datetime:
 
 def _made(cp, turn: dict, path: Path, sent, named, folders, end: float) -> Made:
     from meshpool_harness import checkpoints as CP, xl_keep
-    start, was, head = _start(turn), xl_keep.before_turn(cp, path), _head(path)
+    start, was, head, runs = _start(turn), xl_keep.before_turn(cp, path), _head(path), _Runs(cp, turn)
     if was is None and not xl_keep.made_this_turn(cp, path):
         return NOTHING                                                                     # it was there, and no copy of it is kept
     try:
@@ -489,8 +538,7 @@ def _made(cp, turn: dict, path: Path, sent, named, folders, end: float) -> Made:
     except Late:
         return NOTHING
     # made in this turn, by what the file says itself. One from elsewhere keeps its day, and its colours when it has no day
-    latest = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=2)
-    fresh = was is None and head.created is not None and start <= head.created <= latest and head.kind != "" and not old_kind
+    fresh = was is None and (runs.now(head) or runs.earlier(head)) and head.kind != "" and not old_kind
     if was is not None:
         rel = CP._rel_in_root(cp.root, path)
         files.insert(0, _File(was, path.name, _left(cp).get(CP._hashed(cp._pre_post(turn, live=True)[0].get(rel)), frozenset())))
