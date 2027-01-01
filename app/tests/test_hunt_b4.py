@@ -147,22 +147,50 @@ def test_what_the_turn_deleted_is_not_asked_for_again(folder, tmp_path, asked, r
 def test_a_file_that_was_promised_and_never_made_is_still_named(folder, tmp_path):
     say = _finisher(folder, _tidy_turn(folder, tmp_path), "make the plan and the budget")
     assert say("I made Plan.docx and deleted third.txt.") == ["Plan.docx"]              # a write that failed
-    assert say("I created Budget.xlsx and removed draft.docx.") == ["Budget.xlsx"]
+    assert say("I created Friday note.docx and Budget.xlsx and removed draft.docx.") == ["Budget.xlsx"]
     assert _finisher(folder, None, "make it")("I made Budget.xlsx.") == ["Budget.xlsx"]  # no record of the turn
+
+
+@pytest.mark.parametrize(("made", "gone", "reply", "missing"), [
+    (["report.docx"], ["report.docx"], "I made report.docx, a one page report.", ["report.docx"]),
+    (["report.docx", "draft.docx"], ["report.docx", "draft.docx"], "Your report is ready: report.docx.", ["report.docx"]),
+    (["Board deck.pptx"], ["Board deck.pptx"], "I created Board deck.pptx with five slides.", ["Board deck.pptx"]),
+    (["Plan.docx", "Costs.docx"], ["Costs.docx"], "I made Plan.docx and Costs.docx.", ["Costs.docx"]),
+    (["draft.docx"], ["draft.docx"], "I made draft.docx.", ["draft.docx"]),
+    ([], ["Budget.xlsx"], "I updated Budget.xlsx and saved it with the new totals.", ["Budget.xlsx"]),
+    (["chart.png"], ["Budget.xlsx"], "I updated Budget.xlsx and saved it with the new totals.", ["Budget.xlsx"]),
+    ([], ["Budget.xlsx"], "I updated Budget.xlsx and saved it with the totals of Notes.docx.", ["Budget.xlsx"]),
+    (["n.docx"], ["Budget.xlsx"], "I made n.docx and Budget.xlsx is deleted.", [])])
+@pytest.mark.parametrize("closed", [False, True])
+def test_a_file_the_turn_lost_is_named_when_the_reply_says_it_is_made(folder, tmp_path, made, gone, reply, missing, closed):
+    """The turn made report.docx, its own `rm -f *.docx` took it, and "I made report.docx" went out with nothing under it."""
+    for n in ("Budget.xlsx", "Notes.docx"):
+        (folder / n).write_text("the person's own " * 5)
+    cp = Checkpoints(str(folder), tmp_path / "store", mode="journal", shared=tmp_path / "shared")
+    cp.begin_turn("make it", 0, 0)
+    for step in (lambda: [(folder / n).write_text("made") for n in made], lambda: [(folder / n).unlink() for n in gone]):
+        with cp.tool("exec_command", {"cmd": "..."}):
+            step()
+    if closed:
+        cp.end_turn()
+    assert _finisher(folder, cp, "make it")(reply) == missing
 
 
 def test_a_file_the_turn_deleted_and_made_again_is_there(folder, tmp_path):
     cp = _tidy_turn(folder, tmp_path)
+    assert cp.turn_left() == {"Friday note.docx": "there", "all.pdf": "there", "Offer 2027.docx": "there", "draft.docx": "lost",
+                              "Offer 2026.docx": "gone", "third.txt": "gone", "scan1.pdf": "gone", "scan2.pdf": "gone"}
     with cp.tool("write_file", {"path": "draft.docx"}):
         (folder / "draft.docx").write_text("again")
-    assert "draft.docx" not in cp.turn_removed() and "third.txt" in cp.turn_removed()
+    assert cp.turn_left()["draft.docx"] == "there" and cp.turn_left()["third.txt"] == "gone"
     cp.end_turn()
     cp.begin_turn("next", 1, 1)
-    assert cp.turn_removed() == []
+    assert cp.turn_left() == {}
 
 
 def test_an_outside_agent_that_deletes_is_read_the_same_way(folder, tmp_path):
-    assert "third.txt" in _tidy_turn(folder, tmp_path, mode="scan").turn_removed()
+    left = _tidy_turn(folder, tmp_path, mode="scan").turn_left()
+    assert left["third.txt"] == "gone" and left["Friday note.docx"] == "there"
 
 
 # 2.2-h4: unittest says it in words of its own, and a command behind it hides the exit code

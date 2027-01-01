@@ -147,13 +147,13 @@ class FinishFaultsMixin:
         box = next(iter(C.upload_roots(self.id)), None) if getattr(self, "id", "") else None     # this chat's attachments
         made, theirs = DL.verified(wrote, self.root)[0], []
         cp = getattr(self, "checkpoint", None)            # "third.txt is deleted", as asked, went back as a file to make
-        away = cp.turn_removed() if cp is not None else ()
-        gone = DL.claims_missing(final, self.root, made, asked, removed=away)
+        as_left = cp.turn_left() if cp is not None else {}
+        gone = DL.claims_missing(final, self.root, made, asked, turn=as_left)
         if gone:
             given = DL.given_names((DL.strings(m.get("content")) for m in self.messages if m.get("role") == "user"), box)
             given -= {DL._loose(str(w)) for w in wrote}
             calls = "\n".join(DL.strings(m.get("tool_calls")) for m in self.messages if m.get("tool_calls"))
-            left = DL.claims_missing(final, self.root, made, asked, float(getattr(self, "_turn_started", None) or 0), given=given, calls=calls, removed=away)
+            left = DL.claims_missing(final, self.root, made, asked, float(getattr(self, "_turn_started", None) or 0), given=given, calls=calls, turn=as_left)
             theirs = [n for n in gone if n not in left]
         g["only_theirs"] = theirs if theirs and not (made or final.rstrip().endswith(("?", "\u061f"))) else []
         gone = [n for n in gone if n not in theirs]       # the person's own file is there, wherever it is kept

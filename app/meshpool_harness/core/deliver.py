@@ -517,8 +517,16 @@ def strings(v) -> str:
     return _strings(v)
 
 
+def _reported_gone(name: str, what: str, asked: str) -> bool:
+    """A name beside another file that the turn made or changed and the reply names too ("I made n.docx and third.txt is deleted"): a
+    file from before the turn that is gone was deleted as asked. One the turn made itself and lost is missing, unless it is called a
+    draft and nothing else: "I made report.docx" stood under a folder the turn's own `rm *.docx` had emptied."""
+    return what == "gone" or (what == "lost" and _working_name(name) and any(_DRAFT_WORD.fullmatch(w) for w in _words(name))
+                              and not _asked_name(name, str(asked or "").lower()))
+
+
 def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=(),
-                   past=(), given=(), calls: str = "", removed=()) -> list[str]:
+                   past=(), given=(), calls: str = "", turn=None) -> list[str]:
     """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files; `asked`: the
     person's message this turn (a .txt or .json is checked only when it asked for one). A bare name with spaces
     ("Q3 Priorities - Team Meeting (2).pptx" in bold) is matched by its tail ("2).pptx"), so the words before it are
@@ -526,20 +534,21 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
     that a delivered file of the same kind stands for is not missing (_without_drafts). `since`: when the turn began;
     `earlier`: names of the files this chat delivered before it (_exists_somewhere); `past`: the rows of those it wrote
     itself, for a name the reply says one of them was built under ("I built deck.pptx first", _ON_THE_WAY). `given`
-    (given_names) and `calls`: the person's own files are there, wherever they are kept (_theirs). `removed`: the files a
-    step of this turn deleted or moved (checkpoints.turn_removed); that they are gone is what the reply reports."""
+    (given_names) and `calls`: the person's own files are there, wherever they are kept (_theirs). `turn`: how the
+    turn left its files (checkpoints.turn_left), for one it deleted or moved (_reported_gone)."""
     root = Path(root)
     known = {str(m.get("name", "")).lower() for m in made}
-    away = {_loose(str(r)) for r in removed or ()}
+    how = {_loose(p): h for p, h in sorted((turn or {}).items(), key=lambda x: x[1] == "there")}
     try:
-        out, looked = [], set()
-        for nm, longer, shown in _whole_names(list(_claims(reply))):
+        out, looked, rows = [], set(), _whole_names(list(_claims(reply)))
+        done = [next((how[x] for c in (shown, *longer, nm) if (x := _loose(c)) in how), "") for nm, longer, shown in rows]
+        for (nm, longer, shown), what in zip(rows, done):
             if _internal(nm) or (Path(nm).suffix.lower() in _WORKING_EXT and not _asked_for(nm, asked)):
                 continue
             if shown.lower() in looked or any(_base(x) == _base(shown) and _base(x) in (x.lower(), shown.lower()) for x in out):
                 continue                         # the same file named again, with its folder or without
             looked.add(shown.lower())
-            if away and any(_loose(c) in away for c in (nm, *longer, shown)):
+            if "there" in done and _reported_gone(shown, what, asked):
                 continue
             if not (any(_exists_somewhere(c, root, known, since, earlier) for c in (nm, *longer))
                     or _theirs((nm, *longer, shown), given, calls, since)):

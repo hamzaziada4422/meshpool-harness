@@ -1603,8 +1603,8 @@ class Session:
                                                    if os.path.isabs(str(b["path"])) else str(b["path"]), re.I)
                    and not DL._INTERNAL_RX.search(str(b["path"])) and not DL.only_scratch(str(b["path"]), turn, named)]
             told = {Path(str(b["path"])).name.lower() for b in bad}              # each file is named once
-            away = self.cp.turn_removed() if self.__dict__.get("cp") else ()
-            missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before, past, given, calls, away) if Path(m).name.lower() not in told]
+            as_left = self.cp.turn_left() if self.__dict__.get("cp") else {}
+            missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before, past, given, calls, as_left) if Path(m).name.lower() not in told]
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
                 from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
                 said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")

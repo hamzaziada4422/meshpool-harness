@@ -1348,19 +1348,22 @@ class Checkpoints:
             except (OSError, ValueError):
                 return False
 
-    def turn_removed(self) -> list[str]:
-        """The files (relative paths) that a step of the newest turn deleted or moved away and that are not there: one from
-        before the turn, or one it had made. Not one it tried to write and never did. [] when no record can tell."""
+    def turn_left(self) -> dict[str, str]:
+        """{relative path: how the newest turn left it}: "there" (made or changed), "gone" (from before the turn, deleted or moved
+        away) or "lost" (made by the turn itself and gone again). Not a file it tried to write and never did. {} without a record."""
         with self._lk:
             t = (self._load()["turns"] or [None])[-1]
             if t is None or t.get("pruned"):
-                return []
+                return {}
             try:
                 pre, post = self._pre_post(t, live=True)
             except (OSError, ValueError):
-                return []
-            out = {p for p, v in post.items() if v is None and pre.get(p) is not None} | set(t.get("removed") or [])
-        return sorted(p for p in out if not (self.root / p).exists())
+                return {}
+            out = {p: "gone" if pre.get(p) is not None else "lost" for p in t.get("removed") or []}
+            out.update({p: "gone" for p, v in post.items() if v is None and pre.get(p) is not None})
+            out = {p: how for p, how in out.items() if not (self.root / p).exists()}
+            out.update({p: "there" for p, v in post.items() if v is not None and pre.get(p) != v and (self.root / p).exists()})
+        return out
 
     def left_so(self, path) -> bool | None:
         """The file is as the open turn's own writes left it. False: somebody else changed or removed it since (the person, in
