@@ -49,7 +49,7 @@ if APP not in sys.path:
 from engines.sheets import effect
 from engines.sheets import words as W
 from engines.sheets.graph import Book as Graph
-from engines.sheets.graph import is_check, letters, verdict
+from engines.sheets.graph import letters, verdict
 from engines.sheets.shake import Machine
 from engines.sheets.trace import Tracer, figure, key_of, place
 from meshpool_harness import xl_cells as XC
