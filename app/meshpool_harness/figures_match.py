@@ -438,24 +438,109 @@ def _paper_text(src: Path) -> tuple[str, list[float]]:
                      for r in roots for p in r.iter("{*}p")), charts
 
 
+def _words(text: str) -> Counter:
+    """Words by their letters in any order: an Arabic page gives lam alef the other way round."""
+    return Counter("".join(sorted(w)) for w in re.findall(r"[^\W\d_]+", _flat(text).casefold()))
+
+
+class _Beside:
+    """What the pages of a document or deck show beside the text of `_paper_text`: headers, footers, notes, the heading of a table on every
+    page, fields, the contents list, the numbers of pages, lists and notes, and the scale and labels of a chart."""
+
+    def __init__(self, src: Path):
+        from lxml import etree
+        if src.suffix.lower() == ".docx":
+            import docx
+            d = docx.Document(str(src))
+            roots, parts = [d.element.body], [d.part]
+        else:
+            from pptx import Presentation
+            parts = [s.part for s in Presentation(str(src)).slides if s._element.get("show") != "0"]
+            roots = [x._element for x in parts]
+        rels = [r for p in parts for r in p.rels.values() if not r.is_external]
+        rels += [x for r in rels if r.reltype.endswith("/slideLayout") for x in r.target_part.rels.values() if x.reltype.endswith("/slideMaster")]
+        xml = {id(r.target_part): (r.reltype, r.target_part) for r in rels if re.search(
+            r"/(header|footer|footnotes|endnotes|numbering|chart|diagramData|slideLayout|slideMaster)$", r.reltype)}
+        xml = [(kind, etree.fromstring(p.blob)) for kind, p in xml.values()]
+        told = [str(x) for _, e in xml for x in e.xpath(
+            ".//*[local-name()='t' or local-name()='v']/text() | .//*[local-name()='lvlText']/@* | .//@formatCode")]
+        self.again, self.small, deep, note, last = [], 0, 0, 0, ""    # the numbers of notes and lists go up to this
+        for p in (p for r in [*roots, *(e for _, e in xml)] for p in r.iter("{*}p")):
+            self.small += bool(p.xpath("./*[local-name()='pPr'][*[local-name()='numPr' or local-name()='pStyle' or local-name()='buAutoNum']]"))
+            if p.xpath("./*/*[local-name()='pStyle'][starts-with(@*, 'TOC')] | ancestor::*[local-name()='tr'][*/*[local-name()='tblHeader']]"):
+                told += p.xpath(".//*[local-name()='t']/text()")
+            runs = [[e.xpath("string(@*[local-name()='instr'])"), "".join(e.xpath(".//*[local-name()='t']/text()"))]
+                    for e in p.xpath(".//*[local-name()='fld' or local-name()='fldSimple']")]
+            for e in p.iter("{*}fldChar", "{*}instrText", "{*}t", "{*}footnoteReference"):
+                kind, was = e.xpath("string(@*[local-name()='fldCharType'])"), deep
+                deep = max(0, deep + {"begin": 1, "end": -1}.get(kind, 0))
+                if deep > was == 0:
+                    runs.append(["", ""])
+                elif e.tag.endswith("}footnoteReference"):     # its mark stands right behind the figure: "in 2026.1"
+                    note += 1
+                    if x := re.search(r"\d\S*$", _flat(last)):
+                        self.again.append((re.escape(x[0]) + rf"{note}(?!\d)", x[0] + " "))
+                elif deep:
+                    told.append(e.text)
+                    if runs:
+                        runs[-1][not e.tag.endswith("}instrText")] += e.text or ""
+                last = e.text or "" if e.tag.endswith("}t") else last
+            for made, now in runs:
+                told.append(now)
+                bits = re.findall(r"\d+|[^\W\d_]+|[\W_]", _flat(now).strip())
+                if len(bits) > 2 and re.search(r"\d", "".join(bits)) and not made.strip().startswith("="):     # a date is another one on each day, not a sum
+                    form = [r"\d{1,2}" if b.isdecimal() and len(b) < 3 else rf"\d{{{len(b)}}}" if b.isdecimal() else r"[^\W\d_]+" if b.isalpha()
+                            else r"[^\S\n]+" if b.isspace() else re.escape(b) for b in bits]
+                    self.again += [(rf"(?<![\d.,]){''.join(way)}(?![\d.,]?\d)", "".join(bits)) for way in (form, form[::-1])]      # a page from right to left
+        told = " ".join(x or "" for x in told)
+        self.words, self.figures = _words(told), set(map(_bare, _figures(told)))
+        self.drawn = []
+        for s in (s for kind, e in xml if kind.endswith("/chart") for s in e.iter("{*}ser")):
+            v = [float(x) for x in s.xpath(".//*[local-name()='numCache']//*[local-name()='v']/text()") if re.fullmatch(r"-?[\d.]+(E[+-]?\d+)?", x)]
+            self.drawn += [x * k for x in v for k in (1, 100, 1e-3, 1e-6, 1e-9, 100 / (sum(map(abs, v)) or 1))]
+
+    def _scale(self, said: str) -> Counter:
+        """The scale of a chart: three figures or more, one after the other, with the same step."""
+        row = [(_bare(m[1]), float(m[0].replace(",", "").replace("−", "-"))) for m in re.finditer(r"[-−]?(\d[\d,]*(?:\.\d+)?)", said)] if self.drawn else []
+        runs = {j for i in range(len(row) - 2) for a, b, c in [[x for _, x in row[i:i + 3]]] if a != b and abs(a - 2 * b + c) < 1e-6 for j in range(i, i + 3)}
+        return Counter(row[j][0] for j in runs)
+
+    def more(self, text: str, said: str, pdf: _Pdf, pages: int) -> bool:
+        """Whether the PDF has words or figures that the document, as it is now, doesn't have. Call when `pdf` was asked for all that it has."""
+        mine, page = _words(text), _words(said)
+        over = {w: n for w, n in (page - mine).items() if w not in self.words and len(w) > 1 and not re.fullmatch("[ivxl]+", w)}
+        # what a narrow cell broke in two, or the page ran together, has the letters that the document's other words have
+        if sum((Counter({c: k * n for c, k in Counter(w).items()}) for w, n in over.items()), Counter()) - Counter("".join((mine - page).elements())):
+            return True
+        left = +(pdf.have - self._scale(said))
+        for x in dict.fromkeys(pdf.seen):
+            if _bare(x) in self.figures or any(_shown(v, [x]) for v in self.drawn) \
+                    or all(re.fullmatch(r"[1-9]\d*", b) and int(b) <= self.small + pages for b in x.split(".")):
+                left.pop(_bare(x), 0)
+        broken = Counter("".join(b for x in _figures(text) if (b := _bare(x)) not in pdf.there))
+        return bool(Counter("".join(left.elements())) - broken)
+
+
 def _same(src: Path, pdf_path: Path) -> bool:
-    """Whether all words and figures of `src` could be compared with its PDF and are in it."""
+    """Whether all words and figures of `src` could be compared with its PDF and are in it, and the PDF has no others."""
     from meshpool_harness import pdfium_lock as PL
     if src.suffix.lower() in (".md", ".html") or src.stat().st_size > 5_000_000:       # what these print is not worked out here
         return False
     with PL.document(pdf_path) as d:                     # pdfium: pypdf turns the digits of an Arabic page round
-        said = "\n".join(d[i].get_textpage().get_text_range() for i in range(len(d))) if len(d) <= 200 else ""
-    pdf = _Pdf(said)
+        pages = len(d)
+        said = "\n".join(d[i].get_textpage().get_text_range() for i in range(pages)) if pages <= 200 else ""
     if src.suffix.lower() in (".xlsx", ".xlsm"):
-        return _sheets_same(src, pdf)
-    text, charts = _paper_text(src)
-    # a word is there by its letters in any order (an Arabic page gives lam alef the other way round), or run together
-    words = lambda t: re.findall(r"[^\W\d_]+", _flat(t).casefold())  # noqa: E731
-    sort = lambda t: Counter("".join(sorted(w)) for w in words(t))  # noqa: E731
-    less, run = sort(text) - sort(said), "".join(words(text))
-    return not any("".join(sorted(w)) in less and run.count(w) > pdf.letters.count(w) for w in words(text)) \
-        and all(pdf.has(_bare(x)) for x in _figures(_GROUPED.sub(lambda m: m[0].replace(" ", ""), _flat(text)))) \
-        and all(_shown(v, pdf.seen) for v in charts)
+        return _sheets_same(src, _Pdf(said))
+    (text, charts), beside, said = _paper_text(src), _Beside(src), _flat(said).replace("\r\n", "\n")
+    text = _GROUPED.sub(lambda m: m[0].replace(" ", ""), _flat(text))
+    for form, now in beside.again:
+        said = re.sub(form, lambda m, now=now: now, said)
+    pdf, less, words = _Pdf(said), _words(text) - _words(said), re.findall(r"[^\W\d_]+", text.casefold())
+    run = "".join(words)
+    # a word is there by its letters in any order, or run together
+    return not any("".join(sorted(w)) in less and run.count(w) > pdf.letters.count(w) for w in words) \
+        and all([pdf.has(_bare(x)) for x in _figures(text)]) \
+        and all(_shown(v, pdf.seen) for v in charts) and not beside.more(text, said, pdf, pages)
 
 
 def stale_pdfs(files: list[Path]) -> list[dict]:
