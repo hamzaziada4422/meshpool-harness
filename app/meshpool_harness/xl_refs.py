@@ -1060,10 +1060,11 @@ def _move_pivots(wb, ws, rows: Map) -> list[str]:
     return said
 
 
-def grow_ranges(wb, ws, last: int, starts, cols, skip_rows, by: int = 1, axis: str = "row") -> tuple[int, list]:
+def grow_ranges(wb, ws, last: int, starts, cols, skip_rows, by: int = 1, axis: str = "row", inside=None) -> tuple[int, list]:
     """Ranges over a list that ended on its last row, `last`, end `by` rows lower: the totals under it, names, charts,
     colours, drop-downs, the filter and the print area. starts: the rows such a range may begin on. cols: (first, last)
     column of the list. A formula inside the list itself (rows skip_rows) is left alone: a running total stays one.
+    inside: {(row, column): which of its ranges} of those in there that look over the whole list (xl_whole.Inside).
     axis "col": the same for a list that grew to the right, with last, starts and skip_rows as columns and cols as its
     rows. Returns (ranges made longer, [(cell, its formula)] that end on that row but begin elsewhere and so were left)."""
     count, left, by_row = [0], {}, axis == "row"
@@ -1071,13 +1072,19 @@ def grow_ranges(wb, ws, last: int, starts, cols, skip_rows, by: int = 1, axis: s
     def fn(text, host, cell, sqref):
         if sqref is not None:
             return text
+        which, n = None, [-1]
         if cell is not None and _same(host, ws.title):
             along, across = (cell.row, cell.column) if by_row else (cell.column, cell.row)
             if along in skip_rows and cols[0] <= across <= cols[1]:
-                return text
+                which = (inside or {}).get((cell.row, cell.column))
+                if which is None:
+                    return text
 
         def sub(m):
-            if m.group("skip") or not m.group("r2") or not _same(_sheet_of(m) or host or "", ws.title):
+            if m.group("skip") or not m.group("r2"):
+                return m.group(0)
+            n[0] += 1
+            if which is not None and n[0] not in which or not _same(_sheet_of(m) or host or "", ws.title):
                 return m.group(0)
             r1, r2, c1, c2 = int(m.group("r1")), int(m.group("r2")), _number(m.group("c1")), _number(m.group("c2"))
             (a, b), (x, y) = ((r1, r2), (c1, c2)) if by_row else ((c1, c2), (r1, r2))

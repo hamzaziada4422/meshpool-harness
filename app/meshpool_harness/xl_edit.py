@@ -884,6 +884,7 @@ def _count_in(wb, ws, area, at: int, span, more: int = 0, end: int = 0, coming=(
     still leaves it out, the cells that show the latest value of a column, those left on its first: (name, formula))."""
     last, cols, body = area.last, (area.c0, area.c1), set(range(area.first, area.last + 1))
     from meshpool_harness.xl_latest import single_refs, words_at
+    from meshpool_harness.xl_whole import Inside
     starts, totals = _starts(ws, area, span), {}
     groups, under = set(starts), {}
     for r in sorted({r for r, c in ws._cells if r > at + more and area.c0 <= c <= area.c1}):
@@ -895,7 +896,8 @@ def _count_in(wb, ws, area, at: int, span, more: int = 0, end: int = 0, coming=(
         if not any(isinstance(v, str) and not v.startswith("=") and _LATEST.search(v) for v in row.values()):
             starts |= {r1 for v in row.values() for s, _, r1, _, r2, _ in R.refs(getattr(v, "text", v) if not isinstance(v, (int, float)) else "")
                        if r2 == last and r1 <= last and (s is None or s.casefold() == ws.title.casefold())}
-    grown, left = R.grow_ranges(wb, ws, last, starts, cols, body | set(range(at, at + 1 + more)), 1 + more)
+    inside = Inside(ws, area.first, last, span, starts, range(at, at + 1 + more))
+    grown, left = R.grow_ranges(wb, ws, last, starts, cols, body | set(range(at, at + 1 + more)), 1 + more, inside=inside.whole)
     top = {r: row for r in range(1, area.head or area.first) if (row := _row_values(ws, r, span))}
     latest, sums, stay, first = single_refs(ws, area, at, groups, {**top, **under}, {r for r in top if is_total_name(top[r])} | set(totals))
     for r, row in {**{r: row for r, row in top.items() if is_total_name(row) or any("+" in str(v) for v in row.values())}, **totals}.items():
@@ -908,7 +910,7 @@ def _count_in(wb, ws, area, at: int, span, more: int = 0, end: int = 0, coming=(
             if longer != v:
                 ws._cells[(r, c)].value = longer
                 grown += 1
-    said = [f"{ref} ({text[:60]}) does not include it" for ref, text in left[:3]]
+    said = [f"{ref} ({text[:60]}) does not include it" for ref, text in left[:3]] + inside.said(last, at + more)
     if totals and area.tail:
         said += _left_out(ws, at, min(totals), [c for c in span if (min(totals), c) not in latest + stay])
     said += [_NOT_COUNTED.format(ws._cells[k].coordinate, ws._cells[k].value) for k in stay if getattr(ws._cells.get((at, k[1])), "value", None) not in (None, "")]
@@ -1000,9 +1002,8 @@ def _goes_down(ws, area, src: int, c: int) -> bool:
 
 def _write(ws, area, at: int, values: list, src, old_end: int, moved=None) -> list[str]:
     """Write the values and fill the worked-out columns down. Returns what to say of one that was left empty."""
-    from openpyxl.formula.translate import Translator
-
     from meshpool_harness import xl_habits
+    from meshpool_harness.xl_whole import filled_down
     said, notes = [], []
     values = xl_habits.block([values])[0]
     for j in range(max(len(values), area.c1 - area.c0 + 1)):
@@ -1017,7 +1018,7 @@ def _write(ws, area, at: int, values: list, src, old_end: int, moved=None) -> li
             if not _goes_down(ws, area, src, c):
                 said.append(f"{_letter(c)}{at} is left empty, as {up.coordinate} ({up_v:.60}) only reads earlier rows")
             else:
-                ws.cell(at, c).value = Translator(up_v, up.coordinate).translate_formula(ws.cell(at, c).coordinate)
+                ws.cell(at, c).value = filled_down(ws, area.first, src, c, ws.cell(at, c).coordinate)
             continue
         if v is None:
             continue
@@ -1026,7 +1027,7 @@ def _write(ws, area, at: int, values: list, src, old_end: int, moved=None) -> li
             if moved is not None:
                 v = moved(v, at)
             elif R._is_formula(up_v) and v.replace(" ", "") == up_v.replace(" ", ""):           # the line above, copied as it was
-                v = Translator(up_v, up.coordinate).translate_formula(cell.coordinate)
+                v = filled_down(ws, area.first, src, c, cell.coordinate)
             elif old_end != at and not any(r1 == at for s, _, r1, _, _, _ in R.refs(v) if s is None):
                 v = re.sub(rf"(?<![\w.!'\"$])(\$?[A-Za-z]{{1,3}}){old_end}(?![\w(.!])", rf"\g<1>{at}", v)   # the row it was thought to land in
             cell.value = v

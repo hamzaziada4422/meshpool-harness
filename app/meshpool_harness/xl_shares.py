@@ -11,6 +11,7 @@ from engines.sheets import words as W
 from meshpool_harness import xl_refs as R
 from meshpool_harness.xl_counts import Counts
 from meshpool_harness.xl_like import Node, _walk, tree
+from meshpool_harness.xl_whole import goes_along
 
 STEPS = frozenset(("add_row", "insert_rows", "insert_columns", "add_like"))
 _MAY = re.compile(r"[/*]\s*\(?\s*\.?\d|(?<![\w$.])(?:\d+\.?\d*|\.\d+)\s*%?\s*\*")                # the 2 of B2*C2 is no number of its own
@@ -171,9 +172,11 @@ class Shares:
                 x = at(last + 1)
                 if x is None or (sheet.title.casefold(), x.row, x.column) not in new or _figure(up := at(first - 1)) and not W.period(up.value):
                     continue                                 # it ends elsewhere, or begins inside the list: a part of it
+                if not axis and ws is sheet and c.row == last and goes_along(ws, first, last, c.column):
+                    continue                                 # the running total of the last line
                 names = [y for (r, k), y in sheet._cells.items() if (k if axis else r) == last + 1 and (r if axis else k) < over and isinstance(y.value, str) and not _text(y)]
                 spot = rf"(?<!\w){re.escape(c.coordinate)}(?!\d)"
-                if any(id(y) in self.had for y in names) or re.search(rf"{spot}[^;]*(?:does not include|only a part|does not count)|not part of[^;]*{spot}", told):
+                if any(id(y) in self.had for y in names) or re.search(rf"{spot}[^;]*(?:does not include|only a part|does not count|still ends? on)|not part of[^;]*{spot}", told):
                     continue                                 # no line of its own, or said already
                 name = f" ({names[0].value.strip()[:40]})" if names else ""
                 out.append(f"{where} ({text[:60]}) does not include the new {'column' if axis else 'row'} {R.name_of('col', last + 1) if axis else last + 1} of {sheet.title}{name}")
