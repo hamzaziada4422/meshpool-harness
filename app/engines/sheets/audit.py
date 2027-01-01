@@ -161,7 +161,7 @@ class _Audit:
     def look(self) -> None:
         self.values()
         if self.b is not None or not self.seen.formulas:
-            for part in (self.errors, self.rules, self.plugs, self.cells_as_text, self.whole_shares, self.proved, self.follow, self.typed_totals, self.typed_balances, self.words) if self.b is not None else (self.cells_as_text, self.typed_totals, self.typed_balances):
+            for part in (self.errors, self.rules, self.plugs, self.cells_as_text, self.whole_shares, self.proved, self.follow, self.typed_totals, self.typed_balances) if self.b is not None else (self.cells_as_text, self.typed_totals, self.typed_balances):
                 n = list(self.found)
                 try:
                     part()
@@ -224,14 +224,6 @@ class _Audit:
                 n = len(bare)
                 self.left("where the typed figures come from", f"{_n(n, 'input')} {'names' if n == 1 else 'name'} no source or reason beside {'it' if n == 1 else 'them'}: " + ", ".join(bare[:8]) + (f" and {n - 8} more" if n > 8 else ""))
             out["also"] = (["circular reference"] if self.none else ["error values", "circular reference", "balance sheets that don't balance", "checks that fail"])
-
-    def words(self) -> None:
-        """A typed figure beside words quoted for it that give another one. Either may be the slip, so it is a question."""
-        from engines.sheets import sourced
-        for x in self.b.cells.values():
-            if x.typed and x.num and (said := sourced.unlike_its_words(self.b, x))[0]:
-                self.say("unlike_its_words", "figure unlike the words quoted for it", [x.key], f"{show(x.v)} is typed, and the words in {said[1]} say {said[0]}", "One of the two is another figure",
-                         "Which is right?", "question", unknown="a question, so nothing was changed")
 
     # ---- findings of the audit itself
     def say(self, rule: str, kind: str, cells: list, said: str, why: str, should: str, level: str = "fault", hit: list = (), unknown: str = "", name: str = "") -> None:

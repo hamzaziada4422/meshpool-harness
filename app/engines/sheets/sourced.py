@@ -41,21 +41,6 @@ def source_of(book: Book, cell) -> Source | None:
     return _of(book).source(cell) if cell is not None else None
 
 
-def unlike_its_words(book: Book, x: Cell) -> tuple:
-    """(the amount that the words quoted for a typed figure give it, the cell they stand in) when it is another one, else ("", "")."""
-    from engines.sheets.cases import _kit
-    if not x.typed or not x.num:
-        return "", ""
-    cell, of = book.wb[x.sheet]._cells.get((x.r, x.c)), _of(book)
-    if getattr(cell, "comment", None) is None and getattr(cell, "hyperlink", None) is None and of._column(x) is None or (s := of.source(x)) is None:      # words of its own, not of its table
-        return "", ""
-    for text in [s.said, *(v for h, v in s.parts if h != "opens")]:
-        for words in re.findall(r'"([^"]{8,})"|\u201c([^\u201d]{8,})\u201d', str(text)) or ([(text, "")] if text != s.said else []):
-            if said := _kit().unlike_its_words(book.label(x), x.v, words[0] or words[1]):
-                return said, s.at
-    return "", ""
-
-
 def told(book: Book, x: Cell, s: Source) -> str:
     """The source of a figure as a line of the trace."""
     return _of(book).said(x, s)
@@ -219,8 +204,6 @@ class _Sources:
         """The line of the trace for a source."""
         out = f"{'note on the cell' if s.how == 'note' and s.at == x.where else 'source'}: {_cut(s.said, 300)}"
         out += "".join(f"; {f'{h}: ' if h else ''}{_cut(v, 200)}" for h, v in s.parts)
-        if other := unlike_its_words(self.b, x)[0]:
-            out += f"; its words say {other}, not {figure(x.v, x.fmt)}"
         if s.at != x.where:
             sh, _, at = s.at.rpartition("!")
             out += f"  ({place(sh, *_rc(at))})"
