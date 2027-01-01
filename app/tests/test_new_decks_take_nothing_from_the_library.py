@@ -106,7 +106,7 @@ def strangers(pptx, script) -> list:
                 yield from (q.text for q in s.text_frame.paragraphs)
     for n, slide in enumerate(Presentation(pptx).slides, 1):
         for t in texts(slide.shapes):
-            t = AXIS.sub("", t.replace("\u00a0", " ").strip())
+            t = AXIS.sub("", re.sub("[\u200e\u200f]", "", t).replace("\u00a0", " ").strip())      # without the marks that say which way a text runs
             if t and t not in script and not (VALUE.search(t) and VALUE.sub("", t) in script) and t not in KIT and not KIT_TEXT.fullmatch(t) and t != "‹#›":        # the last is the field of the page number
                 out.append(f"slide {n}: {t}")
     return out

@@ -95,7 +95,11 @@ def test_two_rows_and_a_limit(D, stacked, across):
     _keeps_its_side(ch, p)
     sums = [sum(v for v in col if v < 0) for col in zip(series["Budget"], LOSS)] if stacked else LOSS
     _inside(ch, sums + [1310, -300])
-    assert LOSS in _values(ch).values() and [-300] * 4 in _values(ch).values()
+    assert LOSS in _values(ch).values()
+    if across:                                                                 # no line chart lies down: the limit is a drawn line with its name and figure
+        assert [s.text_frame.text.replace("\u00a0", " ") for g in p.slide.shapes if g.shape_type == 6 for s in g.shapes if s.name == "Limit" and s.has_text_frame] == ["Floor −300"]
+    else:
+        assert [-300] * 4 in _values(ch).values()
 
 
 @pytest.mark.parametrize("name", BRIDGES)
