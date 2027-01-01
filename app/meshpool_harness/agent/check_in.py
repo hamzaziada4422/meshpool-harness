@@ -21,6 +21,7 @@ import tempfile
 import threading
 import time
 import uuid
+import zipfile
 from pathlib import Path
 
 from meshpool_harness.core.swallowed import swallowed
@@ -142,6 +143,17 @@ def _same_bytes(a, b) -> bool:
     try:
         return os.path.getsize(a) == os.path.getsize(b) and hashlib.sha256(Path(a).read_bytes()).digest() == hashlib.sha256(Path(b).read_bytes()).digest()
     except OSError:
+        return False
+
+
+def _same_contents(a, b) -> bool:
+    """The same bytes, or an Office file that was only saved again: every part of it is the same but the dates."""
+    def parts(p):
+        with zipfile.ZipFile(p) as z:
+            return {(i.filename, i.CRC, i.file_size) for i in z.infolist() if not i.filename.startswith("docProps/")}
+    try:
+        return _same_bytes(a, b) or parts(a) == parts(b)
+    except (OSError, zipfile.BadZipFile):
         return False
 
 
@@ -295,7 +307,7 @@ class Watch:
             size.setdefault(n, []).append(p)
         got = changed(self.agent.root, self.t0, [*self._paths(), *self.wrote], self.were)
         mine = set(map(str.lower, names(self.ask)))
-        for p in sorted(got, key=lambda p: (os.path.basename(p).lower() not in mine, p.lower().endswith(PICTURES), p.lower().endswith((".pdf", ".csv")))):
+        for p in sorted(got, key=lambda p: (os.path.basename(p).lower() not in mine or not self._meant(p), p.lower().endswith(PICTURES), p.lower().endswith((".pdf", ".csv")))):
             if not os.path.basename(p).startswith("_") and DL.check_file(p)["ok"] and (p in were or not any(_same_bytes(p, q) for q in size.get(os.path.getsize(p), ()))):
                 return p
         return ""
@@ -352,18 +364,27 @@ class Watch:
         got = re.findall(r"((?:~|[A-Za-z]:)?[\\/][^\n\"'«»]*?\.(?:xlsx?|xlsm|docx?|pptx?))(?!\w)", self.ask, re.I)
         return [Path(os.path.expanduser(x)) for x in got]
 
+    def _meant(self, path) -> bool:
+        """The request can mean this file: it names no folder with that name (plan.xlsx), or this one (Work/plan.xlsx)."""
+        from meshpool_harness.agent.file_looks import plain
+        said, name = plain(self.ask.replace("\\", "/")).casefold(), plain(os.path.basename(path)).casefold()
+        rel = plain(os.path.relpath(path, self.agent.root)).replace(os.sep, "/").casefold()
+        return "/" + name not in said or any(re.search(r"(?<![\w/.-])(?:\./)?" + re.escape(x), said) for x in (name, rel))
+
     def _target(self) -> tuple[str, Path | None]:
-        """(the name of the file to change, where it is or None)."""
+        """(the name of the file to change, where it is). None: it isn't there, or several have that name and the request doesn't say which."""
         want = names(self.ask)
         for p in self._paths():
             if p.exists() or p.with_name(f".{p.name}.icloud").exists():
                 return p.name, p
-        low = {w.lower(): w for w in want}
+        low, hits = {w.lower(): w for w in want}, []
         for p, n in _walk(self.agent.root):
             real = n[1:-7] if n.startswith(".") and n.endswith(".icloud") else n
             hit = next((w for w in low if real.lower() == w or real.lower().endswith(" " + w) and real.lower() in self.ask.lower()), "")
-            if hit:
-                return real, Path(p).with_name(real)
+            if hit and self._meant(Path(p).with_name(real)):
+                hits.append((real, Path(p).with_name(real)))
+        if hits:
+            return hits[0] if sum(x[0].lower() == hits[0][0].lower() for x in hits) == 1 else (hits[0][0], None)
         return (want[-1] if want else ""), None
 
     def _somewhere(self, name: str) -> bool:
@@ -544,13 +565,16 @@ class Watch:
             return None
         done = {p.lower().rpartition(".")[2] for p in changed(self.agent.root, self.t0, [*self._paths(), *self.wrote], self.were, FILES)}
         got = [Path(p) for p in changed(own, self.t0, kinds=FILES) if DL.check_file(p)["ok"] and p.lower().rpartition(".")[2] not in done]
-        mine = {os.path.basename(p).lower(): Path(p) for p in self.were or {}} if at is None else {name.lower(): at}
-        if at is not None and not any(p.name.lower() == name.lower() for p in got):
-            got = [p for p in got if p.suffix.lower() == at.suffix.lower()]
-            mine = {got[0].name.lower(): at} if len(got) == 1 else {}
+        if at is not None:
+            mine = [p for p in got if p.name.lower() == name.lower()]
+            got = mine or [p for p in got if p.suffix.lower() == at.suffix.lower()]
+            if not mine and len(got) != 1:
+                return None
         for p in got:
-            of = mine.get(p.name.lower())
-            if of is not None and of.is_file() and not _same_bytes(p, of):
+            size = p.stat().st_size                      # a mere copy of any file, or of each that has its name, has no changes in it
+            of = [q for q in self.were or {} if os.path.basename(q).lower() == p.name.lower()] + [str(at)] * (at is not None)
+            like = [q for q, st in (self.were or {}).items() if st[0] == size]
+            if of and all(map(os.path.isfile, of)) and not any(_same_contents(p, q) for q in {*of, *like}):
                 return p
         return None
 

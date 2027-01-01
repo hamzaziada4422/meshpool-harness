@@ -218,6 +218,48 @@ def test_a_file_is_called_missing_only_when_it_is(turn, place):
     assert card["blocked"] == ("" if place else "There is no rent.xlsx in this chat's folder.")
 
 
+def _two(w):
+    """Archive/plan.xlsx, which is open in Excel, and Work/plan.xlsx."""
+    from openpyxl import Workbook
+    (w.folder / "plan.xlsx").unlink()
+    for place in ("Archive", "Work"):
+        (w.folder / place).mkdir()
+        b = Workbook()
+        b.active["A1"] = place
+        b.save(w.folder / place / "plan.xlsx")
+    (w.folder / "Archive" / "~$plan.xlsx").write_bytes(b"x" * 165)
+    w.step("bash", "python3 fix.py plan.xlsx", False)
+
+
+@pytest.mark.parametrize("ask, said", [("In Work/plan.xlsx change B4 to 120", ""), ("In Work\\plan.xlsx change B4 to 120", ""), ("عدّل الخلية B4 في Work/plan.xlsx", ""),
+                                       ("In plan.xlsx change B4 to 120", ""), ("In Sales/plan.xlsx change B4", ""), ("Copy B2 of Archive/plan.xlsx into plan.xlsx", ""),
+                                       ("In Archive/plan.xlsx change B4 to 120", "open in another program"), ("In ./archive/Plan.xlsx change B4", "open in another program")])
+def test_of_two_files_with_one_name_the_one_that_is_asked_for_is_in_the_way(turn, ask, said):
+    w = turn(ask)
+    _two(w)
+    assert (said in _card(w)["blocked"]) if said else not _card(w)["blocked"]
+
+
+@pytest.mark.parametrize("ask", ["Check the rent in Work/plan.xlsx", "Check the rent in plan.xlsx", "Check the rent"])
+@pytest.mark.parametrize("how", ["copied", "the other one copied", "saved again", "changed"])
+def test_a_copy_has_changes_in_it_only_when_it_differs(turn, ask, how):
+    from openpyxl import load_workbook
+    w = turn(ask)
+    _two(w)
+    w.look()
+    own = w.folder.parent / "scratch"
+    own.mkdir()
+    w.agent.ws.__dict__["_scratch_dir"] = str(own)
+    shutil.copyfile(w.folder / ("Archive" if "other" in how else "Work") / "plan.xlsx", own / "plan.xlsx")
+    if how in ("saved again", "changed"):
+        b = load_workbook(own / "plan.xlsx")
+        if how == "changed":
+            b.active["A1"] = "120"
+        b.save(own / "plan.xlsx")
+    os.utime(own / "plan.xlsx", (w.clock.now + 60, w.clock.now + 60))
+    assert w._copy() == (own / "plan.xlsx" if how == "changed" else None)
+
+
 def test_a_file_in_a_linked_folder_is_not_called_missing(turn):
     w = turn("In rent.xlsx change cell B4 to 120")
     there = w.folder.parent / "shared drive"
