@@ -116,8 +116,9 @@ class Clock:
         """Nothing more is to be started."""
         return ENDING.is_set() or self.on and bool(self.stopped())
 
-    def step(self, fn, default=None, first: bool = False):
-        """fn(), or `default` when the time is up before it is done. first: a check that comes before the check of the file."""
+    def step(self, fn, default=None, first: bool = False, cut=None):
+        """fn(), or `default` when the time is up before it is done. first: a check that comes before the check of the file. cut(): what is done then,
+        where the step has its own words for it."""
         if ENDING.is_set():
             return default
         if not self.on or _INSIDE.get():
@@ -134,7 +135,9 @@ class Clock:
             return fn()
         done, out = apart(run, seconds, self.stopped) if seconds > 0 else (False, None)
         self.spent(time.monotonic() - began)
-        if not done and not self.over() and not self.cut:
+        if not done and not self.over() and cut is not None:
+            cut()
+        elif not done and not self.over() and not self.cut:
             self.cut = True
             from meshpool_harness import checks as CK
             CK.not_checked("end_time", CUT, "the time for them ran out", Path(self._files[0]).name)

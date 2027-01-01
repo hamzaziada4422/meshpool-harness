@@ -3493,6 +3493,16 @@ def _check_figures(root, since: float, cp=None, messages=None) -> list:
         return []
 
 
+def _turn_books(root, since: float, cp=None) -> list:
+    """The workbooks this turn wrote: never one it only read."""
+    files = _recent_office(root, since, ".xlsx")
+    wrote = cp.turn_written() if cp is not None else None
+    if wrote is not None:
+        mine = {str((Path(cp.root) / r).resolve()) for r in wrote}
+        files = [f for f in files if str(Path(f).resolve()) in mine]
+    return files
+
+
 def _cache_formula_values(root, since: float, cp=None, notes: list | None = None) -> int:
     """Workbooks written or changed this turn whose formulas have no stored result (openpyxl writes none) get the
     results written in, calculated once by the kept LibreOffice: Quick Look, phones and mail show numbers, not blanks.
@@ -3504,11 +3514,7 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
     try:
         from meshpool_harness import xl_keep, xl_values
         from meshpool_harness.end_time import once_only
-        files = _recent_office(root, since, ".xlsx")
-        wrote = cp.turn_written() if cp is not None else None
-        if wrote is not None:                        # only what this turn wrote: never a workbook it only read
-            mine = {str((Path(cp.root) / r).resolve()) for r in wrote}
-            files = [f for f in files if str(Path(f).resolve()) in mine]
+        files = _turn_books(root, since, cp)
         for f in [f for f in _changed_workbooks(root, since) if once_only(f)][:6]:
             if xl_values.some_without_result(f):
                 from meshpool_harness import checks as _CK
@@ -6044,10 +6050,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             continue
                     self._at_last_answer(g)
                     if os.environ.get("MH_CACHE_FORMULAS", "1") != "0":     # any route that wrote a workbook; a no-op when none needs it
-                        kept: list = []
-                        self._end_step(lambda: _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None), kept), first=True)  # noqa: B023 - run at once
-                        for text in kept:
-                            self.emit({"type": "status", "text": text})
+                        self._no_results = {}
+                        self._fill_results(g, first=True)
                     unread = list(getattr(self, "_turn_unread", None) or [])
                     if unread and not g.get("unread_checked"):
                         g["unread_checked"] = True        # the line under the reply says it to the person
@@ -6649,9 +6653,44 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         _recent_office.__dict__.get("cache", {}).pop((str(self.root), since), None)      # the walk of a moment ago may be older than the file
         self._begin_clock(since)
 
-    def _end_step(self, fn, default=None, first: bool = False):
+    def _fill_results(self, g: dict, first: bool = False) -> None:
+        """The results of the formulas, stored in the workbooks of the turn. Where the time ran out, _no_results holds the files and is tried again."""
+        kept, since, cp = [], g.get("t0", 0), getattr(self, "checkpoint", None)
+        self._end_step(lambda: _cache_formula_values(self.root, since, cp, kept), first=first,
+                       cut=lambda: self._no_results.update({str(f): "" for f in _turn_books(self.root, since, cp)}))
+        for text in kept:
+            self.emit({"type": "status", "text": text})
+
+    def _results_missing(self, g: dict, lang: str = "en") -> str:
+        """The fill of the results was cut: it is made once more with the time that is left, and what then still has none is said in the answer."""
+        from meshpool_harness import checks as CK, filereply as FR, xl_values
+        if not self.__dict__.get("_no_results"):
+            return ""
+        self._no_results = {}
+        with contextlib.suppress(Interrupted):        # a Stop ends the turn at its next step: the answer is whole
+            self._fill_results(g)
+        for f in list(self._no_results):
+            if n := xl_values.without_result(f):
+                self._no_results[f] = FR.no_results(n, Path(f).name, lang)
+                CK.not_checked("workbook_values", FR.no_results(n, Path(f).name).rstrip("."), "", Path(f).name)
+        return " ".join(x for x in self._no_results.values() if x)
+
+    def _results_there(self, path) -> None:
+        """The app filled the results in after all, once the turn was over: the answer no longer says that they are missing."""
+        from meshpool_harness import checks as CK, xl_values
+        said = (self.__dict__.get("_no_results") or {}).get(str(path))
+        if not said or xl_values.without_result(path):
+            return
+        self._no_results.pop(str(path))
+        CK.passed("workbook_values", "the formula results", None, Path(path).name)
+        text = str(self.messages[-1].get("content") or "") if self.messages else ""
+        if said in text:
+            self.messages[-1]["content"] = re.sub(r" {2,}|\n{3,}", lambda m: m[0][:1 if m[0][0] == " " else 2], text.replace(said, "")).strip()
+            self.emit({"type": "reply_trim", "text": self.messages[-1]["content"]})
+
+    def _end_step(self, fn, default=None, first: bool = False, cut=None):
         """One check after the last answer, within the time the turn has for them; a Stop ends the turn here."""
-        out = self._clock().step(fn, default, first)
+        out = self._clock().step(fn, default, first, cut=cut)
         if self._end_clock.on:
             self._check_stop()
         return out

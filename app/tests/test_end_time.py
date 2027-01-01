@@ -298,3 +298,55 @@ def test_a_folder_that_cant_be_walked_ends_no_turn(tmp_path, monkeypatch):
     agent = _agent(tmp_path, monkeypatch, events)
     monkeypatch.setattr(A, "_changed_workbooks", lambda *a: {}["gone"])
     assert _turn(agent).startswith(SAID) and not [e for e in events if e.get("type") == "error"]
+
+
+NO_RESULTS = "100 formulas in stores.xlsx have no stored result yet; Excel works them out when you open it."
+
+
+def _stored(p: Path) -> int:
+    ws = openpyxl.load_workbook(p, data_only=True)["Stores"]
+    return sum(ws.cell(r, 4).value is not None for r in range(2, 99))
+
+
+@pytest.mark.parametrize("cut, said, filled", [(1, False, True), (2, False, True), (9, True, False)])
+def test_results_that_could_not_be_stored_in_time_are_tried_again_and_then_said(cut, said, filled, tmp_path, monkeypatch):
+    """A turn in the app: the fill before the check of the file, the one at the end of the answer, and the app's own. cut: how many of them run out of time."""
+    from meshpool_harness.ui import agent_api
+    monkeypatch.setattr(ET, "LARGE_BYTES", 1000)
+    root, tries, step = tmp_path / "Stores", [], ET.Clock.step
+    root.mkdir()
+    _book(tmp_path / "made.xlsx", 97)
+
+    def short(self, fn, *a, **k):
+        if k.get("cut") is not None:                        # a fill
+            tries.append(1)
+            self.first = self.until = time.monotonic() + (0.5 if len(tries) <= cut else 60.0)
+            fn = _slow(30) if len(tries) <= cut else fn
+        return step(self, fn, *a, **k)
+    monkeypatch.setattr(ET.Clock, "step", short)
+    s = agent_api.Session(workdir=str(root), mode="skip", harness="meshpool-work", kind="cowork", no_mcp=True)
+    steps = [f"cp '{tmp_path}/made.xlsx' '{root}/stores.xlsx'"]
+
+    def chat(self, turn):
+        import json
+        turn["calls"] += 1
+        if not steps:
+            return {"role": "assistant", "content": SAID}, False
+        name = next(n for n in ("bash", "shell", "exec_command") if n in self._tool_names())
+        args = {"bash": '{"command": %s}', "shell": '{"command": ["bash", "-lc", %s]}', "exec_command": '{"cmd": %s}'}[name]
+        return {"role": "assistant", "content": "", "tool_calls": [{"id": "1", "type": "function", "function": {"name": name, "arguments": args % json.dumps(steps.pop())}}]}, False
+    monkeypatch.setattr(A.Agent, "_chat", chat)
+    try:
+        s.send(ASK)
+        end = time.monotonic() + 100
+        while not any(e.get("type") == "checks_line" for e in s.events) and time.monotonic() < end:
+            time.sleep(0.2)
+        answer = [e for e in s.events if e.get("type") == "assistant" and str(e.get("text") or "").strip()][-1]["text"]
+        line = [e for e in s.events if e.get("type") == "checks_line"][-1]
+        history = [m["content"] for m in s.agent.messages if m["role"] == "assistant"][-1]
+        assert answer.startswith(SAID) and len(tries) == (3 if cut > 1 else len(tries)) >= 2, (answer, tries)
+        assert (_stored(root / "stores.xlsx") == 97) is filled
+        assert (NO_RESULTS in answer, NO_RESULTS in history, NO_RESULTS.rstrip(".") in line["summary"]) == (said,) * 3, (answer, history, line)
+        assert "all good" not in line["text"] or not said
+    finally:
+        s.stop() if hasattr(s, "stop") else None

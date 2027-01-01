@@ -117,6 +117,19 @@ def _uncached(path) -> dict | None:
 _NO_RESULT = re.compile(rb"(?:</f>|<f\b[^>]*/>)\s*(?:<v\s*/>|<v>\s*</v>|</c>)")
 
 
+def without_result(path) -> int:
+    """How many formulas of a workbook have no stored result, read from the file as a stream. What fill() stored as an empty text is a result."""
+    n = 0
+    try:
+        with zipfile.ZipFile(path) as z:
+            for i in z.infolist():
+                if i.filename.startswith("xl/worksheets/") and i.filename.endswith(".xml"):
+                    n += len(_NO_RESULT.findall(z.read(i)))
+    except (OSError, zipfile.BadZipFile):
+        return 0
+    return max(n - len(_EMPTY.get(_key(path), ())), 0)
+
+
 def some_without_result(path) -> bool:
     """Whether a formula of a very large workbook has no stored result, read from the file as a stream."""
     try:

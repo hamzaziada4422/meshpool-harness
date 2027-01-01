@@ -533,6 +533,8 @@ class ReviewLoopMixin:
                 from meshpool_harness.office_finish import answer_note
                 note = answer_note(g["office_gate"].report or {}, FR.language(asks), out)
                 out = (out.rstrip() + "\n\n" + note).strip() if note else out
+            if more := self._results_missing(g, FR.language(asks)):
+                out = out.rstrip() + "\n\n" + more
             if out == said:
                 return final
             out += apart

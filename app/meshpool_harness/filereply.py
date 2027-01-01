@@ -1106,6 +1106,15 @@ _LOOKED_AT = (" What was looked at: whether it opens, its totals and its error v
               " Ce qui a été regardé : s'il s'ouvre, ses totaux et ses valeurs d'erreur.")
 
 
+_NO_RESULTS = (("1 formula in {f} has no stored result yet; Excel works it out when you open it.", "{n} formulas in {f} have no stored result yet; Excel works them out when you open it."),
+               ("في «{f}» معادلة واحدة بلا نتيجة محفوظة بعد؛ يحسبها Excel عند فتح الملف.", "عدد المعادلات التي ليست لها نتيجة محفوظة بعد في «{f}»: {n}؛ يحسبها Excel عند فتح الملف."),
+               ("1 formule de {f} n'a pas encore de résultat enregistré ; Excel la calcule à l'ouverture.", "{n} formules de {f} n'ont pas encore de résultat enregistré ; Excel les calcule à l'ouverture."))
+
+
+def no_results(n: int, name: str, lang: str = "en") -> str:
+    return _NO_RESULTS[_IN.get(lang, 0)][n > 1].format(n=_number(n, lang), f=name)
+
+
 def _in_part(unchecked: str) -> str:
     """The sentence for a workbook that was too large to be checked whole ("" for anything else): office_finish's LARGE, LATE, OVER and HUGE."""
     from meshpool_harness import office_finish as OF
