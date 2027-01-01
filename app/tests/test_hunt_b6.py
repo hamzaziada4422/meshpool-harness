@@ -1,0 +1,174 @@
+"""Faults the standing hunt found, round 6: each test does what the person did."""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import docx
+import openpyxl
+import pytest
+from pptx import Presentation
+
+from meshpool_harness import xl_values as XV
+from meshpool_harness.agent import office_mcp_server as S
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
+@pytest.fixture(autouse=True)
+def shared(tmp_path, monkeypatch):
+    """The shared folder, and the call of one chat working in it."""
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MH_RUNS_DIR", str(tmp_path / "home" / "runs"))
+    w = tmp_path / "Shared"
+    w.mkdir()
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(w))
+    chat("ines")
+    yield w
+    S._CALL.chat = S._CALL.project = S._CALL.asked = None
+
+
+def chat(name: str) -> None:
+    S._CALL.chat = name
+
+
+def budget(w: Path, name: str = "Budget 2027.xlsx") -> Path:
+    wb = openpyxl.Workbook()
+    s = wb.active
+    s.title = "Costs"
+    s.append(["Item", "Jan", "Feb", "Mar", "Total"])
+    for i, (n, *v) in enumerate([("Food", 4200, 4350, 4900), ("Staff", 6100, 6100, 6400), ("Van", 850, 850, 910), ("Rent", 1900, 1900, 1900)], 2):
+        s.append([n, *v, f"=SUM(B{i}:D{i})"])
+    wb.create_sheet("Guests").append(["Event", "Guests"])
+    wb.save(w / name)
+    return w / name
+
+
+def colleague(f: Path, change=lambda wb: wb["Costs"].insert_rows(2)) -> None:
+    wb = openpyxl.load_workbook(f)
+    change(wb)
+    wb.save(f)
+    os.utime(f, ns=(f.stat().st_mtime_ns + 10**7,) * 2)
+
+
+def rows(f: Path) -> dict:
+    return {r[0]: list(r[1:4]) for r in openpyxl.load_workbook(f)["Costs"].values if r[0]}
+
+
+RENT = [{"op": "set_range", "sheet": "Costs", "range": "B5:D5", "values": [[2000, 2000, 2000]]}]
+
+
+# ---- an edit by address after somebody else has saved the file ----------------------------------------------------------------
+@pytest.mark.parametrize("steps", [
+    RENT,
+    [{"op": "set_cell", "sheet": "Costs", "cell": "B5", "value": 2000}],
+    [{"op": "rename_sheet", "sheet": "Guests", "name": "Events"}, {"op": "delete_rows", "sheet": "Costs", "row": 5}],
+    [{"op": "add_row", "sheet": "Costs", "values": ["Half the rent", "=B5/2"]}],
+])
+def test_a_row_put_in_by_a_colleague_stops_an_edit_by_address(shared, steps):
+    f = budget(shared)
+    assert not S.read_document(str(f))[1]
+    colleague(f)
+    before = f.read_bytes()
+    said, bad = S.edit_office_file(str(f), steps)
+    assert bad and said.startswith("Did not change Budget 2027.xlsx") and "Read it again" in said
+    assert f.read_bytes() == before
+    S.read_document(str(f), sheet="Costs")
+    assert not S.edit_office_file(str(f), steps)[1]                 # after a new read it works
+
+
+def test_write_cells_goes_by_address_too(shared):
+    f = budget(shared)
+    S.read_document(str(f), range="Costs!A1:E5")
+    colleague(f)
+    said, bad = S.write_cells(str(f), "Costs", [{"ref": "B5", "value": 2000}])
+    assert bad and "Read it again" in said and rows(f)["Van"] == [850, 850, 910]
+
+
+def test_a_slide_put_in_by_a_colleague(shared):
+    f, p = shared / "Plan.pptx", Presentation()
+    for t in ("Plan 2027", "Costs", "Next steps"):
+        p.slides.add_slide(p.slide_layouts[1]).shapes.title.text = t
+    p.save(f)
+    S.read_document(str(f))
+    ids = p.slides._sldIdLst
+    ids.insert(0, ids[2])                                           # the same slides in another order
+    p.save(f)
+    said, bad = S.edit_office_file(str(f), [{"op": "set_title", "slide": 2, "text": "Costs in euros"}])
+    assert bad and "Read it again" in said
+    assert not S.edit_office_file(str(f), [{"op": "replace_text", "find": "Costs", "replace": "Costs in euros"}])[1]
+    said, bad = S.edit_office_file(str(f), [{"op": "set_title", "slide": 2, "text": "Money"}])
+    assert bad and "Read it again" in said                           # replacing a word was no reading of it
+
+
+def test_a_table_row_of_a_letter_but_not_a_replaced_word(shared):
+    f, d = shared / "Offer.docx", docx.Document()
+    t = d.add_table(2, 2)
+    t.cell(0, 0).text, t.cell(1, 0).text = "Menu", "Drinks"
+    d.add_paragraph("Kind regards, Ines")
+    d.save(f)
+    S.read_document(str(f))
+    t.add_row().cells[0].text = "Flowers"
+    d.save(f)
+    step = {"op": "set_table_cell", "table": 1, "row": 2, "column": 2, "text": "40"}
+    assert "Read it again" in S.edit_office_file(str(f), [step])[0]
+    assert not S.edit_office_file(str(f), [{"op": "replace_text", "find": "Ines", "replace": "Ines and Paul"}])[1]
+
+
+def test_what_meshpool_writes_itself_does_not_stop_the_next_edit(shared, monkeypatch):
+    f = budget(shared)
+    S.read_document(str(f))
+    assert not S.edit_office_file(str(f), RENT)[1]
+    assert not S.edit_office_file(str(f), [{"op": "insert_rows", "sheet": "Costs", "row": 2}])[1]
+    monkeypatch.setattr(XV, "_DONE", {})                            # the app's own process fills the results at the turn's end
+    monkeypatch.setattr(XV, "_compute", lambda *_a, **_k: {("Costs", "E3"): 13450, ("Costs", "E6"): 6000})
+    XV.fill(f)
+    os.utime(f, ns=(f.stat().st_mtime_ns + 10**7,) * 2)
+    assert openpyxl.load_workbook(f, data_only=True)["Costs"]["E3"].value == 13450
+    assert not S.edit_office_file(str(f), [{"op": "set_cell", "sheet": "Costs", "cell": "B6", "value": 2100}])[1]
+    assert rows(f)["Rent"] == [2100, 2000, 2000]
+
+
+def test_a_file_saved_again_with_the_same_words_or_never_read_is_edited(shared):
+    f = budget(shared)
+    colleague(f)
+    assert not S.edit_office_file(str(f), RENT)[1]                   # never read: nothing is known, nothing is said
+    f = budget(shared, "Other.xlsx")
+    S.read_document(str(f))
+    colleague(f, lambda wb: wb["Costs"].column_dimensions.__getitem__("A").__setattr__("width", 30))
+    assert not S.edit_office_file(str(f), RENT)[1]
+    colleague(f)
+    chat("another")
+    assert not S.edit_office_file(str(f), RENT)[1]                   # another chat that never read it
+
+
+def test_undo_and_a_script_cost_one_read_and_nobody_is_blamed(shared):
+    f = budget(shared)
+    S.read_document(str(f))
+    before = f.read_bytes()
+    S.edit_office_file(str(f), RENT)
+    f.write_bytes(before)                                            # Undo
+    said, bad = S.edit_office_file(str(f), RENT)
+    assert bad and not any(w in said.lower() for w in ("somebody", "someone", "colleague", "user"))
+    S.read_document(str(f))
+    assert not S.edit_office_file(str(f), RENT)[1] and rows(f)["Rent"] == [2000] * 3
+
+
+def test_a_restarted_server_still_knows_and_the_note_goes_with_the_chat(shared):
+    from meshpool_harness import config as C
+    from meshpool_harness import seen_files as SF
+    home = C.runs_dir() / "sessions" / "ines"
+    home.mkdir(parents=True)
+    f = budget(shared)
+    S.read_document(str(f))
+    assert (home / "seen.json").is_file() and not SF.changed("ines", f)
+    colleague(f)
+    code = "import sys; from meshpool_harness import seen_files as SF; print(SF.changed('ines', sys.argv[1]), SF.changed('x', sys.argv[1]))"
+    got = subprocess.run([sys.executable, "-c", code, str(f)], capture_output=True, text=True, check=True)
+    assert got.stdout.split() == ["True", "False"]
+    (home / "seen.json").write_text("{broken")
+    assert not SF.changed("ines", f)
+    S.read_document(str(f))
+    assert list(SF.seen("ines")) == [str(f)] and SF.seen("ines")[str(f)]["how"] == "read"

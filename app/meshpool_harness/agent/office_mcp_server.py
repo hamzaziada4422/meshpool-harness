@@ -1569,8 +1569,55 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}{_one_page_note(path) or _length_note(path, title or '', markdown)}", False
 
 
+def _seen(p: Path, how: str = "read", was: dict | None = None) -> None:
+    """This chat knows what the file says (seen_files.py): its next step by address means this one."""
+    try:
+        from meshpool_harness import seen_files as SF
+        SF.note(_scope(), p, how, was)
+    except Exception as e:  # noqa: BLE001 - a note that can't be kept never fails the read or the edit
+        swallowed(e, "office_mcp_server._seen")
+
+
+def _by_address(o: dict, ext: str) -> bool:
+    """The step says where by counting (a cell, a row, the number of a slide or a table), not by what stands there."""
+    from meshpool_harness.agent import word_edit as WE
+    op = str(o.get("op") or "")
+    if ext == ".pptx":
+        return any(o.get(k) not in (None, "", []) for k in ("slide", "slides", "after", "to"))
+    if ext == ".docx":
+        return WE.ALIASES.get(op, op) in ("set_table_cell", "add_row", "delete_rows")
+    op = _XLSX_ALIASES.get(op, op)
+    if op == "add_row":                                      # found by its list; a formula in it names cells
+        return bool(re.search(r"""["']=""", json.dumps(o.get("values"), default=str)))
+    return ext != ".pdf" and op not in ("add_sheet", "rename_sheet", "delete_sheet")
+
+
+def _not_as_read(p: Path) -> str:
+    """What to answer to a step by address when p says something else than when this chat last read or wrote it, or ""."""
+    try:
+        from meshpool_harness import seen_files as SF
+        if not SF.changed(_scope(), p):
+            return ""
+    except Exception as e:  # noqa: BLE001 - not known: the edit runs as before
+        swallowed(e, "office_mcp_server._not_as_read")
+        return ""
+    return (f"Did not change {p.name}: it has been saved since this chat last read it, so a cell, row or slide may hold "
+            "something else now. Read it again with read_document, then give the steps for what it holds now.")
+
+
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
                   ocr: str | None = None, range: str | None = None):  # noqa: A002 - the argument the model sends
+    from meshpool_harness import seen_files as SF
+    p = _resolve(path)
+    was = SF.now(p) if p.is_file() and _readable(p) else {}          # before the read: a save during it is not missed
+    out = _read_document(path, sheet, pages, language, ocr, range)
+    if was and not out[1] and not str(out[0]).startswith(STILL_READING):
+        _seen(p, "read", was)
+    return out
+
+
+def _read_document(path: str, sheet: str | None, pages: str | None, language: str | None, ocr: str | None,
+                   range: str | None):  # noqa: A002 - the argument the model sends
     from meshpool_harness import docread
     p = _resolve(path)
     if not p.exists():
@@ -3034,6 +3081,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
 
 def _edit_office_file(path: str, operations: list, output: str | None, in_place: bool | None):
     import shutil
+    from meshpool_harness import seen_files as SF
     from meshpool_harness.agent import word_edit as WE
     p = _resolve(path)
     if in_place is None:
@@ -3058,6 +3106,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
+    other = _not_as_read(p)
+    if other and any(_by_address(o, ext) for o in operations):
+        return other, True
+    known = not other                                        # a word replaced in a file saved since is not a reading of it
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
     lost = _xlsx_lost_parts(p) if ext in (".xlsx", ".xlsm") else []
     kept_original = False
@@ -3327,7 +3379,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(errors), True
         if out == p:
             shutil.copymode(p, part)                         # in place: the file keeps its permissions
+        now = SF.now(part)
         os.replace(part, out)
+        if known:
+            _seen(out, "wrote", now)
         if changes_ and out == p:
             from engines.sheets import assumption_log as _AL2
             for ref_, old_, new_, basis_ in changes_:
@@ -4103,11 +4158,16 @@ def _edit_in_place(path: str, exts: tuple, fn, create: bool = False):
 
 def _edit_alone(path: str, exts: tuple, fn, create: bool):
     import shutil
+
+    from meshpool_harness import seen_files as SF
     p = _resolve(path)
     if p.suffix.lower() not in exts:
         return f"This works on {' and '.join(exts)} files.", True
     if not p.exists() and not (create and _in_project(p)):
         return f"File not found: {p}", True
+    other = _not_as_read(p)                          # all of these go by a cell's or a slide's place
+    if other:
+        return other, True
     why, out = "", p
     if p.exists():
         lost = _xlsx_lost_parts(p) if p.suffix.lower() in (".xlsx", ".xlsm") else []
@@ -4128,7 +4188,9 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool):
         res = fn(str(part))
         if out == p and p.exists():
             shutil.copymode(p, part)                 # in place: the file keeps its permissions
+        now = SF.now(part)
         os.replace(part, out)
+        _seen(out, "wrote", now)
     except (ValueError, KeyError, TypeError) as e:
         part.unlink(missing_ok=True)
         return _err(e, "change_file", f"Did not change {p.name}: "), True
@@ -4715,7 +4777,10 @@ def _in_place(fn, kw: dict):
             return text, True
         if not tmp.is_file():
             return str(text) + "\nNothing was written; the deck is unchanged.", True
+        mine = not _not_as_read(src)
         os.replace(tmp, src)
+        if mine:
+            _seen(src, "wrote")
         return str(text).replace(str(tmp), str(src)) + f"\nUpdated {src.name} in place (no copy made).", False
     finally:
         try:
