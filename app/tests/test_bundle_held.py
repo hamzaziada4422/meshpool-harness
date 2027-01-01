@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_bundle_chat import (A, _asked, _chat, _model_zip, _put, _zip, _zips, down, save)  # noqa: E402,F401
+from test_bundle_chat import (A, _asked, _chat, _model_zip, _put, _step, _zip, _zips, down, save)  # noqa: E402,F401
 
 OWN = {".env": "API_KEY=secret", "salaries.csv": "Sara,900", "sub/old.md": "old", ".ssh/id": "key"}
 MADE = {"Annual memo.md": "memo", "Plan.md": "plan"}
@@ -167,7 +167,7 @@ def test_a_zip_of_a_stopped_reply_is_checked_too(A, down, tmp_path):  # noqa: F8
     root.mkdir()
     _put(root, OWN)
     s = _chat(A, [("write them", MADE, "Done.")], folder=root)
-    t = Turns(s, hold=True, on_send=lambda n: _whole_folder(root))
+    t = Turns(s, hold=True, on_send=lambda n: _step(s, lambda: _whole_folder(root)))
     s.send("zip these and write a long report")
     wait_for(lambda: (root / "all.zip").exists(), what="the zip")
     s.stop()
