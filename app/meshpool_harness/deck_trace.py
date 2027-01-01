@@ -16,11 +16,13 @@ figures that were not found. close() keeps the record with the chat's own files,
 sentence under the reply (checks.traced). No model is called and nothing leaves the computer."""
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -34,7 +36,8 @@ RULE = "figure:differs"
 BOOKS = (".xlsx", ".xlsm")
 NOTES = (".md", ".markdown", ".txt", ".text", ".docx", ".docm", ".pptx", ".pptm", "")      # written in this turn: the agent's own words
 LYING = (*BOOKS, ".csv", ".tsv", ".docx", ".md", ".txt", ".pdf", ".html", ".htm", ".eml", ".msg", ".xls", ".ods", ".odt", ".rtf")
-EXACT = (".eml", ".msg", ".odt", ".rtf")                       # read in full by docread; an old workbook is cut after some rows
+EXACT = (".eml", ".msg", ".odt", ".rtf")                       # read in full by docread
+OTHER_BOOKS, BOOK_S = (".ods", ".xls"), 30.0                   # read as the .xlsx that LibreOffice makes of them, with their rows and columns: the seconds it gets for one
 MAX_LYING, MAX_LYING_MB, MAX_ALL_MB, MAX_DIRS = 20, 20, 60, 400
 LYING_S = 5.0                                                  # seconds of one look for the files that merely lie in the folder: a turn has two, as a rule
 _LEFT_OUT = "was left out, because "                            # not begun or not finished, to save time: the file itself may be sound
@@ -203,6 +206,7 @@ class _Src:
     name: str = ""
     old: bool = False            # the copy from before this turn changed the file
     place: str = ""              # "page 3" for one page of a scan
+    read: Path | None = None     # the copy that is read in its place
 
     @property
     def named(self) -> bool:     # somebody chose it: when it can't be read, the person hears of it
@@ -210,7 +214,7 @@ class _Src:
 
     def said(self, mod):
         kind = {"chat": "chat", "web": "web", "ocr": "ocr", "made": "made", "folder": "folder"}.get(self.how, "file")
-        return mod._Source(self.name, "" if self.text is not None else str(self.path), self.text, self.accuse, kind)
+        return mod._Source(self.name, "" if self.text is not None else str(self.read or self.path), self.text, self.accuse, kind)
 
 
 @dataclass
@@ -424,12 +428,30 @@ def _read_elsewhere(src: _Src, why: str) -> tuple[list, str]:
     p, ext = src.path, src.path.suffix.lower()
     if ext == ".pdf" or ext in DR.IMAGE_EXT:
         return _read_picture(p, ext, src)
+    if ext in OTHER_BOOKS:
+        return _read_book(src)
     if not DR.is_document(p) or DR.MORE.__name__ and ext in getattr(DR.MORE, "ARCHIVE", ()):
         return [], why
     text = DR.extract(p, ocr="never")
     if isinstance(text, DR.Unread) or text.startswith(DR._NOT_CACHED) or not text.strip():
         return [], "can't be read"
     return [_Src(p, src.how, src.accuse and ext in EXACT, text, src.name, src.old)], ""
+
+
+def _read_book(src: _Src) -> tuple[list, str]:
+    """An .ods or an old .xls. Its text alone has no rows or no end: a figure could be credited to the cell of another, or be missed."""
+    from meshpool_harness import odd_sheets
+    until = getattr(_MEMO, "until", None)
+    what = odd_sheets.kind(src.path)
+    if what:                                                   # an .xls that is a web page, text or XML
+        return [_Src(src.path, src.how, False, odd_sheets.read(src.path, what, 1_000_000), src.name, src.old)], ""
+    try:
+        made = _MEMO.copies.enter_context(odd_sheets.through_libreoffice(src.path, BOOK_S if until is None else max(1.0, until - time.monotonic())))
+    except (ValueError, OSError, subprocess.SubprocessError) as e:
+        swallowed(e, "deck_trace.read_book")
+        _go_on()
+        return [], "can't be read as a table"
+    return [replace(src, accuse=False, read=Path(made))], ""
 
 
 def _read_picture(p: Path, ext: str, src: _Src) -> tuple[list, str]:
@@ -480,7 +502,7 @@ def _run(mod, prs, srcs: list, claims: list):
 def _trace_deck(mod, prs, got: _Found):
     """(the trace, the sources it used, [(name, why, named)] not read). First the files somebody chose. Only when a figure is not
     found in them, or stands there with another value, the rest of the folder, other kinds of files and pictures are read too."""
-    _MEMO.read = {}
+    _MEMO.read, _MEMO.copies = {}, contextlib.ExitStack()
     try:
         srcs = got.files
         tr = _run(mod, prs, srcs, got.claims)
@@ -515,6 +537,7 @@ def _trace_deck(mod, prs, got: _Found):
         return tr, srcs, unread
     finally:
         _MEMO.read = None
+        _MEMO.copies.close()
 
 
 def _is_large(s: _Src) -> bool:

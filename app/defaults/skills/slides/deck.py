@@ -5599,6 +5599,7 @@ def _facts(source, need=None):
 
 
 def _file_facts(p, need):
+    import zipfile
     st, suf = p.stat(), p.suffix.lower()
     if p.is_dir():
         raise _Unread("is a folder")
@@ -5606,10 +5607,9 @@ def _file_facts(p, need):
         raise _Unread("is still in the cloud and not on this computer")
     if not st.st_size:
         raise _Unread("is empty")
-    if suf in (".xlsx", ".xlsm", ".xltx", ".xltm"):
+    if suf in (".xlsx", ".xlsm", ".xltx", ".xltm") or suf == ".xls" and zipfile.is_zipfile(p):          # many programs call an .xlsx so
         return _book_facts(p, need)
     if suf in (".docx", ".pptx", ".docm", ".pptm"):
-        import zipfile
         if not zipfile.is_zipfile(p):
             with p.open("rb") as f:
                 old = f.read(4) == b"\xd0\xcf\x11\xe0"

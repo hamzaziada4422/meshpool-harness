@@ -836,3 +836,69 @@ def test_dates_that_are_no_year_ends_stay_what_they_are(home, dates, form, title
     _hand(work / "Year.pptx", DATED, head=head)
     report, _, _ = _turn(work, "yn", sent=("fin.xlsx",))
     assert report["files"][0]["figures"]["traced"] == 0 and not _wrongs(report), report["files"][0]["figures"]["rows"]
+
+
+def _shops(path):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Shop", "Sales 2025", "Sales 2026"])
+    for i in range(1, 901):
+        ws.append([f"Shop {i}", 1000 + i * 7, 1100 + i * 7])
+    wb.save(path)
+    return path
+
+
+SHOPS = [[f"Shop {i}", f"{1000 + i * 7:,}", f"{1100 + i * 7:,}"] for i in (3, 150, 500, 880)]
+
+
+@pytest.fixture(scope="module")
+def other_books(tmp_path_factory):
+    """{".ods", ".xls"}: the workbook of 900 shops as LibreOffice writes it."""
+    from meshpool_harness import lo_session, office_runtime
+    exe, folder = office_runtime.find_soffice(), tmp_path_factory.mktemp("books")
+    if not exe:
+        pytest.skip("no LibreOffice")
+    made = {x: lo_session.convert(exe, str(_shops(folder / "shops.xlsx")), x, str(folder)) for x in ("ods", "xls")}
+    if not all(made.values()):
+        pytest.skip("no LibreOffice session")
+    return made
+
+
+@pytest.mark.parametrize("kind", ["ods", "xls"])
+def test_an_open_document_or_old_workbook_is_read_with_its_rows(home, other_books, kind):
+    """Its text has one cell on a line: the sales of one shop stood for those of another. And an old workbook ended after 200 rows."""
+    work, name = home / "work", f"shops.{kind}"
+    shutil.copy(other_books[kind], work / name)
+    _old(work / name)
+    head = ["Shop", "Sales 2025", "Sales 2026"]
+    _hand(work / "Year.pptx", SHOPS, head=head)
+    report, _, line = _turn(work, f"ob{kind}", sent=(name,))
+    rows = report["files"][0]["figures"]["rows"]
+    assert line.endswith("8 figures traced.") and rows[-1]["place"].endswith("!C881") and rows[-1]["path"] == str(work / name), (line, rows[-1])
+    _hand(work / "Year.pptx", [[a[0], b[1], b[2]] for a, b in zip(SHOPS, SHOPS[1:] + SHOPS[:1])], head=head)
+    report, _, line = _turn(work, f"oc{kind}", sent=(name,))
+    assert report["files"][0]["figures"]["traced"] == 0, report["files"][0]["figures"]["rows"]
+
+
+def test_without_libreoffice_it_traces_nothing_and_is_named(home, monkeypatch):
+    from meshpool_harness import office_runtime
+    work = home / "work"
+    (work / "shops.ods").write_bytes(b"PK\x03\x04 an open document")
+    _old(work / "shops.ods")
+    _hand(work / "Year.pptx", SHOPS, head=["Shop", "Sales 2025", "Sales 2026"])
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda: None)
+    _, told, line = _turn(work, "ol", sent=("shops.ods",))
+    assert "shops.ods could not be read." in line and "shops.ods can't be read as a table." in told
+
+
+def test_an_xls_that_is_something_else_is_read_to_its_end(home):
+    work = home / "work"
+    os.rename(_shops(work / "new.xlsx"), work / "new.xls")
+    (work / "page.xls").write_text("<html><table><tr><th>Shop</th><th>Sales 2025</th><th>Sales 2026</th></tr>" + "".join(
+        f"<tr><td>Shop {i}</td><td>{1000 + i * 7}</td><td>{1100 + i * 7}</td></tr>" for i in range(1, 901)) + "</table></html>", encoding="utf-8")
+    for name in ("new.xls", "page.xls"):
+        _old(work / name)
+        _hand(work / "Year.pptx", SHOPS, head=["Shop", "Sales 2025", "Sales 2026"])
+        _, _, line = _turn(work, f"ox{name}", sent=(name,))
+        assert line.endswith("8 figures traced."), (name, line)
