@@ -480,7 +480,8 @@ def stop(exe: str | None = None) -> None:
 def end_for(tmp: str, since: float, until: float | None = None) -> int:
     """Stop: end the LibreOffice that converts a file for a command of the turn that ran from since to until (soffice in its shell),
     and one that the turn started and nobody uses. The one that works for an earlier command goes on. tmp: the temporary folder the
-    chat's commands have, where that LibreOffice lives (_root). Returns how many it ended or saw starting."""
+    chat's commands have, where that LibreOffice lives (_root). The lock and the half file of one that was ended go too: the file
+    was "open in LibreOffice" for ever. Returns how many it ended or saw starting."""
     n, until = 0, until or time.time() + 1
     for d in Path(tmp).glob("meshpool-lo-*/*") if tmp else ():
         st = _state(d)
@@ -494,6 +495,12 @@ def end_for(tmp: str, since: float, until: float | None = None) -> int:
         if st:                                         # (else: it is just starting, look again)
             (d / "client").unlink(missing_ok=True)
             _kill(d)
+    from meshpool_harness import lo_run
+    for f in Path(tmp).glob("meshpool-run-*.json") if tmp else ():       # what it was writing when it was ended
+        with contextlib.suppress(OSError, ValueError, KeyError):
+            note = json.loads(f.read_text(encoding="utf-8"))
+            if since <= note["t0"] < until and lo_run.clear_after(note):
+                f.unlink(missing_ok=True)
     return n
 
 
@@ -632,7 +639,9 @@ def run(exe: str, args: list[str], cwd: str, timeout: float = 240) -> bool | Non
                 return None
             try:
                 (d / "client").write_text(str(time.time()), encoding="ascii")      # end_for reads it
-                return _send(exe, d, cwd, args, float(timeout))
+                with lo_run.noted([exe, *args], cwd, profile_url(d)) as note:
+                    note["ended"] = not (did := _send(exe, d, cwd, args, float(timeout)))
+                    return did
             finally:
                 (d / "client").unlink(missing_ok=True)
                 (d / "used").touch()

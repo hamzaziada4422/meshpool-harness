@@ -511,6 +511,14 @@ def watched_run(cmd, timeout: float | None = None, *, input=None, capture_output
         if check:
             raise subprocess.CalledProcessError(1, cmd, "", short)
         return subprocess.CompletedProcess(cmd, 1, "" if capture_output else None, short if capture_output else None)
+    with noted(cmd, kw.get("cwd")):
+        r = _watched(cmd, timeout, input, kw)
+    if check:
+        r.check_returncode()
+    return r
+
+
+def _watched(cmd, timeout, input, kw: dict) -> subprocess.CompletedProcess:
     pr = start(cmd, one_off=True, **kw)
     try:
         try:
@@ -528,10 +536,7 @@ def watched_run(cmd, timeout: float | None = None, *, input=None, capture_output
     finally:
         _LIVE.discard(pr)
         unwatch(pr)
-    r = subprocess.CompletedProcess(cmd, pr.returncode, out, err)
-    if check:
-        r.check_returncode()
-    return r
+    return subprocess.CompletedProcess(cmd, pr.returncode, out, err)
 
 
 # ---------------------------------------------------------------- SIGTERM, SIGINT and SIGHUP
@@ -662,7 +667,73 @@ def profile_in(cmdline) -> str:
     return ""
 
 
+# ---------------------------------------------------------------- what a run that was ended leaves beside its file
+@contextlib.contextmanager
+def noted(cmd, cwd=None, profile: str = ""):
+    """Around a conversion: a note in the temporary folder that says where it saves. When the run is ended (an error, or
+    note["ended"] is set), clear_after(note) takes its lock and its half file away. Stop can end the program that runs this too: then the note stays, and Stop does it
+    (lo_shared.end_for)."""
+    cmd = [str(c) for c in cmd] if isinstance(cmd, (list, tuple)) else []
+    here, profile = Path(cwd or os.getcwd()), profile or profile_in(cmd)
+    files = [str(here / p) for p in expected_outputs(cmd)] if profile else []
+    said = {"t0": time.time(), "profile": profile, "files": files}
+    if not files:
+        yield said
+        return
+    note = Path(tempfile.gettempdir()) / f"meshpool-run-{os.getpid()}-{threading.get_ident()}-{time.monotonic_ns()}.json"
+    try:
+        with contextlib.suppress(OSError):
+            note.write_text(json.dumps(said), encoding="utf-8")
+        yield said
+    except BaseException:
+        said["ended"] = True
+        raise
+    finally:
+        end = time.monotonic() + 1                     # it was killed just now
+        while said.get("ended") and not clear_after(said) and time.monotonic() < end:
+            time.sleep(0.05)
+        with contextlib.suppress(OSError):
+            note.unlink(missing_ok=True)
+
+
+def clear_after(note: dict) -> bool:
+    """Remove the lock that a LibreOffice which was ended left beside the files of this note, and the half file (lu....tmp) it was
+    writing. A lock names the profile of its LibreOffice, and each of meshpool's has a profile of its own: one of any other program
+    stays. False: that LibreOffice still runs, and nothing was touched. Never raises."""
+    try:
+        import psutil
+        mine, held = os.path.realpath(_url_path(note["profile"])), set()
+        for p in psutil.process_iter(["name"]):
+            if not (p.info["name"] or "").lower().startswith(("soffice", "oosplash")):
+                continue
+            try:
+                if os.path.realpath(_url_path(profile_in(p.cmdline())) or os.sep) == mine:
+                    return False
+                held |= {os.path.realpath(f.path) for f in p.open_files()}
+            except psutil.NoSuchProcess:
+                continue
+            except psutil.Error:                       # another user's: what it holds can't be seen
+                held = None
+                break
+        for f in map(Path, note["files"]):
+            lock = f.with_name(f".~lock.{f.name}#")
+            if lock.is_file() and os.path.realpath(_url_path(
+                    lock.read_text(encoding="utf-8", errors="replace").strip().rstrip(";").rpartition(",")[2])) == mine:
+                lock.unlink()
+            for half in f.parent.glob("lu*.tmp") if held is not None else ():
+                if half.is_file() and half.stat().st_mtime >= note["t0"] and os.path.realpath(half) not in held:
+                    half.unlink()
+    except Exception as e:  # noqa: BLE001 - a rest that stays is no reason to fail
+        swallowed(e, "lo_run.clear_after")
+    return True
+
+
 def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
+    with noted(cmd):
+        return _run_noted(cmd, timeout)
+
+
+def _run_noted(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     from meshpool_harness import proctree
     if proctree.stopped():                         # the turn it is for was stopped: nothing starts, also no second try
         raise proctree.Stopped(cmd, timeout)

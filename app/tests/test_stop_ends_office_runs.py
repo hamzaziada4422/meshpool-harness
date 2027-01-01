@@ -176,3 +176,88 @@ def test_the_shared_libreoffice_is_freed_by_stop_and_then_works_again(tmp_path, 
     finally:
         stop.set()
         lo_shared.stop()
+
+
+@pytest.mark.skipif(not (shutil.which("soffice") and sys.platform.startswith("linux")), reason="needs LibreOffice on Linux")
+@pytest.mark.parametrize("shared", ["1", "0"], ids=["kept warm", "one run"])
+@pytest.mark.parametrize("now", [False, True], ids=["Stop", "Stop now"])
+def test_a_file_that_was_being_saved_is_not_open_for_ever(chat, monkeypatch, A, mark, shared, now):  # noqa: F811
+    """Stop while LibreOffice saved Sales.xlsx left its lock and half a file. The next change was refused, because Sales.xlsx was
+    "open in LibreOffice", and went into "Sales (edited).xlsx"."""
+    import openpyxl
+    from meshpool_harness import config as C
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setenv("MH_LO_SHARED", shared)
+    monkeypatch.setenv("MH_LO_NEED_MB", "0")
+    monkeypatch.delenv("MH_LO_SHARED_DIR", raising=False)
+    monkeypatch.setattr(C, "bundled_python", lambda *a, **k: sys.executable)
+    monkeypatch.setenv("PATH", C.office_launcher_dir() + os.pathsep + os.environ["PATH"])
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(A.PROJ))
+    (A.PROJ / "Sales.csv").write_text("".join(f"{i},item {i % 90},{i * 7 % 1000}\n" for i in range(60_000)))
+    b = openpyxl.Workbook()
+    b.active["A1"] = "old"
+    b.save(A.PROJ / "Sales.xlsx")
+    lock, theirs = A.PROJ / ".~lock.Sales.xlsx#", A.PROJ / ".~lock.Plan.xlsx#"
+    theirs.write_text(",lina,laptop,01.01.2027 09:00,file:///home/lina/.config/libreoffice/4;")
+    s = chat(("bash", {"command": "soffice --headless --convert-to xlsx Sales.csv"}))
+    s.send("Turn Sales.csv into a workbook")
+    wait_for(lock.exists, 60, "LibreOffice to save")
+    time.sleep(0.1)
+    s.stop(now=now)
+    idle(s, 20)
+    wait_for(lambda: not lock.exists() and not list(A.PROJ.glob("lu*.tmp")), 5, "the lock and the half file to go")
+    assert theirs.exists()
+    out = O.TOOLS["edit_office_file"][0](path="Sales.xlsx", operations=[{"op": "set_cell", "cell": "A1", "value": "new"}])
+    assert openpyxl.load_workbook(A.PROJ / "Sales.xlsx").active["A1"].value == "new", out
+    assert not list(A.PROJ.glob("*edited*"))
+
+
+def test_the_lock_and_the_half_file_of_another_program_stay(tmp_path, mark):
+    """Two LibreOffices in one folder: only what the one that was ended has left goes."""
+    import subprocess
+    prof, t0 = (tmp_path / "meshpool-soffice-a b").as_uri(), time.time()
+    f = tmp_path / "Sales.xlsx"
+    note, lock = {"t0": t0 - 1, "profile": prof, "files": [str(f)]}, tmp_path / ".~lock.Sales.xlsx#"
+    office = tmp_path / "bin" / "soffice.bin"
+    office.parent.mkdir()
+    shutil.copy(shutil.which("sleep"), office)
+    for whose in ("file:///home/lina/.config/libreoffice/4", (tmp_path / "meshpool-soffice-b").as_uri(), ""):
+        lock.write_text(f"Lina, Finance,lina,laptop,01.01.2027 09:00,{whose};")
+        assert lo_run.clear_after(note) and lock.exists(), whose
+    lock.write_text(f",lina,laptop,01.01.2027 09:00,{prof};")
+    with open(tmp_path / "lu11aa.tmp", "wb") as held:                # a person's LibreOffice, which saves at this moment
+        p = subprocess.Popen([str(office), "30"], stdout=held)
+    try:
+        (tmp_path / "lu22bb.tmp").write_bytes(b"half")
+        (tmp_path / "lu33cc.tmp").write_bytes(b"from last week")
+        os.utime(tmp_path / "lu33cc.tmp", (t0 - 9e5, t0 - 9e5))
+        wait_for(lambda: psutil.Process(p.pid).name() == "soffice.bin", 5, "the program")
+        assert lo_run.clear_after(note)
+        assert sorted(x.name for x in tmp_path.glob("lu*")) == ["lu11aa.tmp", "lu33cc.tmp"] and not lock.exists()
+    finally:
+        p.kill()
+        p.wait()
+
+
+def test_a_conversion_that_goes_on_keeps_its_lock(tmp_path, mark):
+    """One that an earlier command left in the background, or that another message started."""
+    import json
+    import subprocess
+    prof = (tmp_path / "meshpool-soffice-x").as_uri()
+    lock, note = tmp_path / ".~lock.Sales.xlsx#", tmp_path / "meshpool-run-1.json"
+    lock.write_text(f",lina,laptop,01.01.2027 09:00,{prof};")
+    note.write_text(json.dumps({"t0": 1000.0, "profile": prof, "files": [str(tmp_path / "Sales.xlsx")]}))
+    office = tmp_path / "soffice.bin"
+    shutil.copy(sys.executable, office)
+    p = subprocess.Popen([str(office), "-c", "input()", f"-env:UserInstallation={prof}"], stdin=subprocess.PIPE, env={**os.environ, "PYTHONHOME": sys.base_prefix})
+    try:
+        wait_for(lambda: psutil.Process(p.pid).name() == "soffice.bin" and len(psutil.Process(p.pid).cmdline()) == 4, 5, "the program")
+        lo_shared.end_for(str(tmp_path), 999.0, 1001.0)
+        assert lock.exists() and note.exists()
+    finally:
+        p.kill()
+        p.wait()
+    lo_shared.end_for(str(tmp_path), 1001.0)
+    assert lock.exists() and note.exists()
+    lo_shared.end_for(str(tmp_path), 999.0, 1001.0)
+    assert not lock.exists() and not note.exists()
