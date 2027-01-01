@@ -484,8 +484,9 @@ def file_facts(root, files) -> set:
     out: set = set()
     try:
         from meshpool_harness import docread
-        for f in list(files or ())[:4]:
-            out |= facts(docread.extract(os.path.join(str(root), str(f)), max_chars=200_000))
+        from meshpool_harness.end_time import others
+        for f in others(os.path.join(str(root), str(f)) for f in files or ())[:4]:
+            out |= facts(docread.extract(f, max_chars=200_000))
     except Exception as e:  # noqa: BLE001 - nothing to compare with
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "filereply.file_facts")

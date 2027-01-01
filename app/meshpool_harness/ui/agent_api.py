@@ -3569,18 +3569,23 @@ class Session:
         if not wrote:
             return 0
         from meshpool_harness import xl_keep, xl_values
+        from meshpool_harness.end_time import once_only
         n = 0
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
-            if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file():
+            if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file() or once_only(p):
                 continue
-            with self.cp.own_write(p):
+            kept: list = []
+
+            def fill(p=p, kept=kept) -> int:
                 try:                            # a reference typed as text ('Valuation!$B$58') becomes its formula first
                     xl_values.link_text_refs(p)
                 except Exception as _e:  # noqa: BLE001 - the fill still runs
                     swallowed(_e, "ui.agent_api.Session._finish_values.link")
-                kept: list = []
-                n += xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
+                return xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
+            clock = getattr(self.agent, "_end_clock", None)          # what is left of the time from the last answer
+            with self.cp.own_write(p):
+                n += clock.step(fill, 0) if clock is not None else fill()
             for text in kept:
                 self.emit({"type": "status", "text": text})
         return n

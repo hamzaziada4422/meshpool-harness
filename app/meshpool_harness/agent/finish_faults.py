@@ -55,7 +55,7 @@ class FinishFaultsMixin:
                 if once and n:
                     continue
                 try:
-                    text = check(g, final)
+                    text = self._end_step(lambda: check(g, final), "", first=True)  # noqa: B023 - run at once
                 except (_c().Interrupted, KeyboardInterrupt, _c().usage.BudgetExceeded):
                     raise
                 except Exception as e:  # noqa: BLE001 - a check that cannot run finds nothing and never stops a turn
@@ -67,18 +67,19 @@ class FinishFaultsMixin:
         # at every reply, also when nothing can be sent any more
         n0 = len(self.messages)
         more, final = self._office_finish_gate(g, final, tools_off)
+        self._end_step(lambda: None)               # a Stop meanwhile
         if more:
             found = [x for x in found if x[0] != "formula error" or not self._gate_names_errors(g)]
             found.append(("office file", self._taken_back(n0)[0]))
         pictures: list = []
         if not self._pace_wrapped:
-            more, seen = self._file_look(g, final, turn)
+            more, seen = self._end_step(lambda: self._file_look(g, final, turn), (False, final))
             if more:
                 text, pictures = self._taken_back(n0)
                 found.append(("page", text))
             elif not found:
                 final = seen
-        more, seen = self._figures_gate(g, final)
+        more, seen = self._end_step(lambda: self._figures_gate(g, final), (False, final))
         if more:
             found.append(("figure in the reply", self._taken_back(n0)[0]))
         elif not found:

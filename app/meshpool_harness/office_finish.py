@@ -33,6 +33,8 @@ import sys
 import time
 from pathlib import Path
 
+from meshpool_harness import end_time
+
 PER_FILE = 8                       # failures listed per file in one fix message (the rest are counted)
 OFFICE = (".pptx", ".xlsx", ".xlsm", ".docx")
 TOOL = {".pptx": "check_deck", ".xlsx": "check_workbook", ".xlsm": "check_workbook", ".docx": "check_document"}
@@ -296,14 +298,12 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
         out = _in_time(lambda out: _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked, out), _blank(p, rel, light), max(CHECK_SECONDS - spent, AGAIN_SECONDS))
         took = time.monotonic() - began
         looked["seconds"] = spent + took
+        if (clock := end_time.NOW.get()) is not None:
+            clock.spent(took)
         if state is None or (out["error"] or set(out["unchecked"]) - set(_IN_PART)) and took < AGAIN_SECONDS:   # what could not be checked is tried again
             return out
         looked[rel] = state, out
     return copy.deepcopy(looked[rel][1])
-
-
-class _TimeIsUp(BaseException):
-    """Ends the thread of a check that nobody waits for any more."""
 
 
 def _blank(p: Path, rel: str, light: bool) -> dict:
@@ -311,34 +311,21 @@ def _blank(p: Path, rel: str, light: bool) -> dict:
 
 
 def _in_time(check, out: dict, seconds: float) -> dict:
-    """What check(out) wrote into `out` within `seconds`. It runs in a thread of its own: no part of it, a file read by openpyxl or LibreOffice, can then keep
-    the answer waiting. When the time is up, what was found so far counts, and the thread is stopped."""
-    import contextvars
-    import ctypes
-    import threading
-
+    """What check(out) wrote into `out` within `seconds`, and within what the turn has left (end_time). It runs in a thread of its own: no part of it, a file
+    read by openpyxl or LibreOffice, can then keep the answer waiting. When the time is up, or on Stop, what was found so far counts."""
     from engines.sheets import qa
     from engines.sheets.graph import once
-    failed: list = []
+    clock = end_time.NOW.get()
+    if clock is not None:
+        seconds = min(seconds, max(clock.left(), 1.0))
 
     def run() -> None:
-        try:
-            qa.UNTIL.set(time.monotonic() + seconds)
-            with once():
-                check(out)
-        except _TimeIsUp:
-            pass
-        except BaseException as e:  # noqa: BLE001 - raised again below, where the caller waits
-            failed.append(e)
-    t = threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True, name="end-check")
-    t.start()
-    t.join(seconds)
-    if not t.is_alive():
-        if failed:
-            raise failed[0]
+        qa.UNTIL.set(time.monotonic() + seconds)
+        with once():
+            check(out)
+    if end_time.apart(run, seconds, clock.over if clock is not None else lambda: False)[0]:
         return out
     got = {k: list(v) if isinstance(v, list) else v for k, v in out.items() if k != "results"}
-    ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(t.ident), ctypes.py_object(_TimeIsUp))
     got["unchecked"] = [u for u in got["unchecked"] if u not in _IN_PART] + [LATE if out.get("results") else OVER]
     return _levels(got)
 
@@ -1359,7 +1346,10 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
     if not enabled():
         return ""
     g = Gate(root, since, session_dir, render, request, before, scope=scope, read=read)
+    clock = end_time.Clock(stopped)
+    end_time.NOW.set(clock)
     while True:
+        clock.begin([g.root / rel for rel in changed(root, since)])
         msg = g.step()
         if not msg or stopped():
             break
