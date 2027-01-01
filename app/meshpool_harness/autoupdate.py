@@ -1195,8 +1195,14 @@ def _pipeline(v: dict, download: bool, manual: bool, ctx: dict) -> None:
     else:
         _go("staging")
         st = dict(mode="mac-swap", file=str(dst), sha256=got, **stage_mac(dst, v, mac_bundle(), work))
-    _go("ready", confirmed_at=time.time(), fail=None, install_failures=0, attempt=None, stage=None,
-        sums_fp=ctx.get("sums_fp"), **st, **base)
+    last = _ST.get("fail") or {}
+    if last.get("rolled_back") and last.get("tag") == v["tag"] and last.get("sums_fp") == ctx["sums_fp"]:
+        # These files did not start once and the old app was put back. A quit tries them without a window, so they would
+        # pass and stay: only "Restart to update" installs them, which puts the old app back again when they do not start.
+        base.update(error=last.get("error") or "")
+        st["install_failures"] = 1
+    _go("ready", **{**base, "confirmed_at": time.time(), "fail": None, "install_failures": 0, "attempt": None, "stage": None,
+                    "sums_fp": ctx.get("sums_fp"), **st})
 
 
 def _code_update(v: dict, base: dict) -> bool:
@@ -1387,6 +1393,10 @@ def launch_helper(st: dict, reopen: bool | None = None) -> dict:
 def _start_install(st: dict, reopen: bool = True) -> dict:
     """ready -> installing (saved before anything starts, so a crash or a failed helper is seen at the next start),
     then the helper. The caller holds the install lock."""
+    try:
+        (udir() / "result.json").unlink(missing_ok=True)         # before the state says installing: it is about the last install
+    except OSError as e:
+        swallowed(e, "autoupdate._start_install")
     _go("installing", attempt={"tag": st.get("tag"), "started": time.time(), "pid": os.getpid(), "reopen": reopen},
         error="")
     try:

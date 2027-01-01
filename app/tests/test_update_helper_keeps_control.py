@@ -589,3 +589,59 @@ def test_rolled_back_release_retries_after_checksum_change_or_one_day(monkeypatc
     state["sha"] = hashlib.sha256(state["payload"]).hexdigest()
     AU.tick()
     assert AU._ST["state"] == "ready" and state["downloads"] == before2 + 1
+
+
+def _put_back():
+    """The helper put the old app back, and the app starts again."""
+    (AU.udir() / "result.json").write_text(
+        json.dumps({"ok": False, "message": "The new meshpool did not start, so the old one was put back.",
+                    "rolled_back": True}), encoding="utf-8")
+    _started_again()
+
+
+def _started_again():
+    AU._ST.clear()
+    AU._CFG.pop("loaded_for", None)
+    AU._load()
+
+
+@pytest.mark.parametrize("other_files", [False, True])
+def test_a_version_that_was_put_back_is_not_installed_by_a_later_quit(monkeypatch, tmp_path, other_files):
+    """At a quit it is tried without a window on an empty data folder. It passed that once already, and then did not start
+    with the person's own data. Only "Restart to update" tries it again; that one puts the old app back."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    now = [1_700_000_000.0]
+    monkeypatch.setattr(AU.time, "time", lambda: now[0])
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    _put_back()
+    if other_files:                                                    # the release was mended under the same name
+        state["payload"] = b"replacement dmg bytes"
+        state["sha"] = hashlib.sha256(state["payload"]).hexdigest()
+    else:
+        now[0] += AU.BACKOFF_MAX + 1
+    AU.tick()
+    assert AU._ST["state"] == "ready"
+    _started_again()
+    AU.on_quit()
+    assert len(launched) == (2 if other_files else 1)
+    if not other_files:
+        assert "the old one was put back" in AU._ST["error"]            # Settings says why it waits for the button
+        assert AU._ST["state"] == "ready" and AU.begin_apply()["ok"] and len(launched) == 2
+
+
+def test_an_install_cut_off_at_its_start_is_not_blamed_for_an_older_one(monkeypatch, tmp_path):
+    """The result of the last install was still there when the next one was saved as begun. After a power cut in between,
+    the next start read it, and a good download was thrown away for a day."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    (AU.udir() / "result.json").write_text(json.dumps({"ok": False, "message": "old", "rolled_back": True}), encoding="utf-8")
+
+    class PowerCut(BaseException):
+        pass
+
+    def cut(*a, **k):
+        raise PowerCut
+    monkeypatch.setattr(AU, "launch_helper", cut)
+    with pytest.raises(PowerCut):
+        AU.begin_apply()
+    _started_again()
+    assert AU._ST["state"] == "ready" and AU._ST["error"] != "old", AU._ST
