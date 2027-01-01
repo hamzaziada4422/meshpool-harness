@@ -140,7 +140,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_CHATGPT_BASE_URL` |  | `core/chatgpt.py` | Backend URL used with a ChatGPT sign-in, in place of the built-in one. |
 | `MH_CHATGPT_MODEL` |  | `core/chatgpt.py` | Model used with a ChatGPT sign-in when MH_MODEL does not name a chatgpt: model. |
 | `MH_CHATGPT_TOKEN_URL` |  | `core/chatgpt.py` | OAuth token URL used for a ChatGPT sign-in, in place of the built-in one. |
-| `MH_CHAT_ID` | empty | `agent/assistant_mcp_server.py`, `agent/browser_mcp_server.py`, `agent/mcp.py` and 4 more | one process; it starts on the first tool call (the tool list comes from a cache on disk), a chat that closes lets go of it, and one nobody has used for... |
+| `MH_CHAT_ID` | empty | `agent/assistant_mcp_server.py`, `agent/browser_mcp_server.py`, `agent/mcp.py` and 5 more | one process; it starts on the first tool call (the tool list comes from a cache on disk), a chat that closes lets go of it, and one nobody has used for... |
 | `MH_CHAT_KIND` |  | `agent/assistant_mcp_server.py`, `harnesses/pi_rpc.py` | Pi is a Code agent: what it schedules runs in Code mode |
 | `MH_CHECKPOINT_ROOT` |  | `agent/office_jobs.py`, `engines/forge/engine.py`, `engines/sheets/pipeline.py` | the chat's folder, which its Undo checkpoints cover: add_slides changes a |
 | `MH_CHECK_CHAT` | empty | `agent/mcp.py`, `checks.py`, `harnesses/acp.py` | Set by meshpool for an engine process: the chat whose newest turn gets its progress lines and checks, never another chat's. |
@@ -443,7 +443,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_ROUTER_HINT_S` | `20` | `router/router.py` | Seconds the router waits for its optional model hint when unsure which engine to use (default 20). |
 | `MH_ROUTE_CARD` | `1` | `agent/core.py` | 0: the route's method card is not added to the first message. |
 | `MH_ROUTING_LOG` | `1` | `hrouter/harness_select.py` | 0 turns off the log of harness routing decisions. |
-| `MH_RUNS_DIR` |  | `config.py` | Folder for runs. Default: runs in the data folder. |
+| `MH_RUNS_DIR` |  | `autoupdate.py`, `config.py`, `updater.py` | Folder for runs. Default: runs in the data folder. |
 | `MH_RUN_LOG` | `1` | `core/runtrace.py` | 0: the readable log.md is not written to the session folder at the end of each run (the trace itself stays on). |
 | `MH_RUN_SESSIONS` |  | `api.py` | Folder where a scripted agent run keeps its session files, instead of a temporary folder that is removed. |
 | `MH_RUN_TRACE` | `1` | `core/runtrace.py` | 0 stops the per-chat run trace (trace.jsonl in the session folder: input, model calls, tool calls with tracebacks, files with hashes). |

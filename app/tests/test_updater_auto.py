@@ -289,7 +289,7 @@ def test_mac_helper_script_has_every_step():
     assert "mv $Q_BAK $Q_OLD" in s and ".failed" in s                     # roll back (swap failed / new app dead)
     assert "xattr -p com.apple.quarantine" in s and "xattr -dr com.apple.quarantine" in s   # only when present
     assert 'open "$OLD"' in s and "pgrep -f" in s                         # relaunch and wait for it to run
-    assert s.index("pgrep") < s.index('run "rm -rf $Q_BAK"')              # old copy kept until the new one runs
+    assert s.index("pgrep") < s.index('run "$DROP_BAK"')              # old copy kept until the new one runs
     assert "NEED_ADMIN=0" in s
     assert "osascript" in s and "with administrator privileges" in s      # the protected-folder fallback
     assert AU.mac_helper_script(needs_admin=True, **MAC).count("NEED_ADMIN=1") == 1
@@ -323,7 +323,7 @@ def test_mac_helper_script_really_swaps_and_rolls_back(tmp_path):
         text = AU.mac_helper_script(999999, str(old), str(new), str(root / ".stage"), str(root / "Meshpool.app.previous"),
                                     str(root / "log"), str(root / "result.json"), False)
         text = text.replace("/usr/bin/codesign", str(stubs / "true_cs")).replace("/usr/bin/xattr", str(stubs / "true_cs"))
-        text = text.replace("seq 1 60", "seq 1 2")
+        text = text.replace("seq 1 360", "seq 1 2")
         script = root / "apply.sh"
         script.write_text(text)
         env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}", OPENED=str(root / "opened"),
