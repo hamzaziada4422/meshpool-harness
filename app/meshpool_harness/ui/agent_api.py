@@ -6084,11 +6084,24 @@ _TIED = [0]                         # how often a chat was tied to another since
 
 def chat_ties() -> list:
     """What the chats share, in one pass over all of them: [_TIED at the time, {private folder: the chats that work in it}, {chat: the
-    chats that name its attached files}]. Who deletes many chats reads this once (_purge), not again for each of them."""
-    from meshpool_harness import project_store as PS
-    tied, folders, names = _TIED[0], {}, {}
+    chats that name its attached files}, the chats it knows]. Who deletes many chats reads this once (_purge), not again for each."""
+    ties = [_TIED[0], {}, {}, set()]
     _disk_rows()                                      # the saved chats are read once, for the list
-    for o in sorted(_chats()):
+    return _tie(ties, _chats())
+
+
+def _tie_new(ties: list) -> list:
+    """Adds the chats that came since the list was read, by any process: one look at the names, and only the new ones are read."""
+    new = {n for n in os.listdir(SESSIONS) if _plain_id(n) and not n.startswith("sub-")} if SESSIONS.is_dir() else set()
+    with LOCK:
+        new |= set(LIVE)
+    return _tie(ties, new - ties[3] - DELETED)
+
+
+def _tie(ties: list, ids: set) -> list:
+    from meshpool_harness import project_store as PS
+    _, folders, names, known = ties
+    for o in sorted(ids):
         for x in _uploads_of(o):
             names.setdefault(x, set()).add(o)
         with LOCK:
@@ -6098,9 +6111,10 @@ def chat_ties() -> list:
             wd = getattr(s, "workdir", None) if s is not None else (row[2] if row else SS.read(SESSIONS / o) or {}).get("workdir")
             if wd:
                 folders.setdefault(Path(wd if s is not None else PS.moved_home(wd)).resolve(), []).append(o)
+                known.add(o)                          # one without a folder is still being made: it is looked at again
         except (OSError, ValueError):
             continue
-    return [tied, folders, names]
+    return ties
 
 
 def _purge(sid: str, force: bool = False, ties: list | None = None) -> None:
@@ -6121,14 +6135,13 @@ def _purge(sid: str, force: bool = False, ties: list | None = None) -> None:
             CI.bury(sid)                                  # an imported chat the person deleted stays deleted (M21-02)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api._purge")
-        if ties is None or ties[0] != _TIED[0]:           # a chat was forked since: the fork keeps the folder and the files
+        if ties is None:
             ties = chat_ties()
+        elif ties[0] != _TIED[0]:                         # a chat was forked since: the fork keeps the folder and the files
+            ties[:] = chat_ties()
         scratch_dir = ""
         if m.get("scratch"):
             scratch_dir = (_saved(sid) or {}).get("workdir") or (LIVE[sid].workdir if sid in LIVE else "")
-            for heir in _also_in(sid, scratch_dir, ties)[:1]:   # a fork still works in it: the folder is its own now, and goes with it
-                write_meta(heir, scratch=True)
-                scratch_dir = ""
         uploads, names = _uploads_of(sid), ties[2]
         for o in names.get(sid, set()) - {sid} - DELETED:
             ties[0] += bool(write_meta(o, uploads_of=sorted((_uploads_of(o) | uploads) - {o})))
@@ -6169,6 +6182,10 @@ def _purge(sid: str, force: bool = False, ties: list | None = None) -> None:
         swallowed(_e, "ui.agent_api._purge")
     if scratch_dir:                                   # the chat's private folder goes with it
         from meshpool_harness import project_store as PS
+        with _DEL_LOCK:                               # asked last: stopping the chat took a while, and a chat can have started in it
+            for heir in _also_in(sid, scratch_dir, _tie_new(ties))[:1]:   # another works in it, as a fork does: it is that one's now
+                write_meta(heir, scratch=True)
+                scratch_dir = ""
         PS.remove_scratch(scratch_dir)
     try:                                              # and its words in the search on this computer
         from meshpool_harness.finder import index as FI

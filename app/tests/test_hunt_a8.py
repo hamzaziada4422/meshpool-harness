@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_hunt_a1 import A, home_chat  # noqa: E402,F401
 
 
 # ---------- a scheduled task that waits behind a long one --------------------------------------------------------------------------------------
@@ -136,3 +137,51 @@ def test_a_live_claim_of_an_older_version_counts(queue):
                     t["lease"] = {"token": "x", "until": time.time() + 600, "pid": 1}
         AS._mutate(go)
     assert queue.run(taken) == ["first"]
+
+
+# ---------- a chat that starts in the private folder of one that is being deleted ---------------------------------------------------------------
+@pytest.fixture
+def cleared(A, home_chat, monkeypatch):  # noqa: F811
+    """Clears all chats; `started` is what the person does just before the first one goes, or while it is being stopped (late)."""
+    from test_fork_files_0054 import _two
+
+    from meshpool_harness.ui import account_api as AC
+    reads, ties = [], getattr(A, "chat_ties", None)
+    if ties:
+        monkeypatch.setattr(A, "chat_ties", lambda: (reads.append(1), ties())[1])
+    act = A.thread_action
+
+    def clear(started, late=False):
+        new = []
+
+        def once():
+            if not new:
+                new.append(started())
+        if late:
+            close = home_chat.close
+            monkeypatch.setattr(home_chat, "close", lambda *a, **k: (once(), close(*a, **k))[1])
+        else:
+            monkeypatch.setattr(A, "thread_action", lambda *a, **k: (once(), act(*a, **k))[1])
+        AC.clear_chats()
+        return new[0], len(reads)
+    clear.chat = lambda folder: _two(A, folder=folder)
+    return clear
+
+
+@pytest.mark.parametrize("late", [False, True])
+def test_a_chat_that_starts_in_the_folder_of_one_being_deleted_keeps_it(A, home_chat, cleared, late):  # noqa: F811
+    wd = Path(home_chat.workdir)
+    new, reads = cleared(lambda: cleared.chat(str(wd)), late)
+    assert not (A.SESSIONS / home_chat.id).exists() and (wd / "list.csv").is_file()
+    assert reads <= 1 and A.read_meta(new.id)["scratch"] is True
+    A._purge(new.id, force=True)                                     # it is the new chat's own now, and goes with it
+    assert not wd.exists()
+
+
+def test_an_ordinary_new_chat_does_not_make_the_list_be_read_again(A, home_chat, cleared, tmp_path):  # noqa: F811
+    wd = Path(home_chat.workdir)
+    (tmp_path / "work").mkdir()
+    others = [cleared.chat(str(tmp_path / "work")).id for _ in range(3)]
+    new, reads = cleared(lambda: cleared.chat(str(tmp_path / "work")))
+    assert reads <= 1 and not wd.exists() and (A.SESSIONS / new.id).exists()
+    assert not any((A.SESSIONS / o).exists() for o in others)
