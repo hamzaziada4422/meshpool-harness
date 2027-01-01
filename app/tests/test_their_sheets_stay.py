@@ -523,6 +523,56 @@ def test_a_line_under_the_heading_or_over_the_total_looks_like_neither(tmp_path)
     assert not any(now[c].font.b for c in ("A2", "A3", "B3"))
 
 
+def _years(heads=(2024, 2025, 2026), body=True) -> openpyxl.Workbook:
+    """A table over three years: white on navy over black figures, growth in percent."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Prices"
+    for r in (["EUR m", *heads], ["Revenue", 100, 110, 121], ["Growth", .08, .1, .1], ["Costs", -60, -65, -70], ["Profit", "=B2+B4", "=C2+C4", "=D2+D4"]):
+        ws.append(r if body or r[0] == "EUR m" else r[:1])
+    for c in ws[1]:
+        c.font, c.fill = Font(name="Calibri", size=11, bold=True, color="FFFFFF"), PatternFill("solid", fgColor="1F3864")
+    for row in ws.iter_rows(min_row=2, min_col=2) if body else ():
+        for c in row:
+            c.number_format = "0.0%" if c.row == 3 else "#,##0"
+    return wb
+
+
+@pytest.mark.parametrize("heads,new", [((2024, 2025, 2026), 2027), (("FY24", "FY25", "FY26"), "FY27"), (tuple(OLD.replace(year=y) for y in (2024, 2025, 2026)), "2027-03-02"),
+                                       ((2024, "=B1+1", "=C1+1"), "=D1+1")], ids=["years", "words", "dates", "formulas"])
+@pytest.mark.parametrize("down", [1, -1], ids=["top down", "bottom up"])
+def test_a_year_added_to_a_table_looks_like_the_year_before_it(tmp_path, heads, new, down):
+    """Under 2024, 2025 and 2026 typed as numbers every new figure was bold and white on navy, and a growth of 0.1 under revenue showed as 0."""
+    _years(heads).save(tmp_path / "b.xlsx")
+    cells = [("E1", new), ("E2", 133), ("E3", .1), ("E4", -75), ("E5", "=E2+E4")][::down]
+    said, _, now = _write(tmp_path / "b.xlsx", **dict(cells))
+    assert [_look(now[f"E{r}"])[:7] for r in range(1, 6)] == [_look(now[f"D{r}"])[:7] for r in range(1, 6)] and "notes" not in said
+    assert [now[f"E{r}"].number_format for r in (2, 3, 4, 5)] == ["#,##0", "0.0%", "#,##0", "#,##0"]
+
+
+def test_an_empty_table_under_years_is_filled_in_the_look_of_its_body(tmp_path):
+    _years(body=False).save(tmp_path / "b.xlsx")
+    _, _, now = _write(tmp_path / "b.xlsx", **{f"{c}{r}": v for r, v in ((2, 2000), (3, .1), (4, -60)) for c in "BCD"})
+    assert not any(now[f"{c}{r}"].font.b or now[f"{c}{r}"].fill.fill_type for r in (2, 3, 4) for c in "BCD")
+
+
+@pytest.mark.parametrize("fmt,value,as_is,shows", [
+    ("#,##0", .1, "General", None), ("#,##0", 2000, "#,##0", None), ("#,##0", 1234.567, "#,##0", "1,235 for 1234.567"), ("#,##0;[Red]#,##0", -75, "General", None),
+    ("#,##0;(#,##0)", -75, "#,##0;(#,##0)", None), ("#,##0,", 1500, "General", None), ("#,##0,", 1500000, "#,##0,", None), ("0%", .125, "0.0%", None),
+    ("0%", 12, "General", None), ("0.0\"x\"", 7.5, "0.0\"x\"", None), ("d mmm yyyy", 45, "General", None), (";;;", 5, "General", None)])
+def test_a_format_is_taken_only_where_it_shows_the_figure(tmp_path, fmt, value, as_is, shows):
+    wb = openpyxl.Workbook()
+    wb.active.title = "Prices"
+    for r in (["Item", "Each"], ["Coffee", 3], ["Cakes", 4]):
+        wb.active.append(r)
+    wb.active["B2"].number_format = wb.active["B3"].number_format = wb.active["B9"].number_format = fmt
+    wb.save(tmp_path / "b.xlsx")
+    said, _, now = _write(tmp_path / "b.xlsx", B4=value)
+    assert now["B4"].number_format == as_is and (shows in said["notes"][0] if shows else "notes" not in said)
+    said, _, now = _write(tmp_path / "b.xlsx", B9=value)                                  # the person's own cell keeps its format, and the answer says what it shows
+    assert now["B9"].number_format == fmt and ("B9 shows" in str(said.get("notes"))) == (as_is != fmt or bool(shows))
+
+
 def test_a_typed_figure_takes_no_format_that_shows_it_wrongly(tmp_path):
     said, _, now = _write(_prices(tmp_path), C4=12, D4=45, F2=40, F3=2.5)
     assert [now[c].number_format for c in ("C4", "D4", "F2", "F3")] == ["General"] * 4          # not 1200%, not 14 Feb 1900
@@ -532,7 +582,7 @@ def test_a_typed_figure_takes_no_format_that_shows_it_wrongly(tmp_path):
     got = _write(_prices(tmp_path), C4="12%")[2]["C4"]
     assert (got.value, got.number_format) == (.12, "0%")
     said, _, now = _write(_prices(tmp_path), C2=12)
-    assert now["C2"].number_format == "0%" and "C2 shows 12 as a percent" in said["notes"][0]     # the person's own cell: kept, and said
+    assert now["C2"].number_format == "0%" and "C2 shows 1,200% for 12" in said["notes"][0]     # the person's own cell: kept, and said
 
 
 def test_a_sheet_meshpool_made_keeps_its_colours_and_the_answer_says_which_it_was(tmp_path, monkeypatch):

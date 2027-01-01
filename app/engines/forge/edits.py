@@ -259,6 +259,7 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
     if new and there and (styled or ws.column_dimensions or ws.page_setup.orientation or getattr(ws.sheet_properties.pageSetUpPr, "fitToPage", None) is not None or ws.print_area):
         fitted = {}                                        # empty, but somebody set its page, columns or cells: they stay
     theirs = there and (fitted == {} if new else not XE.coloured(ws))
+    odd = []                                               # figures that the sheet shows as another number
     counts = {"input": 0, "formula": 0, "link": 0, "label": 0}
     coming = {}                                            # what stands beside a year says whether it is a heading
     for c in cells or []:
@@ -289,12 +290,8 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
         cell.value = value
         if theirs:
             if bare:
-                cell.number_format = "General"
-                XE.like_neighbour(ws, cell)
-                if shown and not code and isinstance(value, (int, float)) and "%" in shown and "%" not in str(c.get("value")) and abs(value) > 1:
-                    shown = None                           # 12 under 10% is not 1200%
-            elif isinstance(value, (int, float)) and not code and (("%" in cell.number_format and abs(value) >= 2) or XE._is_date_format(cell.number_format)):
-                notes.append(f"{ref} shows {value} as a {'percent' if '%' in cell.number_format else 'date'}: that is the cell's own format")
+                XE.like_neighbour(ws, cell, shown or "", "%" in str(c.get("value")))
+                shown = None
         elif role == "input":
             cell.font, cell.fill = INPUT_FONT, INPUT_FILL
         elif role == "formula":
@@ -303,8 +300,12 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
             cell.font = LINK_FONT
         if code or shown:
             cell.number_format = code or shown
+        if theirs and (as_read := XE.misread(cell)):
+            odd.append(f"{ref} shows {as_read}")
         XE.make_room(ws, cell)
         counts[role] += 1
+    if odd:
+        notes.append("; ".join(odd[:8]) + (f"; {len(odd) - 8} more are shown otherwise than they are" if len(odd) > 8 else "") + ": send \"format\" where that misleads")
     XE.full_names(wb)
     notes += XE.rename_columns(wb, heads)
     XE.refit(ws, fitted)
