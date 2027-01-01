@@ -130,3 +130,14 @@ def test_a_sheet_that_takes_its_years_from_a_sheet_of_data(column, tmp_path):
     at = {x["cell"]: x["now"] for x in got["fill"]}
     assert at == ({"Data!D4": 42000, "Data!D5": 25200} if column else {"P&L!D4": 42000, "P&L!D5": -25200}), (at, got["notes"])
     assert ("Left empty" in " ".join(got["notes"])) == column
+
+
+def test_a_report_in_another_language_is_told_why_nothing_was_read(tmp_path):
+    """A French report gave "No statement with years was read" and no word on why."""
+    from engines.sheets import own_lines as O, scanned as SN
+    empty = P.report("Rapport 2025.pdf", (2025, 2024), None, None)
+    src = _model(tmp_path / "m.xlsx")
+    for door in (lambda: N.bring_in([empty], src, str(tmp_path / "o.xlsx")), lambda: N.update(src, empty, str(tmp_path / "o.xlsx")), lambda: O.spread([empty], src, str(tmp_path / "o.xlsx")),
+                 lambda: SN.build_spread(empty, tmp_path / "o.xlsx")):
+        with pytest.raises(ValueError, match="read in English and Arabic"):
+            door()

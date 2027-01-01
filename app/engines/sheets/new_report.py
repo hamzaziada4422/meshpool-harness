@@ -198,7 +198,7 @@ def _turned(theirs: dict, xs: list, k: float, step: float) -> bool | None:
 
 def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
     if not fin.years:
-        raise ValueError(f"No statement with years was read in {Path(fin.path).name}, so there is nothing to compare.")
+        raise ValueError(f"No statement with years was read in {Path(fin.path).name}, so there is nothing to compare" + SN._why_no_years(fin))
     r, name = O.Report(fin), Path(t.path).name
     last = max(fin.years)
     prints = O.print_sheets(t.b)

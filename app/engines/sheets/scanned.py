@@ -1697,7 +1697,10 @@ def _why_no_years(fin: Financials) -> str:
     """What the reader said about the pages (no OCR and no vision model, no year in the headings): without it the user
     was only told nothing could be read (0.0.32 audit)."""
     notes = [n for n in dict.fromkeys(fin.notes or []) if n][:4]
-    return (". What the reader found: " + " ".join(n.rstrip(".") + "." for n in notes)) if notes else ""
+    return (". What the reader found: " + " ".join(n.rstrip(".") + "." for n in notes) if notes else ".") + ENGLISH_ARABIC
+
+
+ENGLISH_ARABIC = " Statements are read in English and Arabic; the figures of a report in another language have to be given."
 
 
 def build_spread(fin: Financials, out_path: str | Path, company: str = "") -> dict:

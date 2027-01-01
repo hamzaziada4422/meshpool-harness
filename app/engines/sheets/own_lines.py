@@ -321,9 +321,10 @@ def _sign(t: F.Template, k: tuple, x: Printed, totals: dict) -> int:
 def spread(fins, into, out, map: dict | None = None) -> dict:
     """Their file with the figures of the reports. The result: "made" (their line and the printed lines it is made of), "ask" (their lines and
     printed lines without a partner), "totals", "left_out", "twice" and "notes", the sentences for the person."""
-    reports = sorted((Report(f) for f in ([fins] if isinstance(fins, SN.Financials) else fins) if f.years), key=lambda r: -max(r.fin.years))
+    fins = [fins] if isinstance(fins, SN.Financials) else list(fins)
+    reports = sorted((Report(f) for f in fins if f.years), key=lambda r: -max(r.fin.years))
     if not reports:
-        raise ValueError("No statement with years was read, so there is nothing to spread.")
+        raise ValueError("No statement with years was read, so there is nothing to spread" + (SN._why_no_years(fins[0]) if fins else "."))
     t = F.Template(into)
     lines, years, held, columns = own(t, reports[0])
     if not lines:
