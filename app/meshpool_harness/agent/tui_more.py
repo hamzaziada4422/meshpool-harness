@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import base64
+import contextlib
+import errno
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -149,6 +152,39 @@ def context_breakdown(agent) -> list[tuple[str, int]]:
 
 
 # ---------------------------------------------------------------- /export and /copy
+def save_new(root: str, name: str, text: str) -> tuple[Path, Path | None]:
+    """Write text to a new file and return it, and the file that had the name already, if one did. Nothing is ever
+    written over: a name that is taken gives "returns (2).csv". name may stand in quotes, be a folder, or lack an ending."""
+    name = (name or "").strip()
+    for a, b in ('""', "''", "\u201c\u201d", "\u2018\u2019", "\u00ab\u00bb"):
+        if len(name) > 2 and name[0] == a and name[-1] == b:
+            name = name[1:-1].strip()
+            break
+    path = Path(root) / os.path.expanduser(name)
+    if path.is_dir():
+        path = path / f"meshpool-session-{time.strftime('%Y%m%d-%H%M')}.md"
+    elif name.endswith(("/", os.sep)) or not path.parent.is_dir():
+        raise FileNotFoundError(errno.ENOENT, f"There is no folder {path if name.endswith(('/', os.sep)) else path.parent}.")
+    if not re.fullmatch(r"\.\d*[A-Za-z]\w*", path.suffix):           # "orders", "الطلبات", "week 1.5": no ending of its own
+        path = path.with_name(path.name.rstrip(".") + ".md")
+    first, n, data = path, 1, text.encode("utf-8", "replace")
+    while True:
+        try:
+            f = open(path, "xb")                                   # only ever a new file, also when two save at once
+        except FileExistsError:
+            n += 1
+            path = first.with_name(f"{first.stem} ({n}){first.suffix}")
+            continue
+        try:
+            with f:
+                f.write(data)
+        except OSError:                                            # a full disk: no half of it is left
+            with contextlib.suppress(OSError):
+                path.unlink()
+            raise
+        return path, (first if n > 1 else None)
+
+
 def transcript(agent) -> str:
     """The conversation as Markdown: your messages, the replies, and each tool call with a short result."""
     lines = [f"# {getattr(agent, 'title', '') or 'meshpool session'}", "",

@@ -1879,13 +1879,12 @@ class Session(SharedCommands, GitCommands):
         t, st = self.term, self.term.st
         if not hasattr(self.agent, "messages"):
             return t.p(st.dim("  /export is not available for this agent."))
-        name = arg or f"meshpool-session-{time.strftime('%Y%m%d-%H%M')}.md"
-        path = Path(name).expanduser()
-        if not path.is_absolute():
-            path = Path(str(getattr(self.agent, "root", os.getcwd()))) / path
-        if path.exists() and not arg:
-            return t.p(st.amber(f"  {path} exists. Give a file name: /export notes.md"))
-        path.write_text(TM.transcript(self.agent), encoding="utf-8")
+        try:
+            path, taken = TM.save_new(str(getattr(self.agent, "root", os.getcwd())), arg, TM.transcript(self.agent))
+        except OSError as e:
+            return t.p(st.amber("  Not saved. " + (f"{e.strerror}: {e.filename}" if e.filename else str(e.strerror or e))))
+        if taken:
+            t.p(st.dim(f"  {_tilde(str(taken))} is there already and stays as it is."))
         t.p(st.dim(f"  Saved the conversation to {_tilde(str(path))}"))
 
     def cmd_copy(self, arg):
