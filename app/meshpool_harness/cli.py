@@ -370,6 +370,9 @@ def _stdin_has_data(explicit: bool) -> bool:
         return False
 
 
+_CONTROL = "[\x01-\x07\x0e-\x1a\x1c-\x1f]"                          # characters that are no everyday part of a text
+
+
 def _piped() -> str:
     """The text on standard input in its own words: a list in Windows-1256 or UTF-16 (PowerShell) reached the model as junk, and
     a picture too. ValueError, for the person, when it is no text or its encoding can't be told."""
@@ -377,19 +380,24 @@ def _piped() -> str:
     if raw is None:
         return sys.stdin.read()
     data = raw.read()
+    from meshpool_harness import docread
+    enc = docread.encoding_of(data)[0]
     try:
-        text = data.decode("utf-8-sig")
+        text = data.decode("utf-8-sig") if enc.startswith("utf-8") else None
     except UnicodeDecodeError:
-        text = "\0"
-    if "\0" in text:
-        from meshpool_harness import docread
+        text = None
+    if text is not None:                                             # a NUL or \x01 parts a list (find -print0, git log) or is a gap in a log
+        text, odd = re.sub("\0+", "\n", text), set(re.findall(_CONTROL, text))
+        binary = len(odd) > 5 or data[257:262] == b"ustar"           # a program's file has many different ones; a tar of plain text
+    else:
         from meshpool_harness import text_guess as TG
-        enc, text = docread.encoding_of(data)[0], docread.decode_text(data)
+        text = docread.decode_text(data)
         if not enc.startswith("utf") and "\0" not in text and not TG.reads_right(enc, text.replace("\u00a3", "")):
             text = data.decode("utf-8", "replace")
             if text.count("\ufffd") > max(3, len(text) // 200):      # more than the few stray bytes of a log
                 raise ValueError("the encoding of the text on standard input can't be told. Save it as UTF-8 and try again.")
-    if data.startswith(b"%PDF-") or "\0" in text or len(re.findall("[\x01-\x07\x0e-\x1a\x1c-\x1f]", text)) > 3 + len(text) // 50:
+        binary = "\0" in text or len(re.findall(_CONTROL, text)) > 3 + len(text) // 50
+    if binary or data.startswith(b"%PDF-"):
         raise ValueError("what came in on standard input is not text. Name the file in the request instead.")
     return text.replace("\r\n", "\n").replace("\r", "\n")
 

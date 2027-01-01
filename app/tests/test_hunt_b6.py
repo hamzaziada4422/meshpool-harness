@@ -509,6 +509,9 @@ ARABIC = "فاتورة رقم 12 إلى شركة النور\nالمبلغ الم
     (ARABIC.encode(), ARABIC), (ARABIC.encode("cp1256"), ARABIC), (ARABIC.encode("utf-16"), ARABIC), (ARABIC.encode("utf-8-sig"), ARABIC),
     ("Total 12\r\nRent 1,900\r\n".encode("utf-16-le"), "Total 12\nRent 1,900\n"), ("Réunion à 9 h, 40 €\n".encode("cp1252"), "Réunion à 9 h, 40 €\n"),
     (b"\x1b[31mred\x1b[0m\r\n" * 9, "\x1b[31mred\x1b[0m\n" * 9), (b"ok\n" * 999 + b"\xd8\xff cut\n", "ok\n" * 999 + "\ufffd\ufffd cut\n"),
+    (b"a.txt\0Report 2027.txt\0", "a.txt\nReport 2027.txt\n"), ("تقرير.txt\0b\0".encode(), "تقرير.txt\nb\n"),      # find -print0, git ls-files -z
+    (b"start\n\0\0\0\0ok line\nerror: disk full\n" + b"\0" * 5000, "start\n\nok line\nerror: disk full\n\n"),    # a log after a crash
+    (b"abc\x01Ann\x01Fix\n" * 5, "abc\x01Ann\x01Fix\n" * 5), (b"a\x1fb\x1ec\x1fd\x1e" * 9, "a\x1fb\x1ec\x1fd\x1e" * 9),
 ])
 def test_piped_text_reaches_the_model_in_its_own_words(piped, data, text):
     assert piped(data) == (0, "sum this up\n\n" + text)
@@ -517,6 +520,7 @@ def test_piped_text_reaches_the_model_in_its_own_words(piped, data, text):
 
 @pytest.mark.parametrize("data", [
     b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\1\0" + bytes(range(256)) * 4, b"%PDF-1.7\n1 0 obj << /Type /Catalog >>\n", bytes(range(1, 256)) * 9,
+    b"\x7fELF" + bytes(range(128)) * 2, b"notes.txt" + b"\0" * 248 + b"ustar\x0000" + b"\0" * 249 + b"Rent 1900\n" + b"\0" * 502,
     "Счёт за аренду офиса за январь, всего 12 тысяч рублей\n".encode("cp1251") * 9,
 ])
 def test_a_binary_or_unknown_file_on_standard_input_is_refused(piped, capsys, data):
