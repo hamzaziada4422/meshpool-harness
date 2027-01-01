@@ -754,6 +754,7 @@ _ODD = [(re.compile(rx), said) for rx, *said in (
     (r"^terminal$|^discounting$", "the value is worked out in another way than expected", "طريقة حساب القيمة تختلف عن المتوقع", "la valeur est calculée autrement que prévu"),
     (r"^not_equal$", "two totals that should be equal are not", "مجموعان يجب أن يتساويا غير متساويين", "deux totaux qui devraient être égaux ne le sont pas"),
     (r"^solved$", "an input is set so that the answer comes out", "مدخل محدد بحيث تظهر النتيجة المطلوبة", "une donnée est réglée pour obtenir le résultat"),
+    (r"^other_date$", "the date is not the one in the request", "التاريخ ليس التاريخ المذكور في الطلب", "la date n'est pas celle de la demande"),
     (r"^sum_typed$", "the total is not the sum of the lines above it", "المجموع لا يساوي حاصل جمع البنود التي فوقه", "le total n'est pas la somme des lignes au-dessus"),
     (r"^sides_not_equal$", "the two sides of the balance sheet are not equal", "جانبا الميزانية العمومية غير متساويين", "les deux côtés du bilan ne sont pas égaux"),
     (r"^sum_period$", "the total takes in the wrong periods", "المجموع يشمل فترات غير صحيحة", "le total couvre les mauvaises périodes"),

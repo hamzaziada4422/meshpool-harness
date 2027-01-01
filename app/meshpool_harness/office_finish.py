@@ -201,6 +201,7 @@ def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
     for x in found:
         out["fails"].append(_fail(x["rule"], x["message"], n=x["n"]))
     out["fails"] = asked_for.once(out["fails"])
+    out["tell"] += [_question("asked:other_date", "another date than the request gives", [x["at"]], x["said"]) for x in asked_for.other_dates(str(p), request)]
     if light and p.suffix.lower() == ".docx":
         out["fails"] += [_fail(x["rule"], x["message"], n=x["n"]) for x in asked_for.table_totals(str(p))]
         from engines.sheets.typed_totals import figure

@@ -170,7 +170,7 @@ def _in_book(path, asked: list[tuple]) -> tuple[list[tuple], list[tuple], dict]:
     """(the dates asked for that stand nowhere in the workbook, the dates in it that could stand in their place, the days
     each label is given).
     A date is a number with a date format, typed or worked out by a formula, or it is text. Its label is the text to its left
-    in the row, or else the text over it: [(day, month, year, words, label, True when the text is a sentence)]."""
+    in the row, or else the text over it: [(day, month, year, words, label, True when the text is a sentence, its cell)]."""
     from openpyxl import load_workbook
     from openpyxl.styles.numbers import is_date_format
     left, own, labels, no_result = list(asked), [], {}, set()
@@ -178,10 +178,10 @@ def _in_book(path, asked: list[tuple]) -> tuple[list[tuple], list[tuple], dict]:
     def there(d, m, y):
         left[:] = [x for x in left if x[:2] != (d, m) or (x[2] and y and x[2] != y)]
 
-    def keep(d, m, y, words, label, sentence):
+    def keep(d, m, y, words, label, sentence, at):
         labels.setdefault(label, set()).add((d, m))
         if any(d == x[0] or m == x[1] or (m, d) == x[:2] for x in asked):
-            own.append((d, m, y, words, label, sentence))
+            own.append((d, m, y, words, label, sentence, at))
     wb = load_workbook(str(path), read_only=True, data_only=True)
     try:
         for ws in wb.worksheets:
@@ -198,15 +198,15 @@ def _in_book(path, asked: list[tuple]) -> tuple[list[tuple], list[tuple], dict]:
                     if isinstance(v, dt.date):               # a date with a time is one too
                         there(v.day, v.month, v.year)
                         if _shows_a_day(c.number_format):
-                            keep(v.day, v.month, v.year, f"{v.day} {_DATE_MONTHS[v.month]} {v.year} ({ws.title}!{c.coordinate})",
-                                 " ".join(beside) or over.get(j, ""), False)
+                            keep(v.day, v.month, v.year, f"{v.day} {_DATE_MONTHS[v.month]} {v.year}",
+                                 " ".join(beside) or over.get(j, ""), False, f"{ws.title}!{c.coordinate}")
                     elif isinstance(v, str):
                         said, flat = _dates(v), v.translate(_AR_DIGITS)
                         for d, m, y, _, a, b, words in said:
                             there(d, m, y)
                             short = _dateline(flat, a, b)
                             if short or not _OTHER_DATE.search(flat[max(0, a - 40):a]):
-                                keep(d, m, y, words, v if _says(v) or not short else " ".join(beside) or over.get(j, ""), not short)
+                                keep(d, m, y, words, v if _says(v) or not short else " ".join(beside) or over.get(j, ""), not short, f"{ws.title}!{c.coordinate}")
                         for d, m in _also(v) if re.search(r"\d|" + _MON, flat, re.I) else ():
                             there(d, m, None)
                         if not said:
@@ -228,9 +228,18 @@ def _in_book(path, asked: list[tuple]) -> tuple[list[tuple], list[tuple], dict]:
     return left, own, labels
 
 
-def _book_dates(req: str, path, asked: list[tuple]) -> list[dict]:
-    """A date asked for that the workbook never holds, where it holds another one in its place. Another date is in its place
-    only when its label names what the request names, all of it, and the workbook gives that label one date."""
+def _asked_dates(req: str) -> list[tuple]:
+    return [x for x in _dates(req) if not _NEEDED_BY.search(req[max(0, x[4] - 60):x[4]])]
+
+
+def other_dates(path, request: str) -> list[dict]:
+    """[{"at", "said"}] for a date asked for that the workbook never holds, where it holds another one in its place. Another date is in its place
+    only when its label names what the request names, all of it, and the workbook gives that label one date. A question to the person, never a fault:
+    a payment due on a weekend moves to the next working day, and a day can be given to say that another one was agreed."""
+    req = _own_words(request)
+    asked = _asked_dates(req)
+    if not asked or Path(path).suffix.lower() not in (".xlsx", ".xlsm"):
+        return []
     out: dict = {}
     left, own, labels = _in_book(path, asked)
     named: dict = {}
@@ -239,19 +248,19 @@ def _book_dates(req: str, path, asked: list[tuple]) -> list[dict]:
     days = {x[:2] for x in asked}
     for d, m, y, _, start, end, words in left:
         what = _is_for(req, start, end)
-        for d2, m2, y2, said, label, sentence in own:
+        for d2, m2, y2, said, label, sentence, at in own:
             here = _says(label)
             hits = [any(_same_word(a, b) for b in what) for a in here]
             if not hits or not (any(hits) if sentence else all(hits) and len(named[frozenset(here)]) == 1):
                 continue
             if (d2, m2) == (d, m):
-                out[words] = _fail("date", f"The request says {words}; the file says {said}.")
+                out[words] = (at, f"it says {said}, and the request {words}")
             elif (d2, m2) not in days and (d2 == d or m2 == m or (d2, m2) == (m, d)) and (not y or not y2 or y2 == y):
-                out[words] = _fail("date", f"The request says {words}; the file never does, and says {said}.")
+                out[words] = (at, f"it says {said}, and the request {words}, which the file never does")
             else:
                 continue
             break
-    return list(out.values())
+    return [{"at": at, "said": said} for at, said in out.values()]
 
 
 def _elsewhere(path) -> str:
@@ -283,7 +292,7 @@ def _elsewhere(path) -> str:
 
 def _when(req: str, text: str, path=None) -> list[dict]:
     out = []
-    asked = [x for x in _dates(req) if not _NEEDED_BY.search(req[max(0, x[4] - 60):x[4]])]
+    asked = _asked_dates(req)
     said = _dates(text)
     flat = text.translate(_AR_DIGITS)
     years = {(d, m): y for d, m, y, *_ in asked if y}
@@ -299,10 +308,8 @@ def _when(req: str, text: str, path=None) -> list[dict]:
     out = list({x["message"]: x for x in out}.values())
     days, also = {x[:2] for x in asked}, _also(text)
     book = path is not None and Path(path).suffix.lower() in (".xlsx", ".xlsm")
-    if book and asked:
-        out += _book_dates(req, path, asked)
     whole = None                                             # read only when a date seems to be missing
-    for d, m, y, _, _, _, words in asked if not book else ():
+    for d, m, y, _, _, _, words in asked if not book else ():          # a workbook: other_dates
         same = [s for s in said if s[:2] == (d, m)]
         if same:
             other = next((s for s in same if y and s[2] and s[2] != y), None)

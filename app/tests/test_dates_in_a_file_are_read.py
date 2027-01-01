@@ -18,7 +18,12 @@ OTHER = "Nile Timber delivers the first load of wood on 11 January 2027"      # 
 
 
 def _dates(path, ask=ASK):
-    return [x["message"] for x in A.check(path, ask) if x["rule"] == "asked:date"]
+    """What is asked about a workbook, which is never called wrong for a date, and what a Word or PowerPoint file is told."""
+    fails = [x["message"] for x in A.check(path, ask) if x["rule"] == "asked:date"]
+    if str(path).endswith(".xlsx"):
+        assert not fails
+        return [f"{x['at']}: {x['said']}" for x in A.other_dates(path, ask)]
+    return fails
 
 
 def _book(tmp_path, *rows, fmt="dd/mm/yyyy", epoch=None):
@@ -110,7 +115,7 @@ def test_two_dates_asked_and_both_there(tmp_path):
     ask = "Make a plan: work starts on 4 January 2027 and the hall opens on 11 January 2027"
     assert _dates(_book(tmp_path, ["Start", START], ["Opening", dt.datetime(2027, 1, 11)]), ask) == []
     [m] = _dates(_book(tmp_path, ["Start", START], ["Opening", dt.datetime(2027, 1, 12)]), ask)
-    assert "says 11 January 2027" in m and "12 January 2027 (Plan!B2)" in m
+    assert m == "Plan!B2: it says 12 January 2027, and the request 11 January 2027, which the file never does"
 
 
 # ---------- a file with really another date ------------------------------------------------------------------------------
@@ -122,15 +127,28 @@ def test_two_dates_asked_and_both_there(tmp_path):
 def test_a_start_date_that_is_wrong_is_told(tmp_path, wrong, words, epoch):
     p = _book(tmp_path, ["Item", "Value"], ["Project start", wrong], ["Supplier", OTHER], fmt="dd mmm", epoch=epoch)
     [m] = _dates(p)
-    assert "The request says 4 January 2027" in m and f"{words} (Plan!B2)" in m
+    assert m.startswith(f"Plan!B2: it says {words}, and the request 4 January 2027")
 
 
 def test_a_wrong_date_by_formula_in_arabic_or_as_text_is_told(tmp_path):
     p = _stored(_book(tmp_path, ["Signed", dt.datetime(2026, 12, 28)], ["Start date", "=B1+8"]), B2=46392)
-    assert "5 January 2027 (Plan!B2)" in _dates(p)[0]
-    assert "14 January 2027 (Plan!B1)" in _dates(_book(tmp_path, ["تاريخ البداية", dt.datetime(2027, 1, 14)]), AR)[0]
+    assert "Plan!B2: it says 5 January 2027" in _dates(p)[0]
+    assert "Plan!B1: it says 14 January 2027" in _dates(_book(tmp_path, ["تاريخ البداية", dt.datetime(2027, 1, 14)]), AR)[0]
     assert "14 January 2027" in _dates(_book(tmp_path, ["Start date", "14 January 2027"]))[0]
     assert "14 January 2027" in _dates(_book(tmp_path, ["The project in Cairo starts on Thursday 14 January 2027"]))[0]
+
+
+@pytest.mark.parametrize("ask, due", [
+    ("Make a weekly cash forecast in Excel. Rent is due 6 March 2027. Banks are closed at weekends, so move a payment due on a weekend to the next working day.", dt.datetime(2027, 3, 8)),
+    ("Make a tracker in Excel. The report was due 3 May 2027 and we agreed a week later.", dt.datetime(2027, 5, 10))], ids=["a Saturday", "agreed later"])
+def test_a_right_date_that_was_moved_is_asked_about_and_is_no_fault(tmp_path, ask, due):
+    """The model was told to put the first date back (review, 1 Jan 2027). Nobody can tell this from a slip by the labels, so the person is asked."""
+    from meshpool_harness import office_finish as OF
+    _book(tmp_path, ["Item", "Due"], ["Rent" if "Rent" in ask else "Report", due])
+    got = OF.check_file(tmp_path, "plan.xlsx", render=False, request=ask, new=True)
+    assert not [x for x in got["fails"] if x["rule"].startswith("asked:")], got["fails"]
+    q = [x for x in got["tell"] if x["rule"] == "asked:other_date"]
+    assert len(q) <= 1 and all(x["level"] == "question" and x["where"] == "Plan!B2" for x in q)
 
 
 # ---------- Word and PowerPoint: a date outside the running text ----------------------------------------------------------
@@ -184,4 +202,4 @@ def test_a_formula_that_shows_nothing_does_not_hide_a_wrong_date(tmp_path):
     with zipfile.ZipFile(p, "w") as z:
         for n, b in parts.items():
             z.writestr(n, b)
-    assert "14 January 2027 (Plan!B1)" in _dates(p)[0]
+    assert "Plan!B1: it says 14 January 2027" in _dates(p)[0]
