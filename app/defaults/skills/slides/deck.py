@@ -3232,7 +3232,7 @@ class Page:
         pick = {j for j, _ in points} if k == 1 else set()
         order = [MAIN] if k == 1 else ([MAIN, MUTED, DARK, _PALE, TC.ACCENT_6, _LIGHT] if stacked else _speaks_last(k))
         order = [order[i % len(order)] for i in range(k)]
-        accents = [MAIN] if k == 1 else [_LIGHT, MAIN] if k == 2 else [c for c, _ in zip(itertools.cycle([MAIN, _LIGHT, DARK]), range(k))]
+        accents = [MAIN] if k == 1 else [_LIGHT, MAIN] if k == 2 else [c for c, _ in zip(itertools.cycle([MAIN, DARK, _LIGHT]), range(k))][::-1]         # the last one speaks here too
         if k > 1 and (rows | points):                        # what matters takes the accents, whole or in one place, and the rest the greys
             loud, quiet = itertools.cycle([MAIN, DARK, _LIGHT]), itertools.cycle([_PALE, MUTED, TC.ACCENT_6] if k - len(rows) > 1 else [MUTED])
             order = [next(loud if i in rows else quiet) for i in range(k)]
@@ -3942,7 +3942,8 @@ class Page:
         fit they stay in the legend. Without a limit it only makes room for the names of the series over the columns."""
         part, va, turned = self._part_of(ch), ch.value_axis, ch.category_axis.reverse_order
         lines = [s for p in ch.plots if p._element.tag == qn("c:lineChart") for s in p.series if str(s.name) in dict(part.data[1])][:len(series) - k]
-        said, at, bars = [str(s.name) for s in lines], [vs[0] for vs in series[k:k + len(lines)]], series[:k]
+        lines, at = zip(*sorted(zip(lines, (vs[0] for vs in series[k:k + len(lines)])), key=lambda x: x[1])) if lines else ((), ())         # from the lowest up, as the names are moved apart
+        said, bars = [str(s.name) for s in lines], series[:k]
         ups, downs = ([sum(v for v in c if v and s * v > 0) if stacked else s * max(s * (v or 0) for v in c) for c in zip(*bars)] for s in (1, -1))
         known, group = [str(s.name) for s in ch.plots[0].series], None
 
@@ -3954,7 +3955,7 @@ class Page:
                 group = None
             room = min(0.3 * b.w, 0.06 + max((_wide(n, LABEL) for n in said), default=0.0))
             size = [_lines(n, LABEL, room) * _high(LABEL) for n in said]
-            key = math.ceil(sum(0.4 + _wide(n, LABEL) for n in known) / b.w) * 1.5 * _high(LABEL) if k > 1 else 0.05
+            key = math.ceil(sum(0.4 + _wide(n, LABEL) for n in known) / b.w) * 1.5 * _high(LABEL) + 0.1 * (max(ups) <= 0) if k > 1 else 0.05         # where all is below zero the line of zero is the top
             wide = b.w - room - 0.08
             under, _ = _names_under(names, wide / len(names))
             tall = b.h - key - under * _high(LABEL) - 0.15
@@ -4395,8 +4396,8 @@ class Page:
                     lab = s.points[j].data_label
                     lab.position = XL_LABEL_POSITION.INSIDE_BASE                # against the bar at any height of the chart; centred it touched low ones
                     par = lab.text_frame.paragraphs[0]
-                    # LibreOffice writes "+18.2" as "18.2+" in an Arabic chart whatever marks it gets: there the green bar says it
-                    _fill(par, ("\u200e" if self.deck.rtl else "") + ("" if sp[4] or sp[1] < 0 or self.deck.rtl else "+") + say(sp[1]).replace("-", "\u2212"), LABEL + 1, INK, True)
+                    # LibreOffice writes "+18.2" as "18.2+" in a chart with Arabic names, whatever marks it gets: there the green bar says it
+                    _fill(par, ("\u200e" if self.deck.rtl else "") + ("" if sp[4] or sp[1] < 0 or self.deck.rtl or any(_ARABIC.search(str(x[0])) for x in spans) else "+") + say(sp[1]).replace("-", "\u2212"), LABEL + 1, INK, True)
         self.slide.shapes[-1]._element.nvGraphicFramePr.cNvPr.set("descr", (f"{title or 'Bridge'}. " + ", ".join(
             f"{sp[0]} {'' if sp[4] or sp[1] < 0 else '+'}{say(sp[1])}" for sp in spans))[:900])
         return ch
@@ -5349,6 +5350,8 @@ def _writer(fmt):
 def _limit(name, fmt, v):
     """The name of a limit with its figure, unless the name says it: "Hurdle 20%" and not "Hurdle 20% 20.0"."""
     own = [float(x.replace(",", "." if _font["tongue"] in _COMMAS and "." not in x else "")) for x in re.findall(r"\d[\d,]*(?:\.\d+)?", str(name)) if x.count(",") < 2]
+    if _font["tongue"] in _COMMAS:                           # "Grenze 1.000", "Seuil 12 500,5"
+        own += [float(re.sub(r"[.\s]", "", x).replace(",", ".")) for x in re.findall(r"(?<![\d.,])\d{1,3}(?:[.\s]\d{3})+(?:,\d+)?(?![\d.,]*\d)", str(name))]
     return str(name) if any(abs(x - y) < 1e-6 for x in own for y in (v, v * 100)) else _name_and_figure(str(name), _say(fmt, v))
 
 
@@ -5559,7 +5562,7 @@ def _all_years(vs):
 # 1,950 may be people, a price, "Units a year" or "Stores opened".
 _YEARS_SAID = re.compile(r"""(?ix)\W*(?:
     (?:when|since|date|depuis|seit|desde)(?:\s\D*)?
-    | years?(?:\s(?:of|in|built|opened|founded|bought|started|when)\b\D*)? | (?!(?:a|per|each|every|by|this|last|next|one|first)\s)[^\W\d]+\syear
+    | years?(?:\s(?:of|in|built|opened|founded|bought|started|when|it|we|they)\b\D*)? | (?!(?:a|per|each|every|by|this|last|next|one|first)\s)[^\W\d]+\syear
     | (?:opened|opening|opens|built|founded|established|started|launched|bought|acquired|completed|renewed|expiry|expires|vintage)(?:\s(?:in|on|date|year))?
     | (?:date|ann[ée]e)(?:\s(?:de|d['’]|du|des)\D*)? | ouvert(?:ure)?(?:\sen)? | construit(?:\sen)?
     | (?:[^\W\d]+)?jahr(?:\s(?:der|des)\D*)? | er[öo]ffnet | gebaut | gegr[üu]ndet | a[ñn]o(?:\sde\D*)?
