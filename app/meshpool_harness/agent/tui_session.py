@@ -775,7 +775,18 @@ class SharedCommands:
     def cmd_project(self, arg):
         if arg.startswith("use ") and self._need_shared():          # move this chat into a project
             return self._cli(["chats", "move", self.s.id, arg[4:].strip()])
-        self._cli(["projects"] + (split_args(arg) if arg else ["list"]))
+        argv = split_args(arg) if arg else ["list"]
+        from meshpool_harness import project_store as PS
+        pos = [a for a in argv if not a.startswith("--")]
+        p = next((p for p in PS.list_projects() if pos[1:] and p["id"] == pos[1]), None)
+        ask = None                                                  # what the page asks about first is asked here too
+        if p and pos[0] == "delete":
+            ask = (f"Delete the project {p.get('name')}?", ["Its instructions, files and memory are removed. Its chats stay, outside any project."], "Delete it")
+        elif p and pos[0] == "memory" and pos[2:3] == ["clear"]:
+            ask = (f"Clear the memory of {p.get('name')}?", ["meshpool forgets everything it learned in this project."], "Clear it")
+        if ask and self.term.choose(ask[0], ask[1], ["Keep it", ask[2]]) != 1:
+            return self.term.p(self.term.st.dim("  Kept."))
+        self._cli(["projects"] + argv)
 
     def cmd_memory(self, arg):
         self._cli(["memory"] + (arg.split(None, 1) if arg else ["list"]))

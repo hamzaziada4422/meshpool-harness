@@ -72,3 +72,40 @@ def test_export_into_a_folder_and_into_none(export, monkeypatch):
     monkeypatch.setattr("builtins.open", shut)
     new, said = run("x.md")
     assert new == [] and "Not saved. Permission denied" in said and "x.md" in said and "Errno" not in said
+
+
+def test_project_delete_asks_first(monkeypatch, tmp_path):
+    """Found in use 10.2-h13 (b): one wrong id, and the instructions, files and memory of a project were gone."""
+    from meshpool_harness import project_store as PS
+    t = TUI.Terminal(out=io.StringIO(), width=300, interactive=False)
+    me = SimpleNamespace(term=t)
+    me._cli = lambda argv: TUI.Session._cli(me, argv)
+    pid = PS.create("Wholesale / مخبز", instructions="Answer in French")["id"]
+    PS.memory_add(pid, "Mill Hansen delivers on Mondays")
+
+    def run(arg, *answers):
+        left = list(answers)
+
+        def typed(*_a):
+            if not left:
+                raise EOFError                                   # piped, and nothing more comes
+            return left.pop(0)
+        monkeypatch.setattr("builtins.input", typed)
+        t.out.seek(0)
+        t.out.truncate()
+        TUI.Session.cmd_project(me, arg)
+        assert not left, "nobody was asked"
+        return t.out.getvalue(), [p["id"] for p in PS.list_projects()]
+    for arg in (f"delete {pid}", f'delete "{pid}"', f"--json delete {pid}"):
+        for answers in ((), ("",), ("1",), ("yes",)):
+            said, there = run(arg, *answers)
+            assert pid in there and "Kept." in said and "Wholesale / مخبز" in said, (arg, answers)
+    for answers in ((), ("1",)):
+        assert "Kept." in run(f"memory {pid} clear", *answers)[0] and "Mill Hansen" in PS.memory(pid)
+    assert "Mill Hansen" in run(f"memory {pid}")[0]                                                          # only looked at: no question
+    run(f"memory {pid} clear", "2")
+    assert "Mill" not in PS.memory(pid)
+    assert "Answer in French" in run(f"show {pid}")[0] and "no longer" not in run("delete p_nobody")[0]       # an id that isn't there asks nothing
+    said, there = run(f"delete {pid}", "2")
+    assert pid not in there and "deleted" in said
+    assert "(no projects)" in run("list")[0] and "(no projects)" in run("")[0]
