@@ -1012,16 +1012,17 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
 
 
 def _whole_name(filename) -> str:
-    """The file name as given, with the slash of a year or a date in it as "-": "Budget 2025/26.docx" became a file "26.docx" in a
-    new folder "Budget 2025". A folder that is there stays a folder, and so does every other path."""
+    """The file name as given, with the slash of a year that the person wrote as "2025/26" as "-": "Budget 2025/26.docx" became a file
+    "26.docx" in a new folder "Budget 2025". Every other path stays one ("2026/01 January.docx" in a new folder 2026), and so does one
+    whose folder is there."""
     given = str(filename or "").strip()
     if Path(given).is_absolute() or given.startswith("~"):
         return given
-    at = given.rfind("/")
-    while 0 < at < len(given) - 1 and given[at - 1].isdigit() and given[at + 1].isdigit() and not (_project() / given[:at]).is_dir():
-        given = f"{given[:at]}-{given[at + 1:]}"
-        at = given.rfind("/", 0, at)
-    return given
+    m = re.search(r"(?<!\d)(\d{4})/(\d{4}|\d\d)(?!\d)[^/]*$", given)
+    if not m or int(m[2]) not in (int(m[1]) + 1, (int(m[1]) + 1) % 100) or (_project() / given[:m.end(1)]).is_dir():
+        return given
+    asked = str(getattr(_CALL, "asked", None) or "") + " " + str(_asked_file() or "")
+    return f"{given[:m.end(1)]}-{given[m.start(2):]}" if re.search(rf"(?<![\d/]){m[1]}/{m[2]}(?![\d/])", asked) else given
 
 
 _WROTE: dict = {}      # (chat, the turn's ask) -> {resolved path}: files this server wrote for that ask (_dest)
