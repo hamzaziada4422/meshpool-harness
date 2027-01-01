@@ -263,6 +263,8 @@ def get_settings() -> dict:
             "ready": HR.ready(), "provider": HR.provider(), "providers": HR.PROVIDER_NAMES,
             "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()},
             "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice(),
+            "mode_notice": _mode_notice(),
+            "every_chat": C.effective_mode("ask") if C.skip_all_permissions() else "",      # it counts over a chat's own mode
             "pricing_note": _pricing_note(), "policy": _policy_view(), "meshpool_signin": _signin_on(), **_signin_server(),
             "profile": PROD.view()}
 
@@ -354,9 +356,30 @@ def _storage_notice():
         return None
 
 
+def _mode_notice():
+    try:
+        n = C.mode_change_notice()
+        if not n or n["new"] != C.permission_mode():           # this run has a mode of its own: the notice waits for the next
+            return None
+        lang = ui_lang()
+        en = _strings("en")
+        cur = en if lang == "en" else _strings(lang)
+
+        def label(m: str) -> str:
+            return cur.get(f"access.{m}") or en.get(f"access.{m}") or C.MODE_INFO.get(m, (m,))[0]
+
+        tmpl = cur.get("set.mode_changed_notice") or en["set.mode_changed_notice"]
+        return {"old": n["old"], "new": n["new"], "text": tmpl.format(new=label(n["new"]), old=label(n["old"]))}
+    except Exception as _e:  # noqa: BLE001 - a notice must never break the settings
+        swallowed(_e, "ui.server._mode_notice")
+        return None
+
+
 def save_settings(body: dict) -> dict:
     from meshpool_harness import settings_api as SA
     SA.save_settings(body)
+    if isinstance(body, dict) and body.get("dismiss_mode_notice"):
+        C.mode_change_notice(dismiss=True)
     return get_settings()
 
 

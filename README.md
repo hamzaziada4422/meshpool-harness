@@ -20,7 +20,7 @@
 
 meshpool is a cheaper way to run the models you already use. On the same model it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task, and it was faster on five of the eight suites ([how it compares](#how-it-compares-with-codex)).
 
-It builds on open-source agents: the memory layer of Hermes Agent, the long-task layer of OpenHands, the coding and debugging engine of Codex CLI, and Hermes' sub-agents, with Pi, Hermes, Codex and OpenCode in the app as well ([what it takes from each project](docs/OPEN_SOURCE.md)). The one agent codes, researches with sources, and writes real Word, Excel (with live formulas), PowerPoint and PDF files that are checked before you get them. It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your chats, files, memory and keys are stored on your computer. What the model needs to answer is sent to it through meshpool ([exactly what goes where](docs/DATA.md)). It asks before anything risky.
+It builds on open-source agents: the memory layer of Hermes Agent, the long-task layer of OpenHands, the coding and debugging engine of Codex CLI, and Hermes' sub-agents, with Pi, Hermes, Codex and OpenCode in the app as well ([what it takes from each project](docs/OPEN_SOURCE.md)). The one agent codes, researches with sources, and writes real Word, Excel (with live formulas), PowerPoint and PDF files that are checked before you get them. It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your chats, files, memory and keys are stored on your computer. What the model needs to answer is sent to it through meshpool ([exactly what goes where](docs/DATA.md)). It asks before real destruction or sending something private, and you can switch to Ask any time.
 
 > [!NOTE]
 > **meshpool is a beta (currently 0.0.57).** Sign in with your meshpool account to start: there is no API key to paste.
@@ -97,7 +97,7 @@ The command line install is the terminal version: it cannot recalculate Excel fo
 ## How it works
 
 1. **Pick.** In Auto, meshpool picks the agent that suits each request and sizes the effort to it. Your model stays the one you chose.
-2. **Do.** It works in the folder you give it and asks before anything risky. Files stay on your computer, and the parts the agent reads go to the model ([details](docs/DATA.md)).
+2. **Do.** It works in the folder you give it and asks before real destruction or sending something private (you can switch to Ask any time). Files stay on your computer, and the parts the agent reads go to the model ([details](docs/DATA.md)).
 3. **Check.** Code gets its tests run. Office files are opened, measured and checked: layout, overlaps, contrast, formulas and numbers that must add up.
 4. **Say what it checked.** A check that could not run is shown as not checked, with the reason. It is never passed off as fine.
 5. **Show.** Every edit is a diff you can undo, with the cost of the chat and the day.

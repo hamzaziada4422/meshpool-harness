@@ -148,7 +148,7 @@ function memReviewHTML(d) {
   return `<div class="mem-rev"><p class="mem-sub">${d.review.length} to check. Y keeps it, N archives.</p><div class="mem-card big" data-id="${esc(f.id)}"><b class="mem-text">${esc(f.text)}</b><span class="mem-src">${f.review_reason === "expired" ? "This expired on " + memDate(f.valid_until) : "No chat has used it in 60 days"} · ${esc(f.source.text)}</span><div class="mem-btns"><button class="btn primary" data-still="${esc(f.id)}">Still true <kbd>Y</kbd></button><button class="btn" data-arch="${esc(f.id)}">No, archive <kbd>N</kbd></button></div></div></div>`;
 }
 async function pageMemory(redraw) {
-  if (!MEM.d) { shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1></header><div class="gskel"><div class="gcard sk"><div class="gm"></div></div></div>`); await memLoad(true); if (!MEM.d) return shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1></header><div class="gempty"><b>Could not load memory.</b><span>${esc(MEM.err || "")}</span></div>`); return; }
+  if (!MEM.d) { shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1></header><div class="gskel"><div class="gcard sk"><div class="gm"></div></div></div>`); await memLoad(true); if (!MEM.d && S.view === "page" && S.page === "memory") shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1></header><div class="gempty"><b>Could not load memory.</b><span>${esc(MEM.err || "")}</span></div>`); return; }
   const d = MEM.d, tab = MEM.tab;
   const focusQ = document.activeElement?.id === "memQ", caret = focusQ ? document.activeElement.selectionStart : 0;
   // The place in the page is kept across a redraw of the same tab (an edit, a pin, a search), not into another tab:
@@ -166,6 +166,7 @@ async function pageMemory(redraw) {
   else if (tab === "learned") body = await memLearnedHTML();
   else if (tab === "history") body = await memHistoryHTML();
   else body = memReviewHTML(d);
+  if (S.view !== "page" || S.page !== "memory") return;      // another page or a chat was opened while this one waited for its data
   const off = !d.settings.memory_on ? `<div class="gbanner"><div><b>Memory is off</b><span>Nothing is read or saved.</span></div><button class="btn" id="memOn">Turn on</button></div>` : "";
   shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1><button class="iconbtn gbtn" id="memMore" data-tip="Import and export" data-tip-pos="below" aria-label="Import and export">${ICON.more}</button><input type="file" id="memImpFile" accept=".md,.markdown,.txt,.json" hidden><button class="btn primary" id="memAdd">${T("pages.add_memory")}</button></header>
     <div class="gbar mem-bar"><div class="gtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-mtab="${k}" aria-selected="${tab === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>

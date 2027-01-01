@@ -456,7 +456,9 @@ const MODE_ALIAS = {manual: "ask", supervised: "ask", ask: "ask", edits: "edits"
 function normMode(v) { return MODE_ALIAS[String(v || "").trim().toLowerCase()] || "ask"; }
 // New chats start from the saved setting (Settings, Features). Changing the access for one chat never changes it.
 // The server says which it is: with nothing saved the field is empty, the page read that as "ask" and sent it with every
-// new chat, so a new installation never started in the mode it ships with.
+// new chat, so a new installation never started in the mode it ships with. What the page read may be old by now (a terminal,
+// another window, the file by hand), so a new chat names a mode only when it was picked for that chat: otherwise the server
+// decides, never looser than what the button showed (config.py, new_chat_mode).
 function defaultMode() { return normMode(S.settings?.new_chat_mode || get0("MH_AGENT_PERMISSIONS")); }
 
 function isDark() { const t = store("theme") || "system"; return t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches); }
@@ -830,10 +832,12 @@ function setupComposer() {
   $("#fileIn").onchange = () => { addAttachments([...$("#fileIn").files]); $("#fileIn").value = ""; };
   renderBar();
 }
+// "Skip in every chat" counts over the mode of a new chat, also in what the page shows. Of an open chat the server says it.
+const runsIn = m => m && S.settings?.every_chat && !["skip", "bypass"].includes(m) ? S.settings.every_chat : m;
 function cfg() { // the settings that apply to the next message: the open thread's, or the draft's
   const v = S.cur?.view;
   if (v) return {harness: v.harness?.id, model: v.model, mode: v.mode, plan: v.plan, style: v.style, effort: v.effort, busy: ["working", "waiting"].includes(v.state), starting: v.state === "starting"};
-  return {harness: S.draft.harness, model: S.draft.model || S.models?.default, mode: S.draft.mode || defaultMode(), plan: S.draft.plan, style: S.draft.style, effort: S.draft.effort || "", busy: false};
+  return {harness: S.draft.harness, model: S.draft.model || S.models?.default, mode: runsIn(S.draft.mode || defaultMode()), plan: S.draft.plan, style: S.draft.style, effort: S.draft.effort || "", busy: false};
 }
 // S4: the whole home folder as a chat's folder together with Full access lets meshpool change or delete any of the
 // user's files without asking. Both together get a warning: next to the message box and in Settings, Permissions.
@@ -868,13 +872,14 @@ async function setMode(m) {
   const wasDefault = defaultMode();
   if (m === "skip" && cfg().mode !== "skip" && !await ask(SKIP_ASK)) return;
   if (m === "bypass" && cfg().mode !== "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return;
-  if (S.cur) { try { await post(`/api/agent/${S.cur.id}/mode`, {mode: m, since: 1e9}); S.cur.view.mode = m; } catch (e) { return toast(e.message); } }
+  if (S.cur) { try { const cur = S.cur; cur.view.mode = (await post(`/api/agent/${cur.id}/mode`, {mode: m, since: 1e9})).mode || m; cur.resets = (cur.resets || 0) + 1; } catch (e) { return toast(e.message); } }
   else S.draft.mode = m;                       // this draft only: the default for later chats is the saved setting
   if (["skip", "bypass"].includes(m) || ["skip", "bypass"].includes(wasDefault)) {
     try { await post("/api/settings", {values: {MH_AGENT_PERMISSIONS: m}}); await loadSettings(); }
     catch (e) { toast(e.message, 5000); }
   }
   renderBar();
+  if (runsIn(m) !== m) toast(T("set.skip_every_chat"), 7000, {label: T("set.mode_changed_open"), fn: () => openSettings("permissions")});
   if (["auto", "skip", "bypass"].includes(m) && homeScoped(curRoot())) toast(HOME_FULL_WARN, 7000);
 }
 async function setModel(id) {
@@ -960,10 +965,11 @@ async function sendNow(interrupt) {
   let created = null; const draft0 = {project: S.draft.project, pid: S.draft.pid, incognito: !!S.draft.incognito};
   try {
     if (!S.cur) {
-      const v = created = await post("/api/agent", {workdir: S.draft.project || (S.mode === "code" ? S.settings.default_project || "" : ""), project_id: S.draft.pid || "", harness: S.draft.harness || "meshpool-auto", ...(S.mode === "code" ? {kind: "code"} : {}), model: S.draft.model, mode: S.draft.mode || defaultMode(), plan: S.draft.plan, style: styleId(), task: text, incognito: !!S.draft.incognito, no_internet: !!S.draft.noNet, memory_exclude: S.draft.exclude || [], ...(S.draft.effort ? {effort: S.draft.effort} : {}), ...(S.mode === "code" && S.draft.worktree ? {worktree: true} : {})});
+      const v = created = await post("/api/agent", {workdir: S.draft.project || (S.mode === "code" ? S.settings.default_project || "" : ""), project_id: S.draft.pid || "", harness: S.draft.harness || "meshpool-auto", ...(S.mode === "code" ? {kind: "code"} : {}), model: S.draft.model, ...(S.draft.mode ? {mode: S.draft.mode} : {mode_shown: S.barMode}), plan: S.draft.plan, style: styleId(), task: text, incognito: !!S.draft.incognito, no_internet: !!S.draft.noNet, memory_exclude: S.draft.exclude || [], ...(S.draft.effort ? {effort: S.draft.effort} : {}), ...(S.mode === "code" && S.draft.worktree ? {worktree: true} : {})});
       S.draft.style = ""; S.draft.incognito = false; S.draft.noNet = false; S.draft.worktree = false; S.draft.exclude = []; S.draft.plan = !!capOn("plan_first"); S.draft.pid = "";
       if (!draft0.incognito) rememberWhere(draft0);      // the next new chat starts where this one did
       openThread(v.id, true);
+      if (v.mode && S.cur?.id === v.id) { S.cur.view.mode = v.mode; renderBar(); }      // the mode it did start in
       // the message shows at once where it will stay: the new chat was blank for about 0.4 s until the first poll
       // brought it back (motion audit, 6 Dec 2026). The first poll's list replaces this one in place.
       { const col = $("#col"); if (col && S.cur?.id === v.id && S.cur.stage) { const n = document.createElement("div"); n.className = "msg-user"; n.innerHTML = `<div class="b">${userBody(text)}</div>`; col.replaceChildren(n); col.classList.remove("loading"); } }
@@ -1406,6 +1412,7 @@ function newThread(opt) {
   S.draft.harness = modeHarness(); S.draft.mode = "";
   renderTop(); renderBar(); renderHero(); renderSide(); renderPanel();
   restoreDraft(); $("#input").focus();
+  if (S.booted) loadSettings().catch(() => {});        // the mode by Send, if it was saved elsewhere meanwhile
 }
 const STARTERS = [       // what a banker or analyst does first: four buttons, each fills the message box (strings/*.json: starter.*)
   ...["deck", "spread", "dcf", "summary"].map(k => [T("starter." + k), T("starter." + k + "_prompt")]),
@@ -1757,7 +1764,7 @@ async function poll() {
     return;
   }
   if (S.cur !== cur || cur.slicing) return;         // an answer that crossed another one: the first is being drawn
-  if (cur.resets !== resets) return poll();         // asked before an undo or rewind: only the end of the chat, never its start
+  if (cur.resets !== resets) return poll();         // asked before an undo or rewind: only the end of the chat, never its start. Or before a mode was picked: the old one
   if (cur.fails) { cur.fails = 0; $("#pollErr")?.remove(); }
   if (cur.stage && !cur.total && (v.events || []).length > SLICE * 2) {
     const st = cur.stage; cur.slicing = true;
@@ -1815,7 +1822,7 @@ function ingest(cur, v) {
   if (v.epoch !== cur.epoch && cur.epoch !== -1 && cur.total) { resetChat(cur); cur.epoch = v.epoch; return true; }
   const first = !cur.view || cur.view.prefill || cur.view.state === "starting" && !cur.total;
   cur.epoch = v.epoch; cur.total = Math.max(cur.total || 0, v.total || 0);
-  const prevState = cur.view?.state, prevGoal = cur.view?.goal;
+  const prevState = cur.view?.state, prevGoal = cur.view?.goal, prevMode = cur.view?.mode;
   const evs = v.events || []; v = Object.assign({}, v); delete v.events;
   const lt = S.threads.find(x => x.id === cur.id)?.title || "";     // the list calls a second "Plan" "Plan (2)": keep that one name
   if (v.title && lt.startsWith(v.title) && /^ \(\d+\)$/.test(lt.slice(v.title.length))) v.title = lt;
@@ -1835,7 +1842,7 @@ function ingest(cur, v) {
   if (v.state === "working") { if (!cur.since) cur.since = v.turn_started ? v.turn_started * 1000 : Date.now(); } else cur.since = null;
   // A stream frame of only text carries no goal or title (server.py _event_stream): it must not redraw the header, which
   // asked the server for git status on every frame of a code chat (CPU audit: ~80 /api/git requests a second while streaming).
-  if (first || prevState !== v.state || ("goal" in v && prevGoal !== v.goal) || (v.title && v.title !== cur.shownTitle)) { cur.shownTitle = v.title; renderTop(); renderBar(); }
+  if (first || prevState !== v.state || ("mode" in v && prevMode !== v.mode) || ("goal" in v && prevGoal !== v.goal) || (v.title && v.title !== cur.shownTitle)) { cur.shownTitle = v.title; renderTop(); renderBar(); }
   if ("book" in v) figSync(cur);                              // figures that lead to their cell (figure.js)
   if ("job" in v) jobSync(cur);                               // the job sheet: lengths and limits on the cards (job.js)
   if ("goal_state" in v) window.renderGoal010?.(cur);   // goal mode: the card above the thread (goal.js)
@@ -4905,11 +4912,14 @@ async function renderSection(sec) {
     // Search keys and the GitHub token have their own pages (Web search, Connectors).
     const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD", "MH_TEAMS_FAST_MODEL", "MH_TEAMS_BEST_MODEL", "MH_AUTH_HEADER", "MH_AUTH_SCHEME", "MESHPOOL_AZURE_API_VERSION", "MH_EXTRA_HEADERS", "MH_EXTRA_QUERY", "MH_SUPPORT_ENDPOINT", "MH_AUTO_SUBSCRIPTIONS", "MH_GATEWAY_PRICING_INFO", "MH_MESHPOOL_SIGNIN", "MH_SIGNIN_AUTHORIZE_URL", "MH_SIGNIN_TOKEN_URL", "MH_SIGNIN_DEVICE_URL", "MH_SIGNIN_CLIENT_ID"].includes(x.key));   // sign-in, endpoint and key settings are environment-only: meshpool signs in, there is no key to set   // the spending limit is on Plan and billing   // the last two live in Your data, where setting them asks first
     b.innerHTML = `${close}<h3>${T("set.advanced")}</h3><p class="lead">Most people never need to change these.</p>
-      ${keys.map(x => (CH[x.key] = CH[x.key] || (["MH_OTEL", "MH_OTEL_CONTENT", "MH_CRASH_REPORTS", "MH_SANDBOX_AUTO", "MH_DANGEROUSLY_SKIP_PERMISSIONS", "MH_COMMAND_JUDGE", "MH_HOOKS", "MH_AUTO_GOAL", "MH_TIPS", "MH_LOOK_REVIEW"].includes(x.key) ? [["1", "On"], ["0", "Off"]] : x.key === "MH_REASONING_EFFORT" ? [["", "Each model's default"], ["off", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"]] : null)) ? `<label class="field"><span>${esc(x.label)}</span><select id="ad_${x.key}">${CH[x.key].map(([v, l]) => `<option value="${esc(v)}" ${(x.value || x.default || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><small>${esc(String(x.help || "").replace(/^1(?: \(default\))?:? /, "On: ").replace(/^0 /, "Off: "))}</small></label>`
+      ${keys.map(x => (CH[x.key] = CH[x.key] || (["MH_OTEL", "MH_OTEL_CONTENT", "MH_CRASH_REPORTS", "MH_SANDBOX_AUTO", "MH_DANGEROUSLY_SKIP_PERMISSIONS", "MH_COMMAND_JUDGE", "MH_HOOKS", "MH_AUTO_GOAL", "MH_TIPS", "MH_LOOK_REVIEW"].includes(x.key) ? [["1", "On"], ["0", "Off"]] : x.key === "MH_REASONING_EFFORT" ? [["", "Each model's default"], ["off", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"]] : null)) ? `<label class="field"><span>${esc(x.label)}</span><select id="ad_${x.key}">${CH[x.key].map(([v, l]) => `<option value="${esc(v)}" ${(x.key === "MH_AGENT_PERMISSIONS" ? defaultMode() : x.value || x.default || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><small>${esc(String(x.help || "").replace(/^1(?: \(default\))?:? /, "On: ").replace(/^0 /, "Off: "))}</small></label>`
         : `<label class="field"><span>${esc(x.label)}</span><input id="ad_${x.key}" ${x.key === "GITHUB_TOKEN" ? `type="password" placeholder="${x.set ? "Saved, " + esc(x.hint) : "ghp_... or github_pat_..."}"` : `value="${esc(x.value)}" placeholder="${esc(x.default)}"`} spellcheck="false"><small>${esc(x.help)}</small></label>`).join("")}
       <div style="display:flex;gap:8px"><button class="btn primary" id="adSave">Save</button><button class="btn" id="adData">Browse the data folder</button></div><div class="res" id="adRes"></div>`;
+    let shown = $("#ad_MH_AGENT_PERMISSIONS")?.value;             // what the page showed or saved last
     $("#adSave").onclick = async () => { const values = {}; keys.forEach(x => { values[x.key] = $("#ad_" + x.key).value; });
-      if (values.MH_AGENT_PERMISSIONS === "bypass" && defaultMode() !== "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return; try { await post("/api/settings", {values}); RES("adRes").className = "res ok"; RES("adRes").textContent = "Saved."; } catch (e) { RES("adRes").className = "res bad"; RES("adRes").textContent = e.message; } };
+      const mode = values.MH_AGENT_PERMISSIONS;
+      if (mode === shown) delete values.MH_AGENT_PERMISSIONS;      // not touched: it may come from the shell or a policy
+      if (values.MH_AGENT_PERMISSIONS === "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return; const btn = $("#adSave"); btn.disabled = true; try { await post("/api/settings", {values}); shown = mode; await loadSettings().then(() => { const m = $("#ad_MH_AGENT_PERMISSIONS"); shown = defaultMode(); if (m && m.value === mode) m.value = shown; }).catch(() => {}); RES("adRes").className = "res ok"; RES("adRes").textContent = "Saved."; } catch (e) { RES("adRes").className = "res bad"; RES("adRes").textContent = e.message; } btn.disabled = false; };
     $("#adData").onclick = () => openHomeFolder("");
   }
   done();
@@ -5194,7 +5204,7 @@ function permStep(host, opts = {}) {
   let chosen = mine().length ? "pick" : "later";
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
-    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>${T('onb.only_where_you_allow')}</p><p class="pnote" id="oCap">${esc(capLine())}</p>
+    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>${defaultMode() === "skip" ? esc(T('onb.where_chats_work', {skip: MODE_NAME.skip})) : T('onb.only_where_you_allow')}</p><p class="pnote" id="oCap">${esc(capLine())}${defaultMode() === "skip" ? ` <span id="oMode">${esc(T('onb.mode_skip', {skip: MODE_NAME.skip, ask: MODE_NAME.ask}))}</span>` : ""}</p>
     ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">${T('onb.add_credit_at_meshpoolai')}</a>${T('signin.before_first_message')}</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${T('onb.key_accepted')} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
     <div class="scope rows" role="radiogroup" aria-label="${esc(T('onb.where_meshpool_can_work'))}">
       ${opt("later", T('onb.start_without_a_folder'), T('onb.each_chat_keeps_its_files'))}
@@ -5331,6 +5341,32 @@ async function storageNotice() {
   S.settings.storage_notice = null;
   if (go) openSettings("data");
 }
+/* An update (or a policy) changed the access mode new chats start in without the person choosing it: tell them once,
+   staying until dismissed, and offer Settings, Permissions. */
+async function modeNotice() {
+  const n = S.settings?.mode_notice; if (!n || $(".scrim")) return;
+  const text = n.text || T("set.mode_changed_notice", {new: MODE_NAME[n.new] || n.new, old: MODE_NAME[n.old] || n.old});
+  const go = await ask({title: T("set.mode_changed_title"), text, ok: T("set.mode_changed_open"), cancel: T("set.mode_changed_ok")});
+  post("/api/settings", {dismiss_mode_notice: true}).catch(() => {});
+  S.settings.mode_notice = null;
+  if (go) openSettings("permissions");
+}
+/* A first start that needs no set-up steps (a key is there already): their last one says that new chats start in Skip
+   permissions, so it is said here. Set-up counts as finished once it was read. */
+async function firstModeNotice() {
+  if (QUICK || store("onbDone") || get0("MH_ONBOARDED") === "1" || $("#onb")) return;
+  const go = defaultMode() === "skip" && await ask({title: T("composer.how_much_meshpool_does_without"),
+    text: T("onb.mode_skip", {skip: MODE_NAME.skip, ask: MODE_NAME.ask}), ok: T("set.mode_changed_open"), cancel: T("set.mode_changed_ok")});
+  store("onbDone", 1); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {});
+  if (go) openSettings("permissions");
+}
+/* What the start has to say, one after the other, each once the dialog before it is closed. */
+async function startNotices(ms = 1000) {
+  for (const say of [modeNotice, firstModeNotice, storageNotice]) {
+    do await new Promise(r => setTimeout(r, ms)); while ($(".scrim"));
+    await say();
+  }
+}
 async function bootId() {
   try { const r = await fetch("/healthz", {cache: "no-store"}); if (r.ok) return (await r.json()).boot || null; } catch (e) {}
   return null;
@@ -5454,9 +5490,7 @@ async function restartApp(bootBefore) {
   if (!S.settings.ready) showOnboarding();
   else {
     S.modelsP = loadModels().then(renderBar);
-    if (S.settings.storage_notice) setTimeout(storageNotice, 1500);   // once: a large data folder, offer to keep less
-    // chats started in the terminal do not count: the app's first start still offers its folder and permission steps
-    if (!store("onbDone") && get0("MH_ONBOARDED") !== "1") { store("onbDone", 1); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {}); }
+    startNotices();
     // 21. a thread waiting for the user's OK opens straight away after a restart. A reload stays in the chat being read:
     // the sidebar says another one waits (shell.js waitRow).
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
@@ -5477,6 +5511,7 @@ async function restartApp(bootBefore) {
   setTimeout(() => checkUpdate(false), 3000); setTimeout(updStatus, 1000);
   window.addEventListener("resize", () => { clearTimeout(S.rzT); S.rzT = setTimeout(fitPanel, 120); });
   window.addEventListener("focus", () => { loadPj().then(renderSide); });
+  window.addEventListener("focus", () => { loadSettings().catch(() => {}); });      // the mode by Send, saved elsewhere meanwhile
   setupScroll();
   { const h = /^#settings\/([\w-]+)/.exec(location.hash); if (h && S.settings.ready) openSettings(h[1]); }      // a link to a settings page opens it
   // The sidebar list: every 4 s while something runs, every 20 s otherwise, never while the tab is hidden.
