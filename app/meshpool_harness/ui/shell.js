@@ -165,8 +165,8 @@ function globalKeys(e) {
   if (!isMac && e.target?.closest?.(".xterm")) return;      // Ctrl+K, Ctrl+U, Ctrl+E... belong to the shell in the Terminal tab
   const k = keyOf(e);
   if (k === "n" && !e.shiftKey) { e.preventDefault(); if (overChat()) escClose(); newThread(); }
-  else if (k === "k") { e.preventDefault(); openSearch(); }
-  else if (k === "," || (k === "," && e.shiftKey)) { e.preventDefault(); openSettings(); }
+  else if (k === "k") { e.preventDefault(); leaveSettings(() => openSearch()); }
+  else if (k === "," || (k === "," && e.shiftKey)) { e.preventDefault(); leaveSettings(() => openSettings()); }
   else if (k === "/") { e.preventDefault(); showKeys(); }
   else if (k === "b") { e.preventDefault(); toggleSide(); }
   else if (k === "u" && !e.shiftKey && $("#fileIn") && !$(".scrim")) { e.preventDefault(); $("#fileIn").click(); }

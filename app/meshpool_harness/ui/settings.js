@@ -91,7 +91,7 @@ function markSettings(sec) {
   const st = $("#subtabs"); if (!st) return;
   const subs = g[2].filter(k => SECTIONS.some(x => x[0] === k));
   st.hidden = subs.length < 2;
-  if (st.dataset.g !== g[0]) { st.dataset.g = g[0]; st.innerHTML = subs.map(k => `<button role="tab" data-sub="${k}">${esc(setName(k))}</button>`).join(""); $$("[data-sub]", st).forEach(b => b.onclick = () => renderSection(b.dataset.sub)); }
+  if (st.dataset.g !== g[0]) { st.dataset.g = g[0]; st.innerHTML = subs.map(k => `<button role="tab" data-sub="${k}">${esc(setName(k))}</button>`).join(""); $$("[data-sub]", st).forEach(b => b.onclick = () => leaveSettings(() => renderSection(b.dataset.sub))); }
   $$("[data-sub]", st).forEach(b => b.setAttribute("aria-selected", b.dataset.sub === sec));
   try { history.replaceState(null, "", "#settings/" + g[0]); } catch (e) { /* file or sandboxed frames */ }
 }
@@ -106,6 +106,15 @@ function byeScrim(sc) {
   setTimeout(() => sc.remove(), 130);
 }
 function closeSettings() { byeScrim($(".scrim:not(.dlg-scrim):not(.srch-scrim)")); try { if (/^#settings/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ } }
+// What is typed into these waits for Save (every other row saves by itself), so leaving it asks first. _was: what was saved last.
+const setTyped = () => { const p = settingsPage(); return p && $$("#paIns, #pfName, #pfAddr, #pfLang", p).find(x => x.value !== (x._was ?? x.defaultValue.replace(/\r\n?/g, "\n"))); };
+let setLeaving = false;
+async function leaveSettings(then = closeSettings) {
+  if (setLeaving) return;
+  const x = setTyped();
+  if (x) { setLeaving = true; const go = await askDiscard(); setLeaving = false; if (!go) return x.focus(); }
+  then();
+}
 // Settings entries whose one home is a page of the app (U-N1): they open that page, never a second copy of it.
 const SET_PAGES = {scheduled: "scheduled"};
 function openSettings(sec = "profile") {
@@ -123,9 +132,9 @@ function openSettings(sec = "profile") {
       <span class="sp"></span><div class="mgrp">${item(SET_ABOUT)}</div>${MP.desktop && !S.settings?.native ? `<button id="quitApp">${ICON.logout}<span>${T('settings.quit_meshpool')}</span></button>` : ""}</nav>
     <div class="mmain"><div class="subtabs" id="subtabs" role="tablist" aria-label="Pages"></div><div class="mbody" id="mbody"></div></div></div>`;
   document.body.appendChild(sc);
-  sc.addEventListener("mousedown", e => { if (e.target === sc) closeSettings(); });
-  $(".mx", sc).onclick = closeSettings;
-  $$(".mnav [data-g]", sc).forEach(b => b.onclick = () => renderSection(b.dataset.hit || b.dataset.first));
+  sc.addEventListener("mousedown", e => { if (e.target === sc) { if (setTyped()) e.preventDefault(); leaveSettings(); } });
+  $(".mx", sc).onclick = () => leaveSettings();
+  $$(".mnav [data-g]", sc).forEach(b => b.onclick = () => leaveSettings(() => renderSection(b.dataset.hit || b.dataset.first)));
   $("#mnavq", sc).oninput = e => {
     const q = e.target.value.trim().toLowerCase();
     const pages = $$(".mnav [data-g]", sc), look = words => pages.map(b => {
@@ -497,7 +506,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     markSettings(sec);
     const b = settingsPage(); if (!b) return;
     const close = `<button class="iconbtn mclose" aria-label="Close settings">${ICON.x}</button>`;
-    const done = () => $(".mclose", b)?.addEventListener("click", closeSettings);
+    const done = () => $(".mclose", b)?.addEventListener("click", () => leaveSettings());
     const res = (id, cls, t) => { const el = $("#" + id); if (el) { el.className = "res " + cls; el.textContent = t; } };
     if (sec === "general") { await providerPage(b, close); b.scrollTop = 0; return; }
     if (sec === "styles") { await stylesPage(b, close); b.scrollTop = 0; return; }
@@ -515,7 +524,9 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         <div style="display:flex;gap:8px"><button class="btn primary" id="pfSave">Save</button></div><div class="res" id="pfRes"></div>`;
       $("#pfSave").onclick = async () => {
         try {
-          await post("/api/profile", {name: $("#pfName").value, address: $("#pfAddr").value, language: $("#pfLang").value});
+          const f = ["#pfName", "#pfAddr", "#pfLang"].map(k => $(k)), [name, address, language] = f.map(x => x.value);
+          await post("/api/profile", {name, address, language});
+          [name, address, language].forEach((v, i) => { f[i]._was = v; });
           if ($("#pfModel").value && $("#pfModel").value !== S.models?.default) { S.models = await post("/api/models/default", {id: $("#pfModel").value}); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); }
           res("pfRes", "ok", T('settings.saved_new_chats_use_it'));
         } catch (e) { res("pfRes", "bad", e.message); }

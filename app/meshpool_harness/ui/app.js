@@ -362,6 +362,12 @@ function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = fa
     const f = input ? $("#dlgIn", sc) : $("[data-a='1']", sc); f.focus(); if (input) f.select();
   });
 }
+// Before text that waits for Save is left. True: it may go. The keyboard is on "Keep writing": whoever types on loses nothing.
+async function askDiscard() {
+  const q = ask({title: T("unsaved.title"), text: T("unsaved.text"), ok: T("unsaved.discard"), cancel: T("unsaved.keep"), danger: true});
+  $$(".dlg-scrim [data-a='0']").pop()?.focus();
+  return await q;
+}
 /* The diagnostics report (diagnostics.py): made on this computer, shown in full, copied only when the person asks.
    Nothing is sent anywhere. */
 async function showDiagnostics() {
@@ -1211,7 +1217,7 @@ function escClose() {
   if ($("#srch")) return closeSearch(), true;
   const sc = $(".scrim:not(.dlg-scrim)");
   if ($("#onb:not([hidden]), .dlg-scrim")) return true;      // these close with keys of their own
-  if (sc) return byeScrim(sc), true;
+  if (sc) return leaveSettings(() => byeScrim(sc)), true;
   const mp = $(".mem-pop, .routemenu");                      // what a chat remembers, where a memory comes from, the kind of task
   if (mp) return mp.close ? mp.close(true) : mp._close(), true;
   if (narrow() && $("#app").classList.contains("sideopen")) return toggleSide(), true;
@@ -4376,7 +4382,7 @@ async function renderSection(sec) {
   const b = settingsPage(); b.classList.add("loading");
   new MutationObserver((_, o) => { b.classList.remove("loading"); b.scrollTop = 0; o.disconnect(); }).observe(b, {childList: true});
   const close = `<button class="iconbtn mclose" aria-label="Close settings">${ICON.x}</button>`;
-  const done = () => $(".mclose", b)?.addEventListener("click", () => closeSettings());
+  const done = () => $(".mclose", b)?.addEventListener("click", () => leaveSettings());
   await loadSettings();
   const F = S.settings.fields; const get = k => F.find(x => x.key === k) || {};
   if (sec === "models") {
@@ -4411,21 +4417,23 @@ async function renderSection(sec) {
         <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="orgSave">Save</button><button class="btn" id="orgTest">Test connection</button></div><div class="res" id="orgRes"></div></div>` : ""}
       <div style="display:flex;gap:8px;margin-top:12px"><button class="btn primary" id="paSave">Save</button></div><div class="res" id="paRes"></div>
       <p class="lead" style="margin-top:16px">Coming from ChatGPT, Codex or another assistant? <button class="linkbtn" id="paImport">Import your chats and context</button></p>`;
-    $("#paImport").onclick = () => renderSection("import");
+    $("#paImport").onclick = () => leaveSettings(() => renderSection("import"));
     if (a.org_memory) {
       const orgBody = () => ({url: $("#orgUrl").value.trim(), key: $("#orgKey").value, on: $("#orgOn").checked});
       const orgRes = (t, bad) => { $("#orgRes").className = "res " + (bad ? "bad" : "ok"); $("#orgRes").textContent = t; };
       $("#orgSave").onclick = async () => { try { const r = await post("/api/assistant", {action: "org_memory_save", ...orgBody()}); a.org_memory = r.org_memory; $("#orgKey").value = ""; orgRes("Saved."); } catch (e) { orgRes(e.message, true); } };
       $("#orgTest").onclick = async () => { try { const r = await post("/api/assistant", {action: "org_memory_test", url: $("#orgUrl").value.trim(), key: $("#orgKey").value}); orgRes(r.org_test.text, !r.org_test.ok); } catch (e) { orgRes(e.message, true); } };
     }
-    $("#paMemPage").onclick = () => { closeSettings?.(); goPage("memory"); };
+    $("#paMemPage").onclick = () => leaveSettings(() => { closeSettings(); goPage("memory"); });
     $("#paSave").onclick = async () => {
       try {
         // Send only what this person changed on the page, never the whole snapshot it loaded (M19-01).
-        if ($("#paIns").value !== a.instructions) await post("/api/assistant", {action: "instructions", text: $("#paIns").value, base: a.instructions});
+        const ins = $("#paIns"), text = ins.value;
+        if (text !== a.instructions) await post("/api/assistant", {action: "instructions", text, base: a.instructions});
+        a.instructions = ins._was = text;
         const sw = {}; for (const [k, id] of [["memory_on", "paMemOn"], ["instructions_on", "paInsOn"], ["learn_from_edits", "paEdits"]]) if ($("#" + id).checked !== !!a.settings[k]) sw[k] = $("#" + id).checked;
         if (Object.keys(sw).length) await post("/api/assistant", {action: "settings", ...sw});
-        a.instructions = $("#paIns").value; Object.assign(a.settings, sw);
+        Object.assign(a.settings, sw);
         RES("paRes").className = "res ok"; RES("paRes").textContent = "Saved. New chats use it.";
       } catch (e) { RES("paRes").className = "res bad"; RES("paRes").textContent = e.message; }
     };
