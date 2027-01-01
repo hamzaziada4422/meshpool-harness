@@ -22,7 +22,8 @@ def mac_bundle(monkeypatch, tmp_path):
     image = tmp_path / "image" / "Meshpool.app"
     exe = image / "Contents" / "MacOS" / "Meshpool"
     exe.parent.mkdir(parents=True)
-    exe.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} \"$@\"\n", encoding="utf-8")
+    drop = "" if sys.version_info >= (3, 11) else "shift\n"                  # -P, which the app's own Python knows
+    exe.write_text(f"#!/bin/sh\n{drop}exec {shlex.quote(sys.executable)} \"$@\"\n", encoding="utf-8")
     exe.chmod(0o755)
     (image / "Contents" / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": exe.name}))
     pkg = image / "Contents" / "Resources" / "app" / "meshpool_harness"

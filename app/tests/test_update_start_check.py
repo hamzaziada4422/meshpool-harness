@@ -193,7 +193,8 @@ def _setup_mac_bundle(monkeypatch, tmp_path: Path, mutate=None, tag: str = "v0.2
                 mutate(res_app)
             exe = mounted / "Contents" / "MacOS" / "Meshpool"
             exe.parent.mkdir(parents=True)
-            exe.write_text(f"#!/bin/bash\nexec {shlex.quote(sys.executable)} \"$@\"\n", encoding="utf-8")
+            drop = "" if sys.version_info >= (3, 11) else "shift\n"          # -P, which the app's own Python knows
+            exe.write_text(f"#!/bin/bash\n{drop}exec {shlex.quote(sys.executable)} \"$@\"\n", encoding="utf-8")
             exe.chmod(0o755)
             (exe.parent.parent / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": exe.name}))
         elif cmd[0] == "/usr/bin/ditto":

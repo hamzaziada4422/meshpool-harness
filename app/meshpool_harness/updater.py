@@ -780,6 +780,9 @@ def _norm_pkg(name: str) -> str:
 def _marker_skips(marker: str) -> bool:
     """True when pip leaves this package out here: `python_version < "3.11"` or `sys_platform == "win32"`. Anything else
     is not judged."""
+    for word, skips in ((" or ", all), (" and ", any)):
+        if word in marker and "(" not in marker:
+            return skips(_marker_skips(part) for part in marker.split(word))
     m = re.fullmatch(r"\s*(python_version|sys_platform)\s*([<>=!~]=|[<>])\s*[\"']([^\"']+)[\"']\s*", marker)
     if not m:
         return False
@@ -833,7 +836,7 @@ def _ver_meets(inst: str, op: str, want: str) -> bool:
 
 # Packages imported under another name. One that is not installed yet cannot be asked for it.
 _IMPORTED_AS = {"pillow": "pil", "pyyaml": "yaml", "opencv_python_headless": "cv2", "pymupdf": "fitz", "pywinpty": "winpty",
-                "beautifulsoup4": "bs4"}
+                "beautifulsoup4": "bs4", "pyjwt": "jwt", "scikit_learn": "sklearn", "attrs": "attr", "pyzmq": "zmq"}
 
 
 def _req_exempt(info: dict, stage: Path, packages: bool | str | Path) -> str:

@@ -322,6 +322,8 @@ def test_probe_timeout_kills_descendant_holding_stdout(monkeypatch, tmp_path):
 @pytest.mark.parametrize("marker, excused", [
     ('python_version < "3.0"', False), ("python_version<'3.0'", False), ('python_version >= "3.0"', True),
     ('sys_platform == "nowhere"', False), ('sys_platform != "nowhere"', True), ("", True),
+    ('sys_platform == "nowhere" and python_version >= "3.0"', False), ('sys_platform != "nowhere" and python_version >= "3.0"', True),
+    ('sys_platform == "nowhere" or python_version >= "3.0"', True), ('sys_platform == "nowhere" or python_version < "3.0"', False),
     ('platform_machine == "x"', True),                       # not one of the two we read: pip decides, as before
 ])
 def test_a_package_this_python_does_not_get_excuses_nothing(tmp_path, marker, excused):

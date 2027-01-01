@@ -265,6 +265,10 @@ app_mac() {
   # curl does not set the quarantine mark, but be sure: without it macOS has nothing to warn about.
   xattr -dr com.apple.quarantine "$DEST/$APP" 2>/dev/null || true
 
+  if [ -n "$KEPT_BACKUP" ] && [ ! -e "$BACKUP" ] && [ ! -L "$BACKUP" ] && mv "$REPLACED" "$BACKUP"; then
+    KEPT_BACKUP=""      # the app that was there ended its first start meanwhile and removed the older copy: it is the one to keep
+  fi
+
   say ""
   say "  ${BLUE}Opening meshpool...${OFF}"
   if ! open "$DEST/$APP"; then
@@ -293,7 +297,7 @@ app_mac() {
   say "  ${DIM}You can also open it from Applications, or Spotlight.${OFF}"
   if [ -n "$HAD_OLD" ]; then
     # The app removes it after its first good start (autoupdate.mark_started); the next install does too.
-    say "  ${DIM}The version you had is kept until the new one has started. If it does not start, go back with:${OFF}"
+    say "  ${DIM}The last version that worked is kept until the new one has started. If it does not start, go back with:${OFF}"
     say "  [ -e \"$BACKUP\" ] && mv \"$DEST/$APP\" \"$DEST/$APP.failed\" && mv \"$BACKUP\" \"$DEST/$APP\" && rm -rf \"$DEST/$APP.failed\""
   fi
   say ""

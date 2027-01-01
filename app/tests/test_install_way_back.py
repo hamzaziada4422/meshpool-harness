@@ -95,6 +95,21 @@ exit 0
 
 
 @needs_sh
+def test_an_app_that_ends_its_first_start_during_the_install_is_the_one_kept(tmp_path):
+    """It removes the older copy the moment it has started. The install meant to keep that one, and then had none."""
+    env, apps, _ = _setup_mac_env(tmp_path, ditto_body=COPY)
+    app = _make_existing_app(apps, "Meshpool.app", "v2")
+    _make_existing_app(apps, "Meshpool.app.previous", "v1")
+    _write_tool(tmp_path / "fakebin" / "xattr", f'rm -rf "{apps}/Meshpool.app.previous"\n')       # it runs between the swap and the start
+    code, out = _run(env)
+    assert code == 0, out
+    assert _entries(apps) == ["Meshpool.app", "Meshpool.app.previous"]
+    assert _version(app) == "new-version" and _version(apps / "Meshpool.app.previous") == "v2"
+    subprocess.run(["sh", "-c", _way_back_line(out)], check=True)
+    assert _entries(apps) == ["Meshpool.app"] and _version(app) == "v2"
+
+
+@needs_sh
 def test_lock_is_not_reclaimed_while_first_installer_pauses_before_publishing_pid(tmp_path):
     paused = tmp_path / "paused"
     resume = tmp_path / "resume"
