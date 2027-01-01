@@ -1194,15 +1194,13 @@ class Roll:
         """A figure of one period stays with its period. What it reads in the same place as its neighbours do, and that is the last period, is the end of them
         all: a range goes on, a heading (is this the last year?) moves on; any other single cell stays and is named."""
         ln, line, col, pos = home
-        if self._row_of(ln, line, col, d=pos - col.pos):
+        last = {i: to for i in range(1, len(ps), 2) if (to := _finds(ps[i], group)) is not None and to.plan and any(to.at_end(e[1]) or to.is_last(e[1]) for e in ps[i].ends(to.axis))}
+        if not last or self._row_of(ln, line, col, d=pos - col.pos):             # most formulas read nothing of the last period
             return {}, False
         near = next((pieces(_raw(c.value), x.sheet) for d in (-1, 1) for c in [self.beside(ln, line, col, pos, d)]
                      if c is not None and R._is_formula(_raw(c.value)) and paired(pieces(_raw(c.value), x.sheet), ps)), None)
         do, stays = {}, False
-        for i in range(1, len(ps), 2):
-            to = _finds(ps[i], group)
-            if to is None or not to.plan:
-                continue
+        for i, to in last.items():
             ends, other = ps[i].ends(to.axis), near[i].ends(to.axis) if near else None
 
             def same(k, ends=ends, other=other):

@@ -19,6 +19,7 @@ import datetime as _dt
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from openpyxl.cell.cell import MergedCell
 from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
@@ -227,6 +228,21 @@ class _Lines:
         return x[1] if x is not None and isinstance(x[1], str) and not is_error(x[1]) else ""
 
 
+@lru_cache(maxsize=100_000)
+def _tokens(text: str) -> tuple:
+    """(start, end, kind, text, its parts when it is a reference) of a formula's operands: the same formula is looked at many times."""
+    out, at = [], 0
+    while at < len(text):
+        m = _TOKEN.match(text, at)
+        if not m or m.end() == at:
+            at += 1
+            continue
+        at, group, val = m.end(), m.lastgroup, m[m.lastgroup]
+        if group in ("str", "ref", "ident", "table"):
+            out.append((at - len(val), at, group, val, R._REFS.fullmatch(val) if group == "ref" else None))
+    return tuple(out)
+
+
 def _filled(v) -> bool:
     return isinstance(v, (int, float, _dt.date, _dt.datetime, _dt.time)) or is_error(v)
 
@@ -292,27 +308,20 @@ class _Find:
     def scan(self, text: str, host: str, row: int = 0) -> list:
         """[(start, end, kind, what it stands for, its box)] of a formula's operands that matter: ref, name, table and text. kind and what it stands for:
         ("x", place) the named one's own cells, ("s", names) others of the kind, ("xs", place) both in one range, ("n", place) the new one, ("o", None)."""
-        out, at = [], 0
-        while at < len(text):
-            m = _TOKEN.match(text, at)
-            if not m or m.end() == at:
-                at += 1
-                continue
-            at, group, val = m.end(), m.lastgroup, m[m.lastgroup]
-            start = m.end() - len(val)
+        out = []
+        for start, end, group, val, r in _tokens(text):
             if group == "str":
                 got = norm(val[1:-1])
                 kind = ("x", None) if got == self.x else ("s", {got}) if got in self.kin else ("x", None) if re.match(rf"'?{re.escape(self.x)}'?!", got) else ("o", None)
-                out.append((start, m.end(), "str", kind, val))
+                out.append((start, end, "str", kind, val))
             elif group == "ref":
-                r = R._REFS.fullmatch(val)
                 ref = Ref(r, host) if r is not None and not r.group("skip") else None
                 if ref is not None:
-                    out.append((start, m.end(), "ref", self.stands(ref.sheet, _box(ref)), ref))
+                    out.append((start, end, "ref", self.stands(ref.sheet, _box(ref)), ref))
             elif group in ("ident", "table"):
                 for box in [self.defined(val, host, row)]:
                     if box is not None:
-                        out.append((start, m.end(), group, self.stands(*box), val))
+                        out.append((start, end, group, self.stands(*box), val))
         return out
 
     def defined(self, word: str, host: str, row: int = 0):
