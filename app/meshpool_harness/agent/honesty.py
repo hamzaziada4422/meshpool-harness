@@ -632,10 +632,12 @@ def _beside_the_book(figs: list[dict], ds: list[Path], sources: list, chat, miss
 
 
 def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None,
-                sent=None, said: str = "", there=None) -> dict:
+                sent=None, said: str = "", there=None, gone=()) -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
     file's bytes from before the turn, or None. `sent` are the files and `said` the words the person sent in this chat.
-    `there(path)`: the file was in the folder before this turn, also under another name (checkpoints.was_there)."""
+    `there(path)`: the file was in the folder before this turn, also under another name (checkpoints.was_there).
+    `gone`: the files that were there before it and aren't now. What they held is a source too, for a paper that was renamed and then
+    changed, but it starts no check: that can only acquit."""
     files = [Path(f) if Path(f).is_absolute() else Path(root) / f for f in files or []]
     ds = deliverables(files)
     if not ds:
@@ -652,6 +654,9 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: 
     sources = source_texts(root, work, messages, sent, missed, drawn) + _as_it_was(ds, before, missed) + wrote
     if all(n == _PICTURE or n.lower().endswith(MORE_EXT) and n not in here for n in [n for n, _ in sources] + missed):
         sources = missed = []                                # a mail or a page alone starts no check
+    if sources or missed:
+        sources = sources + _as_it_was([p for p in gone if p.suffix.lower() in SOURCE_EXT and not p.name.lower().endswith(pictures)
+                                          and not _SKIP_DIRS & set(p.parts)][:MAX_SOURCES], before, missed)
     res = _beside_the_book(figs, ds, sources, chat, missed)
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
