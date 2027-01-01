@@ -354,6 +354,34 @@ def test_the_page_offers_to_make_nothing_when_the_drive_went_away(tmp_path):
     assert _page_turn(root, tmp_path, False, "Saved as `Budget 2027.xlsx`.", gone=True) == []
 
 
+# ---------- "build the deck" after an edit that failed -----------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("asked, there, noted", [
+    ("In Plan 2027.pptx change the title of slide 3, and raise the van to 900 in the budget", ["Plan 2027.pptx"], False),
+    ("In Plan 2027.pptx change the title of slide 3, and raise the van to 900 in the budget", [], True),       # it is to be made
+    ("Make a deck for the board from Offer.docx", ["Offer.docx"], True)])
+def test_a_deck_that_is_there_is_not_to_be_built(chat, asked, there, noted):
+    import json
+    for n in [*there, "Stock.xlsx"]:
+        (chat.root / n).write_text("x")
+    chat.a._begin_turn_state()
+    chat.a._asked_text, chat.a._user_said = asked, [asked]
+    chat.a.messages = [{"role": "user", "content": asked}]
+    said = chat.a._scope_note("edit_office_file", {"function": {"arguments": json.dumps({"path": "Stock.xlsx"})}})
+    assert ("asked for a deck;" in said) is noted
+
+
+@pytest.mark.parametrize("out", ["ERROR: no such cell", "ERROR (tool call failed): No space left on device"])
+def test_no_word_of_a_change_after_a_step_that_failed(chat, monkeypatch, out):
+    a = chat.a
+    monkeypatch.setattr(a, "_guarded_tool_inner", lambda c, g, cut=False: out)
+    monkeypatch.setattr(a, "_scope_note", lambda short, c: " CHANGED")
+    call = {"id": "1", "function": {"name": "mcp__meshpool-office__edit_office_file", "arguments": "{}"}}
+    assert "CHANGED" not in a._guarded_tool(call, {})
+    out = "Changed Stock.xlsx"
+    monkeypatch.setattr(a, "_guarded_tool_inner", lambda c, g, cut=False: out)
+    assert "CHANGED" in a._guarded_tool(call, {})
+
+
 # ---------- the data folder was moved ----------------------------------------------------------------------------------------------------------------
 SID, HEX = "20261231-211731-e575", "0123456789ab"
 

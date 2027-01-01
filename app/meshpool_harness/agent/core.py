@@ -7135,7 +7135,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 elif not SB.is_note(t) and t.split("\u200b")[0].strip() not in self._FOLLOW_UPS:
                     break                                       # the message this turn, or the one it carries on, began with
             exts, names = TD.asked(texts)
-            wanted = {self._OFFICE_KIND[e] for e in exts if e in self._OFFICE_KIND}
+            # "in Plan.pptx change a title, and the van in the budget": a deck that is there is to be changed, not made
+            before = [os.path.basename(f).lower() for f in getattr(self, "_tidy_before", None) or ()]
+            there = {os.path.splitext(n)[1] for n in names if any(f == n or f.endswith(" " + n) for f in before)}
+            wanted = {self._OFFICE_KIND[e] for e in exts if e in self._OFFICE_KIND} - {self._OFFICE_KIND.get(e) for e in there}
             if not wanted or kind in wanted or os.path.basename(path).lower() in names:
                 return ""
             exts, names = TD.asked(getattr(self, "_user_said", None) or [])
@@ -7208,7 +7211,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         refused = str(out).startswith(self._REFUSED)
         if not refused:
             out = str(out) + self._scratch_rewrite_note(c, g) + self._shape_run_note(c, g, out) + self._cycle_note(c, g) \
-                + self._office_verify_note(g) + ("" if self._FAILED.match(str(out)) else self._scope_note(short, c))
+                + self._office_verify_note(g) + ("" if str(out).startswith("ERROR") else self._scope_note(short, c))
         g["rseq"] = g.get("rseq", 0) + 1 if refused else 0
         # consecutive failed calls (exit != 0, a rejected edit, a tool error) with no file changed since: distinct calls
         # that each fail slip past the repeat guards (eval trace: 10 broken probes, then 6 rejected patches, then timeout)
