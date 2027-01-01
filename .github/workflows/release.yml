@@ -175,7 +175,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: |
-          set -uo pipefail
+          set +e; set -uo pipefail          # the failing installs are meant to fail
           T="$PWD/installer-test-work"; I="$PWD/inst-v1"; fail=0
           ALL="app runtime git node harness-docs bin uv"
           say() { echo "  $1"; fail=1; }
