@@ -1068,3 +1068,93 @@ def test_the_command_reports_a_failed_part_as_a_failure(monkeypatch, tmp_path, c
     assert TX.main([str(path), *argv]) == 1
     out = capsys.readouterr()
     assert "Saved the transcript" not in out.out and "spending limit" not in out.out + out.err
+
+
+def _cut(text, reason="length"):
+    return {"choices": [{"message": {"content": text}, "finish_reason": reason}], "usage": {"prompt_tokens": 10}}
+
+
+def _second_part_is_cut(monkeypatch, tmp_path, answer):
+    """A recording of three parts; the answer for the second ends at the longest one the model gives."""
+    path, calls = _sound(monkeypatch, tmp_path, count=3), []
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    TX.set_transport(chat=lambda body: calls.append(1) or (answer if len(calls) == 2 else _reply("Part words.", prompt_tokens=10)))
+    return path
+
+
+@pytest.mark.parametrize("reason", ["length", "max_tokens", "MAX_TOKENS"])
+def test_a_part_that_was_cut_off_does_not_count_as_read(monkeypatch, tmp_path, reason):
+    path = _second_part_is_cut(monkeypatch, tmp_path, _cut("The rent is", reason))
+    dest = path.with_name("call.transcript.md")
+    dest.write_text("The whole text from before.\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match=r"call\.transcript\.incomplete\.md"):
+        TX.write_transcript(path)
+    assert dest.read_text(encoding="utf-8") == "The whole text from before.\n"
+    part = path.with_name("call.transcript.incomplete.md").read_text(encoding="utf-8")
+    assert part.startswith(TX.ERROR_MARK + "\n") and part.count("Part words.") == 2
+    assert "[05:00] The rent is [the rest of this part is missing]" in part
+    assert "The end of 1 of 3 parts is missing" in part and "parts could not be transcribed (" not in part
+
+
+def test_a_short_recording_that_was_cut_off_gives_the_words_it_has(monkeypatch, tmp_path):
+    path = _sound(monkeypatch, tmp_path)
+    TX.set_transport(chat=lambda body: _cut(f"The key is {_KEY} and"))
+    text = TX.transcribe(path)
+    assert isinstance(text, TX.PartialTranscript) and text.startswith(TX.ERROR_MARK)
+    assert "The key is *** and [the rest of this part is missing]" in text
+
+
+def test_a_cut_off_answer_without_words_is_a_part_that_was_not_read(monkeypatch, tmp_path):
+    path = _second_part_is_cut(monkeypatch, tmp_path, _cut(None))
+    text = TX.transcribe(path)
+    assert isinstance(text, TX.PartialTranscript)
+    assert "1 of 3 parts could not be transcribed" in text and "[05:00] [this part could not be transcribed]" in text
+
+
+def test_half_of_what_a_person_said_is_not_put_in_the_message_box(monkeypatch, tmp_path):
+    _sound(monkeypatch, tmp_path)
+    TX.set_transport(chat=lambda body: _cut("Send the offer to"))
+    with pytest.raises(RuntimeError, match="longest answer"):
+        TX.words(b"sound")
+
+
+def test_a_request_without_figures_counts_as_what_was_held_for_it(monkeypatch, tmp_path):
+    path = _sound(monkeypatch, tmp_path, count=3, part=b"x" * 120_000)
+    monkeypatch.setenv("MH_PRICES", '{"test-chat":{"in":10,"out":1}}')
+    TX.set_transport(chat=lambda body: {"choices": [{"message": {"content": "Part words."}}]})
+    task = usage.start_task("room", budget_usd=0.05)
+    with usage.bind(task):
+        text = TX.transcribe(path)
+    record, = _records()
+    assert text.count("Part words.") == 1 and text.startswith(TX.LIMIT_MARK)
+    assert 0.03 < record["budget_cost"] == task.spent() <= 0.05          # 3,000 tokens of sound, the instruction and the longest answer
+    assert record["cost"] is None and record["price_src"] == "unknown"   # the list still makes up no amount
+
+
+def test_a_folder_of_that_name_on_windows_does_not_lose_an_unfinished_text(monkeypatch, tmp_path):
+    """Windows says "Permission denied" for a name that a folder has, other systems say that it exists."""
+    def open_windows(path, mode="r", **more):
+        if os.path.isdir(path):
+            raise PermissionError(13, "Permission denied", str(path))
+        return open(path, mode, **more)
+
+    monkeypatch.setattr(TX, "open", open_windows, raising=False)
+    monkeypatch.setattr(TX, "transcribe", lambda path, language="": TX.LIMIT_MARK + "\nMine.")
+    (tmp_path / "call.transcript.incomplete.md").mkdir()
+    with pytest.raises(RuntimeError, match=r"incomplete \(2\)\.md"):
+        TX.write_transcript(tmp_path / "call.mp3")
+    assert "Mine." in (tmp_path / "call.transcript.incomplete (2).md").read_text(encoding="utf-8")
+
+
+def test_a_place_that_takes_no_file_is_told_and_not_tried_for_ever(monkeypatch, tmp_path):
+    tried = []
+
+    def refused(path, *a, **k):
+        tried.append(path)
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(TX, "open", refused, raising=False)
+    monkeypatch.setattr(TX, "transcribe", lambda path, language="": TX.LIMIT_MARK + "\nMine.")
+    with pytest.raises(PermissionError):
+        TX.write_transcript(tmp_path / "call.mp3")
+    assert len(tried) == 1
