@@ -5090,14 +5090,17 @@ async function importPanel(box, onDone) {
   loading = false; clearTimeout(slow);
   // Plain labels for what other apps hold ("Notes from Claude Code", "Saved skills"); a hook has no plain name, so it is not listed
   const agents = f.agents.map(a => Object.assign({}, a, {items: a.items.filter(i => i.kind !== "hook")})).filter(a => a.items.length);
-  if (!agents.length) { box.innerHTML = `<span></span>`; onDone?.(null); return; }
+  // What stays behind, a line for each app, above the buttons before and after the import: who had `git push` denied there believed it held here too
+  const left = f.agents.map(a => [a.name, [...(a.not_taken || []), {kind: "hooks", names: a.items.filter(i => i.kind === "hook" && !i.exists).map(i => i.name)}].filter(x => x.names.length)]).filter(([, l]) => l.length)
+    .map(([name, l]) => `<div class="pnote impleft" style="padding:8px 0;overflow-wrap:anywhere"><b>${esc(T("imp.left", {app: name}))}</b> ${l.map(x => esc(T("imp.left_" + x.kind.replace(/\W/g, "_"), {names: ""})) + x.names.slice(0, 20).map(n => `<bdi dir="auto">${esc(n.slice(0, 160))}</bdi>`).join(T("say.list")) + (x.names.length > 20 ? " " + esc(T("imp.left_more", {n: x.names.length - 20})) : "") + ".").join(" ")}${l.some(x => / rules$/.test(x.kind)) ? " " + esc(T("imp.left_rules")) : ""}</div>`).join("");
+  if (!agents.length) { box.innerHTML = left ? `<h3 class="onb-h">Agents on this computer</h3>${left}` : `<span></span>`; onDone?.(null); return; }
   const KIND = {skill: "Saved skill", mcp: "Connected tool", memory: "Saved memory", instructions: "Notes"};
   let curAgent = "";
   const itemName = it => it.kind === "instructions" ? `Notes from ${curAgent}` : it.name;
   const item = it => `<label class="imp ${it.exists ? "have" : ""}"><input type="checkbox" data-key="${esc(it.key)}" ${it.exists ? "disabled" : ""}><span class="tg"><b>${esc(itemName(it))}</b> <span class="badge modified">${KIND[it.kind] || "Item"}</span>${it.exists ? ` <span class="badge">Already here</span>` : ""}${it.kind === "memory" ? "" : `<small>${esc((it.preview || "").slice(0, 140))}</small>`}${(it.stripped || []).length ? `<small>Left out: ${esc(it.stripped.join(", "))}</small>` : ""}${(it.risks || []).length ? `<small class="bad">Check first: ${esc(it.risks.slice(0, 3).join("; "))}</small>` : ""}</span></label>`;
   const sum = a => ["skill", "mcp", "memory", "instructions"].map(k => [k, a.items.filter(i => i.kind === k).length]).filter(([, n]) => n).map(([k, n]) => `${n} ${({skill: "saved skill", mcp: "connected tool", memory: "saved memor", instructions: "set of notes"})[k]}${k === "memory" ? (n === 1 ? "y" : "ies") : n === 1 ? "" : k === "instructions" ? "" : "s"}`).join(", ");
   box.innerHTML = `<h3 class="onb-h">Agents on this computer</h3>
-    ${agents.map(a => (curAgent = a.name, `<details class="impag" open><summary><b>${esc(a.name)}</b> <small class="muted">${esc(sum(a))}</small></summary><div class="impl">${a.items.map(item).join("")}</div></details>`)).join("")}${agents.some(a => a.credentials_not_read.length) ? `<small class="muted">Logins are never read.</small>` : ""}
+    ${agents.map(a => (curAgent = a.name, `<details class="impag" open><summary><b>${esc(a.name)}</b> <small class="muted">${esc(sum(a))}</small></summary><div class="impl">${a.items.map(item).join("")}</div></details>`)).join("")}${agents.some(a => a.credentials_not_read.length) ? `<small class="muted">Logins are never read.</small>` : ""}${left}
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><button class="btn primary" id="impGo">Import selected</button><button class="linkbtn" id="impDry">Preview only</button></div><div class="res" id="impRes"></div>`;
   const keys = () => $$("[data-key]", box).filter(x => x.checked && !x.disabled).map(x => x.dataset.key);
   const say = (t, cls) => { const r = $("#impRes", box); r.className = "res " + (cls || ""); r.textContent = t; };
