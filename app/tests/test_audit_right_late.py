@@ -396,3 +396,23 @@ def test_a_formula_that_could_not_be_worked_out_is_named(tmp_path):
     book(Plan=rows(1, ("Case", 1), ("Growth", "=OFFSET(B2,$B$1,0)", "=OFFSET(C2,$B$1,0)"), ("Base", .03, .04), ("Low", .01, .02), ("Sales", "=100*(1+B2)", "=B5*(1+C2)"))).save(tmp_path / "b.xlsx")
     left = [x["why"] for x in audit.report(str(tmp_path / "b.xlsx"))["not_checked"] if x["what"] == "part of the logic"]
     assert len(left) == 1 and "2 of 4 formulas could not be worked out" in left[0] and left[0].endswith("Plan!B2:C2"), left
+
+
+# ---------------------------------------------------------------- a result that stands under a check line
+TO_LEDGER = '=IF(B2=Ledger!B2,"OK","ERROR")'
+LEDGER = rows(1, (None, "EUR"), ("Cash", 900))
+
+
+@pytest.mark.parametrize("lines", [
+    (("EUR", 2026), ("Cash", 900), ("Loan", 610), (), ("Check: cash against the bank", TO_LEDGER), ("Cash less loan", "=B2-B3")),
+    (("EUR", 2026), ("Cash", 900), ("Loan", 610), (), ("Check: cash against the bank", TO_LEDGER), (), ("Open amount after expected loss", "=B2-B3")),
+    (("EUR", "Total"), ("Cash", 900), ("Loan", 610), (), ("Check", TO_LEDGER), ("Likely to be collected", "=B2-B3")),
+    (("EUR", 2026), ("Cash", 900), ("Costs", 610), ("Checks",), ("Cash against the bank", TO_LEDGER), (), ("Results",), ("Profit after tax", "=B2-B3"))],
+    ids=["right under it", "a blank row between", "the word alone", "a block of checks"])
+def test_a_result_under_a_check_line_is_no_check(lines, tmp_path):
+    assert told(tmp_path, book(Plan=rows(1, *lines), Ledger=LEDGER)) == []
+
+
+def test_a_difference_named_a_check_still_fails(tmp_path):
+    got = told(tmp_path, book(Plan=rows(1, ("EUR", 2026), ("Cash", 900), ("Loan", 610), (), ("Check: cash against the bank", "=B2-Ledger!B2"), ("Cash less loan", "=B2-B3")), Ledger=LEDGER | {"B2": 880}))
+    assert faults(got) == [("check_fails", "Plan!B5")], got
