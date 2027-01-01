@@ -812,7 +812,7 @@ def _taken(command: str) -> tuple[set, set, set]:
     for part in filter(_REMOVES.search, re.split(r"&&|\|\||[;\n]", command)):
         got = args(part)
         globs.update(got[0])
-        rest.update(w.rsplit("/", 1)[-1] for w in got[1])
+        rest.update(got[1])
         blind = blind or bool(_BLIND.search(part))
         piped.update(got[1] if re.search(r"\bxargs\b", part) else ())
     if blind:
@@ -820,15 +820,33 @@ def _taken(command: str) -> tuple[set, set, set]:
     return globs, rest, piped
 
 
-def _removed(path: str, command: str) -> bool:
+def _names_folder(word: str, folders: list[str], above: list[str]) -> bool:
+    """Is this word of a command one of the folders a file lies in? By its path as far as it is given: "tmp/out" is not the "out" of the chat's
+    folder. `above`: the folders that one lies in. Nobody knows what a variable, "~" or ".." stands for."""
+    at, above, folders = word.replace(":", "").split("/"), [x for x in above if x], [x for x in folders if x]
+    full = above + folders
+    for i in range(len(above), len(full)):
+        if full[i] != at[-1]:
+            continue
+        up, left = full[:i], at[:-1]
+        while left and (x := left.pop()) != ".." and not re.search(r"[*?~\0]", x):
+            if x and x != "." and (not up or up.pop() != x) or not x and up:      # "/out" begins at the top
+                break
+        else:
+            return True
+    return False
+
+
+def _removed(path: str, command: str, root="") -> bool:
     """Did this command move or delete the file without naming it: by a pattern that fits its name, or with its folder? One that names
     other files ("mv notes.txt old.txt") did not, and of one that only says "$TMP" nobody knows."""
     from fnmatch import fnmatchcase
     at = path.replace("\\", "/").lower()
-    folders, name = at.split("/")[:-1], at.rsplit("/", 1)[-1]                 # of a path in the chat's folder, from there on
+    folders, name = at.split("/")[:-1], at.rsplit("/", 1)[-1]                 # of a path in the chat's folder (root), from there on
+    above = [] if Path(path).is_absolute() else str(root).replace("\\", "/").replace(":", "").lower().split("/")
     globs, rest, piped = _taken(command)
-    return any(fnmatchcase(name, last) and (re.search(r"\w", last.rsplit(".", 1)[0]) or folder.rsplit("/", 1)[-1] in ("", ".", *folders))      # "build/*.pdf"
-               for folder, last in globs) or bool(rest & set(filter(None, folders)) or {w for w in piped if len(w) > 2} & set(re.split(r"[\W_]+", name.rsplit(".", 1)[0])))
+    return any(fnmatchcase(name, last) and (re.search(r"\w", last.rsplit(".", 1)[0]) or folder in ("", ".") or _names_folder(folder, folders, above))      # "build/*.pdf"
+               for folder, last in globs) or bool(any(_names_folder(w, folders, above) for w in rest) or {w for w in piped if len(w) > 2} & set(re.split(r"[\W_]+", name.rsplit(".", 1)[0])))
 
 
 def _said(path: str, words: str) -> bool:
@@ -864,7 +882,7 @@ def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked
             elif not (_exists_somewhere(str(b["path"]), root, known, t0, inside_since=t0)
                       or (not t0 and _theirs((str(b["path"]),), given, calls, since))
                       or any(_base(b["path"]) in s for s in steps)
-                      or (at and not _said(str(b["path"]), words) and any(i >= max(at) and _removed(inside(str(b["path"])), c) for i, c in ran))):
+                      or (at and not _said(str(b["path"]), words) and any(i >= max(at) and any(_removed(inside(str(b["path"])), c, r) for r in {root, root.resolve()}) for i, c in ran))):
                 gone.append(b)
         keep = _without_drafts([str(b["path"]) for b in gone], reply, made, asked)
         return out + [b for b in gone if str(b["path"]) in keep]

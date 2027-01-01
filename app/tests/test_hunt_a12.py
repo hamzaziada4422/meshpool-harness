@@ -24,3 +24,15 @@ def test_opening_hours_in_a_word_file_made_from_markdown(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert not OM.make_document("# Hours\n\nOpen Mon–Fri, 10 am – 6 pm.\n", "hours.docx")[1]
     assert "Open Mon-Fri, 10 am-6 pm." in [p.text for p in docx.Document(tmp_path / "hours.docx").paragraphs]
+
+
+# ---- a lost file, and a folder of the same name that was removed -----------------------------------------------------------------------
+@pytest.mark.parametrize("path, command, gone", [
+    ("out/a.png", "rm -rf tmp/out", False), ("out/a.png", "rm tmp/out/*.png", False), ("out/a.png", "rm -rf /srv/other/out", False),
+    ("out/a.png", "mv tmp/out old", False), ("out/a.png", "python -c \"import shutil; shutil.rmtree('tmp/out')\"", False),
+    ("out/a.png", "rm -rf out", True), ("out/a.png", "rm -rf ./out/", True), ("out/a.png", "rm -rf /srv/chat/out", True), ("out/a.png", "rm -rf $PWD/out", True),
+    ("out/a.png", "cd .. && rm -rf chat/out", True), ("a/out/a.png", "cd a && rm -rf out", True), ("tmp/out/a.png", "rm -rf tmp/out", True),
+    ("tmp/out/a.png", "rm -rf tmp", True), ("/srv/x/out/a.png", "rm -rf /srv/x/out", True)])
+def test_a_folder_that_was_removed_is_known_by_its_path(path, command, gone):
+    from meshpool_harness.core import deliver as DL
+    assert DL._removed(path, command, "/srv/chat") is gone
