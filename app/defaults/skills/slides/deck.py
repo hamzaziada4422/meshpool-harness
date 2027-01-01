@@ -73,6 +73,7 @@ COLORS = {"ink": "22282B", "dark": "183A37", "tint": "EEF2F1", "main": "1F6F68",
           "good": "4C8C5A", "bad": "B5473C", "soft": "566166"}
 _THEMED = {"ink": INK, "dark": DARK, "tint": TINT, "main": MAIN, "mark": MARK, "muted": MUTED, "good": GOOD, "bad": BAD, "soft": TC.ACCENT_6}
 _PALE, _LIGHT = (MUTED, 0.65), (MAIN, 0.5)                  # paler ones: a colour and how much of it is left on the page
+_LOUD = (MAIN, DARK, _LIGHT, (DARK, 0.55), (MAIN, 0.25))      # what is brought out, one for each series of it
 _SLOT = {"ink": "dk1", "dark": "dk2", "tint": "lt2", "main": "accent1", "mark": "accent2", "muted": "accent3",
          "good": "accent4", "bad": "accent5", "soft": "accent6"}
 _SCHEME = {INK: "tx1", PAPER: "bg1", DARK: "tx2", TC.ACCENT_6: "accent6"}
@@ -3244,10 +3245,16 @@ class Page:
         pick = {j for j, _ in points} if k == 1 else set()
         order = [MAIN] if k == 1 else ([MAIN, MUTED, DARK, _PALE, TC.ACCENT_6, _LIGHT] if stacked else _speaks_last(k))
         order = [order[i % len(order)] for i in range(k)]
-        accents = [MAIN] if k == 1 else [_LIGHT, MAIN] if k == 2 else [c for c, _ in zip(itertools.cycle([MAIN, DARK, _LIGHT]), range(k))][::-1]         # the last one speaks here too
         if k > 1 and (rows | points):                        # what matters takes the accents, whole or in one place, and the rest the greys
-            loud, quiet = itertools.cycle([MAIN, DARK, _LIGHT]), itertools.cycle([_PALE, MUTED, TC.ACCENT_6] if k - len(rows) > 1 else [MUTED])
+            loud, quiet = itertools.cycle(_LOUD), itertools.cycle([_PALE, MUTED, TC.ACCENT_6] if k - len(rows) > 1 else [MUTED])
             order = [next(loud if i in rows else quiet) for i in range(k)]
+        if k > 1 and points:                                 # each series of which something is brought out has one accent of its own: the one that the legend shows
+            told = {i for _, i in points}
+            touched = [i for i in range(k) if i not in rows and told & {None, i}]
+            free = [c for c in _LOUD if c not in {order[i] for i in rows if i < k}] or list(_LOUD)
+            accents = dict(zip(touched[::-1], itertools.cycle(free)))          # the last one speaks here too
+            if k == 2 and len(touched) == 2:
+                accents[0] = _LIGHT
         inks, tones, thin, bare = [], [], {}, set()                     # bare: columns without a figure over them; for a figure that stands inside its bar; {part: where it is too thin for one}
         for i, s in enumerate(plot.series):
             hue = self.deck._hue(s.name) if k > 1 else None  # a series that is an option keeps that colour in the whole deck
@@ -3258,9 +3265,9 @@ class Page:
                 hues = {j: hue for j, hue in enumerate(map(self.deck._hue, names)) if hue is not None}
                 color = MUTED if hues else color             # a bar that is no option must not look like one
                 own.update(hues)                             # wins over mark: the option keeps its colour
-            here = {j: MAIN if (j, i) in points else accents[i] for j in range(len(names)) if k > 1 and i not in rows and {(j, i), (j, None)} & points and s.values[j] is not None}
+            here = {j: accents[i] for j in range(len(names)) if k > 1 and i not in rows and {(j, i), (j, None)} & points and s.values[j] is not None}
             if here:                                         # a legend shows the colour of the series, so that is the one of what is brought out, and the other bars step back one by one
-                back, color = (color, collections.Counter(here.values()).most_common(1)[0][0]) if hue is None else ((color, 0.45), color)          # an option keeps its colour, and is paler elsewhere
+                back, color = (color, accents[i]) if hue is None else ((color, 0.45), color)          # an option keeps its colour, and is paler elsewhere
                 tone = {j: back if j not in here else here[j] if hue is None else color for j, v in enumerate(s.values) if v is not None}
                 own = {j: c for j, c in tone.items() if c != color}
             elif hue is not None and k > 1 and points and i not in rows:

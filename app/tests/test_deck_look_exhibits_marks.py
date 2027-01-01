@@ -92,8 +92,9 @@ def test_a_marked_part_of_a_stack_has_the_accent_and_the_others_step_back_to_gre
     slide, faults, _ = _bars(tmp_path, MIX, stacked=True, mark=[("2022", "Energy"), ("2025", "Rent")])
     chart, main = charts(slide)[0], D.COLORS["main"]
     fills = {n: _fills(_prs(slide), chart, i) for i, n in enumerate(MIX)}
-    assert faults == [] and [(n, j) for n, row in fills.items() for j, c in enumerate(row) if c == main] == [("Rent", 3), ("Energy", 0)]
-    assert all(_grey(c) for row in fills.values() for c in row if c != main) and len({row[1] for row in fills.values()}) == 3
+    assert faults == [] and [(n, j) for n, row in fills.items() for j, c in enumerate(row) if c in (main, D.COLORS["dark"])] == [("Rent", 3), ("Energy", 0)]
+    assert fills["Rent"][3] != fills["Energy"][0]                                                    # the names beside the stack and the legend tell them apart
+    assert all(_grey(c) for row in fills.values() for c in row if c not in (main, D.COLORS["dark"])) and len({row[1] for row in fills.values()}) == 3
     assert _no_outline(chart)
 
 

@@ -53,6 +53,27 @@ def test_the_legend_has_the_colour_of_what_is_brought_out(tmp_path, look, series
             assert (hue == key) == ((i, j) in seen or not any(i == x for x, _ in seen)), (i, j, key, bars)
 
 
+FIVE = {n: [3 + i, 9 - i, 4 + i] for i, n in enumerate(("North", "South", "West", "East", "Coast"))}
+
+
+@pytest.mark.parametrize("look", SIDES, ids=IDS)
+@pytest.mark.parametrize("how", [{}, {"stacked": True}, {"across": True}], ids=["beside", "stack", "lying"])
+@pytest.mark.parametrize("series,mark,out", [
+    (TWO, [("Leeds", "Budget"), ("York", "Actual")], {(0, 0), (1, 2)}),
+    (THREE, ["Budget", ("York", "Last year")], {(0, 0), (0, 1), (0, 2), (2, 2)}),
+    (THREE, ["Hull", ("York", "Budget")], {(0, 1), (1, 1), (2, 1), (0, 2)}),
+    (THREE, ["Budget", "Hull"], {(0, 0), (0, 1), (0, 2), (1, 1), (2, 1)}),
+    (FIVE, [("Leeds", n) for n in FIVE], {(i, 0) for i in range(5)})], ids=["two points", "series and point", "column and point", "series and column", "five points"])
+def test_each_series_that_is_brought_out_has_a_colour_of_its_own(tmp_path, look, how, series, mark, out):
+    """Points of two series had the same accent, in the bars and in the legend, and nobody could tell which was which."""
+    slide, _ = _made(tmp_path, lambda p, box: p.bars(box, ["Leeds", "Hull", "York"], series, title="Sales, EUR m", mark=mark, **how), **look)
+    got = _bars(charts(slide)[0])
+    shown = {i for i, _ in out}
+    assert len({got[i][0] for i in shown}) == len(shown), got
+    for i, (key, bars) in enumerate(got):
+        assert all((hue == key) == ((i, j) in out) for j, hue in enumerate(bars)) if i in shown else not {*bars} & {got[x][0] for x in shown}, (i, got)
+
+
 def test_an_option_keeps_its_full_colour_in_the_legend(tmp_path):
     slide, _ = _made(tmp_path, lambda p, box: p.bars(box, ["2025", "2026"], {"Close Leeds": [2, 3], "Keep Leeds": [2.4, 1]}, title="Cash, EUR m", mark=["2026"]), options=("Close Leeds", "Keep Leeds"))
     got = _bars(charts(slide)[0])
