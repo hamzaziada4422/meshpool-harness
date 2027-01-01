@@ -26,6 +26,7 @@ from xml.sax.saxutils import escape
 
 from openpyxl import load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE, MergedCell
+from openpyxl.styles.numbers import is_date_format
 from openpyxl.utils.cell import coordinate_to_tuple
 from openpyxl.worksheet.formula import DataTableFormula
 
@@ -247,6 +248,13 @@ class Template:
             return (None, None, why) if why else (k, Formula(value), "")
         if isinstance(value, float) and not math.isfinite(value):
             return None, None, f"{value} is no figure: give it as a plain number"
+        if is_date_format(look := str(here.get("format") or "")) and re.search(r"[dy]", re.sub(r"\[[^\]]*\]|\"[^\"]*\"", "", look), re.I) and (plain := N.digits(str(value)).strip()) and not (re.fullmatch(r"\d+(\.\d+)?", plain) and not 1900 <= float(plain) <= 2100) \
+                and not isinstance(value, (_dt.date, _dt.time, _dt.timedelta)):       # 46477 is how Excel counts a day, 2027 is a year
+            got = days(str(value))
+            if len(got) == 1:
+                return k, got[0], ""
+            return None, None, (f"{value} can be {' or '.join(f'{d.day} {d:%B %Y}' for d in got)}: give it as {' or '.join(map(str, got))}" if got else
+                                f"a date belongs there, not \"{str(value)[:40]}\": give it as 2027-03-31")
         if isinstance(value, str) and (here.get("period") or "value" in here and not isinstance(here["value"], str) or here.get("format", "General") not in ("General", "@")
                                        or here.get("blank") and here.get("format") != "@" and self.b.is_read(k) and N.looks_like_number(value) and not re.match(r"0\d", value.strip())):
             num = N.parse(value)
@@ -315,6 +323,22 @@ def two_ways(text: str) -> bool:
     """Whether a figure written out has another value where a comma marks the decimals: 1.250,50 and 1.250. Thousands with commas are read as such."""
     num, t = N.parse(text), re.sub(r"[^\d.,]", "", N.digits(text))
     return num is not None and (not num.clean or "," in t and not re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", t) or not num.percent and re.fullmatch(r"[1-9]\d{0,2}\.\d{3}", t) is not None)
+
+
+def days(text: str) -> list:
+    """The days that a date written out can be: one for 2027-03-31, 31/03/2027 and 31 March 2027, two for 03/04/2027, none when it is no date."""
+    from engines.review.asked_for import _dates
+    t = N.digits(text).strip()
+    if m := re.fullmatch(r"(\d{1,2})([./-])(\d{1,2})\2(\d{4})", t):
+        a, b, y = int(m[1]), int(m[3]), int(m[4])
+        said = {(y, b, a), (y, a, b)} if m[2] != "." else {(y, b, a)}        # 03.04.2027 is the third of April wherever it is written so
+    else:
+        said = {(y, m, d) for d, m, y, _, start, end, _ in _dates(t) if y and (start, end) == (0, len(t))}
+    out = []
+    for y, m, d in said:
+        with contextlib.suppress(ValueError):
+            out.append(_dt.date(y, m, d))
+    return sorted(out)
 
 
 @_steady()

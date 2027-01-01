@@ -488,3 +488,40 @@ def test_a_data_table_keeps_its_figures_and_that_is_told(tmp_path):
     assert [ws[f"E{k}"].value for k in (2, 3, 4)] == [25, 30, 35] and "Plan!E2:E4 shows the figures from before" in got["why"], got
     got = F.write(template(tmp_path / "p.xlsx"), {"Plan!C4": 6}, str(tmp_path / "o.xlsx"))
     assert got["why"] == ""
+
+
+# --------------------------------------------------------------------------------------------------------- dates
+def _dated_form(path):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Form"
+    ws["A1"] = "Loan request"
+    for r, (name, fmt, v) in enumerate((("Amount", "#,##0", 500), ("First payment", "dd/mm/yyyy", None), ("Last payment", "dd/mm/yyyy", None)), 3):
+        ws.cell(r, 1, name)
+        c = ws.cell(r, 2, v)
+        c.number_format, c.fill = fmt, PatternFill("solid", fgColor="FFF9DB")
+    ws["A7"], ws["B7"] = "Days", "=B5-B4"
+    wb.save(path)
+    return str(path)
+
+
+@pytest.mark.parametrize("said", ["2027-03-31", "31/03/2027", "31-03-2027", "31.3.2027", "31 March 2027", "March 31, 2027", "٣١ مارس ٢٠٢٧", "٣١/٠٣/٢٠٢٧", 46477, "46477"])
+def test_a_date_goes_into_a_cell_for_dates_however_it_is_written(said, tmp_path):
+    """Review of 1 Jan 2027: only 46477 was taken."""
+    from engines.sheets import fill_in as F
+    got = F.write(_dated_form(tmp_path / "t.xlsx"), {"Form!B4": said}, tmp_path / "o.xlsx", check=False)
+    assert not got["not_placed"], got
+    c = load_workbook(tmp_path / "o.xlsx")["Form"]["B4"]
+    assert str(c.value)[:10] == "2027-03-31" and c.number_format == "dd/mm/yyyy"
+
+
+@pytest.mark.parametrize("said, asks", [("03/04/2027", "3 April 2027"), ("03-04-2027", "2027-03-04"), ("31/02/2027", "a date belongs there"), ("soon", "a date belongs there"), ("2027", "a date belongs there"), (2027, "a date belongs there")])
+def test_a_date_with_two_readings_or_none_is_asked_about(said, asks, tmp_path):
+    from engines.sheets import fill_in as F
+    got = F.write(_dated_form(tmp_path / "t.xlsx"), {"Form!B4": said}, tmp_path / "o.xlsx", check=False)
+    assert not got["placed"] and asks in got["not_placed"][0]["why"], got
+
+
+def test_the_same_day_and_month_has_one_reading(tmp_path):
+    from engines.sheets import fill_in as F
+    assert [str(d) for d in F.days("04/04/2027")] == ["2027-04-04"] and len(F.days("03/04/2027")) == 2
