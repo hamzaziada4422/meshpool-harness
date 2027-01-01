@@ -116,3 +116,66 @@ def test_a_letter_the_chat_only_put_in_another_folder_stays_as_it_is(tmp_path, m
     t = Turn(tmp_path, monkeypatch, "journal", "put the auditor's letter with the others")
     t.step("cp and rm", lambda: (shutil.copy(old, t.w / "Received" / "Audit 2026.docx"), old.unlink()))
     assert t.cards("It is there.") == ["Audit 2026.docx"] and _whole(t.w / "Received" / "Audit 2026.docx")
+
+
+# ---------- a chat that goes from an outside agent to meshpool's own, and back --------------------------------------------------------------
+def _moved(tmp_path, monkeypatch, mode, before=lambda s: None, after=lambda s: None):
+    """A chat of the folder that changes its agent; then another chat there edits a file, alone, and takes it back."""
+    from meshpool_harness import harnesses as HR
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "mh"))
+    for holder in (A, __import__("meshpool_harness.agent.core", fromlist=["x"])):
+        monkeypatch.setattr(holder, "SESSIONS", tmp_path / "runs" / "sessions")
+    w, outside = tmp_path / "Shared", {"id": "stub", "name": "Stub", "type": "acp", "ready": True, "available": True}
+    w.mkdir()
+    (w / "Offer.docx").write_bytes(b"one")
+
+    class Stub:
+        def __init__(self, *a, **k):
+            self.events, self.model = [], None
+        save = close = lambda self: None
+    monkeypatch.setattr(A, "ACPAgent", Stub)
+    get = HR.get
+    monkeypatch.setattr(HR, "get", lambda hid, *a: outside if hid == "stub" else get(hid, *a))
+    monkeypatch.setattr(A.Session, "_start_mcp", lambda self: None)
+    s = A.Session.__new__(A.Session)
+    s.__dict__.update(lock=threading.RLock(), id="20270101-000000-move", workdir=str(w), kind="code", mode="auto", events=[], plan=False,
+                      effort="", no_internet=False, scheduled=False, mcp=None, _mcp_ready=threading.Event(), emit=lambda e: None,
+                      approve=lambda *a: ("yes", ""), agent=Stub(), harness=outside,
+                      cp=Checkpoints(str(w), tmp_path / "a", mode=mode, shared=tmp_path / "s"))
+    before(s)
+    s.handoff("meshpool-code" if mode == "scan" else "stub")
+    after(s)
+    b = Checkpoints(str(w), tmp_path / "b", mode="journal", shared=tmp_path / "s")
+    b.begin_turn("add the drinks")
+    with b.tool("edit_office_file", {"path": "Offer.docx"}):
+        (w / "Offer.docx").write_bytes(b"one, drinks EUR 9")
+    b.end_turn()
+    return s, w, b.revert_to_before(1)
+
+
+def test_undo_works_in_the_other_chats_after_a_fallback_to_meshpools_agent(tmp_path, monkeypatch):
+    def failed(s):
+        s.cp.begin_turn("sort the guests")
+        (Path(s.workdir) / "guests.txt").write_text("half")         # what the agent that failed left
+
+    def goes_on(s):
+        s._fallback_prepare([], 0)
+        with s.cp.tool("write_file", {"path": "list.txt"}):
+            (Path(s.workdir) / "list.txt").write_text("all")
+        s.cp.end_turn()
+    monkeypatch.setattr(A.Session, "_wait_mcp", lambda self, token: None)
+    s, w, undone = _moved(tmp_path, monkeypatch, "scan", failed, goes_on)
+    assert undone["restored"] == ["Offer.docx"] and not undone["kept"] and (w / "Offer.docx").read_bytes() == b"one"
+    assert s.agent.checkpoint is s.cp and [c["path"] for c in s.cp.turns()[-1]["changed"]] == ["guests.txt", "list.txt"]
+    s.cp.revert_to_before(1)                         # and its own Undo takes back the work of both
+    assert sorted(p.name for p in w.iterdir()) == ["Offer.docx"]
+
+
+@pytest.mark.parametrize("mode", ["scan", "journal"])
+def test_undo_works_in_the_other_chats_after_the_agent_was_changed_between_two_messages(tmp_path, monkeypatch, mode):
+    def turn(s):
+        s.cp.begin_turn("a turn")
+        s.cp.end_turn()
+    s, w, undone = _moved(tmp_path, monkeypatch, mode, turn, turn)
+    assert undone["restored"] == ["Offer.docx"] and not undone["kept"]
+    assert s.cp.mode == ("journal" if mode == "scan" else "scan")

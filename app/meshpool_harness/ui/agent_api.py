@@ -2741,15 +2741,22 @@ class Session:
                 self._apply_effort()
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.Session.handoff")
-        if self.cp:                                   # Meshpool's agent books by its tools, an outside agent by scan
-            a_out = new["type"] in ("acp", "pi")
-            self.cp.mode = "scan" if a_out else "journal"
-            a.checkpoint = None if a_out else self.cp
         try:
             if hasattr(old, "close") and old is not a:
                 old.close()
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.Session.handoff")
+        if self.cp:                                   # Meshpool's agent books by its tools, an outside agent by scan
+            a_out = new["type"] in ("acp", "pi")
+            a.checkpoint = None if a_out else self.cp
+            if a_out:
+                self.cp.mode = "scan"
+            else:                                     # mid-turn: what the old agent, closed above, wrote is booked and its scan window
+                try:                                  # closed. Left open, it marks what other chats here write as "another chat was working"
+                    self.cp.to_journal()
+                except Exception as _e:  # noqa: BLE001 - a checkpoint never stops the change of agent
+                    swallowed(_e, "ui.agent_api.Session.handoff")
+                    self.cp.mode = "journal"
         if new["type"] in ("acp", "pi"):
             if self.mcp:
                 try:
