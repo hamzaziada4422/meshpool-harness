@@ -830,7 +830,7 @@ class SharedCommands:
             return self._cli(["chats", "move", self.s.id, arg[4:].strip()])
         argv = split_args(arg) if arg else ["list"]
         from meshpool_harness import project_store as PS
-        pos = [a for a in argv if not a.startswith("--")]
+        pos = [a for a, before in zip(argv, ["", *argv]) if not a.startswith("--") and before != "--folder"]
         p = next((p for p in PS.list_projects() if pos[1:] and p["id"] == pos[1]), None)
         ask = None                                                  # what the page asks about first is asked here too
         if p and pos[0] == "delete":
