@@ -116,6 +116,21 @@ def newer(formula) -> list[str]:
     return list(dict.fromkeys(bare(n) for n in called if bare(n) and (_PREFIX.match(n) or TRIED.get(bare(n), (2007,))[0] > 2007)))
 
 
+def not_only_figures(formula: str) -> str:
+    """What in a formula does more than work out figures of its own workbook, in words: a function that fetches, sends, links or runs something, one that Excel
+    doesn't have, a reference into another workbook or to another program (cmd|'/c ...'!A1). "" when there is nothing of the kind."""
+    from openpyxl.formula import Tokenizer
+    from openpyxl.utils import FORMULAE
+    for t in Tokenizer(formula).items:
+        if t.type == "FUNC" and t.subtype == "OPEN":
+            n = bare(t.value[:-1])
+            if n in _OUTSIDE or n in ("HYPERLINK", "INDIRECT", "FILTERXML", "ENCODEURL", "INFO", "CELL") or n.startswith("CUBE") or n not in FORMULAE and n not in TRIED:
+                return n
+        elif t.type == "OPERAND" and t.subtype == "RANGE" and re.search(r"[!|\[\]\\/]", t.value) or t.type not in ("FUNC", "OPERAND", "SEP", "PAREN", "ARRAY", "ARRAYROW", "WHITE-SPACE") and "|" in t.value:
+            return t.value
+    return ""
+
+
 def prefix(name) -> str:
     """What stands before the function's name in the file: "_xlfn." for XLOOKUP, "_xlfn._xlws." for FILTER, "" for one that needs nothing or isn't known here.
     Without it Excel shows #NAME?, though the formula looks right."""
