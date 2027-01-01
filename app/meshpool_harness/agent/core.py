@@ -2847,12 +2847,20 @@ _WALK_SKIP = frozenset({".git", "node_modules", ".venv", "venv", "env", "__pycac
 
 
 def _recent_office(root, since: float, ext: str, cap: int = 20000) -> list:
-    """Office files (by extension) modified at or after `since` under root: one bounded walk that skips version
+    """The Office files with this extension changed at or after `since` under root, without the very large workbooks: the end check alone reads those."""
+    from meshpool_harness.end_time import others
+    return others(f for f in _office_walk(root, since, cap) if f.suffix.lower() == ext)
+
+
+def _office_walk(root, since: float, cap: int = 20000) -> list:
+    """Office files modified at or after `since` under root: one bounded walk that skips version
     control, dependency and build folders and stops after `cap` entries, so a pre-answer check never stalls a chat
-    rooted in a large folder (code review: five full rglob walks per answer). Cached per (root, since) for a turn."""
+    rooted in a large folder (code review: five full rglob walks per answer). Kept for two seconds under (root, since): chats that end together
+    share the store, so each reads it once and takes away nothing of another (1 Jan 2027: a KeyError ended 10 of 15 turns)."""
     key = (str(root), since)
     cache = _recent_office.__dict__.setdefault("cache", {})
-    if key not in cache or time.time() - cache[key][0] > 2:      # one answer's checks share a walk, never the next
+    got = cache.get(key)
+    if got is None or time.time() - got[0] > 2:                  # one answer's checks share a walk, never the next
         found, seen = [], 0
         for d, dirs, files in os.walk(str(root)):
             dirs[:] = [x for x in dirs if x not in _WALK_SKIP and not x.startswith(".")]
@@ -2868,16 +2876,16 @@ def _recent_office(root, since: float, ext: str, cap: int = 20000) -> list:
                     pass
             if seen >= cap:
                 break
-        cache.clear()
-        cache[key] = (time.time(), found)
-    from meshpool_harness.end_time import others
-    return others(f for f in cache[key][1] if f.suffix.lower() == ext)       # a very large workbook is read by the end check alone
+        got = cache[key] = (time.time(), found)
+        for k, old in list(cache.items()):
+            if got[0] - old[0] > 2:
+                cache.pop(k, None)
+    return list(got[1])
 
 
 def _changed_workbooks(root, since: float) -> list:
     """The workbooks changed since then, the very large ones with them."""
-    _recent_office(root, since, ".xlsx")
-    return [f for f in _recent_office.__dict__["cache"][str(root), since][1] if f.suffix.lower() in (".xlsx", ".xlsm")]
+    return [f for f in _office_walk(root, since) if f.suffix.lower() in (".xlsx", ".xlsm")]
 
 
 IMG_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
@@ -6625,14 +6633,21 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         if getattr(self, "_end_clock", None) is None:
             self._end_clock = ET.Clock(lambda: bool(getattr(self, "_stop", False)))
             if begin and (t0 := getattr(self, "_turn_started", None)):      # a turn that ends without an answer: a stop, an error, a limit
-                self._end_clock.begin(_changed_workbooks(self.root, t0))
+                self._begin_clock(t0)
         return self._end_clock
+
+    def _begin_clock(self, since: float) -> None:
+        try:
+            self._end_clock.begin(_changed_workbooks(self.root, since))
+        except Exception as _swx:  # noqa: BLE001 - without its limit the turn still ends, and its checks run
+            swallowed(_swx, "agent.core.begin_clock")
 
     def _at_last_answer(self, g: dict) -> None:
         from meshpool_harness import end_time as ET
         ET.NOW.set(self._clock(False))
-        _recent_office.__dict__.pop("cache", None)             # the walk of a moment ago may be older than the file
-        self._end_clock.begin(_changed_workbooks(self.root, g.get("t0", 0)))
+        since = g.get("t0", 0)
+        _recent_office.__dict__.get("cache", {}).pop((str(self.root), since), None)      # the walk of a moment ago may be older than the file
+        self._begin_clock(since)
 
     def _end_step(self, fn, default=None, first: bool = False):
         """One check after the last answer, within the time the turn has for them; a Stop ends the turn here."""

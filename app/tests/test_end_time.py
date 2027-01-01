@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -42,21 +43,21 @@ def _agent(tmp_path, monkeypatch, events: list) -> A.Agent:
     monkeypatch.setattr(A, "SESSIONS", tmp_path / "sessions")
     monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
     made, root = tmp_path / "made.xlsx", tmp_path / "Stores"
-    root.mkdir()
+    root.mkdir(parents=True)
     _book(made)
     agent = A.Agent(str(root), mode="skip", profile="work", emit=events.append)
     agent.checkpoint = Checkpoints(root, tmp_path / "turns")
-    steps = [f"cp '{made}' '{root}/stores.xlsx'"]
+    agent.steps = [f"cp '{made}' '{root}/stores.xlsx'"]
 
     def chat(self, turn):
         turn["calls"] += 1
-        if not steps:
+        if not self.steps:
             OPENED.clear()                                 # what comes before the last answer is not counted
             return {"role": "assistant", "content": SAID}, False
         name = next(n for n in ("bash", "shell", "exec_command") if n in self._tool_names())
         args = {"bash": '{"command": %s}', "shell": '{"command": ["bash", "-lc", %s]}', "exec_command": '{"cmd": %s}'}[name]
         import json
-        return {"role": "assistant", "content": "", "tool_calls": [{"id": "1", "type": "function", "function": {"name": name, "arguments": args % json.dumps(steps.pop())}}]}, False
+        return {"role": "assistant", "content": "", "tool_calls": [{"id": "1", "type": "function", "function": {"name": name, "arguments": args % json.dumps(self.steps.pop())}}]}, False
     monkeypatch.setattr(A.Agent, "_chat", chat)
     return agent
 
@@ -232,3 +233,68 @@ def test_a_normal_kill_ends_the_process_in_the_middle_of_the_last_checks(tmp_pat
         assert time.monotonic() - began < 15 and "checking" not in p.stdout.read()
     finally:
         p.kill()
+
+
+def _at_once(*jobs) -> list:
+    """Every job in a thread of its own, and what they raised."""
+    raised = []
+
+    def go(job):
+        try:
+            job()
+        except Exception as e:  # noqa: BLE001 - asked for below
+            raised.append(repr(e))
+    threads = [threading.Thread(target=go, args=(job,)) for job in jobs]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(120)
+    return raised
+
+
+def test_chats_that_end_together_take_no_file_from_each_other(tmp_path):
+    """Two threads on the walk of the folder that the checks of every chat share."""
+    roots = [tmp_path / "a", tmp_path / "b"]
+    for r in roots:
+        r.mkdir()
+        (r / f"{r.name}.xlsx").write_bytes(b"x")
+    was, until = sys.getswitchinterval(), time.monotonic() + 3
+
+    def look(r):
+        while time.monotonic() < until:
+            assert [f.name for f in A._changed_workbooks(r, 0)] == [f.name for f in A._recent_office(r, 0, ".xlsx")] == [f"{r.name}.xlsx"]
+            A._recent_office.__dict__.get("cache", {}).pop((str(r), 0), None)
+    sys.setswitchinterval(1e-5)
+    try:
+        assert _at_once(*(lambda r=r: look(r) for r in roots)) == []
+    finally:
+        sys.setswitchinterval(was)
+
+
+def test_three_turns_that_end_at_the_same_moment_are_all_checked(tmp_path, monkeypatch):
+    size = ET._sheet_bytes
+    monkeypatch.setattr(ET, "_sheet_bytes", lambda p: time.sleep(0.02) or size(p))      # a slow drive
+    events = [[], [], []]
+    agents = [_agent(tmp_path / f"chat{k}", monkeypatch, events[k]) for k in range(3)]
+    door, answer = threading.Barrier(3), A.Agent._chat
+
+    def chat(self, turn):
+        if not self.steps and not getattr(self, "waited", False):
+            self.waited = True
+            door.wait(60)
+        return answer(self, turn)
+    monkeypatch.setattr(A.Agent, "_chat", chat)
+    finals, checked, check = [], set(), OF.check_file
+    monkeypatch.setattr(OF, "check_file", lambda root, *a, **k: checked.add(Path(root).parent.name) or check(root, *a, **k))
+    assert _at_once(*(lambda a=a: finals.append(_turn(a)) for a in agents)) == []
+    assert len(finals) == 3 and all(x.startswith(SAID) for x in finals) and checked == {"chat0", "chat1", "chat2"}, (finals, checked)
+    for k, evs in enumerate(events):
+        assert not [e for e in evs if e.get("type") == "error"], evs
+        assert openpyxl.load_workbook(tmp_path / f"chat{k}" / "Stores" / "stores.xlsx", data_only=True)["Stores"]["D2"].value is not None
+
+
+def test_a_folder_that_cant_be_walked_ends_no_turn(tmp_path, monkeypatch):
+    events: list = []
+    agent = _agent(tmp_path, monkeypatch, events)
+    monkeypatch.setattr(A, "_changed_workbooks", lambda *a: {}["gone"])
+    assert _turn(agent).startswith(SAID) and not [e for e in events if e.get("type") == "error"]
