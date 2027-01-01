@@ -448,3 +448,47 @@ def test_both_readers_of_a_saved_chat_give_the_new_place(moved, monkeypatch):
     assert f"{box}/Till report.xlsx" in A._saved(SID)["messages"][0]["content"]
     a = K.Agent.resume(str(new / "chats" / HEX), SID, emit=lambda e: None)
     assert f"{box}/Till report.xlsx" in a.messages[1]["content"]
+
+
+# ---------- a letter copied in a folder of many letters ----------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("how, whole", [("copied", True), ("copied and filled in", True), ("made by the chat", False), ("made, and one file cannot be read", True)])
+def test_the_letterhead_of_a_copied_letter_stays_in_a_folder_of_many(tmp_path, monkeypatch, how, whole):
+    import shutil
+
+    import docx
+
+    from test_hunt_a6 import Turn, _letter, _whole
+    w = tmp_path / "Shared"
+    w.mkdir()
+    docx.Document().save(w / "a.docx")
+    for i in range(60):
+        shutil.copy(w / "a.docx", w / f"Minutes {i:02}.docx")
+    if "cannot be read" in how:
+        (w / "b.docx").write_bytes(b"PK locked")
+    if "copied" in how:
+        _letter(w / "Zeta letter.docx")
+        os.utime(w / "Zeta letter.docx", (time.time() - 900,) * 2)
+    t = Turn(tmp_path, monkeypatch, "journal", "write the letter to the bank")
+
+    def make():
+        new = w / "Bank letter.docx"
+        if "copied" not in how:
+            return _letter(new)
+        shutil.copy(w / "Zeta letter.docx", new)
+        if "filled" in how:
+            d = docx.Document(new)
+            d.add_paragraph("Dear Ms Lund,")
+            d.save(new)
+    t.step("python make.py", make, "Saved Bank letter.docx")
+    assert t.cards("Saved as Bank letter.docx.") == ["Bank letter.docx"]
+    assert _whole(w / "Bank letter.docx") is whole
+
+
+def test_reading_the_marks_of_a_folder_of_thousands_stops_in_time(tmp_path, monkeypatch):
+    from engines.forge import brand_guard as G
+    (tmp_path / "a.docx").write_bytes(b"PK")
+    now = iter(range(0, 10_000))
+    monkeypatch.setattr(time, "monotonic", lambda: next(now))
+    assert G.marks([tmp_path / "gone.docx"] * 9000, secs=3)["all"] is False
+    assert next(now) < 20
+    assert G.marks([], secs=3)["all"] is True

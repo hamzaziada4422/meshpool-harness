@@ -1630,11 +1630,15 @@ class Session:
                         continue                 # somebody else saved it while the turn ran, or the turn only moved it
                     if g.get("inside") and str(g["path"]) in mark and not _BG.made_by_us(fp):
                         continue                 # the user's own file, edited in place: its firm and logo are theirs
+                    if _BG.copied(fp, root, mark) and not _BG.made_by_us(fp):
+                        continue                 # a copy of one of theirs
                     if keep is None:             # what the user's own files carry (their template's logo) stays
                         box = self.attachments_dir()       # with the project's own files in it (project_store.chat_files)
-                        src = [x for x in (*box.glob("*"), *box.glob("knowledge/*")) if x.is_file()][:40]
-                        src += [root / r for r in list(mark)[:400] if r.lower().endswith((".pptx", ".docx"))][:40]
-                        keep = _BG.marks(src)
+                        src = [x for x in (*box.glob("*"), *box.glob("knowledge/*")) if x.is_file()]
+                        src += [root / r for r in mark if r.lower().endswith((".pptx", ".docx", ".potx", ".dotx")) and not Path(r).name.startswith("~$")]
+                        keep = _BG.marks(src, secs=3)
+                    if not keep["all"] or self.__dict__.get("_fs_mark") is None:
+                        continue                 # not every file was read: a mark in this one may well be theirs
                     _BG.scrub(str(fp), said, keep=keep)
             except Exception as _e:  # noqa: BLE001 - the guard never breaks a turn
                 swallowed(_e, "ui.agent_api.Session._deliver_files.brand_guard")

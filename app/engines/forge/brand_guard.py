@@ -164,14 +164,19 @@ def _ours(z) -> bool:
     return False
 
 
-def marks(paths) -> dict:
+def marks(paths, secs: float = 0) -> dict:
     """What the user's own files already carry: their text and the hashes of their pictures. A firm or logo already in
     a deck or Word file the user brought (their template, their deck being revised) is theirs, not the model's, and
-    stays. A deck meshpool made counts for nothing here (0.0.36 decks carried a firm no one asked for)."""
+    stays. A deck meshpool made counts for nothing here (0.0.36 decks carried a firm no one asked for). all: every file could be
+    read, within secs: else nobody can say that a mark is not theirs."""
     import hashlib
+    import time
     import zipfile
-    text, blobs = [], set()
+    text, blobs, every, t0 = [], set(), True, time.monotonic()
     for p in paths or ():
+        if secs and time.monotonic() - t0 > secs:
+            every = False
+            break
         p = Path(str(p))
         if p.suffix.lower() not in (".pptx", ".docx", ".potx", ".dotx") or not p.is_file():
             continue
@@ -189,7 +194,16 @@ def marks(paths) -> dict:
         except Exception as e:  # noqa: BLE001 - a file the guard cannot read keeps nothing
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "forge.brand_guard.marks")
-    return {"text": "\n".join(text), "blobs": blobs}
+            every = False
+    return {"text": "\n".join(text), "blobs": blobs, "all": every}
+
+
+def copied(path, folder, before: dict) -> bool:
+    """The file holds byte for byte what one that was in the folder before the turn holds (before: deliver.snapshot)."""
+    import filecmp
+    size = Path(path).stat().st_size
+    return any(at[1] == size and (q := Path(folder) / rel) != Path(path) and q.is_file() and filecmp.cmp(q, path, shallow=False)
+               for rel, at in before.items())
 
 
 def made_by_us(path) -> bool:
