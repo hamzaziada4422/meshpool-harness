@@ -1501,7 +1501,7 @@ class Deck:
                     note = (at, f'the figure "{key}" says {text}, {said}')
                     self.notes += [note] * (note not in self.notes and not any(said in what for _, what in self.faults))          # on a slide it is a fault, with its place
                 elif (right := _rounds_to(text, got)) and str(text).strip() not in {shown for _, shown in self._traced_to_a_source()}:          # a source that says so rounded it from more than the sum has
-                    self.notes.append((at, f'the figure "{key}" says {text}, and {keep[0]} {_sum_said(text, got)} ({how}), which is {right} when rounded. Rounded up on purpose, it is right'))
+                    self.notes.append((at, f'the figure "{key}" says {text}, and {keep[0]} {_sum_said(text, got)} ({how}), which is {right} when rounded. Rounded that way on purpose, it is right'))
                 elif edge := _on_the_edge(text, how, self._figs.values()):
                     fig, exact, got = edge
                     self.notes.append((at, f'the figure "{key}" says {text}, and {keep[0]} {_sum_said(text, got)} with "{fig.name}" before it was rounded ({exact:.10g}): name the figure in the sum, not its number'))
