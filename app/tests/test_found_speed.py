@@ -159,3 +159,20 @@ def test_many_chats_go_without_a_look_at_all_of_them_for_each(A, monkeypatch, wa
         assert gone == chats and not any(f.exists() for f in folders) and not any(A.SESSIONS.glob("c*"))
         return len(looked)
     assert work(20) < 2.5 * work(10)
+
+
+# ------------------------------------------------------------------------------- the page of a chat from an older version
+
+def test_the_page_looks_for_the_files_an_old_message_names_once(tmp_path, monkeypatch):
+    """100 messages of an older version in a folder with 4,000 files: 0.34 s for every request of the page, and it asks at each step."""
+    from meshpool_harness.ui import workbench as WB
+    folder = tmp_path / "work"
+    turns = [{"n": i, "title": f"Make a PDF of Prices.xlsx. Is it {i}?", "changed": []} for i in range(12)]
+    assert all("there" not in t for t in WB.own_changes(turns, folder))          # the disk is not connected yet
+    folder.mkdir()
+    (folder / "Prices.xlsx").write_bytes(b"x")
+    looked, real = [], WB.named_there
+    monkeypatch.setattr(WB, "named_there", lambda said, root: looked.append(said) or real(said, root))
+    for _ in range(3):
+        assert [t["there"] for t in WB.own_changes(turns, folder)] == [["Prices.xlsx"]] * 12
+    assert len(looked) == 12

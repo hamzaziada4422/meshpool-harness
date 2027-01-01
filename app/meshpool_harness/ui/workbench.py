@@ -1854,10 +1854,28 @@ def own_changes(turns: list, root) -> list:
         keep = _one_card_each(keep)
         out.append(dict(t, changed=keep) if len(keep) != len(ch) else t)
         made = {_plain(str(c.get("path") or "")) for c in ch if c.get("status") == "added"}
-        named = t["named"] if "named" in t else named_there(str(t.get("title") or ""), root)        # a turn of an older version
+        named = t["named"] if "named" in t else _named_once(str(t.get("title") or ""), root)        # a turn of an older version
         if there := [n for n in named if _plain(n) not in made]:
             out[-1] = dict(out[-1], there=there)
     return out
+
+
+_NAMED_MEMO: dict = {}
+
+
+def _named_once(said: str, root) -> list[str]:
+    """named_there for a turn whose record does not say: the page asks again every few seconds, and the files that were there for
+    a message long answered are no others the next time."""
+    if root is None or "." not in said:
+        return []
+    key = (str(root), said)
+    if key not in _NAMED_MEMO:
+        if not os.path.isdir(root):                       # a disk that is not connected may come back
+            return []
+        if len(_NAMED_MEMO) > 5000:
+            _NAMED_MEMO.clear()
+        _NAMED_MEMO[key] = named_there(said, root)
+    return _NAMED_MEMO[key]
 
 
 NAMED_IN = 20000                # letters at each end of a message that are searched for the names of files
