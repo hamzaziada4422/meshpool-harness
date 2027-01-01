@@ -3099,7 +3099,7 @@ function qKeys(e, d) {
     if (e.repeat) { e.preventDefault(); return; }               // held down, it would run through the next questions
     const onRow = e.target.classList?.contains("qopt");
     if (onRow && e.target.getAttribute("aria-checked") !== "true" && !(e.metaKey || e.ctrlKey)) return;     // the first Enter chooses (native click)
-    if (!onRow && e.target.tagName === "BUTTON") return;        // Back, Next: Enter presses the button it is on
+    if (!onRow && e.target.matches("button")) return;        // Back, Next: Enter presses the button it is on
     e.preventDefault(); d._submit();
   }
 }
