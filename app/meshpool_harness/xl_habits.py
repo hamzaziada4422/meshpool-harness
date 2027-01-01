@@ -294,6 +294,79 @@ _ALEF = str.maketrans("أإآ", "ااا")
 _SCALED = re.compile(r"(?P<c1>[^\W\d]{3}|[$€£¥₹₺])?\s*(?P<n>\(?[-−]?\s*[\d.,]+)\s*(?P<s>[^\W\d][^\d()]*?)\s*(?P<z>\))?")
 
 
+def _says(text: str) -> tuple | None:
+    """The unit a text states, "USD in millions, prices at 30 Dec" too, where the scale stands apart from the currency."""
+    from engines.sheets import words as W
+    u = W.money_unit(text)
+    if u and u[0] and u[1] == 1:
+        apart = W.money_unit(W._UNIT.sub(" ", text.lower()))
+        if apart and not apart[0]:
+            return u[0], apart[1]
+    return u
+
+
+def _near(ws, cell) -> list:
+    """The sizes of the figures beside a cell in its row, and of the one it holds."""
+    return [abs(x.value) for x in ([cell] if _num(cell.value) else []) + _line(ws, cell.row, cell.column) if _num(x.value) and x.value]
+
+
+def _fits(n: float, near: list, by: float = 30) -> bool:
+    return bool(near) and min(near) / by <= abs(n) <= max(near) * by
+
+
+_PRICED = re.compile(r"(?P<a>[(\-−+\s]*)(?P<c1>[^\W\d]{3}|(?:US)?[$€£¥₹₺])?\s*(?P<n>[-−]?[\d.,' ]*\d)\s*(?P<c2>[^\W\d]{3}|[$€£¥₹₺])?\s*(?P<z>\)?)")
+_TIMES = re.compile(r"[x×]?\s*(?P<n>[-−]?\d[\d.,]*)\s*[x×]?", re.I)
+_BPS = re.compile(r"(?P<n>[-−+]?\d[\d.,]*)\s*(?:bps?|basis points?)", re.I)
+_LAKHS = re.compile(r"[(\-−+\s]*\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d+)?\s*\)?")
+_E = re.compile(r"[-−+]?\d+(?:\.\d+)?[eE][-+]?\d{1,2}")
+
+
+def _money(ws, cell, text: str, like):
+    """(number, note) of an amount with a currency and no k or m: "EGP 500", "USD 1,500,000". None when it is none, or when nothing says what the figures here
+    are in. Unclear when they are in another currency, or when it fits neither as it stands nor in the unit of the sheet."""
+    from engines.sheets import words as W
+    from meshpool_harness.xl_edit import _as_number
+    t = _plain(text)
+    m = _PRICED.fullmatch(t)
+    cur = m and W._CUR.get((m["c1"] or m["c2"] or "").lower().replace("us$", "$"))
+    n = _as_number(_dots(m["a"].strip() + re.sub(r"[' ]", "", m["n"]) + m["z"], True), "", True) if cur else None
+    unit = _unit_of(ws, cell, like) if n is not None else None
+    if unit is None:
+        return None
+    if unit[0] and unit[0] != cur:
+        raise Unclear(f"{text.strip()!r} is in {cur} and the figures here are in {unit[0]} ({unit[2]}): give the figure in {unit[0]}")
+    if unit[1] == 1:
+        return None
+    v, near, where = n[0], _near(ws, cell), f"{ws.title}!{cell.coordinate}"
+    got = _tidy(v / unit[1])
+    a, b = _fits(v, near), _fits(got, near)
+    if a and not b:
+        return v, Note("read", where, f"holds {shown(v)}", f"read in \"{unit[2]}\", as the figures beside it are (given: {text.strip()})")
+    if b and not a or not near and abs(v) >= unit[1]:
+        return got, Note("read", where, f"holds {shown(got)}", f"since the figures there are in \"{unit[2]}\" (given: {text.strip()})")
+    raise Unclear(f"{text.strip()!r} can be the full amount or a figure in \"{unit[2]}\": give the number the way it should stand there")
+
+
+def _plain_number(ws, cell, text: str, like, fmt: str):
+    """The number in "8.5x", "25 bps", "12,34,567" or "1e3", in a cell that holds figures of that kind; None when it is none of these."""
+    from meshpool_harness.xl_edit import _as_number
+    t = _plain(text)
+    if _LAKHS.fullmatch(t):
+        n = _as_number(t.replace(",", ""), "", True)
+        return n and n[0]
+    if _E.fullmatch(t):
+        return _tidy(float(t.replace("−", "-")))
+    m = _BPS.fullmatch(t)
+    if m and (n := _as_number(_dots(m["n"], True), "", True)):
+        rate = percent(fmt) or _num(cell.value) and 0 < abs(cell.value) < 1
+        return _tidy(n[0] / (1e4 if rate else 100)) if rate or in_hundreds(ws, cell, like) else None
+    m = _TIMES.fullmatch(t)
+    if m and re.search("[x×]", t, re.I) and (n := _as_number(_dots(m["n"], True), "", True)):
+        if re.search(r'(?i)(?<![a-z])[x×](?![a-z])', fmt) or _fits(n[0], _near(ws, cell), 20):
+            return n[0]
+    return None
+
+
 def _unit_of(ws, cell, like) -> tuple | None:
     """(currency, scale, the words that say it) of the figures around a cell: its row, its headings, the corner and the title over them, the nearest first."""
     from engines.sheets import words as W
@@ -305,7 +378,7 @@ def _unit_of(ws, cell, like) -> tuple | None:
     over = [v for r in range(cell.row - 1, max(0, cell.row - 200), -1) for c in dict.fromkeys((cell.column, first)) for v in [_val(ws, r, c)]]
     top = [_val(ws, r, c) for r in range(1, 7) for c in range(1, 13)]
     for t in [*_names_of(ws, cell), *over, *top]:
-        u = W.money_unit(t.translate(_ALEF)) if isinstance(t, str) and not _formula(t) and len(t) < 200 else None
+        u = _says(t.translate(_ALEF)) if isinstance(t, str) and not _formula(t) and len(t) < 200 else None
         if u and u[1] > 1:
             return (*u, " ".join(t.split())[:60])
         plain = plain or (u and (*u, " ".join(t.split())[:60]))
@@ -336,7 +409,9 @@ def _amount(ws, cell, text: str, like):
     v, where, unit = n[0], f"{ws.title}!{cell.coordinate}", _unit_of(ws, cell, like)
     if unit and cur and unit[0] and unit[0] != cur:
         raise Unclear(f"{text.strip()!r} is in {cur} and the figures here are in {unit[0]} ({unit[2]}): give the figure in {unit[0]}")
-    near = [abs(x.value) for x in ([cell] if _num(cell.value) else []) + _line(ws, cell.row, cell.column) if _num(x.value) and x.value]
+    near = _near(ws, cell)
+    if unit and unit[1] > 1 and not cur and _fits(v * scale, near) and not _fits(v * scale / unit[1], near):       # 150k pieces on a sheet in $000
+        return _tidy(v * scale), Note("read", where, f"holds {shown(_tidy(v * scale))}", f"the way the figures beside it are written (given: {text.strip()})")
     plain = unit and unit[1] == 1 and (not near or min(near) / 300 < abs(v * scale) < 300 * max(near))      # "EGP" over figures that are in thousands says nothing
     if unit and (unit[1] > 1 or plain):
         got = _tidy(v * scale / unit[1])
@@ -649,9 +724,12 @@ def read(ws, cell, value, like=None, same: bool = False) -> tuple:
         value, code = XE.typed(value, cell, like)
     elif isinstance(value, str):
         if figure and not XE._is_code(cell.value):
-            got = _amount(ws, cell, value, like)
+            got = _amount(ws, cell, value, like) or _money(ws, cell, value, like)
             if got:
                 return got[0], None, [got[1]]
+            n = _plain_number(ws, cell, value, like, fmt) if fmt != "@" and not _dated(fmt) else None
+            if n is not None:
+                return n, None, [Note("read", f"{ws.title}!{cell.coordinate}", "holds " + (f"{shown(_tidy(n * 100))}%" if percent(fmt) else shown(n)), f"100 bps being 1% (given: {value.strip()})")] if _BPS.fullmatch(_plain(value)) else []
         t = re.sub(r"[\u200e\u200f\u061c\u00a0\u202f]", " ", value).strip().translate(XE._DIGITS)
         sure = t.rstrip(" )").endswith("%") or t.startswith("%")
         plain = _pointed(t) if _comma(t) == "sure" and "%" not in t else _dots(t, figure and not XE._is_code(cell.value))
@@ -687,6 +765,12 @@ def into_list(ws, cell, value, up) -> list:
     return notes
 
 
+def _word_over_figure(ws, cell, v: str) -> bool:
+    """A text with digits in it over a number that formulas read: they would show an error or leave it out. n/a says itself what it is, and 2026E is a heading."""
+    from meshpool_harness import xl_periods as P
+    return bool(re.search(r"\d", _plain(v))) and v.strip()[:1] != "'" and cell.number_format != "@" and P.read(v) is None and _readers(ws, cell)[2] > 0
+
+
 def put(ws, cell, value) -> list:
     """The value typed into the cell the way this workbook is kept. [Note]"""
     from meshpool_harness import xl_edit as XE
@@ -716,6 +800,8 @@ def put(ws, cell, value) -> list:
         side = next((x for k in (-1, 1) if cell.column + k > 0 for x in [_at(ws, cell.row, cell.column + k)] if x is not None and x.value is not None), None)
         if side is not None:
             R.copy_style(side, cell)
+    if _num(old) and isinstance(v, str) and not _formula(v) and v.strip() and _word_over_figure(ws, cell, v):
+        return [Note("left", f"{ws.title}!{cell.coordinate}", "was not written", f"{v.strip()[:40]!r} is text and not a number, and formulas read the {shown(old)} that stands there: give the number alone")]
     cell.value = v
     if _formula(old) or _formula(v):
         ws.parent._typed = getattr(ws.parent, "_typed", 0) + 1
@@ -724,6 +810,7 @@ def put(ws, cell, value) -> list:
     if (now := _role(v, ws.title)) != was:
         recolour(ws, cell, was, now)
     if not any(n.kind == "read" for n in notes) or _num(v):
-        notes += [n for n in (_signs(ws, cell, v, old), _size(ws, cell, v)) if n][:1]
+        new = any(n.kind == "read" for n in notes)
+        notes += [n._replace(why=n.why.removesuffix(". It was written as given")) if new else n for n in (_signs(ws, cell, v, old), _size(ws, cell, v)) if n][:1]
     XE.make_room(ws, cell)
     return notes
