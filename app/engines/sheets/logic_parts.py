@@ -192,7 +192,7 @@ class Rows:
         if what != "period" and not self._same_grid(odd[0], a, down):
             return None
         fix, more = copied(x, a[1], c[1]), f", and so is {others[0].at}" if others else ""
-        if fix is None or self._drives(x, fix) and x.tree is None:
+        if fix is None or self._drives(x, fix) and x.tree is None or x.tree is None and self._take_turns(run, x):
             return None
         sides = f"{a[1].at} and {c[1].at}"
         if x.tree is None:
@@ -209,6 +209,16 @@ class Rows:
         sure = (back or flips or same) and like >= 3 * len(odd) and not self._noted(x)
         return {"x": x, "i": i, "of": "formula", "said": f"{_neat(x.f)} is not worked out like {sides} on both sides of it{more}", "why": f"{a[1].at} is {_neat(a[1].f)}" + (", so the reference slipped" if same and not flips else ""),
                 "should": f"Write {fix}" + (f", and the same in {others[0].at}" if others else "") + ("" if sure else ", or say why it differs"), "fix": fix, "level": None if sure else "question", "kind": kind}
+
+    @staticmethod
+    def _take_turns(run: list, x: Cell) -> bool:
+        """Jan | Jan to date | Feb | Feb to date: every second cell (or third, fourth) is typed and all the others are worked out, so the typed ones took no formula's place."""
+        at = next((k for k, p in enumerate(run) if p[1] is x), 0)
+        for n in (2, 3, 4):
+            own = {k for k in range(at % n, len(run), n)}
+            if len(own) > 1 and all((run[k][1].tree is None) == (k in own) for k in range(len(run))):
+                return True
+        return False
 
     def _same_grid(self, x: tuple, a: tuple, down: bool) -> bool:
         """Two lines of one list: their other columns are worked out alike, or both hold the figures that the formula takes from its own line.
