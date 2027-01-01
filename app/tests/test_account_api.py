@@ -70,3 +70,35 @@ def test_export_has_chats_memory_and_projects(home):
     names = z.namelist()
     assert "memory/memory.md" in names and f"projects/{pid}/project.json" in names
     assert SV.data_info()["folder"] == str(C.home())
+
+
+def test_export_has_all_that_was_said_and_the_scheduled_tasks(home):
+    """Found in use 10.2-h6 (b): what was said before a long chat was shortened stands in transcript.jsonl only, and the
+    newest messages in the journal. Neither was in the zip, nor were the scheduled tasks."""
+    import os
+
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.agent.core import SESSIONS
+    d = SESSIONS / "20270101-090000-aaaa"
+    SS.write_snapshot(d, {"id": d.name, "title": "خبز", "messages": [{"role": "user", "content": "summary only"}]})
+    SS.append_journal(d, 1, [{"role": "user", "content": "the newest line"}], {})
+    log = SS.TranscriptLog(d)
+    log.append([{"type": "user", "text": "the first line, أول سطر"}])
+    with open(log.path, "ab") as f:
+        f.write(b'{"type": "assistant", "text": "half a l')                       # a save on its way
+    os.utime(log.path, (0, 0))                                                    # a clock that was wrong: 1970
+    old = SESSIONS / "20260101-090000-old0"
+    old.mkdir()
+    (old / "session.json").write_text("{}")
+    (old / "transcript.json").write_text('{"events": []}')
+    for skip in ("sub-1", "20270101-090001-only-meta"):
+        (SESSIONS / skip).mkdir()
+        (SESSIONS / skip / "meta.json").write_text("{}")
+    AS.add_task("Monday report", "Check returns.csv", "daily", "07:00")
+    z = zipfile.ZipFile(io.BytesIO(SV.export_zip()))
+    names = z.namelist()
+    assert z.testzip() is None and len(names) == len(set(names))
+    assert "the first line, أول سطر" in z.read(f"chats/{d.name}/transcript.jsonl").decode()
+    assert b"the newest line" in z.read(f"chats/{d.name}/session.journal") and f"chats/{d.name}/session.json" in names
+    assert f"chats/{old.name}/transcript.json" in names and not [n for n in names if "sub-1" in n or "only-meta" in n]
+    assert json.loads(z.read("schedules.json"))[0]["name"] == "Monday report"

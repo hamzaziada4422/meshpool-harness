@@ -609,26 +609,34 @@ def data_info() -> dict:
             "keeper": _keeper_status()}
 
 
+# A chat's folder holds more than session.json: the newest messages (session.journal) and what was said before a long
+# chat was shortened (transcript.jsonl; transcript.json in old chats). The journal is read first: a save folds it into
+# session.json and removes it. Pictures and step files stay out.
+CHAT_FILES = ("session.journal", "session.json", "transcript.jsonl", "transcript.json", "meta.json")
+
+
 def export_zip() -> bytes:
-    """Every chat's history and the memory files, as a zip the user can keep."""
+    """Every chat's history, the memory files and the scheduled tasks, as a zip the user can keep."""
     from meshpool_harness.agent.core import SESSIONS
     buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for p in SESSIONS.glob("*/session.json") if SESSIONS.exists() else []:
-            if not p.parent.name.startswith("sub-"):
-                z.write(p, f"chats/{p.parent.name}/session.json")
-                m = p.parent / "meta.json"
-                if m.is_file():
-                    z.write(m, f"chats/{p.parent.name}/meta.json")
-        for name in ("memory/memory.md", "memory/instructions.md", "memory/profile.json"):
-            f = C.home() / name
-            if f.is_file():
-                z.write(f, name)
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
+        def put(f: Path, name: str) -> None:
+            try:
+                if f.is_file():
+                    z.writestr(zipfile.ZipInfo.from_file(f, name, strict_timestamps=False), f.read_bytes(), zipfile.ZIP_DEFLATED)
+            except FileNotFoundError:                    # a chat deleted, or its journal folded in, while this runs
+                pass
+        for d in sorted(SESSIONS.iterdir()) if SESSIONS.exists() else []:
+            if not d.name.startswith("sub-") and any((d / n).is_file() for n in CHAT_FILES[1:4]):
+                for n in CHAT_FILES:
+                    put(d / n, f"chats/{d.name}/{n}")
+        for name in ("memory/memory.md", "memory/instructions.md", "memory/profile.json", "schedules.json"):
+            put(C.home() / name, name)
         proot = C.home() / "projects"
         if proot.is_dir():
             for f in proot.rglob("*"):
-                if f.is_file() and "knowledge" not in f.parts:
-                    z.write(f, "projects/" + str(f.relative_to(proot)))
+                if "knowledge" not in f.relative_to(proot).parts:
+                    put(f, "projects/" + str(f.relative_to(proot)))
     return buf.getvalue()
 
 
