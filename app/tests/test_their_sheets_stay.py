@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import subprocess
 import sys
 import textwrap
 import zipfile
@@ -192,6 +193,19 @@ class Chat:
         return self.raw / out, self.root / out
 
 
+    def typed(self, out: str, *steps, args="") -> dict:
+        """One turn whose steps are typed into the shell, as the model does it. Returns what view_output is told of `out` in it."""
+        _post(self.mp, [{"role": "assistant", "content": "", "tool_calls": [{"id": f"c{i}", "type": "function", "function": {
+            "name": "bash", "arguments": json.dumps({"command": f"{sys.executable} - {args} <<'PY'\n{code}\nPY"})}}]} for i, code in enumerate(steps)] + [
+            {"role": "assistant", "content": f"{out} is ready."}])
+        self.cp.begin_turn("Write down the takings", 1, 0)
+        self.agent.send("Write down the takings")
+        assert (self.root / out).is_file(), self.agent.messages[-6:]
+        told = self.agent._whose_sheets("x__view_output", out)
+        self.cp.end_turn()
+        return told
+
+
 def _sheets(path) -> dict:
     """{sheet: everything that says how it looks}: its XML, its drawing and charts, and the font of each cell."""
     wb, out = openpyxl.load_workbook(path), {}
@@ -240,6 +254,17 @@ def test_the_persons_sheets_stay_and_the_new_one_is_tidied(tmp_path, monkeypatch
 
 
 # ------------------------------------------------------------------------------------------------ the end of a turn by itself
+HEAD = """import glob, os, shutil, sys
+from io import BytesIO
+from pathlib import Path
+import openpyxl
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font
+OUT, SRC, name = sys.argv[1], sys.argv[2], "more"
+ROWS = [["Line", "What it is for", *[f"Month {m}" for m in range(1, 13)]]] + [[w, "Takings of the whole week", *range(12)] for w in ("Coffee", "Cakes", "Rent")]
+"""
+
+
 class Turn:
     """An open turn in a folder, and what meshpool does at its end: the tidying, then the fonts (office_finish)."""
     def __init__(self, tmp_path, **had):
@@ -250,14 +275,18 @@ class Turn:
         self.cp = Checkpoints(str(self.root), tmp_path / "store", mode="journal")
         self.cp.begin_turn("x")
 
-    def save(self, name: str, wb, *steps) -> Path:
-        """Saved by the first of the steps; the others come after it and don't touch the file."""
-        for i, cmd in enumerate(steps or ("python step.py",)):
-            with self.cp.tool("exec_command", {"cmd": cmd}):
-                if not i:
-                    wb.save(self.root / name)
-            XO.note_step(self.cp, {"cmd": cmd})
+    def save(self, name: str, wb) -> Path:
+        with self.cp.tool("exec_command", {"cmd": "python step.py"}):
+            wb.save(self.root / name)
         return self.root / name
+
+    def run(self, *steps, src="") -> None:
+        """Each step as the model writes it: a script, with the name of the workbook and the person's file (src) as its arguments."""
+        for n, code in enumerate(steps):
+            py = self.root.parent / f"step{n}.py"
+            py.write_text(HEAD + code)
+            with self.cp.tool("exec_command", {"cmd": f"python {py.name} more.xlsx"}):
+                subprocess.run([sys.executable, str(py), "more.xlsx", str(src)], cwd=self.root, check=True, timeout=60)
 
     def end(self, p: Path, **chat) -> dict:
         """{sheet: was it changed}"""
@@ -380,7 +409,9 @@ def _pages(p) -> dict:
 def test_the_next_version_of_a_workbook_the_chat_made_is_its_own_unless_the_person_changed_it(tmp_path, changed, again):
     """Turn 2 ran the script once more with one figure changed: the second version stood upright, on two pages, with its words cut."""
     t = Turn(tmp_path)
-    p = t.save("Report.xlsx", _own())
+    first = _own()
+    first.properties.created -= __import__("datetime").timedelta(seconds=1)                # no script runs again within the same second
+    p = t.save("Report.xlsx", first)
     t.end(p)
     t.cp.end_turn()
     assert _pages(p) == {"Report": "landscape"}
@@ -392,9 +423,7 @@ def test_the_next_version_of_a_workbook_the_chat_made_is_its_own_unless_the_pers
     t.cp.begin_turn("a second version")
     assert XO.whose(t.cp, p) == (([], ["Report"], []) if changed else (["Report"], [], []))
     wb = _own(("Report", "Outlook"), 2) if again == "made anew" else openpyxl.load_workbook(p)
-    if again == "made anew":
-        wb.properties.created += __import__("datetime").timedelta(seconds=9)              # no script runs again within the same second
-    else:
+    if again == "opened":
         ws = wb.copy_worksheet(wb["Report"])
         ws.title = "Outlook"
         for row in ws.iter_rows():
@@ -418,68 +447,117 @@ def test_what_the_chat_made_is_known_after_the_app_was_closed(tmp_path):
     assert XO.whose(again, p) == (["Sheet", "Summary"], [], [])
 
 
-def _no_date(theme=True, scheme=False) -> bytes:
-    """As a program writes one that says neither who made it nor when; its own font has no scheme."""
-    data = _parts(plain(), lambda n, x: re.sub(r"<(?:Override|Relationship)\b[^>]*(?:docProps|theme)[^>]*/>", "", x) if theme else x, ("docProps/", "xl/theme/"))
-    return data if scheme else _parts(data, lambda n, x: x.replace('<scheme val="minor"/>', "") if n == "xl/styles.xml" else x)
+def _no_date() -> bytes:
+    """As a program writes one that says neither who made it nor when, and has no colours: openpyxl gives it all that a new one has."""
+    return _parts(plain(), lambda n, x: re.sub(r"<(?:Override|Relationship)\b[^>]*(?:docProps|theme)[^>]*/>", "", x), ("docProps/", "xl/theme/"))
 
 
-def test_a_file_without_date_and_colours_from_a_place_nobody_knows_is_the_persons(tmp_path):
+def test_a_file_without_date_from_a_place_nobody_knows_is_known_by_its_colours(tmp_path):
     t = Turn(tmp_path)
-    assert not any(t.end(t.save("new.xlsx", _add(_open(_no_date())))).values())
+    assert not any(t.end(t.save("new.xlsx", _add(_open(from_the_web())))).values())
+
+
+@pytest.mark.parametrize("where", ["sent", "folders", "named", "chat"])
+def test_a_file_without_date_and_colours_is_the_persons_where_the_chat_knows_it(tmp_path, where):
+    """From anywhere else it can't be told from a new one, which is the limit that xl_origin names."""
+    t = Turn(tmp_path, **({"old": _no_date()} if where == "chat" else {}))
+    (tmp_path / "linked").mkdir()
+    (tmp_path / "linked" / "old.xlsx").write_bytes(_no_date())
+    at = tmp_path / "linked" / "old.xlsx"
+    chat = {"sent": {"sent": [at]}, "folders": {"folders": [at.parent]}, "named": _steps(f"load_workbook('{at}')")}.get(where, {})
+    assert t.end(t.save("new.xlsx", _add(_open(_no_date()))), **chat) == {"Plan": False, "Suppliers": False, "Summary": True}
 
 
 SAVED = "\nwb.create_sheet('Summary')\nwb.save('more.xlsx')"
-READ = "\nfrom openpyxl import Workbook, load_workbook\nwb = Workbook()\nwb.save('more.xlsx')\n"
 
 
 @pytest.mark.parametrize("code", [
-    "wb = load_workbook('/mnt/share/ledger.xlsx')" + SAVED, "import sys\nwb = load_workbook(sys.argv[1])" + SAVED, "SRC = make('ledger')\nwb = openpyxl.open(SRC)" + SAVED,
-    "from openpyxl import load_workbook as lw\nwb = lw(f'{folder}/{name}.xlsx')" + SAVED, "def add(src, out):\n    wb = load_workbook(src)\n    wb.save(out)\nadd(SRC, 'more.xlsx')",
+    "wb = load_workbook('../share/ledger.xlsx')" + SAVED, "wb = load_workbook(sys.argv[2])" + SAVED, "def make(x): return SRC\nwb = openpyxl.open(make('ledger'))" + SAVED,
+    "from openpyxl import load_workbook as lw\nfolder = os.path.dirname(SRC)\nwb = lw(f'{folder}/ledger.xlsx')" + SAVED, "def add(src, out):\n    wb = load_workbook(src)\n    wb.save(out)\nadd(SRC, 'more.xlsx')",
     "def get(p):\n    return load_workbook(p)\nwb = get(SRC)" + SAVED, "if SRC:\n    wb = load_workbook(SRC)\nelse:\n    wb = Workbook()" + SAVED,
-    "for f in files:\n    wb = load_workbook(f)\n    wb.save('more.xlsx')", "wb = load_workbook(SRC)\nadd_summary(wb, 'more.xlsx')", "wb = load_workbook(SRC)\nwb.save('more.xlsx') if (",
-    "python build.py \"$SRC\" more.xlsx", "cat > b.py <<'E'\nimport sys\nwb = load_workbook(sys.argv[1])\nwb.save(sys.argv[2])\nE\npython b.py \"$SRC\" more.xlsx",
-    "class B:\n    def open(self, p):\n        self.wb = load_workbook(p)\n    def done(self):\n        self.wb.save('more.xlsx')"])
+    "for f in glob.glob('../share/*'):\n    wb = load_workbook(f)\n    wb.save('more.xlsx')", "def add_summary(wb, out):\n    wb.create_sheet('Summary')\n    wb.save(out)\nwb = load_workbook(SRC)\nadd_summary(wb, 'more.xlsx')",
+    "shutil.copyfile(SRC, OUT)\nwb = load_workbook(OUT)" + SAVED, "import runpy\nsys.argv = ['build.py', SRC, OUT]\nrunpy.run_path('build.py')",
+    "import subprocess\nsubprocess.run(f'cp ../share/*.xlsx {OUT}', shell=True, check=True)\nwb = Workbook()\nwb = load_workbook(OUT)" + SAVED,
+    "class B:\n    def open(self, p):\n        self.wb = load_workbook(p)\n    def done(self):\n        self.wb.save('more.xlsx')\nb = B()\nb.open(SRC)\nb.done()"])
 def test_a_persons_file_opened_under_any_name_and_saved_under_a_new_one_stays(tmp_path, code):
-    """openpyxl gives a file without date and colours all that a new one has: only the step that made it can say that it was opened."""
+    """It keeps its day, whatever the code looks like that opened it."""
     t = Turn(tmp_path)
+    (tmp_path / "share").mkdir()
+    (tmp_path / "share" / "ledger.xlsx").write_bytes(plain())
     (t.root / "build.py").write_text("import sys\nfrom openpyxl import load_workbook\nwb = load_workbook(sys.argv[1])\nwb.save(sys.argv[2])\n")
-    p = t.save("more.xlsx", _add(_open(_no_date(scheme=True))), code, "print(load_workbook('more.xlsx').sheetnames)")
+    t.run(code, "print(load_workbook(OUT).sheetnames)", src=tmp_path / "share" / "ledger.xlsx")
+    p = t.root / "more.xlsx"
     was = {n: x[0] for n, x in _sheets(p).items()}
-    assert XO.whose(t.cp, p) == ([], [], ["Plan", "Suppliers", "Summary"])
+    assert XO.whose(t.cp, p) == ([], [], openpyxl.load_workbook(p).sheetnames)
     t.end(p)                                                                            # the font of the turn gets its typeface all the same
     assert was == {n: x[0] for n, x in _sheets(p).items()}
+
+
+NEW = "def book():\n    wb = Workbook()\n    wb.active.title = 'Plan'\n    for r in ROWS: wb.active.append(r)\n    return wb\nbook().save({0})\n"
+PANDAS = "import pandas as pd\npd.DataFrame(ROWS[1:], columns=ROWS[0]).to_excel({0}, sheet_name='Plan', index=False)\n"
+WRITER = "import pandas as pd\nwith pd.ExcelWriter({0}, engine='xlsxwriter') as w:\n    pd.DataFrame(ROWS[1:], columns=ROWS[0]).to_excel(w, sheet_name='Plan', index=False)\n"
+XLSXWRITER = "import xlsxwriter\nb = xlsxwriter.Workbook({0})\ns = b.add_worksheet('Plan')\nfor i, r in enumerate(ROWS): s.write_row(i, 0, r)\nb.close()\n"
+STYLE = "wb = load_workbook({0})\nwb.active['A1'].font = Font(bold=True)\nwb.save({0})\n"
+IN_A_FUNCTION = "def style(path):\n    wb = load_workbook(path)\n    wb.active['A1'].font = Font(bold=True)\n    wb.save(path)\nstyle('more.xlsx')\n"
+
+
+@pytest.mark.parametrize("at,style", [("'more.xlsx'", IN_A_FUNCTION), ("sys.argv[1]", STYLE), ("f'{name}.xlsx'", STYLE)], ids=["function", "argv", "f-string"])
+@pytest.mark.parametrize("make", [NEW, PANDAS, WRITER, XLSXWRITER], ids=["openpyxl", "pandas", "ExcelWriter", "XlsxWriter"])
+def test_a_workbook_the_turn_makes_and_opens_again_to_style_it_is_the_turns(tmp_path, monkeypatch, make, at, style):
+    """It was taken for a file from nowhere when the code that opened it again didn't name it: two pages, upright. The file says when it was made."""
+    c = Chat(tmp_path, monkeypatch)
+    told = c.typed("more.xlsx", HEAD + make.replace("{0}", at) + style.replace("{0}", at), args="more.xlsx none")
+    assert (told["_made"], told["_unknown"]) == (["Plan"], [])
+    assert _pages(c.root / "more.xlsx") == {"Plan": "landscape"}
+
+
+def test_a_workbook_the_turn_makes_in_another_font_is_the_turns(tmp_path):
+    t = Turn(tmp_path)
+    t.run("wb = Workbook()\nwb._fonts[0] = Font(name='Arial', size=10)\nwb.active.title = 'Plan'\nfor r in ROWS: wb.active.append(r)\nwb.save(OUT)")
+    assert XO.whose(t.cp, t.root / "more.xlsx") == (["Plan"], [], [])
+
+
+HERE = "wb = Workbook()\nwb.active.title = 'Plan'\nfor r in ROWS: wb.active.append(r)\nwb.save({0})\n"
+READ = HERE.replace("{0}", "'more.xlsx'")
 
 
 @pytest.mark.parametrize("steps", [
     (READ + "def check(path):\n    w = load_workbook(path, data_only=True)\n    print(w.sheetnames)\ncheck('more.xlsx')",),
     (READ + "def check(p):\n    wb = load_workbook(p)\n    print(wb['Plan']['A1'].value)\ncheck(OUT)",),
-    (READ, "cat > check.py <<'E'\nimport sys\nfrom openpyxl import load_workbook\nw = load_workbook(sys.argv[1])\nprint(w.sheetnames)\nE\npython check.py more.xlsx"),
-    ("out = Path('.') / f'{name}.xlsx'\nwb = Workbook()\nwb.save(out)\nprint(load_workbook(out).sheetnames)",),
-    ("buf = BytesIO()\nwb = Workbook()\nwb.save(buf)\nwb = load_workbook(buf)\nwb.save('more.xlsx')",),
-    ("wb = Workbook()\nwb.save('draft.xlsx')\nwb = load_workbook('draft.xlsx')\nwb.save('more.xlsx')",),
+    (READ, "w = load_workbook(sys.argv[1])\nprint(w.sheetnames)"),
+    ("out = Path('.') / f'{name}.xlsx'\n" + HERE.replace("{0}", "out") + "print(load_workbook(out).sheetnames)",),
+    ("buf = BytesIO()\n" + HERE.replace("{0}", "buf") + "wb = load_workbook(buf)\nwb.save('more.xlsx')",),
+    (HERE.replace("{0}", "'draft.xlsx'") + "wb = load_workbook('draft.xlsx')\nwb.save('more.xlsx')",),
     (READ + "def polish(path):\n    w = load_workbook(path)\n    w.active['A1'].value = 1\n    w.save(path)\npolish(OUT)",),
-    (READ, "import sys\nwb = load_workbook(sys.argv[1])\nwb['Plan']['A1'] = 2\nwb.save(sys.argv[1])"),
+    (READ, "wb = load_workbook(sys.argv[1])\nwb['Plan']['A1'] = 2\nwb.save(sys.argv[1])"),
     (READ + "src = load_workbook(SRC)\nfor row in src.active.iter_rows(values_only=True):\n    wb.active.append(row)\nwb.save('more.xlsx')",),
-    (READ, 'for f in *.xlsx; do soffice --headless --convert-to xlsx --outdir calc "$f"; done'),
-    (READ, "wb = load_workbook('/mnt/share/ledger.xlsx')\nwb.save('other.xlsx')"),
+    (READ, "import subprocess\nsubprocess.run(['soffice', '--headless', f'-env:UserInstallation=file://{os.getcwd()}/../lo', '--convert-to', 'xlsx', '--outdir', 'calc', OUT], check=True)\nshutil.copyfile('calc/more.xlsx', OUT)"),
+    (READ, "wb = load_workbook(SRC)\nwb.save('other.xlsx')"),
 ], ids=["function", "same name in a function", "script", "f-string", "memory", "draft", "changed in place", "changed later", "their rows", "LibreOffice", "another file"])
 def test_a_workbook_that_a_step_reads_back_is_still_the_turns(tmp_path, steps):
     """The name of what is opened isn't in the call. The file was taken for one from nowhere, stood upright on two pages, and the look said so, too."""
+    from meshpool_harness.office_runtime import unavailable_reason
+    if "soffice" in steps[-1] and unavailable_reason():
+        pytest.skip("no LibreOffice here")
+    (tmp_path / "ledger.xlsx").write_bytes(plain())
     t = Turn(tmp_path)
-    p = t.save("more.xlsx", _own(("Plan",)), *steps)
+    t.run(*steps, src=tmp_path / "ledger.xlsx")
+    p = t.root / "more.xlsx"
     assert XO.whose(t.cp, p) == (["Plan"], [], [])
     t.end(p)
     assert _pages(p) == {"Plan": "landscape"}
 
 
 def test_a_file_that_a_later_step_makes_anew_from_an_unknown_one_is_the_persons(tmp_path):
+    (tmp_path / "ledger.xlsx").write_bytes(plain())
     t = Turn(tmp_path)
-    t.save("more.xlsx", _own(("Plan",)), READ)
-    wb = _add(_open(_no_date(scheme=True)))
-    wb.properties.created += __import__("datetime").timedelta(seconds=9)
-    p = t.save("more.xlsx", wb, "wb = load_workbook(SRC)" + SAVED)
-    assert XO.whose(t.cp, p) == ([], [], ["Plan", "Suppliers", "Summary"])
+    t.run(READ, "wb = load_workbook(SRC)" + SAVED, src=tmp_path / "ledger.xlsx")
+    assert XO.whose(t.cp, t.root / "more.xlsx") == ([], [], ["Plan", "Suppliers", "Summary"])
+
+
+def test_a_day_ahead_of_the_turn_is_not_one_within_it(tmp_path):
+    t = Turn(tmp_path)
+    assert not any(t.end(t.save("new.xlsx", _add(_open(exported_now())))).values())
 
 
 @pytest.mark.parametrize("look", ["def check(path):\n    w = load_workbook(path, data_only=True)\n    print(w.sheetnames)\ncheck('Takings.xlsx')",
@@ -489,35 +567,30 @@ def test_a_whole_turn_that_reads_its_workbook_back(tmp_path, monkeypatch, look):
     c = Chat(tmp_path, monkeypatch)
     head = ("from pathlib import Path\nfrom openpyxl import Workbook, load_workbook\nfrom openpyxl.chart import BarChart, Reference\nfrom openpyxl.styles import Font\n")
     steps = [f"{head}wb = Workbook()\n{ADD}\nwb.save('Takings.xlsx')\n{look}", head + look]
-    _post(monkeypatch, [{"role": "assistant", "content": "", "tool_calls": [{"id": f"c{i}", "type": "function", "function": {
-        "name": "bash", "arguments": json.dumps({"command": f"{sys.executable} - <<'PY'\n{code}\nPY"})}}]} for i, code in enumerate(steps)] + [
-        {"role": "assistant", "content": "Takings.xlsx is ready."}])
-    c.cp.begin_turn("Write down the takings", 1, 0)
-    c.agent.send("Write down the takings")
-    assert (c.root / "Takings.xlsx").is_file(), c.agent.messages[-6:]
-    priv = c.agent._whose_sheets("x__view_output", "Takings.xlsx")
-    c.cp.end_turn()
-    assert (priv["_made"], priv["_unknown"]) == (["Sheet", "Summary"], [])
+    told = c.typed("Takings.xlsx", *steps)
+    assert (told["_made"], told["_unknown"]) == (["Sheet", "Summary"], [])
     _tidied(c.root / "Takings.xlsx", "Summary")
 
 
 def test_a_workbook_that_got_another_name_since_is_still_known(tmp_path):
     t = Turn(tmp_path)
-    p = t.save("more.xlsx", _own(("Plan",)), READ, "wb = load_workbook(sys.argv[1])\nwb.save(sys.argv[1])")
+    t.run(READ, "wb = load_workbook(sys.argv[1])\nwb.save(sys.argv[1])")
     with t.cp.tool("exec_command", {"cmd": "mv"}):
-        p.rename(t.root / "Takings.xlsx")
+        (t.root / "more.xlsx").rename(t.root / "Takings.xlsx")
     assert XO.whose(t.cp, t.root / "Takings.xlsx") == (["Plan"], [], [])
 
 
 @pytest.mark.parametrize("where", ["sent", "folder", "named", "chat", ""])
 @pytest.mark.parametrize("ending", ["ods", "xls"])
-def test_an_old_kind_of_workbook_anywhere_in_the_chat_may_be_where_it_comes_from(tmp_path, where, ending):
+@pytest.mark.parametrize("colours", ["LibreOffice's", "its own"])
+def test_an_old_kind_of_workbook_anywhere_in_the_chat_may_be_where_it_comes_from(tmp_path, where, ending, colours):
     (tmp_path / "linked").mkdir()
     t = Turn(tmp_path)
     old = {"chat": t.root}.get(where, tmp_path / "linked") / f"Plan.{ending}"
     if where:
         old.write_bytes(b"an old workbook")
-    data = _parts(plain(), lambda n, x: re.sub(r"<dcterms:created.*?</dcterms:created>", "", x).replace("4F81BD", "18A303").replace('name="Office"', 'name="LibreOffice"'))
+    data = _parts(plain(), lambda n, x: re.sub(r"<dcterms:created.*?</dcterms:created>", "", x).replace("4F81BD", "18A303").replace('name="Office"', 'name="LibreOffice"')
+                  if colours != "its own" else re.sub(r'<dcterms:created.*?</dcterms:created>|<scheme val="minor"/>', "", x))
     chat = {"sent": {"sent": [old]}, "folder": {"folders": [tmp_path / "linked"]}, "named": _steps(f"soffice --convert-to xlsx '{old}'")}.get(where, {})
     assert t.end(t.save("Plan.xlsx", _add(_open(data))), **chat) == dict.fromkeys(("Plan", "Suppliers", "Summary"), not where)
 

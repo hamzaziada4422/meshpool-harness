@@ -5,14 +5,17 @@ into the chat's folder. The file was new there, so the whole of it was taken for
 sheets were set to landscape, one page wide, with wider columns. Nobody had asked for it and nobody was told.
 
 made() looks at each sheet instead. Where it would have to guess, the sheet counts as the person's and stays.
-- A workbook made from nothing in this turn is the turn's: it has the day of today and the first font and colours a script's library gives.
-  The person's figures in it have no look of their own. A sheet of it is theirs when it holds one of their sheets and looks like it.
+- A new workbook that says it was made during this turn is the turn's: openpyxl, pandas and XlsxWriter write the moment into it, and it keeps it
+  however often and under whatever name a step opens it again. The person's figures in it have no look of their own. A sheet of it is theirs
+  when it holds one of their sheets and looks like it.
 - A workbook opened from a file has the day of that file. The sheets of the file are the person's under any name, and so are copies of them;
   what is left is the turn's, when every sheet of the file is accounted for. With one missing, a sheet that looks new may be that one.
 - What this chat made in an earlier turn is still its own while the file is as the chat left it (remember, _left).
 Files of the chat: those sent with a message, those the steps of the turn name, those the folder held before the turn and those in folders the
-person added. When the step that made a file opened a workbook that is none of these and may have saved it under the new name, nobody
-knows whose sheets it holds (note_step). A step that only reads one, or that comes later, says nothing about it."""
+person added. A new workbook with an older day, or with none, that fits none of these comes from somewhere else, and nobody knows whose
+sheets it holds.
+The limit: openpyxl writes the day of today into a file that has none. Such a file of the person, opened from a place that is none of these and
+saved under a new name, can't be told from a new one and is tidied with it, unless it has colours of its own."""
 from __future__ import annotations
 
 import datetime as dt
@@ -70,7 +73,7 @@ class _Head(NamedTuple):
     """What a workbook says without its cells: read in a millisecond, so that few have to be read as a whole."""
     sheets: dict                      # {name: {(column, width)} that somebody set}
     created: dt.datetime | None
-    kind: str                         # "blank": a script's library made it from nothing; "office": LibreOffice saved it; "": anything else
+    kind: str                         # "blank": font and colours of a script's library; "font": only its colours; "office": LibreOffice saved it; "": neither
     bare: frozenset
     looks: frozenset                  # the fonts and fills in it that aren't those every new workbook has
 
@@ -223,7 +226,7 @@ def _head(data) -> _Head:
     looks |= {x.get("rgb") or x.get("theme") for x in root.findall("{*}fills/{*}fill/{*}patternFill/{*}fgColor")}
     day = re.search(r"<(?:\w+:)?created\b[^>]*>\s*([^<]+?)\s*<", core)
     new = [first.get(k) for k in ("name", "sz", "scheme", "color")] == [("Calibri", ""), ("11", ""), ("minor", ""), ("", "1")]
-    kind = "office" if b'"libreoffice"' in theme or b"LibreOffice" in app else "blank" if new and (not theme or b"1f497d" in theme and b"4f81bd" in theme) else ""
+    kind = "office" if b'"libreoffice"' in theme or b"LibreOffice" in app else "" if theme and not (b"1f497d" in theme and b"4f81bd" in theme) else "blank" if new else "font"
     return _Head(sheets, _when(day.group(1)) if day else None, kind, frozenset(bare_fonts(styles).values()), frozenset(looks))
 
 
@@ -269,160 +272,6 @@ def named(messages: list, last: int = 400) -> list[Path]:
             for a, b in _NAMED.findall(said):
                 out[Path(os.path.expanduser(a or b))] = None
     return list(out)[:60]
-
-
-# ------------------------------------------------------------------------------------------------ what a step made a workbook from
-_KIND = r"\.(?:xl[st][xmb]?|f?ods|numbers)"
-_A_BOOK = re.compile(rf"""["']([^"'\n]{{1,400}}?{_KIND})["']|([^\s"'()=,;<>|&]{{1,400}}?{_KIND})(?![\w.])""", re.I)
-_CONVERTS = re.compile(r"--convert-to\s+\S*xlsx?\b[^\n]*", re.I)
-_OPENING = re.compile(r"\bload_workbook\b|\bopenpyxl\.open\b")
-_HEREDOC = re.compile(r"<<-?\s*[\"']?(\w+)[\"']?[^\n]*\n(.*?)\n[ \t]*\1\b", re.S)
-
-
-def _books_in(text: str) -> list[str]:
-    return [a or b for a, b in _A_BOOK.findall(text)]
-
-
-def _code(args: dict, root) -> tuple[str, list[str]]:
-    """(the words of a step, the pieces of Python in it: typed there or in the scripts that it runs)"""
-    said, code = [], []
-    for v in args.values():
-        v = "\n".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v)
-        said.append(v)
-        rest = _HEREDOC.sub("\n", v)
-        code += [b for _, b in _HEREDOC.findall(v)] + [c for _, c in re.findall(r"-c\s+([\"'])(.*?)(?<!\\)\1", rest, re.S)]
-        if _OPENING.search(rest) and not any(_OPENING.search(c) for c in code):
-            code.append(rest)
-        at = [Path(root), *(Path(root) / d for d in re.findall(r"\bcd\s+[\"']?([^\s\"';&|]+)", rest)), *(Path(root) / str(args[k]) for k in ("workdir", "cwd") if args.get(k))]
-        for f in dict.fromkeys(re.findall(r"[^\s\"';|&()]+\.py\b", rest)):
-            for d in at[:5]:
-                try:
-                    if (d / f).is_file() and (d / f).stat().st_size < 200_000:
-                        code.append((d / f).read_text(encoding="utf-8", errors="replace"))
-                        break
-                except OSError:
-                    pass
-    return "\n".join(said), code
-
-
-def _taken_over(code: str) -> tuple[list, bool]:
-    """(for each workbook that this code opens and may save again, under any name: how the code names it; whether it also makes one from nothing).
-    One that is only read, as a check after the save does, is none of them, and neither is one that the code has just saved itself."""
-    import ast
-    import textwrap
-    if not _OPENING.search(code):
-        return [], bool(re.search(r"\bWorkbook\(", code))
-    try:
-        tree = ast.parse(textwrap.dedent(code))
-    except (SyntaxError, ValueError):
-        return [_books_in(x) for x in re.findall(r"\b(?:load_workbook|openpyxl\.open)\(([^\n]*)", code)], False           # not to be read: any may be saved
-    up = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
-    alias = {a.asname for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names if a.name == "load_workbook" and a.asname} | {"load_workbook"}
-    bound: dict = {}                                      # (scope, name) -> what was put in it
-    scopes = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Module)
-
-    def scope(n):
-        while not isinstance(n := up[n], scopes):
-            pass
-        return n
-
-    def called(n) -> str:
-        name = ast.unparse(n.func) if isinstance(n, ast.Call) else ""
-        return "open" if name.split(".")[-1] in alias or name == "openpyxl.open" else "new" if name.split(".")[-1] == "Workbook" else ""
-
-    def held(n) -> tuple:
-        """Where the value of a call goes: (the nodes it is put in, whether it goes anywhere else but to one of its own parts)."""
-        while isinstance(up[n], (ast.IfExp, ast.BoolOp)):
-            n = up[n]
-        p = up[n]
-        to = p.targets if isinstance(p, ast.Assign) else [p.target] if isinstance(p, (ast.AnnAssign, ast.NamedExpr)) else [p.optional_vars] if isinstance(
-            p, ast.withitem) and p.optional_vars else []
-        return [t for t in to if isinstance(t, (ast.Name, ast.Attribute))], not to and not isinstance(p, (ast.Attribute, ast.Subscript, ast.Expr))
-    for n in ast.walk(tree):
-        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store) or isinstance(n, ast.arg):
-            bound.setdefault((scope(n), n.id if isinstance(n, ast.Name) else n.arg), set()).add("?")
-    shared = {(scope(n), x) for n in ast.walk(tree) if isinstance(n, (ast.Global, ast.Nonlocal)) for x in n.names}
-
-    def key(n) -> tuple:
-        name = ast.unparse(n)
-        at = scope(n)
-        return (at if (at, name) in bound and (at, name) not in shared else tree, name)
-    puts: dict = {}
-    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
-    for n in calls:
-        for t in held(n)[0] if called(n) else ():
-            puts.setdefault(key(t), []).append(called(n))
-    stores: dict = {}
-    for n in ast.walk(tree):
-        if isinstance(n, (ast.Name, ast.Attribute)) and isinstance(n.ctx, ast.Store) or isinstance(n, ast.arg):
-            k = key(n) if not isinstance(n, ast.arg) else (scope(n), n.arg)
-            stores[k] = stores.get(k, 0) + 1
-    saves = [(key(n.func.value), ast.unparse(n.args[0]) if n.args else "") for n in calls if isinstance(n.func, ast.Attribute) and n.func.attr == "save"]
-    fresh = {k for k, v in puts.items() if set(v) == {"new"} and stores.get(k) == len(v)}
-    born = any("new" in puts.get(k, ()) for k, _ in saves)
-    foreign = not saves or any(k not in fresh for k, _ in saves)
-    out = []
-    for n in calls:
-        if called(n) != "open" or any(k.arg == "read_only" and getattr(k.value, "value", None) is True for k in n.keywords):
-            continue
-        to, on = held(n)
-        keys = {key(t) for t in to}
-        on = on or any(isinstance(x, ast.Name) and isinstance(x.ctx, ast.Load) and key(x) in keys and not isinstance(up[x], (ast.Attribute, ast.Subscript, ast.For, ast.comprehension, ast.Compare))
-                       for x in ast.walk(tree))
-        where = n.args[0] if n.args else next((k.value for k in n.keywords if k.arg == "filename"), None)
-        name = ast.unparse(where) if where is not None else ""
-        to_file = [a for k, a in saves if k in keys]
-        if not to_file and not (on and foreign) or any(a == name and "new" in puts.get(k, ()) for k, a in saves) or born and not on and all(a == name for a in to_file):
-            continue
-        words = [where] if where is not None else []
-        for x in ast.walk(where) if where is not None else ():
-            if isinstance(x, ast.Name):
-                words += [a.value for a in ast.walk(tree) if isinstance(a, ast.Assign) and any(isinstance(t, ast.Name) and t.id == x.id for t in a.targets)]
-                words += [a.iter for a in ast.walk(tree) if isinstance(a, (ast.For, ast.comprehension)) and x.id in {t.id for t in ast.walk(a.target) if isinstance(t, ast.Name)}]
-        out.append([b for w in words for c in ast.walk(w) if isinstance(c, ast.Constant) and isinstance(c.value, str) for b in _books_in(repr(c.value))])
-    return out, born
-
-
-def opened(args: dict, root, made_=()) -> list:
-    """[the workbooks that a step opens and may save again, those that it lets LibreOffice turn into an .xlsx], as the step names them. "?": one
-    that it names nowhere. made_: the names of the files that the step made."""
-    said, code = _code(args, root)
-    everywhere = [b for b in _books_in("\n".join((said, *code))) if Path(b).name.casefold() not in {m.casefold() for m in made_}]
-    books, born = {}, False
-    for c in code:
-        them, new = _taken_over(c)
-        born = born or new
-        for names in them:
-            books |= dict.fromkeys(names or everywhere or ["?"])
-    turned: dict = {}
-    for line in _CONVERTS.findall("\n".join((said, *code))):
-        turned |= dict.fromkeys(_books_in(line) or everywhere or ([] if born else ["?"]))
-    return [list(books), list(turned)]
-
-
-def note_step(cp, args) -> None:
-    """After a step of the turn: the turn's record keeps, for each new workbook, what the step that made it opened. A later step that reads the
-    file or changes it says nothing of where it comes from: the file keeps its day. With another day it was made anew, by this step."""
-    from meshpool_harness import checkpoints as CP
-    try:
-        turn = cp._open_turn() if cp is not None else None
-        if turn is None or not isinstance(args, dict):
-            return
-        came, new = turn.get("came") or {}, {}
-        for rel, v in (turn.get("pre") or {}).items():
-            if v is None and rel.lower().endswith(BOOKS) and CP._hashed((turn.get("post") or {}).get(rel)) and (h := _head_of(Path(cp.root) / rel)):
-                day = str(h.created or "")
-                if rel not in came or came[rel][0] != day:
-                    new[rel] = day
-        got = opened(args, cp.root, [Path(r).name for r in new])
-        if not new and not any(got):
-            return
-        with cp._lk:
-            turn.setdefault("came", {}).update({rel: [day, *got] for rel, day in new.items()})
-            turn["opens"] = [list(dict.fromkeys(a + b))[:200] for a, b in zip(turn.get("opens") or [[], []], got)]
-            cp._dirty = True
-    except Exception as e:  # noqa: BLE001 - then the file's own day and colours have to say it
-        swallowed(e, "xl_origin.note_step")
 
 
 class _File(NamedTuple):
@@ -556,21 +405,17 @@ def of_agent(agent) -> dict:
 def made(cp, path, sent=(), named=(), folders=(), seconds: float = SECONDS) -> Made:
     """The sheets of `path`, a file the chat's open turn wrote, that meshpool made. None of them when it can't be told.
     sent: the files of the person. named: those the steps name. folders: the ones the person added to the chat."""
-    from meshpool_harness import checkpoints as CP
     try:
         path = Path(path)
         turn = cp._open_turn() if cp is not None else None
         if turn is None or path.suffix.lower() not in BOOKS:
             return NOTHING
         st = path.stat()
-        # what the step that made it opened, also when it got another name since; a program that runs on may have written it after any of them
-        steps, day = turn.get("came") or {}, str(getattr(_head_of(path), "created", None) or "")
-        came = (steps.get(CP._rel_in_root(cp.root, path)) or next((c for c in steps.values() if day and c[0] == day), None) or ["", *(turn.get("opens") or [[], []])])[1:]
-        key = (str(cp.root), turn["n"], str(path), st.st_size, st.st_mtime_ns, *(tuple(map(str, x or ())) for x in (sent, named, folders, *came)))
+        key = (str(cp.root), turn["n"], str(path), st.st_size, st.st_mtime_ns, *(tuple(map(str, x or ())) for x in (sent, named, folders)))
         if key not in _MADE:
             while len(_MADE) >= 50:
                 _MADE.pop(next(iter(_MADE)))
-            _MADE[key] = _made(cp, turn, path, sent or (), named or (), folders or (), came, time.monotonic() + seconds)
+            _MADE[key] = _made(cp, turn, path, sent or (), named or (), folders or (), time.monotonic() + seconds)
         return _MADE[key]
     except Exception as e:  # noqa: BLE001 - then every sheet counts as the person's
         swallowed(e, "xl_origin.made")
@@ -630,33 +475,22 @@ def _start(turn: dict) -> dt.datetime:
     return dt.datetime.fromtimestamp(float(turn["time"]) - 2, dt.timezone.utc)           # a file keeps whole seconds
 
 
-def _unknown_place(cp, turn: dict, opens, files: list, given, end: float) -> bool:
-    """The step that made the workbook opened one that is none of the chat's, or said nowhere which."""
-    if not opens:
-        return False
-    # a draft that the turn made and deleted is known, too
-    known = {f.name.casefold() for f in files} | {Path(r).name.casefold() for r, v in (turn.get("pre") or {}).items() if v is None} | {Path(p).name.casefold() for p in given if os.path.isfile(p)} | {p.name.casefold() for p in _walk(Path(cp.root), end, (*BOOKS, *OTHER_BOOKS))}
-    root = os.path.realpath(cp.root) + os.sep
-    return any(not os.path.isfile(o) and not os.path.realpath(o).startswith(root) if os.path.isabs(o) else Path(o).name.casefold() not in known and "*" not in o
-               for o in map(os.path.expanduser, opens))
-
-
-def _made(cp, turn: dict, path: Path, sent, named, folders, came: list, end: float) -> Made:
+def _made(cp, turn: dict, path: Path, sent, named, folders, end: float) -> Made:
     from meshpool_harness import checkpoints as CP, xl_keep
     start, was, head = _start(turn), xl_keep.before_turn(cp, path), _head(path)
     if was is None and not xl_keep.made_this_turn(cp, path):
         return NOTHING                                                                     # it was there, and no copy of it is kept
-    opens = [*came[0], *(came[1] if head.kind == "office" else ())]                      # what LibreOffice turned was not saved by a script since
-    named = [*named, *(p for o in opens if (p := Path(os.path.expanduser(o))).is_absolute())]
     try:
         files = _files(cp, turn, path, start, end, sent, named, folders)
-        # an old .xls or .ods isn't read here: LibreOffice makes an .xlsx of it, and openpyxl writes the day of today into that
-        old_kind = head.kind == "office" and any(Path(p).suffix.lower() in OTHER_BOOKS for p in (
-            *sent, *named, *opens, *(x for f in (cp.root, *folders) for x in _walk(Path(f), end, OTHER_BOOKS))))
-        lost = _unknown_place(cp, turn, opens, files, (*sent, *named), end)
+        # an old .xls or .ods isn't read here: LibreOffice makes an .xlsx of it, and openpyxl writes the day of today into that. The colours can be
+        # those that the old one had, but the font never says of itself what a new one says
+        old_kind = head.kind != "blank" and any(Path(p).suffix.lower() in OTHER_BOOKS for p in (
+            *sent, *named, *(x for f in (cp.root, *folders) for x in _walk(Path(f), end, OTHER_BOOKS))))
     except Late:
         return NOTHING
-    fresh = was is None and head.created is not None and head.created >= start and head.kind != "" and not old_kind
+    # made in this turn, by what the file says itself. One from elsewhere keeps its day, and its colours when it has no day
+    latest = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=2)
+    fresh = was is None and head.created is not None and start <= head.created <= latest and head.kind != "" and not old_kind
     if was is not None:
         rel = CP._rel_in_root(cp.root, path)
         files.insert(0, _File(was, path.name, _left(cp).get(CP._hashed(cp._pre_post(turn, live=True)[0].get(rel)), frozenset())))
@@ -701,7 +535,7 @@ def _made(cp, turn: dict, path: Path, sent, named, folders, came: list, end: flo
     except Late:
         whole = False
     known = frozenset(theirs)
-    if not lacks and (lost or not fresh):
+    if not lacks and not fresh:
         return Made(frozenset(), None, known)                                              # opened from a file nobody here knows
     missing = lacks[0] if was is not None else bool(lacks) and all(lacks)
     if missing or not whole:
