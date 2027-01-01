@@ -274,6 +274,17 @@ def test_a_file_named_anywhere_in_the_message_was_there(tmp_path, ask, there):
     assert WB.own_changes(cp.turns(), d)[0].get("there", []) == there
 
 
+def test_the_names_in_a_very_long_message_are_looked_up_at_its_two_ends(tmp_path, monkeypatch):
+    """A pasted text of 3,000,000 letters in a folder of 4,000 files held the turn up for 9 seconds."""
+    for n in ("first.xlsx", "middle.xlsx", "last.xlsx"):
+        (tmp_path / n).write_bytes(b"x")
+    looked, plain = [], WB._plain
+    monkeypatch.setattr(WB, "_plain", lambda t: looked.append(len(t)) or plain(t))
+    row = "Site 7; 580,690;1.234\n" * 20000
+    assert sorted(WB.named_there(f"Take first.xlsx\n{row}middle.xlsx\n{row}and last.xlsx", tmp_path)) == ["first.xlsx", "last.xlsx"]
+    assert max(looked) <= 2 * WB.NAMED_IN + 1
+
+
 # ------------------------------------------------------------------------------------------- a name written on a Mac
 
 NFC, NFD = (lambda s: unicodedata.normalize("NFC", s)), (lambda s: unicodedata.normalize("NFD", s))

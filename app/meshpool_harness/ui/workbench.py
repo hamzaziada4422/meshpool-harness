@@ -1860,9 +1860,15 @@ def own_changes(turns: list, root) -> list:
     return out
 
 
+NAMED_IN = 20000                # letters at each end of a message that are searched for the names of files
+
+
 def named_there(said: str, root) -> list[str]:
     """The files of the folder that a message names, "Prices.xlsx" at the top or "prices/May.xlsx" with its folder: names, not a
-    kind of file the person wants ("Make a PDF of Prices.xlsx" was followed by "No Excel file was made")."""
+    kind of file the person wants ("Make a PDF of Prices.xlsx" was followed by "No Excel file was made"). Of a long pasted text the
+    beginning and the end are looked at: the turn waits for this, and every name in the folder is looked up."""
+    if len(said) > 2 * NAMED_IN:
+        said = said[:NAMED_IN] + "\n" + said[-NAMED_IN:]
     said, found = _plain(said).replace("\\", "/"), []
 
     def look(folder: str, rel: str) -> None:
