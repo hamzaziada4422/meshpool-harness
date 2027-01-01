@@ -64,7 +64,7 @@ def test_a_subtotal_counted_twice_stays_a_fault_and_is_said_once(tmp_path):
     assert len([x for x in got["fails"] if x["rule"] == "asked:total"]) == 1 and about(got) == []
 
 
-@pytest.mark.parametrize("name", ["Net", "Net amount", "Net total", "Sum", "Subtotal", "Amount before tax", "Zwischensumme", "Total HT"])
+@pytest.mark.parametrize("name", ["Net", "Net amount", "Net total", "Sum", "Subtotal", "Amount before tax", "Zwischensumme", "Total HT", "Netto"])
 def test_the_sum_before_the_tax_is_not_added_a_second_time(name, tmp_path):
     """Chairs 340, table 420, net 760, tax 144.40: the lines come to 904.40, and the question said 1,664.4 (1 Jan 2027)."""
     rows = [("Item", "EUR"), ("Chairs", "340.00"), ("Table", "420.00"), (name, "760.00"), ("VAT 19%", "144.40")]
@@ -88,6 +88,22 @@ def test_small_lines_that_happen_to_add_up_stay_lines(tmp_path):
     assert "add up to 15" in q["message"], q["message"]
 
 
+@pytest.mark.parametrize("kind", ["Word", "workbook"])
+def test_a_real_line_that_equals_the_lines_before_it_is_counted(kind, tmp_path):
+    """Food 500 under rent 400 and power 100 is no subtotal: the question said 580 instead of 1,080 (1 Jan 2027)."""
+    rows = [("Item", "EUR"), ("Rent", 400), ("Power", 100), ("Food", 500), ("Travel", 80), ("Total", 1180)]
+    if kind == "Word":
+        said = [x["message"] for x in about(checked(tmp_path, *[tuple(map(str, r)) for r in rows]))]
+    else:
+        from openpyxl import Workbook
+        wb = Workbook()
+        for r in rows:
+            wb.active.append(r)
+        wb.save(tmp_path / "b.xlsx")
+        said = [x["message"] for x in office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["tell"] if "add up to" in x["message"]]
+    assert len(said) == 1 and "add up to 1,080, a difference of 100" in said[0], said
+
+
 def test_a_table_without_a_heading_is_read_from_its_first_line(tmp_path):
     assert about(checked(tmp_path, *INVOICE[1:], ("Total", "3,980"))) == []
     (q,) = about(checked(tmp_path, *INVOICE[1:], ("Total", "4,080")))
@@ -99,6 +115,7 @@ def test_points_between_thousands(tmp_path):
     assert about(checked(tmp_path, *rows, ("Total", "97.380"))) == []
     assert "add up to 97,380" in about(checked(tmp_path, *rows, ("Total", "99.380")))[0]["message"]
     assert about(checked(tmp_path, ("Load", "Tonnes"), ("A", "1.5"), ("B", "2.250"), ("C", "3.125"), ("Total", "6.875"))) == []
+    assert about(checked(tmp_path, ("Load", "Tonnes"), ("A", "2"), ("B", "1.459"), ("C", "3"), ("Total", "6.459"))) == []
 
 
 def test_odd_tables_do_not_stop_the_check_and_nothing_is_said_twice(tmp_path):

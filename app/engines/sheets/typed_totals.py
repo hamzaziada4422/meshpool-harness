@@ -16,6 +16,7 @@ from engines.sheets import words as W
 
 _SUB = re.compile(r"\b(?:sub-? ?total|total)\b|المجموع|الإجمالي|الاجمالي", re.I)
 _NET = re.compile(r"\b(?:net|gross)\b|الصافي", re.I)
+_BEFORE_TAX = re.compile(r"\b(?:net|netto|gross|sum|summe|zwischensumme|somme|sous-total|ht|before (?:tax|vat))\b|الصافي", re.I)
 _TAKEN_OFF = re.compile(r"\b(?:discount|less|minus|deduct\w*|refund|deposit|paid|credit)\b|خصم", re.I)
 _PART = re.compile(r"\s*(?:-\s*)?(?:of which|thereof|davon|dont|منها)\b", re.I)
 _NO_SUM = re.compile(r"\b(?:avg|average|mean|median|rate|unit|each|per|age|year|score|rank|no|number|id|share|ratio|margin)\b|%|متوسط|سعر الوحدة", re.I)
@@ -282,8 +283,8 @@ def _plain(x: _Lines, b: int) -> float | None:
     if 1 < len(subs) <= sum(a == b for a, b in zip(v, v[1:])):                    # carried to the next page: the sum stands there twice
         return part
     v, sum_so_far = _signed(names, v), 0.0
-    for q, a in enumerate(v):                                                     # "Net" before the tax: a sum by its figure, where that can't be chance as in 1, 2, 3
-        if 1 < q < len(v) - 1 and (abs(a) >= 100 or _places(a) > 1) and abs(a - sum_so_far) < 0.005:
+    for q, a in enumerate(v):                                                     # "Net" before the tax: by its name and its figure. Food 500 under rent 400 and power 100 is a line
+        if 1 < q < len(v) - 1 and _BEFORE_TAX.search(names[q]) and abs(a - sum_so_far) < 0.005:
             names[q] = "Subtotal"
         elif not _SUB.search(names[q]) and not _PART.match(names[q]):
             sum_so_far += a
