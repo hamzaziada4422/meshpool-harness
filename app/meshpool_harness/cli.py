@@ -647,6 +647,10 @@ def _main(argv=None):
             except ValueError as e:
                 print(f"error: {e}", file=sys.stderr)
                 return 2
+            if prompt not in ("", "-") and piped.strip():     # in `while read f; do meshpool -p ...; done < list` it is the list
+                n = len(piped.strip("\n").split("\n"))
+                print(f"meshpool: added {n} line{'' if n == 1 else 's'} from standard input to the request "
+                      "(< /dev/null leaves them out)", file=sys.stderr)
             prompt = (prompt + "\n\n" + piped) if prompt not in ("", "-") else piped
         if prompt is not None and not prompt.strip():
             print("error: -p needs a request (an empty one was given)", file=sys.stderr)

@@ -492,3 +492,12 @@ def test_a_binary_or_unknown_file_on_standard_input_is_refused(piped, capsys, da
     code, request = piped(data)
     err = capsys.readouterr().err
     assert code and request is None and err.startswith("error: ") and err.count("\n") == 1
+
+
+def test_what_standard_input_added_is_said_on_stderr_alone(piped, capsys):
+    assert piped(b"april.txt\nmay.txt\n", "one line on march.txt") == (0, "one line on march.txt\n\napril.txt\nmay.txt\n")
+    got = capsys.readouterr()                                         # while read -r f; do meshpool -p "one line on $f"; done < list
+    assert got.out == "" and "added 2 lines from standard input" in got.err and got.err.count("\n") == 1
+    assert piped(b"one note", pipe=True)[1].endswith("one note") and "added 1 line from" in capsys.readouterr().err
+    for data, prompt in ((b"the request itself\n", "-"), (b"", "sum this up"), (b"\n", "sum this up")):
+        assert piped(data, prompt)[0] == 0 and capsys.readouterr() == ("", "")
