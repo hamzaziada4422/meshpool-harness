@@ -69,9 +69,9 @@ class Rows:
                 return False
         return True
 
-    def _elsewhere(self, ws, after: int) -> str:
-        """Why the line just added is not where the step's `after` wants it, or "". It goes into its list, above the total,
-        whatever `after` says, so that must be a row it stands under anyway, or one that closes the list."""
+    def _elsewhere(self, ws, after: int, key: str = "after") -> str:
+        """Why the line just added is not where the step's `after` (key: or its `row`) wants it, or "". It goes into its list, above the
+        total, whatever `after` says, so that must be a row it stands under anyway, or one that closes the list."""
         view, at, cols = self.places.view(ws), self.at, range(1, ws.max_column + 1)
         for a in {after, view.row(after)} if after in view.new else {max(0, after) and view.row(after)}:
             rows = {r: {x: c.value for x in cols if (c := ws._cells.get((r, x))) and not _blank(c.value)} for r in range(min(a, at) + 1, max(a + 1, at))
@@ -79,18 +79,23 @@ class Rows:
             full = [r for r in rows if rows[r]]
             if not full or a > at and self._closes(ws, rows, full, cols):
                 return ""
-        row, there = max(0, after) + 1, f"under row {after}" if after > 0 else "at the top"
+        row = max(0, after) + 1
+        there = f"in row {row}" if key == "row" else f"under row {after}" if after > 0 else "at the top"
         return (f"add_row puts a line at the end of its list, above the total, so this one would have gone to row {at} of {ws.title}, not {there}. If the end of the list is right, "
-                f"leave `after` out. For a line {there}: insert_rows{{row: {row}}}, then set_range{{start: \"A{row}\"}}"
+                f"leave `{key}` out. For a line {there}: insert_rows{{row: {row}}}, then set_range{{start: \"A{row}\"}}"
                 + (f". A total over rows that end at row {after} does not take the new row in by itself: set_cell its formula too, one row lower than now" if after > 1 else ""))
 
     def add(self, wb, ws, step: dict) -> str:
         """Add one row; returns what was done, "" when the step has no values at all. astray: see _elsewhere."""
-        after = step.get("after")
+        after, row = step.get("after"), step.get("row")
+        key = "row" if after is None and row and row > 0 else "after"
+        after = row - 1 if key == "row" else after         # the row it should be: under the one before
         view = self.places.view(ws) if any(ws is w for w in self.held) else self.places.views.get(id(ws))
         past = bool(after is not None and view and after > len(view.rows))
         text = self._put(wb, ws, step)
-        self.astray = self._elsewhere(ws, after) if text and after is not None and not past else ""       # past everything: the end
+        self.astray = self._elsewhere(ws, after, key) if text and after is not None and not past else ""       # past everything: the end
+        if text and key == "row" and not self.astray and self.at != row:
+            text += f" (not row {row}: add_row puts a line at the end of its list)"
         return text
 
     def _put(self, wb, ws, step: dict) -> str:

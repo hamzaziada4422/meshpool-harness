@@ -11,6 +11,7 @@ from meshpool_harness.ui import agent_api as A
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_hunt_a5 import office  # noqa: E402,F401
+from test_hunt_b6 import shared  # noqa: E402,F401
 
 
 # ---- "one word file each" is no length of one word, "one slide deck" no deck of one slide -----------------------------------
@@ -447,3 +448,43 @@ def test_a_chat_without_a_command_tool_is_not_told_to_use_one(office, tools, com
     s.agent.tool_schemas = lambda *a, **k: [{"function": {"name": n}} for n in tools]
     got = s.agent.fit_notes("sum it\n\n\u200b" + AN.note("bank.csv", "/x/bank.csv", (HEAD + _lines(90)).encode()))
     assert "a table of 90 rows" in got and (AN.BY_COMMAND in got) is command and (AN.NO_COMMAND in got) is not command
+
+
+# ---- add_row with a row number -----------------------------------------------------------------------------------------------------------
+SHOP, PLAIN = [["Item", "EUR"], ["Bread", 10], ["Milk", 20], ["Eggs", 30], ["Total", "=SUM(B2:B4)"]], [["Item", "EUR"], ["Milk", 1], ["Eggs", 3], ["Rye", 5]]
+
+
+def _add(folder, rows, *steps):
+    import openpyxl
+
+    from meshpool_harness.agent import office_mcp_server as S
+    wb = openpyxl.Workbook()
+    wb.active.title = "S"
+    for r in rows:
+        wb.active.append(r)
+    wb.save(folder / "b.xlsx")
+    said, bad = S.edit_office_file(str(folder / "b.xlsx"), [x if "op" in x else {"op": "add_row", "sheet": "S", "values": ["Oats", 7], **x} for x in steps])[:2]
+    return said, bad, [[c.value for c in ws["A"]] for ws in openpyxl.load_workbook(folder / "b.xlsx").worksheets]
+
+
+@pytest.mark.parametrize("rows, row", [(PLAIN, 3), (PLAIN, "3"), (PLAIN, 1), (PLAIN, 2), (SHOP, 3), (SHOP, 4)])
+def test_a_row_number_add_row_would_not_keep_is_refused_with_the_way_to_it(shared, rows, row):  # noqa: F811
+    """"row": 3 was left out without a word: "row 5 added to S"."""
+    said, bad, names = _add(shared, rows, {"row": row})
+    assert bad and f"not in row {row}" in said and f"insert_rows{{row: {row}}}, then set_range{{start: \"A{row}\"}}" in said and "`row` out" in said
+    assert names == [[r[0] for r in rows]]
+
+
+@pytest.mark.parametrize("rows, steps, names, note", [
+    (PLAIN, [{"row": 5}], ["Oats"], ""), (PLAIN, [{"row": 5}, {"row": 6}], ["Oats", "Oats"], ""), (PLAIN, [{"row": 30}], ["Oats"], "not row 30"),
+    (PLAIN, [{}], ["Oats"], ""), (PLAIN, [{"row": 0}], ["Oats"], ""), (PLAIN, [{"row": None}], ["Oats"], ""), (PLAIN, [{"row": 3, "after": 4}], ["Oats"], ""),
+    (SHOP, [{"row": 5}], ["Oats", "Total"], ""), (SHOP, [{"row": 5}, {"row": 6}], ["Oats", "Oats", "Total"], ""), (SHOP, [{"row": 6}], ["Oats", "Total"], "not row 6"),
+])
+def test_a_row_number_at_the_end_of_the_list_is_kept_or_the_answer_says_where(shared, rows, steps, names, note):  # noqa: F811
+    said, bad, got = _add(shared, rows, *steps)
+    assert not bad and got == [[r[0] for r in rows[:4]] + names] and (note in said if note else "(not row" not in said)
+
+
+def test_row_numbers_on_a_sheet_made_in_the_same_call(shared):  # noqa: F811
+    said, bad, got = _add(shared, PLAIN, {"op": "add_sheet", "name": "N"}, *[{"sheet": "N", "row": i, "values": [n, i]} for i, n in enumerate("abc", 1)])
+    assert not bad and got[1] == ["a", "b", "c"] and "(not row" not in said
