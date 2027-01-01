@@ -317,7 +317,7 @@ def _own_target(want: str, ext: str) -> Path | None:
     """The path save_as names, when a file is there and an earlier engine job of this chat made it: the chat's own
     deck or workbook, which a rebuild replaces. A file the user brought or made is never replaced (None)."""
     try:
-        p = _resolve(want, find=False).resolve()
+        p = _resolve(_whole_name(want), find=False).resolve()
         if p.suffix.lower() != ext or not p.is_file():
             return None
         proj = _project().resolve()
@@ -1011,6 +1011,19 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
     return usable_name(stem.strip() or Path(default).stem) + ext
 
 
+def _whole_name(filename) -> str:
+    """The file name as given, with the slash of a year or a date in it as "-": "Budget 2025/26.docx" became a file "26.docx" in a
+    new folder "Budget 2025". A folder that is there stays a folder, and so does every other path."""
+    given = str(filename or "").strip()
+    if Path(given).is_absolute() or given.startswith("~"):
+        return given
+    at = given.rfind("/")
+    while 0 < at < len(given) - 1 and given[at - 1].isdigit() and given[at + 1].isdigit() and not (_project() / given[:at]).is_dir():
+        given = f"{given[:at]}-{given[at + 1:]}"
+        at = given.rfind("/", 0, at)
+    return given
+
+
 _WROTE: dict = {}      # (chat, the turn's ask) -> {resolved path}: files this server wrote for that ask (_dest)
 _RENAMED: dict = {}    # (that key, the path asked for) -> the path it got, when the name was taken (outname.choose)
 
@@ -1039,8 +1052,9 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
     new file: 2026/Budget.docx is not a second save of 2025/Budget.docx."""
     key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip())
     mine = _WROTE.setdefault(key, set()) if key[1] else set()
+    typed, filename = filename, _whole_name(filename)
     try:
-        given = str(filename or "").strip()
+        given = filename
         if mine and given and not exact:
             name = _safe_name(given, default, ext)
             proj = _project().resolve()
@@ -1051,7 +1065,7 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
                 return p
     except (OSError, ValueError):
         pass
-    path = _dest_new(filename, default, ext, named, subject, hint, exact)
+    path = _dest_new(typed, default, ext, named, subject, hint, exact)
     if key[1]:
         try:
             mine.add(str(Path(path).resolve()))
@@ -1073,10 +1087,11 @@ def _dest_new(filename: str | None, default: str, ext: str, named: bool | None =
     name (or one outside the project) it goes to the top of the project folder under that name, never into a
     "Meshpool outputs" folder of its own (Lina, Maya, Priya: a folder they had not asked for, which the agent then
     told them to delete). Either way an existing file is never replaced: a free "name (2).ext" is used."""
-    name = _safe_name(filename or "", default, ext)
-    given = str(filename or "").strip()
+    typed, given = str(filename or "").strip(), _whole_name(filename)
+    name = _safe_name(given, default, ext)
     asked = str(getattr(_CALL, "asked", None) or "") + " " + str(_asked_file() or "")
-    if asked.strip() and not (given and Path(given).name.lower() in asked.lower()):     # a name the user typed is theirs, exactly
+    theirs = given and (Path(given).name.lower() in asked.lower() or given != typed and typed.lower() in asked.lower())
+    if asked.strip() and not theirs:                       # a name the user typed is theirs, exactly
         # a name the tool or the model chose: descriptive (never model.xlsx or deck.pptx), in the folder's own style,
         # and never one that is taken in the folder (meshpool_harness/outname.py)
         from meshpool_harness import outname as ON
