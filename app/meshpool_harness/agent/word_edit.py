@@ -49,10 +49,10 @@ def _flag(o: dict, name: str) -> bool:
     return o.get(name) in TRUE
 
 
-def replace(paragraphs, find: str, new: str, cut: list | None = None) -> int:
+def replace(paragraphs, find: str, new: str, cut: list | None = None, links: list | None = None) -> int:
     """Replace every place in Word or PowerPoint paragraphs, in the look of the text that was there. `cut`: takes the
     longer words and figures `find` stands inside ("EBITD" in "EBITDA", "5%" in "12.5%"), which are left alone (Edita,
-    0.0.29: 43 places were changed inside a word and cost a 15-minute rebuild); None: they are changed too."""
+    0.0.29: 43 places were changed inside a word and cost a 15-minute rebuild); None: they are changed too. links: see WT.put."""
     find = str(find or "")
     word = [pp for pp in paragraphs if hasattr(pp, "_p") and pp._p.tag == _tag("p")]
     texts = [WT.text_of(pp._p) if word else "".join(r.text for r in pp.runs) for pp in paragraphs]
@@ -68,10 +68,10 @@ def replace(paragraphs, find: str, new: str, cut: list | None = None) -> int:
                 put = new
                 if not new and a and text[a - 1] == " " and (b == len(text) or text[b] in " .,;:!?)"):
                     a -= 1                                 # "the red car" without "red" has one space, not two
-                WT.put(pp._p, a, b, put)
+                WT.put(pp._p, a, b, put, getattr(pp, "part", None), links)
                 n += not any(x.tag.endswith("}Fallback") for x in pp._p.iterancestors())     # a text box is there twice
             else:
-                _slide_put(pp, a, b, new)
+                _slide_put(pp, a, b, new, links)
                 n += 1
     return n
 
@@ -89,9 +89,18 @@ def left_alone(cut: list | None) -> str:
     return f" (left as it is inside {', '.join(map(repr, names[:8]))}{more})" if names else ""
 
 
-def _slide_put(pp, a: int, b: int, new: str) -> None:
+def _slide_put(pp, a: int, b: int, new: str, links: list | None = None) -> None:
     from lxml.etree import tostring
-    looks, pos = [], 0
+    looks, pos, shown = [], 0, []                          # shown: [where a link goes, what it shows, its runs]
+    for r in pp.runs if getattr(pp, "part", None) is not None else ():
+        rid = getattr(getattr(r._r.rPr, "hlinkClick", None), "rId", None)
+        goes = r.hyperlink.address if rid else None
+        if goes and shown and shown[-1][0] == goes:
+            shown[-1][2].append(r)
+        else:
+            shown.append([goes, "", [r]])
+    for x in shown:
+        x[1] = "".join(r.text for r in x[2])
     for r in pp.runs:
         t = r.text[max(0, a - pos):max(0, b - pos)]
         pos += len(r.text)
@@ -103,6 +112,13 @@ def _slide_put(pp, a: int, b: int, new: str) -> None:
         parts = WT.pieces("".join(x[3] for x in looks), new, [x[:3] for x in looks for _ in x[3]])
     for i, j, text in reversed(parts):
         _slide_write(pp, a + i, a + j, text)
+    for goes, old, rs in shown:
+        now = "".join(r.text for r in rs)
+        if goes and (to := WT.link_for(old, now, goes)) != goes:
+            for r in rs:
+                r.hyperlink.address = to or None
+            if links is not None:
+                links.append(WT.link_note(now, goes, to))
 
 
 def _slide_write(pp, a: int, b: int, new: str) -> None:
@@ -123,6 +139,7 @@ class Editor:
         self.doc, self.paragraphs, self.picture, self.DS = doc, lambda: paragraphs(doc), picture, docstyle
         self.done: list[str] = []
         self.errors: list[str] = []
+        self.links: list[str] = []                         # links that go elsewhere now, to be said
         self.after: dict = {}                              # (table, place): the row that `after` named, the last one added under it
 
     def run(self, operations: list) -> None:
@@ -142,7 +159,8 @@ class Editor:
                 if (off and op in ("set_table_cell", "add_row", "delete_rows") and str(o.get("table") or 1) in off
                         and next((o[x] for x in ("row", "after", "after_row", "start", "idx") if o.get(x) is not None), None) is not None):
                     raise NotDone("not run, as a step before it that changes this table's rows was not: the numbers of the rows are not what this step counts on")
-                said = fn(o)
+                self.links.clear()
+                said = fn(o) + "".join(f"; {x}" for x in dict.fromkeys(self.links))
                 if _flag(o, "tracked") and "tracked" not in said:
                     said += (" (as a tracked change)" if op in _TRACKS else ". This was changed directly: a step "
                              f"of this kind ({op}) is not kept as a tracked change")
@@ -407,7 +425,7 @@ class Editor:
         if not hunt:
             raise NotDone(self._missing(find) if find else "it needs `find`")
         whole = [p for p, t in zip(ps, texts) if (h := hunt.next(t)) and not t[:h[0]].strip() and not t[h[1]:].strip()]
-        n = replace(ps, find, new, cut)
+        n = replace(ps, find, new, cut, self.links)
         if not n and cut:
             raise NotDone(in_longer("replace_text", find, cut))
         kept: list[str] = []
@@ -750,7 +768,7 @@ class Editor:
                 self._from_right([last])
             return
         if had:
-            WT.put(p, 0, len(had), lines[0])
+            WT.put(p, 0, len(had), lines[0], self.doc.part if p.getroottree().getroot() is self.doc.element else None, self.links)
         elif lines[0]:
             r = OxmlElement("w:r")
             look = self._cell_look(p, model)

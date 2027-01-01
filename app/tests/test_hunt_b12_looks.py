@@ -128,3 +128,62 @@ def test_no_digit_is_raised_with_the_letters_after_it(tmp_path, parts, new):
     O.edit_office_file(str(tmp_path / "a.pptx"), [{"op": "replace_text", "find": "".join(parts).replace("^", ""), "replace": new}], in_place=True)
     runs = Presentation(tmp_path / "a.pptx").slides[0].shapes[0].text_frame.paragraphs[0].runs
     assert "".join(r.text for r in runs) == new and not any(r.text.strip("stndrhم") for r in runs if r._r.rPr is not None and r._r.rPr.get("baseline"))
+
+
+ALI, MAY = ("Write to ", "ali@nile.example", "mailto:ali@nile.example", " by Friday."), ("Book at ", "www.nile.example/may", "http://www.nile.example/may", " until 4 May.")
+
+
+@pytest.mark.parametrize("parts, find, new, want, said", [
+    (ALI, "", "Write to mona@nile.example by Friday.", ("mona@nile.example", "mailto:mona@nile.example"), "goes to mailto:mona@nile.example now"),
+    (MAY, "", "Book at www.nile.example/june until 4 June.", ("www.nile.example/june", "http://www.nile.example/june"), "goes to http://www.nile.example/june now"),
+    (MAY, MAY[1], "www.nile.example/june", ("www.nile.example/june", "http://www.nile.example/june"), "goes to"),                     # the address alone
+    (ALI, "", "Write to the office by Friday.", None, "'the office' is no link any more: it went to mailto:ali@nile.example"),
+    (("Call ", "0100 123 4567", "tel:+201001234567", " today."), "", "Call 0111 222 3333 today.", None, "no link any more"),
+    (ALI, "", "Write to ali@nile.example by Monday.", ALI[1:3], ""),
+    (("See ", "our site", "http://www.nile.example", " in May."), "", "See our shop in June.", ("our shop", "http://www.nile.example"), ""),
+])
+def test_a_link_goes_to_the_address_it_shows(tmp_path, parts, find, new, want, said):
+    before, text, url, after = parts
+    step = {"op": "replace_text", "find": find or before + text + after, "replace": new}
+
+    def build(p, d):
+        p.add_run(before)
+        link, r, t = OxmlElement("w:hyperlink"), OxmlElement("w:r"), OxmlElement("w:t")
+        link.set(qn("r:id"), d.part.relate_to(url, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", is_external=True))
+        t.text = text
+        r.append(t)
+        link.append(r)
+        p._p.append(link)
+        p.add_run(after)
+    d = docx.Document()
+    build(d.add_paragraph(), d)
+    d.save(tmp_path / "a.docx")
+    told, bad = O.edit_office_file(str(tmp_path / "a.docx"), [step], in_place=True)
+    p = docx.Document(tmp_path / "a.docx").paragraphs[0]
+    assert not bad and [(h.text, h.address) for h in p.hyperlinks] == [x for x in [want] if x] and (said or "1 place(s)") in told
+    assert p.text == (before + new + after if find else new) and ("link" in told.split("1 place(s)")[1].split("\n")[0]) == bool(said)
+    s = Presentation()
+    q = s.slides.add_slide(s.slide_layouts[6]).shapes.add_textbox(0, 0, 5000000, 900000).text_frame.paragraphs[0]
+    for x, to in ((before, None), (text, url), (after, None)):
+        r = q.add_run()
+        r.text = x
+        r.hyperlink.address = to
+    s.save(tmp_path / "a.pptx")
+    told, bad = O.edit_office_file(str(tmp_path / "a.pptx"), [step], in_place=True)
+    runs = Presentation(tmp_path / "a.pptx").slides[0].shapes[0].text_frame.paragraphs[0].runs
+    assert not bad and [(r.text, r.hyperlink.address) for r in runs if r.hyperlink.address] == [x for x in [want] if x] and (said or "1 place(s)") in told
+
+
+def test_an_address_in_a_table_cell_takes_its_link_along(tmp_path):
+    d = docx.Document()
+    p = d.add_table(rows=2, cols=2).rows[1].cells[1].paragraphs[0]
+    link, r, t = OxmlElement("w:hyperlink"), OxmlElement("w:r"), OxmlElement("w:t")
+    link.set(qn("r:id"), d.part.relate_to(ALI[2], "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", is_external=True))
+    t.text = ALI[1]
+    r.append(t)
+    link.append(r)
+    p._p.append(link)
+    d.save(tmp_path / "a.docx")
+    told, _ = O.edit_office_file(str(tmp_path / "a.docx"), [{"op": "set_table_cell", "table": 1, "row": 2, "column": 2, "text": "mona@nile.example"}], in_place=True)
+    p = docx.Document(tmp_path / "a.docx").tables[0].rows[1].cells[1].paragraphs[0]
+    assert [(h.text, h.address) for h in p.hyperlinks] == [("mona@nile.example", "mailto:mona@nile.example")] and "goes to mailto:mona@nile.example now" in told

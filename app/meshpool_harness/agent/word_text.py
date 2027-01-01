@@ -293,8 +293,44 @@ def drop_run(r) -> None:
         box.getparent().remove(box)
 
 
-# a word or a whole figure (9:00, 12.5, 4/5/2027, O'Brien, with the marks over its letters), a blank, or one sign
-_PIECE = re.compile(r"\s|(?:[\w\u0300-\u036f\u0640\u064b-\u065f\u0670\u200b-\u200f]|(?<=\w)[.,:/'\u2019\u066b\u066c\-\u2010-\u2013](?=\w))+|.", re.S)
+# a mail or web address, whole
+_ADDRESS = re.compile(r"(?i)(?:https?://|www\.)[^\s<>()\"',;]*[\w/]|[\w.+-]+@[\w.-]*\w")
+# one of these, a word or a whole figure (9:00, 12.5, 4/5/2027, O'Brien, with the marks over its letters), a blank, or one sign
+_PIECE = re.compile(rf"{_ADDRESS.pattern[4:]}|" r"\s|(?:[\w\u0300-\u036f\u0640\u064b-\u065f\u0670\u200b-\u200f]|(?<=\w)[.,:/'\u2019\u066b\u066c\-\u2010-\u2013](?=\w))+|.", re.S)
+
+
+def link_for(old: str, new: str, target: str) -> str:
+    """Where a link goes whose words were `old` and are `new` now: to the new address when that is what it shows, "" (nowhere) when it
+    showed its own address and shows none now, else where it went. "mona@nile.example" still wrote to ali."""
+    way = re.match(r"(?i)mailto:|tel:|https?://", target)
+    if not way or old == new or not new.strip():
+        return target
+    way = way.group().lower()
+    if way == "tel:":
+        to, was, now = (re.sub(r"\D", "", t).lstrip("0") for t in (target, old, new))
+        return "" if len(was) > 4 and to.endswith(was) and not (now and to.endswith(now)) else target
+
+    def bare(t):
+        t = t.partition("?")[0] if way == "mailto:" else t
+        return re.sub(r"(?i)^(?:mailto:|https?://)?(?:www\.)?", "", t).rstrip("/").casefold()
+
+    def shown(t):
+        return _ADDRESS.findall(t) or [x for x in [t.strip()] if "." in x and not re.search(r"\s", x)]
+    now, own = shown(new), bare(target) in map(bare, shown(old))
+    if bare(target) in map(bare, now):
+        return target
+    if len(now) == 1 and (own or _ADDRESS.fullmatch(new.strip())):
+        to = now[0]
+        if re.match(r"(?i)https?://", to):
+            return to
+        if "@" in to and "/" not in to:
+            return f"mailto:{to}{''.join(target.partition('?')[1:]) if way == 'mailto:' else ''}"
+        return ("http://" if way == "mailto:" else way) + to
+    return "" if own else target
+
+
+def link_note(now: str, was: str, to: str) -> str:
+    return f"the link of {now[:60]!r} goes to {to} now" if to else f"{now[:60]!r} is no link any more: it went to {was}"
 
 
 def pieces(old: str, new: str, looks: list) -> list[tuple[int, int, str]]:
@@ -356,9 +392,34 @@ def raised(look: bytes) -> bool:
     return bool(re.search(rb'vertAlign [^>]*"(?:super|sub)script"|baseline="-?[1-9]', look))
 
 
-def put(p, a: int, b: int, new: str) -> None:
+def put(p, a: int, b: int, new: str, part=None, links: list | None = None) -> None:
     """Write `new` over the characters [a, b). What stays the same keeps its look (pieces); the rest is written in the look of
-    what was there. **Bold** in it is made bold, and then all of it is in the look of the first character."""
+    what was there. **Bold** in it is made bold, and then all of it is in the look of the first character. part: what the paragraph
+    belongs to, so that a link that shows an address goes where it says; links: takes a line for each that changed."""
+    from docx.oxml.ns import qn
+
+    def shows(h):
+        return "".join(run_text(r) for r in h.iter(*_q("r")))
+    was = {h: shows(h) for h in p.iter(*_q("hyperlink")) if part is not None and h.get(qn("r:id")) in part.rels}
+    _put(p, a, b, new)
+    for h, old in was.items():
+        now, goes = shows(h), part.rels[h.get(qn("r:id"))].target_ref
+        if h.getparent() is None or (to := link_for(old, now, goes)) == goes:
+            continue
+        if to:
+            h.set(qn("r:id"), part.relate_to(to, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", is_external=True))
+            h.attrib.pop(qn("w:tooltip"), None)
+        else:
+            for x in list(h):
+                h.addprevious(x)
+                for st in list(x.iter(*_q("rStyle"))):     # the blue and the line under it
+                    st.getparent().remove(st)
+            h.getparent().remove(h)
+        if links is not None:
+            links.append(link_note(now, goes, to))
+
+
+def _put(p, a: int, b: int, new: str) -> None:
     from docx.oxml.ns import qn
     from lxml.etree import tostring
     looks, pos = [], 0
@@ -370,7 +431,9 @@ def put(p, a: int, b: int, new: str) -> None:
             looks.append(((look, link), link is not None, raised(look), t[max(0, a - pos):b - pos]))
         pos += len(t)
     parts = [(0, b - a, new)]
-    if len(looks) > 1 and new and "**" not in new:
+    old_link = any(re.search(r'(?i)HYPERLINK\s+"?(?:mailto:|tel:|https?:)', x) for el in p.iter(*_q("instrText", "fldSimple"))
+                   for x in (el.text, el.get(qn("w:instr"))) if x)                          # a link made with a field: no word of it is kept
+    if len(looks) > 1 and new and "**" not in new and not old_link:
         parts = pieces("".join(x[3] for x in looks), new, [x[:3] for x in looks for _ in x[3]])
     for i, j, text in reversed(parts):
         _write(p, a + i, a + j, text)
