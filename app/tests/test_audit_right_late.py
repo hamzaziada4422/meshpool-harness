@@ -581,6 +581,67 @@ def test_a_balance_sheet_apart_by_one_unit_of_its_last_place_is_rounded(assets, 
     assert bool(said) == bool(told), said
 
 
+@pytest.mark.parametrize("above", [("Equity ratio", 0.476, 0.529), ("USD rate", 0.91, 0.94), ("Share price", 38.2, 41.35)], ids=["ratio", "rate", "price"])
+@pytest.mark.parametrize("last", ["Total equity and liabilities", None], ids=["last line", "no last line"])
+def test_a_ratio_or_a_rate_over_a_balance_sheet_says_nothing_of_its_rounding(above, last, tmp_path):
+    """Its decimals made the last place a thousandth, and 1,890 against 1,891 was a fault again (1 Jan 2027)."""
+    def sheet_of(debts):
+        return (("EUR k", 2025, 2026), above, ("Property", 60, 1512), ("Cash", 30, 378), ("Total assets", 90, 1890), ("Total equity", 50, 1000), ("Total liabilities", 40, debts),
+                *([(last, 90, 1000 + debts)] if last else []))
+    assert sides(tmp_path, *sheet_of(891)) == []
+    assert sides(tmp_path, *sheet_of(893))
+
+
+@pytest.mark.parametrize("assets, debts, told", [((1512.2, 378.2), 890, 0), ((1512, 378), 890.4, 0), ((1512.2, 378.2), 888, 1), ((1512.2, 378.2), 889.3, 1)],
+                         ids=["assets finer", "debts finer", "two apart", "both fine, one apart"])
+def test_a_balance_sheet_with_decimals_on_one_side_is_held_to_the_coarser_side(assets, debts, told, tmp_path):
+    said = sides(tmp_path, ("EUR k", 2025, 2026), ("Property", 60, assets[0]), ("Cash", 30, assets[1]), ("Total assets", 90, round(sum(assets), 4)), ("Total equity", 50, 1000), ("Total liabilities", 40, debts))
+    assert bool(said) == bool(told), said
+
+
+@pytest.mark.parametrize("lines, told", [
+    ([("Total assets", 5000), ("Total liabilities", -9000), ("Net assets", -4000), ("Total equity", -4000)], 0),
+    ([("Total assets", 5000), ("Total liabilities", -9000), ("Net assets", -4000), ("Total equity", -3000)], 1),
+    ([("Total assets", 60000), ("Total equity", -35000), ("Total liabilities", -25000), ("Total equity and liabilities", -60000)], 0),
+    ([("Total assets", 60000), ("Total equity", -35000), ("Total liabilities", -25000)], 0),
+    ([("Total assets", 60000), ("Total equity", -35000), ("Total liabilities", -23000), ("Total equity and liabilities", -58000)], 1)],
+    ids=["more debts than assets", "the same, wrong", "a ledger's signs", "no last line", "a ledger's signs, wrong"])
+def test_negative_debts_with_negative_equity_balance_too(lines, told, tmp_path):
+    said = sides(tmp_path, ("GBP", 2026), *lines)
+    assert bool(said) == bool(told), said
+
+
+@pytest.mark.parametrize("form, assets, debts, told", [
+    ("#,##0.00", (16212, 1000), 7211, 1), ("#,##0.00", (16211.57, 1000), 7211, 1), ("0.0", (13, 5), 9, 1), ("0.0", (13.1, 5), 9, 1), ("#,##0", (16212, 1000), 7211, 0), ("General", (16212, 1000), 7211, 0),
+    ("0.0,,", (16212000, 1000000), 7211999, 0), ('#,##0 "k. d."', (16212, 1000), 7211, 0)],
+    ids=["cents", "cents on one", "tenths of a million", "nine tenths", "whole", "no format", "millions by format", "a point in words"])
+def test_decimals_that_are_shown_count_as_given(form, assets, debts, told, tmp_path):
+    """17,212.00 against 17,211.00 is no rounding: 19.00 is stored as 19, and the gap passed (1 Jan 2027)."""
+    from meshpool_harness import xl_values
+    equity = 10000 if debts > 100 and debts < 1e6 else 10 if debts < 100 else 10000000
+    wb = book(Plan=rows(1, ("EUR", 2025, 2026), ("Property", 1, assets[0]), ("Cash", 1, assets[1]), ("Total assets", 2, sum(assets)), ("Total equity", 1, equity), ("Total liabilities", 1, debts)))
+    for r in wb["Plan"].iter_rows(min_row=2, min_col=2):
+        for x in r:
+            x.number_format = form
+    wb.save(tmp_path / "b.xlsx")
+    xl_values.fill(tmp_path / "b.xlsx")
+    got = office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")
+    said = [x["message"] for x in [*got["fails"], *got["tell"]] if "does not balance" in x["message"]]
+    assert bool(said) == bool(told), said
+
+
+def test_a_sum_is_not_turned_round_when_one_of_its_parts_is_positive(tmp_path):
+    """Assets of 5,000 against equity of -6,000 and debts of 1,000 don't balance: -5,000 is no ledger's sign here (1 Jan 2027)."""
+    for last in ([], [("Total equity and liabilities", -5000)]):
+        assert sides(tmp_path, ("GBP", 2026), ("Total assets", 5000), ("Total equity", -6000), ("Total liabilities", 1000), *last)
+
+
+def test_one_large_figure_with_decimals_on_each_side_is_no_part_of_a_whole_sheet(tmp_path):
+    said = sides(tmp_path, ("EUR k", 2025, 2026), ("Headcount", 1100, 1250.5), ("Property", 60, 1512), ("Cash", 30, 378), ("Total assets", 90, 1890), ("Total equity", 50, 1000),
+                 ("Shares (thousand)", 400, 412.5), ("Total liabilities", 40, 891))
+    assert said == []
+
+
 @pytest.mark.parametrize("formulas", [False, True], ids=["typed", "formulas"])
 def test_liabilities_shown_as_a_negative_balance_against_equity(formulas, tmp_path):
     """Assets 60,000, liabilities -25,000, net assets and equity 35,000: "liabilities plus equity are 10,000" was said of it (1 Jan 2027)."""
