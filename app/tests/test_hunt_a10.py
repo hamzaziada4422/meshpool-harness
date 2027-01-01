@@ -11,7 +11,6 @@ from meshpool_harness.ui import agent_api as A
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_hunt_a5 import office  # noqa: E402,F401
-from test_hunt_b6 import shared  # noqa: E402,F401
 
 
 # ---- "one word file each" is no length of one word, "one slide deck" no deck of one slide -----------------------------------
@@ -451,6 +450,14 @@ def test_a_chat_without_a_command_tool_is_not_told_to_use_one(office, tools, com
 
 
 # ---- add_row with a row number -----------------------------------------------------------------------------------------------------------
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MH_RUNS_DIR", str(tmp_path / "home" / "runs"))
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
+    return tmp_path
+
+
 SHOP, PLAIN = [["Item", "EUR"], ["Bread", 10], ["Milk", 20], ["Eggs", 30], ["Total", "=SUM(B2:B4)"]], [["Item", "EUR"], ["Milk", 1], ["Eggs", 3], ["Rye", 5]]
 
 
@@ -468,9 +475,9 @@ def _add(folder, rows, *steps):
 
 
 @pytest.mark.parametrize("rows, row", [(PLAIN, 3), (PLAIN, "3"), (PLAIN, 1), (PLAIN, 2), (SHOP, 3), (SHOP, 4)])
-def test_a_row_number_add_row_would_not_keep_is_refused_with_the_way_to_it(shared, rows, row):  # noqa: F811
+def test_a_row_number_add_row_would_not_keep_is_refused_with_the_way_to_it(folder, rows, row):
     """"row": 3 was left out without a word: "row 5 added to S"."""
-    said, bad, names = _add(shared, rows, {"row": row})
+    said, bad, names = _add(folder, rows, {"row": row})
     assert bad and f"not in row {row}" in said and f"insert_rows{{row: {row}}}, then set_range{{start: \"A{row}\"}}" in said and "`row` out" in said
     assert names == [[r[0] for r in rows]]
 
@@ -480,11 +487,11 @@ def test_a_row_number_add_row_would_not_keep_is_refused_with_the_way_to_it(share
     (PLAIN, [{}], ["Oats"], ""), (PLAIN, [{"row": 0}], ["Oats"], ""), (PLAIN, [{"row": None}], ["Oats"], ""), (PLAIN, [{"row": 3, "after": 4}], ["Oats"], ""),
     (SHOP, [{"row": 5}], ["Oats", "Total"], ""), (SHOP, [{"row": 5}, {"row": 6}], ["Oats", "Oats", "Total"], ""), (SHOP, [{"row": 6}], ["Oats", "Total"], "not row 6"),
 ])
-def test_a_row_number_at_the_end_of_the_list_is_kept_or_the_answer_says_where(shared, rows, steps, names, note):  # noqa: F811
-    said, bad, got = _add(shared, rows, *steps)
+def test_a_row_number_at_the_end_of_the_list_is_kept_or_the_answer_says_where(folder, rows, steps, names, note):
+    said, bad, got = _add(folder, rows, *steps)
     assert not bad and got == [[r[0] for r in rows[:4]] + names] and (note in said if note else "(not row" not in said)
 
 
-def test_row_numbers_on_a_sheet_made_in_the_same_call(shared):  # noqa: F811
-    said, bad, got = _add(shared, PLAIN, {"op": "add_sheet", "name": "N"}, *[{"sheet": "N", "row": i, "values": [n, i]} for i, n in enumerate("abc", 1)])
+def test_row_numbers_on_a_sheet_made_in_the_same_call(folder):
+    said, bad, got = _add(folder, PLAIN, {"op": "add_sheet", "name": "N"}, *[{"sheet": "N", "row": i, "values": [n, i]} for i, n in enumerate("abc", 1)])
     assert not bad and got[1] == ["a", "b", "c"] and "(not row" not in said
