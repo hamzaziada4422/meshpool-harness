@@ -76,3 +76,58 @@ def test_the_persons_own_letter_filled_in_where_it_stands(tmp_path, was, told):
         _letter(old, **was)
     got = OF.check_file(tmp_path, "letter.docx", light=True, request=ASK, there=True, was=lambda p: old.getvalue() if was is not None else None)
     assert not got["error"] and [x["rule"] for x in got["fails"]] == (["asked:placeholder"] if told else [])
+
+
+# ---- a share word over bars of percentages ------------------------------------------------------------------------------------------------
+def _deck(tmp_path, title, names, series, fmt="0%", on="values", kind="COLUMN_CLUSTERED"):
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = title
+    data = CategoryChartData(number_format=fmt if on == "values" else "General")
+    data.categories = names
+    for n, v in series.items():
+        data.add_series(n, v)
+    ch = s.shapes.add_chart(getattr(XL_CHART_TYPE, kind), Inches(1), Inches(2), Inches(8), Inches(4), data).chart
+    for where in {"labels": ch.plots, "axis": [ch]}.get(on, ()):
+        if on == "labels":
+            where.has_data_labels = True
+        labels = where.data_labels if on == "labels" else where.value_axis.tick_labels
+        labels.number_format, labels.number_format_is_linked = fmt, False
+    prs.save(tmp_path / "d.pptx")
+    from engines.forge.quantifiers import deck_failures
+    return [x["message"] for x in deck_failures(str(tmp_path / "d.pptx"))]
+
+
+SUBJECTS = ["Maths", "English", "Science"]
+
+
+@pytest.mark.parametrize("title,names,series,more", [
+    ("Science averaged two thirds of the marks", SUBJECTS, {"Average": [.66, .61, .669048]}, {}),
+    ("Half of the year passed English", SUBJECTS, {"Class": [72, 50, 81]}, {"fmt": '0"%"', "on": "labels"}),
+    ("Most of the year passed science", SUBJECTS, {"Class": [.52, .41, .64]}, {"on": "axis"}),
+    ("Most of the year passed science", SUBJECTS, {"Class": [.52, None, .64]}, {"on": "labels"}),
+    ("Half of Retail was let in 2027", ["2026", "2027"], {"Office": [.7, .8], "Retail": [.4, .5]}, {}),
+    ("Retail is most of the business", ["Retail", "SME", "Other"], {"Share": [.6, .3, .1]}, {}),             # right, over parts of a whole
+    ("Retail is a third of the business", ["Retail", "SME", "Other"], {"Share": [.333, .333, .333]}, {}),
+])
+def test_a_right_title_over_percentages_is_left_alone(tmp_path, title, names, series, more):
+    assert _deck(tmp_path, title, names, series, **more) == []
+
+
+@pytest.mark.parametrize("names,series,more,said", [
+    (["Retail", "SME", "Other"], {"Share": [.3, .6, .1]}, {}, "30%"),
+    (["Retail", "SME", "Other"], {"Share": [.333, .333, .333]}, {}, "33%"),                     # 99.9% by rounding
+    (["Retail", "SME", "Other"], {"Share": [33, 33, 33]}, {"fmt": '0"%"', "on": "labels"}, "33%"),
+    (["Retail", "SME", "Other"], {"Share": [.3, .6, .1]}, {"kind": "PIE"}, "30%"),
+    (["Retail", "SME", "Other"], {"Share": [.3, .6, .1]}, {"kind": "DOUGHNUT"}, "30%"),
+    (["2026", "2027"], {"Retail": [.4, .3], "SME": [.6, .7]}, {"kind": "COLUMN_STACKED"}, "30%"),
+    (["Retail", "SME", "Other"], {"Sales": [30, 60, 10]}, {"fmt": "#,##0"}, "30%"),             # amounts
+    (["Retail", "SME", "Other"], {"Sales": [31, 62, 12]}, {"fmt": "General"}, "30%"),
+])
+def test_a_wrong_title_over_parts_of_a_whole_or_amounts_is_still_told(tmp_path, names, series, more, said):
+    got = _deck(tmp_path, "Retail is most of the business", names, series, **more)
+    assert len(got) == 1 and said in got[0]
