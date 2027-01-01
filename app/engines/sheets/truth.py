@@ -581,13 +581,20 @@ def _period_over(ws, get, row: int, c: int):
 
 def _last_place(ws, get, c: int, rows: dict[str, int], used: list, assets: float) -> float:
     """One unit of the last place in which the two sides of a balance sheet are given, the coarser of the two: 1 where a side is whole, 0.1 for 18.9 on both.
-    Each side may be rounded by itself, so a difference of one unit shows nothing. Only the larger figures of a side count, a tenth of the total or more:
-    a ratio, a rate or a share price over the sheet says nothing of its rounding."""
+    Each side may be rounded by itself, so a difference of one unit shows nothing. A side is as fine as its totals, stored or shown (19.0), or as two of its larger
+    lines (a tenth of the assets or more): one alone with decimals over whole totals isn't a part of them, such as a ratio, a share price or a headcount."""
+    def fine(r):
+        x, shown = get(f"{get_column_letter(c)}{r}"), re.sub(r'"[^"]*"|\\.|\[[^\]]*\]|[_*].', "", str(ws.cell(r, c).number_format)).split(";")[0]
+        if not _num(x) or "%" in shown:
+            return None
+        cut = re.search(r"\.([0#?]+)(,?)", shown)
+        return abs(x), max(len(f"{abs(x):.6f}".rstrip("0").partition(".")[2]), len(cut[1]) if cut and not cut[2] else 0)
     first, last = sorted((rows["assets"], max(r for r in used if r != rows["assets"])))
     places = []
     for side in (range(1, first + 1), range(first + 1, last + 1)):
-        v = [get(f"{get_column_letter(c)}{r}") for r in side if "%" not in str(ws.cell(r, c).number_format)]
-        places.append(max((len(f"{abs(x):.6f}".rstrip("0").partition(".")[2]) for x in v if _num(x) and abs(x) >= abs(assets) / 10), default=0))
+        got = {r: f for r in side if (f := fine(r))}
+        lines = sorted((n for r, (x, n) in got.items() if r not in used and x >= abs(assets) / 10), reverse=True)
+        places.append(max([n for r, (_, n) in got.items() if r in used] + lines[1:2], default=0))
     return 10.0 ** -min(places)
 
 
@@ -606,7 +613,7 @@ def off_balance(ws, get, rows: dict[str, int], within) -> tuple[list, list, int]
         if "liab_equity" not in rows:
             both = sum(split) if all(map(_num, split)) else None
         if _num(v["assets"]) and _num(both) and v["assets"] >= 0:      # debts, or the whole other side, shown as a negative
-            signs = [both, *([split[1] - split[0]] if "liab_equity" not in rows and split[0] < 0 else []), *([-both] if both < 0 else [])]
+            signs = [both, *([split[1] - split[0]] if "liab_equity" not in rows and split[0] < 0 else []), *([-both] if both < 0 and not any(_num(x) and x > 0 for x in split) else [])]
             both = min(signs, key=lambda x: abs(v["assets"] - x))
         if not _num(v["assets"]) or not _num(both) or len({_time_over(ws, r, c) for r in used}) > 1:      # two balance sheets, one below the other
             continue
