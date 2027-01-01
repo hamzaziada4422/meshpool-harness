@@ -826,6 +826,7 @@ def test_year_ends_over_the_columns_are_years(home, dates, form):
 
 @pytest.mark.parametrize("dates, form, title, head", [
     (("31/12/2025", "31/12/2026"), "dd/mm/yyyy", (), ["EUR m", "December 2025", "December 2026"]),          # the month is not the year
+    (("31/12/2025", "31/12/2026"), "dd/mm/yyyy", (), ["EUR m", "Q4 2025", "Q4 2026"]),
     (("30/11/2025", "31/12/2025"), "dd/mm/yyyy", (), ["EUR m", "2024", "2025"]),                            # months, one after the other
     (("31/12/2025", "31/12/2026"), "mmm-yy", (), ["EUR m", "2025", "2026"]),                                # a reader sees Dec-25
     (("15/12/2025", "15/12/2026"), "dd/mm/yyyy", (), ["EUR m", "2025", "2026"]),                            # no end of anything
@@ -876,7 +877,7 @@ def test_an_open_document_or_old_workbook_is_read_with_its_rows(home, other_book
     _hand(work / "Year.pptx", SHOPS, head=head)
     report, _, line = _turn(work, f"ob{kind}", sent=(name,))
     rows = report["files"][0]["figures"]["rows"]
-    assert line.endswith("8 figures traced.") and rows[-1]["place"].endswith("!C881") and rows[-1]["path"] == str(work / name), (line, rows[-1])
+    assert "cleanly. 8 figures traced." in line and rows[-1]["place"].endswith("!C881") and rows[-1]["path"] == str(work / name), (line, rows[-1])
     _hand(work / "Year.pptx", [[a[0], b[1], b[2]] for a, b in zip(SHOPS, SHOPS[1:] + SHOPS[:1])], head=head)
     report, _, line = _turn(work, f"oc{kind}", sent=(name,))
     assert report["files"][0]["figures"]["traced"] == 0, report["files"][0]["figures"]["rows"]
@@ -902,7 +903,7 @@ def test_an_xls_that_is_something_else_is_read_to_its_end(home):
         _old(work / name)
         _hand(work / "Year.pptx", SHOPS, head=["Shop", "Sales 2025", "Sales 2026"])
         _, _, line = _turn(work, f"ox{name}", sent=(name,))
-        assert line.endswith("8 figures traced."), (name, line)
+        assert "cleanly. 8 figures traced." in line, (name, line)
 
 
 @pytest.mark.parametrize("state", ["hidden", "veryHidden"])
@@ -952,3 +953,20 @@ def test_a_note_of_an_older_script_or_another_chat_counts_for_nothing(home, monk
     assert DT._claims_of(mod, deck, str(mine))["claims"][0]["text"] == "412 staff"
     _hand(deck, words="The firm has 413 staff")                 # written again, by another way, after the script
     assert not DT._claims_of(mod, deck, str(mine))
+
+
+def test_after_stop_nothing_reads_slides_beside_what_comes_next(home):
+    """The thread of the check read on beside the turn: two threads in python-pptx can mix up each other's files."""
+    from meshpool_harness import deck_trace as DT
+    from meshpool_harness.agent.core import Interrupted
+    work = home / "work"
+    _hand(work / "earlier.pptx", [[f"Shop {n}", f"{1000 + n * 7}", f"{1100 + n * 7}"] for n in range(400)], head=["Shop", "2025", "2026"])
+    _old(work / "earlier.pptx")
+    _hand(work / "Year.pptx", SHOPS, head=["Shop", "2025", "2026"])
+    for wait in (0.1, 0.4, 0.8):
+        DT._DONE.clear()
+        began = time.monotonic()
+        try:
+            _turn(work, f"st{wait}", sent=("earlier.pptx",), stopped=lambda: time.monotonic() - began > wait)
+        except Interrupted:
+            assert time.monotonic() - began < wait + 3 and not any(t.name == "deck-trace" for t in threading.enumerate())

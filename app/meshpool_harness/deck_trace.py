@@ -104,7 +104,8 @@ def _go_on() -> None:
 
 def _unless_stopped(work, stopped):
     """work()'s result. The work has a thread of its own, so that Stop is felt at once, whatever is being read. It then ends at
-    the next source or row, and nothing it found is used."""
+    the next source or row, and nothing it found is used. It is waited for a moment: two threads in python-pptx can mix up files
+    (engines/forge/apart.py), and what follows may build slides."""
     if stopped is None:
         return work()
     from meshpool_harness.agent.core import Interrupted
@@ -124,6 +125,7 @@ def _unless_stopped(work, stopped):
         t.join(0.1)
         if stopped():
             halt.set()
+            t.join(1.0)
             raise Interrupted()
     if "error" in box:
         raise box["error"]
