@@ -416,3 +416,35 @@ def test_a_result_under_a_check_line_is_no_check(lines, tmp_path):
 def test_a_difference_named_a_check_still_fails(tmp_path):
     got = told(tmp_path, book(Plan=rows(1, ("EUR", 2026), ("Cash", 900), ("Loan", 610), (), ("Check: cash against the bank", "=B2-Ledger!B2"), ("Cash less loan", "=B2-B3")), Ledger=LEDGER | {"B2": 880}))
     assert faults(got) == [("check_fails", "Plan!B5")], got
+
+
+# ---------------------------------------------------------------- results typed as references
+VALUATION = rows(1, ("USD m", 2026), ("EBITDA", 120), ("Multiple", 8), ("Enterprise value", "=B2*B3"), ("Debt", -200), ("Equity value", "=B4+B5"), ("Shares", 50), ("Value per share", "=B6/B7"))
+OUT = ("Equity value", "Valuation!$B$6"), ("Value per share", "Valuation!$B$8")
+
+
+@pytest.mark.parametrize("head", [("Result", "Value"), ("Result", "Value (USD m)"), ("Result", "USD m"), ("USD m", 2026), ("USD m", "2026"), ("البند", "القيمة"), ("Résultat", "Valeur")])
+def test_the_results_of_a_cover_typed_as_references_are_linked_again(head, tmp_path):
+    from meshpool_harness.xl_values import link_text_refs
+    wb = book(Cover=rows(1, head, *OUT), Valuation=VALUATION)
+    assert [w for _, w in faults(told(tmp_path, wb))] == ["Cover!B2"]                      # and B3 with it, before the turn links them
+    assert link_text_refs(tmp_path / "b.xlsx") == ["Cover!B2", "Cover!B3"]
+    assert openpyxl.load_workbook(tmp_path / "b.xlsx")["Cover"]["B3"].value == "=Valuation!$B$8"
+
+
+@pytest.mark.parametrize("lines", [(("Output", "Result"), *OUT), (("Output", "Goes to"), *OUT), (("Where each figure stands",), ("Line", 2026), *OUT)], ids=["results", "a list", "a title that says where"])
+@pytest.mark.parametrize("model", [VALUATION, {k: 9 if str(v).startswith("=") else v for k, v in VALUATION.items()}], ids=["formulas", "no formulas"])
+def test_references_that_may_be_a_list_or_results_stay_and_are_asked_about(lines, model, tmp_path):
+    from meshpool_harness.xl_values import link_text_refs
+    wb = book(Cover=rows(1, *lines), Valuation=model)
+    wb.save(tmp_path / "b.xlsx")
+    assert link_text_refs(tmp_path / "b.xlsx") == []
+    got = told(tmp_path, wb)
+    assert [(r, level, fix) for r, _, level, fix in got] == [("text_reference", "question", None)], got
+    asked = office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")
+    assert any("Valuation!$B$6" in str(v) for k, v in asked.items() if k != "fails"), asked
+
+
+@pytest.mark.parametrize("lines, name", [((("Output", "Cell"), *OUT), "Guide"), ((("Output", "Where it stands"), *OUT), "Guide"), ((("Output", "Goes to"), *OUT), "Map")])
+def test_a_list_that_says_it_names_cells_is_not_asked_about(lines, name, tmp_path):
+    assert told(tmp_path, book(**{name: rows(1, *lines)}, Valuation=VALUATION)) == []
