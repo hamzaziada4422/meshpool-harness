@@ -281,4 +281,10 @@ def _plain(x: _Lines, b: int) -> float | None:
         return run
     if 1 < len(subs) <= sum(a == b for a, b in zip(v, v[1:])):                    # carried to the next page: the sum stands there twice
         return part
-    return _runs(names, _signed(names, v), by_name=True)[0]
+    v, sum_so_far = _signed(names, v), 0.0
+    for q, a in enumerate(v):                                                     # "Net" before the tax: a sum by its figure, where that can't be chance as in 1, 2, 3
+        if 1 < q < len(v) - 1 and (abs(a) >= 100 or _places(a) > 1) and abs(a - sum_so_far) < 0.005:
+            names[q] = "Subtotal"
+        elif not _SUB.search(names[q]) and not _PART.match(names[q]):
+            sum_so_far += a
+    return _runs(names, v, by_name=True)[0]

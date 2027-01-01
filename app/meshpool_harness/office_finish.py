@@ -206,8 +206,8 @@ def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
         from engines.sheets.typed_totals import figure
         twice = " ".join(x["message"] for x in out["fails"] if x["rule"] == "asked:total")
         for name, head, total, run in asked_for.unlike_totals(str(p)):
-            if figure(total) not in twice:
-                out["tell"].append(_question("totals:sum_typed", "typed total unlike its lines", [f"{name.strip()} ({head})" if head else name.strip()],
+            if f" is {total:,g}, " not in twice:
+                out["tell"].append(_question("totals:sum_typed", "typed total unlike its lines", [f"{name} ({head})" if head else name],
                                              f"it says {figure(total)}, and the lines above it add up to {figure(run)}, a difference of {figure(abs(total - run))}", sums=[("", total, run)]))
 
 

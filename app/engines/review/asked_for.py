@@ -519,17 +519,21 @@ def unlike_totals(path) -> list[tuple]:
     from openpyxl import Workbook
     from engines.review.doc_md import _format, _val
     from engines.sheets.typed_totals import unexplained
-    wb, tables = Workbook(), _read(path)[1]
-    for k, t in enumerate(tables):
+    wb, heads = Workbook(), {}
+    for k, t in enumerate(_read(path)[1]):
         ws = wb.create_sheet(f"t{k}")
-        for i, row in enumerate(t, 1):
-            for c, text in enumerate(row, 1):
-                v = _val(text) if i > 1 and c > 1 else None
-                if text.strip():
-                    cell = ws.cell(i, c, text if v is None else v)
-                    if v is not None and _format(text) == "pct":
-                        cell.number_format = "0%"
-    return [(name, tables[int(s[1:])][0][c - 1].strip(), total, run) for s, ((_, c, name, total, run), *_) in unexplained(wb).items()]
+        for c in range(1, max(map(len, t), default=0) + 1):
+            col = [r[c - 1].strip() if c <= len(r) else "" for r in t]
+            dots = [x for x in col if "." in x and _val(x) is not None]
+            thousands = bool(dots) and all(re.fullmatch(r"\D*[1-9]\d{0,2}(?:\.\d{3})+\D*", x) for x in dots)        # 12.400 in every line: twelve thousand
+            for i, text in enumerate(col, 1):
+                v = _val(text.replace(".", "") if thousands else text) if c > 1 else None
+                if v is not None and abs(v) > 1e15:
+                    v = None
+                if text:
+                    ws.cell(i, c, text if v is None else v).number_format = "0%" if v is not None and _format(text) == "pct" else "General"
+            heads[ws.title, c] = col[0] if col and (_val(col[0]) is None or re.fullmatch(r"(?:19|20)\d\d", col[0])) else ""
+    return list(dict.fromkeys((name.strip(), heads[s, c], total, run) for s, ((_, c, name, total, run), *_) in unexplained(wb).items()))
 
 
 def _wide(path) -> list[dict]:

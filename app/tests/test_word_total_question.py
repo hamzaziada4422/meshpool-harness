@@ -64,6 +64,57 @@ def test_a_subtotal_counted_twice_stays_a_fault_and_is_said_once(tmp_path):
     assert len([x for x in got["fails"] if x["rule"] == "asked:total"]) == 1 and about(got) == []
 
 
+@pytest.mark.parametrize("name", ["Net", "Net amount", "Net total", "Sum", "Subtotal", "Amount before tax", "Zwischensumme", "Total HT"])
+def test_the_sum_before_the_tax_is_not_added_a_second_time(name, tmp_path):
+    """Chairs 340, table 420, net 760, tax 144.40: the lines come to 904.40, and the question said 1,664.4 (1 Jan 2027)."""
+    rows = [("Item", "EUR"), ("Chairs", "340.00"), ("Table", "420.00"), (name, "760.00"), ("VAT 19%", "144.40")]
+    (q,) = about(checked(tmp_path, *rows, ("Total", "940.40")))
+    assert "add up to 904.4, a difference of 36" in q["message"], q["message"]
+    assert about(checked(tmp_path, *rows, ("Total", "904.40"))) == []
+
+
+def test_the_same_in_a_workbook(tmp_path):
+    from openpyxl import Workbook
+    wb = Workbook()
+    for r in [("Item", "EUR"), ("Chairs", 340), ("Table", 420), ("Net", 760), ("VAT 19%", 144.4), ("Total", 940.4)]:
+        wb.active.append(r)
+    wb.save(tmp_path / "b.xlsx")
+    said = [x["message"] for x in office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["tell"]]
+    assert any("904.4" in x for x in said) and not any("1,664" in x for x in said), said
+
+
+def test_small_lines_that_happen_to_add_up_stay_lines(tmp_path):
+    (q,) = about(checked(tmp_path, ("Item", "Pieces"), ("Chairs", "1"), ("Tables", "2"), ("Lamps", "3"), ("Desks", "9"), ("Total", "40")))
+    assert "add up to 15" in q["message"], q["message"]
+
+
+def test_a_table_without_a_heading_is_read_from_its_first_line(tmp_path):
+    assert about(checked(tmp_path, *INVOICE[1:], ("Total", "3,980"))) == []
+    (q,) = about(checked(tmp_path, *INVOICE[1:], ("Total", "4,080")))
+    assert q["message"].startswith("Total: it says 4,080, and the lines above it add up to 3,980")
+
+
+def test_points_between_thousands(tmp_path):
+    rows = [("Posten", "EUR"), ("Miete", "12.400"), ("Strom", "980"), ("Personal", "84.000")]
+    assert about(checked(tmp_path, *rows, ("Total", "97.380"))) == []
+    assert "add up to 97,380" in about(checked(tmp_path, *rows, ("Total", "99.380")))[0]["message"]
+    assert about(checked(tmp_path, ("Load", "Tonnes"), ("A", "1.5"), ("B", "2.250"), ("C", "3.125"), ("Total", "6.875"))) == []
+
+
+def test_odd_tables_do_not_stop_the_check_and_nothing_is_said_twice(tmp_path):
+    for rows in ([("Item", "A", "B"), ("x", "9" * 400, "1"), ("y", "2", "3"), ("z", "2", "3"), ("Total", "9", "70")], [("", ""), ("", ""), ("Total", "")]):
+        assert not checked(tmp_path, *rows)["error"]
+    d = Document()
+    for _ in range(3):
+        t = d.add_table(rows=0, cols=2)
+        for r in [*INVOICE, ("Total due", "4,080")]:
+            for cell, x in zip(t.add_row().cells, r):
+                cell.text = x
+    d.save(tmp_path / "three.docx")
+    got = office_finish.check_file(tmp_path, "three.docx", render=False, request=ASKS[0], new=True, light=True)
+    assert len(about(got)) == 1 and not got["error"] and not got["unchecked"], got
+
+
 def test_a_report_says_it_as_a_fault_as_before(tmp_path):
     got = checked(tmp_path, *INVOICE, ("Total", "4,080"), request="write a report on the costs")
     assert any("does not add up" in x["message"] for x in got["fails"]) and about(got) == []
