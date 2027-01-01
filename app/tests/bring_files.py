@@ -1090,23 +1090,20 @@ def signed(p: Path) -> None:
 def curves_deck(p) -> None:
     """As a design tool exports: 1 words drawn as curves, so there is no text to find, 2 a photo with words on it, 3 a photo cut to a
     circle beside words drawn as curves."""
-    from fontTools.pens.recordingPen import DecomposingRecordingPen
-    from fontTools.pens.qu2cuPen import Qu2CuPen
-    from fontTools.ttLib import TTFont
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import TextPath
     from reportlab.lib.utils import ImageReader
-    font = TTFont(_font(20).path)
-    glyphs, names, em = font.getGlyphSet(), font.getBestCmap(), font["head"].unitsPerEm
+    face = FontProperties(fname=_font(20).path)
     c = _canvas(p)
 
     def curves(x, y, size, text, color):
-        k, path = size / em, c.beginPath()
-        for ch in text:
-            pen = DecomposingRecordingPen(glyphs)
-            glyphs[names[ord(ch)]].draw(Qu2CuPen(pen, 1.0, all_cubic=True))
-            for what, pts in pen.value:
-                q = [v for a, b in pts for v in (x + a * k, y + b * k)]
-                {"moveTo": path.moveTo, "lineTo": path.lineTo, "curveTo": path.curveTo, "closePath": path.close, "endPath": lambda: None}[what](*q)
-            x += glyphs[names[ord(ch)]].width * k
+        path, at = c.beginPath(), (0, 0)
+        for q, code in TextPath((x, y), text, size=size, prop=face).iter_segments(curves=True):
+            q, end = [float(v) for v in q], tuple(float(v) for v in q[-2:])
+            if code == 3:                                            # one point to pull at, where a PDF has two
+                q = [a + (b - a) * 2 / 3 for a, b in zip(at, q[:2])] + [e + (b - e) * 2 / 3 for e, b in zip(end, q[:2])] + [*end]
+            {1: path.moveTo, 2: path.lineTo, 3: path.curveTo, 4: path.curveTo, 79: lambda *_: path.close()}[int(code)](*q)
+            at = end
         c.setFillColor(color)
         c.drawPath(path, stroke=0, fill=1)
     curves(60, 420, 44, "Summer menu 2026", NAVY)

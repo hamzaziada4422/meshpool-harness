@@ -188,7 +188,6 @@ def test_what_libreoffice_gets_wrong_by_itself_is_caught(tmp_path):
 
 @needs_office
 def test_a_deck_of_a_design_tool_keeps_its_curves_and_names_the_page_that_is_wrong(tmp_path):
-    pytest.importorskip("fontTools")
     BF.curves_deck(tmp_path / "menu.pdf")
     made = pdf_deck.make(tmp_path / "menu.pdf", tmp_path / "menu.pptx")
     assert made.pictures == [3] and made.scans == [] and "Page 3 did not come out well" in made.said, (made.faults, made.said)
