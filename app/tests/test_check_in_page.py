@@ -96,6 +96,7 @@ def test_the_card_and_its_choices(running):
         pg.wait_for_timeout(500)
         pg.evaluate("() => { const c = document.querySelector('#conv'); if (c) c.scrollTop = c.scrollHeight; }")
         assert said["checkin.copy"].split("{name}")[1].strip()[:20] in pg.inner_text("#col")
+        assert not re.search("in your folder|في مجلدك", said["checkin.copy"])       # the same copy may be in dist, or in another folder of the chat
         shot(pg, f"check-in-{lang}-3-answer")
 
         (proj / "answers").unlink()                              # and once more, to stop it

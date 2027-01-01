@@ -367,14 +367,17 @@ class Watch:
         return (want[-1] if want else ""), None
 
     def _somewhere(self, name: str) -> bool:
-        """A file of this name is in a folder of the chat, also where _walk does not go (dist, .github), or not all of it was looked at."""
-        n = 0
+        """A file of this name is in a folder of the chat, also where _walk does not go (dist, .github), or not all of it was looked at:
+        a linked folder, one that can't be listed, too many files."""
+        from meshpool_harness.agent.file_looks import plain
+        n, name, shut = 0, plain(name).casefold(), []
         for root in (self.agent.root, *(getattr(self.agent.ws, "extra_roots", None) or ())):
-            for _, _, files in os.walk(str(root)):
+            for d, dirs, files in os.walk(str(root), onerror=shut.append):
                 n += len(files)
-                if n > 20000 or any(f.lower().endswith(name.lower()) for f in files):
+                if (n > 20000 or any(plain(f).casefold().endswith(name) for f in files)
+                        or any(os.path.islink(os.path.join(d, x)) or getattr(os.path, "isjunction", os.path.islink)(os.path.join(d, x)) for x in dirs)):
                     return True
-        return False
+        return bool(shut)
 
     def _in_the_file(self) -> str:
         """The sentence about the file itself, "" when nothing is wrong with it."""

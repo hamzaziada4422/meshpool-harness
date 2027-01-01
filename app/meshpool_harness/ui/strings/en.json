@@ -1068,7 +1068,7 @@
  "checkin.ended_saves": "{name} had been saved {n} times.",
  "checkin.over": "This work is over, so the choice no longer counts.",
  "checkin.which": "Press one of the buttons: Keep going, Give me what you have, or Stop.",
- "checkin.copy": "There is an unfinished copy of {name} with changes in it. Your own file is unchanged, and the copy is not in your folder yet.",
+ "checkin.copy": "There is an unfinished copy of {name} with changes in it. Your own file is unchanged.",
  "checkin.tried_change": "Tries to change or save a file: {n}",
  "checkin.tried_run": "Commands run: {n}",
  "checkin.tried_look": "Files opened, listed or searched: {n}",

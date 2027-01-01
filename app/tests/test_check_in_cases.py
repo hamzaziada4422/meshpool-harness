@@ -207,14 +207,27 @@ def test_a_file_is_called_missing_only_when_it_is(turn, place):
     """It is in dist, a step failed on it, and the card said: There is no rent.xlsx in this chat's folder."""
     w = turn("In rent.xlsx change cell B4 to 120")
     w.agent.ws.extra_roots = [w.folder.parent / "another folder"]
+    w.agent.ws.extra_roots[0].mkdir()
     if place:
-        (w.folder / place).mkdir(parents=True)
+        (w.folder / place).mkdir(parents=True, exist_ok=True)
         _made(w, f"{place}/rent.xlsx", b"x")
         os.utime(w.folder / place / "rent.xlsx", (1e9, 1e9))
     w.step("bash", "python3 fill.py rent.xlsx", False)
     w.work(11)
     card, = w.cards_said()
     assert card["blocked"] == ("" if place else "There is no rent.xlsx in this chat's folder.")
+
+
+def test_a_file_in_a_linked_folder_is_not_called_missing(turn):
+    w = turn("In rent.xlsx change cell B4 to 120")
+    there = w.folder.parent / "shared drive"
+    there.mkdir()
+    (there / "rent.xlsx").write_bytes(b"x")
+    (w.folder / "drive").symlink_to(there, target_is_directory=True)
+    w.step("bash", "python3 fill.py drive/rent.xlsx", False)
+    w.work(11)
+    card, = w.cards_said()
+    assert card["blocked"] == ""
 
 
 @pytest.mark.parametrize("ask", ["Correct the rent in dist: it is 120", "Corrige le loyer dans dist : 120", "صحح الإيجار في المجلد dist: القيمة 120"], ids=["en", "fr", "ar"])
