@@ -336,12 +336,13 @@ def _count(model, base, key, reply, held, *, failed=""):
                 break
         read = usage.normalize(raw)
         known = read["in"] or read["out"]
-        if failed and not known and not extra:                               # with figures it was paid for all the same
+        refused = failed and not _stopped(reply)                             # a longest answer without words was paid for
+        if refused and not known and not extra:                              # and so was one with figures
             usage.record_failed(model, base=base, source="audio", task=task, reservation=res, why=failed)
             return
         if not known:                                                        # no amount is made up in the list, but the limit
             extra.update({"in": 0, "est": False, "cost": None,                # counts what was held for it, not for a refusal
-                          "budget_cost": 0.0 if failed else most,
+                          "budget_cost": 0.0 if refused else most,
                           "price_src": "unknown", "peak_hour": False, "saved": None})
         usage.record(model, raw, base=base, source="audio", task=task, reservation=res, extra=extra,
                      served=str(reply.get("model") or ""))
@@ -353,6 +354,14 @@ def _count(model, base, key, reply, held, *, failed=""):
                 _BUSY["until"] = time.monotonic() + 60
     except Exception as e:  # noqa: BLE001 - a transcript survives an accounting error
         swallowed(RuntimeError(EP.redact_key(f"{type(e).__name__}: {e}", key)), "transcribe._count")
+
+
+def _stopped(reply) -> bool:
+    """Whether the model stopped at its longest answer."""
+    try:
+        return str(reply["choices"][0].get("finish_reason")).lower() in ("length", "max_tokens")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return False
 
 
 def _said(reply, chat):
@@ -392,7 +401,7 @@ def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT)
     if isinstance(txt, list):
         txt = _said(rep, True) or ""
     txt = EP.redact_key(str(txt).strip(), key)
-    if str(rep["choices"][0].get("finish_reason")).lower() in ("length", "max_tokens"):
+    if _stopped(rep):
         raise CutOff(txt)
     return txt
 
@@ -554,7 +563,8 @@ def transcribe(path, language: str = "", progress=None) -> str:
             cache = _cache_file(p, how, model, language)
             if cache.is_file():
                 STATS["cached"] += 1
-                return cache.read_text(encoding="utf-8")
+                text = cache.read_text(encoding="utf-8")
+                return PartialTranscript(text) if text.startswith(PART_MARK) else text
         except OSError:
             cache = None
     secs = duration(p, exe)
@@ -632,7 +642,7 @@ def transcribe(path, language: str = "", progress=None) -> str:
         head.append("Speaker numbers are given per 5-minute part and may not match across parts.")
     body = "\n\n".join(f"[{stamp(i * PIECE_SECONDS)}] {t}" for i, t in enumerate(texts) if t and t != "[no speech]")
     out = "\n".join(head) + "\n\n" + (body or "[no speech]")
-    if cache and not (missed or cut):
+    if cache and not missed:                 # a text that was cut off is kept as one: it would be cut off again
         try:
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(out, encoding="utf-8")

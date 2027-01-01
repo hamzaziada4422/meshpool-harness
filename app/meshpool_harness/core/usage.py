@@ -1381,19 +1381,26 @@ def record(model: str, raw_usage: dict | None, *, base: str = "", source: str | 
     return rec
 
 
-def failed_why(e: BaseException, key: str = "") -> str:
-    """What the usage list keeps about a failed request: its status and the service's own error code. Never the words of
-    the error: a service can repeat the request in them, with a part of the chat or the key."""
-    said = str(e)
+# The error codes the usage list keeps. Any other is left out: a service can put words of the request or a key there.
+_CODES = frozenset("""
+api_error authentication_error billing_error billing_hard_limit_reached budget_exceeded content_filter
+content_policy_violation context_length_exceeded DeploymentNotFound insufficient_quota internal_server_error
+invalid_api_key invalid_prompt invalid_request_error invalid_type invalid_value missing_required_parameter
+model_not_found not_found_error overloaded_error permission_denied permission_error rate_limit_error
+rate_limit_exceeded request_too_large server_error service_unavailable string_above_max_length timeout timeout_error
+unsupported_parameter unsupported_value""".split())
+
+
+def failed_why(e: BaseException) -> str:
+    """What the usage list keeps about a failed request: its status and the service's error code, never its words."""
+    said, body = str(e), getattr(e, "body", None)
     m = re.search(r"\bHTTP (\d{1,3})\b", said[:40])
-    body = getattr(e, "body", None)
-    if body is None and "{" in said:                     # the agent's own requests: the reply stands in the text
-        with contextlib.suppress(ValueError):            # a long one is cut off there: the status alone
-            body = json.JSONDecoder().raw_decode(said, said.index("{"))[0]
     err = body.get("error") if isinstance(body, dict) else None
-    code = (err.get("code") or err.get("type")) if isinstance(err, dict) else None
-    if not (isinstance(code, str) and re.fullmatch(r"[A-Za-z][A-Za-z_.]{1,39}\d{0,3}", code)) or key and key in code:
-        code = ""
+    if isinstance(err, dict):
+        named = [err.get("code"), err.get("type")]
+    else:                                                # the agent's own requests: the reply stands in the text
+        named = [v for _, v in sorted(re.findall(r'"(code|type)"\s*:\s*"(\w{1,60})"', said))]
+    code = next((c for c in named if isinstance(c, str) and c in _CODES), "")
     return " ".join(x for x in (f"HTTP {m[1]}" if m else type(e).__name__, code) if x)
 
 

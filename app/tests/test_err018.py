@@ -251,7 +251,7 @@ def test_er07_key_echoed_in_an_error_body_is_hidden(env, srv, monkeypatch):
     (400, {"message": "%s", "code": "invalid_value"}, "HTTP 400 invalid_value"),
     (400, {"message": "%s", "type": "invalid_request_error", "code": None}, "HTTP 400 invalid_request_error"),
     (422, {"message": "%s", "code": "%s"}, "HTTP 422"),
-    (422, {"message": "%s", "code": "provider_error_42"}, "HTTP 422 provider_error_42"),
+    (422, {"message": "%s", "code": "words_of_the_request"}, "HTTP 422"),
 ])
 def test_the_usage_list_keeps_no_words_of_a_refusal(env, srv, monkeypatch, code, error, kept):
     """A service can repeat the request in its error. The first 120 characters of it stood in the usage files."""
@@ -264,15 +264,21 @@ def test_the_usage_list_keeps_no_words_of_a_refusal(env, srv, monkeypatch, code,
     assert rows and {r["why"] for r in rows} == {kept}
 
 
-def test_a_key_of_letters_only_that_comes_back_as_the_error_code_is_not_kept(env, srv, monkeypatch):
+@pytest.mark.parametrize("where", ["MESHPOOL_API_KEY", "MH_EXTRA_HEADERS"])
+def test_a_key_of_letters_only_that_comes_back_as_the_error_code_is_not_kept(env, srv, monkeypatch, where):
     from meshpool_harness.core import usage as U
     key = "abcdefghijklmnopqrstuvwxyz"
-    monkeypatch.setenv("MESHPOOL_API_KEY", key)
+    monkeypatch.setenv(where, key if where == "MESHPOOL_API_KEY" else json.dumps({"X-Gateway-Token": key}))
     s = srv(body(422, json.dumps({"error": {"message": "long " * 40, "code": key}})))
     turn(env, s.base, monkeypatch)
     U.flush()
     rows = [r for r in U.read_records() if r.get("failed")]
     assert rows and {r["why"] for r in rows} == {"HTTP 422"}
+
+
+def test_a_deeply_nested_error_does_not_stop_the_usage_list():
+    from meshpool_harness.core import usage as U
+    assert U.failed_why(RuntimeError('HTTP 503: {"error": ' + "[" * 200_000)) == "HTTP 503"
 
 
 # ---------- ER-08: a proxy that wants a sign-in ------------------------------------------------------------------

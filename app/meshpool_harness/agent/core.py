@@ -8080,7 +8080,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 last, msg = e, str(e)
                 if sent:                                   # QA report: a failed request still counts as a call
                     usage.record_failed(body["model"], base=base, source=self._src(), task=task, reservation=res,
-                                        why=usage.failed_why(e, key))
+                                        why=usage.failed_why(e))
                 if isinstance(e, _EndpointDown):           # it already waited the whole recovery time
                     raise
                 if type(e).__name__ == "UsageLimit":

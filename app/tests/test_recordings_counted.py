@@ -1201,3 +1201,36 @@ def test_a_refusal_that_names_no_seconds_adds_nothing_to_the_limit(monkeypatch, 
     with usage.bind(usage.start_task("room", budget_usd=0.05)):
         text = TX.transcribe(path)
     assert len(calls) == 2 and "Part words." in text and text.startswith(TX.ERROR_MARK)
+
+
+def test_a_longest_answer_without_words_or_figures_counts_as_what_was_held(monkeypatch, tmp_path):
+    """The model thought until the end of its answer: that was paid for, and the service gives no figures."""
+    path, calls = _sound(monkeypatch, tmp_path, count=2, part=b"x" * 120_000), []
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    monkeypatch.setenv("MH_PRICES", '{"test-chat":{"in":10,"out":1}}')
+    answer = json.dumps({"choices": [{"message": {"content": None}, "finish_reason": "length"}]}).encode()
+    monkeypatch.setattr(endpoint, "urlopen", lambda *a, **k: calls.append(1) or BytesIO(answer))
+    monkeypatch.setattr(TX, "route", lambda: ("chat", "test-chat"))
+    with usage.bind(usage.start_task("room", budget_usd=0.05)), contextlib.suppress(RuntimeError):
+        TX.transcribe(path)
+    assert len(calls) == 1
+
+
+def test_a_recording_that_was_cut_off_is_not_paid_for_again(monkeypatch, tmp_path):
+    """It is given as the unfinished text it is: never in the place of a finished one."""
+    path, calls = _sound(monkeypatch, tmp_path, count=2), []
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    monkeypatch.setenv("MH_DOC_CACHE", "1")
+
+    def answer(*a, **k):
+        calls.append(1)
+        return BytesIO(json.dumps(_cut("The rent is") if len(calls) == 2 else _reply("Part words.", prompt_tokens=10)).encode())
+    monkeypatch.setattr(endpoint, "urlopen", answer)
+    monkeypatch.setattr(TX, "route", lambda: ("chat", "test-chat"))
+    first, again = TX.transcribe(path), TX.transcribe(path)
+    assert len(calls) == 2 and first == again and isinstance(again, TX.PartialTranscript)
+    dest = path.with_name("call.transcript.md")
+    dest.write_text("The whole text from before.\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="incomplete"):
+        TX.write_transcript(path)
+    assert dest.read_text(encoding="utf-8") == "The whole text from before.\n" and len(calls) == 2
