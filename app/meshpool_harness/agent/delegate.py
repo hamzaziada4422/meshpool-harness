@@ -748,7 +748,7 @@ class Delegation:
             try:
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_text(summary, encoding="utf-8")
-                where = f" The full report is in {f} (read it with read_file)."
+                where = f" The full report is in {f} (read it there)."
             except OSError:
                 where = ""
             summary = (summary[:cap * 3 // 4] + f"\n\n[... {len(summary) - cap} characters left out.{where} ...]\n\n"

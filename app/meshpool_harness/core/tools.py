@@ -1704,8 +1704,9 @@ class Workspace:
             f.write_text(text, encoding="utf-8", errors="replace")
         except OSError:
             return text[:head] + f"\n... [{cut} chars truncated{'.' + more if more else ''}] ...\n" + text[-tail:]
+        reads = f"read_file path={f.name} reads it; " if self.has_read_file is None or self.has_read_file() else ""
         # the path stays last before "]": sub-agents and reports cite the file by it ("full output in <path>]")
-        return (text[:head] + f"\n... [{cut} chars truncated; read_file path={f.name} reads it; full output in {f}"
+        return (text[:head] + f"\n... [{cut} chars truncated; {reads}full output in {f}"
                 f"{'.' + more if more else ''}] ...\n"
                 + text[-tail:])
 
@@ -2416,6 +2417,7 @@ class Workspace:
             f"\nIt does not parse yet; fix it next:\n{bad}" if bad else "") + (_saved_as(p, content, fmt[1], text, whole=not append) if p.is_file() else "") + kept
 
     should_stop = None          # set by the agent: a callable that says the user pressed Stop
+    has_read_file = None        # set by the agent: () -> True when the chat's tools have read_file, which a cut result names
     on_output = None            # set by the agent: on_output(call id, text) while a command runs (live output)
     net_off = None              # set by the agent: () -> True while the chat has the internet off (commands get no network)
     get_mode = None             # set by the agent: a callable that gives the chat's access mode (Full access skips the sandbox)

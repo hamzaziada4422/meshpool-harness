@@ -4308,6 +4308,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self.ws.visible = self._text_visible        # re-read pointers only while the text is really there
         self.ws.should_stop = lambda: self._stop
         self.ws.get_mode = lambda: self.mode
+        self.ws.has_read_file = lambda: "read_file" in (PLAN_TOOLS if self.plan else self._tool_names())
         self.ws.net_off = lambda: self._net_off()   # commands get no network while the internet is off
         self.mcp = mcp
         self.emit = emit or (lambda ev: None)       # the property below: every event counts as activity
@@ -5472,6 +5473,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self.ws.visible = self._text_visible
         self.ws.should_stop = lambda: self._stop
         self.ws.get_mode = lambda: self.mode
+        self.ws.has_read_file = lambda: "read_file" in (PLAN_TOOLS if self.plan else self._tool_names())
         self.title = ""
 
     def send(self, text: str, images: list | None = None) -> str:
