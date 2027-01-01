@@ -38,8 +38,30 @@ def asks_for_change(text: str) -> bool:
     return bool(_CHANGE.search(t[:4000]))
 
 
+# Values a person sets, by the kind of file: .env, .gitignore, settings.ini, config.yaml. A file that a build or a test runner works
+# from (pytest.ini, setup.cfg, compose.yml, a CI file) is none, and neither is another .yaml: that may be all a program consists of.
+_SETTINGS = re.compile(r"\.env(?:\..+)?|.+\.env|\.\w+ignore|\.git(?:attributes|modules|keep)|\.editorconfig|.+\.(?:ini|cfg|conf|properties)|"
+                       r"(?:[^.].*[._-])?(?:config|configuration|settings)(?:[._-].+)?\.ya?ml")
+_RUNS_FROM = re.compile(r"(?:pytest|tox|mypy|alembic|setup|gradle(?:-wrapper)?|flake8|\.flake8|\.coveragerc)\.?(?:ini|cfg|properties)?")
+
+
 def _source(path: str) -> bool:
-    return not str(path).lower().endswith(_DOC_EXT)
+    low = str(path).replace("\\", "/").lower()
+    name = low.rsplit("/", 1)[-1]
+    if _SETTINGS.fullmatch(name) and not _RUNS_FROM.fullmatch(name) and not re.search(r"(?:^|/)\.(?:github|gitlab|circleci)/", low):
+        return False
+    return not low.endswith(_DOC_EXT)
+
+
+def source_times(changed: list, root) -> dict:
+    """When each changed source file was last written: the same again means that no code changed in between."""
+    out = {}
+    for f in filter(_source, changed or []):
+        try:
+            out[f] = (Path(root) / f).stat().st_mtime_ns
+        except OSError:                                                  # deleted
+            out[f] = 0
+    return out
 
 
 def verdict(asked: str, changed: list, commands: list, edits: int, is_test) -> str:

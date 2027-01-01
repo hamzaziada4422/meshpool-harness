@@ -6258,7 +6258,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             and _CRITIC.asks_for_change(getattr(self, "_asked_text", ""))
                             and not self._look_only(g)):
                         # MH_VERIFY_FINISH: source changed and nothing that checks it ran after the last edit (a
-                        # model that says "Done" on code it never ran). No model call; twice per turn at most.
+                        # model that says "Done" on code it never ran). No model call; twice per turn at most, the second
+                        # time only for a change made since: the note asks for a reason, and the same note is no answer to it.
                         try:
                             from meshpool_harness.agent import grader as GR
                             changed = GR.files_changed(self.root, g.get("t0", self.created), self.ws.turn_files)
@@ -6266,8 +6267,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                             self.ws.edits, _is_test_cmd, self.root)
                         except Exception:  # noqa: BLE001 - a finish check never breaks a turn
                             why = ""
-                        if why:
-                            g["check_nudged"] = g.get("check_nudged", 0) + 1
+                        if why and (at := _CRITIC.source_times(changed, self.root)) != g.get("check_at"):
+                            g["check_nudged"], g["check_at"] = g.get("check_nudged", 0) + 1, at
                             self.messages.append({"role": "user", "content": why})
                             continue
                     if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped
