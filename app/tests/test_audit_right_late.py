@@ -418,6 +418,23 @@ def test_a_difference_named_a_check_still_fails(tmp_path):
     assert faults(got) == [("check_fails", "Plan!B5")], got
 
 
+# ---------------------------------------------------------------- a 0 on a sheet named Check
+SALES = rows(1, ("USD", 2026, 2027), ("Sales", 900, 950), ("Costs", -300, -320), ("Net", "=B2+B3", "=C2+C3"))
+
+
+@pytest.mark.parametrize("name, lines", [
+    ("Check", (("Check", 2026, 2027), ("Units sold without a price", 3, 0), ("Sales lost", "=B2*12", "=C2*12"))),
+    ("Check", (("Check", 2026, 2027), ("Shop A, open items", 2, 0), ("Shop B, open items", 1, 0), ("All open items", "=B2+B3", "=C2+C3"), ("Cost of them", "=B4*30", "=C4*30"))),
+    ("Summary", (("USD", 2026), ("Sales", "=Plan!B2"), ("Costs", "=-Plan!B2"), ("Overall result", "=B2+B3")))], ids=["sales lost", "a cost", "an overall result"])
+def test_a_figure_that_is_0_is_no_check_that_fails(name, lines, tmp_path):
+    assert faults(told(tmp_path, book(**{name: rows(1, *lines)}, Plan=SALES))) == []
+
+
+def test_all_checks_that_say_0_still_fail(tmp_path):
+    got = told(tmp_path, book(Checks=rows(1, ("Check", None, "Result"), ("Net is there", None, "=IF(Plan!B4>0,1,0)"), ("All checks", None, "=C2*(Plan!B4=5)")), Plan=SALES))
+    assert ("check_fails", "Checks!C3") in faults(got), got
+
+
 # ---------------------------------------------------------------- results typed as references
 VALUATION = rows(1, ("USD m", 2026), ("EBITDA", 120), ("Multiple", 8), ("Enterprise value", "=B2*B3"), ("Debt", -200), ("Equity value", "=B4+B5"), ("Shares", 50), ("Value per share", "=B6/B7"))
 OUT = ("Equity value", "Valuation!$B$6"), ("Value per share", "Valuation!$B$8")

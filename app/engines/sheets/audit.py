@@ -436,7 +436,7 @@ class _Audit:
                 keys[x.key] = None
         off = self._gaps(judged)
         keys.update(dict.fromkeys(off))
-        flag = _kit()._master_flag(wb, self.vals)              # a master check in the kit's own way: a sum of 1 and 0, or of differences
+        flag = _kit()._master_flag(wb, self.vals, named=True)  # a master check in the kit's own way: a sum of 1 and 0, or of differences
         if not keys and flag and _kit()._master_passes(flag[1], flag[2]) is False and effect._key(b, flag[0]) in b.cells and not self._counts(effect._key(b, flag[0])):
             self.flag = effect._key(b, flag[0])
             keys[self.flag] = None
