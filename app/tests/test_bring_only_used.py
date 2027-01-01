@@ -11,6 +11,7 @@ from pptx import Presentation
 from pptx.util import Pt
 
 from meshpool_harness import deck_add as DA
+from meshpool_harness import pdf_used as U
 from meshpool_harness import pdfium_lock as PL
 from meshpool_harness.agent import office_mcp_server as O
 
@@ -155,3 +156,114 @@ def test_a_link_on_a_new_page_does_not_bring_the_page_it_leads_to(tmp_path):
     assert [n.get_object()["/Dest"][0].idnum for n in r.pages[1]["/Annots"]] == [r.pages[2].indirect_reference.idnum] * 2
     assert sum(isinstance(x, dict) and x.get("/Type") == "/Page" for x in _objects(out)[1]) == 4
     assert DA.only_seen(out, [3]) and out.read_bytes().count(b"Two words") == 0
+
+
+# ---------------------------------------------------------------- a slide that is hidden
+def _clear_words(prs, n):
+    """Half transparent words: LibreOffice draws them as a form, a thing of its own beside the page."""
+    from lxml import etree
+    from pptx.dml.color import RGBColor
+    run = prs.slides[n - 1].shapes.add_textbox(Pt(60), Pt(300), Pt(400), Pt(40)).text_frame.paragraphs[0].add_run()
+    run.text, run.font.size, run.font.color.rgb = "Zoltan earns 912345", Pt(20), RGBColor(200, 0, 0)
+    colour = run._r.find(".//{*}srgbClr")
+    etree.SubElement(colour, colour.tag.replace("srgbClr", "alpha")).set("val", "50000")
+
+
+@office
+@pytest.mark.parametrize("make", [_reportlab, _libreoffice, _browser])
+def test_no_picture_and_no_clear_words_of_a_hidden_slide_stay_in_the_file(proj, monkeypatch, make):
+    """Six slides, one hidden: its picture was in the file, and page.images gave it out on another page."""
+    make(proj / "deck.pdf")
+    _add({"title": "Crates are dearer", "after": 2}, "deck.pdf")
+    prs = Presentation(str(proj / "deck.pptx"))
+    _clear_words(prs, 4)
+    prs.slides[3]._element.set("show", "0")
+    prs.save(str(proj / "deck.pptx"))
+    real, seen = DA.only_seen, {}
+
+    def watched(pdf, hidden):
+        seen["before"] = _look(pdf)
+        seen["clear"] = [x.get_data() for x in _objects(pdf)[1] if isinstance(x, dict) and x.get("/Subtype") == "/Form"]
+        seen["said"] = real(pdf, hidden)
+        return seen["said"]
+    monkeypatch.setattr(DA, "only_seen", watched)
+    said, pdf = _add({"title": "Need is covered", "after": 6}), proj / "deck (updated).pdf"
+    assert "These slides are hidden in the deck, so they are not in the PDF: 4." in said and seen["said"] == "clean", said
+    assert _pictures(pdf) == [1, 2, 4, 5]
+    forms = [x.get_data() for x in _objects(pdf)[1] if isinstance(x, dict) and x.get("/Subtype") == "/Form"]
+    assert len(forms) < len(seen["clear"]), "the words were a form, and it is gone"
+    now = _look(pdf)
+    assert len(now) == 6 and all((a == b).all() for a, b in zip(seen["before"][:3] + seen["before"][4:], now))
+    _add({"title": "Trucks are booked", "after": 7})      # and the next time
+    assert _pictures(pdf) == [1, 2, 4, 5]
+
+
+def _trap(at, first: bytes, more=None):
+    """Two pages without a list of their own: the one above them has pictures called in every way there is. The second page is the hidden one."""
+    from pypdf import PdfWriter
+    from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, FloatObject, NameObject, NumberObject, TextStringObject
+    w = PdfWriter()
+
+    def d(**k):
+        return DictionaryObject({NameObject(f"/{a}"): NameObject(b) if isinstance(b, str) else NumberObject(b) if isinstance(b, int) else b for a, b in k.items()})
+
+    def stream(data: bytes, **k):
+        x = DecodedStreamObject()
+        x.set_data(data)
+        x.update(d(**k))
+        return w._add_object(x)
+
+    def box(*n):
+        return ArrayObject([FloatObject(x) for x in n])
+
+    def draw(n) -> bytes:
+        return b"q 90 0 0 90 10 10 cm /I%d Do Q" % n
+
+    def form(data, **k):
+        return stream(data, Type="/XObject", Subtype="/Form", BBox=box(0, 0, 200, 200), **k)
+    common = w._add_object(DictionaryObject())
+    pictures = {f"I{k}": stream(bytes([k * 20, 99, k]) * 16, Type="/XObject", Subtype="/Image", Width=4, Height=4, ColorSpace="/DeviceRGB", BitsPerComponent=8, Mark=k) for k in range(1, 12)}
+    pictures |= {"Outer": form(b"/Inner Do", Resources=common), "Inner": form(draw(2)), "Two words": form(draw(3)), "Odd": form(draw(9), Filter="/Nobody")}
+    mask = d(S="/Luminosity", G=form(draw(4), Resources=common, Group=d(S="/Transparency", CS="/DeviceRGB")))
+    tile = stream(draw(5), PatternType=1, PaintType=1, TilingType=1, BBox=box(0, 0, 100, 100), XStep=100, YStep=100, Resources=common)
+    letter = d(Type="/Font", Subtype="/Type3", FontBBox=box(0, 0, 100, 100), FontMatrix=box(.01, 0, 0, .01, 0, 0), CharProcs=d(a=stream(b"100 0 d0 " + draw(6))), FirstChar=97, LastChar=97,
+               Encoding=d(Type="/Encoding", Differences=ArrayObject([NumberObject(97), NameObject("/a")])), Widths=box(100))
+    common.get_object().update(d(XObject=d(**pictures), ExtGState=d(Masked=d(SMask=mask)), Pattern=d(Tile=tile), Font=d(Drawn=letter)))
+    for content in (first, draw(11) + draw(9)):
+        page = w.add_blank_page(200, 200)
+        page.pop("/Resources", None)
+        page[NameObject("/Contents")] = stream(content)
+    look = d(N=d(On=form(draw(7), Resources=common), Off=form(b"")))
+    w.pages[0][NameObject("/Annots")] = ArrayObject([w._add_object(d(Type="/Annot", Subtype="/Stamp", Rect=box(120, 120, 180, 180), F=4, AP=look, AS="/On"))])
+    w._root_object["/Pages"][NameObject("/Resources")] = common
+    w._root_object[NameObject("/AcroForm")] = d(Fields=ArrayObject(), DR=common, DA=TextStringObject("/Helv 10 Tf"))
+    w.write(str(at))
+
+
+@pytest.mark.parametrize("content, stay, clean", [
+    (b"q 90 0 0 90 0 0 cm /I1%x\nDo Q /Outer Do", [1, 2, 7], True), (b"/Masked gs 1 0 0 rg 0 0 200 200 re f", [4, 7], True), (b"/Pattern cs /Tile scn 0 0 200 200 re f", [5, 7], True),
+    (b"BT /Drawn 99 Tf 20 20 Td (a) Tj ET", [6, 7], True), (b"/Two#20words Do", [3, 7], True), (b"/I1 Do /Odd Do", list(range(1, 12)), False)],
+    ids=["forms in forms", "a soft mask", "a pattern", "drawn letters", "a name with a space", "not to be followed"])
+def test_whatever_way_a_page_calls_a_picture_it_keeps_that_one_and_no_other(tmp_path, content, stay, clean):
+    _trap(tmp_path / "a.pdf", content)
+    before = _look(tmp_path / "a.pdf")
+    assert DA.only_seen(tmp_path / "a.pdf", [2]) == ("clean" if clean else "unsure")
+    for some in _objects(tmp_path / "a.pdf"):
+        assert sorted(x["/Mark"] for x in some if isinstance(x, dict) and "/Mark" in x) == stay
+    assert (_look(tmp_path / "a.pdf")[0] == before[0]).all() and (before[0] < 250).any()
+
+
+@office
+def test_when_a_page_cannot_be_followed_the_answer_does_not_say_that_nothing_is_left(proj, monkeypatch):
+    _reportlab(proj / "deck.pdf")
+    _add({"title": "Crates are dearer", "after": 2}, "deck.pdf")
+    prs = Presentation(str(proj / "deck.pptx"))
+    prs.slides[3]._element.set("show", "0")
+    prs.save(str(proj / "deck.pptx"))
+
+    def odd(data):
+        raise ValueError("odd content")
+    monkeypatch.setattr(U, "_calls", odd)
+    said = _add({"title": "Need is covered", "after": 6})
+    assert "so they have no page in the PDF: 4. Pictures or words from them may still be inside the file" in said and "they are not in the PDF" not in said, said
+    assert len(_look(proj / "deck (updated).pdf")) == 6

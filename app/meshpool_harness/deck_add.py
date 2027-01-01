@@ -2056,17 +2056,20 @@ def every_page(pdf, deck, out: Path) -> Path:
     return Path(out)
 
 
-def only_seen(pdf, hidden: list) -> bool:
+def only_seen(pdf, hidden: list) -> str:
     """Take the pages of the hidden slides, from 1, off the PDF, with all that tells of them: their words and pictures, their bookmarks, their fields and
-    articles, and what goes by page for the whole file: the tags for reading aloud and the names of the pages. False, and no file, when no page would be left."""
+    articles, and what goes by page for the whole file: the tags for reading aloud and the names of the pages. "clean"; "unsure" when a page that stays
+    can't be followed: it keeps all it had, and that can have come from a hidden one; "", and no file, when no page would be left."""
     import io
 
     from pypdf import PdfReader, PdfWriter
     from pypdf.generic import NameObject, NullObject
+
+    from meshpool_harness import pdf_used
     w = PdfWriter(clone_from=PdfReader(str(pdf)))
     if len(hidden) >= len(w.pages):
         Path(pdf).unlink()
-        return False
+        return ""
     root = w._root_object
     for key in ("/StructTreeRoot", "/MarkInfo", "/PageLabels"):
         root.pop(NameObject(key), None)
@@ -2077,11 +2080,13 @@ def only_seen(pdf, hidden: list) -> bool:
     for n in {p.indirect_reference.idnum for p in off} | gone:
         w._objects[n - 1] = NullObject()                  # what led there leads nowhere
     _forget_places(root)
+    missed = pdf_used.own_lists(stay, root["/AcroForm"] if "/AcroForm" in root else None)      # one list for all pages led to the hidden ones' pictures
+    pdf_used.forget_common(root)
     got, clean = io.BytesIO(), io.BytesIO()
     w.write(got)
     PdfWriter(clone_from=PdfReader(got)).write(clean)     # copies only what can be reached: nothing of these pages stays in the file
     Path(pdf).write_bytes(clean.getvalue())
-    return True
+    return "unsure" if missed else "clean"
 
 
 def _forget_fields(root, off: list, stay: list) -> set:

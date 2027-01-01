@@ -4430,10 +4430,10 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
             pdf = then
         except PD.DeckError as e:
             return f"{e}" + (" Call add_slides once more." if e.again else ""), True
-        none_shown = len(got.hidden) == len(got.order)
+        none_shown, clean = len(got.hidden) == len(got.order), True
         if got.hidden and page.is_file():                # a slide somebody hid is not handed on with the PDF
             try:
-                DA.only_seen(page, got.hidden)
+                clean = DA.only_seen(page, got.hidden) != "unsure"
             except Exception as e:  # noqa: BLE001 - then rather no PDF
                 swallowed(e, "office_mcp_server.add_slides")
                 page.unlink(missing_ok=True)
@@ -4566,8 +4566,11 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                     say("newslide.lines_more", f"They also have the lines that stand on the other slides: {shown}.", lines=shown))
     if printed:
         tell.append(say("newslide.stuck", "Some later pages are pictures, so the page numbers printed on them did not change."))
-    if page_out and got.hidden:
+    if page_out and got.hidden and clean:
         tell.append(say("newslide.hidden", f"These slides are hidden in the deck, so they are not in the PDF: {PD._pages(got.hidden)}.", pages=PD._pages(got.hidden)))
+    elif page_out and got.hidden:                     # a page that stays could not be followed: no word that nothing of them is left
+        tell.append(say("newslide.hidden_rest", f"These slides are hidden in the deck, so they have no page in the PDF: {PD._pages(got.hidden)}. Pictures or words from them "
+                        "may still be inside the file, so do not send it to anyone who must not see them.", pages=PD._pages(got.hidden)))
     if page_out and (again := [n for n in got.redrawn if n not in got.ours and n not in got.hidden]):
         tell.append(say("newslide.redrawn", f"In the PDF these pages were drawn again from the deck, so small details may look different: {PD._pages(again)}.",
                         pages=PD._pages(again)))
