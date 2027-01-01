@@ -269,6 +269,8 @@ def test_a_command_over_an_open_file_asks_also_when_the_name_has_a_space(desk, n
     from meshpool_harness.core import permrules as PR
     for cmd in (f'cp new.xlsx "{name}"', f"cp new.xlsx {shlex.quote(name)}", "cp new.xlsx " + "".join("\\" + c if c in " '()" else c for c in name),
                 f"python3 - <<'X'\nimport openpyxl\nwb = openpyxl.load_workbook(\"{name}\")\nwb.save(\"{name}\")\nX",
+                f'echo "New {name}"; mv "$TMPDIR/out.xlsx" "{desk / name}"', f'sh -c "cd . && cp new.xlsx {shlex.quote(name)}"',
+                f'python3 - <<X\nfor n in """\n{name}\n""".split(): wb.save(n)\nX', f'printf "new.xlsx, {name}" > jobs.txt',
                 f'mv "$TMPDIR/out.xlsx" "{desk / name}"', f'cp new.xlsx "./{name}"', f'D=.; cp new.xlsx "$D/{name}"'):
         assert PR.open_office_write(cmd, desk) == name, cmd
 
@@ -282,7 +284,9 @@ def test_an_open_file_in_a_folder_the_command_goes_to_or_names(desk):
 
 def test_other_files_and_commands_that_only_read_ask_nothing(desk):
     from meshpool_harness.core import permrules as PR
-    for cmd in ('cp new.xlsx "Old Budget 2027.xlsx"', 'cp new.xlsx "Budget 2028.xlsx"', 'cp new.xlsx "Plan 2027.xlsx"', 'cp new.xlsx "To do/Budget 2027.xlsx"',
+    for cmd in ('cp new.xlsx "New Budget 2027.xlsx"', "python make.py > 'Draft - Budget 2027.xlsx'", "cp new.xlsx New\\ Budget\\ 2027.xlsx",
+                "python3 -c \"wb.save('To do/Plan (2) Budget 2027.xlsx')\"", 'cp new.xlsx "نسخة ميزانية 2027.xlsx"', 'cp new.xlsx "Re Paul\'s offer (final).docx"',
+                'cp new.xlsx "Old Budget 2027.xlsx"', 'cp new.xlsx "Budget 2028.xlsx"', 'cp new.xlsx "Plan 2027.xlsx"', 'cp new.xlsx "To do/Budget 2027.xlsx"',
                 'cat "Budget 2027.xlsx" | wc -c', "python3 -c \"import openpyxl; print(openpyxl.load_workbook('Budget 2027.xlsx').sheetnames)\"",
                 'unzip -l "Budget 2027.xlsx"', "cp a.csv b.csv"):
         assert PR.open_office_write(cmd, desk) == "", cmd

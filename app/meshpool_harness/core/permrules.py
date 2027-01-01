@@ -1595,7 +1595,7 @@ def _open_and_named(cmd: str, cwd: str) -> str:
             d = f if os.path.isdir(f) else os.path.dirname(f)
             if d not in folders and len(folders) < 40 and os.path.isdir(d):
                 folders.append(d)
-    said = [_bare(cmd), _bare(cmd.replace("\\", "/"))]       # the second for Windows paths
+    said = [unicodedata.normalize("NFC", x).casefold() for x in (cmd, cmd.replace("\\", "/"))]       # the second for Windows paths
     for d in folders:
         try:
             names = os.listdir(d)
@@ -1609,15 +1609,23 @@ def _open_and_named(cmd: str, cwd: str) -> str:
         for n in names:
             if n.startswith(locks) or not re.search(_OFFICE_ENDS + "$", n, re.I) or not office_lock(os.path.join(d, n)):
                 continue
-            name = _bare(n)
-            longer = [x for x in map(_bare, names) if len(x) > len(name) and x.endswith(name)]
+            plain = unicodedata.normalize("NFC", n).casefold()
+            written = re.compile(r"""[\\'"]*""".join(map(re.escape, _bare(n))) + r"""(?![\\'"]*\w)""")
             for text in said:
-                for x in longer:                             # "Old Budget 2027.xlsx" is another file
-                    text = text.replace(x, "|")
-                for m in re.finditer(r"(?<![\w.-])" + re.escape(name) + r"(?!\w)", text):
-                    if text[m.start() - 1:m.start()] != "/" or here.search(text[max(0, m.start() - 300):m.start()]):
+                for m in written.finditer(text):
+                    raw = text[max(0, m.start() - 300):m.start()]
+                    before = _bare(raw)
+                    if re.search(r"[\w.-]$", before) or _goes_on(raw, m.group() == plain):
+                        continue                             # "Old Budget 2027.xlsx" is another file
+                    if before[-1:] != "/" or here.search(before):
                         return n
     return ""
+
+
+def _goes_on(before: str, plain: bool) -> bool:
+    """The name began before this: "New Budget 2027.xlsx" in quotes, or New\\ Budget\\ 2027.xlsx. before: the command up to
+    "Budget"; plain: the rest stands there without a quote or backslash of its own, so its spaces are inside quotes that began earlier."""
+    return before.endswith("\\ ") or plain and bool(re.search(r"[^\s,;:=|<>(\\'\"][ \t]+$", before))
 
 
 def approve_with_scope(approve, kind, title, detail, scope: str, save: bool = True):
