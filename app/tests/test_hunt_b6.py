@@ -334,3 +334,48 @@ def test_a_message_to_an_outside_agent_waits_for_no_servers_of_meshpool(shared, 
     finally:
         s.close()
         A.LIVE.clear()
+
+
+# ---- meshpool schedule -------------------------------------------------------------------------------------------------------
+def schedule(capsys, *args) -> tuple[int, str]:
+    from meshpool_harness import cli_app
+    try:
+        code = cli_app.main(["schedule", *args]) if hasattr(cli_app, "main") else cli_app._schedule(list(args))
+    except ValueError as e:
+        return 2, str(e)
+    got = capsys.readouterr()
+    return code, got.out + got.err
+
+
+@pytest.mark.parametrize("how,code,says", [("answers", 0, "run: ok"), ("fails", 1, "no credit left"), ("empty", 1, "no answer")])
+def test_schedule_run_waits_for_the_task_and_says_how_it_ended(shared, monkeypatch, capsys, how, code, says):
+    import time
+
+    from meshpool_harness import assistant as AS
+    from meshpool_harness import chats
+    from meshpool_harness.agent import core
+    from meshpool_harness.ui import agent_api as A
+    for holder in (core, A, chats):
+        monkeypatch.setattr(holder, "SESSIONS", shared.parent / "home" / "runs" / "sessions")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "sk-test-key-123456")
+    monkeypatch.setenv("MESHPOOL_HEADLESS", "")
+    monkeypatch.setattr(A.Session, "_start_mcp_servers", lambda self: None)
+
+    def send(self, text, *a, **k):
+        def work():
+            time.sleep(0.6)
+            if how == "answers":
+                (shared / "brief.md").write_text("Done.")
+                self.emit({"type": "assistant", "text": "Done."})
+            elif how == "fails":
+                self.emit({"type": "error", "text": "There is no credit left."})
+            self._set_state("idle")
+        self.state = "working"
+        import threading
+        threading.Thread(target=work, daemon=True).start()
+    monkeypatch.setattr(A.Session, "send", send)
+    t = AS.add_task("Brief", "write the brief", "daily", folder=str(shared))
+    got = schedule(capsys, "run", t["id"])
+    assert got[0] == code and says in got[1] and "chat: " in got[1]
+    assert (shared / "brief.md").exists() == (how == "answers")
+    A.LIVE.clear()

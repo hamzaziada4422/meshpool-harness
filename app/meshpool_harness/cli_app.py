@@ -32,7 +32,8 @@ HELP = {
     "schedule": "Usage: meshpool schedule list | add --name N --prompt P [--when daily|weekly|once|every] [--time HH:MM]\n"
                 "       [--day mon] [--at ISO] [--minutes N] [--cron \"M H D MON DOW\"] [--folder DIR] [--agent ID]\n"
                 "       | update ID --field VALUE...\n"
-                "       | delete ID | enable ID | disable ID | run ID",
+                "       | delete ID | enable ID | disable ID | run ID\n"
+                "run ID waits until the task has ended and exits 1 when it failed.",
     "agents": "Usage: meshpool agents list | default ID [--mode code|work]\nThe agents a chat can run on (/agent in a session).",
     "models": "Usage: meshpool models list [--refresh] | default ID | favorite ID [--off]",
     "usage": "Usage: meshpool usage [--days N] [--json]\nWhat the app's Usage page shows, from the one usage ledger.",
@@ -376,13 +377,18 @@ def _schedule(a):
         r = AS.api_action(dict(body, action="task_add"))
     elif sub == "update":
         r = AS.api_action(dict(body, action="task_update", id=_need(pos, 1, "schedule")[0]))
-    elif sub in ("delete", "run"):
-        r = AS.api_action({"action": "task_" + sub, "id": _need(pos, 1, "schedule")[0]})
+    elif sub == "delete":
+        r = AS.api_action({"action": "task_delete", "id": _need(pos, 1, "schedule")[0]})
+    elif sub == "run":                                       # this program ends after it, so it waits for the run
+        from meshpool_harness import scheduler_os as SO
+        sid, why = SO.run_now(_need(pos, 1, "schedule")[0])
+        _out(dict(AS.api_view(), thread=sid, ok=not why, error=why), js, [f"run: failed: {why}" if why else "run: ok", f"chat: {sid}"])
+        return 1 if why else 0
     elif sub in ("enable", "disable"):
         r = AS.api_action({"action": "task_update", "id": _need(pos, 1, "schedule")[0], "enabled": sub == "enable"})
     else:
         raise ValueError(HELP["schedule"].splitlines()[0])
-    _out(r, js, [f"{sub}: ok"] + ([f"chat: {r['thread']}"] if r.get("thread") else []))
+    _out(r, js, [f"{sub}: ok"])
     return 0
 
 

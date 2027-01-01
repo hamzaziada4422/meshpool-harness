@@ -163,11 +163,40 @@ def available(platform: str | None = None) -> bool:
     return True if plat.startswith("win") or plat == "darwin" else bool(shutil.which("crontab"))
 
 
+def wait(s, limit: float | None = None, poll: float = 2) -> None:
+    """Wait until a run's chat has ended (limit: seconds at most), and for what it does just after."""
+    import threading
+    import time
+    end = time.time() + (limit or float("inf"))
+    while s.state in ("working", "waiting", "starting") and time.time() < end:
+        time.sleep(poll)
+    for th in threading.enumerate():
+        if th.name == "meshpool-after-turn":
+            th.join(3.0)
+
+
+def run_now(tid: str) -> tuple[str, str]:
+    """Run one task and wait for it: (its chat, what went wrong or ""). The run works in a thread, and `meshpool schedule
+    run` said "run: ok" and ended before it had begun."""
+    from meshpool_harness import assistant as AS
+    from meshpool_harness import config as C
+    from meshpool_harness.ui import agent_api as A
+    C.load_into_env()
+    os.environ["MESHPOOL_HEADLESS"] = "1"
+    sid = AS.api_action({"action": "task_run", "id": tid})["thread"]
+    s = A.get(sid)
+    try:
+        wait(s, poll=0.2)
+    except KeyboardInterrupt:
+        s.stop()
+        return sid, "stopped"
+    got = A._turn_outcome(list(s.events))
+    return sid, str((got["error"] or {}).get("text") or "") or ("" if got["reply"].strip() or got["acted"] else "it gave no answer")
+
+
 def run_due(failed: list | None = None) -> int:
     """Run every task that is due, one after another, and wait for each to finish. Returns how many ran. The name of
     each task that could not be started is added to `failed` when one is given."""
-    import time
-
     from meshpool_harness import assistant as AS
     from meshpool_harness import config as C
     from meshpool_harness.ui import agent_api as A
@@ -176,11 +205,7 @@ def run_due(failed: list | None = None) -> int:
     n = 0
     for t in AS.due():
         try:
-            sid = A.run_scheduled(t)
-            s = A.get(sid)
-            end = time.time() + 3600
-            while s.state in ("working", "waiting", "starting") and time.time() < end:
-                time.sleep(2)
+            wait(A.get(A.run_scheduled(t)), 3600)
             n += 1
         except Exception as e:  # noqa: BLE001
             print(f"could not run {t.get('name')}: {e}", file=sys.stderr)
