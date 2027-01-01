@@ -2339,25 +2339,37 @@ class _More:
         said, compare, left, typed = [], [], [], []
         lines = [ln for ln in self.lines if ln.kind == key[0] and ln.find(key, end)]
         by = {id(c): (c, v, src) for c, v, src in given}
+        gaps, rows = [], []
+        said_as = next((ln.shown(ln.find(key, end)) for ln in lines), "")
         for ln in lines:
             col, same = ln.find(key, end), ln.of(key)
             before = same[:same.index(col)]
             real = next((c for c in reversed(before) if W.actual(_marks(ln, c))), None)
             last = real or (before[-1] if before else None)
+            if real is not None and before[-1] is not real and not gaps:
+                gaps = [ln.shown(c) for c in before[before.index(real) + 1:]]
             if last is not None:
                 self._mark(ln, last, col)
-            for line, kind in ln.kinds.items():
-                if line in ln.heads or line < min(ln.heads) or kind != "tied":
-                    continue
-                for d in ln.offs:
-                    x, y = ln.cell(line, col.pos + d), ln.cell(line, last.pos + d) if last else None
-                    got = by.pop(id(x), None) if x is not None else None
-                    self._one(ln, line, col, last, d, x, y, got, real is not None, typed, compare, left)
-        for cell, v, src in by.values():
-            self._type(cell, v, src, None, typed)
+            rows += [(ln, line, col, last, d, real is not None) for line, kind in ln.kinds.items() if line not in ln.heads and line >= min(ln.heads) and kind == "tied" for d in ln.offs]
+        for with_figure in (True, False):             # every figure first, then the rows that are worked out from them, whichever stands on top
+            for ln, line, col, last, d, real in rows:
+                x, y = ln.cell(line, col.pos + d), ln.cell(line, last.pos + d) if last else None
+                if (id(x) in by) is with_figure or not with_figure and id(x) not in self.done:
+                    self._one(ln, line, col, last, d, x, y, by.get(id(x)), real, typed, compare, left)
+                    self.done.add(id(x))
+        for k, (cell, v, src) in by.items():
+            if k not in self.done:
+                self._type(cell, v, src, None, typed)
         name = next((ln.shown(ln.find(key, end)) for ln in lines), "")
+        if not typed:
+            raise Refused(f"no figure is given for {said_as or 'this period'}" + (", only for cells that work themselves out" if compare else "")
+                          + ", so it is still a forecast. Give its figures in `actuals`, one for each row that is typed in the actual periods")
         if typed:
             said.append(f"actuals for {name}: " + ", ".join(typed))
+        if gaps:
+            said.append(f"{', '.join(gaps)} {'are' if len(gaps) > 1 else 'is'} still a forecast and stand{'' if len(gaps) > 1 else 's'} between the actual periods now")
+        if self.emptied:
+            said.append("emptied, because the actual periods have nothing there and nothing reads it any more: " + ", ".join(self.emptied))
         if left:
             said.append(f"no figure was given for these rows of {name}, so they still hold the forecast: {self._list(left)}")
         return said, compare
@@ -2428,6 +2440,7 @@ class _More:
     def _type(self, cell, v, src: str, like, typed: list) -> None:
         from openpyxl.comments import Comment
         was = cell.value
+        self._unread(cell)
         cell.value = v
         if like is not None:
             R.copy_style(like, cell)
@@ -2440,6 +2453,30 @@ class _More:
         old = self.values.get(self._key(like), old) if like is not None else None
         if isinstance(old, (int, float)) and old and v and (old * v < 0 or not 1 / 300 < abs(v / old) < 300):
             self.told.append(f"{self.say(cell, self.label(cell))} is {_plainly(v, cell)}, and the last actual is {_plainly(old, cell)}: check the sign and the unit of the figure given")
+
+    def _unread(self, cell) -> None:
+        """Notes what a formula read that is about to go: an input nothing else reads is named."""
+        x = self.b.cells.get(self._key(cell))
+        if x is not None and x.f:
+            self.once |= {y.key for y in self.b.reads(x) if y.f is None and y.num}
+
+    def idle(self) -> list[str]:
+        """Typed inputs that only the formulas read that gave way to the actual figures."""
+        out = [self.wb[k[0]]._cells[k[1:]] for k in sorted(self.once, key=lambda k: (self.wb.sheetnames.index(k[0]), *k[1:]))
+               if k in self.b.cells and self.b.cells[k].f is None and self.b.cells[k].num and not self.b.is_read(k)]
+        return [f"nothing reads {'these' if len(out) > 1 else 'this'} any more, now that the period has its actual figures: {self._list(out)}"] if out else []
+
+    def _as_actuals(self, ln, line, col, d, x, y, new: str) -> None:
+        """A forecast row takes the formula of the actual periods: the margin that was carried on is profit over sales. What reads on from it is said."""
+        was = self.values.get(self._key(x), _raw(x.value))
+        self._unread(x)
+        x.value = new
+        R.copy_style(y, x)
+        at = ln.on(col.pos + d)
+        nxt = ln.cell(line, at) if at is not None else None
+        f = _raw(getattr(nxt, "value", None))
+        if self._link(f) is not None and self._target(nxt, f) is None and any(self.wb[p.sheet]._cells.get((p.r[0][1], p.c[0][1])) is x for p in pieces(f, ln.title)[1::2]):
+            self.onward.append((x, was, nxt))
 
     def _one(self, ln, line, col, last, d, x, y, got, real, typed, compare, left) -> None:
         xv, yv = _raw(getattr(x, "value", None)), _raw(getattr(y, "value", None))
@@ -2474,6 +2511,14 @@ class _More:
             return
         if x is None or xv is None or last is None or isinstance(xv, str) and not R._is_formula(xv):
             return
+        if yv is None and real and isinstance(xv, (int, float)) and not isinstance(xv, bool) and not any(
+                _raw(getattr(ln.cell(line, c.pos + d), "value", None)) not in (None, "") for c in ln.cols if c.pos < col.pos and W.actual(_marks(ln, c))):        # the growth a forecast is made with: the actual periods have none
+            if self._still_read(x):
+                left.append(x)
+            else:
+                self.emptied.append(f"{self.say(x, self.label(x))} {_plainly(xv, x)}")
+                x.value = None
+            return
         if R._is_formula(yv):
             new = text_of(self._forward(ln, None, pieces(yv, ln.title), None, last, col))
             if new == xv:
@@ -2491,14 +2536,30 @@ class _More:
                 return
             if self._adds_up(pieces(yv, ln.title), ln, last) or not R._is_formula(xv):
                 if not self._circle(x, new):
-                    x.value = new
-                    R.copy_style(y, x)
+                    self._as_actuals(ln, line, col, d, x, y, new)
                     return
             if R._is_formula(xv) and self._adds_up(pieces(xv, ln.title), ln, col):
+                return
+            if self._of_the_period(new, ln, col) and not self._circle(x, new):
+                self._as_actuals(ln, line, col, d, x, y, new)
                 return
             left.append(x)
         elif isinstance(yv, (int, float)) and not (R._is_formula(xv) and self._adds_up(pieces(xv, ln.title), ln, col)):
             left.append(x)
+
+    def _still_read(self, x) -> bool:
+        """A formula as it stands now reads the cell."""
+        for y in self._users(self._key(x)):
+            f = _raw(getattr(self.wb[y.sheet]._cells.get((y.r, y.c)), "value", None))
+            if R._is_formula(f) and f == y.f:
+                return True
+        return False
+
+    def _of_the_period(self, text: str, ln: Line, col: Col) -> bool:
+        """A share of two figures of this period, both on this sheet: =G10/G7."""
+        ps = pieces(text, ln.title)
+        return len(ps) == 5 and ps[0].strip("( ") == "=" and ps[2].strip() == "/" and all(
+            r.sheet.casefold() == ln.title.casefold() and len(r.r) == len(r.c) == 1 and (h := ln.hit(r.ends(ln.axis)[0][1])) is not None and h[0] is col for r in ps[1::2])
 
     def _adds_up(self, ps: list, ln: Line, col: Col) -> bool:
         """A sum of other figures of the period: =C2+C3, =SUM(C2:C5), =B9+C8."""
@@ -2735,6 +2796,7 @@ class _Run(_More, Roll):
     def __init__(self, wb):
         self.counts, self.group, self.lines, self.old = {}, [], [], set()
         self.renamed: list = []                       # (cell, what it said, what it says): results that were named after the old end and go along
+        self.done, self.once, self.emptied, self.onward = set(), set(), [], []         # of the actuals: rows seen, what formulas that went had read, ...
         super().__init__(wb)
         self.cells = {id(c): c for ws in wb.worksheets for c in ws._cells.values()}
         self.first = {**dict.fromkeys(self.cells, None), **self.before}
@@ -2820,5 +2882,11 @@ def roll(wb, step: dict) -> list[str]:
         for key, was in held.items():
             if was and now.get(key) is False:
                 more.append(f"the check {run.say(run.cells[key], run.label(run.cells[key]))} held with the forecast and doesn't with these actuals")
+        for x, was, nxt in run.onward:
+            z = run.values.get(run._key(x), x.value)
+            if isinstance(was, (int, float)) and isinstance(z, (int, float)) and abs(was - z) > 1e-9:
+                more.append(f"{run.say(x, run.label(x))} is worked out from the actual figures now, {_plainly(z, x)} instead of {_plainly(was, x)}, and the periods after it read on from it, "
+                            f"from {nxt.coordinate}: type the forecast there if it should stay")
+        more += run.idle()
         said += more + [s for s in dict.fromkeys(run.told[said_before:])]
     return said

@@ -172,3 +172,57 @@ def test_growth_that_only_the_second_of_two_years_has_goes_on(tmp_path):
     p = saved(tmp_path, AB.book(M=[["Line", 2025, 2026], ["Sales", 100, 110], ["Growth", None, "=C2/B2-1"]]))
     edit(p, ROLL)
     assert formulas(p)["M", "D3"] == "=D2/C2-1" and formulas(p)["M", "C3"] == "=C2/B2-1"
+
+
+# ---------------------------------------------------------------- actual figures
+def act(*rows, heads=("2024A", "2025A", "2026E", "2027E", "2028E"), **more):
+    return AB.book(M=[["EGP m", *heads], *rows], **more)
+
+
+GIVEN = {"op": "roll_forward", "periods": 0, "actual": "2026E"}
+
+
+@pytest.mark.parametrize("above", [True, False])
+def test_rows_take_the_actual_formula_whichever_stands_on_top(tmp_path, above):
+    s, g = (3, 2) if above else (2, 3)
+    sales = ["Sales", 90, 100, *[f"={p}{s}*(1+{c}{g})" for p, c in ("CD", "DE", "EF")]]
+    growth = ["Growth", None, f"=C{s}/B{s}-1", .1, .08, .07]
+    p = saved(tmp_path, act(*([growth, sales] if above else [sales, growth])))
+    msg = edit(p, {**GIVEN, "actuals": [{"cell": f"D{s}", "value": 115}]})
+    f = formulas(p)
+    assert f["M", f"D{s}"] == 115 and f["M", f"D{g}"] == f"=D{s}/C{s}-1" and f["M", f"E{g}"] == .08 and "still hold the forecast" not in msg
+
+
+def test_a_margin_that_was_carried_on_is_worked_out_and_what_follows_is_said(tmp_path):
+    rows = [["Sales", 90, 100, 110, 120, 130], ["Costs", -60, -65, "=-D2*(1-D5)", "=-E2*(1-E5)", "=-F2*(1-F5)"], ["Profit", *[f"={c}2+{c}3" for c in "BCDEF"]],
+            ["Margin", "=B4/B2", "=C4/C2", "=C5", "=D5", "=E5"]]
+    p = saved(tmp_path, act(*rows))
+    msg = edit(p, {**GIVEN, "actuals": [{"cell": "D2", "value": 120}, {"cell": "D3", "value": -84}]})
+    f = formulas(p)
+    assert f["M", "D5"] == "=D4/D2" and f["M", "E5"] == "=D5" and near(shown(p, "M", "E5"), .3)
+    part = next(x for x in msg.split(";") if "read on from it" in x)
+    assert names_cell(part, "M", "D5") and "E5" in part
+
+
+def test_a_driver_the_actual_years_dont_have_is_emptied_and_one_still_read_stays(tmp_path):
+    rows = [["Sales", 90, 100, "=C2*(1+D3)", "=D2*(1+E3)", "=E2*(1+F3)"], ["Growth", None, None, .1, .08, .07], ["Price rise", None, None, .02, .02, .02], ["Highest", None, None, None, None, "=MAX(D4:F4)"]]
+    p = saved(tmp_path, act(*rows))
+    msg = edit(p, {**GIVEN, "actuals": [{"cell": "D2", "value": 115}]})
+    f = formulas(p)
+    assert ("M", "D3") not in f and f["M", "D4"] == .02 and f["M", "E3"] == .08
+    assert names_cell(msg.partition("emptied")[2].partition(";")[0], "M", "D3") and names_cell(msg.partition("still hold the forecast")[2], "M", "D4")
+
+
+def test_no_figure_no_actual(tmp_path):
+    rows = [["Sales", 90, 100, "=C2*1.1", "=D2*1.1", "=E2*1.1"], ["Costs", 50, 60, "=C3*1.1", "=D3*1.1", "=E3*1.1"], ["Profit", *[f"={c}2-{c}3" for c in "BCDEF"]]]
+    p = saved(tmp_path, act(*rows))
+    assert "no figure is given for 2026" in refused(p, GIVEN)
+    assert "work themselves out" in refused(p, {**GIVEN, "actuals": [{"cell": "D4", "value": 40}]})
+
+
+def test_a_forecast_left_between_actual_years_is_said_and_so_is_an_input_nothing_reads(tmp_path):
+    rows = [["Sales", 90, 100, "=C2*(1+In!B2)", "=D2*(1+In!B3)", "=E2*(1+In!B4)"]]
+    p = saved(tmp_path, act(*rows, In=[["Input", "Value"], ["Growth 2026", .1], ["Growth 2027", .08], ["Growth 2028", .07]]))
+    msg = edit(p, {**GIVEN, "actual": "2027E", "actuals": [{"cell": "E2", "value": 130}]})
+    assert "2026E is still a forecast" in msg
+    assert names_cell(msg.partition("nothing reads this any more")[2].partition(";")[0].partition("\n")[0], "In", "B3") and formulas(p)["In", "B3"] == .08

@@ -392,15 +392,10 @@ def test_a_link_with_no_figure_given_stays_a_forecast(tmp_path):
 def test_the_figure_the_plan_starts_from_is_not_the_next_actual(tmp_path, link):
     def book():
         return AB.book(Start=[("Sales, 2025", 100), ("Costs, 2025", -60)], M=[["", "2025A", "2026E", "2027E"], ["Sales", link, "=B2*1.1", "=C2*1.1"], ["Costs", link.replace("1", "2"), "=-C2*0.6", "=-D2*0.6"], ["Net", "=B2+B3", "=C2+C3", "=D2+D3"]])
-    if link == "=Start!B$1":                          # this one moves with the periods: nothing stands in C1 yet, so nothing is linked to it
-        p = saved(tmp_path, book())
-        edit(p, {**ROLL, "periods": 0, "actual": "2026E"})
-        assert formulas(p)["M", "C2"] == "=B2*1.1"
-        return
     p = saved(tmp_path, book())
-    msg = edit(p, {**ROLL, "periods": 0, "actual": "2026E"})
-    f = formulas(p)
-    assert f["M", "C2"] == "=B2*1.1" and f["M", "C3"] == "=-C2*0.6" and names_cell(msg, "M", "C2") and f["Start", "B1"] == 100
+    assert "no figure is given for 2026E" in refused(p, {**ROLL, "periods": 0, "actual": "2026E"})       # Start holds the figures of 2025, so none came
+    if link == "=Start!B$1":                          # this one moves with the periods, so the next figure goes where it will look: Start!C1
+        return
     p = saved(tmp_path, book())
     edit(p, {**ROLL, "periods": 0, "actual": "2026E", "actuals": [{"sheet": "M", "cell": "C2", "value": 104}]})
     f = formulas(p)
