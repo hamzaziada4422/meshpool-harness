@@ -300,7 +300,8 @@ def _p24(n, sl, out):
                 head = tb.cell(0, ci).text.strip()
                 body = [ri for ri in range(1, len(rows)) if tb.cell(ri, 0).text.strip() or ci == 0]
                 full = [ri for ri in body if tb.cell(ri, ci).text.strip()]
-                if head and not any(tb.cell(ri, ci).text.strip() for ri in range(1, len(rows))):
+                if (head and not any(tb.cell(ri, ci).text.strip() for ri in range(1, len(rows)))
+                        and _nm(sh) not in ("Plan", "Plan from the right")):              # the bars and gates of a plan are shapes over its months
                     empty.append(f"the table column '{head[:30]}' is empty")
                 elif head and ci and len(full) * 2 >= len(body) and len(full) < len(body):   # a column filled in
                     # most rows, with holes (an actual-year column blank under its forecast rows is by design)

@@ -36,7 +36,7 @@ def instructions() -> str:
 # work as Claude Cowork and ChatGPT Work do); the slides engine only draws in a company look set up in Settings.
 KIND = {
     "presentation": ("a PowerPoint deck",
-                     "When they have a deck like it (last month's, a template), copy that file and change its "
+                     "When they have a deck like it (last month's, one to fill in), copy that file and change its "
                      "words, figures and charts with edit_office_file or python-pptx. Else write "
                      "one Python script with the page parts below. A slide is a .pptx, never a picture drawn with code; "
                      "a picture they want is made from it with convert_document."),

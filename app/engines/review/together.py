@@ -55,6 +55,8 @@ def load(path) -> Read | None:
             return r
         if ext == ".pptx":
             from pptx import Presentation
+
+            from engines.forge.rtl_table import as_read
             r = Read(p, "deck")
             for i, s in enumerate(Presentation(str(p)).slides, 1):
                 boxes = [x for x in _shapes(s.shapes) if x.has_text_frame and x.text_frame.text.strip()]
@@ -67,7 +69,7 @@ def load(path) -> Read | None:
                             r.lines.append((f"slide {i}", t, top is not None and x.shape_id == top.shape_id))
                 for x in _shapes(s.shapes):
                     if getattr(x, "has_table", False) and x.has_table:
-                        r.tables.append((f"slide {i}", [[c.text for c in row.cells] for row in x.table.rows]))
+                        r.tables.append((f"slide {i}", [[c.text for c in cells] for cells in as_read(x)]))
             return r
         if ext in (".xlsx", ".xlsm"):
             from openpyxl import load_workbook

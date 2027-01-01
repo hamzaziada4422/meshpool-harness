@@ -34,7 +34,7 @@ def test_a_right_figure_is_left_alone(tmp_path, figure):
 
 
 @pytest.mark.parametrize("figure", [
-    ("EUR 1,200", "1000 + 180"), ("EUR 2.50", "100 + 150"), ("40", "25 + 17"), ("9.4x", "62 / 6.6"), ("9.3x", "62 / 6.6"), ("EUR 5", "2026-12-31"),
+    ("EUR 1,200", "1000 + 180"), ("EUR 2.50", "100 + 150"), ("40", "25 + 17"), ("9.4x", "62 / 6.6"), ("EUR 5", "2026-12-31"),
     ("1.250", "1000 + 250"), ("12.500 EUR", "12000 + 500"), ("about EUR 5m", "2 + 2"), ("EUR 40k a year", "20 + 10"), ("5% lower", "-1 / 20"), ("-5%", "1 / 20"),
     ("two thirds", "1 / 3"), ("EUR 1.5 lakh", "100 + 50"), ("Phase 2: EUR 25", "5 * 4"), ("\u0664\u0660", "20 + 9")])
 def test_a_figure_that_may_be_right_or_reads_two_ways_is_left_alone(tmp_path, figure):
@@ -47,6 +47,12 @@ def test_a_figure_that_may_be_right_or_reads_two_ways_is_left_alone(tmp_path, fi
 def test_a_plain_figure_that_cannot_be_its_sum_is_told(tmp_path, figure, said):
     (what,) = _notes(tmp_path, figure)
     assert what.endswith(f"its sum gives {said} ({figure[1]})")
+
+
+def test_a_figure_rounded_to_another_last_digit_than_its_sum_gives_is_a_note_with_both(tmp_path):
+    """9.3x for 9.39 was left alone, as 2.1x for 2.0497 was in the blind comparison. It may be meant, so it is no fault."""
+    (what,) = _notes(tmp_path, ("9.3x", "62 / 6.6"))
+    assert "says 9.3x" in what and "which is 9.4x when rounded" in what and what.endswith("on purpose, it is right")
 
 
 def _limit(tmp_path, direction, bound, first, second):

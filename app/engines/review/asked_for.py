@@ -588,13 +588,15 @@ def _read(path) -> tuple[list[str], list]:
         return [b[2] for b in blocks if b[0] == "p"], [b[1] for b in blocks if b[0] == "t"]
     if ext == ".pptx":
         from pptx import Presentation
+
+        from engines.forge.rtl_table import as_read
         paras, tables = [], []
         for s in Presentation(str(path)).slides:
             for sh in s.shapes:
                 if sh.has_text_frame:
                     paras += [p.text for p in sh.text_frame.paragraphs if p.text.strip()]
                 elif getattr(sh, "has_table", False) and sh.has_table:
-                    tables.append([[c.text for c in r.cells] for r in sh.table.rows])
+                    tables.append([[c.text for c in cells] for cells in as_read(sh)])
         return paras, tables
     from openpyxl import load_workbook
     wb = load_workbook(str(path), read_only=True)

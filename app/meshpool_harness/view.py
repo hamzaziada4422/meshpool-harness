@@ -272,7 +272,8 @@ def _own_text(p: Path, shots: list) -> None:
                     if sh.shape_type == 6:
                         yield from words(sh.shapes)
                     elif getattr(sh, "has_table", False) and sh.has_table:
-                        yield from (" | ".join(c.text for c in r.cells) for r in sh.table.rows)
+                        from engines.forge.rtl_table import as_read
+                        yield from (" | ".join(c.text for c in cells) for cells in as_read(sh))
                     elif getattr(sh, "has_chart", False) and sh.has_chart:
                         from meshpool_harness.figures_match import shown_series
                         for pl in sh.chart.plots:

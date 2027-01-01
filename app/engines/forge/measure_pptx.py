@@ -261,7 +261,9 @@ def _chart_info(gf, slide_part) -> dict:
         except Exception:
             embedded = {"partname": None, "error": "externalData relationship does not resolve"}
     label_sizes = [int(s) / 100 for s in x.xpath(".//c:txPr//a:defRPr/@sz", namespaces=NS)]
-    return {"partname": str(part.partname), "types": types, "series": series, "categories": cats, "embedded": embedded,
+    texts = ["".join(p.itertext()) for p in x.iterfind(".//c:rich/a:p", NS)]          # the axis names, the title and the labels somebody wrote
+    texts += [v for tx in x.iterfind(".//c:ser/c:tx", NS) for v in tx.xpath(".//c:v/text()", namespaces=NS)] + cats
+    return {"partname": str(part.partname), "types": types, "texts": [t for t in texts if t.strip()], "series": series, "categories": cats, "embedded": embedded,
             "label_sizes": label_sizes, "formats": [f for f in x.xpath(".//c:numFmt/@formatCode", namespaces=NS)
                                                     if f and f != "General"],
             "srgb": len(x.findall(".//a:srgbClr", NS)),
@@ -435,7 +437,7 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
                 srgb_n += ci["srgb"]
                 scheme_n += ci["scheme"]
                 srgb_vals.update(ci["srgb_values"])
-                srec["role"] = "chart"
+                srec["role"], srec["chart_texts"] = "chart", ci["texts"]
             elif uri == TABLE_URI:
                 rec["tables"] += 1
                 words = sum(len(c.text.split()) for r in sh.table.rows for c in r.cells)

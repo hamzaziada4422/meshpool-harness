@@ -809,6 +809,14 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                     return True
                 held = [[i for i, sh in enumerate(texts) if sh["x"] <= (t[0] + t[2]) / 2 <= sh["x"] + sh["w"]
                          and sh["y"] <= (t[1] + t[3]) / 2 <= sh["y"] + sh["h"]] for t in (a, b)]
+                for k, t in enumerate((a, b)):               # a title's box has room for a second line and reaches over the text under it
+                    if len(held[k]) > 1:                     # Arabic comes back with some letters in another order, and a word can be cut
+                        has = {i: {w for w in re.findall(r"\w+", t[4]) if w in texts[i]["text"] or sorted(w) in map(sorted, re.findall(r"\w+", texts[i]["text"]))}
+                               for i in held[k]}
+                        best = max(has.values(), key=len)    # two texts on each other can come back as one piece with the words of both
+                        held[k] = [i for i in held[k] if len(has[i]) == len(best) or has[i] - best]
+                        if best and all(has[i] == best for i in held[k]) and len({texts[i]["text"] for i in held[k]}) > 1:     # a title that has the words of the heading under it
+                            held[k] = [min(held[k], key=lambda i: texts[i]["w"] * texts[i]["h"])]
                 return len(held[0]) == 1 and held[0] == held[1]
             for i in range(len(boxes)):
                 a = boxes[i]
@@ -853,7 +861,7 @@ def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict
     so it covers the chart text and the declared overlays the box checks skip. Never breaks validation."""
     from . import render_qa
     try:
-        frames = [[(sh["x"], sh["y"], sh["w"], sh["h"], sh["role"]) for sh in s["shapes"]
+        frames = [[(sh["x"], sh["y"], sh["w"], sh["h"], sh["role"], tuple(sh.get("chart_texts") or ())) for sh in s["shapes"]
                    if sh["x"] is not None and sh["role"] in ("chart", "table")] for s in m["slides"]]
         pills = {render_qa.label_key(sh["text"]) for s in m["slides"] for sh in s["shapes"]
                  if sh["text"] and sh["name"].startswith(_PILL)} | {""}

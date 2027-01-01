@@ -1,6 +1,7 @@
 """A new deck is written by the model itself, in one script, with the page parts of defaults/skills/slides, and it looks at
 its own pages (owner, 26 Dec 2026: "copy as much as we can from" Claude Cowork and ChatGPT Work). Until then this file
 said that every such script is refused and the slides engine builds the deck."""
+import inspect
 import re
 import json
 import os
@@ -18,7 +19,7 @@ from meshpool_harness.agent import toolset as TS
 
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "defaults" / "skills" / "slides"))
-from deck import Deck  # noqa: E402
+from deck import Deck, Page  # noqa: E402
 
 ASK = "Make me a 6 slide board deck on the third quarter from these accounts"
 
@@ -49,10 +50,11 @@ def test_every_call_in_the_note_works_as_written(tmp_path):
     """What the note shows the model is run as it stands, so the two cannot drift apart."""
     note = CHAT.file_note(["presentation"], ASK)
     lines = [x for x in note.splitlines() if x.startswith(("import os", "d = Deck", "f = ", "d.cover", "Boxes", "p.", "p.bridge"))]
-    code = "\n".join(lines[:-1]).replace("Boxes: ", "").replace(", series, title=\"\", fmt=\"\"", ", series")
+    code = "\n".join(lines[:-1]).replace("Boxes: ", "")
+    code = code.replace('"Price cost"), ..)', '"Price cost"), ("The lease ends", "No penalty is due"))')         # one reason is no list of reasons
     code = code.replace('"Budget": [..]', '"Budget": [3, 4]').replace('"Actual": [..]', '"Actual": [2, 5]').replace(', ".."', ', "Costs"')
-    code = code.replace(', ..)', ')').replace('"By 12 May"', '"By 12 May"').replace("; p.picture(b, file, about=\"\")", "")
-    head = "title, under, names, series, rows = 'T', 'U', ['A', 'B'], {'Cash': [1, 2]}, [['Item', 'EUR'], ['Rent', '4.0']]\n"
+    code = re.sub(r", \.\.([)\]}])", r"\1", code).replace("; p.picture(b, file, about=\"\")", "")
+    head = "title, under, names, series, rows = 'T', 'U', ['2023', '2024'], {'Cash': [1, 2]}, [['Item', 'EUR'], ['Rent', '4.0']]\n"
     import openpyxl
     wb = openpyxl.Workbook()                                  # the note takes figures from cells of the person's workbook
     wb.active.title = "Q2"
@@ -216,8 +218,14 @@ def test_an_arabic_page_reads_from_the_right_here_and_in_powerpoint(tmp_path):
     assert chart.category_axis.reverse_order                                       # the first company stands at the right
     drawn = for_libreoffice(f, tmp_path / "x" if (tmp_path / "x").mkdir() else tmp_path / "x")
     rows = lambda q: [[c.text for c in r.cells] for s in Presentation(str(q)).slides[0].shapes if s.has_table for r in s.table.rows]   # noqa: E731
-    assert rows(f)[0] == ["الشركة", "العائد"] and rows(drawn)[0] == ["العائد", "الشركة"]
-    assert drawn != f and b"rtl" not in etree.tostring(next(s for s in Presentation(str(drawn)).slides[0].shapes if s.has_table)._element.graphic.graphicData.tbl.tblPr)
+    assert rows(f)[0] == rows(drawn)[0] == ["العائد", "الشركة"]                         # a table of the kit is turned already, and is not turned twice
+    theirs = Presentation(str(f))                                                      # one that PowerPoint marks: a copy is turned for LibreOffice
+    next(s for s in theirs.slides[0].shapes if s.has_table).table._tbl.tblPr.set("rtl", "1")
+    theirs.save(str(tmp_path / "theirs.pptx"))
+    (tmp_path / "y").mkdir()
+    drawn = for_libreoffice(tmp_path / "theirs.pptx", tmp_path / "y")
+    assert rows(drawn)[0] == ["الشركة", "العائد"]
+    assert b"rtl" not in etree.tostring(next(s for s in Presentation(str(drawn)).slides[0].shapes if s.has_table)._element.graphic.graphicData.tbl.tblPr)
     shot = tmp_path / "p.png"
     view._own_text(f, [("page 1 of 1", shot)])
     assert "التوزيعات أعلى من النقد في شركة واحدة" in view.texts[shot] and "القصر | 6.3%" in view.texts[shot] and "العائد: 6.3, 6.1" in view.texts[shot]
@@ -315,8 +323,19 @@ def test_the_last_figures_of_two_near_lines_do_not_cover_each_other():
     d = Deck()
     p = d.page("Spreads narrow")
     ch = p.line(p.body, Q, {"Large": [5.6, 5.3, 5.1, 4.9], "Middle": [6.1, 5.7, 5.4, 5.1], "Small": [6.9, 6.7, 6.4, 6.2]})
+    # since each line says its name at its end, both stand to the right of it: what counts is how far apart they are drawn
+    y, h = (float(ch._chartSpace.find(".//" + qn("c:plotArea") + "/" + qn("c:layout") + "/" + qn("c:manualLayout") + "/" + qn(k)).get("val")) for k in ("c:y", "c:h"))
+    high, low, at = ch.value_axis.maximum_scale, ch.value_axis.minimum_scale, []
+    for s in ch.plots[0].series:
+        lab = next(x for x in s._element.iter(qn("c:dLbl")) if x.find(qn("c:idx")).get("val") == "3")
+        moved = lab.find(qn("c:layout") + "/" + qn("c:manualLayout") + "/" + qn("c:y"))
+        assert s.points[3].data_label.position == P.RIGHT and lab.find(qn("c:showSerName")).get("val") == "1"
+        at.append((y + h * (high - s.values[3]) / (high - low) + (0 if moved is None else float(moved.get("val")))) * p.body.h)
+    assert at[0] - at[1] >= 12 * 1.2 / 72 and at[1] - at[2] >= 12 * 1.2 / 72, at
+    # with names too long for that there is a legend, and the lower of the two figures stands under its line as before
+    ch = d.page("Spreads narrow again").line(p.body, Q, {f"{n} loans to clients of the bank in all of the regions": v for n, v in {"Large": [5.6, 5.3, 5.1, 4.9], "Middle": [6.1, 5.7, 5.4, 5.1], "Small": [6.9, 6.7, 6.4, 6.2]}.items()})
     at = [s.points[3].data_label.position for s in ch.plots[0].series]
-    assert at[0] == P.BELOW and at[1] != P.BELOW, at
+    assert ch.has_legend and at[0] == P.BELOW and at[1] != P.BELOW, at
 
 
 def test_what_stands_under_a_short_panel_moves_up_and_its_chart_grows(tmp_path):
@@ -327,7 +346,7 @@ def test_what_stands_under_a_short_panel_moves_up_and_its_chart_grows(tmp_path):
     p.bars(low, Q, {"Cash": [5, 4, 3, 6]}, title="Cash, EUR million")
     end = low.y + low.h
     d.save(tmp_path / "x.pptx")
-    panel, chart = (next(x for x in p.slide.shapes if x.name == n) for n in ("Panel", "Chart"))
+    panel, chart = (next(x for x in p.slide.shapes if x.name == n) for n in ("Text", "Chart"))
     name = next(x for x in p.slide.shapes if x.name == "Chart title")                   # over the chart since every chart says what it shows
     gap = (name.top - panel.top - panel.height) / 914400
     assert 0.3 < gap < 0.4 and abs((chart.top + chart.height) / 914400 - end) < 0.02, gap
@@ -437,7 +456,7 @@ def test_a_sheet_to_print_is_upright_and_the_next_deck_is_wide_again(tmp_path):
 # ------------------------------------------------------------------ one look for every page (owner, 27 Dec 2026)
 def _boxes(p):
     return [(x.name, x.left / 914400, x.top / 914400, (x.left + x.width) / 914400, (x.top + x.height) / 914400)
-            for x in p.slide.shapes if not x.is_placeholder and x.name != "Source"]
+            for x in p.slide.shapes if not x.is_placeholder and x.name not in ("Source", "Panel")]     # a panel is drawn behind its words
 
 
 def _case(d):
@@ -543,7 +562,7 @@ def test_a_bridge_shows_the_places_its_reader_needs_and_adds_up_as_rounded(steps
     assert any("add up" in w for _, w in d.faults) is fault
 
 
-@pytest.mark.parametrize("name,v,fmt,shown", [("Hurdle 20%", 20.0, "0.0", "Hurdle 20%"), ("Hurdle 20%", 0.2, "0%", "Hurdle 20%"), ("Limit", 6.5, '0.0"x"', "Limit 6.5x"), ("Limit 2027", 6.5, "0.0", "Limit 2027 6.5")])
+@pytest.mark.parametrize("name,v,fmt,shown", [("Hurdle 20%", 20.0, "0.0", "Hurdle 20%"), ("Hurdle 20%", 0.2, "0%", "Hurdle 20%"), ("Limit", 6.5, '0.0"x"', "Limit 6.5x"), ("Limit 2027", 6.5, "0.0", "Limit 2027: 6.5")])
 def test_the_name_of_a_limit_says_its_figure_once(name, v, fmt, shown):
     d = Deck()
     p = d.page("Under the hurdle", source="Model")
@@ -628,11 +647,13 @@ def test_a_legend_of_two_lines_is_not_pinned_onto_the_axis_and_crowded_figures_a
         d = Deck()
         p = d.page("Offer 0.38 shares and not 0.42", source="Model")
         getattr(p, kind)(p.body.cols(3, 2)[1], names, series, title="Premium against savings")
-        pinned = p.slide.shapes[-1].chart.legend._element.find(".//" + qn("c:manualLayout")) is not None
+        chart = p.slide.shapes[-1].chart
+        pinned = chart.has_legend and chart.legend._element.find(".//" + qn("c:manualLayout")) is not None
         d.save(os.devnull)
-        return pinned, any("run into each other" in w for _, w in d.faults)
+        return pinned if chart.has_legend else None, any("run into each other" in w for _, w in d.faults)
     assert drawn("line", {"Value of savings": [281.4] * 5, "Premium over undisturbed value": premium}) == (False, False)
-    assert drawn("line", {"Savings": [281, 280, 282, 281, 280], "Premium": premium}) == (True, False)
+    assert drawn("line", {"Value of all savings": [281, 280, 282, 281, 280], "Premium in all": premium}) == (True, False)
+    assert drawn("line", {"Savings": [281, 280, 282, 281, 280], "Premium": premium}) == (None, False)          # short names stand at the ends of their lines
     assert drawn("bars", {"Savings": [281, 280, None, 281, 280], "Premium": premium}) == (True, False)
     four = {"A": [281, 280, 282, 281, 280], "B": premium, "C": [100, 120, 130, 140, 150], "D": [50, 50, 50, 50, 60]}
     assert drawn("bars", four) == (True, True)

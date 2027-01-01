@@ -118,11 +118,13 @@ def _title_shape(slide, parts):
 def _lines(sh) -> list[str]:
     try:
         if getattr(sh, "has_table", False) and sh.has_table:
-            return [", ".join(c for c in (" ".join(x.text.split()) for x in row.cells) if c) for row in sh.table.rows]
+            from engines.forge.rtl_table import as_read
+            return [", ".join(c for c in (" ".join(x.text.split()) for x in row) if c) for row in as_read(sh)]
         if getattr(sh, "has_chart", False) and sh.has_chart:
+            from meshpool_harness.figures_match import shown_series
             plot = sh.chart.plots[0]
             cats = [str(c) for c in plot.categories]
-            return [f"{s.name}: " + ", ".join(f"{c} {v:g}" for c, v in zip(cats, s.values) if v is not None) for s in plot.series]
+            return [f"{s.name}: " + ", ".join(f"{c} {v:g}" for c, v in zip(cats, s.values) if v is not None) for s in shown_series(plot)]
         return _text(sh).split("\n")
     except Exception as e:  # noqa: BLE001 - one odd shape is skipped, never the slide
         swallowed(e, "page_words.shape")

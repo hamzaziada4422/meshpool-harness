@@ -11,7 +11,7 @@ from pptx.util import Emu
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "defaults" / "skills" / "slides"))
 import deck as D  # noqa: E402
-from deck import MAIN, MARK, MIN, TABLE_MIN, TINT, Deck  # noqa: E402
+from deck import DARK, INK, MAIN, MARK, MIN, MUTED, TABLE_MIN, TINT, Deck  # noqa: E402
 
 
 def _box_in(sh):
@@ -85,9 +85,10 @@ def test_compare_reopens_editable_table_and_made(tmp_path):
     assert all(not run.font.bold for run in t.cell(0, 3).text_frame.paragraphs[0].runs)
 
 
-def test_compare_pick_by_zero_and_hue_override(tmp_path):
+@pytest.mark.parametrize("hue,drawn", [(MAIN, MAIN), (MARK, DARK)], ids=["a colour that reads on the tint", "one of 3.9 to 1"])
+def test_compare_pick_by_zero_and_hue_override(tmp_path, hue, drawn):
     d = Deck()
-    hues = {"Alpha": MARK, "Beta": MAIN}
+    hues = {"Alpha": hue, "Beta": MARK}
     d._hue = lambda name: hues.get(name)
     p = d.page("Alpha wins on speed and total cost", source="Project review, 2027")
     rows = [
@@ -104,13 +105,13 @@ def test_compare_pick_by_zero_and_hue_override(tmp_path):
     assert d.save(out) == []
 
     t = next(sh.table for sh in Presentation(str(out)).slides[0].shapes if sh.has_table)
-    # Column 1 (option 0) is tinted and bold; header colors come from _hue.
+    # Column 1 (option 0) is tinted and bold, in its own colour where that reads. The others are ink: a red name beside the pick reads as a warning.
     assert t.cell(0, 1).fill.type == MSO_FILL.SOLID
     assert t.cell(0, 1).fill.fore_color.theme_color == TINT
     assert t.cell(0, 2).fill.type != MSO_FILL.SOLID
     assert t.cell(0, 1).text_frame.paragraphs[0].runs[0].font.bold is True
-    assert t.cell(0, 1).text_frame.paragraphs[0].runs[0].font.color.theme_color == MARK
-    assert t.cell(0, 2).text_frame.paragraphs[0].runs[0].font.color.theme_color == MAIN
+    assert t.cell(0, 1).text_frame.paragraphs[0].runs[0].font.color.theme_color == drawn
+    assert t.cell(0, 2).text_frame.paragraphs[0].runs[0].font.color.theme_color == INK
 
 
 def test_compare_without_pick_and_four_options(tmp_path):
@@ -174,7 +175,7 @@ def test_compare_rtl_puts_criteria_on_right_and_a4(tmp_path):
 
     sl = Presentation(str(out)).slides[0]
     gf = next(sh for sh in sl.shapes if sh.has_table)
-    assert gf.table._tbl.tblPr.get("rtl") == "1"
+    assert gf.table._tbl.tblPr.get("rtl") is None and opts[0] in gf.table.cell(0, 2).text        # the columns are written from the right, see test_deck_look_joined.py
     x, y, w, h = _box_in(gf)
     assert x >= -0.01 and x + w <= D.W + 0.01 and y + h <= D.H - 0.55 + 0.02
 
@@ -308,9 +309,9 @@ def test_timeline_positions_even_distances_no_overlap_and_names(tmp_path, n, rtl
         assert sh._element.find(qn("p:style")) is None
         assert sh.line.fill.type == MSO_FILL.BACKGROUND
 
-    # Key item (index 1) stands out in MARK; others in MAIN.
+    # The key date (index 1) has the one accent of the deck, the others are grey: on a page only what matters has colour.
     for i, m in enumerate(markers):
-        assert m.fill.fore_color.theme_color == (MARK if i == 1 else MAIN)
+        assert m.fill.fore_color.theme_color == (MAIN if i == 1 else MUTED)
 
     # Every shape stays inside the slide and above the source line.
     for sh in [*lines, *markers, *dates, *texts]:

@@ -237,6 +237,48 @@ def test_a_right_to_left_table_cell(arabic):
     same(b, arabic, changed=[2])
 
 
+def test_a_cell_of_a_table_the_kit_wrote_from_the_right_is_counted_as_it_is_read(arabic):
+    """The reader shows the name of the row as column 1, and the kit writes it last. Column 2 of 3 is the same either way, 1 and 3 are not."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "defaults" / "skills" / "slides"))
+    from deck import Deck
+    from engines.forge import read_through
+    from engines.review import asked_for, together
+    from meshpool_harness.docread import extract
+    from meshpool_harness.ui import page_words
+    d = Deck(rtl=True)
+    p = d.page("باعت ليدز أقل من العام الماضي", source="الحسابات 2026")
+    p.table(p.body, [["الموقع", "2025", "2026"], ["ليدز", "4.1", "3.2"], ["هال", "5.0", "5.6"]])
+    kit = arabic.parent / "Kit.pptx"
+    d.save(kit)
+    edit(kit, {"op": "set_table_cell", "slide": 1, "row": 2, "col": 3, "text": "3.3"}, {"op": "set_table_cell", "slide": 1, "row": 3, "col": 1, "text": "يورك"})
+    assert "| ليدز | 4.1 | 3.3 |" in extract(str(kit)) and "| يورك | 5.0 | 5.6 |" in extract(str(kit))
+    want = [["الموقع", "2025", "2026"], ["ليدز", "4.1", "3.3"], ["يورك", "5.0", "5.6"]]
+    assert asked_for._read(kit)[1] == [want] and [t for _, t in together.load(kit).tables] == [want]
+    assert "ليدز | 4.1 | 3.3" in repr(read_through.pages(kit))
+    assert "ليدز, 4.1, 3.3" in page_words._lines(next(s for s in Presentation(str(kit)).slides[0].shapes if s.has_table))
+
+
+@pytest.mark.parametrize("new,names_stay", [
+    ({"Debt": [12, 5.5, 5.2, 4.8], "Limit 5.0": [5.0] * 4}, False), ({"Debt": [6, 5.5, 5.2, 4.8], "Limit 4.0": [4.0] * 4}, False), ({"Debt": [6, 5.4, 5.1, 4.7], "Limit 5.0": [5.0] * 4}, True)],
+    ids=["a higher bar", "another limit", "the same height"])
+def test_new_figures_in_a_chart_of_the_kit_are_not_cut_off_and_no_old_name_stays(board, new, names_stay):
+    """The kit sets the top of the axis and writes "Limit 5.0" beside its line. A bar of 12 ended at 6.4, and the name stood where the line had been."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "defaults" / "skills" / "slides"))
+    from deck import Deck
+    d = Deck()
+    p = d.page("Debt stays above the limit for two years more", source="Accounts 2026")
+    p.bars(p.body, ["2023", "2024", "2025", "2026"], {"Debt": [6, 5.5, 5.2, 4.8], "Limit": [5.0] * 4}, title="Debt, EUR m")
+    kit = board.parent / "Kit.pptx"
+    d.save(kit)
+    edit(kit, {"op": "set_chart_data", "slide": 1, "series": new})
+    slide = slides(kit)[0]
+    chart = next(s.chart for s in slide.shapes if s.has_chart)
+    top = chart.value_axis.maximum_scale
+    assert top is None or top >= max(new["Debt"])
+    assert ("Names" in [s.name for s in slide.shapes]) is names_stay and chart.has_legend is not names_stay
+    assert [s.name for plot in chart.plots for s in plot.series] == list(new)
+
+
 def test_chart_data_changes_in_the_chart_and_in_its_workbook(board):
     b = F.slide_bytes(board)
     edit(board, {"op": "set_chart_data", "slide": 3, "categories": ["Q1", "Q2", "Q3", "Q4"],
@@ -408,6 +450,62 @@ def test_an_arabic_deck_is_translated_to_english_and_reads_left_to_right(arabic)
     assert words(s) == ["Third quarter results", "Sales rose 12%", "Edita leads the market"]
     assert not any(p.get("rtl") == "1" for p in s._element.iter(qn("a:pPr")))
     same(b, arabic, changed=[1])
+
+
+def test_a_table_the_kit_wrote_from_the_right_is_turned_back_for_english(tmp_path, arabic):
+    """The deck kit writes the columns of an Arabic table from the right and sets no mark, so a translation has to turn them."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "defaults" / "skills" / "slides"))
+    from deck import Deck
+    d = Deck(rtl=True)
+    p = d.page("باعت ليدز أقل من العام الماضي", source="الحسابات 2026")
+    p.table(p.body, [["الموقع", "المبيعات"], ["ليدز", "3.2"], ["هال", "5.6"]])
+    d.save(arabic.parent / "Kit.pptx")
+    texts = {"الموقع": "Site", "المبيعات": "Sales", "ليدز": "Leeds", "هال": "Hull", "باعت ليدز أقل من العام الماضي": "Leeds sold less than last year"}
+    O.edit_office_file("Kit.pptx", [{"op": "translate", "language": "en", "texts": texts}])
+    table = next(x for x in slides(arabic.parent / "Kit.pptx")[0].shapes if x.has_table)
+    assert table.name == "Table" and table._element.graphic.graphicData.tbl.tblPr.get("rtl") != "1"
+    assert [[c.text for c in r.cells] for r in table.table.rows] == [["Site", "Sales"], ["Leeds", "3.2"], ["Hull", "5.6"]]
+
+
+def _kit_deck(folder, rtl=True):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "defaults" / "skills" / "slides"))
+    from deck import Deck
+    d = Deck(rtl=rtl)
+    say = (lambda ar, en: ar) if rtl else (lambda ar, en: en)
+    p = d.page(say("باعت ليدز أقل من العام الماضي", "Leeds sold less than last year"), source="2026")
+    p.table(p.body, [[say("الموقع", "Site"), "2025", "2026"], [say("ليدز", "Leeds"), "4.1", "3.2"], [say("هال", "Hull"), "5.0", "5.6"]])
+    p = d.page(say("الانتقال ينتهي في مارس", "The move ends in March"), source="2026")
+    p.plan(p.body, {say("المواقع", "Sites"): [(say("نقل المخزون", "Move the stock"), say("يناير", "January"), say("مارس", "March"), "Ada"),
+                                              (say("توقيع العقد", "Sign the lease"), say("يناير", "January"), say("فبراير", "February"), "Sam")]})
+    d.save(folder / "Kit.pptx")
+    return folder / "Kit.pptx"
+
+
+def test_the_reader_warns_where_the_kit_turned_the_columns_and_a_cell_is_set_as_it_is_read(board):
+    """The guide sent an edit of an Arabic deck to python-pptx, where cell(1, 2) of | ليدز | 4.1 | 3.2 | is the name of the row."""
+    kit = _kit_deck(board.parent)
+    text, _ = O._read_document_now(str(kit))
+    assert text.startswith("(A table of this deck is stored with its columns from the right") and "edit_office_file, set_table_cell" in text and "| ليدز | 4.1 | 3.2 |" in text
+    edit(kit, {"op": "set_table_cell", "slide": 1, "row": 2, "col": 3, "text": "3.3"}, {"op": "set_table_cell", "slide": 2, "row": 3, "col": 2, "text": "نقل الأرشيف"})
+    text, _ = O._read_document_now(str(kit))
+    assert "| ليدز | 4.1 | 3.3 |" in text and "| نقل الأرشيف | Sam |" in text             # the plan is read from its first column too
+    for other in (board, _kit_deck(board.parent, rtl=False)):
+        assert "stored with its columns" not in O._read_document_now(str(other))[0]
+
+
+@pytest.mark.parametrize("rtl", [True, False])
+def test_the_bars_of_a_translated_plan_stay_over_their_months(board, rtl):
+    """The bars are shapes over the table. Its columns changed places without them."""
+    kit = _kit_deck(board.parent, rtl)
+    def grid():
+        return next(x for x in slides(kit)[1].shapes if x.has_table)
+    was = grid()
+    column = [was.table.cell(i, len(was.table.columns) - 2 if rtl else 1).text for i in range(len(was.table.rows))]
+    edit(kit, {"op": "translate", "slides": [2], "language": "en" if rtl else "ar", "texts": {"نقل المخزون": "Move the stock"} if rtl else {"Move the stock": "نقل المخزون"}})
+    now = grid()
+    assert now.name == was.name and now.table._tbl.tblPr.get("rtl") in (None, "0")
+    got = [now.table.cell(i, len(now.table.columns) - 2 if rtl else 1).text for i in range(len(now.table.rows))]
+    assert [g == c for g, c in zip(got, column)].count(False) == 1 and ("Move the stock" if rtl else "نقل المخزون") in got
 
 
 def test_each_step_sees_the_deck_as_the_last_one_left_it(board):

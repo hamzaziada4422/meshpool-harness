@@ -45,7 +45,7 @@ def _hide(page):
 
 
 def test_outline_stores_json_story_replaces_and_documents():
-    assert PROOFS == ("numbers", "bars", "line", "bridge", "table", "compare", "timeline", "steps", "picture", "text")
+    assert PROOFS == ("numbers", "bars", "line", "scatter", "bridge", "table", "compare", "reasons", "case", "plan", "timeline", "steps", "picture", "text")
     assert Deck.outline.__doc__ and "answer" in Deck.outline.__doc__ and "pages" in Deck.outline.__doc__
 
     d = Deck()
@@ -57,7 +57,7 @@ def test_outline_stores_json_story_replaces_and_documents():
     assert len(d.story["pages"]) == len(PROOFS)
     assert d.story["pages"][0] == {"title": "Page 0 proves one clear point here", "proof": "numbers", "figures": ["fig_0"]}
     assert d.story["pages"][1] == {"title": "Page 1 proves one clear point here", "proof": "bars", "figures": []}
-    assert d.story["pages"][3] == {"title": "Page 3 proves one clear point here", "proof": "bridge", "figures": []}
+    assert d.story["pages"][3] == {"title": "Page 3 proves one clear point here", "proof": "scatter", "figures": []}
     assert json.loads(json.dumps(d.story)) == d.story
 
     # Calling outline() again replaces the first outline completely.
