@@ -1550,8 +1550,29 @@ def undo_covers(path, root) -> str:
 _OFFICE_ENDS = r"\.(?:pptx?|pptm|docx?|docm|xlsx?|xlsm|xlsb|odp|odt|ods|rtf)"
 _OFFICE_FILE = re.compile(r"[^\s'\"<>|;&()]+" + _OFFICE_ENDS + r"\b", re.I)
 # a command that can replace or rewrite a file it names: copy or move over it, redirect into it, or a script that saves
-_REWRITES = re.compile(r"(?:^|[\s;&|(])(?:cp|mv|tee|dd|install|rsync|ln|truncate|soffice|libreoffice|unoconv|pandoc)(?=\s)"
+_REWRITES = re.compile(r"(?:^|[\s;&|(])" + _IN_BIN + r"(?:cp|mv|tee|dd|install|rsync|ln|truncate|soffice|libreoffice|unoconv|pandoc)(?=\s)"
                        r"|\.save\s*\(|\bto_excel\b|\bsave_as\b|\bSaveAs\b|open\([^)]*['\"][wa]b?\+?['\"]", re.I)
+
+
+# the same in cmd and PowerShell, at the start of a command
+_WIN_REWRITES = re.compile(r"(?:^|[;&|({\n])\s*(?:copy|move|xcopy|robocopy|ren|rename|cpi|mi|(?:copy|move|rename)-item|out-file|set-content)(?=\s)", re.I)
+_ONLY_SAYS = frozenset("echo printf grep egrep fgrep rg".split())
+
+
+def _inner_scripts(cmd: str, deep: int = 4):
+    """(script, whether cmd or PowerShell runs it) for the command and each one a shell in it is started with, also behind env,
+    sudo, timeout or xargs, and one inside another: a quote stands before its first word, so no pattern for a command sees it."""
+    yield cmd, WC.outer_shell() == "ps"
+    for seg in _segments(cmd) if deep and re.search(r"sh\b|\beval\b|\bcmd\b|powershell", cmd, re.I) else ():
+        w = words_of(seg) or []
+        if w and _prog_name(w[0]) in _ONLY_SAYS:
+            continue
+        for i, x in enumerate(w):
+            inner = inner_script([x.lstrip("({!`$"), *w[i + 1:]])
+            if inner:
+                win = _prog_name(x).lower() in ("cmd", "powershell", "pwsh")
+                yield from ((s, v or win and s == inner) for s, v in _inner_scripts(inner, deep - 1))
+                break
 
 
 def office_lock(path) -> bool:
@@ -1569,8 +1590,16 @@ def open_office_write(cmd: str, root, cwd=None) -> str:
     """The open Office file a command may overwrite ("" for none): persona run, 0.0.18, `cp new.pptx Q3.pptx` replaced
     the deck the user had open in PowerPoint, without a question once ordinary work stopped asking. Such a command
     asks again; a command that only reads the open file does not."""
-    if not cmd or not (writes(cmd) or _REWRITES.search(cmd)):
-        return ""
+    for script, win in _inner_scripts(cmd) if cmd else ():
+        if writes(script) or _REWRITES.search(script) or win and _WIN_REWRITES.search(script):
+            name = _open_in_command(cmd, root, cwd) or (_open_in_command(script, root, cwd) if script != cmd else "")
+            if name:
+                return name
+    return ""
+
+
+def _open_in_command(cmd: str, root, cwd=None) -> str:
+    """The open Office file the command names, or ""."""
     for m in _OFFICE_FILE.finditer(cmd):
         v = os.path.expanduser(m.group(0).strip("'\""))
         f = v if os.path.isabs(v) else os.path.join(str(cwd or root), v)
