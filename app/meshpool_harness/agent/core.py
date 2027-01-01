@@ -8104,7 +8104,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 last, msg = e, str(e)
                 if sent:                                   # QA report: a failed request still counts as a call
                     usage.record_failed(body["model"], base=base, source=self._src(), task=task, reservation=res,
-                                        why=msg[:120])
+                                        why=usage.failed_why(e))
                 if step_effort:
                     from meshpool_harness.core import modelcaps as MC
                     if MC.drop_step_effort(body, msg, base, body["model"]):

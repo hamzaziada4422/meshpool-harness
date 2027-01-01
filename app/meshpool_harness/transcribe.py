@@ -84,8 +84,15 @@ class SpendingLimit(RuntimeError):
         super().__init__("The spending limit is reached, so the recording was not read.")
 
 
+class CutOff(RuntimeError):
+    """The model stopped at its longest answer: `text` is what it wrote until then, the end of the part is missing."""
+    def __init__(self, text: str):
+        super().__init__("the model stopped at its longest answer")
+        self.text = text
+
+
 class PartialTranscript(str):
-    """A transcript that lacks a part: the spending limit was reached, or the service did not read it."""
+    """A transcript that lacks a part: the spending limit was reached, the service did not read it, or its text was cut off."""
 
 
 def set_transport(chat=None, stt=None) -> None:
@@ -289,7 +296,7 @@ def _hold(model, base, mp3, prompt=""):
     except usage.BudgetExceeded:
         raise SpendingLimit() from None
     with res, usage.bind(task or False):
-        yield task, res
+        yield task, res, most
 
 
 _BUSY = {"until": 0.0}         # the usage file was in use: until then no part waits for it
@@ -298,7 +305,7 @@ _BUSY = {"until": 0.0}         # the usage file was in use: until then no part w
 def _count(model, base, key, reply, held, *, failed=""):
     from meshpool_harness.core import endpoint as EP, usage
     from meshpool_harness.core.swallowed import swallowed
-    task, res = held
+    task, res, most = held
     try:
         reply = reply if isinstance(reply, dict) else {}
         raw: dict = {}
@@ -329,11 +336,13 @@ def _count(model, base, key, reply, held, *, failed=""):
                 break
         read = usage.normalize(raw)
         known = read["in"] or read["out"]
-        if failed and not known and not extra:                               # with figures it was paid for all the same
+        refused = failed and not _stopped(reply)                             # a longest answer without words was paid for
+        if refused and not known and not extra:                              # and so was one with figures
             usage.record_failed(model, base=base, source="audio", task=task, reservation=res, why=failed)
             return
-        if not known:
-            extra.update({"in": 0, "est": False, "cost": None, "budget_cost": 0.0,
+        if not known:                                                        # no amount is made up in the list, but the limit
+            extra.update({"in": 0, "est": False, "cost": None,                # counts what was held for it, not for a refusal
+                          "budget_cost": 0.0 if refused else most,
                           "price_src": "unknown", "peak_hour": False, "saved": None})
         usage.record(model, raw, base=base, source="audio", task=task, reservation=res, extra=extra,
                      served=str(reply.get("model") or ""))
@@ -345,6 +354,14 @@ def _count(model, base, key, reply, held, *, failed=""):
                 _BUSY["until"] = time.monotonic() + 60
     except Exception as e:  # noqa: BLE001 - a transcript survives an accounting error
         swallowed(RuntimeError(EP.redact_key(f"{type(e).__name__}: {e}", key)), "transcribe._count")
+
+
+def _stopped(reply) -> bool:
+    """Whether the model stopped at its longest answer."""
+    try:
+        return str(reply["choices"][0].get("finish_reason")).lower() in ("length", "max_tokens")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return False
 
 
 def _said(reply, chat):
@@ -383,7 +400,10 @@ def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT)
         raise RuntimeError("the model's answer had no transcript") from None
     if isinstance(txt, list):
         txt = _said(rep, True) or ""
-    return EP.redact_key(str(txt).strip(), key)
+    txt = EP.redact_key(str(txt).strip(), key)
+    if _stopped(rep):
+        raise CutOff(txt)
+    return txt
 
 
 def _post_stt(model: str, mp3: bytes, language: str = "") -> str:
@@ -543,7 +563,8 @@ def transcribe(path, language: str = "", progress=None) -> str:
             cache = _cache_file(p, how, model, language)
             if cache.is_file():
                 STATS["cached"] += 1
-                return cache.read_text(encoding="utf-8")
+                text = cache.read_text(encoding="utf-8")
+                return PartialTranscript(text) if text.startswith(PART_MARK) else text
         except OSError:
             cache = None
     secs = duration(p, exe)
@@ -556,6 +577,7 @@ def transcribe(path, language: str = "", progress=None) -> str:
         texts: list[str] = [""] * len(parts)
         errors: list[str] = []
         limits: list[int] = []
+        cut: list[int] = []
         done = [0]
 
         def one(i: int) -> None:
@@ -570,8 +592,12 @@ def transcribe(path, language: str = "", progress=None) -> str:
             except SpendingLimit:
                 raise
             except Exception as e:  # noqa: BLE001 - one piece failing is named in the transcript
-                errors.append(f"{stamp(i * PIECE_SECONDS)}: {e}")
-                t = "[this part could not be transcribed]"
+                if isinstance(e, CutOff) and e.text:
+                    cut.append(i)
+                    t = e.text + " [the rest of this part is missing]"
+                else:
+                    errors.append(f"{stamp(i * PIECE_SECONDS)}: {e}")
+                    t = "[this part could not be transcribed]"
             texts[i] = t
             part_done()
 
@@ -603,24 +629,26 @@ def transcribe(path, language: str = "", progress=None) -> str:
     via = {"stt": f"{model} (the service's speech-to-text route)", "chat": model,
            "local": "faster-whisper on this computer"}[how]
     head = [f"# {p.name}", f"{kind}, {stamp(secs)} long, transcribed with {via}."]
-    if missed:
+    if missed or cut:
         head.insert(0, LIMIT_MARK if limits else ERROR_MARK)
     if secs > MAX_SECONDS:
         head.append(f"Only the first {MAX_SECONDS // 3600} hours were transcribed.")
     if missed:
         note = " (" + "; ".join(errors[:3]) + ")" if errors else ""
         head.append(f"{missed} of {len(parts)} parts could not be transcribed{note}.")
+    if cut:
+        head.append(f"The end of {len(cut)} of {len(parts)} parts is missing: the model stopped at its longest answer.")
     if how == "chat" and len(parts) > 1:
         head.append("Speaker numbers are given per 5-minute part and may not match across parts.")
     body = "\n\n".join(f"[{stamp(i * PIECE_SECONDS)}] {t}" for i, t in enumerate(texts) if t and t != "[no speech]")
     out = "\n".join(head) + "\n\n" + (body or "[no speech]")
-    if cache and not missed:
+    if cache and not missed:                 # a text that was cut off is kept as one: it would be cut off again
         try:
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(out, encoding="utf-8")
         except OSError:
             pass
-    return PartialTranscript(out) if missed else out
+    return PartialTranscript(out) if missed or cut else out
 
 
 TALK_PROMPT = ("You are the ears of a message box: write down what the person says, word for word, in the language they "
@@ -703,13 +731,17 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
             stem = dest.stem.encode("utf-8")[:255 - len(tail.encode("utf-8"))].decode("utf-8", "ignore")
             part = dest.with_name(stem + tail)
             try:
-                with open(part, "xb") as f:                                       # nor of any other file
-                    f.write((text + "\n").encode("utf-8"))
-                break
-            except FileExistsError:
+                f = open(part, "xb")                                              # nor of any other file
+            except OSError as e:
+                if not (isinstance(e, FileExistsError) or os.path.lexists(part)):    # Windows refuses the name of a folder in other words
+                    raise
                 with contextlib.suppress(OSError):                                # a folder, a pipe, not readable: the next name
                     if part.is_file() and part.read_bytes() == (text + "\n").encode("utf-8"):
                         break
+            else:
+                with f:
+                    f.write((text + "\n").encode("utf-8"))                         # a full disk ends it here
+                break
             n += 1
         why = "The spending limit was reached before the end." if text.startswith(LIMIT_MARK) else "Some parts could not be transcribed."
         raise RuntimeError(f"{why} What was read is in {part.name}.")
