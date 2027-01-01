@@ -127,3 +127,25 @@ def test_a_very_large_sheet_is_not_read_through(made):
     assert DL.check_file(big)["ok"] and time.time() - t < 2
     big.write_bytes(torn(big, "xl/workbook.xml", lambda b: b[:-5]).read_bytes())       # saved again: looked at again
     assert not DL.check_file(big)["ok"]
+
+
+# ---------- a folder that was only listed ----------
+HEAD = "Chunk ID: 17a9c2\nWall time: 0.1 seconds\nProcess exited with code 0\nOriginal token count: 22\nOutput:\n"
+
+
+@pytest.mark.parametrize("printed,cards", [
+    ("ALD-2601 Linen.docx\nALD-2602 Linen.docx\n", []), ("\n  ALD-2601 Linen.docx\n", []), ("budget.xlsx\n", []),
+    ("Saved ALD-2601 Linen.docx\n", ["ALD-2601 Linen.docx"]), ("Output: budget.xlsx\n", ["budget.xlsx"]),
+    ("checked\nWrote budget.xlsx\n", ["budget.xlsx"]), ("Saved to:\nbudget.xlsx\n", ["budget.xlsx"])])
+def test_the_heading_over_what_a_command_printed_makes_no_card(tmp_path, printed, cards):
+    for n in ("ALD-2601 Linen.docx", "ALD-2602 Linen.docx", "budget.xlsx"):
+        (tmp_path / n).write_bytes(b"x")
+    for head in (HEAD, HEAD.replace("\n", "\r\n")):
+        ev = [{"type": "tool_start", "name": "exec_command", "summary": "ls"}, {"type": "tool_end", "ok": True, "output": head + printed}]
+        assert DL.paths_in_events(ev, tmp_path) == cards
+
+
+def test_one_line_still_makes_a_card(tmp_path):
+    (tmp_path / "budget.xlsx").write_bytes(b"x")
+    for said in ("Output: budget.xlsx", "output = budget.xlsx", "Done.\nOutput file: budget.xlsx"):
+        assert DL.paths_in_events([{"type": "tool_end", "ok": True, "output": said}], tmp_path) == ["budget.xlsx"]

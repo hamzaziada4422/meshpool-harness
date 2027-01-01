@@ -54,11 +54,15 @@ def only_scratch(path: str, turn: list, named: str) -> bool:
 
 
 _BLANKS = re.compile(r"\s{4,}")
+# exec_command's own heading over what a command printed: with the line below it, it read as "Output: <file>", and the first file of
+# a folder that was only listed got a card
+_HEADING = re.compile(r"^Output:[ \t\r]*$", re.M)
 
 
 def _written(text) -> list:
     """OUT_RX's matches in a step's output, in time that grows with its length only."""
-    return list(OUT_RX.finditer(_BLANKS.sub(lambda m: "\n" if "\n" in m.group() else "  ", str(text))))
+    text = _HEADING.sub("|", str(text))                       # "|": OUT_RX goes over no such sign
+    return list(OUT_RX.finditer(_BLANKS.sub(lambda m: "\n" if "\n" in m.group() else "  ", text)))
 
 
 # A reply says it made the file: a creation word and a file name in the same sentence.
