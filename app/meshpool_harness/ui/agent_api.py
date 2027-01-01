@@ -2817,7 +2817,7 @@ class Session:
                     # Lina, Priya (round 3): "Checked as ...: found nothing to fix." read as noise in the answer. One
                     # short muted line in the turn's footer ("Checked · all good"), the sentence and items in its fold.
                     # Something still to look at, or a check that could not run, gets the warning mark (0.0.23).
-                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked|^Stopped", short, re.I))
+                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked|^Checked in part|^Stopped", short, re.I))
                     self.emit(Session._checks_line(short, full, sm, look, warn))
                     self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look,
                                       said, warn)

@@ -689,12 +689,12 @@ _SAY = {
     "large": ("{f} was checked in part: the logic of each formula was not tested after this change, because it is a large workbook.{ok} Ask me to audit it if you want that too.",
               "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق كل معادلة بعد هذا التعديل لأن الملف كبير.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
               "{f} n'a été vérifié qu'en partie : la logique de chaque formule n'a pas été testée après cette modification, car le classeur est grand.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
-    "late": ("{f} was checked in part: the logic of its formulas was not fully tested, because it is a large workbook and the time for it ran out.{ok} Ask me to audit it if you want that too.",
-             "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق معادلاته بالكامل لأن الملف كبير وانتهى الوقت المخصص لذلك.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
-             "{f} n'a été vérifié qu'en partie : la logique de ses formules n'a pas été testée en entier, car le classeur est grand et le temps prévu est écoulé.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
-    "late all": ("{f} was checked in part: its results and the logic of its formulas were not tested, because it is a large workbook and the time for it ran out.{ok} Ask me to audit it if you want that too.",
-             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته لأن الملف كبير وانتهى الوقت المخصص لذلك.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
-             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés, car le classeur est grand et le temps prévu est écoulé.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
+    "late": ("{f} was checked in part: the logic of its formulas was not fully tested{why}.{ok} Ask me to audit it if you want that too.",
+             "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق معادلاته بالكامل{why}.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+             "{f} n'a été vérifié qu'en partie : la logique de ses formules n'a pas été testée en entier{why}.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
+    "late all": ("{f} was checked in part: its results and the logic of its formulas were not tested{why}.{ok} Ask me to audit it if you want that too.",
+             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته{why}.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés{why}.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
     "huge": ("{f} was checked in part: its results and the logic of its formulas were not tested, because it has too many cells.{ok}",
              "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته لأن عدد خلاياه كبير جدًا.{ok}",
              "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés, car il contient trop de cellules.{ok}"),
@@ -1097,6 +1097,9 @@ def spelled(groups: list) -> list[str]:
     return [re.sub("`", "", x) for g in groups for x in [*([g["lead"], *(f"- {p}" for p in g["points"])] if g.get("points") else []), *(g.get("lines") or [])]]
 
 
+# why the time ran out: a small workbook on a slow computer is not called large
+_LATE = {True: (", because it is a large workbook and the time for it ran out", " لأن الملف كبير وانتهى الوقت المخصص لذلك", ", car le classeur est grand et le temps prévu est écoulé"),
+         False: (", because the time for it ran out", " لأن الوقت المخصص لذلك انتهى", ", car le temps prévu est écoulé")}
 _REST_OK = (" No fault was found in the rest.", " ولم يُعثر على خطأ في بقية ما فُحص.", " Aucune erreur n'a été trouvée dans le reste.")
 
 
@@ -1134,7 +1137,7 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
             if k == "calc" and re.search(r"(?i)\bnot (?:be )?recalculat|n['’]t (?:be )?recalculat|تعذّ?ر[^.\n]{0,20}حساب|pas pu (?:être )?recalcul", said):
                 continue
             ok = "" if fails or any(x.get("level") != "question" for x in f.get("points") or []) else _REST_OK[i]
-            line = _SAY[k][i].format(f=name, at="; ".join(dict.fromkeys(where.get(k, []))), ok=ok)
+            line = _SAY[k][i].format(f=name, at="; ".join(dict.fromkeys(where.get(k, []))), ok=ok, why=_LATE[bool(f.get("large"))][i])
             if line not in said:
                 out.append(line)
     return "\n\n".join(x for x in (" ".join(out[:4]), points(at_cells, lang, said)[0]) if x)

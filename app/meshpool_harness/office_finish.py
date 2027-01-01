@@ -297,6 +297,8 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
         began, spent = time.monotonic(), looked.get("seconds", 0.0)
         out = _in_time(lambda out: _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked, out), _blank(p, rel, light), max(CHECK_SECONDS - spent, AGAIN_SECONDS))
         _proved_before(p, rel, out, looked)
+        if set(_IN_PART) & set(out["unchecked"]):
+            out["large"] = end_time.large(p)            # else the time ran out for another reason: a slow computer, a slow LibreOffice
         out, took = _bare(out), time.monotonic() - began
         looked["seconds"] = spent + took
         if (clock := end_time.NOW.get()) is not None:
@@ -1130,6 +1132,8 @@ def to_footer(report: dict) -> None:
     has in full is counted and not said again. A fault of an earlier turn that is still there is named. A question is no point that failed: it
     stands apart (to_confirm)."""
     from meshpool_harness import checks as CK
+    if (part := any(set(_IN_PART) & set(f.get("unchecked") or []) for f in _there(report))) or CK.in_part(CK.current()):
+        CK.fact("in_part", part)
     for f in _there(report):
         left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit()) and x not in points_of(f)]
         open_ = [x for x in points_of(f) + [x for x in f.get("tell") or [] if x.get("heard")] if x.get("level") != "question"]

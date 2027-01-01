@@ -221,7 +221,7 @@ def test_no_part_of_the_check_keeps_the_answer_waiting_and_a_second_look_does_no
     monkeypatch.setattr(OF, "AGAIN_SECONDS", 1.0)
     g, began = OF.Gate(tmp_path, since, request="Build me a model of the assets in Excel", before=set()), time.monotonic()
     assert g.step("Here is the model.") == "" and time.monotonic() - began < 10 and p.read_bytes() == made
-    assert g.note.startswith("Model.xlsx was checked in part: its results and the logic of its formulas were not tested, because it is a large workbook and the time for it ran out.")
+    assert g.note.startswith("Model.xlsx was checked in part: its results and the logic of its formulas were not tested, because the time for it ran out.")
     g._look()
     assert len(looks) == 1
     assert OF.answer_note(g.report, "ar").startswith("تم فحص الملف «Model.xlsx» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته")

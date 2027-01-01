@@ -53,7 +53,7 @@ def test_a_slip_that_was_not_repaired_stays_told_when_the_second_look_is_cut(tmp
         g = second_look(tmp_path, monkeypatch)
         assert "Plan!E5" in g.note and "`=E2*E4`" in g.note and "No fault was found" not in g.note, g.note
         short = CK.footer("", CK.summary("cut-again"))[0]
-        assert "all good" not in short, short
+        assert short.startswith("Checked in part") and "all good" not in short, short
     finally:
         CK.end("cut-again")
 
@@ -83,3 +83,30 @@ def test_a_result_holds_only_with_the_same_numbers_and_a_comment_or_a_hidden_row
         change(wb["Plan"])
         wb.save(tmp_path / "c.xlsx")
         assert still.standing(was, tmp_path / "c.xlsx", [(["Plan!E5"], True)]) == ([], True)
+
+
+@pytest.mark.parametrize("size, large", [(10, True), (10 ** 9, False)])
+def test_the_answer_and_its_line_say_the_same_of_a_check_that_was_cut(size, large, tmp_path, monkeypatch):
+    """"Checked · all good" stood under "its logic was not fully tested", and a small workbook on a slow computer was called a large one."""
+    from engines.forge import validate_xlsx
+    from meshpool_harness import end_time
+    monkeypatch.setattr(end_time, "LARGE_BYTES", size)
+    for name in ("CHECK_SECONDS", "AGAIN_SECONDS"):
+        monkeypatch.setattr(OF, name, 1.0)
+    monkeypatch.setattr(validate_xlsx, "validate", lambda *a, **k: [time.sleep(0.1) for _ in range(300)])
+    since = time.time() - 2
+    plan(tmp_path / "plan.xlsx")
+    CK.begin("in-part")
+    try:
+        CK.passed("workbook_rules", "workbook rules", 12, "plan.xlsx")
+        g = OF.Gate(tmp_path, since, request=ASK, before=set())
+        g.step("Here is the plan.")
+        assert "the time for it ran out" in g.note and ("large" in g.note) is large
+        assert ("كبير" in OF.answer_note(g.report, "ar"), "est grand" in OF.answer_note(g.report, "fr")) == (large, large)
+        for look in ("", "Checked as a finance director: found nothing to fix."):
+            short, full = CK.footer(look, CK.summary("in-part"))
+            assert short == "Checked in part" and "the formulas in part" in full and "all good" not in full, (short, full)
+        OF.to_footer({"files": []})                           # a later look that was not cut takes it back
+        assert CK.footer("", CK.summary("in-part"))[0] == "Checked · all good"
+    finally:
+        CK.end("in-part")

@@ -50,6 +50,10 @@ def _sheet_bytes(path) -> int:
         return 0                                     # said by whoever opens it
 
 
+def large(path) -> bool:
+    return _sheet_bytes(path) > LARGE_BYTES
+
+
 def once_only(path) -> bool:
     """Too large for every check to open it again: the check at the end of the turn reads it, and no other."""
     return _sheet_bytes(path) > ONCE_BYTES
@@ -97,11 +101,11 @@ class Clock:
     def begin(self, files) -> None:
         """The last answer is there, and these files with it."""
         from meshpool_harness import checks as CK
-        large = [f for f in files if _sheet_bytes(f) > LARGE_BYTES]
+        big = [f for f in files if large(f)]
         now = time.monotonic()
-        self.on, self._files = bool(large), large
+        self.on, self._files = bool(big), big
         self.first, self.until = now + FIRST_SECONDS, now + max(ALL_SECONDS - self.used, AGAIN_SECONDS)
-        for f in large:
+        for f in big:
             if once_only(f):
                 CK.not_checked("end_once", LEFT_OUT, "it is a large workbook", Path(f).name)
 
