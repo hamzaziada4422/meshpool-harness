@@ -871,7 +871,7 @@ class Checkpoints:
         """The Office files and PDFs that the last turns damaged, as no program opens them now: [(path, kept)]. kept: a version that
         opens was there before, and Undo of the turn that replaced it brings it back. Stop while a script saves over a good workbook
         left half of it, and nobody said that the whole one is still kept (1 Jan 2027). Without such a version only a turn that was
-        stopped or cut off counts: a pointer file of Git LFS or an empty placeholder is as it should be."""
+        stopped or cut off counts: an empty placeholder is as it should be. So is a pointer file of Git LFS, whatever was there before."""
         from meshpool_harness.core import deliver as DL
 
         def opens(v, path: str) -> bool:
@@ -882,6 +882,10 @@ class Checkpoints:
                     return DL.check_file(f)["ok"]
             except OSError:
                 return False
+
+        def pointer(f: Path) -> bool:
+            with f.open("rb") as fh:
+                return fh.read(23) == b"version https://git-lfs"
         with self._lk:
             if self.disabled:
                 return []
@@ -896,7 +900,7 @@ class Checkpoints:
                              and not any(x.startswith(("~$", ".")) for x in p.split("/"))][:50]:       # Excel's own "~$Plan.xlsx" is none
                     seen.add(path)
                     f = self.root / path
-                    if not f.is_file() or DL.check_file(f)["ok"] or not _same(self._value_of(path, rules, store=False), post[path]):
+                    if not f.is_file() or DL.check_file(f)["ok"] or pointer(f) or not _same(self._value_of(path, rules, store=False), post[path]):
                         continue
                     kept = False
                     for t, pre, _post in rows[i:]:

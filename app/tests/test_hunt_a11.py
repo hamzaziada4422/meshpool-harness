@@ -133,6 +133,15 @@ def test_a_file_that_no_stop_cut_off_and_that_never_opened_is_not_called_damaged
         assert "damaged" not in office.say(s, "what is a lease?")
 
 
+@pytest.mark.parametrize("stop", [False, True])
+def test_a_git_lfs_pointer_over_a_file_that_opened_is_not_called_damaged(office, stop):  # noqa: F811
+    s, f = office.chat(office.project()), office.folder / "Jobs.xlsx"
+    _book(f)
+    _by(office, lambda: f.write_bytes(LFS), stop=stop)
+    office.say(s, "go back to the pointers")
+    assert "damaged" not in office.say(s, "what is a lease?")
+
+
 def test_a_good_file_that_a_finished_turn_broke_is_told(office):  # noqa: F811
     s, f = office.chat(office.project()), office.folder / "Jobs.xlsx"
     _book(f)
