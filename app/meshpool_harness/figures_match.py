@@ -289,6 +289,15 @@ def reconcile(workbooks: list[Path], sources: list[Path]) -> list[dict]:
                 continue                                 # not built from this source
             have = {k: {c: _sums(mine[k], c) for c in heads} for k in common}
             want = {k: {d: _sums(best[1][k], d) for d in best[2]} for k in common}
+            # the invoice's own total on each of its lines, which are not the same line: {id: the columns it stands in}
+            lines = {k: mine[k] for k in common if len(mine[k]) > 1}
+            each = {k: cs for k, t in lines.items() if len({r.whole for r in t}) > 1
+                    for cs in [{c for c in heads if len({r.get(c) for r in t}) == 1 and any(same({t[0].get(c) or 0}, x) for x in want[k].values())}] if cs}
+            way = {c for c in heads if 2 * sum(c in cs for cs in each.values()) > len(lines)}       # the table's way: most of them have it so
+            for k, t in lines.items():
+                for c in way:
+                    if len({r.get(c) for r in t}) == 1:
+                        have[k][c] |= _sums(t[:1], c)
             agree = {(c, d): sum(same(have[k][c], want[k][d]) for k in common) for c in heads for d in best[2]}
             both = {(c, d): {(x, y) for k in common for x in have[k][c] for y in want[k][d]} for c, d in agree if heads[c] == best[2][d] or len(agree) == 1}
 
@@ -300,13 +309,10 @@ def reconcile(workbooks: list[Path], sources: list[Path]) -> list[dict]:
                 pair = None                              # "Amount" in both, but the source's is this file's Gross
             one = next(iter(agree)) if len(agree) == 1 else None
             off, right = [], 0
-            # the invoice's own total on each of its lines, which are not the same line: then two equal lines are no double count either
-            each = any(len({r.whole for r in mine[k]}) > 1 and len({r.get(c) for r in mine[k]}) == 1 and same({mine[k][0].get(c) or 0}, want[k][d])
-                       for k in common for c, d in agree)
-            twice = {k for k in common if len({r.whole for r in mine[k]}) < len(mine[k])} if not each else set()      # a row there again, cell for cell
+            twice = {k for k, t in lines.items() if not way and len({r.whole for r in t}) < len(t)}      # a row there again, cell for cell
             for k in common:
                 rows, theirs = mine[k], best[1][k]
-                if any(same(have[k][c], want[k][d]) for c, d in ([pair] if pair else agree)):
+                if k in each or any(same(have[k][c], want[k][d]) for c, d in ([pair] if pair else agree)):
                     right += 1
                     continue
                 if len(rows) > len(theirs) and k in twice and any(
@@ -320,7 +326,7 @@ def reconcile(workbooks: list[Path], sources: list[Path]) -> list[dict]:
                 elif not use and one and swapped(k, one):
                     use = one                            # one amount in each file, and two ids have each other's
                 a, b = ([r[c] for r in t if c in r] for t, c in zip((rows, theirs), use)) if use else ([], [])
-                if each and len(set(a)) == 1:
+                if use and use[0] in way and len(set(a)) == 1:
                     a = a[:1]
                 # listed more than once in the source: a copy or an older amount may have been left out, and nobody can tell from here
                 if len(b) > 1 and (same({sum(a)}, set(b)) or set(a) == set(b) and len(a) < len(b)):

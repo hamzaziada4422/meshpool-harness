@@ -49,6 +49,11 @@ def test_a_right_workbook_is_not_called_wrong(tmp_path, book, source):
     ([["Invoice", "Amount"], (ONE, 1290.5), *LIST[1:]], [*SOURCE, LIST[0]], "INV-1001 is 1,290.50"),               # neither of the two
     ([["Invoice", "Amount"], (ONE, 100), (ONE, 200), *LIST[1:]], [["Invoice", "Amount"], (ONE, 100), (ONE, 200), (ONE, 400), *LIST[1:]],
      "INV-1001 is 300.00 in book.xlsx (Sheet) but 700.00"),                              # a line left out,
+    ([["Invoice", "Item", "Amount"], (ONE, "a", 1200.5), (ONE, "b", 1200.5), *[(i, "a", a) for i, a in LIST[1:]], (IDS[2], "a", 455.25)], SOURCE,
+     "INV-1003 is counted 2 times"),                                                     # one invoice has its total on two lines, another is there twice
+    ([HEAD, *LINES[:-2], (IDS[5], "a", 2300), (IDS[5], "b", 2300)], [["Invoice", "Invoice total"], *LIST],
+     "INV-1006 is 2,300.00 in book.xlsx (Sheet) but 2,210.00"),                          # a wrong total on each line
 ])
 def test_a_wrong_one_is_still_told(tmp_path, book, source, told):
-    assert told in " ".join(_off(tmp_path, book, source))
+    off = _off(tmp_path, book, source)
+    assert told in " ".join(off) and len(off) == (6 if book[1:] == [*LIST, *LIST] else 1)
