@@ -647,8 +647,10 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       };
       $("#dFree").onclick = space;
       $("#dExport").onclick = async () => {
-        try { const r = await post("/api/data", {action: "export"}); const a = Object.assign(document.createElement("a"), {href: "data:application/zip;base64," + r.data, download: r.name}); document.body.appendChild(a); a.click(); a.remove(); res("dRes", "ok", "Exported. Check your downloads."); }
+        const go = $("#dExport"); go.disabled = true; res("dRes", "", "");
+        try { const r = await post("/api/data", {action: "export"}); saveFile(r.name, Uint8Array.from(atob(r.data), c => c.charCodeAt(0)), "application/zip"); res("dRes", "ok", "Exported. Check your downloads."); }
         catch (e) { res("dRes", "bad", e.message); }
+        go.disabled = false;
       };
       $("#dClear").onclick = async () => {
         if (!await ask({title: "Delete all chats?", text: `All ${d.total ?? d.chats} chats and code sessions are removed from this computer. This can’t be undone. Memory, projects and settings stay.`, ok: "Delete all chats", cancel: "Keep them", danger: true})) return;

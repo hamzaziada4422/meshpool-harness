@@ -383,6 +383,12 @@ async function showDiagnostics() {
   };
   $("#diagCopy", sc).focus();
 }
+// Save a file the page made itself. Not through a data: link: the listener below stops every one of those.
+function saveFile(name, data, type) {
+  const url = URL.createObjectURL(new Blob([data], {type})), a = Object.assign(document.createElement("a"), {href: url, download: name});
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 // A link that is not a web address never opens, whatever put it on the page. The page's Content-Security-Policy
 // refuses such addresses too; this keeps the click from doing anything at all.
 document.addEventListener("click", e => { const a = e.target.closest?.("a[href]"); if (a && /^\s*(javascript|data|vbscript):/i.test(a.getAttribute("href") || "")) { e.preventDefault(); e.stopPropagation(); } }, true);
@@ -1033,7 +1039,7 @@ const SLASH = [
   }],
   ["/log", "Save the full log of this chat (every step, its time, tokens and cost, each check and why each turn ended) as Markdown", async () => {
     if (!S.cur) return toast("Open a chat first.");
-    try { const r = await post(`/api/agent/${S.cur.id}/run_log`, {}); const a = Object.assign(document.createElement("a"), {href: "data:text/markdown;charset=utf-8," + encodeURIComponent(r.log.text), download: r.log.name}); document.body.appendChild(a); a.click(); a.remove(); toast("Saved the chat log. Check your downloads."); } catch (e) { toast(e.message, 6000); }
+    try { const r = await post(`/api/agent/${S.cur.id}/run_log`, {}); saveFile(r.log.name, r.log.text, "text/markdown"); toast("Saved the chat log. Check your downloads."); } catch (e) { toast(e.message, 6000); }
   }],
   ["/diff", "Show what changed", () => togglePanel("diff", true)],
   ["/files", "Browse the project's files", () => togglePanel("files", true)],
