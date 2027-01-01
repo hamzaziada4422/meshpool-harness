@@ -1798,6 +1798,13 @@ def _capped(text: str, src: Path, what: str = "", guide: str = "") -> str:
     part = re.search(r"(?m)^Showing pages 1 to (\d+); (\d+) more pages .*$", text[:4000])      # a long PDF: "whole" is not all of it
     whole = "whole text" if not part else f"text of pages 1 to {part[1]} (not of the {part[2]} pages after them)"
     hint = f" {part[0]}" if part else hint
+    short = re.search(r"\[\.\.\. cut at (\d+) characters of [\d,]*\d(?:, in page (\d+) of \d+\. (Ask for the rest with [^\]]*))?", text[-8000:])      # so is a later part of it
+    if short and not part:
+        whole = (f"text of the pages you asked for, up to page {int(short[2]) - 1} (page {short[2]} only in part, and nothing of the pages after it)" if short[2] else
+                 f"beginning of the text (its first {int(short[1]):,} characters)")
+        hint = f" {short[3]}" if short[3] else hint
+    elif what and not part and re.search(r"(?m)^## (?:Page|Slide) \d", text):
+        whole = "text of the pages you asked for, and of no other,"
     return (f"{head}\n\n[... {len(text) - len(head) - len(tail):,} of {len(text):,} characters not shown here. The "
             f"{whole} is in {shown} in this chat's folder ({f}): read it with read_file, in parts by line "
             f"number.{hint}]" + (f"\n{guide}" if guide else "") + f"\n...\n{tail}")

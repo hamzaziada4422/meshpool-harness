@@ -353,3 +353,18 @@ def test_a_fault_of_the_reader_does_not_make_a_sound_pdf_damaged(tmp_path, monke
     assert "The file itself opens" in out and "damaged or only" not in out and "invalid literal" not in out
     (tmp_path / "cut.pdf").write_bytes((tmp_path / "s.pdf").read_bytes()[:900])
     assert "it is damaged or only a part of it is here" in docread.extract(tmp_path / "cut.pdf")
+
+
+def test_a_later_part_of_a_long_pdf_is_not_called_the_whole_text(tmp_path):
+    """81-160 was asked for, the kept file ended on page 143, and it was called "the whole text"."""
+    from meshpool_harness.agent import office_mcp_server as OS
+    p = tmp_path / "long.pdf"
+    BF.contract(p, 60)
+    cut = docread.extract(p, pages="21-60", max_chars=20_000)
+    last = [int(x) for x in re.findall(r"(?m)^## Page (\d+)", cut)][-1]
+    note = re.search(r"characters not shown here\. (.*)", OS._capped(cut, p, "21-60"))[1]
+    assert f"The text of the pages you asked for, up to page {last - 1} (page {last} only in part, and nothing of the pages after it) is in" in note and f'Ask for the rest with pages="{last}-60"' in note, note
+    assert "whole text" not in note and last < 60
+    note = re.search(r"characters not shown here\. (.*)", OS._capped(docread.extract(p, pages="21-40"), p, "21-40"))[1]
+    assert "The text of the pages you asked for, and of no other, is in" in note
+    assert "whole text" not in OS._capped("a\n" * 9000 + "\n[... cut at 18000 characters of 30000. Ask for specific pages or sheets.]", p)
