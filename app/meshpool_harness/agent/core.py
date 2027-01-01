@@ -4985,13 +4985,16 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         """The tools the request with this message will list, by their short names: the notes that go with a chat's first message
         speak only of these. None when it can't be told. Asked of a copy: making the list also settles things for the chat."""
         try:
-            a = copy.copy(self)
-            a.web_on = a.web_on or self._needs_web(str(asked or "").split("\u200b")[0])
-            names = [x["function"]["name"].replace("-", "_") for x in a._tool_schemas()]
+            a, own = copy.copy(self), str(asked or "").split("\u200b")[0]
+            a.web_on = a.web_on or self._needs_web(own)
+            a.browser_on = a.browser_on or bool(re.search(_WEB_ASK, own, re.I))
+            names = [x["function"]["name"] for x in a._tool_schemas()]
+            # by the module that serves them, as in _tool_schemas: view_output is mcp__browser__view_output
+            ours = self.mcp.builtin_tool_names("meshpool_harness.agent.") if hasattr(self.mcp, "builtin_tool_names") else set()
         except Exception as e:  # noqa: BLE001 - the notes never stop a message
             swallowed(e, "agent.core.note_tools")
             return None
-        return {n.rpartition("__")[2] if n.startswith("mcp__meshpool_") else n for n in names}
+        return {n.rpartition("__")[2] if n in ours or n.replace("-", "_").startswith("mcp__meshpool_") else n for n in names}
 
     def _web_tools(self) -> list:
         """web_research and fetch_url for a Codex-style Code chat: always in Chat mode (the Chat tab in a folder runs
