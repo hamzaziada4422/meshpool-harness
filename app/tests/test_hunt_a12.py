@@ -13,6 +13,8 @@ import pytest
     ("كتالوج متجر ريحان – يناير ٢٠٢٧", "كتالوج متجر ريحان، يناير ٢٠٢٧"),
     # as before
     ("The plan — a good one – holds", "The plan, a good one, holds"), ("2025 – 2029, 10—15", "2025-2029, 10-15"), ("The end –\nnext", "The end\nnext"),
+    ("We hired 5 people – 10 people left", "We hired 5 people, 10 people left"), ("Sold 20 units – 25 units are left", "Sold 20 units, 25 units are left"),
+    ("5 kg – 10 kg, 3 USD – 5 USD, 5 كم – 7 كم", "5 kg-10 kg, 3 USD-5 USD, 5 كم-7 كم"), ("من 500 ج.م – 700 ج.م.", "من 500 ج.م-700 ج.م."), ("بعنا ٥ صواني – ٧ صواني بقيت", "بعنا ٥ صواني، ٧ صواني بقيت"),
     ("12 trays – 3 trays were broken", "12 trays, 3 trays were broken"), ("Up in 2025 – in 2026 it fell", "Up in 2025, in 2026 it fell"),
     ("Box 5 kg – 10 cm high", "Box 5 kg, 10 cm high"), ("5% — 7%", "5%, 7%"), ("متجر — Lotus", "متجر, Lotus"),
 ])

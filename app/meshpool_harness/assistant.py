@@ -102,17 +102,18 @@ CHAT_MODE_OFFICE = ("read_document reads a Word, Excel, PowerPoint or PDF file w
 
 
 _FIG, _UNIT, _CLOCK = r"\d[\d.,:٫٬]*", r"(?:[^\W\d_]+(?:\.[^\W\d_]+)*\.?|[%٪$€£¥°])", r"(?:[AaPp]\.?[Mm]\.?|[صم])"
+_SHORT = r"(?:[%٪$€£¥°]|[^\W\d_]{1,3}(?:\.[^\W\d_]{1,3})+|[A-Z]{3}|[^\W\d_]{1,2})"           # kg, EGP, ج.م: a word written out may begin the next sentence
 # what stands on both sides of a dash that says "to": hours, figures with the same unit behind them, and with the same one in front
 _SPANS = [(re.compile(rf"(?<![\w.,:]){x}$"), re.compile(y)) for x, y in (
     (rf"{_FIG}\s?{_CLOCK}", rf"{_FIG}\s?{_CLOCK}(?![^\W_])"),
-    (rf"(?P<n>{_FIG})\s?(?P<u>{_UNIT})", rf"(?P<n>{_FIG})\s?(?P<u>{_UNIT})(?![^\W_])"),
+    (rf"(?P<n>{_FIG})\s?(?P<u>{_SHORT})\.?", rf"(?P<n>{_FIG})\s?(?P<u>{_SHORT})(?![^\W_])"),
     (rf"(?P<u>{_UNIT})\s?(?P<n>{_FIG})(?P<m>[^\W\d_]{{1,2}})?", rf"(?P<u>{_UNIT})\s?(?P<n>{_FIG})"))]
 _AR = re.compile(r"[\u0621-\u064a\u066e-\u06d3]")
 
 
 def _dash(m: re.Match) -> str:
     """An en dash that says "to" as a hyphen: between words or figures without a blank, or between two figures of one unit ("5% \u2013 7%"). Those go up
-    ("12 trays \u2013 3 trays were broken" is no range), and a small word in front of them is no unit ("in 2025 \u2013 in 2026")."""
+    ("5 people \u2013 10 people left" is no range), and a small word in front of them is no unit ("in 2025 \u2013 in 2026")."""
     def val(x: str) -> float:
         return float(x.rstrip(".,:٫٬").replace(",", "").replace("٬", "").replace("٫", ".").replace(":", "."))
     left, right = m.string[max(0, m.start() - 40):m.start()], m.string[m.end():m.end() + 40]
