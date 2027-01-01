@@ -300,8 +300,9 @@ _PIECE = re.compile(rf"{_ADDRESS.pattern[4:]}|" r"\s|(?:[\w\u0300-\u036f\u0640\u
 
 
 def link_for(old: str, new: str, target: str) -> str:
-    """Where a link goes whose words were `old` and are `new` now: to the new address when that is what it shows, "" (nowhere) when it
-    showed its own address and shows none now, else where it went. "mona@nile.example" still wrote to ali."""
+    """Where a link goes whose words were `old` and are `new` now: to the new address when that is what it shows, else where it went.
+    "mona@nile.example" still wrote to ali. A mail or telephone link that showed its own address and shows none now goes nowhere (""),
+    as another person may be meant; a web link keeps its page under words ("booking form") and under its own address cut short."""
     way = re.match(r"(?i)mailto:|tel:|https?://", target)
     if not way or old == new or not new.strip():
         return target
@@ -309,24 +310,36 @@ def link_for(old: str, new: str, target: str) -> str:
     if way == "tel:":
         to, was, now = (re.sub(r"\D", "", t).lstrip("0") for t in (target, old, new))
         return "" if len(was) > 4 and to.endswith(was) and not (now and to.endswith(now)) else target
+    web, dots = way != "mailto:", ("\u2026", "...")
 
     def bare(t):
-        t = t.partition("?")[0] if way == "mailto:" else t
+        t = t if web else t.partition("?")[0]
         return re.sub(r"(?i)^(?:mailto:|https?://)?(?:www\.)?", "", t).rstrip("/").casefold()
 
     def shown(t):
-        return _ADDRESS.findall(t) or [x for x in [t.strip()] if "." in x and not re.search(r"\s", x)]
-    now, own = shown(new), bare(target) in map(bare, shown(old))
+        """The addresses in t. One word without http or www is one when it starts as they do: not "Booking.", "12.5" or "offer.pdf"."""
+        from meshpool_harness.agent.honesty import MORE_EXT, SOURCE_EXT
+        one = t.strip().rstrip(".,;:!?")
+        return _ADDRESS.findall(t) or [one] * bool(re.fullmatch(r"(?:[\w-]+\.)+[^\W\d_]{2,}(?::\d+)?(?:[/?#]\S*)?", one)
+                                                   and not ("/" not in one and one.lower().endswith(SOURCE_EXT + MORE_EXT)))
+
+    def begins(t, x):                                      # nile.example is not the beginning of nile.example.org
+        return t.startswith(x) and ("/" in x or t[len(x):len(x) + 1] in ("", "/", "?", "#", ":"))
+    now, was = shown(new), [bare(x).rstrip("\u2026.") for x in shown(old)]
+    own = any(begins(bare(target), x) if web else bare(target) == x for x in was)
     if bare(target) in map(bare, now):
+        return target
+    if web and (new.rstrip().endswith(dots) or any(d in x and shown(x) for x in new.split() for d in dots)
+                or any(begins(x, bare(y)) for x in (bare(target), *was) for y in now)):
         return target
     if len(now) == 1 and (own or _ADDRESS.fullmatch(new.strip())):
         to = now[0]
         if re.match(r"(?i)https?://", to):
             return to
         if "@" in to and "/" not in to:
-            return f"mailto:{to}{''.join(target.partition('?')[1:]) if way == 'mailto:' else ''}"
-        return ("http://" if way == "mailto:" else way) + to
-    return "" if own else target
+            return f"mailto:{to}{''.join(target.partition('?')[1:]) if not web else ''}"
+        return (way if web else "http://") + to
+    return "" if own and not web else target
 
 
 def link_note(now: str, was: str, to: str) -> str:

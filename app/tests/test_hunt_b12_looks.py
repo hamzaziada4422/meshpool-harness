@@ -200,3 +200,48 @@ def test_a_slide_link_that_leads_nowhere_stops_no_edit(tmp_path):
     step = {"op": "replace_text", "find": ALI[0] + ALI[1], "replace": "Write to mona@nile.example"}
     told, bad = O.edit_office_file(str(tmp_path / "a.pptx"), [step], in_place=True)
     assert not bad and "1 place(s)" in told, told
+
+
+FORM, SHOP = ("https://forms.example/abc123",) * 2, ("www.nile.example/shop/offers", "https://www.nile.example/shop/offers")
+
+
+@pytest.mark.parametrize("was, new, goes", [
+    (FORM, "booking form", FORM[1]), (FORM, "Booking.", FORM[1]), (FORM, "نموذج الحجز", FORM[1]), (FORM, "form 12.5", FORM[1]), (FORM, "offer.pdf", FORM[1]),
+    (SHOP, "nile.example/shop…", SHOP[1]), (SHOP, "www.nile.example/shop...", SHOP[1]), (SHOP, "nile.example", SHOP[1]), (SHOP, "https://www.nile.example/", SHOP[1]),
+    (SHOP, "www.nile.example/shop/june", "https://www.nile.example/shop/june"), (SHOP, "giza.example", "https://giza.example"),
+    (("nile.example/shop…", SHOP[1]), "giza.example/x", "https://giza.example/x"),                       # was cut short: another address all the same
+    (("nile.example.org", "https://nile.example.org"), "nile.example", "https://nile.example"),          # another site, not its beginning
+    (ALI[1:3], "Reception.", None),                                                                      # a mail link goes nowhere, not to http://Reception.
+])
+def test_a_web_link_stays_under_words_and_under_its_address_cut_short(tmp_path, was, new, goes):
+    text, url = was
+
+    def put(p, part):
+        link, r, t = OxmlElement("w:hyperlink"), OxmlElement("w:r"), OxmlElement("w:t")
+        link.set(qn("r:id"), part.relate_to(url, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", is_external=True))
+        t.text = text
+        r.append(t)
+        link.append(r)
+        p._p.append(link)
+
+    def places(d):
+        return [d.paragraphs[0], d.sections[0].header.paragraphs[0], d.sections[0].footer.paragraphs[0], d.tables[0].cell(0, 1).paragraphs[0]]
+    d = docx.Document()
+    d.add_paragraph()
+    d.add_table(rows=1, cols=2)
+    for p in places(d):
+        put(p, p.part)
+    d.save(tmp_path / "a.docx")
+    cell = {"op": "set_table_cell", "table": 1, "row": 1, "column": 2, "text": new}
+    told, bad = O.edit_office_file(str(tmp_path / "a.docx"), [cell, {"op": "replace_text", "find": text, "replace": new}], in_place=True)
+    want = [(new, goes)] if goes else []
+    d = docx.Document(tmp_path / "a.docx")
+    assert not bad and [[(h.text, h.address) for h in p.hyperlinks] for p in places(d)] == [want] * 4 and [p.text for p in places(d)] == [new] * 4
+    assert (f"goes to {goes} now" in told) == (goes not in (url, None)) and ("no link any more" in told) == (goes is None)
+    s = Presentation()
+    r = s.slides.add_slide(s.slide_layouts[6]).shapes.add_textbox(0, 0, 5000000, 900000).text_frame.paragraphs[0].add_run()
+    r.text, r.hyperlink.address = text, url
+    s.save(tmp_path / "a.pptx")
+    O.edit_office_file(str(tmp_path / "a.pptx"), [{"op": "replace_text", "find": text, "replace": new}], in_place=True)
+    runs = Presentation(tmp_path / "a.pptx").slides[0].shapes[0].text_frame.paragraphs[0].runs
+    assert [(r.text, r.hyperlink.address) for r in runs] == [(new, goes)]
