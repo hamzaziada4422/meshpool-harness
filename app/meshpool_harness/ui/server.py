@@ -197,6 +197,31 @@ def _key_ok(key: str, cookie: bool = False) -> bool:
 UI_VER = secrets.token_hex(4)
 
 
+def _startup_page(nonce: str) -> str:
+    """Render the startup page from ui/index.html."""
+    lang = ui_lang()
+    return (HERE / "index.html").read_text(encoding="utf-8").replace("__MESHPOOL_NONCE__", nonce) \
+        .replace("__MESHPOOL_LANG__", lang).replace("__MESHPOOL_DIR__", "rtl" if lang == "ar" else "ltr") \
+        .replace("__MESHPOOL_TOKEN__", TOKEN) \
+        .replace("__MESHPOOL_DESKTOP__", "true" if DESKTOP else "false").replace("__MESHPOOL_VER__", UI_VER) \
+        .replace("__MESHPOOL_PAGE__", PAGE)
+
+
+def page_scripts(page: str) -> list:
+    """The files under /ui/ that the page loads as scripts: when one is missing, the window stays empty."""
+    return re.findall(r'<script src="/ui/([^"?]+)', page)
+
+
+def _page_ready() -> bool:
+    """True when the server can read its startup page and every script that page loads."""
+    try:
+        scripts = page_scripts(_startup_page("check"))
+        return "app.js" in scripts and bool(i18n_script().strip()) and all((HERE / s).read_bytes().strip() for s in scripts)
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.server._page_ready")
+        return False
+
+
 def ui_lang() -> str:
     """The interface language: English (config.ui_lang)."""
     return C.ui_lang()
@@ -1033,12 +1058,7 @@ class Handler(BaseHTTPRequestHandler):
                                        b"from its app icon, or with the link the app printed when it started.</p>",
                                   "text/html; charset=utf-8", {"Content-Security-Policy": PLAIN_PAGE_CSP})
             nonce = secrets.token_urlsafe(16)
-            lang = ui_lang()
-            html = (HERE / "index.html").read_text(encoding="utf-8").replace("__MESHPOOL_NONCE__", nonce) \
-                .replace("__MESHPOOL_LANG__", lang).replace("__MESHPOOL_DIR__", "rtl" if lang == "ar" else "ltr") \
-                .replace("__MESHPOOL_TOKEN__", TOKEN) \
-                .replace("__MESHPOOL_DESKTOP__", "true" if DESKTOP else "false").replace("__MESHPOOL_VER__", UI_VER) \
-                .replace("__MESHPOOL_PAGE__", PAGE)
+            html = _startup_page(nonce)
             extra = {"Content-Security-Policy": app_csp(nonce), "Cache-Control": "no-store"}
             if keyed:
                 extra["Set-Cookie"] = f"mp_s={SESSION}; HttpOnly; SameSite=Strict; Path=/"
@@ -2210,7 +2230,29 @@ def _watchdog(idle_s: float):
             return
 
 
-def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on_ready=None) -> int:
+def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on_ready=None,
+          check: bool = False) -> int:
+    global DESKTOP
+    if check:
+        prev_desktop, prev_httpd = DESKTOP, HTTPD[0]
+        DESKTOP = desktop
+        C.runs_dir().mkdir(parents=True, exist_ok=True)
+        try:
+            httpd = _Server(("127.0.0.1", port), Handler)
+        except OSError:
+            DESKTOP = prev_desktop
+            return 1
+        port = httpd.server_address[1]
+        HTTPD[0] = httpd
+        if on_ready:
+            on_ready(port)
+        try:
+            _serve(httpd)
+        finally:
+            httpd.server_close()
+            DESKTOP = prev_desktop
+            HTTPD[0] = prev_httpd
+        return 0
     from meshpool_harness import memtrim
     memtrim.start()                                            # before any other thread: each gets its own malloc heap
     try:                                                       # OSS-36: old per-chat Codex folders
@@ -2222,7 +2264,6 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         prune_uploads()
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "ui.server.serve")
-    global DESKTOP
     DESKTOP = desktop
     try:
         from meshpool_harness import incidents as _IN
@@ -2308,15 +2349,30 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         swallowed(_e, "ui.server.serve")
     threading.Thread(target=A.recover_worktrees, daemon=True).start()   # copies a crash or a deleted chat left
     threading.Thread(target=A.resume_goals, daemon=True).start()        # goals that were running resume by themselves
+    clean_previous = False
     if desktop:                                     # background update checks and downloads; install on quit
         try:
             from meshpool_harness import autoupdate as AU
+            if _page_ready():                       # only after the page is readable, or the helper keeps the old app
+                clean_previous = AU.mark_started(clean=False)
             ON_QUIT.append(AU.on_quit)
             AU.start_background(busy=_running)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.server.serve")
     if on_ready:
         on_ready(port)
+    if clean_previous:
+        # If the app quits during cleanup, the next start removes what is left.
+        def cleanup_previous():
+            try:
+                AU.cleanup_previous()
+            except Exception as exc:  # noqa: BLE001
+                swallowed(exc, "ui.server.serve previous bundle")
+
+        try:
+            threading.Thread(target=cleanup_previous, daemon=True, name="meshpool-clean-previous").start()
+        except RuntimeError as exc:
+            swallowed(exc, "ui.server.serve previous bundle thread")
     print("")
     print("  meshpool is running.")
     if desktop or not show_launch_link():           # app.log, a redirected log: any local process may read it, so

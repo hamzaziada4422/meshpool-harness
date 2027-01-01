@@ -66,6 +66,96 @@ TOP_FILES = ("meshpool_recover.py", "sitecustomize.py")   # shipped beside the c
 NOTICES = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md")
 JOURNAL = ".update-journal.json"
 QUIT_DEADLINE = 60                   # seconds the quit hooks get in restart() before the process exits (M11-03)
+START_CHECK_TIMEOUT = 60             # seconds a staged code update gets to start cleanly before the swap
+_CHECK_MODULES = (                   # launcher entry first, then main entry modules to import when present
+    ("meshpool_harness.__main__", "__main__.py"),
+    ("meshpool_harness.cli", "cli.py"),
+    ("meshpool_harness.updater", "updater.py"),
+    ("meshpool_harness.ui.server", "ui/server.py"),
+    ("meshpool_harness.ui.desktop", "ui/desktop.py"),
+)
+_CHECK_SCRIPT = (
+    "import importlib, json, os, runpy, sys, types\n"
+    "from pathlib import Path\n"
+    "stage = Path(sys.argv[1]).resolve()\n"
+    "if sys.path and sys.path[0] in ('', '.'):\n"
+    "    del sys.path[0]\n"
+    "sys.path.insert(0, str(stage))\n"
+    "cur = 'meshpool_harness'\n"
+    "try:\n"
+    "    import meshpool_harness as _m\n"
+    "    p = Path(getattr(_m, '__file__', '') or '').resolve()\n"
+    "    if stage not in p.parents:\n"
+    "        raise RuntimeError(f'loaded {p}, not staged copy')\n"
+    "    mods = sys.argv[2:]\n"
+    "    for mod in mods:\n"
+    "        cur = mod\n"
+    "        if mod == 'meshpool_harness.__main__':\n"
+    "            sys.argv = ['meshpool_harness', '--version']\n"
+    "            try:\n"
+    "                runpy.run_module('meshpool_harness', run_name='__main__', alter_sys=True)\n"
+    "            except SystemExit as _se:\n"
+    "                if _se.code not in (None, 0):\n"
+    "                    raise\n"
+    "        else:\n"
+    "            importlib.import_module(mod)\n"
+    "    if 'meshpool_harness.cli' in mods and 'meshpool_harness.__main__' not in mods:\n"
+    "        cur = 'meshpool_harness.cli'\n"
+    "        rc = sys.modules['meshpool_harness.cli'].main(['--version'])\n"
+    "        if rc:\n"
+    "            raise SystemExit(rc)\n"
+    "    if 'meshpool_harness.ui.desktop' in mods:\n"
+    "        os.environ['MESHPOOL_START_CHECK'] = '1'\n"
+    "        if 'meshpool_harness.__main__' in mods:\n"
+    "            cur = 'meshpool_harness.__main__'\n"
+    "            sys.argv = ['meshpool_harness', 'app']\n"
+    "            try:\n"
+    "                runpy.run_module('meshpool_harness', run_name='__main__', alter_sys=True)\n"
+    "            except SystemExit as _se:\n"
+    "                if _se.code not in (None, 0):\n"
+    "                    raise\n"
+    "        elif 'meshpool_harness.cli' in mods:\n"
+    "            cur = 'meshpool_harness.cli'\n"
+    "            rc = sys.modules['meshpool_harness.cli'].main(['app'])\n"
+    "            if rc:\n"
+    "                raise SystemExit(rc)\n"
+    "        else:\n"
+    "            cur = 'meshpool_harness.ui.desktop'\n"
+    "            rc = sys.modules['meshpool_harness.ui.desktop'].run(check=True)\n"
+    "            if rc:\n"
+    "                raise SystemExit(rc)\n"
+    "    print('__MESHPOOL_CHECK_OK__')\n"
+    "except BaseException as _e:\n"
+    "    def _rel(fp):\n"
+    "        try:\n"
+    "            q = Path(fp).resolve()\n"
+    "            return q.relative_to(stage).as_posix() if stage in q.parents else ''\n"
+    "        except (OSError, TypeError):\n"
+    "            return ''\n"
+    "    frames, tb = [], _e.__traceback__\n"
+    "    while tb is not None:\n"
+    "        frames.append(tb.tb_frame)\n"
+    "        tb = tb.tb_next\n"
+    "    fn = _rel(getattr(_e, 'filename', None)) or next((f for fr in reversed(frames) if (f := _rel(fr.f_code.co_filename))), '') or cur\n"
+    "    blame = ''\n"
+    "    if isinstance(_e, ImportError) and getattr(_e, 'name', None):\n"
+    "        blame = _e.name.split('.')[0]\n"
+    "    elif isinstance(_e, AttributeError) and hasattr(_e, 'obj'):\n"
+    "        o = _e.obj\n"
+    "        blame = ((o.__name__ if isinstance(o, types.ModuleType) else getattr(o if isinstance(o, type) else type(o), '__module__', '')) or '').split('.')[0]\n"
+    "    else:\n"
+    "        for fr in reversed(frames):\n"
+    "            if _rel(fr.f_code.co_filename):\n"
+    "                break\n"
+    "            m = (fr.f_globals.get('__name__') or '').split('.')[0]\n"
+    "            if m and m not in ('__main__', 'builtins', 'importlib', 'runpy', 'meshpool_harness', 'engines'):\n"
+    "                blame = m\n"
+    "                break\n"
+    "    kind = type(_e).__name__\n"
+    "    tail = f'{kind}: {_e}' if str(_e) else kind\n"
+    "    print('__MESHPOOL_CHECK_ERR__ ' + json.dumps({'kind': kind, 'file': fn, 'blame': blame, 'tail': tail[:200]}), file=sys.stderr)\n"
+    "    raise SystemExit(1)\n"
+)
 _CACHE: dict = {}
 _HELD = threading.local()            # install_lock() depth of this thread: the lock is re-entrant inside one thread
 _PRE = re.compile(r"\d[.-]?(alpha|beta|preview|pre|rc|dev|a|b|c)(?![a-z])\.?(\d*)", re.I)
@@ -534,13 +624,27 @@ def _prepare(v: dict, auto: bool) -> dict:
                 {"ok": False, "error": "This release cannot be checked, so it was not installed. Download it from the "
                                        "release page.", "url": v.get("url", "")}
         src_url, want = a["url"], sums[SRC_ASSET]
-    _sweep(v["tag"])
     stage = APP / f".update-{_safe(v['tag'])}-{secrets.token_hex(4)}"
     pkgs = None
     try:
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
-            tgz = _download(src_url, t / "src.tgz")
+            tgz = t / "src.tgz"
+            # A timed-out check leaves the archive for the next attempt. Check it against the current release.
+            if want:
+                for cached in APP.glob(f".update-{_safe(v['tag'])}-*/.source.tgz"):
+                    try:
+                        if _sha256(cached) != want:
+                            continue
+                        shutil.move(cached, tgz)
+                    except OSError as exc:
+                        swallowed(exc, "updater._prepare.reuse_source")
+                        tgz.unlink(missing_ok=True)
+                        continue
+                    break
+            _sweep(v["tag"])
+            if not tgz.exists():
+                tgz = _download(src_url, tgz)
             if want and _sha256(tgz) != want and _sha256(tgz) != (_fresh_sums(v) or {}).get(SRC_ASSET):
                 return {"ok": False, "error": "The update did not match the release's checksum, so nothing was changed. "
                                               "The release may have been updating on GitHub: try again in a few minutes."}
@@ -591,9 +695,26 @@ def _prepare(v: dict, auto: bool) -> dict:
                 if needs_pkgs:
                     pkgs = str(stage / (CLI_REQ if req_new_p.name == CLI_REQ else "requirements.txt"))
                     old = str(req_old_p) if req_old_p.exists() else None
+                verdict = _check_stage(stage, pkgs or False)
+                if verdict is None:
+                    try:
+                        if want:
+                            shutil.move(tgz, stage / ".source.tgz")
+                        else:
+                            discard_stage(stage)
+                    except OSError as exc:
+                        swallowed(exc, "updater._prepare.cache_source")
+                        discard_stage(stage)
+                    return {"ok": False, "timed_out": True,
+                            "error": "The new version took too long to start, so nothing was changed. Try again later."}
+                if not verdict:
+                    discard_stage(stage)
+                    return {"ok": False, "need_installer": False,
+                            "error": "The new version could not start, so nothing was changed; try again later or "
+                                     "download it from the release page."}
                 fsio.atomic_write_json(stage / ".complete", {
                     "tag": v["tag"], "latest": v["latest"], "kind": k, "dirs": dirs, "files": files,
-                    "packages": pkgs, "packages_old": old, "created": time.time()})   # last: the stage is whole
+                    "packages": pkgs, "packages_old": old, "created": time.time(), "checked": True})
             except OSError as e:
                 shutil.rmtree(stage, ignore_errors=True)
                 if k == "win-app":
@@ -628,6 +749,240 @@ def _pip(req: str) -> tuple:
     return r.returncode == 0, (r.stderr or "")[-400:]
 
 
+def _log_check(msg: str, exc: BaseException | None = None) -> None:
+    """Note a skipped or failed start-up check in the app log (sys.stderr) without ever raising."""
+    if exc is not None:
+        swallowed(exc, "updater._check_stage")
+    try:
+        if sys.stderr is not None:
+            print(f"[meshpool updater] {msg}", file=sys.stderr, flush=True)
+    except OSError:
+        return
+
+
+def _check_python() -> str:
+    """The Python executable to test a staged update with, or "" when none is found."""
+    exe = sys.executable or ""
+    if not exe:
+        return ""
+    p = Path(exe)
+    if os.name == "nt" and p.name.lower() == "pythonw.exe":
+        alt = p.with_name("python.exe")
+        if alt.is_file():
+            p = alt
+    return str(p) if p.is_file() else ""
+
+
+def _norm_pkg(name: str) -> str:
+    return re.sub(r"[-_.]+", "_", (name or "").strip()).lower()
+
+
+def _marker_skips(marker: str) -> bool:
+    """True when pip leaves this package out here: `python_version < "3.11"` or `sys_platform == "win32"`. Anything else
+    is not judged."""
+    for word, skips in ((" or ", all), (" and ", any)):
+        if word in marker and "(" not in marker:
+            return skips(_marker_skips(part) for part in marker.split(word))
+    m = re.fullmatch(r"\s*(python_version|sys_platform)\s*([<>=!~]=|[<>])\s*[\"']([^\"']+)[\"']\s*", marker)
+    if not m:
+        return False
+    name, op, want = m.groups()
+    if name == "python_version":
+        return not _ver_meets("%d.%d" % sys.version_info[:2], op, want)
+    return op in ("==", "!=") and (sys.platform == want) != (op == "==")
+
+
+def _parse_reqs(path: Path) -> list[tuple[str, list[tuple[str, str]]]]:
+    """(distribution name, [(op, version), ...]) for every package line in a requirements file that counts here."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    out = []
+    for raw in text.splitlines():
+        line, _, marker = (x.strip() for x in raw.split("#", 1)[0].partition(";"))
+        if not line or line.startswith("-") or _marker_skips(marker):
+            continue
+        m = re.match(r"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*(.*)", line)
+        if m:
+            specs = re.findall(r"(==|!=|>=|<=|~=|(?<![<>!~])>|(?<![<>!~])<)\s*([^\s,;]+)", m.group(2))
+            out.append((m.group(1), specs))
+    return out
+
+
+def _ver_meets(inst: str, op: str, want: str) -> bool:
+    """True when installed version string `inst` satisfies `op want`."""
+    raw_i = tuple(int(x) for x in re.findall(r"\d+", inst.split("+", 1)[0])[:4]) or (0,)
+    raw_w = tuple(int(x) for x in re.findall(r"\d+", want.split("+", 1)[0])[:4]) or (0,)
+    n = max(len(raw_i), len(raw_w))
+    a = (raw_i + (0,) * (n - len(raw_i)), 0 if _is_pre(inst) else 1)
+    b = (raw_w + (0,) * (n - len(raw_w)), 0 if _is_pre(want) else 1)
+    if op == "==":
+        return raw_i[:len(raw_w)] == raw_w if want.endswith(".*") else a == b
+    if op == "!=":
+        return raw_i[:len(raw_w)] != raw_w if want.endswith(".*") else a != b
+    if op == ">=":
+        return a >= b
+    if op == "<=":
+        return a <= b
+    if op == ">":
+        return a > b
+    if op == "<":
+        return a < b
+    if op == "~=":
+        return a >= b and raw_i[:max(1, len(raw_w) - 1)] == raw_w[:max(1, len(raw_w) - 1)]
+    return True
+
+
+# Packages imported under another name. One that is not installed yet cannot be asked for it.
+_IMPORTED_AS = {"pillow": "pil", "pyyaml": "yaml", "opencv_python_headless": "cv2", "pymupdf": "fitz", "pywinpty": "winpty",
+                "beautifulsoup4": "bs4", "pyjwt": "jwt", "scikit_learn": "sklearn", "attrs": "attr", "pyzmq": "zmq"}
+
+
+def _req_exempt(info: dict, stage: Path, packages: bool | str | Path) -> str:
+    """The package name if this failure is caused by a missing or old package named in the release's requirements,
+    else "". Never exempts meshpool_harness, engines, or syntax errors."""
+    if not packages:
+        return ""
+    kind, blame = info.get("kind") or "", info.get("blame") or ""
+    if not blame or blame in ("meshpool_harness", "engines") or kind == "SyntaxError":
+        return ""
+    req_path = Path(packages) if isinstance(packages, (str, Path)) else None
+    if req_path is None:
+        for cand in (stage / CLI_REQ, stage / "requirements.txt"):
+            if cand.is_file():
+                req_path = cand
+                break
+    if req_path is None:
+        return blame if kind == "ModuleNotFoundError" else ""
+    reqs = _parse_reqs(req_path)
+    if not reqs:
+        return ""
+    import importlib.metadata as meta
+    by_key = {}
+    for dist, specs in reqs:
+        norm = _norm_pkg(dist)
+        for key in (norm, dist.split(".", 1)[0].lower(), norm.removeprefix("python_"), _IMPORTED_AS.get(norm)):
+            if key:
+                by_key.setdefault(key, (dist, specs))
+    hit = by_key.get(_norm_pkg(blame))
+    if hit is None:
+        try:
+            for dist in meta.packages_distributions().get(blame) or ():
+                hit = by_key.get(_norm_pkg(dist))
+                if hit is not None:
+                    break
+        except Exception as exc:  # noqa: BLE001
+            swallowed(exc, "updater._req_exempt")
+    if hit is None:
+        return ""
+    dist, specs = hit
+    try:
+        inst = meta.version(dist)
+    except meta.PackageNotFoundError:
+        return blame
+    if specs and not all(_ver_meets(inst, op, want) for op, want in specs):
+        return blame
+    return ""
+
+
+def _parse_check_err(err: str, rc: int) -> dict:
+    for line in reversed((err or "").splitlines()):
+        if line.startswith("__MESHPOOL_CHECK_ERR__ "):
+            try:
+                data = json.loads(line.split(" ", 1)[1])
+                if isinstance(data, dict):
+                    return data
+            except ValueError as exc:
+                swallowed(exc, "updater._parse_check_err")
+    tail = ((err or "").strip().splitlines() or [f"exit {rc}"])[-1][:200]
+    return {"kind": f"exit:{rc}", "file": "", "blame": "", "tail": tail}
+
+
+def _same_error(a: dict, b: dict) -> bool:
+    """True when two probe failures have the same error kind, file, target and message."""
+    ka, kb = a.get("kind") or "", b.get("kind") or ""
+    if not ka or ka != kb:
+        return False
+    if (a.get("file") or "") != (b.get("file") or ""):
+        return False
+    if (a.get("blame") or "") != (b.get("blame") or ""):
+        return False
+    ta, tb = a.get("tail") or "", b.get("tail") or ""
+    return bool(ta and ta == tb) if (ta or tb) else bool(a.get("file"))
+
+
+def _check_stage(stage: Path, packages: bool | str | Path = False) -> bool | None:
+    """True when safe to swap, False when the staged code itself fails to start, None when the check timed out (keep
+    both the installed copy and the stage for the next check). Not the release's fault: a check that cannot be run, a
+    missing or older package named in the release's requirements, and a computer on which the installed copy fails the
+    same check in the same way."""
+    ok, info = _starts(stage)
+    if ok is True:
+        return True
+    if ok is None:
+        return None
+    pkg = _req_exempt(info, stage, packages)
+    if pkg:
+        _log_check(f"start-up check: {pkg} is installed with this update")
+        return True
+    base_ok, base = _starts(APP)
+    if base_ok is False and _same_error(info, base):
+        _log_check("start-up check: the installed version fails it too on this computer, so it says nothing about the new one")
+        return True
+    _log_check(f"the new version failed the start-up check: {info.get('tail', '')}")
+    return False
+
+
+def _starts(stage: Path) -> tuple:
+    """(True, {}) when the code in this folder starts in a separate Python with an empty temporary data folder;
+    (False, error info) when it does not; (None, {}) when it times out. A check that cannot be run counts as started
+    and is noted in the log."""
+    exe = _check_python()
+    if not exe:
+        _log_check("skipped start-up check: no Python interpreter found")
+        return True, {}
+    mods = [mod for mod, rel in _CHECK_MODULES
+            if (APP / "meshpool_harness" / rel).is_file() or (stage / "meshpool_harness" / rel).is_file()]
+    flags = ["-P"] if sys.version_info >= (3, 11) else []
+    cmd = [exe, *flags, "-c", _CHECK_SCRIPT, str(stage), *mods]
+    try:
+        tmp = tempfile.mkdtemp(prefix="meshpool-check-")
+    except OSError as e:
+        _log_check(f"skipped start-up check: {why(e)}", e)
+        return True, {}
+    try:
+        from meshpool_harness import proctree
+        env = dict(os.environ)
+        for k in ("PYTHONPATH", "MESHPOOL_CONFIG", "MH_RUNS_DIR", "MESHPOOL_RESTART_WAIT", "MESHPOOL_RESTARTED"):
+            env.pop(k, None)
+        env.update(
+            MESHPOOL_HOME=tmp,
+            PYTHONDONTWRITEBYTECODE="1",
+            MESHPOOL_NO_UPDATE="1",
+            MESHPOOL_PROXY_AUTODETECT="0",
+            MH_OTEL="0",
+            MH_CRASH_REPORTS="0",
+        )
+        try:
+            res = proctree.run(
+                cmd, cwd=tmp, env=env, stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=START_CHECK_TIMEOUT, confine=True,
+            )
+        except subprocess.TimeoutExpired as e:
+            _log_check(f"start-up check timed out after {START_CHECK_TIMEOUT} s", e)
+            return None, {}
+        except OSError as e:
+            _log_check(f"skipped start-up check: {why(e)}", e)
+            return True, {}
+        if res.returncode != 0 or "__MESHPOOL_CHECK_OK__" not in (res.stdout or "").splitlines():
+            return False, _parse_check_err(res.stderr or "", res.returncode)
+        return True, {}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def apply_staged(st) -> dict:
     """Swap a staged update in. st is prepare()'s result or the stage folder. Raises UpdateBusy when another update is
     being installed. The caller restarts the app afterwards (restart())."""
@@ -642,7 +997,7 @@ def _apply(st) -> dict:
         marker = fsio.read_json(stage / ".complete")
     except fsio.CorruptFile:
         marker = None
-    if not isinstance(marker, dict) or not stage.name.startswith(".update-"):
+    if not isinstance(marker, dict) or marker.get("checked") is not True or not stage.name.startswith(".update-"):
         return {"ok": False, "need_installer": False,
                 "error": "The update was not completely prepared, so nothing was changed. Try again."}
     k = marker.get("kind", "cli")
