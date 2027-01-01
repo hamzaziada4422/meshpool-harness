@@ -111,15 +111,16 @@ def _pairs(look: list, need: dict, forms: dict) -> dict:
     return out
 
 
-def keep(path, need: dict, vals: dict, before: bytes, timeout: float) -> tuple[dict, str]:
+def keep(path, need: dict, vals: dict, before: bytes, timeout: float, at: dict | None = None) -> tuple[dict, str]:
     """(vals, sentence): vals with the results LibreOffice cannot calculate as they were in `before`, the workbook's
-    bytes from before the change, and the cells that use them calculated from those; the sentence says which, or ""."""
+    bytes from before the change, and the cells that use them calculated from those; the sentence says which, or "".
+    at: {cell now: the cell that held the same formula before}, where that is known."""
     look = [k for k in need if XC.is_error(vals.get(k)) or _CATCH.search(need[k]) or XC.unknown_functions(need[k])]
     if not look or not before:
         return vals, ""
     tmp = Path(tempfile.mkdtemp(prefix="meshpool-keep-"))
     try:
-        return _keep(Path(path), need, dict(vals), before, look, tmp, timeout)
+        return _keep(Path(path), need, dict(vals), before, look, tmp, timeout, at)
     except Exception as e:  # noqa: BLE001 - the plain results stand
         swallowed(e, "xl_keep.keep")
         return vals, ""
@@ -127,13 +128,13 @@ def keep(path, need: dict, vals: dict, before: bytes, timeout: float) -> tuple[d
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _keep(path: Path, need: dict, vals: dict, before: bytes, look: list, tmp: Path, timeout: float) -> tuple[dict, str]:
+def _keep(path: Path, need: dict, vals: dict, before: bytes, look: list, tmp: Path, timeout: float, at: dict | None) -> tuple[dict, str]:
     import openpyxl
     old = tmp / "before.xlsx"
     old.write_bytes(before)
-    sheets = [(sh, 1, 1, 16384, 1048576) for sh in {k[0] for k in look}]
+    sheets = [(sh, 1, 1, 16384, 1048576) for sh in ({k[0] for k in look} if at is None else {o[0] for o in at.values()})]
     forms = {k: f for k, f in _read(old, sheets, False).items() if isinstance(f, str) and f.startswith("=")}
-    at = _pairs(look, need, forms)
+    at = _pairs(look, need, forms) if at is None else {k: at[k] for k in look if at.get(k) in forms}
     had = _read(old, [_at(o) for o in at.values()], True)
     stored = {k: had[o] for k, o in at.items() if o in had and not XC.is_error(had[o])}
     cand = [k for k in stored if not _same(stored[k], vals.get(k))]
@@ -173,7 +174,7 @@ def _keep(path: Path, need: dict, vals: dict, before: bytes, look: list, tmp: Pa
         vals.update({k: v for k in need if (v := _val(now, k)) is not None})
     held.update({k: stored[k] for k in lost - set(held) if XC.is_error(vals.get(k))})
     vals.update(held)
-    changed = _changed(held, {k: _refs(forms[at[k]], k[0], names) for k in held}, reads, old, now) if now else set()
+    changed = _changed(held, {k: _refs(forms[at[k]], at[k][0], names) for k in held}, reads, old, now) if now else set()
     return vals, _sentence(path.name, need, held, changed)
 
 
@@ -226,11 +227,13 @@ def made_this_turn(cp, path) -> bool:
         return False
 
 
-def link_ours(cp, path) -> list[str]:
-    """The references typed as text that came in with this turn become formulas (xl_values.link_text_refs), before anything is said of the workbook."""
+def link_ours(cp, path, **chat) -> list[str]:
+    """The references typed as text that came in with this turn become formulas (xl_values.link_text_refs), before anything is said of the workbook.
+    chat: the files of the chat (xl_origin.of_agent). What stood in one of them is the person's in a new file, too."""
     try:
+        from meshpool_harness import xl_origin
         from meshpool_harness.xl_values import link_text_refs
-        return link_text_refs(path, b"" if made_this_turn(cp, path) else before_turn(cp, path))
+        return link_text_refs(path, (lambda: xl_origin.words_before(cp, path, **chat)) if made_this_turn(cp, path) else before_turn(cp, path))
     except Exception as e:  # noqa: BLE001 - the results are still filled in
         swallowed(e, "xl_keep.link_ours")
         return []

@@ -3,7 +3,8 @@
 24 December 2026, a test user's budget: both charts were placed at column F, over "Comes with us", "Goes to" and "Note",
 and the reply said they "sit beside the tables". free_charts() moves a chart that covers filled cells to the first free
 columns on its right, at the same rows, and keeps the charts it moves apart. Only the place of the chart changes in the
-file. It is called for a workbook the turn made, never for one the person had before.
+file. It is called for the sheets the turn made (xl_origin.py), never for one that stood in a file of the person: `only` holds
+their names, and None means every sheet.
 """
 from __future__ import annotations
 
@@ -84,7 +85,7 @@ def _apart(a, b) -> bool:
     return a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1]
 
 
-def moves(path) -> dict:
+def moves(path, only=None) -> dict:
     """{drawing part: [((col, row) it starts at, new col, new row)]} of the charts that cover filled cells."""
     from openpyxl import load_workbook
     from meshpool_harness.xl_values import _sheet_parts
@@ -93,6 +94,8 @@ def moves(path) -> dict:
     with zipfile.ZipFile(path) as z:
         parts, names = _sheet_parts(z), set(z.namelist())
         for ws in wb.worksheets:
+            if only is not None and ws.title not in only:
+                continue
             charts = [(ch, _box(ch, ws)) for ch in ws._charts]
             if not charts or ws._images or any(b is None for _, b in charts):
                 continue
@@ -150,7 +153,7 @@ def _moved(xml: str, todo: list) -> str:
     return _ANCHOR.sub(one, xml)
 
 
-def free_charts(path) -> int:
+def free_charts(path, only=None) -> int:
     """Moves the charts that cover filled cells; returns how many. 0, and the file untouched, when none does."""
     import io
     path = Path(path)
@@ -159,7 +162,7 @@ def free_charts(path) -> int:
     with zipfile.ZipFile(path) as z:
         if not any(n.startswith("xl/charts/chart") for n in z.namelist()):
             return 0
-    todo = moves(path)
+    todo = moves(path, only)
     if not todo:
         return 0
     from meshpool_harness import fsio
@@ -231,35 +234,45 @@ def _wider(xml: str, need: dict) -> str:
     return re.sub(r"<col\b[^>]*/>", one, xml)
 
 
-def _one_typeface(xml: str) -> str:
+def _one_typeface(xml: str, keep=()) -> str:
     """The styles part with the workbook's own typeface and size in each font that names none. A script's Font(bold=True) names
-    neither, and the headings came out in another typeface than the figures under them (26 Dec 2026)."""
+    neither, and the headings came out in another typeface than the figures under them (26 Dec 2026). keep: the numbers of the fonts that
+    stay as they are, as a sheet of the person uses them."""
     fonts = re.search(r"<fonts\b[^>]*>.*?</fonts>", xml, re.S)
     every = re.findall(r"<font>.*?</font>|<font\s*/>", fonts.group(0), re.S) if fonts else []
     base = {tag: re.search(rf"<{tag}\b[^>]*/>", every[0]) for tag in ("name", "sz")} if every else {}
     if not all(base.values()) or not every:
         return xml
 
+    at = iter(range(len(every)))
+
     def whole(m):
+        if next(at) in keep:
+            return m.group(0)
         own = "" if m.group(0).endswith("/>") else m.group(0)[6:-7]
         return "<font>" + own + "".join(base[tag].group(0) for tag in ("sz", "name") if not re.search(rf"<{tag}\b", own)) + "</font>"
     return xml[:fonts.start()] + re.sub(r"<font>.*?</font>|<font\s*/>", whole, fonts.group(0), flags=re.S) + xml[fonts.end():]
 
 
-def print_one_page_wide(path) -> int:
+def print_one_page_wide(path, only=None, bare=frozenset()) -> int:
     """Every sheet of a workbook the turn made prints one page wide, lying down when it is wider than a standing page: a
     budget came out over two pages with its totals cut (24 December 2026). A sheet with a page set-up keeps it. A
     column whose words are cut by the cell beside them gets the width they need, and a font with no typeface the one of
-    the workbook. Returns how many parts changed."""
+    the workbook. only: the sheets the turn made, when others stand beside them, and bare: see xl_origin.keep_fonts. Returns how many
+    parts changed."""
     import io
 
     import openpyxl
+
+    from meshpool_harness import xl_origin
     path = Path(path)
-    if path.suffix.lower() != ".xlsx" or not zipfile.is_zipfile(path) or path.stat().st_size > 20_000_000:
+    if path.suffix.lower() != ".xlsx" or not zipfile.is_zipfile(path) or path.stat().st_size > 20_000_000 or only is not None and not only:
         return 0
     wb = openpyxl.load_workbook(path)
     wide, cut = {}, {}
     for ws in wb.worksheets:
+        if only is not None and ws.title not in only:
+            continue
         right = max([ws.max_column] + [b[2] + 1 for b in (_box(c, ws) for c in ws._charts) if b])
         wide[ws.title] = sum(_col_pt(ws, c) for c in range(min(right, 200))) > 500
         cut[ws.title] = _cut_words(ws)
@@ -284,7 +297,7 @@ def print_one_page_wide(path) -> int:
                 new[part] = now
         if "xl/styles.xml" in z.namelist():
             was = z.read("xl/styles.xml").decode("utf-8")
-            if (now := _one_typeface(was)) != was:
+            if (now := _one_typeface(was, () if only is None else xl_origin.keep_fonts(z, only, bare))) != was:
                 new["xl/styles.xml"] = now
         if not new:
             return 0

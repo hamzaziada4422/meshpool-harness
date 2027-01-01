@@ -1212,9 +1212,10 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None,
-                 told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None, read=None):
+                 told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None, read=None, made=None):
         self.printed = printed or {}       # the figures the app read from the pictures of this chat (photo_figures.seen)
         self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
+        self.made = made                   # made(path) -> the sheets of a workbook this turn made (xl_origin.Made); None: every sheet is its work
         self.sent = sent                   # the files the person sent in this chat
         self.words = str(words or "")      # the person's recent messages, with the files they attached
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
@@ -1271,7 +1272,7 @@ class Gate:
             if p.suffix.lower() in (".pptx", ".xlsx") and not _open_elsewhere(p):
                 try:
                     with (self.own or (lambda _p: contextlib.nullcontext()))([p]):
-                        mend(p)
+                        mend(p, *([lambda p=p: self.made(p)] if self.made is not None else []))
                 except Exception as e:  # noqa: BLE001 - a file that cannot be mended is reported by the check
                     from meshpool_harness.core.swallowed import swallowed
                     swallowed(e, "office_finish.mend")

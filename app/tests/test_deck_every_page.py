@@ -136,7 +136,7 @@ def test_view_output_asks_the_reader_questions_once_before_the_page_text(tmp_pat
     shot = _png(tmp_path / "p.png")
     V.texts[shot] = "Quarter sales"
 
-    def fake_render(path, pages=None, out_dir=None, launch=None, width=1280):
+    def fake_render(path, pages=None, out_dir=None, launch=None, width=1280, made=()):
         return {"kind": "office", "shots": [("page 1 of 1", shot)], "notes": ["1 page in all."],
                 "file": str(tmp_path / "q.pptx")}
 
@@ -150,7 +150,7 @@ def test_view_output_asks_the_reader_questions_once_before_the_page_text(tmp_pat
     pdf = tmp_path / "a.pdf"
     pdf.write_bytes(b"%PDF")
 
-    def fake_pdf(path, pages=None, out_dir=None, launch=None, width=1280):
+    def fake_pdf(path, pages=None, out_dir=None, launch=None, width=1280, made=()):
         return {"kind": "pdf", "shots": [("page 1 of 1", shot)], "notes": ["1 page in all."], "file": str(pdf)}
 
     monkeypatch.setattr(V, "render", fake_pdf)
@@ -166,7 +166,7 @@ def test_view_output_asks_the_reader_questions_once_before_ocr_text(tmp_path, mo
     p = tmp_path / "q.pptx"
     p.write_bytes(b"PK")
 
-    def fake_render(path, pages=None, out_dir=None, launch=None, width=1280):
+    def fake_render(path, pages=None, out_dir=None, launch=None, width=1280, made=()):
         return {"kind": "office", "shots": [("page 1 of 1", shot)], "notes": ["1 page in all."], "file": path}
 
     monkeypatch.setattr(V, "render", fake_render)

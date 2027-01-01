@@ -885,7 +885,7 @@ def test_the_app_changes_no_text_of_the_person_and_says_what_is_true(theirs, tmp
     while gate.step("The heading is bold."):
         pass
     said = gate.note
-    Session._finish_values(types.SimpleNamespace(cp=cp, agent=types.SimpleNamespace(), emit=lambda e: None))
+    Session._finish_values(types.SimpleNamespace(cp=cp, agent=types.SimpleNamespace(), emit=lambda e: None, attachments_dir=lambda: tmp_path / "sent"))
     now = openpyxl.load_workbook(p)["Guide"]
     assert [now[c].value for c in ("B4", "B5", "B7")] == (["Plan!B4", "Plan!B6", "=Plan!B5"] if theirs else ["=Plan!B4", "=Plan!B6", "=Plan!B5"])
     if theirs:
@@ -901,6 +901,9 @@ def test_text_of_the_person_stays_when_nobody_knows_what_stood_there(tmp_path):
     wb = book(**{"How to read": DAIRY["Guide"], "Plan": DAIRY["Plan"]})              # the sheet under a new name
     wb.save(tmp_path / "b.xlsx")
     assert link_text_refs(tmp_path / "b.xlsx", was) == [] and link_text_refs(tmp_path / "b.xlsx") == ["How to read!B4", "How to read!B5"]
+    wb.save(tmp_path / "c.xlsx")                                                     # a new workbook, asked against the person's other ones
+    assert link_text_refs(tmp_path / "c.xlsx", lambda: None) == [] == link_text_refs(tmp_path / "c.xlsx", lambda: {"Plan!B4", "Plan!B6"})
+    assert link_text_refs(tmp_path / "c.xlsx", lambda: {"Plan!B6"}) == ["How to read!B4"]
 
 
 @pytest.mark.parametrize("lang, words", [("en", "holds the name of a cell as text"), ("ar", "اسم خلية مكتوب كنص"), ("fr", "le nom d'une cellule")])

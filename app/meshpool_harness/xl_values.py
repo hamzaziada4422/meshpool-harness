@@ -43,7 +43,20 @@ def _done(key) -> None:
 
 
 _EMPTY: dict = {}                      # (path, mtime_ns, size) of versions filled: the cells whose result is an empty text
+_KNOWN: dict = {}                      # (path, mtime_ns, size) of versions an edit worked out: why some results are missing, "" when none is
 _TOO_MANY: dict = {}                   # (path, mtime_ns, size) of versions with more than MAX_FORMULAS to calculate
+
+
+def known(path, why: str) -> None:
+    """An edit worked out the results of this version of the file (xl_cut): none is missing, or some are and this is why. The turn's end asks no more."""
+    k = _key(path)
+    if k is None:
+        return
+    _done(k)
+    with _LOCK:
+        if len(_KNOWN) > 64:
+            _KNOWN.pop(next(iter(_KNOWN)))
+        _KNOWN[k] = why
 
 
 def _blank_formulas(src, left: int) -> dict:
@@ -227,6 +240,8 @@ def blank_reason(path) -> str:
     """Why fill() left a workbook's formula results blank, in plain words."""
     if _open_elsewhere(Path(path)):
         return "the file is open in another app, so meshpool did not change it"
+    if _KNOWN.get(_key(path)):
+        return _KNOWN[_key(path)]
     big = skipped_reason(path)
     if big:
         return big
@@ -239,6 +254,8 @@ def missing_after_fill(path) -> bool:
     was too big for meshpool to calculate at all (skipped_reason): its results were not checked either way. An
     empty text that fill() stored, the result of =IF(A1="","",A1*2), is a result, though the file shows none there."""
     try:
+        if (k := _key(path)) in _KNOWN:
+            return bool(_KNOWN[k])
         return bool(_size_reason(path)) or bool(set(_uncached(path) or ()) - _EMPTY.get(_key(path), set())) or bool(_count_reason(path))
     except Exception:  # noqa: BLE001
         return False
@@ -257,11 +274,10 @@ def _recalc_profile(prof: Path) -> None:
         swallowed(_e, "xl_values._recalc_profile")
 
 
-def _recalculated(path, timeout: float):
-    """An openpyxl data_only workbook of a LibreOffice-recalculated copy of path, and its temp folder; or None."""
+def calculated_file(path, timeout: float):
+    """(a copy of path that LibreOffice calculated, its temp folder); None when it could not. The caller takes the folder away."""
     try:
-        import openpyxl
-        from meshpool_harness import lo_run, lo_session, office_runtime
+        from meshpool_harness import lo_run, lo_session, office_runtime, xl_tables
         exe = office_runtime.find_soffice()
         if not exe:
             return None
@@ -281,8 +297,22 @@ def _recalculated(path, timeout: float):
         if not made or not Path(made).is_file():
             shutil.rmtree(tmp, ignore_errors=True)
             return None
-        return openpyxl.load_workbook(made, data_only=True), tmp
+        xl_tables.right(path, made)
+        return Path(made), tmp
     except Exception:  # noqa: BLE001
+        return None
+
+
+def _recalculated(path, timeout: float):
+    """An openpyxl data_only workbook of a LibreOffice-recalculated copy of path, and its temp folder; or None."""
+    got = calculated_file(path, timeout)
+    if got is None:
+        return None
+    try:
+        import openpyxl
+        return openpyxl.load_workbook(got[0], data_only=True), got[1]
+    except Exception:  # noqa: BLE001
+        shutil.rmtree(got[1], ignore_errors=True)
         return None
 
 
@@ -458,12 +488,14 @@ def _texts(path) -> dict:
     return out
 
 
-def link_text_refs(path, stood: bytes | None = b"") -> list[str]:
+def link_text_refs(path, stood=b"") -> list[str]:
     """Turn every reference typed as text ('Valuation!$B$58' in a Cover answer cell, 0.0.35 live DCF) into the formula
     it should be, so the cell shows its number; fill() then stores the value. The rest of the file stays byte for byte.
     Returns the cells changed ("Cover!B14"); [] when none or when it could not be done (the file is left as it was).
     stood: the workbook as the person had it before the turn, b"" for one that the turn made, None when that isn't known. What stood there as text is the
-    person's and stays: the answer says so (1 Jan 2027: asked for a bold heading, the app turned their cells into formulas after "I left it as it is")."""
+    person's and stays: the answer says so (1 Jan 2027: asked for a bold heading, the app turned their cells into formulas after "I left it as it is"). For
+    a new file it may be a function that gives the words of the person's other workbooks (xl_origin.words_before), since a sheet copied from one of them is
+    theirs, too; it is asked only when there is such a reference, and None from it means that nobody knows."""
     import io
 
     from openpyxl.utils.cell import coordinate_to_tuple
@@ -478,16 +510,19 @@ def link_text_refs(path, stood: bytes | None = b"") -> list[str]:
         with zipfile.ZipFile(path) as zin:
             parts = _sheet_parts(zin)
             names = list(parts)
-            now, had = _texts(path), {sh: {str(t).strip() for t in held.values() if t} for sh, held in (_texts(io.BytesIO(stood)) if stood else {}).items()}
-            new_parts = {}
+            now, had = _texts(path), {sh: {str(t).strip() for t in held.values() if t} for sh, held in (_texts(io.BytesIO(stood)) if isinstance(stood, bytes) and stood else {}).items()}
+            new_parts, words = {}, None
             for sh, part in parts.items():
                 if XC.LISTING_SHEET.search(sh):
                     continue
                 xml = zin.read(part).decode("utf-8")
                 held = now[sh]
-                theirs = had.get(sh, set().union(*had.values()))             # a sheet under a new name: whatever stood anywhere
                 at = {coordinate_to_tuple(ref): ref for ref in held}
-                hits = {at[k]: f for k, f in XC.text_ref_cells({k: held[ref] for k, ref in at.items()}, names).items() if str(held[at[k]]).strip() not in theirs}
+                hits = {at[k]: f for k, f in XC.text_ref_cells({k: held[ref] for k, ref in at.items()}, names).items()}
+                if hits and callable(stood) and (words := stood() if words is None else words) is None:
+                    return []
+                theirs = (words or ()) if callable(stood) else had.get(sh, set().union(*had.values()))      # a sheet under a new name: whatever stood anywhere
+                hits = {ref: f for ref, f in hits.items() if str(held[ref]).strip() not in theirs}
 
                 def sub(m, hits=hits):
                     ref = _REF.search(m.group(1) or "")
@@ -589,3 +624,106 @@ def fill(path, timeout: float = 25, before: bytes | None = None, notes: list | N
             tmp.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+# ------------------------------------------------------------------------------------------------ a workbook in memory
+class _Sheet:
+    def __init__(self):
+        self._cells = {}
+
+
+class Results:
+    """The results of a workbook in memory, in the shape graph.Book reads them."""
+
+    def __init__(self, got: dict, wb):
+        from openpyxl.styles.numbers import is_date_format
+        from openpyxl.utils.datetime import from_excel
+        titles = wb.sheetnames
+        self._by = {t: _Sheet() for t in titles}
+        self.sheetnames = list(titles)
+        self.worksheets = list(self._by.values())
+        for (t, r, c), v in got.items():
+            if type(v) in (int, float) and v >= 1 and is_date_format(wb[t]._cells[r, c].number_format):      # =EOMONTH(B1,1) shows a date
+                try:
+                    v = from_excel(v)           # the small calculator counts days from 1900, whatever the workbook does
+                except (ValueError, OverflowError):
+                    pass
+            self._by[t]._cells[r, c] = _Value(v)
+
+    def __getitem__(self, title):
+        return self._by[title]
+
+
+class _Value:
+    def __init__(self, value):
+        self.value = value
+
+
+def worked_out(wb) -> tuple[dict, list]:
+    """({(sheet, row, column): result} of every formula, the cells that can't be worked out here). By the small calculator; what it doesn't know, by LibreOffice."""
+    from meshpool_harness import xl_eval
+    from meshpool_harness import xl_refs as XR
+    need, had = [], {ws.title: set(ws._cells) for ws in wb.worksheets}
+    for ws in wb.worksheets:
+        need += [(ws.title, r, c) for (r, c), x in ws._cells.items() if XR._is_formula(XR._raw(getattr(x, "value", None)))]
+
+    def run():
+        got, left, calc = {}, [], xl_eval.Calc(wb, wb, fresh=True)
+        for t, r, c in need:
+            try:
+                v = calc.cell(t, f"{XR.name_of('col', c)}{r}")
+            except xl_eval.XlError as e:
+                v = e
+            except Exception:  # noqa: BLE001 - a formula this calculator doesn't know
+                left.append((t, r, c))
+                continue
+            got[t, r, c] = v.code if isinstance(v, xl_eval.XlError) else v
+        return got, left
+    got, left = xl_eval.deep(run)
+    for ws in wb.worksheets:                          # cells that were only looked at
+        for key in [k for k in ws._cells if k not in had[ws.title]]:
+            if getattr(ws._cells[key], "value", None) is None:
+                del ws._cells[key]
+    if left:
+        more = _by_office(wb)
+        for key in left:
+            if key in more:
+                got[key] = more[key]
+        left = [k for k in left if k not in more]
+    return got, left
+
+
+def _by_office(wb) -> dict:
+    """{(sheet, row, column): value} of the workbook as LibreOffice works it out, {} without one. Pictures and macros stay out of the copy: writing them
+    once closes them."""
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    from meshpool_harness import office_runtime
+    if not office_runtime.find_soffice():
+        return {}
+    keep = [(ws, ws._images, ws._charts, getattr(ws, "_pivots", []), ws.legacy_drawing) for ws in wb.worksheets]
+    vba, folder = wb.vba_archive, tempfile.mkdtemp(prefix="meshpool-results-")
+    try:
+        for ws, *_ in keep:
+            ws._images, ws._charts, ws._pivots, ws.legacy_drawing = [], [], [], None
+        wb.vba_archive = None
+        path = Path(folder) / "book.xlsx"
+        wb.save(path)
+        got = _recalculated(path, 60)
+        if got is None:
+            return {}
+        done, tmp = got
+        try:
+            return {(ws.title, r, c): x.value for ws, home in zip(done.worksheets, wb.worksheets) if ws.title == home.title for (r, c), x in ws._cells.items() if x.value is not None}
+        finally:
+            done.close()
+            shutil.rmtree(tmp, ignore_errors=True)
+    except Exception:  # noqa: BLE001 - no second opinion then; the cells are named as not worked out
+        return {}
+    finally:
+        for ws, images, charts, pivots, legacy in keep:
+            ws._images, ws._charts, ws._pivots, ws.legacy_drawing = images, charts, pivots, legacy
+        wb.vba_archive = vba
+        shutil.rmtree(folder, ignore_errors=True)

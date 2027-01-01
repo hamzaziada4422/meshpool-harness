@@ -230,7 +230,7 @@ def range_text(fws, vws, rng: str, *, values_note: str = "", formula_cap: int = 
                     groups[key][2].append(f"{col_letter(c)}{r}")
                 line.append(show(v) if v is not None else "(no value)")
             else:
-                line.append(show(v if v is not None else f))
+                line.append(show(v if v is not None else "(no value)" if hasattr(f, "ref") else f))      # an array formula or a what-if table
         rows.append(line)
     out = []
     if values_note:
@@ -274,8 +274,9 @@ def lint_formula(formula: str, sheets=None) -> list[dict]:
     def sheet_ref(name, pos):
         if known is None or not name or "[" in name or "\\" in name or "/" in name:
             return
-        if name.strip().lower() not in known:
-            add("missing_sheet", pos, f"refers to sheet {quote_sheet(name)}, which this workbook does not have")
+        for one in name.split(":"):                       # 'Q1:Q3'!B1 reads the sheets from Q1 to Q3; no sheet's name holds a colon
+            if one.strip().lower() not in known:
+                add("missing_sheet", pos, f"refers to sheet {quote_sheet(one)}, which this workbook does not have")
     while i < n:
         ch = f[i]
         if ch == '"':
@@ -467,9 +468,10 @@ def text_refs(wb, unsure: dict | None = None) -> list[tuple[str, str, str, str]]
     for ws in wb.worksheets:
         if not hasattr(ws, "iter_rows") or LISTING_SHEET.search(ws.title):
             continue
-        if any(isinstance(c.value, str) and text_ref(c.value, names) for c in ws._cells.values()):
+        linked = {at for at, c in ws._cells.items() if (link := getattr(c, "hyperlink", None)) and c.value in (link.location, link.target)}      # openpyxl shows an empty cell's link as its text
+        if any(isinstance(c.value, str) and at not in linked and text_ref(c.value, names) for at, c in ws._cells.items()):
             asked: dict = {}
-            got = text_ref_cells({at: c.value for at, c in ws._cells.items()}, names, asked)
+            got = text_ref_cells({at: c.value for at, c in ws._cells.items() if at not in linked}, names, asked)
             if asked and unsure is not None:
                 unsure[ws.title] = sorted(asked)
             out += [(ws.title, ws._cells[at].coordinate, ws._cells[at].value.strip(), f) for at, f in sorted(got.items())]

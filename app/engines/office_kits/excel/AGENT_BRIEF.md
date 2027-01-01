@@ -12,7 +12,7 @@ Setup
 
 Non-negotiables
 0. Any workbook you didn't build: run tools/modelmap.py map first and read it. Trace before you edit,
-   edit a copy, then whatif or diff --values to confirm what moved and that nothing else did.
+   change it in place with edit_office_file, and read in its reply what moved and what didn't.
    Its conventions (colors, signs, formats, layout) win over the house ones.
 1. Every computed number is a live formula; every input is typed once, in a labeled cell on Inputs,
    with a source or a "judgment" flag (yellow fill) on the Sources sheet.

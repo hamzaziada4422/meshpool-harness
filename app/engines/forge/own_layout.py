@@ -148,7 +148,8 @@ def slips(path, kept: set) -> list[dict]:
             continue
         r, c = coordinate_to_tuple(at)
         beside = [now.get((sheet, f"{get_column_letter(c + d)}{r}")) for d in (-1, 1)] if c > 1 else []
-        if len(beside) == 2 and all(isinstance(x, str) and x.startswith("=") for x in beside) and _r1c1(beside[0], r, c - 1) == _r1c1(beside[1], r, c + 1):
+        if len(beside) == 2 and all(isinstance(x, str) and x.startswith("=") for x in beside) and _r1c1(beside[0], r, c - 1) == _r1c1(beside[1], r, c + 1) and \
+                not any(type(now.get((sheet, f"{get_column_letter(c + d)}{r}"))) in (int, float) for d in (-2, 2) if c + d > 0):             # Jan | Jan to date | Feb | Feb to date
             out.append((sheet, at, r, v, beside[0]))
     if not out or len(out) > 5:                            # a whole block typed in is how they work, not a slip
         return []

@@ -3574,22 +3574,25 @@ class Session:
         from meshpool_harness import turn_steps, xl_keep, xl_values
         from meshpool_harness.end_time import STOP_GRACE, once_only
         n = 0
+        box = self.attachments_dir()
+        sent = [x for x in box.iterdir() if x.is_file()] if box.is_dir() else []
+        agent = getattr(self, "agent", None)
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
             if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file() or once_only(p):
                 continue
-            if not turn_steps.by(self.agent, p, getattr(self, "t_turn", 0)):     # another chat's, or saved by the person meanwhile
+            if not turn_steps.by(agent, p, getattr(self, "t_turn", 0)):     # another chat's, or saved by the person meanwhile
                 continue
             kept: list = []
 
             def fill(p=p, kept=kept) -> int:
-                xl_keep.link_ours(self.cp, p)
+                xl_keep.link_ours(self.cp, p, sent=sent)
                 return xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
-            clock = getattr(self.agent, "_end_clock", None)          # what is left of the time from the last answer
+            clock = getattr(agent, "_end_clock", None)               # what is left of the time from the last answer
             with self.cp.own_write(p):
                 n += clock.step(fill, 0, cut=lambda: None, grace=STOP_GRACE) if clock is not None else fill()      # cut again: the answer says what is missing
-            if hasattr(self.agent, "_results_there"):
-                self.agent._results_there(p)
+            if hasattr(agent, "_results_there"):
+                agent._results_there(p)
             for text in kept:
                 self.emit({"type": "status", "text": text})
         return n

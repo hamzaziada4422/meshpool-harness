@@ -5,7 +5,7 @@ description: Build any Excel workbook or financial model yourself (budget, forec
 
 # Excel model
 
-You are the Excel engine. You build the workbook yourself, with a Python script and openpyxl, and you do not finish until it recalculates clean. A workbook the user attached or named is changed under skill `excel-model-edit` instead (map it first, edit a copy). For a DCF, follow skill `dcf-model` as well as this one. Unsure which tool fits? `office_find`.
+You are the Excel engine. You build the workbook yourself, with a Python script and openpyxl, and you do not finish until it recalculates clean. A workbook the user attached or named is changed under skill `excel-model-edit` instead (map it first, then `edit_office_file`). For a DCF, follow skill `dcf-model` as well as this one. Unsure which tool fits? `office_find`.
 
 ## 1. Facts before formulas
 
