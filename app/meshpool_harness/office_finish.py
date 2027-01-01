@@ -47,10 +47,12 @@ def _engines() -> None:
         sys.path.insert(0, str(app))
 
 
-def changed(root, since: float, limit: int = 12) -> list[str]:
-    """The office files under root written or changed since `since` (project-relative, newest first)."""
+def changed(root, since: float, limit: int = 12, not_ours=None) -> list[str]:
+    """The office files under root written or changed since `since` (project-relative, newest first). not_ours(path): somebody else
+    saved it meanwhile."""
     from meshpool_harness.agent.goal import office_files
-    return [r for r in office_files(root, since, limit) if r.lower().endswith(OFFICE)]
+    got = [r for r in office_files(root, since, limit * 5 if not_ours else limit) if r.lower().endswith(OFFICE)]
+    return [r for r in got if not (not_ours and not_ours(Path(root) / r))][:limit]
 
 
 ONLY_TOLD = ("P42", "P43")        # two slides that do not agree may speak of two shops, or show what their words do not say: the person is told, the deck does not go back
@@ -436,12 +438,12 @@ def proved(x: dict) -> bool:
 
 
 def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
-           scope: str = "", words: str = "", sent=(), was=None, read=None) -> dict:
+           scope: str = "", words: str = "", sent=(), was=None, read=None, not_ours=None) -> dict:
     """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
     this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
     from engines.forge.own_layout import named_in
     from meshpool_harness.one_review import is_change
-    rels = changed(root, since)
+    rels = changed(root, since, not_ours=not_ours)
     words = words or _words(scope, request)
     files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request,
                         new=not is_change(request, before is not None and rel in before), sent=sent or named_in(words), was=was,
@@ -643,7 +645,7 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None,
-                 told=lambda name: False, own=None, left_so=None, words: str = "", sent=(), was=None, printed=None, read=None):
+                 told=lambda name: False, own=None, left_so=None, words: str = "", sent=(), was=None, printed=None, read=None, not_ours=None):
         self.printed = printed or {}       # the figures the app read from the pictures of this chat (photo_figures.seen)
         self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
         self.sent = sent                   # the files the person sent in this chat
@@ -653,6 +655,7 @@ class Gate:
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
         self.left_so = left_so   # the chat's checkpoints.left_so: what the person changed meanwhile is not put back
+        self.not_ours = not_ours # a file somebody else saved during the turn: no check of ours
         self.own = own           # the chat's checkpoints.own_write: a version put back is this turn's work, for Undo
         self.read = read         # ask(system, user, max_tokens) -> str: optional whole-deck contradiction reading
         self._reader = _GateReader(read) if read is not None else None
@@ -672,7 +675,7 @@ class Gate:
         _engines()
         from engines.forge.ooxml_check import mend
         from meshpool_harness.xl_values import _open_elsewhere
-        for rel in changed(self.root, self.since):
+        for rel in changed(self.root, self.since, not_ours=self.not_ours):
             p = self.root / rel
             if p.suffix.lower() in (".pptx", ".xlsx") and not _open_elsewhere(p):
                 if self.left_so is not None and self.left_so(p) is False:
@@ -687,7 +690,7 @@ class Gate:
     def _look(self) -> dict:
         self._mend()
         return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent, self.was,
-                      read=self._reader)
+                      read=self._reader, not_ours=self.not_ours)
 
     def hold(self, must: list, asked: str) -> None:
         """Keep the files as they are now: a repair starts, asked for in the message `asked`, by the checks for the files

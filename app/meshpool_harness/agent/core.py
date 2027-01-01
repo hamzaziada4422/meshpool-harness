@@ -2019,7 +2019,8 @@ def _office_written_since(root, t0: float) -> bool:
                     return True
                 if f.lower().endswith(_OFFICE_EXT):
                     try:
-                        if os.path.getmtime(os.path.join(dp, f)) >= t0 - 1:
+                        q = os.path.join(dp, f)
+                        if os.path.getmtime(q) >= t0 - 1 and not (_NOT_OURS.get() and _NOT_OURS.get()(q)):
                             return True
                     except OSError:
                         continue
@@ -2912,6 +2913,19 @@ _WALK_SKIP = frozenset({".git", "node_modules", ".venv", "venv", "env", "__pycac
                         "meshpool outputs"})
 
 
+_NOT_OURS = contextvars.ContextVar("_NOT_OURS", default=None)     # tells of a file whether the turn has no part in it; None: the time decides
+
+
+@contextlib.contextmanager
+def _only_ours(not_ours):
+    """In this block _recent_office and _office_written_since leave out the files that not_ours names."""
+    was = _NOT_OURS.set(not_ours)
+    try:
+        yield
+    finally:
+        _NOT_OURS.reset(was)
+
+
 def _recent_office(root, since: float, ext: str, cap: int = 20000) -> list:
     """Office files (by extension) modified at or after `since` under root: one bounded walk that skips version
     control, dependency and build folders and stops after `cap` entries, so a pre-answer check never stalls a chat
@@ -2936,7 +2950,8 @@ def _recent_office(root, since: float, ext: str, cap: int = 20000) -> list:
                 break
         cache.clear()
         cache[key] = (time.time(), found)
-    return [f for f in cache[key][1] if f.suffix.lower() == ext]
+    no = _NOT_OURS.get()
+    return [f for f in cache[key][1] if f.suffix.lower() == ext and not (no and no(f))]
 
 
 IMG_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
@@ -6739,6 +6754,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
                                                   own=getattr(getattr(self, "checkpoint", None), "own_write", None),
                                                   left_so=getattr(getattr(self, "checkpoint", None), "left_so", None),
+                                                  not_ours=lambda p: self._not_ours(p, g.get("t0", 0)),
                                                   was=getattr(getattr(self, "checkpoint", None), "was", None),
                                                   read=lambda system, user, room: self._aux_complete(      # the slides against each other
                                                       system, user, getattr(self, "_turn_usage", None) or {"in": 0, "cached": 0, "out": 0, "calls": 0},
@@ -7029,7 +7045,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 if ".meshpool" in Path(str(f)).parts:
                     continue
                 p = Path(f) if os.path.isabs(str(f)) else Path(self.root) / f
-                if p.suffix.lower() in (".xlsx", ".xlsm", ".docx", ".pptx", ".pdf", ".csv", ".png", ".md") and p.is_file():
+                if p.suffix.lower() in (".xlsx", ".xlsm", ".docx", ".pptx", ".pdf", ".csv", ".png", ".md") and p.is_file() and not self._not_ours(p, t0):
                     made.append(p)
         except Exception as _e:  # noqa: BLE001 - the reply stands without the list
             swallowed(_e, "agent.core._turn_out_final")
@@ -7068,7 +7084,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 if ".meshpool" in Path(str(f)).parts:
                     continue
                 p = Path(f) if os.path.isabs(str(f)) else Path(self.root) / f
-                if p.suffix.lower() not in (".xlsx", ".xlsm") or not p.exists() or p.name in seen:
+                if p.suffix.lower() not in (".xlsx", ".xlsm") or not p.exists() or p.name in seen or self._not_ours(p, t0):
                     continue
                 seen.add(p.name)
                 head, pts = SN.cover_status(str(p))

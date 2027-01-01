@@ -1398,6 +1398,21 @@ class Checkpoints:
             return left is now
         return _hashed(left) == _hashed(now) if _hashed(left) and _hashed(now) else None
 
+    def others_saved(self, path) -> bool:
+        """Somebody else (a colleague, a sync program) saved this file during the open turn: no step of the turn wrote what stands in
+        it. The checks at the end went by the time alone, and told the model to repair a colleague's deck. False when it cannot be
+        told (no turn open, Undo off, scan mode, a program in the background): the time decides then."""
+        rel = _rel_in_root(self.root, path)
+        with self._lk:
+            t = self._open_turn()
+            if t is None or not rel or self.disabled or self.mode != "journal" or getattr(self, "_bg", None) is not None:
+                return False
+            try:
+                now = _hashed(self._value_of(rel, _ignore_rules(self.root), store=False))
+            except (OSError, ValueError):
+                return False
+            return bool(now) and now not in {_hashed(v) for v in (t.get("post") or {}).values()}      # any: meshpool may have renamed it
+
     def was_there(self, path, unchanged: bool = False) -> bool:
         """What stands at this path was in the folder before the open turn: under this name (the turn may have changed it, a photo
         turned upright, or never touched it), or with the same content under another (moved, renamed). False also when no record can tell.

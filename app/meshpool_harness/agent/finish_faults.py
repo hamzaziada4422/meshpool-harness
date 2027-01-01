@@ -55,7 +55,8 @@ class FinishFaultsMixin:
                 if once and n:
                     continue
                 try:
-                    text = check(g, final)
+                    with _c()._only_ours(lambda p: self._not_ours(p, g.get("t0", 0))):
+                        text = check(g, final)
                 except (_c().Interrupted, KeyboardInterrupt, _c().usage.BudgetExceeded):
                     raise
                 except Exception as e:  # noqa: BLE001 - a check that cannot run finds nothing and never stops a turn
@@ -230,11 +231,16 @@ class FinishFaultsMixin:
             return ""
         from meshpool_harness.agent.honesty import attached
         ask, root, t0 = getattr(self, "_asked_text", ""), self.root, g.get("t0", 0)
+        there = getattr(getattr(self, "checkpoint", None), "was_there", None)
+
+        def drawn(check):                                     # a deck the turn only copied or renamed has its faults from before
+            with c._only_ours(lambda p: self._not_ours(p, t0) or bool(there) and there(p, unchanged=True)):
+                return check()
         chat = str(getattr(getattr(self, "mcp", None), "chat", "") or "") or str(getattr(self, "id", "") or "")
         checks = [lambda: c._slide_count_miss(ask, root, t0), lambda: c._total_row_miss(ask, root, t0),
-                  lambda: c._template_format_miss(ask, root, t0), lambda: c._off_slide_miss(root, t0, chat, attached(self.messages)),
+                  lambda: c._template_format_miss(ask, root, t0), lambda: drawn(lambda: c._off_slide_miss(root, t0, chat, attached(self.messages))),
                   lambda: c._unchanged_output_miss(ask, root, t0), lambda: c._volatile_date_miss(ask, root, t0)] if direct else []
-        checks += [lambda: c._docx_hidden_text_miss(ask, root, t0), lambda: c._pptx_orphan_slides_miss(root, t0)]
+        checks += [lambda: c._docx_hidden_text_miss(ask, root, t0), lambda: drawn(lambda: c._pptx_orphan_slides_miss(root, t0))]
         return "\n\n".join(x for x in (check() for check in checks) if x)
 
     def _book_figures_fault(self, g: dict, final: str) -> str:

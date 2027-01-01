@@ -182,3 +182,74 @@ def test_the_total_and_the_mean_of_a_long_column_follow_from_it(tmp_path, monkey
     _table(tmp_path / "prices.csv", prices)
     said = f"- Total: EUR {sum(prices):,.2f}\n- On average: EUR {sum(prices) / 600:,.2f}"
     assert _asked(tmp_path, "prices.csv", said, monkeypatch) == []
+
+
+# ---------- a colleague's file at the end of a turn -------------------------------------------------------------------------------------------------
+def _off_slide(path, note=""):
+    from pptx import Presentation
+    from pptx.util import Inches
+    p = Presentation()
+    s = p.slides.add_slide(p.slide_layouts[6])
+    s.shapes.add_textbox(Inches(9), Inches(1), Inches(4), Inches(1)).text_frame.text = "Logo Orda " + note
+    p.save(path)
+
+
+def _faults(chat, t0):
+    chat.a._office_direct = lambda: True
+    chat.a._asked_text = "when is the Lund wedding?"
+    chat.a.messages = [{"role": "user", "content": "when is the Lund wedding?"}]
+    told = chat.a._terms_fault({"t0": t0}, "On 12 June 2027.")
+    from meshpool_harness import office_finish as OF
+    gate = OF.changed(chat.root, t0, not_ours=lambda p: chat.a._not_ours(p, t0))
+    return told, gate
+
+
+def _begin(chat):
+    chat.a.checkpoint.begin_turn("when is the Lund wedding?")
+    return time.time()
+
+
+def test_a_deck_a_colleague_saves_during_the_turn_is_not_the_turns_to_repair(chat):
+    t0 = _begin(chat)
+    _off_slide(chat.root / "Orda pitch.pptx")
+    assert _faults(chat, t0) == ("", [])
+
+
+@pytest.mark.parametrize("how", ["script", "renamed by meshpool", "no record", "program in the background", "a Word job between two steps"])
+def test_a_deck_of_the_turn_itself_is_checked_as_before(chat, how):
+    cp = chat.a.checkpoint
+    if how == "no record":
+        chat.a.checkpoint, t0 = None, time.time()
+        _off_slide(chat.root / "Plan.pptx")
+    else:
+        t0 = _begin(chat)
+        if how == "a Word job between two steps":
+            from meshpool_harness.agent import office_jobs as OJ
+            job = OJ.scratch_root(chat.a.id) / "20270101-document-ab"
+            job.mkdir(parents=True)
+            _off_slide(chat.root / "Plan.pptx")
+            (job / "job.json").write_text('{"started": %f}' % time.time())
+            (job / "delivered.json").write_text('{"files": ["%s"]}' % (chat.root / "Plan.pptx"))
+        elif how == "program in the background":
+            cp.window_open()
+            _off_slide(chat.root / "Plan.pptx")
+        else:
+            with cp.tool("bash", {"command": "python make.py"}):
+                _off_slide(chat.root / ("Plan.pptx" if how == "script" else "deck.pptx"))
+            if how != "script":
+                (chat.root / "deck.pptx").rename(chat.root / "Plan.pptx")
+    told, gate = _faults(chat, t0)
+    assert "Plan.pptx slide 1" in told and gate == ["Plan.pptx"]
+
+
+def test_a_deck_only_renamed_or_changed_by_somebody_after_the_turn_wrote_it_is_left(chat):
+    _off_slide(chat.root / "Old.pptx")
+    os.utime(chat.root / "Old.pptx", (1, 1))
+    t0 = _begin(chat)
+    with chat.a.checkpoint.tool("bash", {"command": "cp Old.pptx New.pptx; rm Old.pptx; python make.py"}):
+        (chat.root / "New.pptx").write_bytes((chat.root / "Old.pptx").read_bytes())
+        (chat.root / "Old.pptx").unlink()
+        _off_slide(chat.root / "Made.pptx")
+    _off_slide(chat.root / "Made.pptx", "by Paul")
+    told, gate = _faults(chat, t0)
+    assert told == "" and gate == ["New.pptx"]

@@ -164,13 +164,17 @@ class GuardsMixin:
         done[key] = True
         return ""
 
-    def _engine_built(self, p, since: float) -> bool:
+    def _not_ours(self, p, since: float) -> bool:
+        """A file somebody else saved in the folder while the turn ran. The checks at the end are for the turn's own files."""
+        other = getattr(getattr(self, "checkpoint", None), "others_saved", None)
+        return bool(other) and other(p) and not self._engine_built(Path(p), since, ("*",))      # an engine may save it between two steps
+
+    def _engine_built(self, p, since: float, engines=("slides", "sheets")) -> bool:
         """A file an engine job of this chat delivered this turn: it ran its own sourcing and checks."""
         try:
             from meshpool_harness.agent import office_jobs as OJ
             scope = str(getattr(getattr(self, "mcp", None), "chat", "") or "") or str(getattr(self, "id", "") or "")
-            return OJ.engine_built_since(p, scope, since, engine="slides") or \
-                OJ.engine_built_since(p, scope, since, engine="sheets")
+            return any(OJ.engine_built_since(p, scope, since, engine=e) for e in engines)
         except Exception:  # noqa: BLE001
             return False
 
