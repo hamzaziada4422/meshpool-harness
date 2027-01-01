@@ -526,3 +526,27 @@ def test_a_right_typed_total_is_not_called_wrong(lines, tmp_path):
 def test_a_wrong_typed_total_under_years_is_told_without_the_year_in_the_sum(tmp_path):
     said = totals(tmp_path, ("USD", 2026, 2027, 2028), NORTH, SOUTH, ("Total", 180, 205, 210))
     assert len(said) == 1 and "Plan!C4 is 205" in said[0] and "add up to 195." in said[0]
+
+
+@pytest.mark.parametrize("across", [False, True], ids=["down a column", "along a row"])
+def test_a_long_list_of_references_costs_no_more_a_line_than_a_short_one(across):
+    """3,000 lines "Field | Goes to" took 27 seconds to look at and 8 to link after a small edit (1 Jan 2027). Counted in calls, not seconds."""
+    import sys
+
+    from meshpool_harness.xl_cells import text_ref_cells
+
+    def work(n):
+        cells, calls = {(1, 1): "Field", (1, 2): "Goes to"}, 0
+        for i in range(2, n + 2):
+            cells |= {(2, 1): "Field", (2, i): f"Plan!B{i}"} if across else {(i, 1): f"Field {i}", (i, 2): f"Plan!B{i}"}
+
+        def count(frame, event, arg):
+            nonlocal calls
+            calls += event in ("call", "c_call")
+        sys.setprofile(count)
+        try:
+            text_ref_cells(cells, ["Fields", "Plan"], {})
+        finally:
+            sys.setprofile(None)
+        return calls
+    assert work(400) < 2.5 * work(200)
