@@ -884,6 +884,7 @@
  "chat.steps": "{n} steps",
  "chat.steps_problem": "{steps}, {n} had a problem",
  "chat.none_worked": "None of the steps worked",
+ "chat.nothing_saved": "Nothing was saved",
  "chat.file_changed": "1 file changed",
  "chat.files_changed": "{n} files changed",
  "chat.file_made": "1 file made",

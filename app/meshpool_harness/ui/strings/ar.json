@@ -885,6 +885,7 @@
  "chat.steps": "الخطوات: {n}",
  "chat.steps_problem": "{steps}، بها مشكلة: {n}",
  "chat.none_worked": "لم تنجح أي خطوة",
+ "chat.nothing_saved": "لم يُحفظ أي شيء",
  "chat.file_changed": "تغيّر ملف واحد",
  "chat.files_changed": "الملفات التي تغيّرت: {n}",
  "chat.file_made": "أُنشئ ملف واحد",

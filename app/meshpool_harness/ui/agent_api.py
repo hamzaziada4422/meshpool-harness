@@ -1677,10 +1677,39 @@ class Session:
         ran = {e.get("id"): str(e.get("summary") or "") for e in evs[start:] if e.get("type") == "tool_start"}
         return 0 if any(_exit_answers(ran.get(e.get("id"), ""), str(e.get("output") or "")) for e in ends) else len(ends)
 
-    def _last_step_error(self) -> str:
-        """The first line the last step of this turn printed itself, without "ERROR:": why it did not work."""
+    def _unsaved_steps(self) -> list:
+        """The ids of this turn's steps that write a file when every one of them failed, nothing in the folder changed and all that
+        worked beside them only reads (`ls`): the answer may still say "I have saved the list". [] when anything else may have done
+        the work, when it cannot be told, and after a step the person denied or a Stop."""
+        cp = self.__dict__.get("cp")
         with self.lock:
-            last = next((e for e in reversed(self.events) if e.get("type") == "tool_end"), None) or {}
+            evs = list(self.events)
+        evs = evs[max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0):]
+        ends = [e for e in evs if e.get("type") == "tool_end" and e.get("name") != "ask_user"]
+        if cp is None or getattr(self, "_stop_req", False) or any(e.get("type") == "interrupted" for e in evs) or any(e.get("denied") for e in ends):
+            return []
+        from meshpool_harness.agent import core as AC
+        from meshpool_harness.core import permrules as PR
+        from meshpool_harness.ui import bundle_steps as BS
+        reads = AC.READ_ONLY - AC.WRITES_FILES - {"save_tool", "get_capability"} | AC.PLAN_MCP
+        start, failed = {e.get("id"): e for e in evs if e.get("type") == "tool_start"}, []
+        for e in ends:
+            st = start.get(e.get("id")) or {}
+            name = str(st.get("name") or e.get("name") or "")
+            short = name.split("__")[-1]
+            ours = name == short or name.startswith("mcp__meshpool_office__")
+            if e.get("ok"):
+                if not (name in reads or name == short and BS._READERS.search(short) and not _MAKER.search(short)
+                        or _SHELL.search(short) and PR.safe_read_chain(str(st.get("summary") or ""), self.workdir)):
+                    return []
+            elif ours and _MAKER.search(short) and name not in reads:
+                failed.append(e.get("id"))
+        return failed if failed and cp.turn_written() == [] else []
+
+    def _last_step_error(self, of=None) -> str:
+        """The first line the last step of this turn (the last one in `of`) printed itself, without "ERROR:": why it did not work."""
+        with self.lock:
+            last = next((e for e in reversed(self.events) if e.get("type") == "tool_end" and (of is None or e.get("id") in of)), None) or {}
         text = _own_output(str(last.get("output") or last.get("out") or last.get("text") or ""))
         lines = [x.strip() for x in text.splitlines() if x.strip()]
         if any(x.startswith("Traceback (most") for x in lines):  # Python says what was wrong in its last line
@@ -2982,6 +3011,16 @@ class Session:
             self.emit({"type": "steps_failed", "n": n, "text": "None of the steps worked", "why": self._last_step_error(),
                        "summary": (f"{'The step' if n == 1 else f'All {n} steps'} in this turn failed, so anything the "
                                    "answer says was done did not happen. The steps above show what went wrong.")})
+        else:
+            try:
+                unsaved = self._unsaved_steps()
+            except Exception as _e:  # noqa: BLE001 - a label never breaks a turn
+                unsaved = swallowed(_e, "ui.agent_api.Session._unsaved_steps")
+            if unsaved:
+                all_failed = len(unsaved)
+                self.emit({"type": "steps_failed", "n": all_failed, "unsaved": True, "text": "Nothing was saved",
+                           "why": self._last_step_error(unsaved), "summary": "Every step that should have saved a file failed, and no file "
+                           "in the folder changed in this turn. The steps above show what went wrong."})
         if run:
             try:
                 from meshpool_harness import checks as CK

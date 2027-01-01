@@ -2429,10 +2429,10 @@ function stepsFailed(cur, ev) {
   const col = colEl();
   for (let n = col.lastElementChild; n; n = n.previousElementSibling) {
     if (n.classList.contains("msg-user") && !n.classList.contains("steer")) break;
-    if (n.classList.contains("work")) { n.dataset.allbad = "1"; whenUnseen(n, () => bumpGroup(n, true)); }
+    if (n.classList.contains("work") && !ev.unsaved) { n.dataset.allbad = "1"; whenUnseen(n, () => bumpGroup(n, true)); }
     if (n.classList.contains("msg-ai") && !n.previousElementSibling?.classList.contains("stepwarn")) {
       const w = document.createElement("div"); w.className = "stepwarn"; w.setAttribute("role", "note");
-      w.innerHTML = `${ICON.warn}<span>${esc(!ev.text || ev.text === MP_STRINGS.en["chat.none_worked"] ? T("chat.none_worked") : ev.text)}</span>`;
+      w.innerHTML = `${ICON.warn}<span>${esc(ev.unsaved ? T("chat.nothing_saved") : !ev.text || ev.text === MP_STRINGS.en["chat.none_worked"] ? T("chat.none_worked") : ev.text)}</span>`;
       if (ev.why) { const y = document.createElement("small"); y.dir = "auto"; y.textContent = plainStatus(ev.why); w.append(y); }      // why the last one did not work
       if (ev.summary) w.title = ev.summary;
       n.classList.add("allbad"); whenUnseen(n.previousElementSibling, () => { if (!n.previousElementSibling?.classList.contains("stepwarn")) n.before(w); }, true);

@@ -295,3 +295,53 @@ def test_a_task_whose_folder_is_gone_gets_a_new_one_in_its_edit_window(page):  #
     assert edit(there)[1]["folder"] == there and edit("")[1]["folder"] == ""
     page.evaluate("p => { window.pickProject = async () => ({picked: p}); }", page.app["work"] + "/beta")                    # Choose a folder...
     assert edit("?")[1]["folder"] == page.app["work"] + "/beta"
+
+
+# ---------- "I have saved the list", and nothing was saved ------------------------------------------------------------------------------------------
+EDIT, LS = ("mcp__meshpool_office__edit_office_file", "prices.xlsx", False, "ERROR: prices.xlsx can't be saved: the folder is read-only."), \
+    ("bash", "ls -la", True, "prices.xlsx")
+
+
+def _after(tmp_path, monkeypatch, *steps, more=(), mode="journal", did=None):
+    """The warning over the answer of a turn with these steps: (tool, what it was asked, whether it worked, what it said)."""
+    t = Turn(tmp_path, monkeypatch, mode, "raise the price of the brioche and save the list")
+    for i, (name, asked, ok, said, *denied) in enumerate(steps):
+        t.s.events += [{"type": "tool_start", "id": i, "name": name, "summary": asked},
+                       {"type": "tool_end", "id": i, "name": name, "ok": ok, "output": said, **({"denied": True} if denied else {})}]
+    if did:
+        with t.cp.tool("bash", {"command": did}):
+            (t.w / did).write_text("x")
+    t.s.events += [*more, {"type": "assistant", "text": "I have changed the price and saved the list."}]
+    t.s.incognito, t.s._ck_run = False, ""
+    t.s._turn_finish()
+    return [e for e in t.sent if e["type"] == "steps_failed"]
+
+
+@pytest.mark.parametrize("mode", ["journal", "scan"])
+def test_failed_saves_are_said_over_the_answer_also_when_a_reading_step_worked(tmp_path, monkeypatch, mode):
+    got = _after(tmp_path, monkeypatch, EDIT, LS, EDIT, mode=mode)
+    assert [(e["text"], e["n"], e["unsaved"]) for e in got] == [("Nothing was saved", 2, True)] and "read-only" in got[0]["why"]
+
+
+@pytest.mark.parametrize("steps, more, did", [
+    ([EDIT, LS, (*EDIT[:2], True, "Changed prices.xlsx")], (), None),                          # a later try worked
+    ([EDIT, LS, ("bash", "python3 fix.py", True, "ok")], (), "prices 2.csv"),                   # a script did it
+    ([EDIT, LS, ("bash", "cp prices.xlsx ~/Desktop/", True, "")], (), None),                    # perhaps, and outside the folder
+    ([EDIT, LS, ("mcp__sheets__update_row", "brioche", True, "done")], (), None),               # in a connected app
+    ([LS, (*EDIT[:2], False, "The user denied this action.", "denied")], (), None),
+    ([EDIT, LS], [{"type": "interrupted", "text": "Stopped."}], None),
+    ([LS, ("bash", "pytest -q", False, "[exit 1]\n1 failed in 0.1s")], (), None),                # nothing was to be saved
+    ([LS, ("mcp__crm__create_contact", "Ines", False, "ERROR: no access")], (), None),
+])
+def test_no_warning_when_something_may_have_done_the_work_or_the_person_ended_it(tmp_path, monkeypatch, steps, more, did):
+    assert _after(tmp_path, monkeypatch, *steps, more=more, did=did) == []
+
+
+def test_the_page_says_that_nothing_was_saved_in_both_languages(page):  # noqa: F811
+    _fake_chat(page, "t-a6-unsaved")
+    got = page.evaluate("""() => { let i = 1; for (const e of [{type: 'user', text: 'raise it'}, {type: 'tool_start', id: 1, name: 'edit', summary: 'a.csv'},
+        {type: 'tool_end', id: 1, name: 'edit', ok: false, output: 'ERROR'}, {type: 'tool_start', id: 2, name: 'bash', summary: 'ls'},
+        {type: 'tool_end', id: 2, name: 'bash', ok: true, output: 'a.csv'}, {type: 'assistant', text: 'I saved it.'},
+        {type: 'steps_failed', n: 1, unsaved: true, text: 'Nothing was saved', why: 'The folder is read-only.'}]) applyEv({...e, i: i++});
+        return {warn: document.querySelector('.stepwarn').textContent, all: document.querySelectorAll('[data-allbad]').length, ar: MP_STRINGS.ar?.['chat.nothing_saved']}; }""")
+    assert got["warn"] == "Nothing was savedThe folder is read-only." and got["all"] == 0, got
