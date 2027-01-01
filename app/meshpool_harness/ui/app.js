@@ -2950,10 +2950,10 @@ function applyEvRaw(ev) {
       const none = "it does not exist", bad = (ev.broken || []).filter(b => b.why !== none).map(b => `${last(b.path)} (${b.why})`);
       const lost = [...(ev.broken || []).filter(b => b.why === none).map(b => last(b.path)), ...(ev.missing || []).map(last)].filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n));   // the app's own saved tool results are never a file to deliver
       if (bad.length) add(esc(`This did not come out right: ${bad.join(", ")}.`), "note warn");
-      if (lost.length) {                                 // the owner, 0.0.55: the old line told the person to ask for it again
+      if (lost.length && !cur.turnPlan) {                // a plan names the file it will make. The owner, 0.0.55: the old line told the person to ask for it again
         const el = add(esc(`The answer names ${lost.map(n => `"${n}"`).join(", ")}, but no such file was saved.`), "note warn"), b = document.createElement("button");
         b.className = "linkbtn"; b.textContent = lost.length === 1 ? "Make it now" : "Make them now";
-        b.onclick = () => { if ($("#input").value.trim()) { toast("Send or clear the message you are writing first."); return; } sendCmd(`Make ${lost.join(", ")} now and save ${lost.length === 1 ? "it" : "them"} in this chat's folder.`); };
+        b.onclick = async () => { if ($("#input").value.trim()) { toast("Send or clear the message you are writing first."); return; } if (cfg().plan) await setPlan(false); sendCmd(`Make ${lost.join(", ")} now and save ${lost.length === 1 ? "it" : "them"} in this chat's folder.`); };
         el.append(" ", b); cur.lostNote = {el, names: lost};
       }
       safe(() => bdEvent(cur, ev, add));

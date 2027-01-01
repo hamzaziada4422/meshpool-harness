@@ -282,3 +282,37 @@ def test_one_figure_is_it_and_the_line_under_the_reply_still_knows_the_sentence(
                              (one, "ar", "فتأكد منه قبل"), (one * 2, "ar", "فتأكد منها قبل")):
         said = H.compare_reply({"status": "checked", "unsupported": bad}, "Done.", lang=lang)
         assert words in said and CK._FLAGGED.search(said)
+
+
+# ---------- Plan first, and a drive that goes away ---------------------------------------------------------------------------------------------------
+PLAN = "1. Read her last letter.\n2. Write five questions.\n3. Saved as `Call checklist.docx`."
+
+
+def test_a_plan_that_names_its_file_is_not_told_to_make_it(chat):
+    _begin(chat)
+    chat.a.messages = [{"role": "user", "content": "Make a one-page checklist for the phone call"}]
+    chat.a.plan = True
+    assert chat.a._claimed_not_there({}, PLAN, False) == []
+    chat.a.plan = False                                # the plan was accepted, and the file is not there
+    assert chat.a._claimed_not_there({}, "Saved as `Call checklist.docx`.", False) == ["Call checklist.docx"]
+
+
+def _page_turn(root, tmp_path, plan, reply, gone=False):
+    import threading
+    import types
+
+    from meshpool_harness.ui import agent_api as A
+    s, sent = A.Session.__new__(A.Session), []
+    s.__dict__.update(lock=threading.RLock(), workdir=str(root), kind="chat", id="x", cp=None, _fs_mark={}, _turn_t0=time.time(),
+                      agent=types.SimpleNamespace(_folder_gone=gone),
+                      events=[{"type": "user", "text": "Make a checklist", "plan": plan}, {"type": "assistant", "text": reply}])
+    s.attachments_dir, s.emit = lambda *a, **k: tmp_path / "att", sent.append
+    s._deliver_files()
+    return [e["missing"] for e in sent if e["type"] == "files"]
+
+
+def test_the_page_says_nothing_of_a_missing_file_under_a_plan(tmp_path):
+    root = tmp_path / "w"
+    root.mkdir()
+    assert _page_turn(root, tmp_path, False, "Saved as `Call checklist.docx`.") == [["Call checklist.docx"]]
+    assert _page_turn(root, tmp_path, True, PLAN) == []

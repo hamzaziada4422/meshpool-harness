@@ -136,7 +136,7 @@ class FinishFaultsMixin:
     # ---- the checks --------------------------------------------------------------------------------------------------
     def _claimed_not_there(self, g: dict, final: str, tools_off: bool) -> list:
         """The files the reply says were made and that are not on disk (core/deliver.py)."""
-        if os.environ.get("MH_FILE_CLAIM_CHECK", "1") == "0" or tools_off or not final.strip():  # 0 lets a reply name a file that is not on disk
+        if os.environ.get("MH_FILE_CLAIM_CHECK", "1") == "0" or tools_off or self.plan or not final.strip():  # a plan names what it will make; 0 lets a reply name a file that is not on disk
             return []
         from meshpool_harness.agent import picture_rule as PRULE
         from meshpool_harness.core import deliver as DL
