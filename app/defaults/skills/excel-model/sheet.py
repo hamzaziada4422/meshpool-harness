@@ -1375,8 +1375,9 @@ def _gone(file, made):
 
 
 def _free(path, theirs=None):
-    """The path, or "name (2).xlsx" when a workbook stands there that save() did not write or that a person has saved since: Excel then puts a name in."""
-    p, n = path, 2
+    """The path, or "name (2).xlsx" when a workbook stands there that save() did not write or that was changed since: Excel puts the name of a person in when it
+    saves, and edit_office_file says so beside the mark of save()."""
+    p, n, changed = path, 2, False
     while p.exists():
         try:
             with zipfile.ZipFile(p) as z:
@@ -1384,9 +1385,13 @@ def _free(path, theirs=None):
         except (OSError, KeyError, zipfile.BadZipFile):
             about = ""
         if (not theirs or p.resolve() != theirs.resolve()) and MADE in about and not re.search(r"lastModifiedBy>\s*[^<\s]", about):
-            break
+            if f"{MADE}, changed since" not in about:
+                break
+            changed = changed or p == path
         p, n = path.with_name(f"{path.stem} ({n}){path.suffix}"), n + 1
-    if p != path:
+    if changed:
+        print(f"{path.name} was changed after this script wrote it (edit_office_file), so it stays as it is. This workbook is {p.name}, without that change: put the change into the script too.")
+    elif p != path:
         print(f"{path.name} is there already and not from this script, so it stays as it is. This workbook is {p.name}.")
     return p
 

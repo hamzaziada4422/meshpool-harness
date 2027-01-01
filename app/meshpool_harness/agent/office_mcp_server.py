@@ -2983,6 +2983,19 @@ def _part_of(out: Path) -> Path:
     return out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{out.suffix}")
 
 
+def _worked_on(part: Path) -> None:
+    """Says in a workbook that a script wrote with sheet.py that it was changed since: the script would write over the change when it runs again."""
+    import zipfile
+    core, made = "docProps/core.xml", b">meshpool sheet.py<"
+    with zipfile.ZipFile(part) as z:
+        if core not in z.namelist() or made not in z.read(core):
+            return
+        parts = [(i, z.read(i)) for i in z.infolist()]
+    with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
+        for i, data in parts:
+            z.writestr(i, data.replace(made, b">meshpool sheet.py, changed since<") if i.filename == core else data)
+
+
 def _carry_into(original: bytes, wb, part, same_kind: bool = True, settled: bool = False):
     """The changed workbook saved into the original's own parts (xl_carry); .ok is False when that can't be done, and then nothing was written."""
     from meshpool_harness import xl_carry
@@ -3734,6 +3747,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             if original is not None and p.read_bytes() != original:
                 from meshpool_harness.xl_refs import Refused
                 raise Refused("another program saved the file while this change was made, so nothing was written over it. Do the same once more")
+            if ext in (".xlsx", ".xlsm"):
+                _worked_on(part)
             shutil.copymode(p, part)                         # in place: the file keeps its permissions
         mine = [part.read_bytes()] if ext in (".xlsx", ".xlsm") else []
         os.replace(part, out)

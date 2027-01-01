@@ -282,6 +282,23 @@ def test_a_workbook_made_here_that_someone_worked_on_since_is_theirs(tmp_path):
     assert _rent(tmp_path / "Plan.xlsx") == 1200 and _rent(tmp_path / "Plan (2).xlsx") == 1300
 
 
+def test_a_change_made_with_the_edit_tool_is_not_written_over_by_the_script(tmp_path, monkeypatch, capsys):
+    """Review of 1 Jan 2027: plan.xlsx saved, a cell written with edit_office_file, the script run again: the cell was empty and nothing was said."""
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.chdir(tmp_path)
+    _book().save(tmp_path / "Plan.xlsx")
+    for note in ("agreed with the landlord", "and with the bank"):             # a second change doesn't take the mark away
+        said, bad = S.edit_office_file(str(tmp_path / "Plan.xlsx"), [{"op": "set_cell", "sheet": "Plan", "cell": "F31", "value": note}], in_place=True)
+        assert not bad, said
+    capsys.readouterr()
+    for rent in (1300, 1400):
+        _book(rent).save(tmp_path / "Plan.xlsx")
+        said = capsys.readouterr().out
+        assert "Plan.xlsx was changed after this script wrote it" in said and "Plan (2).xlsx" in said, said
+    assert load_workbook(tmp_path / "Plan.xlsx")["Plan"]["F31"].value == "and with the bank" and _rent(tmp_path / "Plan.xlsx") == 1200
+    assert _rent(tmp_path / "Plan (2).xlsx") == 1400 and len(list(tmp_path.glob("*.xlsx"))) == 2
+
+
 def test_the_sheet_of_sources_promises_only_what_holds(tmp_path):
     """31 Dec 2026: a link into another folder stood under the words that a file opens while it stays beside the workbook."""
     away, home = tmp_path / "uploads", tmp_path / "work"
