@@ -3362,15 +3362,15 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     done.append("; ".join([f"deleted sheet {ws.title!r}"]
                                           + ([f"{n} formula(s) that read it now show #REF!"] if n else []) + said))
                 elif op == "rename_sheet":
-                    name, was = str(o.get("name") or o.get("title") or o.get("new_sheet") or "").strip(), ws.title
-                    if not name or any(name.casefold() == s.casefold() for s in wb.sheetnames if s != was):
+                    name, title = str(o.get("name") or o.get("title") or o.get("new_sheet") or "").strip(), ws.title
+                    if not name or any(name.casefold() == s.casefold() for s in wb.sheetnames if s != title):
                         errors.append(f"rename_sheet needs sheet and a new name (sheets are {wb.sheetnames})")
                         continue
                     if _bad_sheet_name(name):
                         errors.append(f"rename_sheet: {_bad_sheet_name(name)}")
                         continue
                     n = XR.rename_sheet(wb, ws, name)
-                    done.append(f"renamed sheet {was!r} to {ws.title!r}" + (f"; {n} formula(s) follow it" if n else ""))
+                    done.append(f"renamed sheet {title!r} to {ws.title!r}" + (f"; {n} formula(s) follow it" if n else ""))
                 elif op == "set_format":
                     ref = o.get("range") or o.get("cell") or o.get("start")
                     try:

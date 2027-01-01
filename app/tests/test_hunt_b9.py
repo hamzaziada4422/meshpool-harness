@@ -60,3 +60,12 @@ def test_after_on_a_sheet_made_in_the_same_call(shared):  # noqa: F811
     assert not edit(shared, ONE, made, *rows)[1]
     rows[2]["after"] = 1                                     # under "a", where "b" is
     assert edit(shared, ONE, made, *rows)[1]
+
+
+def test_a_renamed_sheet_does_not_lose_the_workbook_as_it_was(shared, monkeypatch):  # noqa: F811
+    """A result LibreOffice can't work out is kept from the workbook before the edit; rename_sheet had put the sheet's name there."""
+    from meshpool_harness import xl_values
+    seen, fill = [], xl_values.fill
+    monkeypatch.setattr(xl_values, "fill", lambda *a, before=None, **k: seen.append(before) or fill(*a, before=before, **k))
+    edit(shared, TWO, {"op": "rename_sheet", "sheet": "S", "name": "Costs"}, {"op": "add_sheet", "name": "S"})
+    assert [b[:2] for b in seen] == [b"PK"]
