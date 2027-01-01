@@ -483,3 +483,21 @@ def test_a_price_paid_in_a_stock_ledger_is_no_fault(days, units, more, tmp_path)
 def test_a_figure_typed_over_the_formula_of_its_list_is_still_a_fault(cells, at, tmp_path):
     got = told(tmp_path, book(List=cells | {at: 5000}))
     assert ("typed", f"List!{at}") in faults(got), got
+
+
+# ---------------------------------------------------------------- a typed balance sheet without years
+def two_dates(closing=(655, 262, 373, 635), heads=("Opening", "Closing")):
+    return book(Balance=rows(1, ("USD thousand", *heads), *[(n, a, c) for n, a, c in zip(("Total assets", "Total liabilities", "Total equity", "Total liabilities and equity"), (610, 250, 360, 610), closing)]))
+
+
+def test_a_typed_balance_sheet_that_is_off_is_told_without_a_year_over_it(tmp_path):
+    two_dates().save(tmp_path / "b.xlsx")
+    said = [x["message"] for x in office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"]]
+    assert len(said) == 1 and "655" in said[0] and "635" in said[0], said
+
+
+@pytest.mark.parametrize("wb", [two_dates((635, 262, 373, 635)), two_dates((3, 4, 5, 6), ("Amount", "Page")), two_dates((12, 14, 15, 16), ("USD", "Note")), two_dates((112, 114, 115, 116), ("USD", "Page"))],
+                         ids=["it balances", "pages", "notes", "high page numbers"])
+def test_pages_and_notes_beside_a_typed_balance_sheet_need_not_balance(wb, tmp_path):
+    wb.save(tmp_path / "b.xlsx")
+    assert office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"] == []
