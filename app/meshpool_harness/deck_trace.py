@@ -885,8 +885,10 @@ def recheck(report: dict | None, root, look_again, session_dir) -> bool:
 
 def tell(report: dict) -> str:
     """What the writer is told, once, of the figures that were not found ("" for none). What stood in the deck before this turn, what an
-    earlier turn was told, and what the slides engine drew are left out."""
-    lines, more, unread, left, names, theirs, stand, chat, more_there = [], 0, [], [], [], [], [], False, 0
+    earlier turn was told, and what the slides engine drew are left out. Of the files that merely lie in the folder, and that nobody spoke
+    of, only those are named whose figure is quoted here: nobody chose to show the others."""
+    lines, more, unread, names, theirs, stand, chat, more_there = [], 0, [], [], [], [], False, 0
+    lay, shut = set(), set()
     for f in (report or {}).get("files") or []:
         g = f.get("figures") or {}
         if f.get("engine_built") or not g.get("tell"):
@@ -900,10 +902,13 @@ def tell(report: dict) -> str:
         theirs += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" for x in said[:12]]
         more += max(0, len(rest) - 12)
         chat = chat or any(s["kind"] == "chat" for s in g["sources"])
-        away = [(n, w) for n, w in g["why_unread"] if n not in g["partly"]]
-        left += [n for n, w in away if w.startswith(_LEFT_OUT) and n not in left]
-        unread += [f"{n} {w}." for n, w in g["why_unread"] if (n, w) not in away or not w.startswith(_LEFT_OUT) if f"{n} {w}." not in unread]
-        names += [s["name"] for s in g["sources"] if s["kind"] != "chat" and s["name"] not in names and s["name"] not in dict(away)]
+        away = [n for n, _ in g["why_unread"] if n not in g["partly"]]
+        kinds = {s["name"]: s["kind"] for s in g["sources"]}
+        lies = {n for n, k in kinds.items() if k == "folder"} | {n for n, w in g["why_unread"] if n not in kinds and w.startswith(_LEFT_OUT)}
+        unread += [f"{n} {w}." for n, w in g["why_unread"] if n not in lies and f"{n} {w}." not in unread]
+        names += [s["name"] for s in g["sources"] if s["kind"] not in ("chat", "folder") and s["name"] not in names and s["name"] not in away]
+        lay |= lies - set(away)
+        shut |= lies & set(away)
     own = ["The numbers of these figures are in the person's message, so keep them. Only check that each stands beside the right name and unit, and name the person as the source:",
            *theirs] if theirs else []
     if stand:
@@ -911,10 +916,12 @@ def tell(report: dict) -> str:
                 *stand, *([f"- and {more_there} more"] if more_there else [])]
     if not lines:
         return "\n".join(own)
-    looked = [*names[:6], *(["others"] if len(names) > 6 else []), *(["the person's message"] if chat else [])]
-    where = f"were not found under the name they have on the slide ({'looked at: ' + ', '.join(looked)})" if looked else "have no source: no file could be looked at" if left or unread else "have no source: no file was given for them"
-    if left:
-        unread.insert(0, f"Not looked at: {', '.join(left[:6])}{f' and {len(left) - 6} more' if len(left) > 6 else ''}. Left out, because it takes too long to read at the end of a turn.")
+    names += sorted(n for n in lay if any(n in x for x in (*lines, *stand)))
+    rest, count = len(lay - set(names)), lambda n: f"{n} other file{'s' * (n > 1)} in the folder"
+    looked = [*names[:6], *(["others"] if len(names) > 6 else []), *([count(rest)] if rest else []), *(["the person's message"] if chat else [])]
+    where = f"were not found under the name they have on the slide ({'looked at: ' + ', '.join(looked)})" if looked else "have no source: no file could be looked at" if shut or unread else "have no source: no file was given for them"
+    if shut:
+        unread.insert(0, f"{count(len(shut))} {'were' if len(shut) > 1 else 'was'} not read.")
     return "\n".join([f"These figures on the slides {where}, and no sum or assumption is stated for them:", *lines, *([f"- and {more} more"] if more else []), *unread[:5],
                       "Look each one up. If you mistyped it, change it. If you worked it out, write how on the slide or in the source line. If it is an assumption or an "
                       "estimate, say so there. If it comes from somewhere else, name that. If you know none of this, ask the person where it comes from, or say on the slide that it is an assumption. Never make up a source.", *own])

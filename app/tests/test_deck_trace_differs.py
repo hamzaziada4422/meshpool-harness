@@ -224,11 +224,17 @@ def test_a_figure_that_was_not_found_is_not_said_to_be_in_no_source():
     assert "were not found under the name they have on the slide (looked at: hr.xlsx)" in said and "none of the sources" not in said and "Not looked at" not in said
 
 
-def test_files_left_out_for_time_are_listed_apart():
+def test_files_nobody_gave_are_counted_and_not_named():
+    """The writer read names such as "my-passwords.txt" of files that only lie in the folder."""
     said = _reads([("big1.xlsx", DT._TOO_SLOW), ("big2.xlsx", DT._TOO_SLOW), ("old.xlsx", "is locked with a password")], [("file", "hr.xlsx"), ("folder", "big1.xlsx"), ("folder", "big2.xlsx"), ("folder", "old.xlsx")])
-    assert "(looked at: hr.xlsx)" in said and "Not looked at: big1.xlsx, big2.xlsx. Left out, because it takes too long" in said and "old.xlsx is locked with a password." in said
+    assert "(looked at: hr.xlsx)" in said and "3 other files in the folder were not read." in said and not any(n in said for n in ("big1", "big2", "old.xlsx"))
+    said = _reads([("hr.xlsx", "is locked with a password"), ("scan.pdf", DT._TOO_SLOW)], [("sent", "hr.xlsx"), ("sent", "scan.pdf"), ("folder", "my-passwords.txt"), ("folder", "plan.csv")])
+    assert "(looked at: 2 other files in the folder)" in said and "hr.xlsx is locked with a password." in said and "scan.pdf was left out" in said and "passwords" not in said
+    near = {"slide": 2, "shown": "385", "label": "Staff", "told": False, "near": "plan.csv has 385, but for 2024"}
+    said = DT.tell({"files": [{"file": "d.pptx", "figures": {"tell": [near], "sources": [{"kind": "folder", "name": n} for n in ("my-passwords.txt", "plan.csv")], "why_unread": [], "partly": []}}]})
+    assert "(looked at: plan.csv, 1 other file in the folder)" in said and "passwords" not in said
     alone = _reads([("big1.xlsx", DT._TOO_SLOW)], [("folder", "big1.xlsx")])
-    assert "have no source: no file could be looked at" in alone and "Not looked at: big1.xlsx." in alone
+    assert "have no source: no file could be looked at" in alone and "1 other file in the folder was not read." in alone
     assert "have no source: no file was given for them" in _reads((), ())
 
 

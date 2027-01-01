@@ -774,7 +774,7 @@ def test_stop_and_the_limit_hold_inside_one_long_line(home, monkeypatch):
     monkeypatch.setattr(DT, "LYING_S", 1.0)
     began = time.monotonic()
     _, told, _ = _turn(work, "cl1")
-    assert time.monotonic() - began < 15 and "it takes too long to read" in told
+    assert time.monotonic() - began < 15 and "1 other file in the folder was not read." in told
     DT._DONE.clear()
     began = time.monotonic()
     with pytest.raises(Interrupted):
