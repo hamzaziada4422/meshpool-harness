@@ -277,6 +277,16 @@ def remember(fact: str, kind: str = "stated", source: dict | None = None, scope:
     return "Saved to memory." if made else "Already in memory."
 
 
+def saved_beside(said: str, fact: str, root: str = "") -> str:
+    """What the memory tools answer after a save: `said`, and the saved lines nearest to the new one. "He pays everything
+    now, correct that" left the old line beside the new one, and every later chat got both as facts. Nothing is removed here."""
+    near = _MS().nearest(fact, ("everywhere",)) if said.startswith("Saved") else []
+    if not near:
+        return said
+    return (said + " Already saved, and closest to it:\n" + "\n".join("- " + f["text"] for f in near) + "\nIf the new line "
+            "replaces one of these, forget that one with memory_forget and its exact words. Leave those that are still true.")
+
+
 def _norm_fact(line: str) -> str:
     return re.sub(r"\s+", " ", line).strip().lstrip("-•* ").strip().rstrip(".").strip().lower()
 

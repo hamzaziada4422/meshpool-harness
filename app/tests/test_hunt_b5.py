@@ -162,3 +162,32 @@ def test_the_chat_that_asks_does_not_push_the_one_it_looks_for_out_of_the_list(c
     for q in ("flat 27 phone", "flat 27 letter confirms"):
         said = AS.search_chats(q, this_chat=me)
         assert "two halves" in said and "Letter that confirms" not in said, said
+
+
+def _tool(monkeypatch, name: str, root="", **args) -> str:
+    """A memory tool as the model calls it from a chat that works in `root`."""
+    from meshpool_harness.agent import assistant_mcp_server as M
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(root))
+    return M.TOOLS[name].fn(**args)
+
+
+@pytest.mark.parametrize("old,new,other", [
+    ("Flat 27 will pay in two halves, on 15 January and 15 February 2027", "Flat 27 pays everything on 15 January 2027, not in halves",
+     "The user prefers short letters without bullet points"),
+    ("الشقة ٢٧ ستدفع على دفعتين في 15 يناير و15 فبراير", "شقة 27 ستدفع المبلغ كله في 15 يناير", "المستخدم يفضل الرسائل القصيرة"),
+    ("L'appartement 27 paiera en deux fois", "L’appartement 27 paie tout le 15 janvier", "Préfère des réponses courtes"),
+])
+def test_a_corrected_fact_names_the_line_it_stands_beside(monkeypatch, old, new, other):
+    from meshpool_harness import assistant as AS
+    for x in (other, old):
+        AS.remember(x)
+    said = _tool(monkeypatch, "memory_save", fact=new)
+    assert said.startswith("Saved to memory.") and f"- {old}" in said and "memory_forget" in said and other not in said, said
+    assert old in AS.memory()                    # nothing goes by itself
+
+
+def test_a_fact_about_something_else_is_only_saved(monkeypatch):
+    from meshpool_harness import assistant as AS
+    AS.remember("The user's company is a letting agency in Leeds")
+    assert _tool(monkeypatch, "memory_save", fact="Flat 27 pays everything on 15 January 2027") == "Saved to memory."
+    assert _tool(monkeypatch, "memory_save", fact="Flat 27 pays everything on 15 January 2027") == "Already in memory."

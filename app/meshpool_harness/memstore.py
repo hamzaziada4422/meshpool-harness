@@ -464,6 +464,27 @@ def add(fact: str, kind: str = "stated", category: str | None = None, scope: str
     return fact_, True
 
 
+def _pieces(text: str) -> set:
+    """The groups of three letters in a text, in any script: marks over letters, case and the kind of digit make no difference."""
+    import unicodedata
+    t = "".join(str(unicodedata.decimal(c, c)) for c in unicodedata.normalize("NFKD", text or "") if not unicodedata.combining(c))
+    return {w[i:i + 3] for w in (f" {w} " for w in re.findall(r"\w+", t.casefold())) for i in range(len(w) - 2)}
+
+
+def nearest(text: str, scopes, limit: int = 3) -> list[dict]:
+    """The saved facts that say something close to `text` in the same words, the closest first. What many facts share
+    ("the user prefers") counts less than what few do. Nothing is decided here: who asks reads them."""
+    rows = [f for f in load() if f["scope"] in scopes and _live(f) and norm(f["text"]) != norm(text)]
+    mine, theirs = _pieces(text), [_pieces(f["text"]) for f in rows]
+    seen: dict = {}
+    for p in theirs:
+        for x in p:
+            seen[x] = seen.get(x, 0) + 1
+    weigh = lambda p: sum(1 / seen.get(x, 1) for x in p)  # noqa: E731
+    near = sorted(((2 * weigh(mine & p) / (weigh(mine) + weigh(p)), i) for i, p in enumerate(theirs) if p and mine), reverse=True)
+    return [rows[i] for share, i in near if share >= 0.3][:limit]
+
+
 def update(fid: str, by: str = "you", reason: str = "", **fields) -> dict:
     """Change one fact: text, category, scope, pinned, valid_until, status, kind."""
     allowed = {"text", "category", "scope", "pinned", "valid_until", "status"}

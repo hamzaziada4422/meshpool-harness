@@ -41,14 +41,14 @@ def _wrap(fn):
 def memory_save(fact: str) -> str:
     if not A.settings()["memory_on"]:
         raise ToolFailed("The user turned memory off in meshpool settings.")
-    return A.remember(fact)
+    return A.saved_beside(A.remember(fact), fact, _project())
 
 
 def project_note(note: str, folder: str = "") -> str:
     if not A.settings()["memory_on"]:
         raise ToolFailed("The user turned memory off in meshpool settings.")
     root = folder or _project() or os.getcwd()
-    return A.remember_project(root, note)
+    return A.saved_beside(A.remember_project(root, note), note, root)
 
 
 def memory_view() -> str:
