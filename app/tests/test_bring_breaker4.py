@@ -1,20 +1,18 @@
 """Cases the scenario table did not have (review round 4): Latin names in an Arabic deck, a round gradient behind a deck, a report whose band
-names the chapter, and right files called wrong. The two decks are printed by Chromium."""
+names the chapter, and right files called wrong. The two decks are printed by Chromium when the tests run (bring_files.printed)."""
 from __future__ import annotations
 
 import datetime as dt
-import shutil
 import unicodedata
-from pathlib import Path
 
 import pytest
 
 from meshpool_harness import docread
 from meshpool_harness import docread_more as M
 from meshpool_harness.agent import office_mcp_server as O
+from tests import bring_files as BF
 
 needs_office = pytest.mark.skipif(not O._soffice(), reason="needs LibreOffice")
-HERE = Path(__file__).parent / "fixtures"
 
 
 @pytest.fixture
@@ -41,7 +39,7 @@ def test_a_latin_name_in_an_arabic_deck_is_not_turned_round(tmp_path):
 
     from meshpool_harness import pdf_deck as PD
     out = tmp_path / "new.pptx"
-    made = PD.make(HERE / "arabic_deck_latin_chrome.pdf", out)
+    made = PD.make(BF.printed(tmp_path / "deck.pdf", "arabic with latin names"), out)
     wrong = []
     for i, (name, slide) in enumerate(zip(LATIN, Presentation(str(out)).slides), 1):
         said = unicodedata.normalize("NFKC", " ".join(s.text_frame.text for s in slide.shapes if s.has_text_frame))
@@ -55,7 +53,7 @@ def test_a_latin_name_in_an_arabic_deck_is_not_turned_round(tmp_path):
 def test_a_round_gradient_does_not_push_the_new_slide_to_the_right(proj):
     """The rings LibreOffice makes of it were taken for a panel down the left side: the title began at 401 of 960 points, the others at 48."""
     from meshpool_harness import pdfium_lock as PL
-    shutil.copy(HERE / "radial_deck_chrome.pdf", proj / "board.pdf")
+    BF.printed(proj / "board.pdf", "round gradient")
     title = "A new line covers March"
     said, failed = O.add_slides("board.pdf", "slides", new=[{"after": 3, "title": title, "body": ["Bank A gives the first half", "Bank B gives the rest"]}])
     assert not failed, said

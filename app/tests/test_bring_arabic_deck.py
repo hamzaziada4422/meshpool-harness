@@ -1,9 +1,9 @@
 """An Arabic deck printed from a browser becomes a .pptx with the figures it had (review round 3). LibreOffice takes the digits of an Arabic
-line from the right: 24% was 42% on the slide, 2026 was 6202 and 30 September was 03. The two decks are printed by Chromium."""
+line from the right: 24% was 42% on the slide, 2026 was 6202 and 30 September was 03. The two decks are printed by Chromium when
+the tests run (bring_files.printed)."""
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pytest
 from pptx import Presentation
@@ -11,9 +11,9 @@ from pptx import Presentation
 from meshpool_harness import docread as D
 from meshpool_harness import pdf_deck as PD
 from meshpool_harness.agent import office_mcp_server as O
+from tests import bring_files as BF
 
 needs_office = pytest.mark.skipif(not O._soffice(), reason="needs LibreOffice")
-HERE = Path(__file__).parent / "fixtures"
 FIGURES = {1: ["24", "2026", "30", "2026", "1,350", "1,085", "18.5", "16.2", "2025"], 2: ["73", "30", "45", "12/03/2026", "2025", "2026"], 3: ["6", "19", "250", "14"]}
 TURNED = ["42%", "6202", "03 ", "053,1", "580,1", "5.81", "2.61", "5202", "37%", "03-54", "21/30", "91%", "052", "41%"]
 
@@ -23,10 +23,10 @@ def _slides(p) -> list:
 
 
 @needs_office
-@pytest.mark.parametrize("name", ["arabic_deck_chrome.pdf", "arabic_deck_chrome_serif.pdf"])
+@pytest.mark.parametrize("name", ["arabic figures", "arabic figures, serif"])
 def test_no_figure_of_an_arabic_deck_is_turned_round(tmp_path, name):
     out = tmp_path / "new.pptx"
-    made = PD.make(HERE / name, out)
+    made = PD.make(BF.printed(tmp_path / "deck.pdf", name), out)
     words = _slides(out)
     for k, want in FIGURES.items():
         said = " ".join(words[k - 1])
@@ -40,14 +40,14 @@ def test_no_figure_of_an_arabic_deck_is_turned_round(tmp_path, name):
 
 
 @needs_office
-@pytest.mark.parametrize("name", ["arabic_deck_chrome.pdf", "arabic_deck_chrome_serif.pdf"])
+@pytest.mark.parametrize("name", ["arabic figures", "arabic figures, serif"])
 def test_the_words_of_an_arabic_deck_can_be_searched_and_edited(tmp_path, monkeypatch, name):
     """They were stored in the shapes they are drawn with, so replace_text said "text not found" for a word on the slide; a word came in three
     boxes, and one with a letter missing."""
     from meshpool_harness.agent import office_mcp_server as O
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
-    made = PD.make(HERE / name, tmp_path / "new.pptx")
+    made = PD.make(BF.printed(tmp_path / "deck.pdf", name), tmp_path / "new.pptx")
     slides = _slides(tmp_path / "new.pptx")
     assert not re.search("[\ufb50-\ufdfb\ufe70-\ufefc]", str(slides)), slides
     for k, line in ((1, "نما الطلب بنسبة 24% في 2026"), (1, "مليون جنيه، يناير إلى 30 سبتمبر 2026"), (2, "سُحب 73% من خطوط البنوك"), (3, "الشحن فاق المبيعات")):
@@ -70,7 +70,7 @@ def test_a_line_is_read_as_the_page_has_it():
 def test_a_figure_that_stays_turned_makes_the_page_a_picture(tmp_path, monkeypatch):
     """The digits are the same ones, so a count of them saw nothing."""
     monkeypatch.setattr(PD, "_right_words", lambda *a: (False, False))
-    made = PD.make(HERE / "arabic_deck_chrome.pdf", tmp_path / "new.pptx")
+    made = PD.make(BF.printed(tmp_path / "deck.pdf", "arabic figures"), tmp_path / "new.pptx")
     assert made.pictures == [1, 2, 3] and made.faults[1] == made.faults[2] == "other"
 
 

@@ -2,8 +2,6 @@
 answer names the slides. The total stood in a box of its own (LibreOffice), or before the page number in one box (a browser), and most pages stayed at 5."""
 from __future__ import annotations
 
-import shutil
-from pathlib import Path
 
 import pytest
 from pptx import Presentation
@@ -11,9 +9,9 @@ from pptx import Presentation
 from meshpool_harness import deck_add as DA
 from meshpool_harness import pdfium_lock as PL
 from meshpool_harness.agent import office_mcp_server as O
+from tests import bring_files as BF
 
 needs_office = pytest.mark.skipif(not O._soffice(), reason="needs LibreOffice")
-HERE = Path(__file__).parent / "fixtures"
 A = {"title": "الأسعار ثابتة هذا العام", "body": ["السعر لم يتغير"]}
 B = {"title": "الخطوة التالية", "body": ["توقيع العقد"]}
 ONLY = "On the other slides only the page numbers changed."
@@ -49,10 +47,10 @@ def _want(n) -> list:
 
 
 @needs_office
-@pytest.mark.parametrize("name", ["arabic_totals_office", "arabic_totals_chrome"])
+@pytest.mark.parametrize("name", ["arabic totals, office", "arabic totals, browser"])
 @pytest.mark.parametrize("after", [2, 5])
 def test_the_total_goes_up_on_every_page_of_an_arabic_deck(proj, name, after):
-    shutil.copy(HERE / f"{name}.pdf", proj / "deck.pdf")
+    BF.printed(proj / "deck.pdf", name)
     deck, pdf = proj / "deck.pptx", proj / "deck (updated).pdf"
     said = _add("deck.pdf", {**A, "after": after})
     assert _counts(deck) == _counts(pdf) == _want(6), said
@@ -69,7 +67,7 @@ def test_the_total_goes_up_on_every_page_of_an_arabic_deck(proj, name, after):
 def test_slides_whose_total_stays_wrong_are_named(proj, monkeypatch):
     """Whatever the reason: here the total isn't found in the deck."""
     monkeypatch.setattr(DA, "_total", lambda *a: None)
-    shutil.copy(HERE / "arabic_totals_office.pdf", proj / "deck.pdf")
+    BF.printed(proj / "deck.pdf", "arabic totals, office")
     said = _add("deck.pdf", {**A, "after": 2})
     assert "is not right on these slides, so correct it there: 2-5." in said and ONLY not in said and "as they were." not in said, said
 

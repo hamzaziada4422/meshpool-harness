@@ -5,6 +5,7 @@ and nothing committed but this script.
     right(folder) -> files with nothing wrong with them, that must be read without a warning."""
 from __future__ import annotations
 
+import functools
 import io
 import shutil
 import tempfile
@@ -1253,4 +1254,159 @@ def look_pdf(p: Path, look: str = "light", size=(13.333, 7.5)) -> Path:
     with tempfile.TemporaryDirectory() as tmp:
         look_deck(src := Path(tmp) / "slides.pptx", look, size)
         shutil.move(str(pdf_deck._office(src, "pdf")), str(p))
+    return Path(p)
+
+
+# ---------------------------------------------------------------- printed by a browser, or exported by LibreOffice, once in a run
+_SHEET = ("*{box-sizing:border-box}body{margin:0;font-family:'DejaVu Sans',sans-serif}section{position:relative;overflow:hidden;break-after:page}"
+          "section>*{position:absolute;margin:0}table{border-collapse:collapse}ul{padding-inline-start:40px}")
+_WIDE = (_SHEET + "section{width:1280px;height:720px}h1{left:64px;right:220px;top:62px;font-size:30px;line-height:1.25}"
+         ".body{left:64px;right:64px;top:210px;font-size:20px;line-height:1.7}.num{right:64px;bottom:28px;font-size:12px}"
+         ".foot{left:64px;bottom:28px;font-size:11px}table{width:800px}td,th{padding:8px 14px;border-bottom:1px solid #8888;text-align:start}")
+_TOTALS = (_SHEET + "section{width:1280px;height:720px}h1{top:44px;right:64px;left:64px;font-size:34px;color:#4B2A7B}"
+           ".body{top:150px;right:64px;left:64px;font-size:22px;line-height:1.6}.num,.foot{bottom:22px;font-size:13px;color:#777}.num{left:64px}.foot{right:64px}"
+           ".cover{background:#4B2A7B}.cover *{color:#fff}.cover h1{top:280px;font-size:52px}.cover .body{top:370px}"
+           "ul{margin:0}.bars{display:flex;gap:50px;align-items:flex-end;height:330px}.bars div{display:flex;flex-direction:column;align-items:center;width:110px}"
+           ".bars i{width:100px;background:#8C6BC0}.bars em{font-style:normal;font-size:16px}"
+           "table{width:100%;font-size:19px}td,th{padding:10px 14px;border-bottom:1px solid #ccc;text-align:start}th{background:#4B2A7B;color:#fff}")
+
+
+def _list(*lines: str) -> str:
+    return "<ul>" + "".join(f"<li>{x}</li>" for x in lines) + "</ul>"
+
+
+def _rows(*rows: tuple) -> str:
+    return "<table>" + "".join("<tr>" + "".join(f"<{'td' if i else 'th'}>{x}</{'td' if i else 'th'}>" for x in row) + "</tr>" for i, row in enumerate(rows)) + "</table>"
+
+
+def _pages(css: str, pages: list, rtl: bool = False) -> str:
+    return f"<html dir={'rtl' if rtl else 'ltr'}><meta charset=utf-8><style>{css}</style>" + "".join(pages)
+
+
+def _figures_html(font: str) -> str:
+    """Figures, dates, ranges and per cents inside Arabic lines: three pages of 960 by 540 pixels."""
+    css = _SHEET + (f"body{{font-family:{font}}}section{{width:960px;height:540px}}h1{{right:50px;top:38px;font-size:28px;line-height:39px;color:#0B3D5E}}"
+                    "p{right:50px;font-size:18px;line-height:35px}.num{left:48px;bottom:14px;font-size:11px}")
+    said = [("نما الطلب بنسبة 24% في 2026", "مليون جنيه، يناير إلى 30 سبتمبر 2026", "بلغ الإيراد 1,350 مليون جنيه مقابل 1,085", "الهامش 18.5% مقابل 16.2% في 2025"),
+            ("سُحب 73% من خطوط البنوك", "مدة السداد 30-45 يوم عمل", "تاريخ التوقيع 12/03/2026 في القاهرة", "السنة المالية 2025-2026 منتهية"),
+            ("الشحن فاق المبيعات", "ارتفع الشحن من 6% إلى 19% من المبيعات", "صافي الدين -250 مليون جنيه", "ثبتت الرواتب عند 14%")]
+    return _pages(css, [f"<section><h1>{t}</h1>" + "".join(f"<p style='top:{107 + 35 * k}px'>{x}</p>" for k, x in enumerate(lines)) + f"<div class=num>{i}</div></section>"
+                        for i, (t, *lines) in enumerate(said, 1)], True)
+
+
+def _latin_html() -> str:
+    """A Latin name or a code in each Arabic line."""
+    said = ("نما EBITDA خلال العام الماضي", "القروض بعملة USD فقط لا غير", "وفق معايير IFRS المعتمدة", "نتائج Q3 أفضل من Q2 بكثير", "الدين 2.6x مقابل 3.1x سابقا",
+            "رمز A12B في السجل", "الربع الأول 1Q26 جيد")
+    return _pages(_WIDE + "section{color:#222}", [f"<section><h1>خطة العمل للعام القادم في الشركة</h1><div class=body>{_list(x)}</div><div class=foot>النيل</div></section>" for x in said], True)
+
+
+def _totals_html() -> str:
+    """An Arabic deck with "2 / 5" in one box at the foot of its pages."""
+    bars = "".join(f"<div><span>{v}</span><i style='height:{h}px'></i><em>{y}</em></div>" for y, v, h in ((2023, 210, 160), (2024, 265, 202), (2025, 341, 260)))
+    said = [("المبيعات زادت في كل المحافظات", _list("زيادة 18% في الدلتا", "افتتاح 6 فروع في الصعيد", "هامش الربح 27%")), ("الإيرادات في ثلاث سنوات", f"<div class=bars>{bars}</div>"),
+            ("الفروع حسب المنطقة", _rows(("المنطقة", "الفروع", "الإيرادات بالمليون"), ("القاهرة", 24, 160), ("الدلتا", 18, 112), ("الصعيد", 11, 69))),
+            ("القرارات المطلوبة", _list("الموافقة على ميزانية 2027"))]
+    return _pages(_TOTALS, ["<section class=cover><h1>خطة شركة دواء النيل</h1><div class=body>عرض مجلس الإدارة، أكتوبر 2026</div></section>"] + [
+        f"<section><h1>{t}</h1><div class=body>{x}</div><div class=foot>دواء النيل</div><div class=num>{i} / 5</div></section>" for i, (t, x) in enumerate(said, 2)], True)
+
+
+def _round_html() -> str:
+    """A round gradient behind every page."""
+    said = [("Demand grew 24% in 2026, ahead of plan", _list("Volumes rose in every region", "Prices held in the second half")),
+            ("Bank lines are 73% drawn before March", _rows(("Lender", "Limit"), ("Bank A", 400), ("Bank B", 250))),
+            ("Freight is the one cost that outgrew sales", _list("Freight rose from 6% to 9%", "Energy fell by one point")),
+            ("Two plants run below the level they need", _list("Tanta runs at 61%", "Giza runs at 58%")),
+            ("Cash covers four months of payroll today", _list("Cash stood at EGP 310m", "Payroll is EGP 78m a month"))]
+    return _pages(_WIDE + "section{background:radial-gradient(circle at 20% 20%,#fef6e4,#f3d2c1 60%,#8bd3dd);color:#001858}", [
+        f"<section><h1>{t}</h1><div class=body>{x}</div><div class=foot>Nile Capital</div><div class=num>{i}</div></section>" for i, (t, x) in enumerate(said, 1)])
+
+
+def totals_deck(p) -> None:
+    """An Arabic deck whose pages say "2 / 5", to be exported by LibreOffice, which puts the total into a box of its own."""
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.dml.color import RGBColor
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches, Pt
+    prs, green = Presentation(), "2F6B2F"
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+
+    def block(s, x, y, w, h):
+        b = s.shapes.add_shape(1, Inches(x), Inches(y), Inches(w), Inches(h))
+        b.fill.solid()
+        b.fill.fore_color.rgb = RGBColor.from_string(green)
+        b.line.fill.background()
+
+    def words(s, x, y, w, h, lines, pt, ink, bold=False, side="r"):
+        f = s.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h)).text_frame
+        f.word_wrap = True
+        for i, line in enumerate(lines):
+            par = f.paragraphs[0] if i == 0 else f.add_paragraph()
+            r = par.add_run()
+            r.text, r.font.size, r.font.bold, r.font.name, r.font.color.rgb = line, Pt(pt), bold, "DejaVu Sans", RGBColor.from_string(ink)
+            par._p.get_or_add_pPr().set("rtl", "1")
+            par._p.get_or_add_pPr().set("algn", side)
+    for k, (title, *said) in enumerate((("مزارع الفيوم", "عرض للبنك، نوفمبر 2026"), ("الإنتاج في تحسن", "• محصول الزيتون زاد 14%", "• التصدير إلى 3 دول", "• مخزن تبريد جديد"),
+                                        ("الإنتاج بالطن",), ("التكاليف",), ("طلبنا من البنك", "• قرض 40 مليون جنيه")), 1):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        if k == 1:
+            block(s, 0, 4.5, 13.333, 3)
+            words(s, .6, 2.25, 12.1, 1, (title,), 38, "222222", True)
+            words(s, .6, 5.25, 12.1, .6, said, 18, "FFFFFF")
+            continue
+        words(s, .6, .35, 12.1, .8, (title,), 26, green, True)
+        block(s, .6, 1.15, 12.1, .03)
+        if said:
+            words(s, .6, 1.6, 12.1, 3, said, 18, "222222")
+        elif k == 3:
+            d = CategoryChartData()
+            d.categories = ["2023", "2024", "2025"]
+            d.add_series("طن", (820, 935, 1066))
+            c = s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(.6), Inches(1.5), Inches(12.1), Inches(4.9), d).chart
+            c.plots[0].has_data_labels, c.has_legend = True, False
+        else:
+            rows = (("بالمليون جنيه", "2024", "2025"), ("أجور", "22", "26"), ("مياه", "9", "11"))
+            t = s.shapes.add_table(3, 3, Inches(.6), Inches(1.6), Inches(12.1), Inches(1.35)).table
+            for r in range(3):
+                for j in range(3):
+                    t.cell(r, j).text = rows[r][j]
+        words(s, .6, 6.95, 6, .35, ("مزارع الفيوم",), 10, "888888")
+        words(s, 11.7, 6.95, 1, .35, (f"{k} / 5",), 10, "888888", side="l")
+    prs.save(str(p))
+
+
+PRINTED = {"arabic figures": lambda: _figures_html("'DejaVu Sans'"), "arabic figures, serif": lambda: _figures_html("FreeSerif"), "arabic with latin names": _latin_html,
+           "arabic totals, browser": _totals_html, "round gradient": _round_html}
+
+
+@functools.lru_cache(None)
+def _print(name: str) -> bytes:
+    import os
+
+    import pytest
+    if name not in PRINTED:
+        from meshpool_harness import pdf_deck
+        with tempfile.TemporaryDirectory() as tmp:
+            {"arabic totals, office": totals_deck}[name](src := Path(tmp) / "slides.pptx")
+            return Path(pdf_deck._office(src, "pdf")).read_bytes()
+    api = pytest.importorskip("playwright.sync_api")
+    with api.sync_playwright() as pw:
+        try:
+            b = pw.chromium.launch()
+        except Exception as e:  # noqa: BLE001
+            if os.environ.get("CI"):
+                raise
+            pytest.skip(f"no Chromium for Playwright here: {e}")
+        tab = b.new_page()
+        tab.set_content(PRINTED[name]())
+        wide = tab.eval_on_selector("section", "x => [x.offsetWidth + 'px', x.offsetHeight + 'px']")
+        made = tab.pdf(width=wide[0], height=wide[1], print_background=True)
+        b.close()
+    return made
+
+
+def printed(p: Path, name: str) -> Path:
+    """One of these decks as a PDF: printed by the browser that is here, or exported by its LibreOffice, the first time a run asks for it."""
+    Path(p).write_bytes(_print(name))
     return Path(p)
