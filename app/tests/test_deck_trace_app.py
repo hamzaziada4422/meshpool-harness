@@ -783,3 +783,56 @@ def test_stop_and_the_limit_hold_inside_one_long_line(home, monkeypatch):
         if t.name == "deck-trace":
             t.join(3)
             assert not t.is_alive()
+
+
+def _dated(work, dates, form="dd/mm/yyyy", sheet="Summary", title=()):
+    """A workbook whose columns are headed with real dates."""
+    import datetime
+
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = sheet
+    for row in title:
+        ws.append([row])
+    ws.append(["EUR m", *(datetime.datetime.strptime(d, "%d/%m/%Y") for d in dates)])
+    for c in ws[ws.max_row][1:]:
+        c.number_format = form
+    for n, name in enumerate(("Revenue", "EBITDA")):
+        ws.append([name, *(round(231.4 + 16.3 * i - 200 * n, 1) for i in range(len(dates)))])
+    wb.save(work / "fin.xlsx")
+    return _old(work / "fin.xlsx")
+
+
+DATED = [["Revenue", "231.4", "247.7"], ["EBITDA", "31.4", "47.7"]]
+
+
+@pytest.mark.parametrize("dates", [("31/12/2025", "31/12/2026"), ("31/03/2025", "31/03/2026")])
+@pytest.mark.parametrize("form", ["dd/mm/yyyy", "d-mmm-yy", "csv"])
+def test_year_ends_over_the_columns_are_years(home, dates, form):
+    work = home / "work"
+    if form == "csv":
+        _csv(work, f"EUR m,{','.join(dates)}\nRevenue,231.4,247.7\nEBITDA,31.4,47.7\n", "fin.csv")
+    else:
+        _dated(work, dates, form)
+    _hand(work / "Year.pptx", DATED, head=["EUR m", "2025", "2026"])
+    report, _, line = _turn(work, "ye", sent=("fin.csv" if form == "csv" else "fin.xlsx",))
+    assert line.endswith("4 figures traced.") and not _wrongs(report), report
+    _hand(work / "Year.pptx", [["Revenue", "247.7", "231.4"], *DATED[1:]], head=["EUR m", "2025", "2026"])
+    report, _, _ = _turn(work, "ye2", sent=("fin.csv" if form == "csv" else "fin.xlsx",))
+    assert report["files"][0]["figures"]["traced"] == 2 and len(_wrongs(report)) == 2, report
+
+
+@pytest.mark.parametrize("dates, form, title, head", [
+    (("31/12/2025", "31/12/2026"), "dd/mm/yyyy", (), ["EUR m", "December 2025", "December 2026"]),          # the month is not the year
+    (("30/11/2025", "31/12/2025"), "dd/mm/yyyy", (), ["EUR m", "2024", "2025"]),                            # months, one after the other
+    (("31/12/2025", "31/12/2026"), "mmm-yy", (), ["EUR m", "2025", "2026"]),                                # a reader sees Dec-25
+    (("15/12/2025", "15/12/2026"), "dd/mm/yyyy", (), ["EUR m", "2025", "2026"]),                            # no end of anything
+    (("31/12/2025", "31/12/2026"), "dd/mm/yyyy", ("December only",), ["EUR m", "2025", "2026"]),
+    (("31/12/2025", "31/12/2026"), "dd/mm/yyyy", ("Three months ended",), ["EUR m", "2025", "2026"])])
+def test_dates_that_are_no_year_ends_stay_what_they_are(home, dates, form, title, head):
+    work = home / "work"
+    _dated(work, dates, form, title=title)
+    _hand(work / "Year.pptx", DATED, head=head)
+    report, _, _ = _turn(work, "yn", sent=("fin.xlsx",))
+    assert report["files"][0]["figures"]["traced"] == 0 and not _wrongs(report), report["files"][0]["figures"]["rows"]

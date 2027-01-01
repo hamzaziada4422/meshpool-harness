@@ -7,6 +7,7 @@ page is printed by save(), so a script never fails without saying so and never h
 """
 import ast
 import bisect
+import calendar
 import collections
 import contextlib
 import copy
@@ -4221,6 +4222,25 @@ def _cell_of(text, comma=0, exact=False):
     return _Cell("p", text, period=h.period) if h.only == "p" and h.period else _Cell("t", text)
 
 
+_DAY_IN = re.compile(r"(?i)(?:\d{4}-\d\d?-(?P<a>\d\d?)(?:[ T]00:00.*)?|(?P<b>\d\d?)(?:[-/.]\d\d?[-/.]|(?:st|nd|rd|th|\.)?[\s-][^\W\d_]{3,}\.?[\s-])(?:\d{4}|\d\d)|[^\W\d_]{3,}\.? (?P<c>\d\d?)(?:st|nd|rd|th)?,? \d{4})")
+_NO_YEARS = re.compile(r"(?i)(?<!\w)(?<!\d )(?<!\d\. )(?<!\dst )(?:" + "|".join(_MONTH_NO) + r"|months?|monthly|quarter\w*|weeks?|weekly|[QH][1-4]|[MQ]TD|mois|trimestre\w*|monat\w*|quartal\w*)(?!\w)|شهر|ربع")
+
+
+def _years_ended(cells, over):
+    """A row of headings whose dates are year ends, 31/12/2025 | 31/12/2026 or the last of another month one year apart, as the years they
+    close. Not under a word that speaks of months: "December" over the two is a month of each year."""
+    dates = {k: c for k, c in cells.items() if c.kind == "p" and re.fullmatch(r"\d{4}-\d\d", c.period)}
+    ends = sorted({c.period for c in dates.values()})
+    years = [int(x[:4]) for x in ends]
+    if len(ends) < 2 or len(set(years)) < len(years) or len({x[5:] for x in ends}) > 1 or ends[0][5:] != "12" and years != list(range(years[0], years[0] + len(years))) or any(_NO_YEARS.search(_level(t)) for t in over):
+        return cells
+    for c in dates.values():
+        day = re.fullmatch(_DAY_IN, _level(c.text).strip())
+        if int(c.raw or (day and (day["a"] or day["b"] or day["c"])) or 0) != calendar.monthrange(int(c.period[:4]), int(c.period[5:]))[1]:
+            return cells
+    return {k: replace(c, text=c.period[:4], period=c.period[:4]) if k in dates else c for k, c in cells.items()}
+
+
 def _grid(rows, title="", comma=0):
     """rows: (row number, {column: _Cell}), in order. Yields a _Seen for each figure with the words and the unit of the headings that
     belong to it. What is a heading, a note, a row number or a second table further down is told by what the cells hold."""
@@ -4284,6 +4304,7 @@ def _grid(rows, title="", comma=0):
                 else:
                     top += waiting
                 levels, waiting = [], []
+            cells = _years_ended(cells, [h.text for h in (*top, *intro, *waiting)] + [c.text for lev in (*levels, cells) for c in lev.values() if c.kind == "t"])
             levels, heads, fresh, numbered = [*levels, cells], {}, True, {}
             continue
         if waiting:
@@ -4359,7 +4380,7 @@ class _Format:
     scale: float = 0.0          # "0.0m" with 8.9 stored is 8.9 million
     places: "int | None" = None          # None: as many as the number has
     by: float = 1.0             # "#,##0," shows thousands of what is stored, "0%" hundred times what is
-    date: str = ""              # y, or ym for a day or a month
+    date: str = ""              # y, ym, or ymd where it shows the day
     commas: bool = True
 
 
@@ -4372,7 +4393,7 @@ def _format(code):
         said = " ".join("".join(x) for x in re.findall(r'"([^"]*)"|\\(.)|([$€£¥])', s))
         core = re.sub(r'"[^"]*"|\\.|[$€£¥]', " ", s)
         if not re.search(r"[0#?]", core) and re.search(r"(?i)[ymd]", core) and "eneral" not in core:
-            got = _Format(date="ym" if re.search(r"(?i)[md]", core) else "y")
+            got = _Format(date="ymd" if re.search(r"(?i)d", core) else "ym" if re.search(r"(?i)m", core) else "y")
         elif not re.search(r"[0#?]", core):
             got = _Format()
         else:
@@ -5109,7 +5130,7 @@ def _book_facts(path, need):
                                 continue
                             if f.date:
                                 said = _date_said(v, f.date, base)
-                                got[col] = _Cell("p", said, period=said) if said else None
+                                got[col] = _Cell("p", said, (base + dt.timedelta(days=int(v))).day if f.date == "ymd" else 0.0, period=said) if said else None
                                 continue
                             shown, raw, step = _formatted(v, f)
                             if f.by >= 1000:
@@ -6520,6 +6541,8 @@ def _told_otherwise(x, f, known, page):
         return then
     if len(x.period) == 4 and len(f.period) > 4 and _sense(f.words, 0)[0] & _FLOWS:
         return f"for {f.period} alone"
+    if re.fullmatch(f.period + r"-\d\d", x.period) and _sense(f.words, 0)[0] & _FLOWS:
+        return f"for the whole of {f.period}"
     if _in_a_table(x):
         spoken = _spoken_of(f, known) | known.everywhere | known.told
         if (x.slide, x.group.rpartition("/")[0]) in known.laid and _tongue(f"{page.title} {_over_of(x)} {x.label} {' '.join(page.sources)}") not in ("", "en", _tongue(f"{f.quote} {f.label}")):
