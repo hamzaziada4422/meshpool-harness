@@ -179,8 +179,8 @@ def test_cross_host_redirect_never_carries_key(servers, tmp_path, monkeypatch, s
     text = call(tmp_path, origin.url + "/v1")
     assert target.seen == [], "the redirect was followed to another host"
     assert not target.keyed()
-    # the key went only to the host the user gave: once (key_spend also asks the gateway's key-info page first)
-    assert len(origin.keyed()) == (2 if site == "key_spend" else 1)
+    # the key went only to the host the user gave: once (key_spend asks the free read and the key-info page first)
+    assert len(origin.keyed()) == (3 if site == "key_spend" else 1)
     if reports:
         assert "localhost" in text, text
         assert KEY not in text

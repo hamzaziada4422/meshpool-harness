@@ -1196,12 +1196,14 @@ _ONE_POINT_THREE = re.compile(r"(?<![\d.,])[1-9]\d{0,2}\.\d{3}(?![\d.,])")      
 
 
 _ALL_IN_BRACKETS = re.compile(r"\s*\([\d.,\s]+\)\s*")                                 # (1250) is a loss in accounts and 1250 in a sum
+_TIGHT = re.compile(r"\d[-/]\d")                                                      # 2026-11-30 is a day, and 1985 when taken for a sum
 
 
 def _limit_number(value):
     try:
         if isinstance(value, str):
-            value = None if _ONE_POINT_THREE.search(value) or _ALL_IN_BRACKETS.fullmatch(value) else _safe_sum(value)
+            unclear = _TIGHT.search(value) or _ONE_POINT_THREE.search(value) or _ALL_IN_BRACKETS.fullmatch(value)
+            value = None if unclear else _safe_sum(value)
         if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
             return value
     except (OverflowError, ValueError):

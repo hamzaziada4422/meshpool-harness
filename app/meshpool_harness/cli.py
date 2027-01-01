@@ -223,7 +223,7 @@ def _agent_parser():
                          "rm -rf, force pushes or deleting cloud resources. Extremely dangerous")
     ap.add_argument("--dangerously-skip-permissions", action="store_true",
                     help="never ask before anything (deletes, the internet, installs, outside the folder)")
-    ap.add_argument("--permission-mode", type=lambda v: v if v == "plan" else (_config.normalize_mode(v, None) or v), choices=["ask", "edits", "auto", "skip", "bypass", "plan"], help="ask (Ask, the default), edits (Accept edits), auto (Full access), skip (Skip permissions: never asks, except before real destruction or sending private content), bypass (Bypass permissions: never asks anything, not even before real destruction; extremely dangerous), plan (read only, then a plan). Older names (accept-edits, full-access, manual, supervised) still work")
+    ap.add_argument("--permission-mode", type=lambda v: v if v == "plan" else (_config.normalize_mode(v, None) or v), choices=["ask", "edits", "auto", "skip", "bypass", "plan"], help="ask (Ask), edits (Accept edits), auto (Full access), skip (Skip permissions, how a new installation starts: never asks, except before real destruction or sending private content), bypass (Bypass permissions: never asks anything, not even before real destruction; extremely dangerous), plan (read only, then a plan). Older names (accept-edits, full-access, manual, supervised) still work")
     ap.add_argument("--sandbox", action="store_true", help="run the agent's commands in the sandbox (on by default except in Full access): they can write only in the project and temporary folders")
     ap.add_argument("--no-network", dest="no_network", action="store_true", help="also cut the network for sandboxed commands")
     ap.add_argument("--append-system-prompt", help="extra instructions added to the agent's system prompt for this run")
@@ -280,10 +280,14 @@ def _settings_file(path) -> dict:
         pairs = _config._parse(text).items()
     out = {}
     for k, v in pairs:
+        if v is None:                                    # null: nothing said, not the word "None"
+            continue
         k = str(k).strip()
         if not re.fullmatch(r"(MH|MESHPOOL)_[A-Z0-9_]+", k):
             raise ValueError(f"{k} is not a meshpool setting (they start with MH_ or MESHPOOL_)")
         out[k] = ("1" if v else "0") if isinstance(v, bool) else str(v).strip()
+        if k in _config._MODE_KEYS and not _config._mode_word(out[k]):   # an empty mode takes back nothing the shell said
+            del out[k]
     return out
 
 

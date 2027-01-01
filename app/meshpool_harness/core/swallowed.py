@@ -16,13 +16,16 @@ def enabled() -> bool:
     return os.environ.get("MH_DEBUG") == "1"
 
 
-def swallowed(exc: BaseException, where: str) -> None:
+def swallowed(exc: BaseException, where: str, *, key: str = "") -> None:
     """Record that `exc` was caught and ignored at `where` (a short name such as "forge.render.chart_style")."""
     try:
         if not enabled():
             return
         from meshpool_harness.redact import redact
-        msg = redact(f"{type(exc).__name__}: {exc}")
+        msg = f"{type(exc).__name__}: {exc}"
+        if len(key) >= 8:
+            msg = msg.replace(key, "***")
+        msg = redact(msg)
         msg = " ".join(msg.split())[:_MAX]
         sys.stderr.write(f"[swallowed] {where}: {msg}\n")
         sys.stderr.flush()

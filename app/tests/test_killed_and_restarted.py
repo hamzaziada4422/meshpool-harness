@@ -756,3 +756,21 @@ def test_a_server_that_answers_is_there_whatever_the_lock_says(tmp_path, monkeyp
         s.close(), other.kill(), other.wait()
         I.release()
     assert "cannot lock files" in I.cannot_start_text(OSError(errno.ENOLCK, "No locks available"))
+
+
+def test_the_reason_a_message_could_not_run_is_plain_before_any_cut(A, monkeypatch):
+    s, t = _busy(A)
+    s.send("second")
+    key, real = "zq7-Kd93mmAx81_tt04", A.Path.resolve
+    monkeypatch.setitem(s.harness, "type", "acp")
+    monkeypatch.setitem(s.harness, "env", {"CUSTOM_API_KEY": key})
+
+    def away(self, strict=False):
+        if str(self) == str(s.workdir):
+            raise OSError(errno.EHOSTDOWN, "HTTP 500: " + "x" * 1969 + " " + key)
+        return real(self, strict)
+    monkeypatch.setattr(A.Path, "resolve", away)
+    t.release(0)
+    wait_for(lambda: any(e["type"] == "error" for e in s.events) and s.state == "idle", what="the reason in the chat")
+    said = [e for e in s.events if e["type"] == "error"][-1]
+    assert "HTTP 500: xxx" in str(said) and key[:7] not in str(said)
