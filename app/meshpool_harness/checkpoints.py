@@ -1261,6 +1261,7 @@ class Checkpoints:
         from meshpool_harness import seen_files as SF
         chat = self.store.parent.name
         known = set() if "__" in name else SF.as_noted(chat)          # the office tools keep for themselves what they read and wrote
+        said = SF.told(args, self.root) if known else ""              # before it runs: a script may delete itself
         w = self._begin_window()
         try:
             yield did
@@ -1269,7 +1270,7 @@ class Checkpoints:
             did += [p for p in post if pre.get(p) != post[p]]
             if known:
                 try:
-                    SF.scripted(chat, [self.root / p for p in did], known)
+                    SF.scripted(chat, [self.root / p for p in did], known, said)
                 except OSError as e:                                 # the next edit by address asks for a read, no more
                     swallowed(e, "checkpoints.tool")
             self._book(t, pre, post, *more)

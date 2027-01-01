@@ -224,15 +224,36 @@ def test_a_changed_formula_a_moved_shared_one_and_a_new_picture_are_changes(shar
     assert SF.changed("ines", shared / "Plan.pptx")
 
 
-def test_a_script_of_the_chat_itself_costs_nothing(shared):
+def journal(shared: Path):
     from meshpool_harness import config as C
     from meshpool_harness.checkpoints import Checkpoints
     home = C.runs_dir() / "sessions" / "ines"
     home.mkdir(parents=True)
-    f = budget(shared)
-    S.read_document(str(f))
     cp = Checkpoints(shared, home / "checkpoints", mode="journal")
     cp.begin_turn("t", 0, 0)
+    return cp
+
+
+def test_what_is_saved_while_a_command_runs_that_does_not_name_the_file_is_not_the_chats(shared):
+    f, cp = budget(shared), journal(shared)
+    S.read_document(str(f))
+    (shared / "all.py").write_text("for f in glob('*.xlsx'): widen(f)")
+    for command in ("pip download something", "python all.py", "cat 'Old Budget 2027.xlsx.txt'"):
+        with cp.tool("bash", {"command": command}):
+            colleague(f)
+        assert "Read it again" in S.edit_office_file(str(f), RENT)[0], command
+        S.read_document(str(f))
+    with cp.tool("bash", {"command": "python -c \"fix('Budget 2027.xlsx')\""}):
+        colleague(f)
+    assert not S.edit_office_file(str(f), RENT)[1]
+    cp.end_turn()
+
+
+def test_a_script_of_the_chat_itself_costs_nothing(shared):
+    f, cp = budget(shared), journal(shared)
+    S.read_document(str(f))
+    for n in ("put_a_row_in.py", "widen.py"):
+        (shared / n).write_text("wb = openpyxl.load_workbook('Budget 2027.xlsx')")
     with cp.tool("bash", {"command": "python put_a_row_in.py"}):
         colleague(f)
     assert not S.edit_office_file(str(f), [{"op": "set_cell", "sheet": "Costs", "cell": "B6", "value": 2000}])[1]

@@ -13,6 +13,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 import zipfile
 from pathlib import Path
 
@@ -182,11 +183,24 @@ def as_noted(chat: str) -> set:
     return {p for p in seen(chat) if not changed(chat, p)}
 
 
-def scripted(chat: str, paths, known: set) -> None:
-    """A command of the chat's own changed these files: it knows what it wrote, unless the file was another one before (known)."""
+def scripted(chat: str, paths, known: set, said: str | None = None) -> None:
+    """The chat's own command (or the app, for it) changed these files: it knows what it wrote, unless the file was another one before
+    (known), or the command doesn't name it (said: told()): a colleague can save it while a download runs."""
     for p in paths:
-        if _path(p) in known and os.path.isfile(p):
+        if _path(p) in known and os.path.isfile(p) and (said is None or re.search(rf"(?<!\w){re.escape(_plain(os.path.basename(p)))}(?!\w|\.\w)", said)):
             note(chat, p, "wrote")
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"""[\\'"]""", "", unicodedata.normalize("NFC", text)).casefold()
+
+
+def told(args: dict, root) -> str:
+    """What a command says, with the scripts it names, to look for the name of a file in."""
+    from meshpool_harness.core import deliver as DL
+    from meshpool_harness.ui import bundle_steps as BS
+    said = DL._strings(args)
+    return _plain("\n".join([said, *(BS._script(Path(root), x) for x in BS._scripts(said[:BS._MOST]))]))
 
 
 def copy_of(path, says: str) -> dict:
