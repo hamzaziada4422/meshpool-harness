@@ -3387,7 +3387,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                                            f"deleted {which} on {ws.title}"] + ([f"{moved} formula(s) re-pointed"] if moved else []) + said))
                 elif op == "roll_forward":
                     from meshpool_harness import xl_roll
-                    done += shares.settle(" ".join(done)) if shares else []        # it looks after the numbers of periods itself
+                    done += [f"{x}, and in what the roll copies from it" if " divides by a typed" in x or " divide by a typed" in x else x
+                             for x in (shares.settle(" ".join(done)) if shares else [])]       # it looks after the numbers of periods itself
                     shares = None
                     done += XE.rename_columns(wb, heads)
                     XE.full_names(wb)

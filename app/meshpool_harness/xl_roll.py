@@ -291,6 +291,15 @@ def _year_over(rows: dict, line: int, pos: int) -> int:
     return 0
 
 
+def _by_month(items: list) -> list:
+    """Dates a month apart beside the totals of years are months, and not days that go on by 31: FY26 | 1 Oct 2026 | 1 Nov 2026 | FY27."""
+    days = [_dt.date.fromordinal(w.end) for _, w, _ in items if w.kind == "day"]
+    months = [d.year * 12 + d.month for d in days]
+    if len(days) < 2 or any(z - a != 1 for a, z in zip(months, months[1:])) or len({d.day for d in days}) > 1 and any((d + _dt.timedelta(1)).day > 1 for d in days):
+        return items
+    return [(pos, P.When("cal", 1, d.year * 12 + d.month) if w.kind == "day" else w, x) for pos, w, x in items for d in [_dt.date.fromordinal(w.end) if w.kind == "day" else None]]
+
+
 def _dated(items: list) -> None:
     """Gives the headings without a year beside others that have one the year that fits: Jan ... Dec, FY 2026, or Oct 2027, Nov 2027, Q4 so far. items is changed."""
     bare = [k for k, (_, w, _) in enumerate(items) if w.kind == "cal" and w.end <= 12]
@@ -353,7 +362,7 @@ def timelines(b: Book) -> list[Line]:
                         w = w._replace(end=w.end + 12 * _year_over(rows, line, pos))
                     if w is not None:
                         items.append((pos, w, x))
-                items = _with_totals(rows, axis, line, items)
+                items = _with_totals(rows, axis, line, _by_month(items))
                 small, without = min((w.span for _, w, _ in items), default=0), {pos for pos, w, _ in items if w.kind == "cal" and w.end <= 12}
                 bare = any(pos in without and w.span == small for pos, w, _ in items)
                 _dated(items)

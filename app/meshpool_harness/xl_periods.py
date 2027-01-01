@@ -131,7 +131,8 @@ def _month(word: str, was: int, to: int, around) -> str:
     for names in _CALENDARS:
         if _plain(names[was - 1]) != _plain(word):
             continue
-        n = 1 + sum(_plain(names[W._MONTHS[W.norm(w).strip(" .")] - 1]) == _plain(w) for w in others) + (names[was - 1].casefold() == word.casefold()) / 2
+        beside = [(names[W._MONTHS[W.norm(w).strip(" .")] - 1], w) for w in others]                 # Mär beside Jan and Feb is German, Mar is not
+        n = 1 + sum((_plain(x) == _plain(w)) + (x.strip(".").casefold() == w.strip(".").casefold()) / 2 for x, w in beside) + (names[was - 1].casefold() == word.casefold()) / 2
         if n > score:
             best, score = names, n
     if best is None:

@@ -2,6 +2,7 @@
 in its order, and the new period reads its own. Otherwise nothing is changed, and the reply names the cell. Figures by the app's small calculator."""
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 
 import openpyxl
@@ -115,3 +116,23 @@ def test_a_heading_of_the_file_is_never_written_over():
     edit({**ROLL, "periods": 3})
     heads = [c.value for c in openpyxl.load_workbook("b.xlsx")["M"][1]]
     assert heads == [None, "Q1 26", "Q2 26", "Q3 26", "Q4 26", "FY26", "Q1 27", "Q2 27", "Q3 27", "Q4 27", "FY27", "Q1 28"]
+
+
+@pytest.mark.parametrize("days, new", [((1, 1), (2026, 12, 1)), ((31, 30), (2026, 12, 31)), ((15, 15), (2026, 12, 15))])
+def test_two_dates_between_the_totals_of_years_are_months(days, new):
+    """FY26 | 1 Oct 2026 | 1 Nov 2026 | FY27: December comes next, and not the 2nd, 31 days on."""
+    heads = [("FY25", 900), ("FY26", 900), dt.datetime(2026, 10, days[0]), dt.datetime(2026, 11, days[1]), ("FY27", "=SUM(D2:E2)")]
+    msg, bad, now, _, v = roll(heads, [["Sales this year", "=M!F2"]])
+    assert not bad and now[4:] == [dt.datetime(*new), "FY27"] and v["S", "B1"] == 1 + 2 + v["M", "F2"], f"{now}: {msg}"
+
+
+@pytest.mark.parametrize("heads, new", [(["Jan 2027", "Feb 2027", "Mär 2027", "Apr 2027"], "Mai 2027"), (["Jan 2027", "Feb 2027", "Mar 2027", "Apr 2027"], "May 2027")])
+def test_the_next_month_in_the_language_of_the_others(heads, new):
+    assert roll(heads)[2][-1] == new
+
+
+def test_a_line_and_then_the_roll_in_one_call():
+    """The typed 2 stands in the new period's column, too, and the reply says so."""
+    book(M=[["", 2026, 2027, 2028], ["Shops", 1, 2, 3], ["Online", 4, 5, 6], ["Total", "=SUM(B2:B3)", "=SUM(C2:C3)", "=SUM(D2:D3)"], ["A line", "=SUM(B2:B3)/2", "=SUM(C2:C3)/2", "=SUM(D2:D3)/2"]])
+    msg, bad, f, _ = edit({"op": "add_row", "sheet": "M", "values": ["Trade", 7, 8, 9]}, ROLL)
+    assert not bad and f["M", "E6"] == "=SUM(E2:E4)/2" and "M!D6 divide by a typed 2" in msg and "make it 3 if it counts them, and in what the roll copies from it" in msg, msg
