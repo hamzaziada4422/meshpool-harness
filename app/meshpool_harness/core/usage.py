@@ -874,7 +874,7 @@ def _add(b: dict, r: dict) -> None:
     if isinstance(sv, (int, float)) and math.isfinite(sv) and r.get("cost") is not None:
         b["saved"] = b.get("saved", 0.0) + float(sv)       # U6: calls that have a list price to compare with
         b["list_calls"] = b.get("list_calls", 0) + 1
-    if not r.get("reported"):
+    if not r.get("reported") and (r.get("est") is not False or r.get("failed")):      # a recording without figures is not guessed
         b["unreported_calls"] += 1
     if r.get("est"):
         b["est_calls"] = b.get("est_calls", 0) + 1

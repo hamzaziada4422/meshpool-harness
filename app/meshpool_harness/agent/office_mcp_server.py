@@ -1698,12 +1698,15 @@ def _memo_get(key) -> str | None:
 
 def _memo_put(key, out) -> None:
     """Keep a finished, successful read (never an error, a "still reading" answer or a stop)."""
+    from meshpool_harness.transcribe import PART_MARK
+
     if key is None or not (isinstance(out, tuple) and len(out) == 2) or out[1] or not isinstance(out[0], str):
         return
     text = out[0]
     if not text.strip() or text.startswith((STILL_READING, "Stop polling", "File not found", "Could not",
                                             "meshpool cannot read", "[meshpool] ", "[Meshpool] ")) \
-            or "OCR did not run" in text or " It could not be transcribed: " in text[:500]:             # a failure or a partial read is tried again, not kept
+            or "OCR did not run" in text or " It could not be transcribed: " in text[:500] \
+            or text.startswith((PART_MARK, "The spending limit is reached, so the")):             # a failure or a partial read is tried again, not kept
         return
     with _MEMO_LOCK:
         if len(_MEMO) >= _MEMO_MAX:

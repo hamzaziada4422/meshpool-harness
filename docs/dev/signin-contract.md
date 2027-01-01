@@ -225,6 +225,11 @@ All error responses are JSON, `{"error": "<code>", "error_description": "<option
 | `expired_token` | The sign-in took too long and expired. Start again. |
 | `invalid_grant`, `invalid_request` | This sign-in link expired or was already used. Start again from meshpool. |
 | `invalid_client`, `unauthorized_client`, `unsupported_grant_type`, `invalid_scope` | Sign in with meshpool is not set up on this computer. Ask your IT team. |
+| `no_seat` | This account has no seat in a workspace. Ask your workspace admin to add you. |
+| `api_keys_disabled` | Your workspace does not allow keys for the app. Ask your workspace admin to turn them on. |
+| `key_limit_reached` | You have the most keys allowed. Delete one you no longer use on meshpool.ai under API keys, then sign in again. |
+| `workspace_not_ready` | Your workspace is still being set up. Try again in a few minutes. |
+| `server_error` | meshpool had a problem on its side. Try again in a few minutes. |
 | anything else | meshpool did not finish the sign-in (code). Try again. |
 
 A `200` without `meshpool_api_key` is shown as "meshpool signed you in but sent no key."
@@ -232,8 +237,8 @@ A `200` without `meshpool_api_key` is shown as "meshpool signed you in but sent 
 ## What the app does with the key
 
 1. The key goes through the same function as a pasted key in first-run setup and `meshpool login`
-   (`ui/server.py: onboard`): it is cleaned, checked with one small call to the gateway, and only a key that works is
-   saved, together with the provider settings, to `meshpool.config`, written owner-only.
+   (`ui/server.py: onboard`): it is cleaned, checked with one small call to the gateway (when the default model is
+   off or fails there, up to three other models of its list are tried), and only a key that is accepted is saved, together with the provider settings, to `meshpool.config`, written owner-only.
 2. If the gateway refuses the key, nothing is saved and the user sees why.
 3. The key is never written to a log, an exception message, a URL, or a reply to the app's web page. The web page only
    ever sees `{"status": "idle" | "pending" | "done" | "error", "message": ...}`. When the status is `done` it also
