@@ -39,6 +39,16 @@ def test_a_name_with_a_space_in_a_shell_of_its_own_asks_too(shared):  # noqa: F8
 
 
 @pytest.mark.parametrize("cmd", [
+    "sh -c 'mv new.xlsx \"Budget 2027.xlsx\"'", "bash -lc 'pandoc a.md -o \"Budget 2027.xlsx\" -t docx'", "bash -lc 'tee Old.xlsx \"Budget 2027.xlsx\" < new.xlsx'",
+    "powershell -Command \"Move-Item new.xlsx 'Budget 2027.xlsx' -Force\"", 'cmd /c move /y new.xlsx "Budget 2027.xlsx"', "sh -c 'mv \"Budget 2027.xlsx\" gone.xlsx'"])
+def test_an_open_name_with_a_space_after_another_name_asks(shared, cmd):  # noqa: F811
+    """What a command writes is looked at one name a line: the line before is no beginning of a longer name."""
+    _open_plan(shared)
+    assert PR.open_office_write(cmd, shared) == "Budget 2027.xlsx"
+    assert PR.open_office_write(cmd.replace("Budget 2027.xlsx", "Old Budget 2027.xlsx"), shared) == ""
+
+
+@pytest.mark.parametrize("cmd", [
     'sh -c "cat Plan.xlsx | wc -c"', "bash -lc 'unzip -l Plan.xlsx'", "bash -c 'ls -l Plan.xlsx && echo \"cp\"'", 'echo "cp"; cat Plan.xlsx',
     "grep 'mv ' Plan.xlsx", "sh -c \"grep 'mv ' Plan.xlsx\"", 'echo "cp new.xlsx Plan.xlsx"', "echo sh -c 'cp new.xlsx Plan.xlsx'",
     'cmd /c "type Plan.xlsx"', 'powershell -Command "Get-Content Plan.xlsx"', "powershell -Command \"Get-Item Plan.xlsx | Select-Object name\"",

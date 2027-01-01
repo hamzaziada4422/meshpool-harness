@@ -1728,7 +1728,7 @@ def _open_and_named(cmd: str, cwd: str, more: str = "") -> str:
                 for m in written.finditer(text):
                     raw = text[max(0, m.start() - 300):m.start()]
                     before = _bare(raw)
-                    if re.search(r"[\w.-]$", before) or _goes_on(raw, m.group() == plain):
+                    if re.search(r"[\w.-]\Z", before) or _goes_on(raw, m.group() == plain):
                         continue                             # "Old Budget 2027.xlsx" is another file
                     if before[-1:] != "/" or here.search(before):
                         return n
