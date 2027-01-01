@@ -343,6 +343,7 @@ def test_failed_saves_are_said_over_the_answer_also_when_a_reading_step_worked(t
     ([EDIT, LS], [{"type": "interrupted", "text": "Stopped."}], None),
     ([LS, ("bash", "pytest -q", False, "[exit 1]\n1 failed in 0.1s")], (), None),                # nothing was to be saved
     ([LS, ("mcp__crm__create_contact", "Ines", False, "ERROR: no access")], (), None),
+    ([("mcp__meshpool_office__convert_document", "a.pdf", False, "ERROR: no LibreOffice"), ("mcp__meshpool_office__read_document", "a.docx", True, "text")], (), None),
 ])
 def test_no_warning_when_something_may_have_done_the_work_or_the_person_ended_it(tmp_path, monkeypatch, steps, more, did):
     assert _after(tmp_path, monkeypatch, *steps, more=more, did=did) == []

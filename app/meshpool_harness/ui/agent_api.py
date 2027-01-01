@@ -1702,7 +1702,7 @@ class Session:
                 if not (name in reads or name == short and BS._READERS.search(short) and not _MAKER.search(short)
                         or _SHELL.search(short) and PR.safe_read_chain(str(st.get("summary") or ""), self.workdir)):
                     return []
-            elif ours and _MAKER.search(short) and name not in reads:
+            elif ours and _MAKER.search(short) and name not in reads and short != "convert_document":   # often only a way to read a file
                 failed.append(e.get("id"))
         return failed if failed and cp.turn_written() == [] else []
 
