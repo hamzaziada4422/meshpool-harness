@@ -190,11 +190,11 @@ jobs:
           let_go() { touch "$T/go"; wait; }
           mark() { for d in $ALL; do rm -rf "$I/$d.old"; echo mine > "$I/$d/mine.txt"; done; }
           leftover() { mkdir -p "$I/$1.old"; echo half > "$I/$1.old/half.txt"; }     # what an update that was cut off left behind
-          kept() {
+          kept() {      # name [folder whose locked leftover may stay]
             for d in $ALL; do
               [ -e "$I/$d/mine.txt" ] || say "$1: $d of the version that was there is gone"
               [ ! -e "$I/$d/half.txt" ] || say "$1: $d holds the leftover of an earlier update"
-              [ -e "$I/$d.old/half.txt" ] || [ ! -e "$I/$d.old" ] || say "$1: $d.old was left"
+              [ "$d" = "${2-}" ] || [ ! -e "$I/$d.old" ] || say "$1: $d.old was left"
             done
             "$I/runtime/python.exe" > /dev/null || say "$1: the program in runtime does not run"
             [ ! -e "$I.new" ] || say "$1: the staging folder was left"
@@ -208,12 +208,20 @@ jobs:
           mark; leftover runtime; hold "$I/runtime.old/half.txt"
           install; rc=$?; let_go
           [ $rc = 2 ] || say "exit code $rc, not 2"
-          kept "leftover open"
+          kept "leftover open" runtime
           echo "== an update was cut off after it moved app aside, and a file in node is open"
           mark; mv "$I/app" "$I/app.old"; hold "$I/node/mine.txt"
           install; rc=$?; let_go
           [ $rc = 2 ] || say "exit code $rc, not 2"
           kept "cut off"
+          echo "== the power went between two folders, and an older leftover of bin cannot be removed"
+          mark; leftover bin
+          mv "$I/app" "$I/app.old"; mkdir "$I/app"; echo half > "$I/app/half.txt"; mv "$I/runtime" "$I/runtime.old"
+          for d in runtime git node harness-docs bin uv; do mkdir -p "$I.new/$d"; echo new > "$I.new/$d/new.txt"; done
+          hold "$I/bin.old/half.txt"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          kept "power cut" bin
           echo "== nothing is open any more"
           install; rc=$?
           [ $rc = 0 ] || say "exit code $rc, not 0"
