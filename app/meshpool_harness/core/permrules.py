@@ -7,6 +7,7 @@ import inspect
 import os
 import re
 import shlex
+import unicodedata
 from pathlib import Path
 
 from meshpool_harness import config as C
@@ -895,6 +896,20 @@ def _shell_text(cmd: str) -> str:
     return out + cmd[at:]
 
 
+_LEAVES = re.compile(r"(?<![\w./-])(?:nohup|setsid|disown|start-job|start-threadjob)(?![\w./-])"
+                     r"|(?:(?<![\w./-])start-process|(?:^|[;&|({\n])\s*start(?:\.exe)?)(?=\s)(?![^;|\n]*\s[-/]wait\b)", re.I)
+
+
+def leaves_running(cmd: str) -> bool:
+    """A program of this command may go on after the command is over: `make.py &`, nohup, setsid, disown, start, Start-Process,
+    Start-Job, also in a shell of its own. An & between two commands of cmd, in a quote or in Python code leaves nothing."""
+    for script, win in _inner_scripts(_shell_text(cmd)):
+        text = _scan(script)[0]
+        if _LEAVES.search(text) or re.search(r"&[ \t]*(?:\n|$)" if win else r"(?<![&>|<])&(?![&>])", re.sub(r"&&", "  ", text)):
+            return True
+    return False
+
+
 # A line that only names a program or asks its version, whole: nothing in it runs but the looking up.
 _ONLY_ASKS = re.compile(r"\s*(?:(?:ba|z|da|k)?sh\s+-c\s+(?P<q>['\"]))?\s*(?:(?:which|type|whereis|command\s+-v)\s+[\w.-]+|[\w./-]+\s+--version)\s*(?(q)(?P=q))\s*")
 
@@ -1546,10 +1561,81 @@ def undo_covers(path, root) -> str:
     return ""
 
 
-_OFFICE_FILE = re.compile(r"[^\s'\"<>|;&()]+\.(?:pptx?|pptm|docx?|docm|xlsx?|xlsm|xlsb|odp|odt|ods|rtf)\b", re.I)
+_OFFICE_ENDS = r"\.(?:pptx?|pptm|docx?|docm|xlsx?|xlsm|xlsb|odp|odt|ods|rtf)"
+_OFFICE_FILE = re.compile(r"[^\s'\"<>|;&()]+" + _OFFICE_ENDS + r"\b", re.I)
 # a command that can replace or rewrite a file it names: copy or move over it, redirect into it, or a script that saves
-_REWRITES = re.compile(r"(?:^|[\s;&|(])(?:cp|mv|tee|dd|install|rsync|ln|truncate|soffice|libreoffice|unoconv|pandoc)(?=\s)"
+_REWRITES = re.compile(r"(?:^|[\s;&|(])" + _IN_BIN + r"(?:cp|mv|tee|dd|install|rsync|ln|truncate|soffice|libreoffice|unoconv|pandoc)(?=\s)"
                        r"|\.save\s*\(|\bto_excel\b|\bsave_as\b|\bSaveAs\b|open\([^)]*['\"][wa]b?\+?['\"]", re.I)
+
+
+# the same in cmd and PowerShell, at the start of a command
+_WIN_REWRITES = re.compile(r"(?:^|[;&|({\n])\s*(?:copy|move|xcopy|robocopy|ren|rename|cpi|mi|(?:copy|move|rename)-item|out-file|set-content)(?=\s)", re.I)
+_ONLY_SAYS = frozenset("echo printf grep egrep fgrep rg".split())
+
+
+def _inner_scripts(cmd: str, deep: int = 4):
+    """(script, whether cmd or PowerShell runs it) for the command and each one a shell in it is started with, also behind env,
+    sudo, timeout or xargs, and one inside another: a quote stands before its first word, so no pattern for a command sees it."""
+    yield cmd, WC.outer_shell() == "ps"
+    for seg in _segments(cmd) if deep and re.search(r"sh\b|\beval\b|\bcmd\b|powershell", cmd, re.I) else ():
+        w = words_of(seg) or []
+        if w and _prog_name(w[0]) in _ONLY_SAYS:
+            continue
+        for i, x in enumerate(w):
+            inner = inner_script([x.lstrip("({!`$"), *w[i + 1:]])
+            if inner:
+                win = _prog_name(x).lower() in ("cmd", "powershell", "pwsh")
+                yield from ((s, v or win and s == inner) for s, v in _inner_scripts(inner, deep - 1))
+                break
+
+
+_SAVES = re.compile(r"\.save\s*\(|\bto_excel\b|\bsave_as\b|\bSaveAs\b|open\([^)]*['\"][wa]b?\+?['\"]", re.I)
+_SAVED_AS = re.compile(r"(?:\.save|\bto_excel|\bSaveAs)\s*\(\s*r?(['\"])([^'\"$`{}]+)\1|open\(\s*r?(['\"])([^'\"$`{}]+)\3\s*,[^)]*['\"][wa]b?\+?['\"]", re.I)
+_COPIES = frozenset("cp install rsync ln copy xcopy robocopy cpi copy-item".split())
+_ALL_NAMED = frozenset("mv tee truncate move ren rename mi move-item rename-item out-file set-content".split())     # mv: the open file goes away
+_CONVERTS = frozenset("soffice libreoffice unoconv pandoc".split())
+
+
+def _written(script: str, win: bool) -> str:
+    """What the commands of a script write, one in quotes a line, and the folders they go to first; the whole script when a target is
+    not spelled out ($1, a saved name). `cp Plan.xlsx copy.xlsx` and `md5sum Plan.xlsx > sums.txt` only read Plan.xlsx."""
+    saves, to = _SAVES.findall(script), [m[1] or m[3] for m in _SAVED_AS.findall(script)]
+    if len(to) < len(saves):
+        return script
+    out: list = []
+    for seg in _segments(script):
+        for seg in re.split(r"\s&\s", seg) if win else (seg,):
+            masked = _OKREDIR.sub(lambda m: " " * len(m.group()), _scan(seg)[0])
+            arrows = list(re.finditer(r"[\d&]?>{1,2}\|?", masked))
+            to += [(words_of(seg[m.end():]) or ["$"])[0] for m in arrows]
+            w = words_of(seg[:arrows[0].start()] if arrows else seg) or []
+            names = [_prog_name(x.lstrip("({!`")).lower() for x in w]
+            if names[:1] in (["cd"], ["pushd"]):
+                out.append(seg)
+            if not w or names[0] in _ONLY_SAYS:
+                continue
+            i = next((i for i, n in enumerate(names) if n in _COPIES | _ALL_NAMED | _CONVERTS | {"dd"}), None)
+            if i is None:
+                continue
+            rest = [x.rstrip(")}") for x in w[i + 1:]]
+            ops = [x for x in rest if not x.startswith("-") and not (win and re.fullmatch(r"/\w{1,2}", x))]
+            if names[i] in _COPIES:
+                at = next((k for k, x in enumerate(rest) if x == "-t" or x.lower() == "-destination"), None)
+                if at is None and (len(ops) < 2 or any(x.startswith("--target") for x in rest)) or at == len(rest) - 1:
+                    return script
+                goal = ops[-1] if at is None else rest[at + 1]
+                to += [goal, *(f"{goal.rstrip('/')}/{os.path.basename(x)}" for x in ops if x != goal and not re.search(_OFFICE_ENDS + "$", goal, re.I))]
+            elif names[i] == "dd":
+                to += [x[3:] for x in rest if x.startswith("of=")]
+            elif names[i] in _CONVERTS:                      # to a PDF or a text it only reads; into the same kind it may be written over
+                if any(re.match(r"\.?(?:pdf|txt|csv|html?|png|jpe?g|md|markdown|plain)\b", x, re.I) for x in rest):
+                    continue
+                to += ops
+            else:
+                to += ops
+    if any(re.search(r"[$`{}*?]", x) for x in to):
+        return script
+    return "\n".join([*out, *(f'"{x}"' for x in to)])
 
 
 def office_lock(path) -> bool:
@@ -1567,14 +1653,92 @@ def open_office_write(cmd: str, root, cwd=None) -> str:
     """The open Office file a command may overwrite ("" for none): persona run, 0.0.18, `cp new.pptx Q3.pptx` replaced
     the deck the user had open in PowerPoint, without a question once ordinary work stopped asking. Such a command
     asks again; a command that only reads the open file does not."""
-    if not cmd or not (writes(cmd) or _REWRITES.search(cmd)):
-        return ""
+    name = _may_write_open(cmd, root, cwd)
+    if name and not ((writes(cmd) or _REWRITES.search(cmd)) and _open_without_spaces(cmd, root, cwd)):
+        from meshpool_harness.core import python_reads
+        code = python_reads.may_write(cmd)
+        if code:                                                 # Python that reads "Budget 2027.xlsx" and saves another file
+            return _may_write_open(code[1], root, cwd) or _open_and_named(code[0], str(cwd or root), code[1])
+    return name
+
+
+def _may_write_open(cmd: str, root, cwd=None) -> str:
+    """The open Office file named in a command, or in a script in it, that writes something."""
+    for script, win in _inner_scripts(cmd) if cmd else ():
+        if script == cmd and (writes(script) or _REWRITES.search(script)):
+            name = _open_in_command(cmd, root, cwd)
+        elif writes(script) or _REWRITES.search(script) or win and _WIN_REWRITES.search(script):
+            text = _written(script, win)
+            name = _open_in_command(text, root, cwd) or (_open_in_command(cmd, root, cwd) if text == script != cmd else "")
+        else:
+            continue
+        if name:
+            return name
+    return ""
+
+
+def _open_in_command(cmd: str, root, cwd=None) -> str:
+    """The open Office file the command names, or ""."""
+    return _open_without_spaces(cmd, root, cwd) or _open_and_named(cmd, str(cwd or root))
+
+
+def _open_without_spaces(cmd: str, root, cwd=None) -> str:
     for m in _OFFICE_FILE.finditer(cmd):
         v = os.path.expanduser(m.group(0).strip("'\""))
         f = v if os.path.isabs(v) else os.path.join(str(cwd or root), v)
         if office_lock(f):
             return os.path.basename(f)
     return ""
+
+
+def _bare(text: str) -> str:
+    """A name or a command without what a shell or a script puts around and inside a name: its quotes and backslashes."""
+    return re.sub(r"""[\\'"]""", "", unicodedata.normalize("NFC", text)).casefold()
+
+
+def _open_and_named(cmd: str, cwd: str, more: str = "") -> str:
+    """An open Office file that the command names, found from the other end: the lock files in the folders it works in or names,
+    and then whether the command holds the name one of them stands for. The pattern above cuts "Budget 2027.xlsx" at the space.
+    more: a text that names folders only."""
+    words = [x for c in (cmd, more) for x in [x for q in "'\"" for x in re.findall(f"{q}([^{q}\n]{{1,500}}){q}", c)] + (_tokens(c) or c.split())]
+    folders = [cwd]
+    for w in dict.fromkeys(x.replace("\\", "/") for x in words[:400] if len(x) < 500 and "\0" not in x):
+        for base in folders[:8]:                             # one may be named from another: cd "To do" && cp x "May/..."
+            f = os.path.normpath(os.path.join(base, os.path.expanduser(w)))
+            d = f if os.path.isdir(f) else os.path.dirname(f)
+            if d not in folders and len(folders) < 40 and os.path.isdir(d):
+                folders.append(d)
+    said = [unicodedata.normalize("NFC", x).casefold() for x in (cmd, cmd.replace("\\", "/"))]       # the second for Windows paths
+    for d in folders:
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        locks = ("~$", ".~lock.")
+        if not any(n.startswith(locks) for n in names):
+            continue
+        # in this folder, or in one that only the run knows ($OUT/, {out}/)
+        here = re.compile(r"(?:^|[^\w.-])(?:\.{1,2}|\$\w+|" + re.escape(_bare(os.path.basename(d))) + r")/$|[})%]/$")
+        for n in names:
+            if n.startswith(locks) or not re.search(_OFFICE_ENDS + "$", n, re.I) or not office_lock(os.path.join(d, n)):
+                continue
+            plain = unicodedata.normalize("NFC", n).casefold()
+            written = re.compile(r"""[\\'"]*""".join(map(re.escape, _bare(n))) + r"""(?![\\'"]*\w)""")
+            for text in said:
+                for m in written.finditer(text):
+                    raw = text[max(0, m.start() - 300):m.start()]
+                    before = _bare(raw)
+                    if re.search(r"[\w.-]\Z", before) or _goes_on(raw, m.group() == plain):
+                        continue                             # "Old Budget 2027.xlsx" is another file
+                    if before[-1:] != "/" or here.search(before):
+                        return n
+    return ""
+
+
+def _goes_on(before: str, plain: bool) -> bool:
+    """The name began before this: "New Budget 2027.xlsx" in quotes, or New\\ Budget\\ 2027.xlsx. before: the command up to
+    "Budget"; plain: the rest stands there without a quote or backslash of its own, so its spaces are inside quotes that began earlier."""
+    return before.endswith("\\ ") or plain and bool(re.search(r"[^\s,;:=|<>(\\'\"][ \t]+$", before))
 
 
 def approve_with_scope(approve, kind, title, detail, scope: str, save: bool = True):

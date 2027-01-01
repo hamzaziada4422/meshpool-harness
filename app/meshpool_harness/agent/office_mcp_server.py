@@ -317,7 +317,7 @@ def _own_target(want: str, ext: str) -> Path | None:
     """The path save_as names, when a file is there and an earlier engine job of this chat made it: the chat's own
     deck or workbook, which a rebuild replaces. A file the user brought or made is never replaced (None)."""
     try:
-        p = _resolve(want, find=False).resolve()
+        p = _resolve(_whole_name(want), find=False).resolve()
         if p.suffix.lower() != ext or not p.is_file():
             return None
         proj = _project().resolve()
@@ -1011,6 +1011,20 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
     return usable_name(stem.strip() or Path(default).stem) + ext
 
 
+def _whole_name(filename) -> str:
+    """The file name as given, with the slash of a year that the person wrote as "2025/26" as "-": "Budget 2025/26.docx" became a file
+    "26.docx" in a new folder "Budget 2025". Every other path stays one ("2026/01 January.docx" in a new folder 2026), and so does one
+    whose folder is there."""
+    given = str(filename or "").strip()
+    if Path(given).is_absolute() or given.startswith("~"):
+        return given
+    m = re.search(r"(?<!\d)(\d{4})/(\d{4}|\d\d)(?!\d)[^/]*$", given)
+    if not m or int(m[2]) not in (int(m[1]) + 1, (int(m[1]) + 1) % 100) or (_project() / given[:m.end(1)]).is_dir():
+        return given
+    asked = str(getattr(_CALL, "asked", None) or "") + " " + str(_asked_file() or "")
+    return f"{given[:m.end(1)]}-{given[m.start(2):]}" if re.search(rf"(?<![\d/]){m[1]}/{m[2]}(?![\d/])", asked) else given
+
+
 _WROTE: dict = {}      # (chat, the turn's ask) -> {resolved path}: files this server wrote for that ask (_dest)
 _RENAMED: dict = {}    # (that key, the path asked for) -> the path it got, when the name was taken (outname.choose)
 
@@ -1039,8 +1053,9 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
     new file: 2026/Budget.docx is not a second save of 2025/Budget.docx."""
     key = (_scope(), str(getattr(_CALL, "asked", None) or "").strip())
     mine = _WROTE.setdefault(key, set()) if key[1] else set()
+    typed, filename = filename, _whole_name(filename)
     try:
-        given = str(filename or "").strip()
+        given = filename
         if mine and given and not exact:
             name = _safe_name(given, default, ext)
             proj = _project().resolve()
@@ -1051,7 +1066,7 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
                 return p
     except (OSError, ValueError):
         pass
-    path = _dest_new(filename, default, ext, named, subject, hint, exact)
+    path = _dest_new(typed, default, ext, named, subject, hint, exact)
     if key[1]:
         try:
             mine.add(str(Path(path).resolve()))
@@ -1073,10 +1088,11 @@ def _dest_new(filename: str | None, default: str, ext: str, named: bool | None =
     name (or one outside the project) it goes to the top of the project folder under that name, never into a
     "Meshpool outputs" folder of its own (Lina, Maya, Priya: a folder they had not asked for, which the agent then
     told them to delete). Either way an existing file is never replaced: a free "name (2).ext" is used."""
-    name = _safe_name(filename or "", default, ext)
-    given = str(filename or "").strip()
+    typed, given = str(filename or "").strip(), _whole_name(filename)
+    name = _safe_name(given, default, ext)
     asked = str(getattr(_CALL, "asked", None) or "") + " " + str(_asked_file() or "")
-    if asked.strip() and not (given and Path(given).name.lower() in asked.lower()):     # a name the user typed is theirs, exactly
+    theirs = given and (Path(given).name.lower() in asked.lower() or given != typed and typed.lower() in asked.lower())
+    if asked.strip() and not theirs:                       # a name the user typed is theirs, exactly
         # a name the tool or the model chose: descriptive (never model.xlsx or deck.pptx), in the folder's own style,
         # and never one that is taken in the folder (meshpool_harness/outname.py)
         from meshpool_harness import outname as ON
@@ -1425,22 +1441,14 @@ def _picture(src: str) -> tuple:
         if p.suffix.lower() == ".svg":
             import cairosvg
             data = io.BytesIO(cairosvg.svg2png(url=str(p), output_width=1600))
-        from PIL import Image
-        with Image.open(data or p) as im:
-            w_px, h_px = im.size
-            dpi = float((im.info.get("dpi") or (96, 96))[0] or 96)
-            if data is None and (im.format or "").upper() not in ("PNG", "JPEG", "GIF", "BMP", "TIFF"):
-                buf = io.BytesIO()                 # Word takes PNG, JPEG, GIF, BMP and TIFF: others are saved as PNG
-                im.convert("RGBA").save(buf, "PNG")
-                data = buf
+        from meshpool_harness.agent.doc_word import picture
+        data, w_px, h_px, dpi = picture(p, data)
     except Exception as e:  # noqa: BLE001 - an unreadable picture is skipped, not the whole document
         swallowed(e, "office.picture.read")
         return f"{name} (could not be read: {type(e).__name__})", None, 0, 0, 96.0
     if not w_px or not h_px:
         return f"{name} (could not be read)", None, 0, 0, 96.0
-    if data is not None:
-        data.seek(0)
-    return "", data if data is not None else str(p), w_px, h_px, max(dpi, 1.0)
+    return "", data, w_px, h_px, dpi
 
 
 def _docx_image(doc, alt: str, src: str, max_w_mm: float, max_h_mm: float) -> str:
@@ -1554,12 +1562,16 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
             DS.rtl_document(doc)
         except Exception as _e:  # noqa: BLE001 - the text is all there either way
             swallowed(_e, "agent.office_mcp_server.make_document.rtl")
+        DS.language(doc, f"{title or ''}\n\n{markdown}")
         DS.finish(doc, title=title or DS.first_heading(markdown), footer=footer)
     numbered = out.toc is None or _number_contents(doc, (wide - 50.8) / 25.4 * 72)
     path = _path or _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
     from meshpool_harness import fsio as _FS
     wanted = path
-    path = _FS.save_office(doc, path, beside_if_locked=True)   # never a half-written file under the user's name
+    try:
+        path = _FS.save_office(doc, path, beside_if_locked=True)   # never a half-written file under the user's name
+    except OSError as e:
+        return _not_saved(e, Path(path).name), True
     moved = (f" {Path(wanted).name} is open in another program, so this version was saved beside it as {path.name}: "
              "tell the user to close the old one.") if Path(path) != Path(wanted) else ""
     pics = _pictures_note(out.left_out)
@@ -1569,8 +1581,105 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}{_one_page_note(path) or _length_note(path, title or '', markdown)}", False
 
 
+def _seen(p: Path, how: str = "read", was: dict | None = None, of: dict | None = None) -> None:
+    """This chat knows what the file says (seen_files.py): its next step by address means this one."""
+    try:
+        from meshpool_harness import seen_files as SF
+        SF.note(_scope(), p, how, was, of)
+    except Exception as e:  # noqa: BLE001 - a note that can't be kept never fails the read or the edit
+        swallowed(e, "office_mcp_server._seen")
+
+
+def _by_address(o: dict, ext: str) -> bool:
+    """The step says where by counting (a cell, a row, the number of a slide or a table), not by what stands there."""
+    from meshpool_harness.agent import word_edit as WE
+    op = str(o.get("op") or "")
+    if ext == ".pptx":
+        return any(o.get(k) not in (None, "", []) for k in ("slide", "slides", "after", "to"))
+    if ext == ".docx":
+        return WE.ALIASES.get(op, op) in ("set_table_cell", "add_row", "delete_rows")
+    op = _XLSX_ALIASES.get(op, op)
+    if op == "add_row":                                      # found by its list; a formula in it names cells
+        return bool(re.search(r"""["']=""", json.dumps(o.get("values"), default=str)))
+    return ext != ".pdf" and op not in ("add_sheet", "rename_sheet", "delete_sheet")
+
+
+def _unread(p: Path) -> bool:
+    """A copy this chat made of a file somebody had saved since it was read: a word was replaced, its rows are not known."""
+    from meshpool_harness import seen_files as SF
+    return bool((SF.seen(_scope()).get(SF._path(p)) or {}).get("unread"))
+
+
+def _not_as_read(p: Path) -> str:
+    """What to answer to a step by address when p says something else than when this chat last read or wrote it, or ""."""
+    try:
+        from meshpool_harness import seen_files as SF
+        if not SF.changed(_scope(), p) and not _unread(p):
+            return ""
+    except Exception as e:  # noqa: BLE001 - not known: the edit runs as before
+        swallowed(e, "office_mcp_server._not_as_read")
+        return ""
+    return (f"Did not change {p.name}: it has been saved since this chat last read it, so a cell, row or slide may hold "
+            "something else now. Read it again with read_document, then give the steps for what it holds now.")
+
+
+def _own_copy(p: Path, why: str, edit):
+    """The edit of a file that can't be changed itself (why) goes on in the copy this chat made of it: two edits of a workbook
+    open in Excel made two copies, each with half of the change. None when there is no such copy; the edit makes one then."""
+    from meshpool_harness import seen_files as SF
+    try:
+        copy, read_since = SF.own_copy(_scope(), p)
+    except Exception as e:  # noqa: BLE001 - not known: a new copy, as before
+        swallowed(e, "office_mcp_server._own_copy")
+        return None
+    if not copy:
+        return None
+    if why == _OUTSIDE:                                      # Undo doesn't cover the copy: the second customer's invoice went over the first one's
+        return (f"Did not change {p.name}: {why}, and this chat's changes to it are in its copy {copy}. To go on in that copy, give its "
+                f"path. For a separate version made from {p.name}, give edit_office_file an `output`."), True
+    if read_since:
+        return f"Did not change {p.name}: {why}. This chat's changes so far are in {copy}. Read that file, and give its path and what it holds.", True
+    with _edit_lock(copy):
+        said, res = edit(copy)
+    return f"{p.name} is left as it is: {why}. This goes on in the copy this chat made of it. {said}", res
+
+
+def _made_here(p: Path) -> bool:
+    """A file outside the project folder that this chat made as a copy and nobody has changed since: further changes go into it."""
+    from meshpool_harness import seen_files as SF
+    try:
+        return p.is_file() and bool((SF.seen(_scope()).get(SF._path(p)) or {}).get("of")) and not SF.changed(_scope(), p)
+    except Exception as e:  # noqa: BLE001 - not known: it is left as it is and a copy is made, as before
+        swallowed(e, "office_mcp_server._made_here")
+        return False
+
+
+_OUTSIDE = "it is outside the project folder"
+
+
+def _undo_note(p: Path) -> str:
+    return ("Undo in meshpool takes this change back" if _in_project(p) else
+            "It is outside the project folder, so Undo in meshpool does not take this change back")
+
+
+def _saved_meanwhile(p: Path) -> str:
+    return (f"Did not change {p.name}: it was saved from somewhere else while this change was being written, twice. That save "
+            "stands and nothing of this change is in the file. Read it again and make the change once more.")
+
+
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
                   ocr: str | None = None, range: str | None = None):  # noqa: A002 - the argument the model sends
+    from meshpool_harness import seen_files as SF
+    p = _resolve(path)
+    was = SF.now(p) if p.is_file() and _readable(p) else {}          # before the read: a save during it is not missed
+    out = _read_document(path, sheet, pages, language, ocr, range)
+    if was and not out[1] and not str(out[0]).startswith(STILL_READING):
+        _seen(p, "read", was)
+    return out
+
+
+def _read_document(path: str, sheet: str | None, pages: str | None, language: str | None, ocr: str | None,
+                   range: str | None):  # noqa: A002 - the argument the model sends
     from meshpool_harness import docread
     p = _resolve(path)
     if not p.exists():
@@ -3025,19 +3134,23 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     LibreOffice. A file in the project folder is changed itself (the chat's Undo puts it back), unless in_place=false
     or `output` asks for a copy. A copy '<name> (edited).<ext>' is made instead when another app has the file open
     (its lock file is next to it), when openpyxl would drop parts of the workbook, or for a file outside the project
-    folder, which Undo does not cover. Maya's Flowers: the model left in_place out, the approval card said "Change
+    folder, which Undo does not cover; the next change names that copy, or `output` for another one. Maya's Flowers: the model left in_place out, the approval card said "Change
     Bouquet Price List.xlsx?", and a stray "(edited)" copy appeared while the file the user asked about stayed as it
     was."""
     with _edit_lock(path):
         return _edit_office_file(path, operations, output, in_place)
 
 
-def _edit_office_file(path: str, operations: list, output: str | None, in_place: bool | None):
+def _edit_office_file(path: str, operations: list, output: str | None, in_place: bool | None, again: bool = False):
+    """again: the second and last try, after a save from somewhere else during the first."""
+    import copy
     import shutil
+    from meshpool_harness import seen_files as SF
     from meshpool_harness.agent import word_edit as WE
     p = _resolve(path)
+    place, outside = in_place, not _in_project(p)            # place: as the call gave it, for a second try
     if in_place is None:
-        in_place = not output and _in_project(p)
+        in_place = not output and (not outside or _made_here(p))
     if not in_place and _mine_this_ask(p) and not _COPY_ASKED.search(str(getattr(_CALL, "asked", "") or "")):
         # a fix to the file this server wrote for this same ask goes into it: "Tesla_Credit_Memo_fixed.docx" beside
         # "Tesla_Credit_Memo.docx" gave the user two memos for one ask (stress run "credit-memo", Dec 2026)
@@ -3055,12 +3168,25 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 "insert_rows{sheet,row,count}, delete_rows{sheet,row,count}, set_format{sheet,range,format?,font?,size?,bold?,color?,fill?,align?,vertical?,wrap?}, add_sheet{name}, "
                 "rename_sheet{sheet,name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}, set_row_height{sheet,row,height}. " + SLIDE_STEPS), operations != []
+    given = copy.deepcopy(operations)                        # as they came in: a second try, or the edit of the copy, names what can't run too
     operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
+    found = SF.stamp(p)
+    other = _not_as_read(p)
+    if other and any(_by_address(o, ext) for o in operations):
+        return other, True
+    known = not other                                        # a word replaced in a file saved since is not a reading of it
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
     lost = _xlsx_lost_parts(p) if ext in (".xlsx", ".xlsm") else []
     kept_original = False
+    shut = _open_in(p)[0] if out == p else ""
+    aside = place is None and not output and out != p        # a copy nobody asked for: one is enough
+    if out == p and (lost or shut) or aside:
+        more = _own_copy(p, _OUTSIDE if aside else f"it is open in {shut}" if shut else f"openpyxl would drop its {', '.join(lost)}",
+                         lambda c: _edit_office_file(c, given, None, True))
+        if more:
+            return more
     if lost and out.resolve() == p.resolve():          # never rewrite the user's own file without those parts
         out, kept_original = _free(p.with_name(f"{p.stem} (edited){ext}")), True
     busy, lock = _open_in(out) if out.exists() else ("", "")
@@ -3071,6 +3197,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     # Read from the source and write a part file next to `out`, moved into place only once it is whole: a failed
     # edit leaves no half-made copy behind, and a failed in-place save never truncates the user's file.
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
+    there = SF.stamp(out)
     done, errors, broken = [], list(misfits), []
     kept: list = []                                          # results LibreOffice cannot calculate (xl_keep)
     was = p.read_bytes() if ext in (".xlsx", ".xlsm") else None
@@ -3327,7 +3454,16 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(errors), True
         if out == p:
             shutil.copymode(p, part)                         # in place: the file keeps its permissions
+        now = SF.now(part)
+        if (SF.stamp(p), SF.stamp(out)) != (found, there):   # writing 20,000 rows takes seconds: a colleague saved meanwhile
+            part.unlink(missing_ok=True)
+            return (_saved_meanwhile(out), True) if again else _edit_office_file(path, given, output, place, True)
         os.replace(part, out)
+        new = out != p and not there and not _in_project(out)
+        of = SF.copy_of(p, SF.now(p).get("says")) if busy or kept_original or new and not output else \
+            {"path": "", "says": ""} if new else None            # "": made here under a name of its own
+        if known or of or out == p and _unread(p):
+            _seen(out, "wrote", now if known else {**now, "unread": True}, of)
         if changes_ and out == p:
             from engines.sheets import assumption_log as _AL2
             for ref_, old_, new_, basis_ in changes_:
@@ -3352,14 +3488,16 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     if busy:
         msg = (f"Did not change {busy_name}: it is open in {busy} (its lock file {lock} is next to it). Saved a copy "
                f"as {out} instead, and {busy_name} is unchanged. Tell the user to close it there; if it is not open, "
-               f"the lock file was left behind and can be deleted. ")
+               f"the lock file was left behind and can be deleted. Make further changes in the copy. ")
     elif kept_original:
         msg = (f"Did not change {p.name} in place: the edit goes through openpyxl, which would drop its {what}. "
-               f"Saved a copy as {out} instead, and the original is unchanged. ")
+               f"Saved a copy as {out} instead, and the original is unchanged. Make further changes in the copy. ")
     else:
         msg = f"{'Changed' if out == p else 'Saved a copy as'} {out}. "
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
-            msg += "Undo in meshpool takes this change back; no backup copy is needed. "
+            msg += _undo_note(p) + ("; no backup copy is needed. " if not outside else ". ")
+        elif aside:
+            msg += f"{p.name} is unchanged: {_OUTSIDE}. For further changes give the path of the copy; for a separate version give `output`. "
     msg += "; ".join(done)
     if ext in (".xlsx", ".xlsm") and broken:
         msg += (f"\nBroken formula after this edit: {', '.join(broken[:8])}"
@@ -3841,15 +3979,12 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
     except Exception as e:  # noqa: BLE001 - ReportLab's LayoutError and markup errors: said plainly, then one retry
         why = _pdf_reason(e)
         swallowed(e, "agent.office_mcp_server.make_pdf")
+        if isinstance(e, OSError) and OJ._why_not_saved(e) != OJ.NO_COPY:     # the pages are fine, the file can't be written
+            return _not_saved(e, Path(path).name), True
         try:
             pages.build(path, refit)                      # once more, without the parts that fit on no page
         except Exception as e2:  # noqa: BLE001
             swallowed(e2, "agent.office_mcp_server.make_pdf.retry")
-            try:
-                if not _path:                            # a free name from _dest is ours to remove, an earlier conversion is not
-                    Path(path).unlink(missing_ok=True)
-            except OSError:
-                pass
             return (f"The PDF could not be made: {_pdf_reason(e2)}. Nothing was saved. Make that part smaller (fewer "
                     "columns, shorter cells, a smaller picture) and call make_pdf again.", True)
         n = left[0]
@@ -3982,7 +4117,14 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         key = _conversion_key(src, to, output)
         with _convert_lock(key):
             dst = _own_conversion(key) or _dest(output, made.name, "." + to, bool(output), exact=True)
-            shutil.move(str(made), str(dst))
+            part = dst.with_name(f".{os.getpid()}.{threading.get_ident()}.part{dst.suffix}")
+            try:                                             # whole or not at all, and never over an earlier one until it is
+                shutil.move(str(made), str(part))
+                os.replace(part, dst)
+            except OSError as e:
+                with contextlib.suppress(OSError):
+                    part.unlink()
+                return _not_saved(e, dst.name), True
             _remember_conversion(key, dst)
     if src.suffix.lower() in (".xlsx", ".xlsm") and to == "csv":
         scan = _csv_scan(src, Path(dst))
@@ -3990,6 +4132,14 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
             return _capped(f"Saved: {dst}\n{scan}", src, "convert"), False
     lost = " ".join(x for x in (convert_notes.left_out(src, to), convert_notes.too_narrow(src, Path(dst))) if x)
     return f"Saved: {dst}" + (f"\nTell the user: {lost}" if lost else ""), False
+
+
+def _not_saved(e: OSError, name: str) -> str:
+    """A full stick left an empty "Preise.pdf" in the folder, and the model was told to try up to three times."""
+    from meshpool_harness.core.toolerr import STUCK, log
+    log(e, "office")
+    why = OJ._why_not_saved(e)
+    return f"{name} was not saved: {why}. Nothing new was left in the folder." + (f" {STUCK}" if why != OJ.NO_COPY else "")
 
 
 # The file each conversion made, per (chat, source, format, name asked for): a conversion of the same source in the same chat replaces
@@ -4101,23 +4251,32 @@ def _edit_in_place(path: str, exts: tuple, fn, create: bool = False):
         return _edit_alone(path, exts, fn, create)
 
 
-def _edit_alone(path: str, exts: tuple, fn, create: bool):
+def _edit_alone(path: str, exts: tuple, fn, create: bool, again: bool = False):
     import shutil
+
+    from meshpool_harness import seen_files as SF
     p = _resolve(path)
     if p.suffix.lower() not in exts:
         return f"This works on {' and '.join(exts)} files.", True
     if not p.exists() and not (create and _in_project(p)):
         return f"File not found: {p}", True
+    found = SF.stamp(p)
+    other = _not_as_read(p)                          # all of these go by a cell's or a slide's place
+    if other:
+        return other, True
     why, out = "", p
     if p.exists():
         lost = _xlsx_lost_parts(p) if p.suffix.lower() in (".xlsx", ".xlsm") else []
         busy = _open_in(p)[0]
-        if not _in_project(p):
-            why = "it is outside the project folder"
+        if not _in_project(p) and not _made_here(p):
+            why = _OUTSIDE
         elif lost:
             why = f"openpyxl would drop its {', '.join(lost)}"
         elif busy:
             why = f"it is open in {busy}"
+        more = _own_copy(p, why, lambda c: _edit_alone(c, exts, fn, False)) if why else None
+        if more:
+            return more
         if why:
             out = _free(p.with_name(f"{p.stem} (edited){p.suffix}"))
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{out.suffix}")
@@ -4128,15 +4287,20 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool):
         res = fn(str(part))
         if out == p and p.exists():
             shutil.copymode(p, part)                 # in place: the file keeps its permissions
+        now = SF.now(part)
+        if SF.stamp(p) != found:                     # saved from somewhere else meanwhile: once more on that file
+            part.unlink(missing_ok=True)
+            return (_saved_meanwhile(p), True) if again else _edit_alone(path, exts, fn, create, True)
         os.replace(part, out)
+        _seen(out, "wrote", now, SF.copy_of(p, SF.now(p).get("says")) if why else None)
     except (ValueError, KeyError, TypeError) as e:
         part.unlink(missing_ok=True)
         return _err(e, "change_file", f"Did not change {p.name}: "), True
     except Exception as e:  # noqa: BLE001
         part.unlink(missing_ok=True)
         return _err(e, "change_file", f"Could not change {p.name}: "), True
-    head = (f"Did not change {p.name} in place: {why}. Saved a copy as {out}; the original is unchanged."
-            if out != p else f"Changed {out}. Undo in meshpool takes this change back.")
+    head = (f"Did not change {p.name} in place: {why}. Saved a copy as {out}; the original is unchanged. Make further changes in the copy."
+            if out != p else f"Changed {out}. {_undo_note(out)}.")
     return head, res
 
 
@@ -4709,13 +4873,20 @@ def _in_place(fn, kw: dict):
     src = Path(kw["path"])
     tmp = src.with_name(f".{src.stem}.meshpool-update{src.suffix}")
     kw["output"] = str(tmp)
+    from meshpool_harness import seen_files as SF
+    found = SF.stamp(src)
     try:
         text, failed = fn(**kw)
         if failed:
             return text, True
         if not tmp.is_file():
             return str(text) + "\nNothing was written; the deck is unchanged.", True
+        if SF.stamp(src) != found:
+            return f"Did not change {src.name}: it was saved from somewhere else while this ran. Read it again and run this once more.", True
+        mine = not _not_as_read(src)
         os.replace(tmp, src)
+        if mine:
+            _seen(src, "wrote")
         return str(text).replace(str(tmp), str(src)) + f"\nUpdated {src.name} in place (no copy made).", False
     finally:
         try:

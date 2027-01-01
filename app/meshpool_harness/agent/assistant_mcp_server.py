@@ -27,6 +27,10 @@ def _chat() -> str:
     return str(private_args().get("_chat") or os.environ.get("MH_CHAT_ID", ""))
 
 
+def _scope() -> str:
+    return A.chat_scope(_chat(), _project())
+
+
 def _wrap(fn):
     def call(**kw):
         from meshpool_harness.core import usage as U
@@ -41,22 +45,23 @@ def _wrap(fn):
 def memory_save(fact: str) -> str:
     if not A.settings()["memory_on"]:
         raise ToolFailed("The user turned memory off in meshpool settings.")
-    return A.remember(fact)
+    return A.saved_beside(A.remember(fact), fact, _scope())
 
 
 def project_note(note: str, folder: str = "") -> str:
     if not A.settings()["memory_on"]:
         raise ToolFailed("The user turned memory off in meshpool settings.")
     root = folder or _project() or os.getcwd()
-    return A.remember_project(root, note)
+    said, scope = A.remember_project(root, note), _scope()
+    return A.saved_beside(said, note, scope) if scope == A.project_scope(root) else said      # saved lines of this chat's project only
 
 
 def memory_view() -> str:
-    return A.memory() or "Memory is empty."
+    return A.memory(_scope()) or "Memory is empty."
 
 
 def memory_forget(text: str) -> str:
-    return A.forget(text)
+    return A.forget(text, _scope())
 
 
 def schedule_task(prompt: str, when: str, name: str = "", time: str = "09:00", day: str = "mon", at: str = "",

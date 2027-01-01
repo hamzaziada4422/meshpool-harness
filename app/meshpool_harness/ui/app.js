@@ -2429,10 +2429,10 @@ function stepsFailed(cur, ev) {
   const col = colEl();
   for (let n = col.lastElementChild; n; n = n.previousElementSibling) {
     if (n.classList.contains("msg-user") && !n.classList.contains("steer")) break;
-    if (n.classList.contains("work")) { n.dataset.allbad = "1"; whenUnseen(n, () => bumpGroup(n, true)); }
+    if (n.classList.contains("work") && !ev.unsaved) { n.dataset.allbad = "1"; whenUnseen(n, () => bumpGroup(n, true)); }
     if (n.classList.contains("msg-ai") && !n.previousElementSibling?.classList.contains("stepwarn")) {
       const w = document.createElement("div"); w.className = "stepwarn"; w.setAttribute("role", "note");
-      w.innerHTML = `${ICON.warn}<span>${esc(!ev.text || ev.text === MP_STRINGS.en["chat.none_worked"] ? T("chat.none_worked") : ev.text)}</span>`;
+      w.innerHTML = `${ICON.warn}<span>${esc(ev.unsaved ? T("chat.nothing_saved") : !ev.text || ev.text === MP_STRINGS.en["chat.none_worked"] ? T("chat.none_worked") : ev.text)}</span>`;
       if (ev.why) { const y = document.createElement("small"); y.dir = "auto"; y.textContent = plainStatus(ev.why); w.append(y); }      // why the last one did not work
       if (ev.summary) w.title = ev.summary;
       n.classList.add("allbad"); whenUnseen(n.previousElementSibling, () => { if (!n.previousElementSibling?.classList.contains("stepwarn")) n.before(w); }, true);
@@ -2624,6 +2624,7 @@ const cutGap = (a, b) => /(?:[\p{L},;:!?،؛؟]|(?:^|[^\p{N}])\.)$/u.test(a) && 
 const dropStopLinks = col => col.querySelectorAll(".note [data-cont], .note [data-resend], .note [data-again], .note [data-conthint]").forEach(x => x.remove());
 function evUser(ev, cur, add) {
   const col = colEl();
+  noteAtts(ev, cur);
   if (ev.own && ev.steer) return;                       // a line of the job sheet changed on the screen: the agent reads it, the turn goes on
   if (ev.own || String(ev.text).startsWith("Go ahead, do not wait for me. This chat is in Bypass")) { closeGroup(); cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; return; }   // the app's own next step: never shown as the person's words, nor as a second "Thinking"
   if (!ev.steer) {
@@ -2950,10 +2951,10 @@ function applyEvRaw(ev) {
       const none = "it does not exist", bad = (ev.broken || []).filter(b => b.why !== none).map(b => `${last(b.path)} (${b.why})`);
       const lost = [...(ev.broken || []).filter(b => b.why === none).map(b => last(b.path)), ...(ev.missing || []).map(last)].filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n));   // the app's own saved tool results are never a file to deliver
       if (bad.length) add(esc(`This did not come out right: ${bad.join(", ")}.`), "note warn");
-      if (lost.length) {                                 // the owner, 0.0.55: the old line told the person to ask for it again
+      if (lost.length && !cur.turnPlan) {                // a plan names the file it will make. The owner, 0.0.55: the old line told the person to ask for it again
         const el = add(esc(`The answer names ${lost.map(n => `"${n}"`).join(", ")}, but no such file was saved.`), "note warn"), b = document.createElement("button");
         b.className = "linkbtn"; b.textContent = lost.length === 1 ? "Make it now" : "Make them now";
-        b.onclick = () => { if ($("#input").value.trim()) { toast("Send or clear the message you are writing first."); return; } sendCmd(`Make ${lost.join(", ")} now and save ${lost.length === 1 ? "it" : "them"} in this chat's folder.`); };
+        b.onclick = async () => { if ($("#input").value.trim()) { toast("Send or clear the message you are writing first."); return; } if (cfg().plan) await setPlan(false); sendCmd(`Make ${lost.join(", ")} now and save ${lost.length === 1 ? "it" : "them"} in this chat's folder.`); };
         el.append(" ", b); cur.lostNote = {el, names: lost};
       }
       safe(() => bdEvent(cur, ev, add));
@@ -3044,8 +3045,10 @@ function questionCard(ev, add) {
   let step = 0;
   const fss = $$(".qq", d);
   const show = n => {
+    const had = d.contains(document.activeElement);           // the focus stays in the card: what had it is hidden now
     step = Math.max(0, Math.min(fss.length - 1, n));
     if (many) { fss.forEach((fs, i) => { fs.hidden = i !== step; }); $(".qback", d).hidden = step === 0; $(".qsend", d).textContent = T(step === fss.length - 1 ? "ask.send" : "ask.next"); }
+    if (had) ($(".qopt[data-l][aria-checked=true]", fss[step]) || ($("input", fss[step]).value ? $("input", fss[step]) : $(".qopt[data-l]", fss[step])))?.focus({preventScroll: true});
   };
   const sync = () => {
     $$(".qq", d).forEach(fs => { const inp = $("input", fs), oth = $(".qother", fs); oth.setAttribute("aria-checked", inp.value.trim() ? "true" : "false"); });
@@ -3093,9 +3096,10 @@ function qKeys(e, d) {
   if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); const i = rows.indexOf(e.target.closest(".qopt")?.matches(".qother") ? $("input", e.target.closest(".qopt")) : e.target); rows[(i < 0 ? (k === "ArrowDown" ? 0 : rows.length - 1) : (i + (k === "ArrowDown" ? 1 : -1) + rows.length) % rows.length)]?.focus(); return; }
   if (/^[1-9]$/.test(k) && !inInput && !e.metaKey && !e.ctrlKey) { const r = rows[+k - 1]; if (r) { e.preventDefault(); if (r.tagName === "INPUT") r.focus(); else { d._pick(fs, r); r.focus(); } } return; }
   if (k === "Enter" && !e.shiftKey) {
+    if (e.repeat) { e.preventDefault(); return; }               // held down, it would run through the next questions
     const onRow = e.target.classList?.contains("qopt");
     if (onRow && e.target.getAttribute("aria-checked") !== "true" && !(e.metaKey || e.ctrlKey)) return;     // the first Enter chooses (native click)
-    if (e.target.classList?.contains("qsend")) return;
+    if (!onRow && e.target.matches("button")) return;        // Back, Next: Enter presses the button it is on
     e.preventDefault(); d._submit();
   }
 }
@@ -3189,6 +3193,21 @@ function attTarget(f) {
   const m = String(f ?? "").match(/^(.*)[\\/]_uploads[\\/](chat-[\w-]+)[\\/](.+)$/);
   return m ? {root: m[1], path: `_uploads/${m[2]}/${m[3].replace(/\\/g, "/")}`} : {root: "", path: String(f ?? "")};
 }
+// The files attached to this chat, by name (cur.att): an answer names one without its place, and the click looked for it in the
+// chat's folder only. A file of that name in the folder is the one that opens, then one the chat made or changed in a folder below
+// it (out/Till report.csv: the corrected one), then the attachment. Only this chat's own attachments count.
+const nfc = s => String(s ?? "").normalize("NFC");
+const ownAtt = o => !!S.cur?.id && !!o.root && o.path.startsWith(`_uploads/chat-${S.cur.id}/`);
+function noteAtts(ev, cur) { for (const f of splitAtt(ev.text).files) { const o = attTarget(f); if (o.root) (cur.att ||= new Map()).set(nfc(baseName(f)), o); } }
+async function openNamed(path, root) {
+  const at = root ? null : S.cur?.att?.get(nfc(path)), here = curRoot(), id = S.cur?.id;
+  if (!at || !ownAtt(at)) return openPreview(root || here, path);
+  let s = null; try { s = await api(`/api/fs/stat?root=${encodeURIComponent(here)}&path=${encodeURIComponent(path)}`); } catch (e) { /* not a place the app reads */ }
+  if (S.cur?.id !== id) return;
+  if (s && !s.gone) return openPreview(here, path);
+  const made = outputFiles().filter(o => nfc(baseName(o.path)) === nfc(path)).pop();
+  return made ? openPreview(here, made.path) : openPreview(at.root, at.path);
+}
 // A message of yours as the chat shows it: the files sent with it as chips (a click opens them), not the line the
 // server adds for the model ("Attached files (in this chat's folder): ..."). What was sent is unchanged.
 // A paste that was a chip in the box stays one line in the message (0.0.52): 900 lines were printed in full. Any other
@@ -3240,6 +3259,14 @@ function fillInput(text, opts = {}) {
 const nameList = xs => xs.map(ltr).join(T("common.comma"));
 // A picture of a message that is sent again (the server reads it back from the chat), as a new attachment.
 const picAtt = p => ({name: p.name, mime: p.mime, data: p.data, size: Math.round((p.data || "").length * .75), image: true});
+// What needs a look stands first, because a long list ends in "and 52 more": a file that is open in another program, then one that stays or
+// can't come back, then the rest.
+function undoLines(plan, vis, line, last) {
+  const open = new Set(plan.open || []), does = (ps, k) => (ps || []).filter(vis).map(p => ({open: open.has(p), says: line(k(p), p)}));
+  const rest = [...does(plan.delete, () => "undo.goes"), ...does(plan.restore, p => last(p) === "deleted" ? "undo.returns" : "undo.back")];
+  const stay = does(plan.kept, p => plan.words?.[p] ? "undo." + plan.words[p] : "undo.stays");
+  return [...rest.filter(x => x.open).map(x => ({says: `${x.says}. ${T("undo.open")}`})), ...stay, ...rest.filter(x => !x.open)].map(x => x.says);
+}
 // What Undo will do, file by file, comes from the server (nothing is touched): what goes, what comes back, and what stays
 // because it was changed after. If it cannot be read the dialog says that, and guesses nothing.
 async function undoTurn(n) {
@@ -3248,7 +3275,7 @@ async function undoTurn(n) {
   const last = p => turns.flatMap(x => x.changed || []).filter(c => rel(c.path) === rel(p)).pop()?.status;
   const name = p => { const i = p.lastIndexOf("/"); return i < 0 ? ltr(p) : T("undo.in_folder", {name: ltr(p.slice(i + 1)), folder: ltr(p.slice(0, i))}); }, line = (k, p) => T(k, {name: name(p)});
   // Without the server's plan the files themselves are still known: what this reply and the later ones changed. Nobody says yes to an unseen list.
-  const lines = !plan ? turns.flatMap(x => x.changed || []).map(c => rel(c.path)).filter(vis).map(name) : [...(plan?.delete || []).filter(vis).map(p => line("undo.goes", p)), ...(plan?.restore || []).filter(vis).map(p => line(last(p) === "deleted" ? "undo.returns" : "undo.back", p)), ...(plan?.kept || []).filter(vis).map(p => line(plan.words?.[p] ? "undo." + plan.words[p] : "undo.stays", p))];
+  const lines = !plan ? turns.flatMap(x => x.changed || []).map(c => rel(c.path)).filter(vis).map(name) : undoLines(plan, vis, line, last);
   if (!await ask({title: T("undo.title"), text: T("undo.text") + " " + (!plan ? T(lines.length ? "undo.no_plan_files" : "undo.no_plan") : lines.length ? T("undo.files") : T("undo.no_files")), list: lines, ok: T("undo.ok"), cancel: T("common.cancel"), danger: true})) return;
   const t = (S.cur.view?.turns || []).find(x => x.n === n) || {};
   const ue = threadLog().find(e => e.type === "user" && (t.message_index != null && e.mi === t.message_index)) ||
@@ -5345,7 +5372,7 @@ async function restartApp(bootBefore) {
     else { const i = $("#input"); i.value = text; i.focus(); i.dispatchEvent(new Event("input")); toast("Edit it and send to ask again.", 3500); }
   });
   document.addEventListener("click", e => { const b = e.target.closest(".flink, .outs [data-open]"); if (!b || !b.classList.contains("flink")) return;
-    openPreview(b.dataset.root || curRoot(), b.dataset.open); });
+    openNamed(b.dataset.open, b.dataset.root); });
   // New items in an open thread ease in; a thread being opened shows at once (no wave of animations).
   new MutationObserver(ms => { if (!S.cur?.ready) return; for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.id !== "working" && !n.classList.contains("hist")) n.classList.add("enter"); })
     .observe($("#col"), {childList: true});

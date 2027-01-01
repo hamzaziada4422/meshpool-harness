@@ -269,7 +269,7 @@ def test_a_deck_the_turn_changed_or_saved_outside_the_folder_does(tmp_path, monk
     root.mkdir()
     _office(root / "brief.pptx")
     mark = {"brief.pptx": (1, 1)}                                             # what it was before this turn
-    ev = _turn(root, monkeypatch, [], READ_ONLY, ask="improve brief.pptx", mark=mark)
+    ev = _turn(root, monkeypatch, _ran("python improve.py", "Saved brief.pptx"), READ_ONLY, ask="improve brief.pptx", mark=mark)
     assert ev["files"][0]["new"] and not ev["missing"], ev
     out = tmp_path / "Downloads" / "cycle.pptx"
     out.parent.mkdir()

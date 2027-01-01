@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import io
 import re
+import unicodedata
+from collections import Counter
 from pathlib import Path
 
 from meshpool_harness.docread import decode_text
@@ -287,9 +289,125 @@ def _fmt(v: float) -> str:
 
 
 # ---- a PDF exported before its document's last change ------------------------------------------------------------------
+_FIGURE = re.compile(r"\d[\d.,'’]*")
+_GROUPED = re.compile(r"(?<![\d.,])\d{1,3}(?: \d{3})+(?!\d)")
+_WELL = re.compile(r"(\d{1,3}(?:,\d{3})*|\d+)(\.\d+)?")
+
+
+def _flat(text: str) -> str:
+    from meshpool_harness import numnorm as N
+    return N.digits(unicodedata.normalize("NFKC", text or ""))
+
+
+def _figures(text: str) -> list[str]:
+    return [x.rstrip(".,'’") for x in _FIGURE.findall(_flat(text))]
+
+
+def _bare(figure: str) -> str:
+    return re.sub(r"\D", "", figure)                     # 1,284.50 and 1.284,50 are the same figure
+
+
+def _shown(v: float, pdf: list[str]) -> bool:
+    """Whether a value stands in the PDF's figures with as many digits as fitted."""
+    near = ((float(x.replace(",", "")), len(x.partition(".")[2])) for x in pdf if _WELL.fullmatch(x))
+    return any((d or abs(v) >= 10 or v == int(v)) and abs(abs(v) - x) <= 0.5001 * 10 ** -d for x, d in near)
+
+
+class _Pdf:
+    """The figures in a PDF's text, each to be found as often as it stands there."""
+
+    def __init__(self, text: str):
+        self.seen, self.letters = _figures(text), re.sub(r"[\W\d_]+", "", _flat(text)).casefold()
+        self.have = Counter(map(_bare, self.seen))
+        self.there, bits = set(self.have), re.findall(r"\d+", _flat(text))
+        # 1 284 560, 555-0199, and 37,037,034 broken in a narrow cell: one figure in up to six pieces
+        self.pieces = {"".join(bits[i:i + n]) for i in range(len(bits)) for n in range(2, 7)}
+
+    def has(self, *ways: str) -> bool:
+        """Whether a figure is there, written in one of these ways (2.5 goes to 2 or to 3)."""
+        cut = [w for w in ways if len(w) >= 4 and w not in self.there and w in self.pieces]
+        if len(set(ways)) > 1 or cut:
+            return bool(cut) or any(w in self.there for w in ways)
+        self.have[ways[0]] -= 1
+        return self.have[ways[0]] >= 0
+
+
+def _sheets_same(src: Path, pdf: _Pdf) -> bool:
+    """Whether every figure of the printed sheets is in the PDF. A sheet whose words are not in the PDF was not printed."""
+    from openpyxl import load_workbook
+    from openpyxl.utils.cell import range_boundaries
+
+    from meshpool_harness.ui.previews import _number
+    wb, made, printed = load_workbook(src, data_only=True), load_workbook(src), False
+    for ws in (ws for ws in wb.worksheets if ws.sheet_state == "visible"):
+        shut = {c for d in ws.column_dimensions.values() if d.hidden for c in range(d.min or 0, (d.max or 0) + 1)}
+        areas = [range_boundaries(a.rpartition("!")[2].replace("$", "")) for a in str(ws.print_area or "").split(",") if a]
+        cells = [c for r in ws.iter_rows() for c in r if c.column not in shut and not ws.row_dimensions[c.row].hidden
+                 and (not areas or any(a[0] <= c.column <= a[2] and a[1] <= c.row <= a[3] for a in areas))]
+        words = {w for c in cells if isinstance(c.value, str) and (w := re.sub(r"[\W\d_]+", "", _flat(c.value)).casefold())}
+        nums = [c for c in cells if isinstance(c.value, (int, float)) and not isinstance(c.value, bool)
+                and (c.value or ws.sheet_view.showZeros is not False)]
+        if any(c.value is None and made[ws.title][c.coordinate].data_type == "f" for c in cells):      # never worked out
+            return False
+        if not nums or 2 * sum(w in pdf.letters for w in words) < len(words):
+            continue
+        printed = True
+        for c in nums:
+            ways = [[_bare(x) for x in _figures(_number(c.value * k, c.number_format))] for k in (1, 1 + 1e-9, 1 - 1e-9)]      # a half goes either way
+            if not all(pdf.has(*w) for w in zip(*ways)) \
+                    and not (re.search(r"General|[eE?/]", str(c.number_format)) and _shown(c.value, pdf.seen)):
+                return False
+    return printed
+
+
+def _paper_text(src: Path) -> tuple[str, list[float]]:
+    """(the words on the printed pages of a document or deck, the values of its charts). Not hidden text, the second copy of
+    a text box, a field (a date, a page number) or a contents list, which are worked out again when the file is printed."""
+    if src.suffix.lower() == ".docx":
+        import docx
+        roots, charts = [docx.Document(str(src)).element.body], []
+    else:
+        from pptx import Presentation
+        slides = [s for s in Presentation(str(src)).slides if s._element.get("show") != "0"]
+        roots, charts = [s._element for s in slides], [
+            float(v) for s in slides for rel in s.part.rels.values() if rel.reltype.endswith("/chart")
+            for plot in rel.target_part.chart.plots for x in shown_series(plot) for v in x.values if isinstance(v, (int, float))]
+    own = ".//*[local-name()='t'][not(ancestor::*[local-name()='Fallback' or local-name()='fld' or local-name()='fldSimple'] or " \
+          "../*/*[local-name()='vanish'] or ancestor::*/*[local-name()='pPr']/*[local-name()='pStyle'][starts-with(@*, 'TOC')])]"
+    field, deep = set(), 0
+    for e in (e for r in roots for e in r.iter("{*}fldChar", "{*}t")):           # a field of Word is a begin mark, its text and an end mark
+        kind = next((v for k, v in e.attrib.items() if k.endswith("}fldCharType")), "")
+        deep = max(0, deep + {"begin": 1, "end": -1}.get(kind, 0))
+        if deep:
+            field.add(e)
+    return "\n".join("".join(t.text or "" for t in p.xpath(own) if t not in field and next(t.iterancestors(p.tag)) is p)
+                     for r in roots for p in r.iter("{*}p")), charts
+
+
+def _same(src: Path, pdf_path: Path) -> bool:
+    """Whether all words and figures of `src` could be compared with its PDF and are in it."""
+    from meshpool_harness import pdfium_lock as PL
+    if src.suffix.lower() in (".md", ".html") or src.stat().st_size > 5_000_000:       # what these print is not worked out here
+        return False
+    with PL.document(pdf_path) as d:                     # pdfium: pypdf turns the digits of an Arabic page round
+        said = "\n".join(d[i].get_textpage().get_text_range() for i in range(len(d))) if len(d) <= 200 else ""
+    pdf = _Pdf(said)
+    if src.suffix.lower() in (".xlsx", ".xlsm"):
+        return _sheets_same(src, pdf)
+    text, charts = _paper_text(src)
+    # a word is there by its letters in any order (an Arabic page gives lam alef the other way round), or run together
+    words = lambda t: re.findall(r"[^\W\d_]+", _flat(t).casefold())  # noqa: E731
+    sort = lambda t: Counter("".join(sorted(w)) for w in words(t))  # noqa: E731
+    less, run = sort(text) - sort(said), "".join(words(text))
+    return not any("".join(sorted(w)) in less and run.count(w) > pdf.letters.count(w) for w in words(text)) \
+        and all(pdf.has(_bare(x)) for x in _figures(_GROUPED.sub(lambda m: m[0].replace(" ", ""), _flat(text)))) \
+        and all(_shown(v, pdf.seen) for v in charts)
+
+
 def stale_pdfs(files: list[Path]) -> list[dict]:
-    """A PDF next to a document, deck or workbook of the same name that changed after the PDF was made: the PDF shows
-    the old figures (QA report: stale PDFs passed as checked). [{"doc", "off": [sentence]}]."""
+    """A PDF next to a document, deck or workbook of the same name that was saved after the PDF was made (QA report: stale
+    PDFs passed as checked). Nothing when the PDF has every figure: saving again changes none. Else only that is said, and
+    no figure is named: a PDF may be of one sheet, and its text may write a figure another way. [{"doc", "off": [sentence]}]."""
     out = []
     for f in files:
         if f.suffix.lower() != ".pdf" or not f.is_file():
@@ -297,12 +415,14 @@ def stale_pdfs(files: list[Path]) -> list[dict]:
         for ext in (".docx", ".pptx", ".xlsx", ".xlsm", ".md", ".html"):
             src = f.with_suffix(ext)
             try:
-                if src.is_file() and src.stat().st_mtime > f.stat().st_mtime + 2:
-                    out.append({"doc": f.name, "off": [f"{f.name} is older than {src.name}, so it does not show "
-                                                       f"its latest changes"]})
-                    break
-            except OSError:
-                continue
+                if not src.is_file() or src.stat().st_mtime <= f.stat().st_mtime + 2:
+                    continue
+                same = _same(src, f)
+            except Exception:  # noqa: BLE001 - a file that can't be read can't be compared
+                same = False
+            if not same:
+                out.append({"doc": f.name, "maybe": True, "off": [f"{src.name} was saved after {f.name} was made. If its figures changed, make the PDF again."]})
+            break
     return out
 
 

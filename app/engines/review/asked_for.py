@@ -516,17 +516,51 @@ def table_totals(path) -> list[dict]:
                 v = _val(r[c])
                 if v is None or any(x is None for x in cols[c]) or "%" in r[c]:
                     continue
-                run = _off(t[0][c] if c < len(t[0]) else "", [x[0] for x in rows], cols[c], v, cols[1:c] + cols[c + 1:])
+                run = _off_surely(t[0][c] if c < len(t[0]) else "", [x[0] for x in rows], cols[c], v, cols[1:c] + cols[c + 1:],
+                                  [_plain([n], x[c]) for n, x in zip(cols[c], rows)])
                 if run is not None:
                     out.append(_fail("total", _said_off(f"the column '{t[0][c][:30]}'", v, run)))
     return out
+
+
+def _num(c) -> bool:
+    return isinstance(c.value, (int, float)) and not isinstance(c.value, bool) and "%" not in str(c.number_format)
+
+
+def _plain(v: list, written: str = "") -> bool:
+    """Whole numbers without a thousands mark: a heading may be written so (years, months, store numbers), and a line too."""
+    return "," not in written and all(x == int(x) for x in v)
+
+
+def _not_a_line(row, above, name: str) -> bool:
+    """Whether the first row of numbers over a total may be the table's heading: plain whole numbers with no words over them,
+    or under words numbers that count up by one (2026, 2027; 1, 2, 3) or years without a name of their own."""
+    cells = [c for c in row if _num(c)]
+    v = [c.value for c in cells]
+    if not _plain(v, "".join(str(c.number_format) for c in cells)):
+        return False
+    words = above is not None and any(isinstance(above[c.column - 1].value, str) and above[c.column - 1].value.strip() for c in cells)
+    counts_up = len(v) > 1 and {b - a for a, b in zip(v, v[1:])} in ({1}, {-1})
+    return not words or counts_up or name == str(v[0]) and all(1900 <= x <= 2100 for x in v)
+
+
+def _off_surely(head: str, labels: list[str], above: list[float], total: float, beside: list[list], plain: list[bool]) -> float | None:
+    """_off, and None as well when the total is right once the first row, or the first two, are no lines but headings
+    ("Months 12 12 12" under the years). `plain`: the rows that may be one."""
+    run = _off(head, labels, above, total, beside)
+    for n in (1, 2):
+        if run is None or n >= len(above) or not plain[n - 1]:
+            break
+        if above[n:] == [total] or len(above) > n + 1 and _off(head, labels[n:], above[n:], total, [x[n:] for x in beside]) is None:
+            return None
+    return run
 
 
 def _book_totals(path) -> list[dict]:
     """A total typed into a workbook that is not the sum of the numbers above it (a formula adds them itself)."""
     from openpyxl import load_workbook
     wb = load_workbook(str(path))
-    num = lambda c: isinstance(c.value, (int, float)) and not isinstance(c.value, bool) and "%" not in str(c.number_format)  # noqa: E731
+    num = _num
     out = []
     for ws in wb.worksheets:
         if ws.max_row > 2000 or ws.max_column > 60:
@@ -543,8 +577,11 @@ def _book_totals(path) -> list[dict]:
                 while k > 0 and num(rows[k - 1][j]):
                     k -= 1
                 head = str(rows[k - 1][j].value or "") if k else ""
-                run = _off(head, names[k:i], [rows[x][j].value for x in range(k, i)], c.value,
-                           [[rows[x][q].value for x in range(k, i)] for q in range(len(r)) if q != j])
+                if _not_a_line(rows[k], rows[k - 1] if k else None, names[k]):
+                    continue                     # not sure which rows are lines: nothing is called wrong
+                run = _off_surely(head, names[k:i], [rows[x][j].value for x in range(k, i)], c.value,
+                                  [[rows[x][q].value for x in range(k, i)] for q in range(len(r)) if q != j],
+                                  [_plain([rows[x][j].value], str(rows[x][j].number_format)) for x in range(k, i)])
                 if run is not None:
                     out.append(_fail("total", _said_off(f"{ws.title}!{c.coordinate}", c.value, run)))
     return out

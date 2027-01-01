@@ -475,6 +475,11 @@ def find_same(r: Path, name: str, data: bytes, limit: int = 20000) -> str | None
     return None
 
 
+def cant_save(folder) -> str:
+    return say("read.attach_folder", f"meshpool can't save files in {folder}: it is read-only. Choose another folder or change its "
+               "permissions.", path=folder)
+
+
 def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
     """The saving itself, for a folder that is already known to be the chat's own (no check_root). reuse: a file with
     the same name and contents already in the folder is used where it is ({"path", "reused": True})."""
@@ -503,8 +508,7 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
             made = p
             f.write(data)
     except PermissionError:
-        raise ValueError(say("read.attach_folder", f"meshpool can't save files in {r}: it is read-only. Choose another folder or change its "
-                             "permissions.", path=r))
+        raise ValueError(cant_save(r))
     except OSError as e:
         if made:                                 # half a file on a full disk: no use, and it holds the last space
             with contextlib.suppress(OSError):
@@ -1069,7 +1073,9 @@ def term_stop_all() -> None:
 # ======================================== usage ===================================================================
 _LEGACY_MODEL = "unknown (before usage tracking)"
 _BUCKET_KEYS = ("in", "cached", "out", "calls", "cost", "unpriced_calls", "unreported_calls", "cache_write", "reasoning",
-                "saved", "list_calls", "failed_calls")
+                "saved", "list_calls", "failed_calls",
+                # what usage.basis_lines says about the amount: estimated calls, a cache price not known, peak prices
+                "est_calls", "est_cost", "unpublished_cache_calls", "peak_calls")
 
 
 def usage(since: float = 0) -> dict:
@@ -2032,9 +2038,31 @@ def session_connectors(s) -> dict:
     return {"servers": rows, "used": sorted(used)}
 
 
+def _left_running(agent) -> dict[str, dict]:
+    """The commands the agent and its sub-agents started and did not wait for (exec_command's sessions, bash_start), by an id of
+    their own: {"p", "title", "t0", "on"}. A web server the agent had left running was in no list, so nobody could stop it."""
+    out, todo, seen = {}, [agent], set()
+    while todo:
+        a = todo.pop()
+        if a is None or id(a) in seen:
+            continue
+        seen.add(id(a))
+        kept = getattr(getattr(a, "ws", None), "__dict__", {})
+        for x in [*list(kept.get("_xs_map", {}).values()), *list(kept.get("_bg", {}).values())]:
+            # the shell may be gone while what it started runs on ("server &"): its output is still open, or no end is noted
+            on = x["th"].is_alive() if "th" in x else "end" not in x
+            out[f"agent-{x['p'].pid}"] = {"p": x["p"], "t0": x["t0"], "on": on, "title":
+                                          " ".join(C.redact_secrets(x.get("cmd") or x.get("command") or "").split())[:120]}
+        for d in list((getattr(a, "_delegations", None) or {}).values()):
+            with d.lock:
+                todo += [rec.get("agent") for rec in d.children.values()]
+    return out
+
+
 def session_background(s, root: str) -> dict:
     """What is running for this session: sub-agents (from its delegation events), the scheduled task that started
-    it, and terminal commands run in its folder, with how long each has run. `finished` counts the ones that ended."""
+    it, the commands its agent left running and terminal commands run in its folder, with how long each has run.
+    `finished` counts the ones that ended."""
     now = time.time()
     busy = getattr(s, "state", "") in ("working", "waiting")
     with s.lock:
@@ -2061,6 +2089,11 @@ def session_background(s, root: str) -> dict:
                             "elapsed": round(now - t["start"], 1)})
         else:
             finished += 1
+    for ident, x in _left_running(getattr(s, "agent", None)).items():
+        if x["on"]:
+            running.append({"kind": "terminal", "id": ident, "title": x["title"], "elapsed": round(now - x["t0"], 1)})
+        else:
+            finished += 1
     from meshpool_harness.ui import pty_term as PT
     running += PT.running_in(root)                 # the Terminal panel's shells in this folder
     if getattr(s, "scheduled", None):
@@ -2084,6 +2117,17 @@ def session_bg_stop(sid: str, kind: str, ident: str) -> dict:
         if os.path.realpath(PT.PTYS[ident].root) != os.path.realpath(s.workdir):
             raise ValueError("That terminal is not part of this session.")
         PT.stop(ident)
+    elif kind == "terminal" and ident.startswith("agent-"):      # only this chat's own: another chat's id is not among them
+        x = _left_running(s.agent).get(ident)
+        if x is None:
+            raise ValueError("That command has already finished.")
+        if x["on"]:
+            from meshpool_harness import proctree
+            proctree.kill_tree(x["p"], grace=1.0)
+            for _ in range(40):                                  # its end is noted by a thread that waits for it
+                if not (_left_running(s.agent).get(ident) or {}).get("on"):
+                    break
+                time.sleep(0.05)
     elif kind == "terminal":
         if TERMS.get(ident, {}).get("cwd") != s.workdir:
             raise ValueError("That command is not part of this session.")

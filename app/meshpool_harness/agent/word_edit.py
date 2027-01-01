@@ -11,7 +11,8 @@ OPS = ("replace_text{find,replace,whole_word?,tracked?}, insert_after{find,text}
        "delete_paragraph{find}, delete_section{find: its heading}, format_text{find,bold,italic,underline,strike,color,highlight,size,"
        "font,style,align}, add_picture{path,find?,text: caption}, set_table_cell{table,row,column,text}, "
        "add_row{table,values}, delete_rows{table,row,count}, check_box{find,checked?}, fill_form{fields:{label: value}}, "
-       "add_comment{find,text}, tracked_replace{find,replace}, tracked_delete{find}, tracked_insert_after{find,text}. "
+       "add_comment{find,text}, tracked_replace{find,replace}, tracked_delete{find}, tracked_insert_after{find,text: "
+       "goes on in the same paragraph; one that begins with a line break becomes a paragraph of its own}. "
        "`text` is Markdown; tables, rows and columns count from 1")
 ALIASES = {"replace": "replace_text", "find_replace": "replace_text", "find_and_replace": "replace_text",
            "delete_text": "replace_text", "remove_text": "replace_text",
@@ -400,10 +401,11 @@ class Editor:
 
     def _tracked(self, o: dict, op: str) -> str:
         find, author = self._find(o), o.get("author") or "meshpool"
-        new = str(o.get("replace", o.get("text", "")) or "")
+        new = str(o.get("replace", o.get("text", "")) or "").replace("\r\n", "\n")
         find, new, ps = self._numbered(find, new, tracked=True) if op == "tracked_replace" else (find, new, self.paragraphs())
         head, *rest = new.split("\n") if op == "tracked_insert_after" else [new]
         rest = "\n".join(rest).strip("\n")
+        head = head if head.strip() or not rest.strip() else ""
         at = None
         if op == "tracked_insert_after" and rest:
             at = self._anchor({"find": find})
@@ -426,7 +428,8 @@ class Editor:
             for p in ps:
                 if not WT.text_of(p._p).strip() and next(p._p.iter(_tag("del")), None) is not None and not WT.holds(p._p):
                     _mark_para(p._p, "w:del", author)      # accepting it leaves no empty line
-        return f"{op} {find[:30]!r}: tracked change in {n} place(s){left_alone(cut)}"
+        reads = f". {_reads(mine)}" if op == "tracked_insert_after" and mine else ""
+        return f"{op} {find[:30]!r}: tracked change in {n} place(s){left_alone(cut)}{reads}"
 
     def _op_tracked_replace(self, o):
         return self._tracked(o, "tracked_replace")
@@ -544,6 +547,8 @@ class Editor:
         from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX
         from docx.shared import Pt, RGBColor
         from docx.text.run import Run
+        from meshpool_harness import rtl as RTL
+        from meshpool_harness.agent.doc_word import cs_size
         find = self._find(o)
         if not find:
             raise NotDone("it needs `find`: the words to format")
@@ -580,16 +585,23 @@ class Editor:
                 n += 1
                 for r in WT.isolate(p._p, a, b) if (looks or rgb is not None or mark is not None or o.get("size") or o.get("font")) else []:
                     f = Run(r, p).font
+                    arabic = f.rtl or RTL.has_rtl(WT.run_text(r))   # Word shows it by settings of its own: bCs, iCs, szCs
                     for k, v in looks.items():
                         setattr(f, k, v in TRUE)
+                        if k in ("bold", "italic") and (arabic or getattr(f, f"cs_{k}") is not None):
+                            setattr(f, f"cs_{k}", v in TRUE)
                     if rgb is not None:
                         f.color.rgb = rgb
                     if mark is not None:
                         f.highlight_color = None if mark in FALSE else mark
                     if o.get("size"):
                         f.size = Pt(float(o["size"]))
+                        cs_size(r.find(_tag("rPr")), arabic)
                     if o.get("font"):
                         f.name = str(o["font"])
+                        if arabic:
+                            r.rPr.rFonts.set(_tag("cs"), str(o["font"]))
+                            r.rPr.rFonts.attrib.pop(_tag("cstheme"), None)
             if hits and o.get("style"):
                 p.style = o["style"]
             if hits and side:
@@ -1134,6 +1146,21 @@ def _mark_new(el, author: str) -> None:
             k = box.index(r)
             box.insert(k, _wrap("w:ins", [r], author))
         _mark_para(p, "w:ins", author)
+
+
+def _reads(mine: set) -> str:
+    """The sentence round an insertion inside a paragraph as it reads now: "2. Term.2a. Notice. Either party..." was told
+    as one tracked change, and the new clause stood in the middle of the one before it."""
+    ins = next(iter(mine))
+    p = next(ins.iterancestors(_tag("p")))
+    rs = WT.runs(p)
+    k = next(i for i, r in enumerate(rs) if r.getparent() is ins)
+    was, new, goes = ("".join(map(WT.run_text, x)) for x in (rs[:k], rs[k:k + 1], rs[k + 1:]))
+    was = was if len(was) <= 60 else "..." + was[-60:]
+    new = new if len(new) <= 120 else f"{new[:60]} ... {new[-50:]}"
+    goes = goes if len(goes) <= 60 else goes[:60] + "..."
+    return (f"The paragraph it went into now reads {was + new + goes!r}. A text that begins with a line break "
+            "becomes a paragraph of its own")
 
 
 def tracked(paragraphs, op: str, find: str, new: str, author: str, mine: set | None = None,

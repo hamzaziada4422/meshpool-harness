@@ -323,7 +323,7 @@
 .gcard .gpin{color:var(--ink-3);display:inline-grid;margin-right:24px}.gcard .gpin svg{width:16px;height:16px}
 .gcard>.more{position:absolute;top:10px;right:10px;opacity:0;transition:opacity var(--t-hover) var(--ease)}.gcard:hover>.more,.gcard:focus-within>.more{opacity:1}
 .gcard.task>.more{top:auto;bottom:10px}
-.gchip{display:inline-flex;align-items:center;gap:8px;align-self:flex-end;border-radius:var(--r-m);background:var(--hover);padding:2px 8px;font-size:var(--fs-xs);color:var(--ink-2);white-space:nowrap;max-width:40%;overflow:hidden;text-overflow:ellipsis}.gchip svg{width:16px;height:16px;flex:none}
+.gchip{display:flex;align-items:center;gap:8px;align-self:flex-start;border-radius:var(--r-m);background:var(--hover);padding:2px 8px;font-size:var(--fs-xs);color:var(--ink-2);white-space:nowrap;max-width:100%}.gchip svg{width:16px;height:16px;flex:none}.gchip span{overflow:hidden;text-overflow:ellipsis}
 .gcard.task{min-height:120px;padding-right:44px}
 .gcard.art{flex-direction:column;gap:0;padding:0;overflow:hidden;min-height:0}
 .gcard.art .gth{height:140px;width:100%;display:grid;grid-template:100%/100%;place-items:center;overflow:hidden}.gcard.art .gth img{width:100%;height:100%;object-fit:contain}
@@ -553,7 +553,6 @@
 .ctx .mi-i:empty{display:none}
 .topbar .stepbtn #stepLbl{display:inline}
 #mPill .lbl{display:inline!important}
-.gcard .gchip{position:absolute;right:14px;bottom:12px;max-width:50%}
 .selrow .sl{flex:1 1 auto;min-width:0;overflow:hidden}.selrow .sr2{flex:none}
 .sel>span{overflow:hidden;text-overflow:ellipsis}
 /* "Auto" and the full model name stay while the side panel is open (a 580 px column at 1280 px); they give way only

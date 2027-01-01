@@ -13,6 +13,8 @@ import shutil
 import sys
 import threading
 import zipfile
+import zlib
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -52,11 +54,15 @@ def only_scratch(path: str, turn: list, named: str) -> bool:
 
 
 _BLANKS = re.compile(r"\s{4,}")
+# exec_command's own heading over what a command printed: with the line below it, it read as "Output: <file>", and the first file of
+# a folder that was only listed got a card
+_HEADING = re.compile(r"^Output:[ \t\r]*$", re.M)
 
 
 def _written(text) -> list:
     """OUT_RX's matches in a step's output, in time that grows with its length only."""
-    return list(OUT_RX.finditer(_BLANKS.sub(lambda m: "\n" if "\n" in m.group() else "  ", str(text))))
+    text = _HEADING.sub("|", str(text))                       # "|": OUT_RX goes over no such sign
+    return list(OUT_RX.finditer(_BLANKS.sub(lambda m: "\n" if "\n" in m.group() else "  ", text)))
 
 
 # A reply says it made the file: a creation word and a file name in the same sentence.
@@ -75,8 +81,44 @@ _NAME_RX = re.compile(r"(?<![\w/:.@-])(?:[`'\"]([^`'\"\n]+?\.(?:" + _EXT + r"))[
 _URL_RX = re.compile(r"https?://\S+")
 
 
+_MAIN = ("word/document.xml", "xl/workbook.xml", "ppt/presentation.xml", "content.xml")
+_PAGE = re.compile(r"(?:xl/worksheets/sheet|ppt/slides/slide)\d+\.xml")
+_READ_AT_MOST = 24_000_000                 # letters of XML: about a quarter of a second. What is bigger is not read, and not called damaged
+# expat's codes for XML no program reads: nothing in it, a wrong or torn tag, a tag closed by another, an attribute twice, text
+# behind the end, an unknown &name;. Anything else (an encoding expat does not know) says nothing about the file.
+_NOT_XML = {2, 3, 4, 5, 7, 8, 9, 11}
+
+
+@lru_cache(maxsize=256)
+def _damaged(path: str, size: int, mtime: int) -> bool:
+    """Whether the main part of an Office file, or a sheet or slide, is not XML or cannot be unpacked: Office and LibreOffice refuse
+    such a file, and it was handed over as fine because it is a zip. size and mtime: the file as it is now, for the cache."""
+    from xml.parsers import expat
+    try:
+        with zipfile.ZipFile(path) as z:
+            parts = {i.filename: i for i in z.infolist()}
+            if "META-INF/manifest.xml" in parts and b"encryption-data" in z.read("META-INF/manifest.xml")[:2_000_000]:
+                return False                                     # an OpenDocument file with a password: its parts are no XML now
+            left = _READ_AT_MOST
+            for i in [parts[m] for m in _MAIN if m in parts] + [i for k, i in parts.items() if _PAGE.fullmatch(k)]:
+                if i.file_size > left or i.flag_bits & 1:
+                    continue
+                left -= i.file_size
+                with z.open(i) as f:
+                    expat.ParserCreate().ParseFile(f)
+    except expat.ExpatError as e:
+        return e.code in _NOT_XML
+    except (zipfile.BadZipFile, zlib.error, EOFError):
+        return True
+    except Exception as e:  # noqa: BLE001 - what we cannot look into is not called damaged
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "deliver.damaged")
+    return False
+
+
 def check_file(path) -> dict:
-    """{ok, size, why}: exists, non-empty, and a real container for its type. why is a plain sentence when not ok."""
+    """{ok, size, why}: exists, non-empty, and a real container for its type. why is a plain sentence when not ok, or when it
+    could not be looked into: a file with a password is a good file."""
     p = Path(path)
     try:
         if not p.exists():
@@ -89,7 +131,12 @@ def check_file(path) -> dict:
         ext = p.suffix.lower()
         if ext in _ZIPPED:
             if not zipfile.is_zipfile(p):
+                from meshpool_harness.docread import ole_kind
+                if ole_kind(p) == "encrypted":
+                    return {"ok": True, "size": n, "why": "it has a password, so it could not be checked"}
                 return {"ok": False, "size": n, "why": "it is not a valid Office file"}
+            if ext not in (".zip", ".epub") and _damaged(str(p), n, p.stat().st_mtime_ns):
+                return {"ok": False, "size": n, "why": "a part of it is damaged, so it does not open"}
         elif ext == ".pdf":
             with open(p, "rb") as f:
                 if not f.read(1024).lstrip().startswith(b"%PDF"):
@@ -493,7 +540,8 @@ def given_names(texts, box=None) -> set[str]:
     from meshpool_harness.ui.message_files import names
     out = {n for t in texts for n in names(t)}
     try:
-        out |= {p.name for p in Path(box).iterdir() if p.is_file() and not p.name.startswith(".")} if box else set()
+        mine = [*Path(box).iterdir(), *Path(box, "knowledge").glob("*")] if box else []      # and the project's (project_store.chat_files)
+        out |= {p.name for p in mine if p.is_file() and not p.name.startswith(".")}
     except OSError:
         pass
     return {_loose(n) for n in out} | {_loose(_stem(n) + Path(n).suffix) for n in out}
@@ -517,8 +565,16 @@ def strings(v) -> str:
     return _strings(v)
 
 
+def _reported_gone(name: str, what: str, asked: str) -> bool:
+    """A name beside another file that the turn made or changed and the reply names too ("I made n.docx and third.txt is deleted"): a
+    file from before the turn that is gone was deleted as asked. One the turn made itself and lost is missing, unless it is called a
+    draft and nothing else: "I made report.docx" stood under a folder the turn's own `rm *.docx` had emptied."""
+    return what == "gone" or (what == "lost" and _working_name(name) and any(_DRAFT_WORD.fullmatch(w) for w in _words(name))
+                              and not _asked_name(name, str(asked or "").lower()))
+
+
 def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=(),
-                   past=(), given=(), calls: str = "") -> list[str]:
+                   past=(), given=(), calls: str = "", turn=None) -> list[str]:
     """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files; `asked`: the
     person's message this turn (a .txt or .json is checked only when it asked for one). A bare name with spaces
     ("Q3 Priorities - Team Meeting (2).pptx" in bold) is matched by its tail ("2).pptx"), so the words before it are
@@ -526,17 +582,22 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
     that a delivered file of the same kind stands for is not missing (_without_drafts). `since`: when the turn began;
     `earlier`: names of the files this chat delivered before it (_exists_somewhere); `past`: the rows of those it wrote
     itself, for a name the reply says one of them was built under ("I built deck.pptx first", _ON_THE_WAY). `given`
-    (given_names) and `calls`: the person's own files are there, wherever they are kept (_theirs)."""
+    (given_names) and `calls`: the person's own files are there, wherever they are kept (_theirs). `turn`: how the
+    turn left its files (checkpoints.turn_left), for one it deleted or moved (_reported_gone)."""
     root = Path(root)
     known = {str(m.get("name", "")).lower() for m in made}
+    how = {_loose(p): h for p, h in sorted((turn or {}).items(), key=lambda x: x[1] == "there")}
     try:
-        out, looked = [], set()
-        for nm, longer, shown in _whole_names(list(_claims(reply))):
+        out, looked, rows = [], set(), _whole_names(list(_claims(reply)))
+        done = [next((how[x] for c in (shown, *longer, nm) if (x := _loose(c)) in how), "") for nm, longer, shown in rows]
+        for (nm, longer, shown), what in zip(rows, done):
             if _internal(nm) or (Path(nm).suffix.lower() in _WORKING_EXT and not _asked_for(nm, asked)):
                 continue
             if shown.lower() in looked or any(_base(x) == _base(shown) and _base(x) in (x.lower(), shown.lower()) for x in out):
                 continue                         # the same file named again, with its folder or without
             looked.add(shown.lower())
+            if "there" in done and _reported_gone(shown, what, asked):
+                continue
             if not (any(_exists_somewhere(c, root, known, since, earlier) for c in (nm, *longer))
                     or _theirs((nm, *longer, shown), given, calls, since)):
                 out.append(shown)

@@ -2156,8 +2156,8 @@ def _notices(agent, mcp) -> list[str]:
         out.insert(0, f"Resumed: {getattr(agent, 'title', '') or 'last session'} ({len(agent.messages) - 1} messages).")
     if mcp:
         bad = [s["name"] for s in mcp.status() if s["status"] == "error"]
-        if bad:
-            out.append(f"MCP server{'s' if len(bad) > 1 else ''} {', '.join(bad)} failed to start. See /mcp.")
+        if bad:                                          # first: only the first notice is shown in full
+            out.insert(0, f"MCP server{'s' if len(bad) > 1 else ''} {', '.join(bad)} failed to start. See /mcp.")
         elif any(s["status"] == "connected" for s in mcp.status()):
             out.append("MCP servers are connected. See /mcp for their tools.")
     out.append("Shift+Tab cycles access: ask, accept edits, full access.")
@@ -2288,7 +2288,14 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
         if sid is None:
             s = chats.get(chats.create(body)["id"], no_mcp=no_mcp)
     except (ValueError, KeyError) as e:           # a missing folder, an agent that cannot run, a chat open elsewhere
-        term.p(st.red(str(e).strip("'\"")))
+        said, key = str(e).strip("'\""), e.args[0] if isinstance(e, KeyError) and e.args else None
+        if key and key == sid:                    # "nope" was all it said
+            said = f"There is no chat {key}. `meshpool chats list` shows them."
+        elif key and key == agent:
+            said = f"There is no agent {key}. `meshpool agents list` shows them."
+        term.p(st.red(said))
+        if json_out:
+            print(json.dumps({"type": "result", "ok": False, "result": "", "error": said}, ensure_ascii=False))
         return 1
     if model:
         s.agent.model_named = True                # --model: a name the endpoint lacks stops the run (OM-04)
@@ -2328,12 +2335,21 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
             note = front.denial_note()
             if note:
                 print(note, file=sys.stderr)
-            if output_last_message:
-                Path(output_last_message).expanduser().write_text(front.answer(), encoding="utf-8")
+            for r in front.servers_missing():
+                print(f"meshpool: MCP tools missing in this run: {r['name']}: {r['error']}", file=sys.stderr)
+            unsaved = ""
+            if output_last_message:               # the answer is paid for: it goes to stdout whatever happens to the file
+                try:
+                    to = Path(output_last_message).expanduser()
+                    to.parent.mkdir(parents=True, exist_ok=True)
+                    to.write_text(front.answer(), encoding="utf-8")
+                except (OSError, ValueError) as e:
+                    unsaved = getattr(e, "strerror", None) or str(e)
+                    print(f"meshpool: --output-last-message: could not write {output_last_message}: {unsaved}", file=sys.stderr)
             if json_out:
                 sys.__stdout__.write(json.dumps(front.result(failed), ensure_ascii=False, default=str) + "\n")
                 sys.__stdout__.flush()            # a piped stdout is block buffered: the caller must see the result now
-            return 1 if failed else (3 if front.denied else 0)
+            return 1 if failed or unsaved else (3 if front.denied else 0)
         front.wait_ready()
         sess.mcp = s.mcp
         term.notices = (term.notices or []) + _notices(s.agent, s.mcp)    # --mcp-config and --subagent notes first
@@ -2366,24 +2382,41 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
     return 0
 
 
-def _mcp_for_run(spec: str) -> dict:
-    """--mcp-config: a path to a JSON file, or JSON text, with "mcpServers" (or "servers")."""
-    import json as _json
+def cannot_write(path: str) -> str:
+    """Why a run could not write its answer to this file, or "": asked before the model works. A folder that isn't there yet is no
+    reason: the run may make it, or it is made when the answer is written."""
+    p = Path(path).expanduser()
+    if p.is_dir():
+        return f"{path} is a folder"
+    at = next((x for x in (p, *p.parents) if x.exists()), p)
+    if at != p and not at.is_dir():
+        return f"{at} is not a folder"
+    return "" if os.access(at, os.W_OK) else f"{path} may not be written"
+
+
+def _mcp_for_run(spec: str, not_servers: list | None = None) -> dict:
+    """--mcp-config: a path to a JSON file, or JSON text, with "mcpServers" (or "servers"). ValueError says why nothing in it can be used.
+    not_servers gets the names of entries that are no server ("_comment", one set to null): they are left out."""
     from meshpool_harness.agent import mcp as M
     s = spec.strip()
     try:
-        if s.startswith("{"):
-            d = _json.loads(s)
-            d = d.get("mcpServers") or d.get("servers") or {} if isinstance(d, dict) else {}
-        else:
-            if not Path(s).expanduser().is_file():
+        if not s.startswith("{"):
+            f = Path(s).expanduser()
+            if not f.is_file():
                 raise ValueError(f"no file at {s}")
-            d = M.load_config(Path(s).expanduser())
+            M._owner_only(f)                            # it can hold tokens, like mcp.json
+            s = f.read_text(encoding="utf-8-sig")       # Windows programs put a mark in front
+        d = json.loads(s)
     except (OSError, ValueError) as e:
-        raise ValueError(f"could not read it ({e})")
-    if not isinstance(d, dict):
-        raise ValueError("no mcpServers in it")
-    return {str(k): v for k, v in d.items() if isinstance(v, dict)}
+        raise ValueError(f"could not read it ({e})") from None
+    lists = [d[k] for k in ("servers", "mcpServers") if d.get(k)] if isinstance(d, dict) else [d]
+    good = [x for x in lists if isinstance(x, dict)]
+    if not good and (lists or d and not {"servers", "mcpServers"} & set(d)):
+        raise ValueError('it has no "mcpServers": {"name": {"command": ...}}')
+    out = {str(k): v for x in good for k, v in x.items()}
+    if not_servers is not None:
+        not_servers += [k for k, v in out.items() if not isinstance(v, dict)]
+    return {k: v for k, v in out.items() if isinstance(v, dict)}
 
 
 def _session_summary(term: "Terminal", sess, t_start) -> None:

@@ -1050,6 +1050,9 @@ class Checkpoints:
             t.setdefault("post", {})
             for p, v in pre.items():
                 t["pre"].setdefault(p, v)
+            gone = [p for p, v in post.items() if v is None and (pre.get(p) or t["post"].get(p)) is not None]
+            if gone:                                   # also one the turn made itself: its record is None, None then
+                t["removed"] = sorted({*(t.get("removed") or []), *gone})
             t["post"].update(post)
             t["changed"] = self._changed(t, set(amb))
             self._dirty = True
@@ -1250,17 +1253,35 @@ class Checkpoints:
             yield did
             return
         args = args if isinstance(args, dict) else {}
+        from meshpool_harness import seen_files as SF
+        chat = self.store.parent.name
         if name in WRITE_TOOLS or name == "apply_patch":
             self._note_outside(t, name, args)
-            with self._journal_paths(t, self._targets(name, args)):
+            to = self._targets(name, args)
+            known = set().union(*(SF.as_noted(chat, self.root / p) for p in to))
+            with self._journal_paths(t, to):
                 yield did
+            try:                                                 # it knows what it wrote
+                SF.scripted(chat, [self.root / p for p in to if SF.changed(chat, self.root / p)], known)
+            except OSError as e:
+                swallowed(e, "checkpoints.tool")
             return
+        known = set() if "__" in name else SF.as_noted(chat)          # the office tools keep for themselves what they read and wrote
+        from meshpool_harness.core import permrules as PR
+        if any(PR.leaves_running(c) for c in PR.commands_of(name, args)):
+            self.goes_on()
+        said = SF.told(args, self.root) if known else ""              # before it runs: a script may delete itself
         w = self._begin_window()
         try:
             yield did
         finally:
             pre, post, *more = self._end_window(w)
             did += [p for p in post if pre.get(p) != post[p]]
+            if known:
+                try:
+                    SF.scripted(chat, [self.root / p for p in did], known, said)
+                except OSError as e:                                 # the next edit by address asks for a read, no more
+                    swallowed(e, "checkpoints.tool")
             self._book(t, pre, post, *more)
             self._flush()
             self._save_cache()
@@ -1327,6 +1348,41 @@ class Checkpoints:
                     out.setdefault(p, "modified")
         return sorted(out.items())
 
+    def wrote_before(self, path) -> bool:
+        """An earlier turn of this chat made or changed the file at this path. Not what another chat may have done, and not a
+        turn that was undone (its record is gone)."""
+        rel = _rel_in_root(self.root, path)
+        with self._lk:
+            return bool(rel) and any(c["path"] == rel and c.get("status") != "deleted" and not c.get("ambiguous")
+                                     for t in self._load()["turns"] if self._done(t) for c in t.get("changed") or [])
+
+    def was_put_back(self, path) -> bool:
+        """The file at this path is as Undo or Try again left it: nobody has changed it since."""
+        rel = _rel_in_root(self.root, path)
+        with self._lk:
+            left = (self._load().get("put_back") or {}).get(rel) if rel else None
+            try:
+                return bool(left) and _hashed(self._value_of(rel, _ignore_rules(self.root), store=False)) == left
+            except (OSError, ValueError):
+                return False
+
+    def turn_left(self) -> dict[str, str]:
+        """{relative path: how the newest turn left it}: "there" (made or changed), "gone" (from before the turn, deleted or moved
+        away) or "lost" (made by the turn itself and gone again). Not a file it tried to write and never did. {} without a record."""
+        with self._lk:
+            t = (self._load()["turns"] or [None])[-1]
+            if t is None or t.get("pruned"):
+                return {}
+            try:
+                pre, post = self._pre_post(t, live=True)
+            except (OSError, ValueError):
+                return {}
+            out = {p: "gone" if pre.get(p) is not None else "lost" for p in t.get("removed") or []}
+            out.update({p: "gone" for p, v in post.items() if v is None and pre.get(p) is not None})
+            out = {p: how for p, how in out.items() if not (self.root / p).exists()}
+            out.update({p: "there" for p, v in post.items() if v is not None and pre.get(p) != v and (self.root / p).exists()})
+        return out
+
     def left_so(self, path) -> bool | None:
         """The file is as the open turn's own writes left it. False: somebody else changed or removed it since (the person, in
         another program). None: it cannot be told (no turn open, scan mode, a background process, a file the turn never booked)."""
@@ -1344,6 +1400,21 @@ class Checkpoints:
         if left is None or now is None:
             return left is now
         return _hashed(left) == _hashed(now) if _hashed(left) and _hashed(now) else None
+
+    def others_saved(self, path) -> bool:
+        """Somebody else (a colleague, a sync program) saved this file during the open turn: no step of the turn wrote what stands in
+        it. The checks at the end went by the time alone, and told the model to repair a colleague's deck. False when it cannot be
+        told (no turn open, Undo off, scan mode, a program in the background or one a command left running): the time decides then."""
+        rel = _rel_in_root(self.root, path)
+        with self._lk:
+            t = self._open_turn()
+            if t is None or not rel or self.disabled or self.mode != "journal" or getattr(self, "_bg", None) is not None or t.get("goes_on"):
+                return False
+            try:
+                now = _hashed(self._value_of(rel, _ignore_rules(self.root), store=False))
+            except (OSError, ValueError):
+                return False
+            return bool(now) and now not in {_hashed(v) for v in (t.get("post") or {}).values()}      # any: meshpool may have renamed it
 
     def was_there(self, path, unchanged: bool = False) -> bool:
         """What stands at this path was in the folder before the open turn: under this name (the turn may have changed it, a photo
@@ -1363,6 +1434,15 @@ class Checkpoints:
             return bool(now) and now in {_hashed(v) for v in pre.values()}
         untouched = rel not in post and getattr(self, "_bg", None) is None        # a background program is booked when it ends
         return pre.get(rel) is not None or bool(now) and (untouched or now in {_hashed(v) for v in pre.values()})
+
+    def gone(self) -> list[Path]:
+        """The files that were in the folder before the open turn and aren't any more: deleted, or renamed."""
+        with self._lk:
+            t = self._open_turn()
+            try:
+                return [self.root / p for p, v in self._pre_post(t, live=True)[0].items() if v and not os.path.lexists(self.root / p)] if t else []
+            except (OSError, ValueError):
+                return []
 
     @contextlib.contextmanager
     def own_write(self, paths):
@@ -1407,6 +1487,14 @@ class Checkpoints:
             self._bg_count += 1
             if self._bg_count == 1:
                 self._bg = self._begin_window()
+
+    def goes_on(self) -> None:
+        """A command of the open turn left a program running that may save files later. For others_saved only: what Undo books
+        stays as it is, so it never takes back what somebody else saved meanwhile."""
+        with self._lk:
+            t = self._open_turn()
+            if t is not None and not t.get("goes_on"):
+                t["goes_on"] = self._dirty = True
 
     def window_close(self) -> None:
         with self._lk:
@@ -1617,11 +1705,15 @@ class Checkpoints:
                         keep(path, f"{other} now takes its name on this disk (names ignore case here), so it was left as is")
 
             gone = [p for p in kept if now.get(p, "") is None]      # kept, and no longer there: "stays as it is" is not true of it
+            # Mac and Linux put a file back under an open window, and that window's next save brings the change back: said, never refused,
+            # because a lock file a crash left behind would stop Undo for good
+            from meshpool_harness.core.permrules import office_lock
+            opened = [p for p in sorted(writes + unlinks) if office_lock(self.root / p)]
             if dry:
                 # QA report: the dialog before Undo listed every file as one that would change, then Undo kept the
                 # ones edited since. The same decisions, made without touching anything, for the dialog to show.
                 return {"restore": sorted(writes), "delete": sorted(unlinks), "kept": list(kept), "gone": gone, "notes": list(notes),
-                        "outside": list(outside)}
+                        "outside": list(outside), "open": opened}
             # Windows: a file open in Word or Excel can be neither replaced nor deleted. Said before anything is touched:
             # Undo used to put the others back, drop the turn from its list and leave this one for good, with no second try
             from meshpool_harness import winlock
@@ -1760,6 +1852,8 @@ class Checkpoints:
             # refused again: one file must not hold up the rest or the older turns. It is listed as not undone, an older
             # turn's Undo tries it once more, and its earlier version is put with the copies Undo keeps
             idx.pop("back", None)
+            put = {**(idx.get("put_back") or {}), **{p: h for p in restored if (h := _hashed(target.get(p)))}}
+            idx["put_back"] = dict(list(put.items())[-200:])
             idx["unfinished"] = [x for x in idx.get("unfinished") or [] if x["n"] < turn]
             if failed:
                 failed = [p for p in dict.fromkeys(failed) if p in agent_left]
@@ -1794,6 +1888,8 @@ class Checkpoints:
             out["gone"] = gone
         if outside:
             out["outside"] = outside
+        if opened := [p for p in opened if p in restored or p in deleted]:
+            out["open"] = opened
         if removed_dirs:
             out["removed_folders"] = removed_dirs
         if notes:

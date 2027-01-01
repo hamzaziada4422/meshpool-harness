@@ -20,12 +20,15 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import math
+import os
 import re
 import shutil
 import threading
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import unquote
 
 from meshpool_harness import config as C
 from meshpool_harness import fsio
@@ -525,10 +528,12 @@ def knowledge_add(pid: str, name: str, data: bytes) -> dict:
         p = k / name
         fsio.atomic_write_bytes(p, data, private=True)
         text, why = _words_of(p)
+        was = (idx.get(name) or {}).get("hash")
         idx[name] = _entry(data, text, why)
         _write(k / ".index.json", json.dumps(idx))
         touch(pid)
-        return {"name": name, "size": len(data), "readable": bool(text), "text_chars": len(text)}
+        return {"name": name, "size": len(data), "readable": bool(text), "text_chars": len(text),
+                **({"replaced": True} if was and was != idx[name]["hash"] else {})}        # another paper stood under this name
 
 
 def knowledge_remove(pid: str, name: str) -> None:
@@ -554,63 +559,80 @@ def knowledge_path(pid: str, name: str) -> Path:
     return p
 
 
-_STOP = {"the", "and", "for", "with", "that", "this", "what", "when", "which", "who", "how", "are", "was", "you",
-         "your", "can", "will", "from", "have", "has", "not", "all", "any", "but", "our", "about", "into", "please"}
+def _scores(task: str, passages: list[str]) -> list[tuple[float, int]]:
+    """How much of the question each passage has: (weight, number of its words). Words of every script, by their stems (finder/language.py); a word that
+    few passages have says more than one that stands in all of them."""
+    from meshpool_harness.finder import language as L
+    asked = list(dict.fromkeys(frozenset(L.forms(w)) for w in L.words(task or "", asked=True) if not L.small(w)))
+    met: dict[str, frozenset] = {}                         # a piece of text between two spaces -> the asked words it has
+    found = []
+    for c in passages:
+        has: set = set()
+        for t in set(c.split()) if asked else ():
+            if t not in met:
+                stems = {f for w in L.words(t) for f in L.forms(w)}
+                met[t] = frozenset(k for k, forms in enumerate(asked) if forms & stems)
+            has |= met[t]
+        found.append(has)
+    n = [sum(k in has for has in found) for k in range(len(asked))]
+    return [(sum(math.log((len(passages) + 1) / n[k]) for k in sorted(has)), len(has)) for has in found]
 
 
-def _terms(t: str) -> set:
-    return {w for w in re.findall(r"[a-z0-9]{3,}", (t or "").lower()) if w not in _STOP}
-
-
-def knowledge_context(pid: str, task: str = "") -> str:
+def knowledge_context(pid: str, task: str = "", at: dict | None = None) -> str:
     """The knowledge part of a chat's first message: the file list with a line each, small files whole, and for
-    larger ones the passages that match the task. Deterministic for the same task (no clocks, sorted names)."""
+    larger ones the passages that match the task. Deterministic for the same task (no clocks, sorted names).
+    at: {name: the path of this chat's copy} (chat_files)."""
     d = _exists(pid)
     idx = _index(d)
     names = [n for n in sorted(idx, key=str.lower) if (d / "knowledge" / n).is_file()]
     if not names:
         return ""
-    lines = ["Files in this project's knowledge (the user added them for every chat here):"]
+    at = at or {}
+    lines = ["Files in this project's knowledge (the user added them for every chat here)"
+             + (". The whole file opens at the path behind its name:" if at else ":")]
     for n in names:
         e = idx[n]
-        lines.append(f"- {n}" + (f": {e['head']}" if e.get("head") else " (no text could be read from it)"))
-    budget = CTX_FILES
-    body = []
-    big = []
-    for n in names:
-        e = idx[n]
-        chunks = e.get("chunks") or []
-        if e.get("chars", 0) and e["chars"] <= CTX_WHOLE and budget > 0:
-            t = "\n\n".join(chunks)[:budget]
-            body.append(f"[{n}]\n{t}")
-            budget -= len(t)
-        else:
-            big += [(n, i, c) for i, c in enumerate(chunks)]
-    q = _terms(task)
-    if big and budget > 0:
-        scored = []
-        for n, i, c in big:
-            s = len(q & _terms(c)) if q else 0
-            scored.append((-s, n.lower(), i, n, c))
-        scored.sort()
-        picked = [x for x in scored if x[0] < 0] or scored[:2]
-        used = []
-        for _, _, i, n, c in picked:
-            if budget < 200:
-                break
-            c = c[:budget]
-            used.append((n, i, c))
-            budget -= len(c)
-        for n, i, c in sorted(used, key=lambda x: (x[0].lower(), x[1])):
-            body.append(f"[{n}, passage {i + 1}]\n{c}")
+        lines.append(f"- {n}" + (f" ({at[n]})" if n in at else "") + (f": {e['head']}" if e.get("head") else " (no text could be read from it)"))
+    small = {n for n in names if 0 < idx[n].get("chars", 0) <= CTX_WHOLE}
+    pool = [(n, i, c) for n in names for i, c in enumerate(["\n\n".join(idx[n].get("chunks") or [])] if n in small else idx[n].get("chunks") or [])]
+    score, words = zip(*_scores(task, [c for _, _, c in pool])) if pool else ((), ())
+    big = [k for k, x in enumerate(pool) if x[0] not in small]
+    hits = [k for k in big if score[k] > 0]
+    whole = sorted((k for k in range(len(pool)) if pool[k][0] in small), key=lambda k: (-score[k], k))
+    left, used = CTX_FILES, {}
+
+    def take(k: int, room: int) -> None:
+        nonlocal left
+        used[k] = pool[k][2][:room]
+        left -= len(used[k])
+    # small files whole. While a larger one has an answer too, its best passage keeps its room, and small files with less than
+    # half as many words of the question as that one take half of the room at most
+    most, best = max((words[k] for k in hits), default=0), max((score[k], len(pool[k][2])) for k in hits)[1] if hits else 0
+    for k in whole:
+        if left > 0 and (not hits or CTX_FILES - left + len(pool[k][2]) <= (CTX_FILES - best if 2 * words[k] >= most else CTX_FILES // 2)):
+            take(k, left)
+    hits = hits or big[:2]
+    had: dict[str, int] = {}
+    while hits and left >= 200:                            # the best passage first; each one a file has given makes its next count less
+        k = max(hits, key=lambda k: (score[k] / (1 + had.get(pool[k][0], 0)), -k))
+        hits.remove(k)
+        had[pool[k][0]] = had.get(pool[k][0], 0) + 1
+        take(k, left)
+    for k in whole:
+        if left > 0 and k not in used:
+            take(k, left)
+    if out := [pool[k][0] for k in sorted(whole) if k not in used]:
+        lines.append("There was no room here for the text of: " + ", ".join(out))
+    body = [f"[{pool[k][0]}" + ("" if pool[k][0] in small else f", passage {pool[k][1] + 1}") + f"]\n{used[k]}"
+            for k in sorted(used, key=lambda k: (pool[k][0] not in small, k))]
     return "\n".join(lines) + ("\n\n" + "\n\n".join(body) if body else "")
 
 
 # ---------- the text a project adds to a chat's first message ----------------------------------------------------------
 def context_parts(pid: str, task: str = "", instructions_on: bool = True, memory_on: bool = True,
-                  exclude=()) -> tuple[str, str]:
+                  exclude=(), at: dict | None = None) -> tuple[str, str]:
     """(instructions, background): the user's directions for this project, and the data (memory and knowledge) the
-    app puts inside the memory fence. Both may be empty."""
+    app puts inside the memory fence. Both may be empty. at: where this chat's copies of the files are."""
     try:
         d = _exists(pid)
     except (KeyError, ValueError):
@@ -629,7 +651,7 @@ def context_parts(pid: str, task: str = "", instructions_on: bool = True, memory
     mem = MS.project_text(pid, exclude) if memory_on else ""
     if mem:
         back.append("About this project:\n" + mem[-2500:])
-    k = knowledge_context(pid, task)
+    k = knowledge_context(pid, task, at)
     if k:
         back.append(k)
     return text, "\n\n".join(back)
@@ -657,6 +679,62 @@ def new_scratch(pid: str = "") -> str:
         except (KeyError, ValueError):
             pass
     return str(d.resolve())
+
+
+def _sha(p: Path) -> str:
+    try:
+        return hashlib.sha1(p.read_bytes()).hexdigest()[:16]
+    except OSError:
+        return ""
+
+
+def chat_files(pid: str, workdir: str, box, had: dict | None = None) -> tuple[dict, dict, str]:
+    """({name: path} of the project's files as this chat can open them, what it was given, what to tell the model). A chat in
+    a private folder has its copies in knowledge/ there (new_scratch). A chat that works in a linked folder gets them in
+    `box`, where its attachments are: nothing is put in the person's folder, and no other chat may read them.
+    `had`: what this gave back at the last message, {name: [the versions the chat was given]}. A file that changed in the
+    project since is copied again and a new one is added; a copy the chat itself changed, or removed, stays so."""
+    own = is_scratch(workdir)
+    to = (Path(workdir) if own else Path(box)) / "knowledge"
+    had = had if had and had.get("at") == str(to) else {}
+    if had and not own and had.get("pid") != pid:          # it left that project: what it was given goes (rebind_chat does the private folders)
+        for n, was in had["files"].items():
+            if _sha(to / n) in was:
+                (to / n).unlink(missing_ok=True)
+    given = had["files"] if had.get("pid") == pid else None
+    try:
+        k, idx = _kdir(pid), _index(_exists(pid))
+    except (KeyError, ValueError):
+        return {}, {}, ""
+    try:                                                   # no record: a copy is as old as its original, so older than the mark
+        begun = (Path(workdir) / ".project").stat().st_mtime_ns if own else time.time_ns()
+    except OSError:
+        begun = 0
+    files, changed, new, kept = dict(given or {}), [], [], []
+    for n, e in idx.items():
+        src, dst, was, h = k / n, to / n, files.get(n) or [], e.get("hash", "")
+        try:
+            a, b = src.stat(), dst.stat() if dst.is_file() else None
+            last, same = was[-1:] == [h], b is not None and (a.st_size, a.st_mtime_ns) == (b.st_size, b.st_mtime_ns)
+            if last and (b is None or same):
+                continue
+            here = h if same else _sha(dst)
+            if here and here != h and here not in was and (given is not None or b.st_mtime_ns > begun):
+                kept += [n] if given is not None and not last else []
+            elif here != h:
+                to.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+                (changed if here or was else new).append(n)
+            elif given is not None and not last:           # copied for a message that never went out
+                (changed if was else new).append(n)
+            files[n] = was if last else [*was, h][-8:]
+        except OSError:                                    # open in another program: the next message tries again
+            continue
+    said = " ".join(t + ", ".join(ns) + "." for t, ns in (
+        ("Changed since this chat was last given them, so what you read of them before is out of date: ", changed), ("New: ", new),
+        ("Changed in the project too, but left here as this chat made them: ", kept)) if ns)
+    return ({n: f"knowledge/{n}" if own else str(to / n) for n in idx if (to / n).is_file()}, {"at": str(to), "pid": pid, "files": files},
+            f"[meshpool] The files of this chat's project, in {'knowledge' if own else to}: {said}" if said else "")
 
 
 def rebind_chat(path: str, pid: str) -> None:
@@ -702,6 +780,58 @@ def moved_home(path) -> str:
         if here.is_dir() and not here.is_symlink():
             return str(here)
     return old
+
+
+_PATH_BEGINS = re.compile(r"""(?:^|(?<=["'`(])|(?<=\): )|(?<=, ))(?:[A-Za-z]:[\\/]|/)""")
+
+
+def moved_files(data: dict, sid: str) -> dict:
+    """A saved chat whose data folder was moved: what its messages say of its own attached files and its own folder becomes the
+    place they are at now (the chips opened nothing, and the model was given paths that are gone). Only this chat's id and its own
+    folder's name count, only where the old place is gone and the new one is there. What was saved on the disk isn't changed here."""
+    work = str(data.get("workdir") or "")
+    own = {("chats", Path(work).name): work} if is_scratch(work) else {}
+    own[("runs", "_uploads", f"chat-{sid}")] = str(C.runs_dir() / "_uploads" / f"chat-{sid}")
+    own = {k: v for k, v in own.items() if os.path.isdir(v) and not os.path.islink(v)}
+    texts: list[str] = []
+
+    def walk(x, put=None):
+        if isinstance(x, str):
+            if not any(k[-1] in x for k in own):
+                return x
+            texts.append(x)
+            return put(x) if put else x
+        if isinstance(x, dict):
+            new = {k: walk(v, put) for k, v in x.items()}
+            return new if any(new[k] is not v for k, v in x.items()) else x
+        if isinstance(x, list):
+            new = [walk(v, put) for v in x]
+            return new if any(a is not b for a, b in zip(new, x, strict=True)) else x
+        return x
+
+    parts = {k: data[k] for k in ("messages", "events") if isinstance(data.get(k), list)}
+    if own:
+        walk(parts)
+    gone: dict[str, str] = {}                              # the old place as it is written there -> the new one, written alike
+    for k, here in own.items():
+        tail = re.compile(r"[\\/]{1,2}" + r"[\\/]{1,2}".join(map(re.escape, k)) + r"(?![\w-])")
+        for t in texts:
+            for m in tail.finditer(t):
+                head = t[max(0, m.start() - 600):m.start()].rsplit("\n", 1)[-1]
+                at = [b.start() for b in _PATH_BEGINS.finditer(head)]
+                old = head[at[-1]:] + m.group(0) if at else ""
+                if not old or old in gone or old == here:
+                    continue
+                spelt = {old, unquote(old)}
+                with contextlib.suppress(ValueError):      # in a tool call's arguments: "C:\\\\Users", "\\u0645"
+                    spelt.add(json.loads(f'"{old}"'))
+                with contextlib.suppress(OSError, ValueError):
+                    if not any(os.path.lexists(s) for s in spelt):
+                        gone[old] = json.dumps(here)[1:-1] if "\\\\" in old or "\\u" in old else here
+    if not gone:
+        return data
+    rx = re.compile(r"(?<![\w/\\.~%-])(" + "|".join(map(re.escape, sorted(gone, key=len, reverse=True))) + r")(?![\w-])")
+    return {**data, **walk(parts, lambda s: rx.sub(lambda m: gone[m.group(1)], s))}
 
 
 def is_scratch(path: str) -> bool:
@@ -806,7 +936,7 @@ def migrate(extra_paths=()) -> list[dict]:
 
 def api_action(pid: str, b: dict) -> dict:
     """The /api/pj/<id> POST body (app and `meshpool projects`): update, delete, memory and knowledge actions."""
-    act = b.get("action", "update")
+    act, got = b.get("action", "update"), {}
     if act == "update":
         kw = {k: b[k] for k in ("name", "description", "instructions", "link", "pinned", "no_internet") if k in b}
         return update(pid, **kw)
@@ -821,9 +951,9 @@ def api_action(pid: str, b: dict) -> dict:
         memory_clear(pid)
     elif act == "knowledge_add":
         import base64
-        knowledge_add(pid, b.get("name", ""), base64.b64decode(b.get("data", "")))
+        got = knowledge_add(pid, b.get("name", ""), base64.b64decode(b.get("data", "")))
     elif act == "knowledge_remove":
         knowledge_remove(pid, b.get("name", ""))
     else:
         raise ValueError("Unknown project action.")
-    return detail(pid)
+    return dict(detail(pid), **({"replaced": got["name"]} if got.get("replaced") else {}))

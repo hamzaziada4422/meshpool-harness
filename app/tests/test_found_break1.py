@@ -35,9 +35,9 @@ def test_a_page_or_a_mail_does_not_overrule_the_figure_the_person_gives(tmp_path
     assert _before(tmp_path, files, asked) == ("", "")
 
 
-def test_their_own_table_that_says_something_else_is_still_told(tmp_path):
-    said, line = _before(tmp_path, {"accounts.csv": "Item,Amount\nRevenue,$5.2m\n"}, "Make a memo: revenue of $5.4m")
-    assert "does not match their own file" in said and "accounts.csv" in line
+def test_their_own_file_that_says_something_else_for_that_year_is_still_told(tmp_path):
+    said, line = _before(tmp_path, {"accounts.txt": "Revenue was $5.2m in 2025.\n"}, "Make a memo. Our revenue was $5.4m in 2025.")
+    assert "does not match their own file" in said and "accounts.txt" in line
 
 
 # ---------- K04 to K06: the look ----------------------------------------------------------------------------------------------------

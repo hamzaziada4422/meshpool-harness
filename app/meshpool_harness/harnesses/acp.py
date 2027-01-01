@@ -216,6 +216,8 @@ def _text_of(content) -> str:
 
 
 _OH_RESULT = re.compile(r"Tool: [\w.-]+\nResult:\n")
+# Codex's own ids carry the effort: "deepseek-v4.1-flash[medium]" is priced as deepseek-v4.1-flash
+_EFFORT = re.compile(r"\[(?:none|minimal|low|medium|high|xhigh|max)\]$")
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 PLAN_BLOCKED = {"edit", "execute", "delete", "move"}      # ACP tool kinds that change something
 # Claude Code refuses to start a chat when its command sandbox cannot run here (ACPAgent._claude_meta asks for that).
@@ -654,6 +656,7 @@ class ACPAgent:
         if self._p and self._p.poll() is None:
             return False
         m = self.manifest
+        self._in_config = self.model if m.get("models") == "meshpool" else None      # what the settings written below name
         from meshpool_harness.harnesses import unsupported
         if m.get("builtin") and unsupported(m.get("id", "")):    # Claude Code, or the app's own npx/uvx is missing
             raise ACPError(unsupported(m["id"]))
@@ -731,22 +734,35 @@ class ACPAgent:
                     raise ACPError(why) from None
             raise
 
-    def _install_failed(self, cmd: str) -> str:
-        """An agent installed on first use (npx, uvx) whose download failed: what to tell the user, else ""."""
-        from meshpool_harness.agent import mcp as M
+    def _log_tail(self, wait: float) -> tuple[Path, str]:
+        """The agent's log file and the end of what this start wrote there. `wait`: seconds for its last lines to arrive."""
         th = getattr(self, "_err_thread", None)
         if th is not None:
-            th.join(3)                         # the runner's last lines reach the log after it exits
+            th.join(wait)                      # the runner's last lines reach the log after it exits
+        p = C.runs_dir() / "harness-logs" / f"{self.manifest.get('id', 'acp')}.log"
         try:
-            p = C.runs_dir() / "harness-logs" / f"{self.manifest.get('id', 'acp')}.log"
             with open(p, "rb") as f:
                 f.seek(0, 2)
                 end = f.tell()
                 start = getattr(self, "_log_from", 0)
                 f.seek(max(start if start <= end else 0, end - 16000))
-                tail = f.read().decode("utf-8", "replace")
+                return p, f.read().decode("utf-8", "replace")
         except OSError:
-            return ""
+            return p, ""
+
+    def _ended(self, how: str) -> str:
+        """The sentence for an agent that is gone: its own last words when they are short, and where its log is. "Buddy exited. See
+        runs/harness-logs/buddy.log" left "quota used up for this month" in a file the person had to find."""
+        from meshpool_harness.harnesses import hide_keys
+        p, tail = self._log_tail(1)
+        last = next((x for x in reversed([_ANSI.sub("", x).strip() for x in tail.splitlines()]) if x), "")
+        last = hide_keys(last, self.manifest, self) if len(last) <= 200 else ""
+        return f"{self.manifest.get('name', 'The harness')} {how}{': ' + last.rstrip('.') if last else ''}. Its log is {p}"
+
+    def _install_failed(self, cmd: str) -> str:
+        """An agent installed on first use (npx, uvx) whose download failed: what to tell the user, else ""."""
+        from meshpool_harness.agent import mcp as M
+        tail = self._log_tail(3)[1]
         if not M.download_failed({"command": cmd}, tail):
             return ""
         name = self.manifest.get("name", "This agent")
@@ -822,7 +838,7 @@ class ACPAgent:
                 self._p.stdin.write((json.dumps(obj) + "\n").encode("utf-8"))
                 self._p.stdin.flush()
         except (BrokenPipeError, OSError, ValueError, AttributeError):
-            raise ACPError(f"{self.manifest.get('name', 'The harness')} stopped. Its log is in runs/harness-logs.")
+            raise ACPError(self._ended("stopped"))
 
     def _request(self, method: str, params: dict, timeout: float | None = None) -> dict:
         with self._cv:
@@ -833,8 +849,7 @@ class ACPAgent:
         with self._cv:
             while rid not in self._pending:
                 if not self._alive:
-                    raise ACPError(f"{self.manifest.get('name', 'The harness')} exited. "
-                                   f"See runs/harness-logs/{self.manifest.get('id', 'acp')}.log")
+                    raise ACPError(self._ended("exited"))
                 if end and time.time() > end:
                     raise ACPError(f"No reply to {method} within {int(timeout)} s.")
                 if method == "session/prompt" and not getattr(self, "_serving", 0) and self._idle_s() and \
@@ -1509,9 +1524,22 @@ class ACPAgent:
         if self.acp_session and self._p and self._p.poll() is None:
             self._apply_model()
 
+    def _runs_on(self) -> str:
+        """The model this chat's calls are made with, as far as meshpool knows: the chosen one when the agent took it or meshpool
+        wrote it into the agent's settings, else what the agent says it is on; "" for one that refused and says nothing. An agent
+        with an account of its own was shown with the chat's model, and its price."""
+        from meshpool_harness import providers as PV
+        now, bare = str(getattr(self, "model_now", None) or ""), PV.split(self.model)[1] if self.model else ""
+        if now:
+            return self.model if bare and (now == bare or now.endswith(("/" + bare, ":" + bare))
+                                           or now.startswith((bare + "[", bare + "/"))) else _EFFORT.sub("", now)
+        return getattr(self, "_in_config", self.model) or "" if self.manifest.get("models") == "meshpool" else ""
+
     def current_model(self) -> str:
-        if self.model:
+        if self.model and (not self.acp_session or self.model == "default"):      # not started: the one it will be asked to take
             return self.model
+        if self._runs_on():
+            return self._runs_on()
         if self.manifest.get("models") == "meshpool":
             from meshpool_harness import providers as PV
             return os.environ.get("MH_MODEL") or PV.DEFAULT_MODEL
@@ -1553,9 +1581,7 @@ class ACPAgent:
                 self._cost_seen = self._cost_now
             from meshpool_harness import providers as PV
             base = PV.price_base(self.manifest, self.model)
-            # Codex's own ids carry the effort: "deepseek-v4.1-flash[medium]" is priced as deepseek-v4.1-flash
-            model = re.sub(r"\[(?:none|minimal|low|medium|high|xhigh|max)\]$", "", str(
-                getattr(self, "model_now", None) or self.model or (PV.configured_model() if base else hid)))
+            model = _EFFORT.sub("", str(self._runs_on() or (PV.configured_model() if base else hid)))
             USAGE.record(model, (r.get("usage") if isinstance(r, dict) else None) or None, base=base,
                          source=f"external:{hid}", task=self.usage_task or None, extra=extra,
                          request_chars=len(prompt_text), reply_chars=len(final_text))
@@ -1708,9 +1734,9 @@ class ACPAgent:
             if stop == "cancelled" or self._stop:
                 self._emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})
             elif stop in ("max_tokens", "max_turn_requests"):
-                self._emit({"type": "status", "text": f"The harness stopped early ({stop.replace('_', ' ')})."})
+                self._emit({"type": "status", "text": f"{self.manifest.get('name', 'The harness')} stopped early ({stop.replace('_', ' ')})."})
             elif stop == "refusal":
-                self._emit({"type": "error", "text": "The harness refused this request."})
+                self._emit({"type": "error", "text": f"{self.manifest.get('name', 'The harness')} refused this request."})
         except ACPStopped:
             self._flush_text()
             self._emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})

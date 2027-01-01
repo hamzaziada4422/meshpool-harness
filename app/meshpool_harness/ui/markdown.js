@@ -240,12 +240,21 @@ function mdMath(s, i, max = s.length) {
   const tex = s.slice(i + 1, q);
   return /\s$/.test(tex) || /[A-Za-z0-9$]/.test(s[q + 1] || " ") || !mdFormula(tex) ? null : got(tex, q + 1, false);
 }
-// The path, inside the chat's folder, of a file a reply names in ![..](..) or [..](..); "" for anything else. An address
-// written as file:///... or with %20 for a space is read as the file's path.
+// An address in a reply as a file's path: written as file:///... or with %20 for a space it is that path too.
+function mdPlain(src) {
+  const p = String(src).trim().replace(/^file:\/\/(localhost)?(?=\/)/i, "").replace(/(\.\w{1,6})#page=\d+$/i, "$1");      // the page a link opens a PDF at
+  if (/%[0-9a-f]{2}/i.test(p)) { try { return decodeURIComponent(p); } catch (e) { /* not an encoded address: kept as written */ } }
+  return p;
+}
+// A link by its full path to a file attached to this chat, which is kept outside the chat's folder: {root, p}, or null.
+function mdAtt(src) {
+  const o = typeof attTarget === "function" ? attTarget(mdPlain(src).replace(/^\/(?=[A-Za-z]:[\\/])/, "")) : {root: ""};
+  return o.root && ownAtt(o) && !o.path.split("/").some(x => x === "..") ? {root: o.root, p: o.path} : null;
+}
+// The path, inside the chat's folder, of a file a reply names in ![..](..) or [..](..); "" for anything else.
 function mdPath(src) {
   const root = typeof curRoot === "function" ? curRoot() : "";
-  let p = String(src).trim().replace(/^file:\/\/(localhost)?(?=\/)/i, "");
-  if (/%[0-9a-f]{2}/i.test(p)) { try { p = decodeURIComponent(p); } catch (e) { /* not an encoded address: kept as written */ } }
+  let p = mdPlain(src);
   p = p.replace(/\\/g, "/").replace(/^\/([A-Za-z]:\/)/, "$1").replace(/^\.\//, "");
   if (!root) return "";
   const r = root.replace(/\\/g, "/").replace(/\/$/, "");
@@ -276,11 +285,11 @@ function mdIt() {
   m.inline.ruler.before("link", "file", (st, quiet) => {
     if (st.src[st.pos] !== "[" && st.src[st.pos] !== "!") return false;
     MD_FILE_RX.lastIndex = st.pos; const r = MD_FILE_RX.exec(st.src), pic = st.src[st.pos] === "!"; if (!r || st.pos + r[0].length > st.posMax) return false;
-    const p = mdPath(r[2] || r[3]); if (!p || pic && !IMG_EXT_RX.test(p)) return false;
+    const at = pic ? null : mdAtt(r[2] || r[3]), p = at ? at.p : mdPath(r[2] || r[3]); if (!p || pic && !IMG_EXT_RX.test(p)) return false;
     if (!quiet && pic) st.push("file_pic", "", 0).meta = {p, alt: r[1]};
     else if (!quiet) {
       const max = st.posMax, end = st.pos + r[0].length;
-      st.push("file_open", "", 1).meta = {p}; st.posMax = st.pos + 1 + r[1].length; st.pos++; st.md.inline.tokenize(st); st.push("file_close", "", -1);
+      st.push("file_open", "", 1).meta = {p, root: at?.root}; st.posMax = st.pos + 1 + r[1].length; st.pos++; st.md.inline.tokenize(st); st.push("file_close", "", -1);
       st.pos = end; st.posMax = max; return true;
     }
     st.pos += r[0].length; return true;
@@ -372,7 +381,7 @@ function mdIt() {
   }, {alt});
   m.core.ruler.push("finish", mdFinish);
   mdRules(m.renderer.rules, m);
-  DOMPurify.addHook("uponSanitizeAttribute", (n, e) => { if (e.attrName === "data-mermaid" || e.attrName === "data-open") e.forceKeepAttr = true; });     // kept to the letter
+  DOMPurify.addHook("uponSanitizeAttribute", (n, e) => { if (e.attrName === "data-mermaid" || e.attrName === "data-open" || e.attrName === "data-root") e.forceKeepAttr = true; });     // kept to the letter
   return MDI = m;
 }
 // After the text is read: "- [x]" boxes, and the side each list, quote, table and fold reads from, by its first letter
@@ -445,7 +454,7 @@ function mdRules(R, m) {
   R.maths_block = (tk, i) => mdMathHTML(tk[i].meta, "div");
   R.image = (tk, i, o, env, self) => mdWebPic(self.renderInlineAsText(tk[i].children || [], o, env), tk[i].attrGet("src"));
   R.file_pic = (tk, i) => mdFilePic(tk[i].meta.alt, tk[i].meta.p);
-  R.file_open = (tk, i) => { const p = esc(tk[i].meta.p); return `<button type="button" class="flink" data-open="${p}" title="${esc(T("chat.open_file", {name: tk[i].meta.p}))}"><i data-ic="files"></i>`; };
+  R.file_open = (tk, i) => { const {p, root} = tk[i].meta; return `<button type="button" class="flink" data-open="${esc(p)}"${root ? ` data-root="${esc(root)}"` : ""} title="${esc(T("chat.open_file", {name: root ? p.split("/").pop() : p}))}"><i data-ic="files"></i>`; };
   R.file_close = () => "</button>";
   R.task_box = (tk, i) => `<input type="checkbox" disabled${tk[i].meta.on ? " checked" : ""}>`;
   R.table_open = (tk, i, o, env, self) => { const d = tk[i].attrGet("dir"); return `<div class="tblw"${d ? ` dir="${d}"` : ""}>${self.renderToken(tk, i, o)}`; };

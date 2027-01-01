@@ -38,6 +38,12 @@ class FinishFaultsMixin:
     def _finish_faults(self, g: dict, final: str, turn: dict, tools_off: bool) -> tuple[bool, str]:
         """(True, final) when the faults went back to the model, else (False, final with the plain sentences for the
         person that belong to what is left)."""
+        if self._folder_away():                 # every check below reads the folder, and one asked for the person's file to be made again
+            from meshpool_harness.agent.picture_rule import say
+            self._folder_gone = True
+            line = "\n\n" + say(self, "work.folder_away")
+            self._add_note(final + line, line)
+            return False, final + line
         n = g.get("faults_n", 0)
         may = n < TOLD_AT_MOST and not tools_off
         found: list = []                       # (name, text) in the order they are told
@@ -55,7 +61,8 @@ class FinishFaultsMixin:
                 if once and n:
                     continue
                 try:
-                    text = check(g, final)
+                    with _c()._only_ours(lambda p: self._not_ours(p, g.get("t0", 0))):
+                        text = check(g, final)
                 except (_c().Interrupted, KeyboardInterrupt, _c().usage.BudgetExceeded):
                     raise
                 except Exception as e:  # noqa: BLE001 - a check that cannot run finds nothing and never stops a turn
@@ -135,7 +142,7 @@ class FinishFaultsMixin:
     # ---- the checks --------------------------------------------------------------------------------------------------
     def _claimed_not_there(self, g: dict, final: str, tools_off: bool) -> list:
         """The files the reply says were made and that are not on disk (core/deliver.py)."""
-        if os.environ.get("MH_FILE_CLAIM_CHECK", "1") == "0" or tools_off or not final.strip():  # 0 lets a reply name a file that is not on disk
+        if os.environ.get("MH_FILE_CLAIM_CHECK", "1") == "0" or tools_off or self.plan or not final.strip():  # a plan names what it will make; 0 lets a reply name a file that is not on disk
             return []
         from meshpool_harness.agent import picture_rule as PRULE
         from meshpool_harness.core import deliver as DL
@@ -146,12 +153,14 @@ class FinishFaultsMixin:
         from meshpool_harness import config as C
         box = next(iter(C.upload_roots(self.id)), None) if getattr(self, "id", "") else None     # this chat's attachments
         made, theirs = DL.verified(wrote, self.root)[0], []
-        gone = DL.claims_missing(final, self.root, made, asked)
+        cp = getattr(self, "checkpoint", None)            # "third.txt is deleted", as asked, went back as a file to make
+        as_left = cp.turn_left() if cp is not None else {}
+        gone = DL.claims_missing(final, self.root, made, asked, turn=as_left)
         if gone:
             given = DL.given_names((DL.strings(m.get("content")) for m in self.messages if m.get("role") == "user"), box)
             given -= {DL._loose(str(w)) for w in wrote}
             calls = "\n".join(DL.strings(m.get("tool_calls")) for m in self.messages if m.get("tool_calls"))
-            left = DL.claims_missing(final, self.root, made, asked, float(getattr(self, "_turn_started", None) or 0), given=given, calls=calls)
+            left = DL.claims_missing(final, self.root, made, asked, float(getattr(self, "_turn_started", None) or 0), given=given, calls=calls, turn=as_left)
             theirs = [n for n in gone if n not in left]
         g["only_theirs"] = theirs if theirs and not (made or final.rstrip().endswith(("?", "\u061f"))) else []
         gone = [n for n in gone if n not in theirs]       # the person's own file is there, wherever it is kept
@@ -228,11 +237,16 @@ class FinishFaultsMixin:
             return ""
         from meshpool_harness.agent.honesty import attached
         ask, root, t0 = getattr(self, "_asked_text", ""), self.root, g.get("t0", 0)
+        there = getattr(getattr(self, "checkpoint", None), "was_there", None)
+
+        def drawn(check):                                     # a deck the turn only copied or renamed has its faults from before
+            with c._only_ours(lambda p: self._not_ours(p, t0) or bool(there) and there(p, unchanged=True)):
+                return check()
         chat = str(getattr(getattr(self, "mcp", None), "chat", "") or "") or str(getattr(self, "id", "") or "")
         checks = [lambda: c._slide_count_miss(ask, root, t0), lambda: c._total_row_miss(ask, root, t0),
-                  lambda: c._template_format_miss(ask, root, t0), lambda: c._off_slide_miss(root, t0, chat, attached(self.messages)),
+                  lambda: c._template_format_miss(ask, root, t0), lambda: drawn(lambda: c._off_slide_miss(root, t0, chat, attached(self.messages))),
                   lambda: c._unchanged_output_miss(ask, root, t0), lambda: c._volatile_date_miss(ask, root, t0)] if direct else []
-        checks += [lambda: c._docx_hidden_text_miss(ask, root, t0), lambda: c._pptx_orphan_slides_miss(root, t0)]
+        checks += [lambda: c._docx_hidden_text_miss(ask, root, t0), lambda: drawn(lambda: c._pptx_orphan_slides_miss(root, t0))]
         return "\n\n".join(x for x in (check() for check in checks) if x)
 
     def _book_figures_fault(self, g: dict, final: str) -> str:
@@ -243,8 +257,10 @@ class FinishFaultsMixin:
         off = [r for r in _c()._check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None), self.messages) if r["off"]]
         maybe = [f"{r['doc']}: {', '.join(r['off'][:8])}" for r in off if r.get("kind", "figures_match") == "figures_match"]
         NOTE.note(self, NOTE.OPINION, "figures of a document in no cell", "; ".join(maybe))
-        proved = [x for r in off if r.get("kind", "figures_match") != "figures_match" for x in r["off"][:6]]
-        return "These do not check out: " + "; ".join(proved[:10]) + ". Fix what is wrong." if proved else ""
+        other = [r for r in off if r.get("kind", "figures_match") != "figures_match"]
+        proved = [x for r in other if not r.get("maybe") for x in r["off"][:6]]
+        said = ["These do not check out: " + "; ".join(proved[:10]) + ". Fix what is wrong."] if proved else []
+        return " ".join(said + [x for r in other if r.get("maybe") for x in r["off"]])       # what could not be compared says so itself
 
     def _left_behind(self, g: dict, final: str) -> list:
         from meshpool_harness.agent import left_behind as LB

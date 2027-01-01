@@ -909,6 +909,29 @@ def show_num(s: str) -> str:
     return N.digits(s or "").replace("،", ",").replace("−", "-").strip()
 
 
+def _read_once(p: PageData) -> tuple[int, int]:
+    """(numbers that one reading gave and no total on the page proves, all numbers). A line that is the sum of the lines
+    above it is a total whatever it is called; without a name for a total it has to be large and add up exactly, and a
+    small one (3 = 1 + 2) has to be called one."""
+    st = stmt_of(p)
+    proved: set = set()
+    for i, r in enumerate(st.rows):
+        for c, v in enumerate(r.vals):
+            js = SC.foot_members(st.rows, i, c, tight=True) if v else None
+            off = abs(sum(st.rows[j].vals[c] or 0 for j in js) - v) if js and len(js) >= 2 else None
+            if off is not None and (off < 0.01) + (abs(v) >= 1000) + (SC.row_kind(r) == "total") >= 2:
+                proved |= {(j, c) for j in (*js, i)}
+    nums = [(i, c, cell) for i, r in enumerate(p.rows) for c, cell in enumerate(r.cells) if cell.reads and st.rows[i].vals[c]]
+    return sum(1 for i, c, cell in nums if cell.status == "single" and (i, c) not in proved), len(nums)
+
+
+def _once_line(once: int, total: int) -> str:
+    if not once:
+        return ""
+    # what was done, and no more: a sum across a row or a running balance may confirm them, and nobody has looked at that here
+    return ("" if once == total else f"{once} of {total} numbers ") + "read once, not confirmed by a sum that meshpool checked"
+
+
 def summarize(p: PageData) -> str:
     n_unsure = sum(1 for _ in p.unsure_cells())
     total = sum(1 for r in p.rows for c in r.cells if c.reads)
@@ -919,8 +942,11 @@ def summarize(p: PageData) -> str:
         how.append("read by local text reading only")
     if any("again" in h for h in p.how):
         how.append("looked at again")
+    once = _once_line(*_read_once(p))
     if n_unsure:
-        tail = f"{n_unsure} number{'s' if n_unsure != 1 else ''} unsure: shown with both readings" if n_unsure else ""
+        tail = f"{n_unsure} number{'s' if n_unsure != 1 else ''} unsure: shown with both readings" + (f"; {once}" if once else "")
+    elif once:
+        tail = once
     else:
         fails = [f for f in p.findings]
         tail = "all numbers check" if total and not fails else ("the numbers could not be checked" if not total else "all numbers read; see notes below")
@@ -950,6 +976,8 @@ def markdown(p: PageData) -> str:
                     cells.append(show_num(c.pick))
             fl = "; ".join(dict.fromkeys(flags))
             lines.append(f"| {r.label.replace('|', '/')} | " + " | ".join(cells) + f" | {fl} |")
+    if years := [h for h in p.how if h.startswith(("the years above", "the title names"))]:
+        lines += ["", "Years: " + "; ".join(years) + "."]
     if p.findings:
         lines.append("")
         lines.append("Checks: " + "; ".join(dict.fromkeys(p.findings)) + ".")
@@ -1321,9 +1349,14 @@ def _years_of(p: PageData) -> tuple:
     return tuple(y for y in (N.year_of(h) for h in p.columns) if y)
 
 
-def _title_year(p: PageData):
-    ys = [int(y) for y in re.findall(r"(?<!\d)(?:19|20)\d\d(?!\d)", N.digits(p.title or ""))]
-    return max(ys) if ys else None
+def _title_years(p: PageData) -> list:
+    return [int(y) for y in re.findall(r"(?<!\d)(?:19|20)\d\d(?!\d)", N.digits(p.title or ""))]
+
+
+def _title_has_pair(p: PageData, want: tuple, turned: bool = False) -> bool:
+    """The title names the two years of the columns side by side, newest first ("2025 and 2024"); `turned`: "2024/2025" too."""
+    t, two = N.digits(p.title or ""), want[:2]
+    return len(two) == 2 and any(re.search(rf"(?<!\d){a}\W*[^\W\d]{{0,3}}\W*{b}(?!\d)", t) for a, b in [two, two[::-1]][:1 + turned])
 
 
 def _shift_years(p: PageData, mine: tuple, to: tuple, why: str) -> None:
@@ -1337,9 +1370,11 @@ def _shift_years(p: PageData, mine: tuple, to: tuple, why: str) -> None:
 
 
 def _reconcile_years(ps: list) -> None:
-    """The year headings of a statement can be read a year (or two) off, in every column the same way. The page's own title
-    says which year the statement is for, and the statements of one report share their years; where they agree with each
-    other and not with the headings, the headings are set to the years they give, and the page says so."""
+    """The year headings of a statement can be read a year (or two) off, in every column the same way. The statements of one report
+    share their years; where two others agree with each other and not with the headings, the headings are set to the years they give,
+    and the page says so. A title moves them only when two others agree with it, or when it names both years side by side and one other
+    does: a year in it may be the one the accounts were approved, issued or planned in ("approved by the board in March 2026" over
+    2025 and 2024), and one other page with that year may be a budget. Else the page keeps its headings and notes both."""
     from collections import Counter
     stm = [p for p in ps if p.kind in ("pl", "bs", "cf") and len(_years_of(p)) >= 1]
     if not stm:
@@ -1355,16 +1390,26 @@ def _reconcile_years(ps: list) -> None:
         mine = newest_first(p)
         if len(mine) < 1:
             continue
-        ty = _title_year(p)
-        if ty is not None and ty != mine[0] and 1 <= abs(ty - mine[0]) <= 3 and (not common or common[0] == ty):
+        named = _title_years(p)
+        ty = max(named, default=None)
+        others = [newest_first(o) for o in stm if o is not p]
+        pair = any(o != mine and _title_has_pair(p, o, o == common) for o in others)
+        # the title and the headings agree: a later year behind theirs is a budget's, or the one the accounts were approved in
+        if named and (ty == mine[0] or mine[0] in named[:named.index(ty)] and not pair):
+            continue
+        if ty is not None and abs(ty - mine[0]) <= 3 and (not common or common[0] == ty):
             want = tuple(ty - k for k in range(len(mine))) if all(mine[k] == mine[0] - k for k in range(len(mine))) else None
-            if want and (not common or want == common):
-                _shift_years(p, mine, want, "to match the year in the page title")
+            if want and (want == common or want in others and _title_has_pair(p, want)):
+                _shift_years(p, mine, want, "to match the year in the page title and another statement")
                 continue
         if common and mine != common and len(mine) == len(common):
             delta = common[0] - mine[0]
-            if delta and abs(delta) <= 3 and all(b - a == delta for a, b in zip(mine, common)) and (ty is None or ty != mine[0]):
+            if delta and abs(delta) <= 3 and all(b - a == delta for a, b in zip(mine, common)):
                 _shift_years(p, mine, common, "to match the other statements")
+                continue
+        if ty is not None:
+            note = f"the title names {ty} and the columns " + " and ".join(map(str, mine)) + "; the columns are kept as printed"
+            p.how += [] if note in p.how else [note]
 
 
 def _align_headings(p: PageData) -> None:
@@ -1718,8 +1763,10 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
     n_unsure = sum(1 for _ in doc.unsure())
     if doc.pages:
         done = len(doc.pages)
-        doc.notes.append(f"meshpool read {done} scanned page{'s' if done != 1 else ''} and checked the numbers"
-                         + (f"; {n_unsure} number{'s are' if n_unsure != 1 else ' is'} unsure and shown with both readings." if n_unsure else "."))
+        once, total = (sum(x) for x in zip(*(_read_once(p) for p in doc.all_pages())))
+        doc.notes.append(f"meshpool read {done} scanned page{'s' if done != 1 else ''}" + (" and checked the numbers" if once < total or not total else "")
+                         + (f"; {n_unsure} number{'s are' if n_unsure != 1 else ' is'} unsure and shown with both readings" if n_unsure else "")
+                         + (f"; {_once_line(once, total)}." if once else "."))
     return doc
 
 

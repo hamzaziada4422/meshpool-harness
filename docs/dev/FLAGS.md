@@ -212,7 +212,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_FIGURE_CHECK` | `1` | `agent/core.py`, `agent/keyfigures.py` | 0 turns off the check of key figures in the final reply (value per share, WACC, IRR, ...) against the recalculated workbook. |
 | `MH_FIGURE_RECALC` | `1` | `agent/keyfigures.py` | 0: the key-figure check reads the workbook's cached values instead of recalculating a copy with LibreOffice first. |
 | `MH_FIGURE_RECALC_S` | `90` | `agent/keyfigures.py` | Seconds the key-figure check waits for LibreOffice to recalculate the workbook before it uses the cached values (default 90). |
-| `MH_FILE_CLAIM_CHECK` | `1` | `agent/finish_faults.py` | 0 lets a reply name a file that is not on disk |
+| `MH_FILE_CLAIM_CHECK` | `1` | `agent/finish_faults.py` | a plan names what it will make; 0 lets a reply name a file that is not on disk |
 | `MH_FILE_NET` | `1` | `file_net.py` | When a request for a workbook, document or PDF ends with no file saved, an outside agent is asked once more, then meshpool saves the reply as the file... |
 | `MH_FINISH_CHECK` | `0` | `agent/core.py`, `agent/critic.py`, `agent/finish_faults.py` and 2 more | MH_FINISH_CHECK=1: re-check each requirement before the answer |
 | `MH_FINISH_CRITIC` | empty | `agent/critic.py` | 1: the finish check (no file changed, or code changed after the last test) runs on every code task. 0: never. Unset: long tasks. |
@@ -500,7 +500,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_STREAM` | `1` | `agent/core.py`, `cli.py`, `core/wire.py` | The benchmarked flag set for the code and browser engines of `meshpool run` (run C in docs/BENCHMARKS.md). |
 | `MH_STREAM_FIRST_S` | `300` | `core/wire.py`, `engines/forge/build.py` | longer wait for the first token |
 | `MH_STREAM_IDLE_S` | `120` | `core/wire.py`, `engines/forge/build.py` | Seconds a streamed reply may go quiet before it is stopped (default 60, 120 for ChatGPT). |
-| `MH_STRICT_MCP` |  | `agent/mcp.py`, `cli.py` | --strict-mcp-config: this run's servers and meshpool's own |
+| `MH_STRICT_MCP` |  | `agent/mcp.py`, `agent/tui_session.py`, `cli.py` | --strict-mcp-config: this run's servers and meshpool's own |
 | `MH_STUCK_NOTE` | `1` | `agent/core.py`, `agent/stuck.py` | 0: no note on a check that fails the same way after an edit. By default the tool result says the edit missed the cause. |
 | `MH_STUCK_PATTERNS` | `1` | `agent/agent_guards.py` | 0 turns off refusals for calls that continue a known stuck pattern. |
 | `MH_STUCK_STEPS` | `36` | `agent/agent_guards.py` | Steps with no progress in a code chat before the next reply has tools off (default 36). |

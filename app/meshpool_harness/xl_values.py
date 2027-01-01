@@ -408,6 +408,7 @@ def link_text_refs(path) -> list[str]:
     path = Path(path)
     if _open_elsewhere(path):
         return []
+    key = _key(path)
     changed: list[str] = []
     tmp = path.with_name(path.name + f".meshpool-link-{os.getpid()}.tmp")
     try:
@@ -452,6 +453,8 @@ def link_text_refs(path) -> list[str]:
                 for info in zin.infolist():
                     data = new_parts[info.filename].encode("utf-8") if info.filename in new_parts else zin.read(info.filename)
                     zout.writestr(info, data)
+        if _key(path) != key:                            # saved by somebody else meanwhile: that file stays
+            return []
         os.replace(tmp, path)
         return changed
     except Exception:  # noqa: BLE001 - the file stays as it was
@@ -522,6 +525,8 @@ def fill(path, timeout: float = 25, before: bytes | None = None, notes: list | N
                         if k:
                             data, n = xml.encode("utf-8"), n + k
                     zout.writestr(info, data)
+        if n and _key(path) != key:                      # saved by somebody else while this was worked out: that file stays
+            return 0
         if n:
             os.replace(tmp, path)
             _done(_key(path))

@@ -339,7 +339,34 @@ def undo_note(r: dict, replies: int = 1, files: bool = True) -> str:
         out.append(f"These files are gone and could not be brought back: {gone}.")
     if not (restored or deleted or kept or gone):
         out.append("No files were changed back.")
-    return " ".join(out)
+    return " ".join(out) + _old_scripts(r)
+
+
+def _old_scripts(r: dict) -> str:
+    """Undo and Try again put a file back, not the script that made it: the model ran it once more for another change, and the
+    table the person had thrown out was in the deck again."""
+    if not any(str(p).lower().endswith((".pptx", ".xlsx", ".xlsm", ".docx", ".pdf")) for p in r.get("restored") or []):
+        return ""
+    return (" Scripts you wrote in $TMPDIR were not put back and can still hold what was undone: change the restored file itself, "
+            "or bring the script in line with it before you run it again.")
+
+
+def rewound_note(r: dict) -> str:
+    """The note after Try again, Edit or Rewind, for an office file that went back; "" for none."""
+    more = _old_scripts(r)
+    return undo_note({k: v for k, v in r.items() if k == "restored"}).replace(
+        "The user undid your previous reply.", "The user went back to before an earlier reply of yours, which is no longer in this chat.") if more else ""
+
+
+def add_undo_note(sid: str, note: str) -> None:
+    """Keep a note about what was undone for the chat's next message, after one that still waits."""
+    if not note:
+        return
+    try:
+        old = str(read_meta(sid).get("undo_note") or "")
+        write_meta(sid, undo_note=(old + " " + note).strip() if old else note)
+    except Exception as _e:  # noqa: BLE001 - a note never breaks Undo
+        swallowed(_e, "ui.agent_api.add_undo_note")
 
 
 def _undo_reasons(r: dict) -> dict:
@@ -413,6 +440,10 @@ def undo_message(r: dict) -> tuple[str, str]:
         msg = "Undone. No files were put back."
     else:
         msg = "Undone. No files in this chat's folder had changed."
+    opened = once(r.get("open") or [])
+    if opened:
+        msg += (f" {names(opened)} {'looks' if len(opened) == 1 else 'look'} open in another program: close {'it' if len(opened) == 1 else 'them'} "
+                "there without saving, or the next save brings the undone change back.")
     gone = set(once(r.get("gone") or []))
     lost, kept = [p for p in kept if p in gone], [p for p in kept if p not in gone]      # not there any more: "kept as it is" is not true of them
     if lost:
@@ -1545,9 +1576,13 @@ class Session:
             start = max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0)
             turn = evs[start:]
             root = Path(self.workdir)
-            seen = DL.paths_in_events(turn, root) + DL.changed_since(self.__dict__.get("_fs_mark"), root)
             reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
             asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
+            from meshpool_harness.ui import bundle_whose as BW     # what a colleague saved here meanwhile is not the turn's
+            new_here = DL.changed_since(self.__dict__.get("_fs_mark"), root)
+            wrote, carded = BW.turns_own(self, turn, new_here, reply)
+            seen = DL.paths_in_events(turn, root) + [r for r in new_here if r in carded]
+            not_ours = set(new_here) - carded
             also = [] if getattr(self, "kind", "") == "code" else DL.also_named(self.__dict__.get("_fs_mark"), root, reply)
             good, bad = DL.verified(seen + DL.shown(turn, reply, root, asked), root, also=also)   # a deck shown as pictures: the file too
             from meshpool_harness.ui import workbench as _WB
@@ -1558,6 +1593,8 @@ class Session:
                                             and Path(str(g["path"])).name.lower() not in named)]
             good = [g for g in good if not DL.OFFICE_PART_RX.search(str(g["path"]).replace("\\", "/"))]
             DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
+            for g in good:                           # a step read it, and somebody else saved it since: not this turn's work
+                g["new"] = g["new"] and not (g["inside"] and g["path"] in not_ours)
             if getattr(self, "kind", "") != "code":
                 good = DL.without_side_files(good, reply, asked)
                 DL.mark_named(good, reply, asked)
@@ -1576,7 +1613,12 @@ class Session:
                                                    if os.path.isabs(str(b["path"])) else str(b["path"]), re.I)
                    and not DL._INTERNAL_RX.search(str(b["path"])) and not DL.only_scratch(str(b["path"]), turn, named)]
             told = {Path(str(b["path"])).name.lower() for b in bad}              # each file is named once
-            missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before, past, given, calls) if Path(m).name.lower() not in told]
+            as_left = self.cp.turn_left() if self.__dict__.get("cp") else {}
+            missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before, past, given, calls, as_left) if Path(m).name.lower() not in told]
+            if any(e.get("plan") for e in turn if e.get("type") == "user"):
+                missing = []                         # a plan names the file it will make
+            if getattr(getattr(self, "agent", None), "_folder_gone", False):
+                bad = missing = []                   # the folder's drive went away: the reply says it, and nothing is to be made again
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
                 from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
                 said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")
@@ -1587,19 +1629,27 @@ class Session:
                     fp = Path(str(g.get("abs") or (root / g["path"])))
                     if t0 is None or not fp.is_file() or fp.stat().st_mtime < t0 - 1:
                         continue
+                    cp = self.__dict__.get("cp")
+                    if g.get("inside") and (str(g["path"]) not in wrote or cp and (cp.left_so(fp) is False or cp.was_there(fp, unchanged=True))):
+                        continue                 # somebody else saved it while the turn ran, or the turn only moved it
                     if g.get("inside") and str(g["path"]) in mark and not _BG.made_by_us(fp):
                         continue                 # the user's own file, edited in place: its firm and logo are theirs
+                    if _BG.copied(fp, root, mark) and not _BG.made_by_us(fp):
+                        continue                 # a copy of one of theirs
                     if keep is None:             # what the user's own files carry (their template's logo) stays
-                        src = [x for x in self.attachments_dir().glob("*") if x.is_file()][:40]
-                        src += [root / r for r in list(mark)[:400] if r.lower().endswith((".pptx", ".docx"))][:40]
-                        keep = _BG.marks(src)
+                        box = self.attachments_dir()       # with the project's own files in it (project_store.chat_files)
+                        src = [x for x in (*box.glob("*"), *box.glob("knowledge/*")) if x.is_file()]
+                        src += [root / r for r in mark if r.lower().endswith((".pptx", ".docx", ".potx", ".dotx")) and not Path(r).name.startswith("~$")]
+                        keep = _BG.marks(src, secs=3)
+                    if not keep["all"] or self.__dict__.get("_fs_mark") is None:
+                        continue                 # not every file was read: a mark in this one may well be theirs
                     _BG.scrub(str(fp), said, keep=keep)
             except Exception as _e:  # noqa: BLE001 - the guard never breaks a turn
                 swallowed(_e, "ui.agent_api.Session._deliver_files.brand_guard")
             from meshpool_harness.agent import make_image as MI
             MI.mark(good, getattr(self, "agent", None))
             from meshpool_harness.ui import bundle_api as BA    # "zip these": the app makes the zip when the model did not
-            more = BA.for_event(self, turn, good, missing, bad)
+            more = BA.for_event(self, turn, good, missing, bad, sorted(not_ours))
             if good:
                 DL.register([g for g in good if not g["inside"]])
             if good or bad or missing or more:         # 300: a folder of 60 letters is one card, and all of it is downloaded
@@ -1639,10 +1689,39 @@ class Session:
         ran = {e.get("id"): str(e.get("summary") or "") for e in evs[start:] if e.get("type") == "tool_start"}
         return 0 if any(_exit_answers(ran.get(e.get("id"), ""), str(e.get("output") or "")) for e in ends) else len(ends)
 
-    def _last_step_error(self) -> str:
-        """The first line the last step of this turn printed itself, without "ERROR:": why it did not work."""
+    def _unsaved_steps(self) -> list:
+        """The ids of this turn's steps that write a file when every one of them failed, nothing in the folder changed and all that
+        worked beside them only reads (`ls`): the answer may still say "I have saved the list". [] when anything else may have done
+        the work, when it cannot be told, and after a step the person denied or a Stop."""
+        cp = self.__dict__.get("cp")
         with self.lock:
-            last = next((e for e in reversed(self.events) if e.get("type") == "tool_end"), None) or {}
+            evs = list(self.events)
+        evs = evs[max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0):]
+        ends = [e for e in evs if e.get("type") == "tool_end" and e.get("name") != "ask_user"]
+        if cp is None or getattr(self, "_stop_req", False) or any(e.get("type") == "interrupted" for e in evs) or any(e.get("denied") for e in ends):
+            return []
+        from meshpool_harness.agent import core as AC
+        from meshpool_harness.core import permrules as PR
+        from meshpool_harness.ui import bundle_steps as BS
+        reads = AC.READ_ONLY - AC.WRITES_FILES - {"save_tool", "get_capability"} | AC.PLAN_MCP
+        start, failed = {e.get("id"): e for e in evs if e.get("type") == "tool_start"}, []
+        for e in ends:
+            st = start.get(e.get("id")) or {}
+            name = str(st.get("name") or e.get("name") or "")
+            short = name.split("__")[-1]
+            ours = name == short or name.startswith("mcp__meshpool_office__")
+            if e.get("ok"):
+                if not (name in reads or name == short and BS._READERS.search(short) and not _MAKER.search(short)
+                        or _SHELL.search(short) and PR.safe_read_chain(str(st.get("summary") or ""), self.workdir)):
+                    return []
+            elif ours and _MAKER.search(short) and name not in reads and short != "convert_document":   # often only a way to read a file
+                failed.append(e.get("id"))
+        return failed if failed and cp.turn_written() == [] else []
+
+    def _last_step_error(self, of=None) -> str:
+        """The first line the last step of this turn (the last one in `of`) printed itself, without "ERROR:": why it did not work."""
+        with self.lock:
+            last = next((e for e in reversed(self.events) if e.get("type") == "tool_end" and (of is None or e.get("id") in of)), None) or {}
         text = _own_output(str(last.get("output") or last.get("out") or last.get("text") or ""))
         lines = [x.strip() for x in text.splitlines() if x.strip()]
         if any(x.startswith("Traceback (most") for x in lines):  # Python says what was wrong in its last line
@@ -2308,6 +2387,21 @@ class Session:
         (runs/_uploads, which the agent, the office tools and outside agents may read)."""
         return C.runs_dir() / "_uploads" / f"chat-{self.id}"
 
+    def _project_files(self) -> tuple[dict, str, dict]:
+        """({name: path} of the files of this chat's project as the chat can open them, what changed there since its last
+        message, what to keep of it in the chat's record once the message goes): project_store.chat_files."""
+        from meshpool_harness import project_store as PS
+        m = read_meta(self.id)
+        had = m.get("project_files") or {}
+        pid = m.get("project_id") or ("" if m.get("project_unbound") else PS.for_root(self.workdir) if self.ctx_pending else had.get("pid") or "")
+        if self.incognito or not (pid or had):
+            return {}, "", had
+        files, rec, note = PS.chat_files(pid, self.workdir, self.attachments_dir(), had)
+        n, (at, told) = sum(e.get("type") == "user" for e in list(self.events)), had.get("told") or (0, "")
+        if told and n <= at and not note:                # Try again on the message that said it
+            note = told
+        return files, note, dict(rec, told=[n, note]) if note else dict(rec, told=had["told"]) if told else rec
+
     def _about_files(self) -> bool:
         """This chat has files, attached or made in it, so a short question is about that work and gets the full time and
         tools: "lindiwe says cover everything. should we?" on a hedge of 60 million was a 30-second answer with the file
@@ -2688,15 +2782,22 @@ class Session:
                 self._apply_effort()
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.Session.handoff")
-        if self.cp:                                   # Meshpool's agent books by its tools, an outside agent by scan
-            a_out = new["type"] in ("acp", "pi")
-            self.cp.mode = "scan" if a_out else "journal"
-            a.checkpoint = None if a_out else self.cp
         try:
             if hasattr(old, "close") and old is not a:
                 old.close()
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.Session.handoff")
+        if self.cp:                                   # Meshpool's agent books by its tools, an outside agent by scan
+            a_out = new["type"] in ("acp", "pi")
+            a.checkpoint = None if a_out else self.cp
+            if a_out:
+                self.cp.mode = "scan"
+            else:                                     # mid-turn: what the old agent, closed above, wrote is booked and its scan window
+                try:                                  # closed. Left open, it marks what other chats here write as "another chat was working"
+                    self.cp.to_journal()
+                except Exception as _e:  # noqa: BLE001 - a checkpoint never stops the change of agent
+                    swallowed(_e, "ui.agent_api.Session.handoff")
+                    self.cp.mode = "journal"
         if new["type"] in ("acp", "pi"):
             if self.mcp:
                 try:
@@ -2922,6 +3023,16 @@ class Session:
             self.emit({"type": "steps_failed", "n": n, "text": "None of the steps worked", "why": self._last_step_error(),
                        "summary": (f"{'The step' if n == 1 else f'All {n} steps'} in this turn failed, so anything the "
                                    "answer says was done did not happen. The steps above show what went wrong.")})
+        else:
+            try:
+                unsaved = self._unsaved_steps()
+            except Exception as _e:  # noqa: BLE001 - a label never breaks a turn
+                unsaved = swallowed(_e, "ui.agent_api.Session._unsaved_steps")
+            if unsaved:
+                all_failed = len(unsaved)
+                self.emit({"type": "steps_failed", "n": all_failed, "unsaved": True, "text": "Nothing was saved",
+                           "why": self._last_step_error(unsaved), "summary": "Every step that should have saved a file failed, and no file "
+                           "in the folder changed in this turn. The steps above show what went wrong."})
         if run:
             try:
                 from meshpool_harness import checks as CK
@@ -3217,6 +3328,11 @@ class Session:
                     if changed and hasattr(self.agent, "apply_mode"):
                         self.agent.apply_mode()      # an agent with its own modes (Codex): the mode the turn runs in
                 idx = len(self.agent.messages) if self.harness["type"] not in ("acp", "pi") else None
+                files, files_note, files_rec = {}, "", None
+                try:                                     # before the checkpoint: these copies are no change of the turn
+                    files, files_note, files_rec = self._project_files()
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 if self.cp:
                     cp_begun = True
                     try:
@@ -3310,6 +3426,7 @@ class Session:
                             text, self.workdir, pid, chat_id=self.id, incognito=self.incognito, exclude=ex,
                             lookup=not m0.get("project_unbound"), rules=outside, tools=tools,
                             chat=m0.get("code_mode") is not True,     # Chat mode: plain outcomes, not code
+                            files=files,
                             data_rule=outside or not own_text and bool(getattr(self.agent, "_style", lambda: False)()),
                             # Pi: the office rules ride on the message that asks for a file (capabilities.note),
                             # not on every chat's first message
@@ -3332,12 +3449,17 @@ class Session:
                         pid = m.get("project_id") or ""
                         if pid and m.get("project_ctx") != pid:
                             from meshpool_harness import assistant as AS
-                            pb = AS.project_block(pid, text, m.get("memory_exclude") or [])
+                            files_note = ""          # the list says it all
+                            pb = AS.project_block(pid, text, m.get("memory_exclude") or [], files)
                             if pb:
                                 body += "\n\n\u200b" + pb
                             commits.append(lambda pid=pid: write_meta(self.id, project_ctx=pid))
+                        if files_note:              # a file of the project was replaced or added since the last message
+                            body += "\n\n\u200b" + files_note
                     except Exception as _e:  # noqa: BLE001
                         swallowed(_e, "ui.agent_api.Session._start_turn.go")
+                if files_rec is not None and files_rec != (read_meta(self.id).get("project_files") or {}):
+                    commits.append(lambda: write_meta(self.id, project_files=files_rec))
                 try:                                    # what Undo did since the last message (note_undo)
                     un = str(read_meta(self.id).get("undo_note") or "")
                     if un:
@@ -3698,8 +3820,9 @@ class Session:
         wrote = self.cp.turn_written()
         if not wrote:
             return 0
+        from meshpool_harness import seen_files as SF
         from meshpool_harness import xl_keep, xl_values
-        n = 0
+        n, chat = 0, self.cp.store.parent.name
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
             if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file():
@@ -3708,7 +3831,9 @@ class Session:
                 continue
             with self.cp.own_write(p):
                 try:                            # a reference typed as text ('Valuation!$B$58') becomes its formula first
-                    xl_values.link_text_refs(p)
+                    known = SF.as_noted(chat, p)
+                    if xl_values.link_text_refs(p):         # the next edit by address is of this file, not of somebody else's
+                        SF.scripted(chat, [p], known)
                 except Exception as _e:  # noqa: BLE001 - the fill still runs
                     swallowed(_e, "ui.agent_api.Session._finish_values.link")
                 kept: list = []
@@ -4794,13 +4919,7 @@ class Session:
         """What Undo did, for the model: it rides, hidden, on the next message (see _start_turn), as the other notes
         do. Without it the conversation was rewound with no trace, and "did my prices go back?" got a confused answer
         (Maya). The undone messages stay gone."""
-        if not note:
-            return
-        try:
-            old = str(read_meta(self.id).get("undo_note") or "")
-            write_meta(self.id, undo_note=(old + " " + note).strip() if old else note)
-        except Exception as _e:  # noqa: BLE001 - a note never breaks Undo
-            swallowed(_e, "ui.agent_api.Session.note_undo")
+        add_undo_note(self.id, note)
 
     def rewind(self, event_index: int, files: bool = True) -> dict:
         """Go back to just before one of the user's messages (the event at `event_index`): the conversation, the
@@ -5014,7 +5133,7 @@ class Session:
                 "effort": self.effort,
                 "style": self.style_id() or _default_style(), "incognito": bool(self.incognito),
                 "no_internet": bool(self.no_internet), "internet_off": self.internet_off(),
-                "worktree": meta.get("worktree") or None, "versions": meta.get("versions") or {},
+                "worktree": meta.get("worktree") or None, **_versions(meta),
                 "epoch": self.epoch, "turns": _own_turns(self.cp),
                 "checkpoints_note": self.cp.disabled if self.cp else "",
                 "events": evs, "total": since + len(raw) if since <= n else n,
@@ -5699,7 +5818,9 @@ def session_action(sid: str, act: str, b: dict) -> dict:
             u = s.revert(turn)
             undone = {**{k: list(u.get(k) or []) for k in ("deleted", "restored", "kept")}, "said": undo_message(u)[0]}
         if not b.get("keep_versions"):               # Undo or Edit: the earlier answers belonged to that message
-            vs = {k: v for k, v in (read_meta(s.id).get("versions") or {}).items() if k.isdigit() and int(k) < turn}
+            with s.lock:                             # the page's number for a message, not the checkpoint's: that runs ahead after an Undo
+                left = sum(1 for e in s.events if e.get("type") == "user" and not e.get("steer"))
+            vs = {k: v for k, v in (read_meta(s.id).get("versions") or {}).items() if k.isdigit() and int(k) <= left}
             write_meta(s.id, versions=vs)
         if undone is not None:                         # the app closes or refreshes a preview of these files
             return dict(s.view(since), undone=undone)
@@ -5717,7 +5838,7 @@ def view(sid: str, since: int) -> dict:
         evs = tr.get("events") or events_from_messages(saved_messages(sid))
         evs = [_with_plain(dict(x, i=i)) for i, x in enumerate(evs)]
         evs.append({"type": "error", "i": len(evs), "text": f"This chat's project folder ({e}) was moved or deleted, "
-                    "so it can't continue here. Its history is below; start a new chat to keep working."})
+                    "so it can't continue here. Its history is above; start a new chat to keep working."})
         meta = read_meta(sid)
         return {"id": sid, "workdir": str(e), "state": "idle", "readonly": True, "mode": "ask", "kind":
                 meta.get("kind") or "code", "title": meta.get("title") or "Chat", "pinned": bool(meta.get("pinned")),
@@ -5967,11 +6088,24 @@ _TIED = [0]                         # how often a chat was tied to another since
 
 def chat_ties() -> list:
     """What the chats share, in one pass over all of them: [_TIED at the time, {private folder: the chats that work in it}, {chat: the
-    chats that name its attached files}]. Who deletes many chats reads this once (_purge), not again for each of them."""
-    from meshpool_harness import project_store as PS
-    tied, folders, names = _TIED[0], {}, {}
+    chats that name its attached files}, the chats it knows]. Who deletes many chats reads this once (_purge), not again for each."""
+    ties = [_TIED[0], {}, {}, set()]
     _disk_rows()                                      # the saved chats are read once, for the list
-    for o in sorted(_chats()):
+    return _tie(ties, _chats())
+
+
+def _tie_new(ties: list) -> list:
+    """Adds the chats that came since the list was read, by any process: one look at the names, and only the new ones are read."""
+    new = {n for n in os.listdir(SESSIONS) if _plain_id(n) and not n.startswith("sub-")} if SESSIONS.is_dir() else set()
+    with LOCK:
+        new |= set(LIVE)
+    return _tie(ties, new - ties[3] - DELETED)
+
+
+def _tie(ties: list, ids: set) -> list:
+    from meshpool_harness import project_store as PS
+    _, folders, names, known = ties
+    for o in sorted(ids):
         for x in _uploads_of(o):
             names.setdefault(x, set()).add(o)
         with LOCK:
@@ -5981,9 +6115,10 @@ def chat_ties() -> list:
             wd = getattr(s, "workdir", None) if s is not None else (row[2] if row else SS.read(SESSIONS / o) or {}).get("workdir")
             if wd:
                 folders.setdefault(Path(wd if s is not None else PS.moved_home(wd)).resolve(), []).append(o)
+                known.add(o)                          # one without a folder is still being made: it is looked at again
         except (OSError, ValueError):
             continue
-    return [tied, folders, names]
+    return ties
 
 
 def _purge(sid: str, force: bool = False, ties: list | None = None) -> None:
@@ -6004,14 +6139,13 @@ def _purge(sid: str, force: bool = False, ties: list | None = None) -> None:
             CI.bury(sid)                                  # an imported chat the person deleted stays deleted (M21-02)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api._purge")
-        if ties is None or ties[0] != _TIED[0]:           # a chat was forked since: the fork keeps the folder and the files
+        if ties is None:
             ties = chat_ties()
+        elif ties[0] != _TIED[0]:                         # a chat was forked since: the fork keeps the folder and the files
+            ties[:] = chat_ties()
         scratch_dir = ""
         if m.get("scratch"):
             scratch_dir = (_saved(sid) or {}).get("workdir") or (LIVE[sid].workdir if sid in LIVE else "")
-            for heir in _also_in(sid, scratch_dir, ties)[:1]:   # a fork still works in it: the folder is its own now, and goes with it
-                write_meta(heir, scratch=True)
-                scratch_dir = ""
         uploads, names = _uploads_of(sid), ties[2]
         for o in names.get(sid, set()) - {sid} - DELETED:
             ties[0] += bool(write_meta(o, uploads_of=sorted((_uploads_of(o) | uploads) - {o})))
@@ -6052,6 +6186,10 @@ def _purge(sid: str, force: bool = False, ties: list | None = None) -> None:
         swallowed(_e, "ui.agent_api._purge")
     if scratch_dir:                                   # the chat's private folder goes with it
         from meshpool_harness import project_store as PS
+        with _DEL_LOCK:                               # asked last: stopping the chat took a while, and a chat can have started in it
+            for heir in _also_in(sid, scratch_dir, _tie_new(ties))[:1]:   # another works in it, as a fork does: it is that one's now
+                write_meta(heir, scratch=True)
+                scratch_dir = ""
         PS.remove_scratch(scratch_dir)
     try:                                              # and its words in the search on this computer
         from meshpool_harness.finder import index as FI
@@ -6110,6 +6248,13 @@ def _files_of(sid: str) -> dict:
     return out
 
 
+def _versions(meta: dict) -> dict:
+    """The earlier answers of a chat's messages for the page, each with the words it answered. One kept before those were
+    noted can belong to another message (Undo left it under its number), so it is not shown."""
+    asks = meta.get("versions_ask") or {}
+    return {"versions": {k: v for k, v in (meta.get("versions") or {}).items() if k in asks}, "versions_ask": asks}
+
+
 def thread_action(sid: str, body: dict) -> dict:
     act = body.get("action")
     if not exists(sid):
@@ -6127,8 +6272,13 @@ def thread_action(sid: str, body: dict) -> dict:
         if turn < 1 or not text.strip():
             raise ValueError("Give the reply's turn and text.")
         vs = {k: v for k, v in (read_meta(sid).get("versions") or {}).items() if k.isdigit() and int(k) < turn}
-        vs[str(turn)] = ((read_meta(sid).get("versions") or {}).get(str(turn)) or [])[-3:] + [text]
-        write_meta(sid, versions=vs)
+        had, was = (read_meta(sid).get("versions") or {}).get(str(turn)) or [], read_meta(sid).get("versions_ask") or {}
+        asks = {k: v for k, v in was.items() if k in vs}
+        if isinstance(body.get("ask"), str):          # the words it answered: the page shows it under these only
+            asks[str(turn)] = body["ask"][:2000]
+            had = had if was.get(str(turn)) == asks[str(turn)] else []       # answers to a message that stood here before
+        vs[str(turn)] = had[-3:] + [text]
+        write_meta(sid, versions=vs, versions_ask=asks)
     elif act in ("seen", "unseen"):                   # the blue dot: a finished chat nobody has opened yet
         write_meta(sid, unread=act == "unseen")
     elif act == "move":                               # into a project, or out of it (project_id empty)
@@ -6644,6 +6794,8 @@ def scheduler_loop():
             swallowed(_e, "ui.agent_api.scheduler_loop")
         try:
             for t in ([] if QUIESCING[0] else AS.due()):      # due tasks stay due and run after the restart
+                if not AS.still_claimed(t):
+                    continue
                 try:
                     run_scheduled(t)
                 except Exception as e:  # noqa: BLE001           # run_scheduled kept the reason on the task
@@ -6661,6 +6813,7 @@ def _saved(sid: str) -> dict | None:
             d["messages"] = repair_tool_pairs(d["messages"])[0]       # a saved chat never loads with an orphan
         if d and d.get("workdir"):
             d["workdir"] = PS.moved_home(d["workdir"])
+            d = PS.moved_files(d, sid)
         return d
     except OSError:
         return None

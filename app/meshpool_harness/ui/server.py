@@ -2465,10 +2465,12 @@ def _default_project() -> Path:
 
 
 def _as_project(body: dict, path: str) -> dict:
-    """{"pid": ...} when the request asks for the folder as a project ("project": true: onboarding's "Folders I
+    """{"note": ...} when nothing can be saved in the folder (it can still be read), and
+    {"pid": ...} when the request asks for the folder as a project ("project": true: onboarding's "Folders I
     choose" and the sidebar's "Add a folder"): the folder then shows in the sidebar and the project picker, and new
     chats in it work in the folder itself. {} otherwise."""
+    note = {} if os.access(path, os.W_OK) else {"note": W.cant_save(path)}
     if not body.get("project"):
-        return {}
+        return note
     from meshpool_harness import project_store as PS
-    return {"pid": PS.for_folder(path, body.get("name", ""))["id"]}
+    return {**note, "pid": PS.for_folder(path, body.get("name", ""))["id"]}

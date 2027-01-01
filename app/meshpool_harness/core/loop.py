@@ -84,10 +84,22 @@ def fact_lines(text: str, budget: int = 1200) -> str:
     return "\n".join(out)
 
 
+def unread_from(messages: list) -> int:
+    """Where the results the model has not read yet begin: those after its last message, when that one asked for them.
+    len(messages) when there are none."""
+    last = max((i for i, m in enumerate(messages) if m.get("role") == "assistant"), default=len(messages))
+    if last < len(messages) and not messages[last].get("tool_calls"):
+        return len(messages)
+    return next((i for i in range(last + 1, len(messages)) if messages[i].get("role") == "tool"), len(messages))
+
+
 def _compact(messages: list, keep_recent: int) -> list:
     """Elide old tool outputs (they are saved to files already). Keeps system, task, and recent turns verbatim, and of
-    each elided output its start and the lines with figures and sources (fact_lines), at most a quarter of it."""
+    each elided output its start and the lines with figures and sources (fact_lines), at most a quarter of it. A result
+    the model has not read yet is never elided, however many there are."""
     tool_idx = [i for i, m in enumerate(messages) if m.get("role") == "tool"]
+    first = unread_from(messages)
+    keep_recent = max(keep_recent, sum(1 for i in tool_idx if i >= first))
     for i in tool_idx[:max(0, len(tool_idx) - keep_recent)]:
         c = messages[i].get("content") or ""
         if len(c) > 400 and not c.startswith("[elided"):

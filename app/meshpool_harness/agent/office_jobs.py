@@ -939,6 +939,9 @@ def deliver(jid: str) -> list[Path]:
         return _made(j)
 
 
+NO_COPY = "the copy into the folder failed"
+
+
 def _why_not_saved(e: OSError) -> str:
     import errno
     if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", -1)):
@@ -947,7 +950,7 @@ def _why_not_saved(e: OSError) -> str:
         return "another program is using the file"
     if e.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
         return "the folder does not allow saving there"
-    return "the copy into the folder failed"
+    return NO_COPY
 
 
 def note_delivered(jid: str) -> None:

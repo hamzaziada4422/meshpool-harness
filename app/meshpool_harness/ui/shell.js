@@ -201,6 +201,7 @@ async function pickProject(opts = {}) {
     S.projects = r.projects;
     if (r.pid) { await loadPj(); rememberWhere({pid: r.pid}); }
     renderSide();
+    if (r.note) toast(r.note, 10000);                    // a folder that can only be read: said now, not after the work
     return r;
   } catch (e) { toast(e.message); return null; }
 }

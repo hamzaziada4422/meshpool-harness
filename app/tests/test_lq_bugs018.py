@@ -133,7 +133,7 @@ def test_lq01_an_excel_edit_never_drops_parts_openpyxl_cannot_keep_from_the_user
     assert copy.is_file() and str(copy) in msg, msg
     assert openpyxl.load_workbook(copy)["S"]["C1"].value == 5
 
-    msg2, err2 = edit_office_file(str(p), [{"op": "set_cell", "sheet": "S", "cell": "C2", "value": 6}])
+    msg2, err2 = edit_office_file(str(p), [{"op": "set_cell", "sheet": "S", "cell": "C2", "value": 6}], output=str(tmp_path / "other.xlsx"))
     assert not err2 and words in msg2, msg2           # a copy says what it lacks too
 
     clean = tmp_path / "clean.xlsx"                     # a workbook with nothing to lose is still changed in place

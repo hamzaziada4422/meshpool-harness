@@ -144,7 +144,9 @@ def strip_secrets(spec: dict) -> tuple[dict, list[str]]:
 AGENTS = {
     "claude": {"name": "Claude Code", "dir": ".claude", "creds": [".credentials.json"],
                "skills": ["skills"], "instructions": ["CLAUDE.md"], "memories": ["memory", "projects/*/memory"],
-               "mcp_json": [(".claude.json", "mcpServers")], "hooks": ["settings.json"]},
+               "mcp_json": [(".claude.json", "mcpServers")], "hooks": ["settings.json"],
+               "rules": ["settings.json", "settings.local.json"],
+               "left": {"commands": "commands", "sub-agents": "agents"}},
     "codex": {"name": "Codex", "dir": ".codex", "creds": ["auth.json"],
               "skills": ["skills"], "instructions": ["AGENTS.md"], "memories": ["memories"], "mcp_toml": ["config.toml"]},
     "cursor": {"name": "Cursor", "dir": ".cursor", "creds": [],
@@ -256,6 +258,29 @@ def _existing_skills() -> set:
         return set()
 
 
+def _not_taken(agent: dict, base: Path) -> list[dict]:
+    """[{"kind", "names"}] of what is there and doesn't come over, the rules that hold something back first: a person who
+    had `git push` denied in Claude Code believed after the import that meshpool held it too."""
+    rules: dict[str, list[str]] = {"deny rules": [], "ask rules": []}
+    for rel in agent.get("rules") or []:
+        p = _json(base / rel).get("permissions")
+        for kind, names in rules.items():
+            got = p.get(kind.split()[0]) if isinstance(p, dict) else None
+            names += [r for r in got if isinstance(r, str) and r.strip()] if isinstance(got, list) else []
+    out = []
+    for kind, names in rules.items():
+        safe = [" ".join(r.split()) if not any(SECRET_VALUE.match(w) for w in re.split(r"[\s\"'`,;:=()\[\]]+", r))
+                else "(one with a key in it)" for r in names]
+        out.append({"kind": kind, "names": list(dict.fromkeys(safe))})
+    for kind, rel in (agent.get("left") or {}).items():    # names only: none of these files is opened
+        d = base / rel
+        try:
+            out.append({"kind": kind, "names": sorted({f.stem for f in d.rglob("*.md") if f.is_file()})})
+        except OSError as _e:
+            swallowed(_e, "agent_import._not_taken")
+    return [x for x in out if x["names"]]
+
+
 # ---------- scan -------------------------------------------------------------------------------------------------------
 def scan(only: list[str] | None = None) -> dict:
     """Everything found, per agent, with a preview and what was left out. Reads no credential file."""
@@ -323,7 +348,7 @@ def scan(only: list[str] | None = None) -> dict:
         agents.append({"id": aid, "name": a["name"], "path": str(base), "items": items,
                        "counts": {k: n for k in ("skill", "mcp", "memory", "instructions", "hook")
                                   for n in [sum(1 for i in items if i["kind"] == k)] if n or k != "hook"},
-                       "credentials_not_read": creds})
+                       "not_taken": _not_taken(a, base), "credentials_not_read": creds})
     return {"agents": agents, "refused": sorted(set(_REFUSED))}
 
 
@@ -515,6 +540,13 @@ def cli(args: list[str]) -> int:
                 keys.append(it["key"])
         for cred in a["credentials_not_read"]:
             print(f"  not read: {Path(cred).name}")
+    left = [(a["name"], x["kind"], x["names"]) for a in found["agents"] for x in a["not_taken"]]
+    if left:
+        print()
+    for who, kind, n in left:                          # last, right above the question and the result
+        more = f" and {len(n) - 20} more" if len(n) > 20 else ""
+        holds = f" {'They do' if len(n) > 1 else 'It does'} not hold in meshpool; `meshpool help permissions` shows how to add your own." if "rule" in kind else ""
+        print(f"Not taken over from {who}: {len(n)} {kind if len(n) > 1 else kind[:-1]}: {', '.join(n[:20])}{more}.{holds}")
     if not keys:
         print("\nNothing new to import.")
         return 0

@@ -332,6 +332,8 @@ class Writer:
                         new.remove(twin)
                     new.append(copy.deepcopy(el))
                 r.remove(own)
+                if own.find(qn("w:sz")) is not None:       # a size of its own, for its Arabic too
+                    cs_size(new)
             r.insert(0, _ordered(new))
 
     # ---- blocks ------------------------------------------------------------------------------------------------
@@ -391,6 +393,7 @@ class Writer:
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER if prev is not None and prev.kind == "image" else None
                 for r in p.runs:
                     r.font.size, r.font.color.rgb = Pt(9), RGBColor(0x44, 0x54, 0x6A)
+                    cs_size(r._r.rPr)
         if any(RTL.is_rtl(ln) for ln in lines):            # the e-mail or phone under an Arabic name stands under it, not on the far side
             for p in made:
                 if len(p.text.split()) == 1 and not RTL.has_rtl(p.text) or not any(c.isalpha() for c in p.text):
@@ -666,6 +669,50 @@ def _ordered(rpr):
     for el in kids:
         rpr.append(el)
     return rpr
+
+
+def picture(path, data=None) -> tuple:
+    """(what to read it from, width, height, dots per inch) of a picture file for a Word file, a PDF or a slide. A phone photo
+    held upright is stored on its side with a turn mark, which none of these follow: it is turned here. Of a kind they do not
+    take it becomes PNG. Else the file's own bytes; the file itself is never changed. data: read from this instead."""
+    import io
+    import struct
+    from PIL import Image, ImageOps
+    with Image.open(data or path) as im:
+        kind, dpi = (im.format or "").upper().replace("MPO", "JPEG"), im.info.get("dpi")
+        taken, broken = kind in ("PNG", "JPEG", "GIF", "BMP", "TIFF"), (SyntaxError, ValueError, OSError, struct.error)
+        try:
+            turned = im.getexif().get(274) in range(2, 9)
+        except broken:                                     # a broken mark: as it lies, and saved without it
+            turned = None
+        if turned or turned is None or data is None and not taken:
+            try:
+                shown = ImageOps.exif_transpose(im) if turned else im
+                keep, out = {"dpi": dpi} if dpi else {}, io.BytesIO()
+                if kind == "JPEG":
+                    shown.save(out, "JPEG", quality=92, icc_profile=shown.info.get("icc_profile"), **keep)
+                else:
+                    (shown if shown.mode in ("1", "L", "P", "RGB") else shown.convert("RGBA")).save(out, "PNG", **keep)
+                data, im = out, shown
+            except broken:                                 # its last bytes are missing: viewers still show it, so it goes in as it is
+                if data is None and not taken:
+                    raise
+        w, h = im.size
+    if data is not None:
+        data.seek(0)
+    return data if data is not None else str(path), w, h, max(float((dpi or (96, 96))[0] or 96), 1.0)
+
+
+def cs_size(rpr, arabic: bool = False) -> None:
+    """Arabic and Hebrew take their size from w:szCs: where a run has one, or is such text, it follows a new w:sz."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    sz, cs = rpr.find(qn("w:sz")), rpr.find(qn("w:szCs"))
+    if cs is None and (arabic or rpr.find(qn("w:rtl")) is not None):
+        cs = OxmlElement("w:szCs")
+        sz.addnext(cs)
+    if cs is not None:
+        cs.set(qn("w:val"), sz.get(qn("w:val")))
 
 
 def _borders(t, colour: str = "auto") -> None:

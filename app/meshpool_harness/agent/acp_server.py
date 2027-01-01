@@ -15,6 +15,7 @@ import os
 import sys
 import threading
 import uuid
+from urllib.parse import unquote
 
 from meshpool_harness import __version__
 from meshpool_harness import config as C
@@ -34,6 +35,15 @@ KINDS = {"read_file": "read", "grep": "search", "glob": "search", "web_search": 
          # shows these as commands and edits, not "other"
          "exec_command": "execute", "shell": "execute", "bash_many": "execute", "apply_patch": "edit",
          "update_plan": "think"}
+
+
+def _path(uri: str) -> str:
+    """The path a file: link stands for, as people and tools write it; anything else as it is. "#L10" behind it stays."""
+    if not uri.lower().startswith("file://"):
+        return uri
+    host, _, rest = uri[7:].partition("/")
+    path = unquote(("" if host.lower() in ("", "localhost") else "//" + host) + "/" + rest)
+    return path[1:] if os.name == "nt" and path[2:3] == ":" else path
 
 
 class Server:
@@ -104,15 +114,17 @@ class Server:
         st = self.sessions.get(p.get("sessionId"))
         if not st:
             return self.reply(rid, error={"code": -32602, "message": "unknown session"})
-        parts = []
+        parts, sent = [], []                     # sent: the files whose text came along, read already (work_rule.untouched)
         for b in p.get("prompt") or []:
             if b.get("type") == "text":
                 parts.append(b.get("text", ""))
             elif b.get("type") == "resource":
                 r = b.get("resource") or {}
+                if r.get("text"):
+                    sent.append(_path(str(r.get("uri") or "").partition("#")[0]))
                 parts.append(f"<file uri=\"{r.get('uri', '')}\">\n{r.get('text', '')}\n</file>")
             elif b.get("type") == "resource_link":
-                parts.append(f"(attached: {b.get('uri', '')})")
+                parts.append(f"(attached: {_path(str(b.get('uri') or ''))})")
 
         st["seq"] = seq = st.get("seq", 0) + 1
 
@@ -123,7 +135,8 @@ class Server:
                 st["busy"] = True
                 a = st["agent"]
                 try:
-                    st["errored"], st["apart"] = False, []
+                    st.update(errored=False, apart=[], open=False, gap=False)
+                    a.sent_along = ("\n\n".join(b.get("text", "") for b in p.get("prompt") or [] if b.get("type") == "text"), sent)
                     a.send("\n\n".join(parts))
                     stopped = a._stop or st.get("cancelled", 0) >= seq
                     self.reply(rid, {"stopReason": "cancelled" if stopped else "refusal" if st.get("errored")
@@ -135,6 +148,16 @@ class Server:
         threading.Thread(target=run, daemon=True).start()
 
     # ---------- agent -> client --------------------------------------------------------------------------------
+    def say(self, sid, st, text, whole=True):
+        """A piece of an answer (whole: all of it). The editor can't take back what it shows, so the answer after one that was sent back,
+        and a line below an answer, begin in a paragraph of their own."""
+        if text.strip() and st.get("gap"):
+            text, st["gap"] = "\n\n" + text.lstrip("\n"), False
+        st["open"] = True
+        self.notify_update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}})
+        if whole:
+            st["gap"] = True
+
     def on_event(self, sid, ev):
         t = ev.get("type")
         st = self.sessions.get(sid, {})
@@ -143,18 +166,22 @@ class Server:
         elif t in ("look_line", "review") and ev.get("text"):
             st.setdefault("apart", []).append(str(ev["text"]))
         if t == "text_delta":
-            self.notify_update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": ev["text"]}})
+            self.say(sid, st, ev["text"], whole=False)
         elif t == "assistant" and not ev.get("streamed") and ev.get("text"):
-            self.notify_update(sid, {"sessionUpdate": "agent_message_chunk", "content": {
-                "type": "text", "text": ev.get("part") or ev["text"]}})          # part: what this piece of a long reply added
+            self.say(sid, st, ev.get("part") or ev["text"], whole=not ev.get("has_tools"))     # part: what this piece of a long reply added
+        elif t == "assistant" and ev.get("text") and not ev.get("has_tools"):
+            st["gap"] = True
+        elif t == "reply_continues":             # cut off at the model's limit: the same sentence goes on
+            st["gap"] = False
+        elif t == "stream_reset":                # the connection dropped: the answer starts again
+            st["gap"] = bool(st.get("open"))
         elif t == "reply_trim":                  # the answer as corrected: the editor has it already, so it gets what is new
             from meshpool_harness.agent.tui_render import added_to_answer
             now = str(ev.get("text") or "")
             new = ev.get("note") or added_to_answer(st.get("said", ""), now, st.get("apart") or ())
             st["said"] = now
             if new:
-                self.notify_update(sid, {"sessionUpdate": "agent_message_chunk", "content": {
-                    "type": "text", "text": new if ev.get("note") else "\n\n" + new}})
+                self.say(sid, st, new if ev.get("note") else "\n\n" + new)
         elif t == "tool_start":
             tid = ev.get("id") or uuid.uuid4().hex
             st.setdefault("calls", {})[tid] = ev
@@ -174,8 +201,8 @@ class Server:
         elif t in ("error", "interrupted"):                 # the user must see these, not a silent finish
             if t == "error":
                 st["errored"] = True
-            self.notify_update(sid, {"sessionUpdate": "agent_message_chunk",
-                                     "content": {"type": "text", "text": ev.get("text", "") + "\n"}})
+            st["gap"] = bool(st.get("open"))
+            self.say(sid, st, ev.get("text", "") + "\n")
         elif t == "status":
             self.notify_update(sid, {"sessionUpdate": "agent_thought_chunk",
                                      "content": {"type": "text", "text": ev.get("text", "") + "\n"}})

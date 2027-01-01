@@ -2,7 +2,8 @@
 nothing has changed after that, one true line stands below it. A reply is never removed, shortened or rewritten.
 
   untouched   the message names a file of the folder, and the turn ends without a single step. Nothing can have been read or
-              changed, whatever the reply says.
+              changed, whatever the reply says. When an editor sent the file's text along with a question, the reply does not go
+              back, but the line that nothing was changed stands below it: "can you sort it out?" is a question too.
   left_out    a file was changed, and words the person put in quotation marks, or a figure, stand in nothing the turn wrote or read.
               Figures count in a short message only: a long brief is full of dates and limits that belong in no file.
   not_there   the message asks about a named file, nothing was changed, and the answer gives a figure that nothing in the chat and no
@@ -21,6 +22,7 @@ import re
 import unicodedata
 from pathlib import Path
 
+from meshpool_harness.agent import critic
 from meshpool_harness.agent.picture_rule import _asks_something, own, say
 
 NOTHING = ("[meshpool] The message names {names}, and no tool ran in this turn, so nothing was read or changed. Do the work now. "
@@ -57,14 +59,26 @@ def _named(agent) -> list:
     return sorted(n for n in names if n.lower() in mine and said.count(n.lower()) == mine.count(n.lower()))
 
 
-def untouched(agent, g: dict) -> list:
-    """The named files, when no step ran in this turn, none of the chat's earlier steps names them and the disk shows no change."""
+def _came_along(agent) -> set:
+    """The files an editor sent along with a question, text and all (acp_server.prompt): they have been read. A request for a change is
+    not answered by reading, so it, and a message that can't be told to be a question, leaves them out."""
+    words, paths = getattr(agent, "sent_along", None) or ("", ())
+    if not paths or any(map(critic.asks_for_change, re.split(r"(?<=[.?!\u061f])\s+|\n+", words))) \
+            or not (critic._QUESTION.match(words) or _asks_something(words)):
+        return set()
+    return {re.split(r"[/\\]", p)[-1].lower() for p in paths}             # by name: an editor beside a container has another path for it
+
+
+def untouched(agent, g: dict, here=None) -> list:
+    """The named files, when no step ran in this turn, none of the chat's earlier steps names them and the disk shows no change.
+    here: the files that count as read already (_came_along, unless another set is given)."""
     start = g.get("msg0", 0)
     if _off(agent) or _calls(agent, start) or not agent._turn_ask_is_own(g):
         return []
     before = " ".join(a for _, a in _calls(agent, 0)).lower()
     mine = own(agent).lower()
-    names = [n for n in _named(agent) if "@" + n.lower() not in mine]     # @name puts the file's text in the message
+    here = _came_along(agent) if here is None else here
+    names = [n for n in _named(agent) if "@" + n.lower() not in mine and n.lower() not in here]     # @name puts the file's text in the message
     try:
         if any(os.stat(os.path.join(agent.root, n)).st_mtime > g.get("t0", 0) for n in names):
             return []
@@ -226,8 +240,8 @@ def not_there(agent, g: dict, final: str) -> list:
         return []
     texts = [_given(t) if m["role"] == "user" else t for m in agent.messages if m.get("role") in ("user", "tool")
              for t in [str(m.get("content") or "")] if not t.startswith("[meshpool]")]             # what the app sent back names the figure too
-    read = [honesty.read_source(Path(agent.root) / n, 200000) for n in names[:5]]
-    if not all(whole for _, whole in read):                                                # a photo, a scan, a long file: the figure may well stand there
+    read = [honesty.read_whole(Path(agent.root) / n, 200000) for n in names[:5]]
+    if len(names) > 5 or not all(whole for _, whole in read):                                                # a photo, a scan, a long file: the figure may well stand there
         return []
     texts += [text for text, _ in read]
     tables, size = [], 0
@@ -236,12 +250,19 @@ def not_there(agent, g: dict, final: str) -> list:
         size += sum(len(ways[0]) for ways in lines)
         for k in range(max(map(len, lines), default=1)):      # a table of its own for each way to read "1.234" and "580,690"
             tables.append([])
-            for ways in lines:
+            columns, sheet = {}, 0
+            for raw, ways in zip(text.splitlines(), lines):
                 found = ways[min(k, len(ways) - 1)]
+                sheet += raw.startswith("#")
+                if raw.startswith("|"):
+                    for x in found:
+                        columns.setdefault((sheet, raw.count("|", 0, x.at[0])), []).append(x.value)
                 if found:                                     # as written, and in full: "4.2 million" is 4.2 and 4,200,000
                     tables[-1].append([abs(x.value / (x.scale or 1.0)) for x in found])
                     if any(x.scale != 1.0 for x in found):
                         tables[-1].append([abs(x.value) for x in found])
+            tables.append([[abs(sum(c)), abs(sum(c) / len(c))] for c in columns.values() if len(c) > 60])      # shorter: Figures adds them up
+    tables.append([[int(n) - 1.0] for t in texts for n in re.findall(r"\b(\d{2,9}) rows x \d", t)])     # "600 items" in a table of 601 rows
     if not any(tables) or size > 8000:                        # nothing to hold it against, or too much to hold it against while someone waits
         return []
     known = Figures(tables)
@@ -301,8 +322,10 @@ def line(agent, g: dict, final: str) -> str:
         from meshpool_harness import replytext
         if replytext.wrong_language(agent._user_texts(), final):
             return say(agent, "work.language")
-    if _asks_something(final) or not g.get("work_back"):
+    if _asks_something(final):
         return ""
+    if not g.get("work_back"):
+        return say(agent, "work.unchanged") if _came_along(agent) and not untouched(agent, g) and untouched(agent, g, set()) else ""
     if untouched(agent, g):
         return say(agent, "work.nothing")
     words, figures = left_out(agent, g)

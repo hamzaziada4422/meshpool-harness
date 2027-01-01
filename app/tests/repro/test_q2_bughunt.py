@@ -134,9 +134,10 @@ def test_finance_rates_multiples_and_scales_are_not_corrected(asked):
 
 
 def test_a_real_amount_conflict_is_still_reported():
-    src = [("fin.csv", "Revenue,480\nEBITDA,96")]
-    cs = H.conflicts("Revenue is 520 this year, build the deck", src)
-    assert cs and cs[0]["sourced"] == "480"
+    cs = H.conflicts("Our revenue was $520m in 2025, build the deck", [("fin.txt", "Revenue was $480m in 2025.\nEBITDA was $96m.")])
+    assert cs and cs[0]["sourced"] == "$480m"
+    # with no year, unit or owner on either side it can't be known that both are the same figure
+    assert H.conflicts("Revenue is 520 this year, build the deck", [("fin.csv", "Revenue,480\nEBITDA,96")]) == []
 
 
 def test_negation_applies_only_to_its_own_clause():

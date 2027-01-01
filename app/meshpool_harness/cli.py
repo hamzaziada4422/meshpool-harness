@@ -370,6 +370,38 @@ def _stdin_has_data(explicit: bool) -> bool:
         return False
 
 
+_CONTROL = "[\x01-\x07\x0e-\x1a\x1c-\x1f]"                          # characters that are no everyday part of a text
+
+
+def _piped() -> str:
+    """The text on standard input in its own words: a list in Windows-1256 or UTF-16 (PowerShell) reached the model as junk, and
+    a picture too. ValueError, for the person, when it is no text or its encoding can't be told."""
+    raw = getattr(sys.stdin, "buffer", None)
+    if raw is None:
+        return sys.stdin.read()
+    data = raw.read()
+    from meshpool_harness import docread
+    enc = docread.encoding_of(data)[0]
+    try:
+        text = data.decode("utf-8-sig") if enc.startswith("utf-8") else None
+    except UnicodeDecodeError:
+        text = None
+    if text is not None:                                             # a NUL or \x01 parts a list (find -print0, git log) or is a gap in a log
+        text, odd = re.sub("\0+", "\n", text), set(re.findall(_CONTROL, text))
+        binary = len(odd) > 5 or data[257:262] == b"ustar"           # a program's file has many different ones; a tar of plain text
+    else:
+        from meshpool_harness import text_guess as TG
+        text = docread.decode_text(data)
+        if not enc.startswith("utf") and "\0" not in text and not TG.reads_right(enc, text.replace("\u00a3", "")):
+            text = data.decode("utf-8", "replace")
+            if text.count("\ufffd") > max(3, len(text) // 200):      # more than the few stray bytes of a log
+                raise ValueError("the encoding of the text on standard input can't be told. Save it as UTF-8 and try again.")
+        binary = "\0" in text or len(re.findall(_CONTROL, text)) > 3 + len(text) // 50
+    if binary or data.startswith(b"%PDF-"):
+        raise ValueError("what came in on standard input is not text. Name the file in the request instead.")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _stdin_is_console() -> bool:
     """Windows: True when stdin is a real console. Python says isatty() is True for NUL too (what a script gets from
     stdin=DEVNULL), and a prompt then reads end-of-file forever instead of saying a terminal is needed."""
@@ -412,9 +444,8 @@ def _mcp_add_json(args: list) -> int:
               "  optional: \"enabled_tools\": [...] offers only those tools, \"disabled_tools\": [...] hides those",
               file=sys.stderr)
         return 2
-    raw = sys.stdin.read() if args[1] == "-" else args[1]
     try:
-        spec = json.loads(raw)
+        spec = json.loads(_piped() if args[1] == "-" else args[1])
     except ValueError as e:
         print(f"meshpool: not valid JSON: {e}", file=sys.stderr)
         return 2
@@ -493,6 +524,9 @@ def _permissions_cmd(argv) -> int:
         return 2
     try:
         if a.action == "remove":
+            if not any(a.rule.strip() in PR.list_rules(path)[k] for k in ("allow", "ask", "deny")):
+                print(f"There is no rule {a.rule} in {path}. `meshpool permissions list` shows them.", file=sys.stderr)
+                return 1
             for k in ("allow", "ask", "deny"):
                 PR.remove_rule(path, k, a.rule)
         else:
@@ -619,7 +653,15 @@ def _main(argv=None):
         from meshpool_harness.agent.tui import main as agent_main
         prompt = a.prompt
         if prompt is not None and _stdin_has_data(prompt == "-"):   # cat notes.txt | meshpool -p "summarise this"
-            piped = sys.stdin.read()
+            try:
+                piped = _piped()
+            except ValueError as e:
+                print(f"error: {e}", file=sys.stderr)
+                return 2
+            if prompt not in ("", "-") and piped.strip():     # in `while read f; do meshpool -p ...; done < list` it is the list
+                n = len(piped.strip("\n").split("\n"))
+                print(f"meshpool: added {n} line{'' if n == 1 else 's'} from standard input to the request "
+                      "(< /dev/null leaves them out)", file=sys.stderr)
             prompt = (prompt + "\n\n" + piped) if prompt not in ("", "-") else piped
         if prompt is not None and not prompt.strip():
             print("error: -p needs a request (an empty one was given)", file=sys.stderr)
@@ -631,8 +673,20 @@ def _main(argv=None):
             os.environ["MH_MAX_STEPS"] = str(a.max_turns)
         if a.name:
             os.environ["MH_SESSION_NAME"] = a.name.strip()[:80]
-        if a.mcp_config:
+        if a.mcp_config:                     # read now: a run without the tools it was given answers as if it had them
+            from meshpool_harness.agent.tui import _mcp_for_run
+            try:
+                _mcp_for_run(a.mcp_config)
+            except ValueError as e:
+                print(f"meshpool: --mcp-config: {e}", file=sys.stderr)
+                return 2
             os.environ["MH_MCP_CONFIG"] = a.mcp_config
+        if a.output_last_message and prompt is not None:
+            from meshpool_harness.agent.tui import cannot_write
+            why = cannot_write(a.output_last_message)
+            if why:
+                print(f"meshpool: --output-last-message: {why}", file=sys.stderr)
+                return 2
         try:
             extra = "\n\n".join(x for x in (a.append_system_prompt, _read_arg_file(a.append_system_prompt_file)) if x)
             own = a.system_prompt or _read_arg_file(a.system_prompt_file)

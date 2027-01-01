@@ -86,6 +86,8 @@ def check_deck(path: str, slide_count: int | None = None, render: bool = True, d
     p = Path(path)
     if not p.exists():
         return f"File not found: {path}", True
+    if locked := _locked(p):
+        return locked, False
     brief = {"slide_count": int(slide_count)} if slide_count else _sidecar(p, "brief")
     res = validate(str(p), rules_for(p, jobs), brief=brief, provenance=_sidecar(p, "provenance"), storyline=_sidecar(p, "storyline"),
                    render=render, any_maker=not_engine_made(p, jobs))
@@ -168,6 +170,8 @@ def check_workbook(path: str, sent=()) -> tuple[str, bool]:
     p = Path(path)
     if not p.exists():
         return f"File not found: {path}", True
+    if locked := _locked(p):
+        return locked, False
     res = validate(str(p), recompute=_sidecar(p, "recompute"))
     _untrusted_note(res, "X7", "recompute", p)
     theirs = leave_out(p, res, sent, validate)
@@ -252,11 +256,20 @@ def _far_side_note(path: str) -> str:
     return " ".join(said)
 
 
+def _locked(p: Path) -> str:
+    """What a check answers for a file with a password ("" for any other)."""
+    from meshpool_harness.docread import ole_kind
+    return (f"{p.name} has a password, so it could not be checked. That is no fault of the file: leave it and its password as they are. "
+            "Only a copy without the password can be checked.") if ole_kind(p) == "encrypted" else ""
+
+
 def check_document(path: str) -> tuple[str, bool]:
     from .ooxml_check import check
     p = Path(path)
     if not p.exists():
         return f"File not found: {path}", True
+    if locked := _locked(p):
+        return locked, False
     r = check(str(p))
     if r["ok"] and (side := _far_side_note(str(p))):
         return f"{p.name} opens and reads correctly. How it looks: {side}", False
@@ -289,6 +302,8 @@ def measure_office_file(path: str, pages: str | None = None) -> tuple[str, bool]
     p = Path(path)
     if not p.exists():
         return f"File not found: {path}", True
+    if locked := _locked(p):
+        return locked, False
     ext = p.suffix.lower()
     if ext in (".pptx", ".potx"):
         from .measure_pptx import measure, public

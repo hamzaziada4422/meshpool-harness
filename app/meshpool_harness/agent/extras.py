@@ -528,12 +528,24 @@ def commands(root: Path) -> dict[str, Path]:
     return out
 
 
+# $1 to $9 in a command, also in "$1_summary.xlsx" and "$1.2027.xlsx". "$500", "$5k", "$1.50" and "$1,200" are amounts
+_WORD_N = re.compile(r"\$([1-9])(?![0-9A-Za-z]|[.,]\d{1,3}(?!\d|_|\.[^\W\d]))")
+
+
+def slash(text: str) -> tuple[str, str, str]:
+    """("chase", "invoices.csv", the notes) for "/chase invoices.csv" and the app's hidden notes behind it, which begin at the first
+    \\u200b: they are no part of a command. The name ends at any white space: the words may stand on the next line. "" for no command."""
+    at = text.find("\u200b")
+    said = (text if at < 0 else text[:at]).rstrip()
+    m = re.match(r"\s*/([^\s/]\S*)\s*", said)
+    return (m.group(1), said[m.end():], text[len(said):] if at >= 0 else "") if m else ("", "", "")
+
+
 def expand_command(text: str, root: Path) -> str | None:
     """'/review src/app.py' -> the command file's text with $ARGUMENTS filled in, or None when there is no such command."""
-    t = text.strip()
-    if not t.startswith("/") or t.startswith("//"):
+    name, rest, notes = slash(text)
+    if not name:
         return None
-    name, _, rest = t[1:].partition(" ")
     f = commands(root).get(name.lower())
     if not f:
         return None
@@ -541,11 +553,18 @@ def expand_command(text: str, root: Path) -> str | None:
     if body.startswith("---"):                            # front matter (description) is for the menu, not the model
         end = body.find("\n---", 3)
         body = body[end + 4:] if end > 0 else body
-    words = rest.split()
-    for i, w in enumerate(words[:9], 1):
-        body = body.replace(f"${i}", w)
-    body = re.sub(r"\$\d", "", body)
-    return (body.replace("$ARGUMENTS", rest.strip()).strip() + ("" if "$ARGUMENTS" in _read(f) or not rest.strip() else "\n\n" + rest.strip()))
+    words, asked = rest.split(), {int(n) for n in _WORD_N.findall(body)}
+
+    def fill(m):                                          # all in one go: a "$5" in the person's own words stays too
+        if not m.group(1):
+            return rest
+        n = int(m.group(1))
+        if n <= len(words):
+            return words[n - 1]
+        return "" if all(i in asked for i in range(1, n)) else m.group(0)      # a "$5" without $1 to $4 is an amount
+    used = "$ARGUMENTS" in body
+    body = re.sub(r"\$ARGUMENTS|" + _WORD_N.pattern, fill, body).strip()
+    return body + ("" if used or not rest else "\n\n" + rest) + notes
 
 
 # ---------------------------------------------------------------- @file mentions

@@ -289,7 +289,10 @@ def test_the_undo_dialog_asks_for_the_plan_first():
     app = (UI / "app.js").read_text(encoding="utf-8")
     body = app[app.index("async function undoTurn(n)"):][:3000]
     words = json.loads((UI / "strings" / "en.json").read_text(encoding="utf-8"))      # the words live with the other words
-    assert "/undo_plan`" in body and '"undo.stays"' in body and "changed after this reply" in words["undo.stays"]
+    lines = app[app.index("function undoLines(plan"):]                               # what the plan says of each file, one function beside it
+    lines = lines[:lines.index("\n}\n")]
+    assert "/undo_plan`" in body and "undoLines(plan," in body and '"undo.stays"' in lines
+    assert "changed after this reply" in words["undo.stays"]
     assert body.index("/undo_plan`") < body.index('title: T("undo.title")')
 
 

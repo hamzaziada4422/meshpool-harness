@@ -164,13 +164,37 @@ class GuardsMixin:
         done[key] = True
         return ""
 
-    def _engine_built(self, p, since: float) -> bool:
+    def _folder_away(self) -> bool:
+        """The folder is gone or empty, files stood in it when the turn began, and no step of the turn deleted one: the drive or the
+        network share it is on went away (1 Jan 2027: the model was told to make the person's budget again). Anything that stands
+        there now, a file the person renamed or one the turn made, says that the drive is there."""
+        before, cp = getattr(self, "_tidy_before", None), getattr(self, "checkpoint", None)
+        try:
+            if not before or cp is None:
+                return False
+            try:
+                if os.listdir(self.root):
+                    return False
+            except PermissionError:
+                return False
+            except OSError:                             # no such folder, or a share that doesn't answer
+                pass
+            return bool(cp.turns()) and not cp.turns()[-1].get("done") and "gone" not in cp.turn_left().values()
+        except Exception as e:  # noqa: BLE001 - not known: the checks run as before
+            swallowed(e, "agent.core._folder_away")
+            return False
+
+    def _not_ours(self, p, since: float) -> bool:
+        """A file somebody else saved in the folder while the turn ran. The checks at the end are for the turn's own files."""
+        other = getattr(getattr(self, "checkpoint", None), "others_saved", None)
+        return bool(other) and other(p) and not self._engine_built(Path(p), since, ("*",))      # an engine may save it between two steps
+
+    def _engine_built(self, p, since: float, engines=("slides", "sheets")) -> bool:
         """A file an engine job of this chat delivered this turn: it ran its own sourcing and checks."""
         try:
             from meshpool_harness.agent import office_jobs as OJ
             scope = str(getattr(getattr(self, "mcp", None), "chat", "") or "") or str(getattr(self, "id", "") or "")
-            return OJ.engine_built_since(p, scope, since, engine="slides") or \
-                OJ.engine_built_since(p, scope, since, engine="sheets")
+            return any(OJ.engine_built_since(p, scope, since, engine=e) for e in engines)
         except Exception:  # noqa: BLE001
             return False
 
@@ -1016,7 +1040,7 @@ class GuardsMixin:
 
     def _claims_pre(self, asked: str) -> str:
         """Before the turn: a number the user states that differs by more than 0.5 percent from their own file gets a
-        hidden note (use the file's figure, say so in one line); a push-back with no new evidence gets a note not to
+        hidden note (name both in one line and ask); a push-back with no new evidence gets a note not to
         flip a sourced figure. Cheap: files are read only when the message names a metric with a number."""
         self._conflicts = []
         if re.search(r"(?i)\b(deck|slides?|workbook|spreadsheet|excel|model|balance sheet|income statement|valuation|dcf|lbo|"
@@ -1030,10 +1054,14 @@ class GuardsMixin:
                 return ""
             if CL.is_pushback(own):
                 return CL.PUSHBACK_NOTE
-            if not any(CL._metric_values(own, m) for m in CL._METRICS):
+            if not CL.states_a_figure(own):
                 return ""
-            src = CL.source_texts(self.root, [], self.messages[-30:])
-            self._conflicts = CL.conflicts(own, src)
+            log = list(self.dir.rglob("*"))                  # the chat's own record (inside the folder in a headless run) is no witness
+            src = CL.source_texts(self.root, log, self.messages[-30:])
+            if CL.conflicts(own, src):                       # before it is said: the files sent with a message, the mails, the pages
+                sent, missed = CL.attached([*self.messages, {"role": "user", "content": str(asked)}]), []
+                every = CL.source_texts(self.root, log, self.messages[-30:], sent, missed)
+                self._conflicts = [] if missed else CL.conflicts(own, src, others=every)      # the figure may stand in a file not read
             return CL.pre_note(self._conflicts)
         except Exception as e:  # noqa: BLE001 - a guard must never break the turn
             swallowed(e, "agent.core._claims_pre")
@@ -1055,8 +1083,11 @@ class GuardsMixin:
             if bad:
                 out = CL.rewrite_unbacked(out, bad)
             cs = getattr(self, "_conflicts", None) or []
+            if cs:                                           # the turn may have changed the file
+                now = dict(CL.source_texts(self.root, [], msgs))
+                cs = [c for c in cs if c["sourced"] in now.get(c["file"], "")]
             if cs and not CL.reply_has_conflict_line(out, cs):
-                out = out.rstrip() + "\n\n" + CL.conflict_line(cs)
+                out = out.rstrip() + "\n\n" + CL.conflict_line(cs, out)
             from meshpool_harness.agent import grader as GR
             files = GR.files_changed(self.root, g.get("t0", self.created), getattr(self.ws, "turn_files", ()))
             # a deck an engine built this turn is checked by the engine's own trace below (every figure to the fact it
@@ -1069,11 +1100,12 @@ class GuardsMixin:
             there = getattr(cp, "was_there", None)
             if there:                        # only moved or renamed: the person's own paper, and a source for the rest (as look.doc_target)
                 blind = [f for f in blind if not (CL.deliverables([f]) and there(Path(self.root) / str(f), unchanged=True))]
+            blind = [f for f in blind if not self._not_ours(Path(self.root) / str(f), t0_)]       # a colleague's figures are his
             blind = [] if LK.seen(self, g, blind) else blind     # its author read it after the last change: no second reader
             from meshpool_harness.filereply import language
             from meshpool_harness import xl_keep as XK
             res = CL.verify_turn(self.root, blind, msgs, out, lang=language(self._user_texts()),
-                                 before=(lambda p: XK.before_turn(cp, p)) if cp else None, there=there,
+                                 before=(lambda p: XK.before_turn(cp, p)) if cp else None, there=there, gone=cp.gone() if there else (),
                                  sent=CL.attached(self.messages), said="\n".join(str(x) for x in self._user_texts()))
             try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
                 from engines.forge import trace as TR

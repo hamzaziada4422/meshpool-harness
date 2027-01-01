@@ -124,7 +124,8 @@ def _task_row(t: dict, threads: dict, names: dict | None = None) -> dict:
             "schedule": AS.describe(t), "when": t.get("when"), "time": t.get("time"), "day": t.get("day"),
             "minutes": t.get("minutes"), "at": t.get("at"), "only_on_change": bool(t.get("only_on_change")), "next_run": t.get("next_run"),
             "last_run": t.get("last_run"), "last_thread": t.get("last_thread"), "kind": t.get("kind", "cowork"),
-            "project": pj, "folder": t.get("folder", ""), "unread": bool(last and last.get("unread"))}
+            "project": pj, "folder": t.get("folder", ""), "folder_gone": bool(t.get("folder")) and not Path(t["folder"]).expanduser().is_dir(),
+            "unread": bool(last and last.get("unread"))}
 
 
 TEMPLATES = [

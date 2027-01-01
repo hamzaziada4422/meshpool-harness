@@ -254,9 +254,37 @@ def _MS():
     return MS
 
 
-def memory() -> str:
-    """Saved facts for every chat: the active, everywhere-scope facts, one "- fact" line each (Memory v3 store)."""
-    return _MS().text("everywhere")
+def memory(scope: str = "") -> str:
+    """Saved facts for every chat: the active, everywhere-scope facts, one "- fact" line each (Memory v3 store). With a
+    `scope` (chat_scope), what is remembered for that chat's own project stands under them."""
+    here = _MS().lines(scope) if scope else []
+    return "\n\n".join(x for x in (_MS().text("everywhere"), "Only in this project:\n" + "\n".join("- " + n for n in here) if here else "") if x)
+
+
+def project_scope(root: str) -> str:
+    """Where the notes of a chat working in `root` are kept: its project's memory, else the folder's own notes."""
+    try:
+        from meshpool_harness import project_store as PS
+        pid = PS.for_root(root)
+    except Exception as _e:  # noqa: BLE001 - as in remember_project: the folder's own notes then
+        swallowed(_e, "assistant.project_scope")
+        pid = ""
+    return f"project:{pid}" if pid else _folder_scope(root)
+
+
+def chat_scope(chat: str, root: str) -> str:
+    """Where what is remembered for the project of this chat is kept, or "" when that isn't certain. The chat's own record
+    says which project it is in. A folder says it only when it was made for the chat or belongs to no project: two projects
+    can share a linked folder, and a chat can be taken out of its project and still work there."""
+    from meshpool_harness import project_store as PS
+    from meshpool_harness.ui.agent_api import read_meta
+    m = read_meta(chat) if chat else {}
+    if m.get("incognito") or m.get("project_unbound") or not root:
+        return ""
+    if m.get("project_id"):
+        return f"project:{m['project_id']}"
+    at = project_scope(root)
+    return at if at == _folder_scope(root) or PS.is_scratch(root) else ""
 
 
 def set_memory(text: str, base: str | None = None):
@@ -277,28 +305,44 @@ def remember(fact: str, kind: str = "stated", source: dict | None = None, scope:
     return "Saved to memory." if made else "Already in memory."
 
 
+def saved_beside(said: str, fact: str, scope: str = "") -> str:
+    """What the memory tools answer after a save: `said`, and the saved lines nearest to the new one. "He pays everything
+    now, correct that" left the old line beside the new one, and every later chat got both as facts. Nothing is removed here."""
+    near = _MS().nearest(fact, {"everywhere", scope}) if said.startswith("Saved") else []
+    if not near:
+        return said
+    return (said + " Already saved, and closest to it:\n" + "\n".join("- " + f["text"] for f in near) + "\nIf the new line "
+            "replaces one of these, forget that one with memory_forget and its exact words. Leave those that are still true.")
+
+
 def _norm_fact(line: str) -> str:
     return re.sub(r"\s+", " ", line).strip().lstrip("-•* ").strip().rstrip(".").strip().lower()
 
 
-def forget(text: str) -> str:
-    """Archive the memory lines that say exactly this; if none does, the one line that matches it best. They stay
-    on the memory page, in Archived, so nothing is lost for good."""
+def to_forget(text: str, scope: str = "") -> list[dict]:
+    """The saved lines forget() would take: those that say exactly this, else the one that matches it best, among the
+    lines for every chat and those of `scope` (chat_scope). Never another project's."""
     key = _norm_fact(text or "")
-    if not key:
+    facts = [(f, _norm_fact(f["text"])) for f in _MS().load() if f["scope"] in ("everywhere", scope) and f["status"] == "active"] if key else []
+    drop = [f for f, n in facts if n == key]
+    if not drop:
+        near = [(difflib.SequenceMatcher(None, key, n).ratio(), f["id"], f) for f, n in facts if key in n]
+        if not near:
+            near = [(r, f["id"], f) for r, f in ((difflib.SequenceMatcher(None, key, n).ratio(), f)
+                                                   for f, n in facts) if r >= 0.6]
+        if near:
+            drop = [max(near, key=lambda t: (t[0], t[1]))[2]]
+    return drop
+
+
+def forget(text: str, scope: str = "") -> str:
+    """Archive the memory lines that say this (to_forget). They stay on the memory page, in Archived, so nothing is
+    lost for good."""
+    if not _norm_fact(text or ""):
         raise ValueError("Say what to forget.")
     MS = _MS()
     with MS._lock():
-        rows = [f for f in MS.load() if f["scope"] == "everywhere" and f["status"] == "active"]
-        facts = [(f, _norm_fact(f["text"])) for f in rows]
-        drop = [f for f, n in facts if n == key]
-        if not drop:
-            near = [(difflib.SequenceMatcher(None, key, n).ratio(), f["id"], f) for f, n in facts if key in n]
-            if not near:
-                near = [(r, f["id"], f) for r, f in ((difflib.SequenceMatcher(None, key, n).ratio(), f)
-                                                       for f, n in facts) if r >= 0.6]
-            if near:
-                drop = [max(near, key=lambda t: (t[0], t[1]))[2]]
+        drop = to_forget(text, scope)
         if not drop:
             return "Nothing in memory matched that."
         for f in drop:
@@ -436,14 +480,15 @@ class StreamScrubber:
         return out
 
 
-def project_block(project_id: str, task: str = "", exclude=()) -> str:
+def project_block(project_id: str, task: str = "", exclude=(), files: dict | None = None) -> str:
     """The part of context_block that belongs to a project: its instructions (the user's directions), then its memory
-    and knowledge files inside the memory fence. Empty when there is no such project."""
+    and knowledge files inside the memory fence. Empty when there is no such project. files: {name: path} of the
+    chat's own copies of those files (project_store.chat_files)."""
     if not project_id:
         return ""
     from meshpool_harness import project_store as PS
     st = settings()
-    ins, back = PS.context_parts(project_id, task, st["instructions_on"], st["memory_on"], exclude=exclude)
+    ins, back = PS.context_parts(project_id, task, st["instructions_on"], st["memory_on"], exclude=exclude, at=files)
     parts = [ins] if ins else []
     if back:
         parts.append(fence(back))
@@ -507,13 +552,13 @@ def strip_notes(text: str) -> str:
 
 def context_block(task: str = "", root: str = "", project_id: str = "", chat_id: str = "", incognito: bool = False,
                   exclude=(), record: bool = True, lookup: bool = True, rules: bool = True, tools: str = "all",
-                  office: bool = True, data_rule: bool = False, chat: bool = False) -> str:
+                  office: bool = True, data_rule: bool = False, chat: bool = False, files: dict | None = None) -> str:
     """Text the app adds, out of sight, to the first message of a new thread. task and root pick what memory is
     relevant: the user's core facts, the facts that match the task, and the project's notes. project_id adds the
     project's instructions, memory and knowledge files (see project_store). `incognito` reads no memory at all.
     With a chat_id, the facts given are recorded (so a reply can show its sources)."""
     return build_context(task, root, project_id, chat_id, incognito, exclude, record, lookup, rules, tools, office,
-                         data_rule, chat)["text"]
+                         data_rule, chat, files)["text"]
 
 
 def _notes(tools: str, office, mem_on: bool, incognito: bool) -> str:
@@ -546,7 +591,7 @@ def _notes(tools: str, office, mem_on: bool, incognito: bool) -> str:
 
 def build_context(task: str = "", root: str = "", project_id: str = "", chat_id: str = "", incognito: bool = False,
                   exclude=(), record: bool = False, lookup: bool = True, rules: bool = True, tools: str = "all",
-                  office: bool = True, data_rule: bool = False, chat: bool = False) -> dict:
+                  office: bool = True, data_rule: bool = False, chat: bool = False, files: dict | None = None) -> dict:
     """context_block with its parts: {text, facts: [ids given], sections: [{title, text, ids}]} for the X-ray.
     `rules`: add HONESTY and PLAIN (Meshpool's own agents carry them in their system prompt, so their first message
     leaves them out; Pi and Codex get them here, once). `tools`: which Meshpool tools the agent has, "all", "deferred"
@@ -613,7 +658,7 @@ def build_context(task: str = "", root: str = "", project_id: str = "", chat_id:
             sections.append({"title": "What meshpool remembers about you", "text": body.strip(),
                              "ids": [f["id"] for f in gfacts + folder_notes]})
         ids += [f["id"] for f in gfacts + folder_notes]
-    pb = project_block(project_id, task, exclude) if not incognito or True else ""
+    pb = project_block(project_id, task, exclude, files) if not incognito or True else ""
     if incognito and project_id:
         from meshpool_harness import project_store as PS
         ins2, _ = PS.context_parts(project_id, task, st["instructions_on"], False)
@@ -956,6 +1001,29 @@ def renew(tid: str, token: str, ttl: float = LEASE_S) -> bool:
         return False
 
 
+def still_claimed(t: dict) -> bool:
+    """Just before a task from due() starts: renews its claim. It may have waited hours behind a long one, and nothing renews a claim
+    meanwhile. False leaves it out without a word on the task: it was deleted, or another process started it since. A claim that somebody
+    took and lost again before the run began (`prior_run` is still there) is taken back, so a one-time task is never lost."""
+    token = t.get("claim")
+    if not token:
+        return True
+
+    def go(rows):
+        now = time.time()
+        for r in rows:
+            if isinstance(r, dict) and r.get("id") == t.get("id"):
+                if (r.get("lease") or {}).get("token") != token and ("prior_run" not in r or _leased(r, now)):
+                    return False
+                r["lease"] = _lease(token, now + LEASE_S)
+                return True
+        return False
+    try:
+        return _mutate(go)
+    except (RuntimeError, OSError, TimeoutError):
+        return True                                              # it can't be told: run it, due() has marked it as run already
+
+
 def release(tid: str, token: str) -> None:
     def go(rows):
         for t in rows:
@@ -1116,11 +1184,12 @@ def search_chats(query: str, limit: int = 8, this_chat: str = "") -> str:
         from meshpool_harness.finder import index as FI
         from meshpool_harness.finder import search as FS
         rows = {r["id"]: r for r in FI.listing()}
-        got = FS.search(query, list(rows.values()), A.SESSIONS, "c", 3.0)
+        # the chat that asks holds the question's own words: left in, it is the best match and puts the others below the cut
+        got = FS.search(query, list(rows.values()), A.SESSIONS, "c", 3.0, hide=frozenset({"c:" + this_chat}) if this_chat else frozenset())
     if got is None:                                            # the index cannot be used: word for word
         return _search_words(query, limit, this_chat)
     out = []
-    for i, h in enumerate([h for h in got["c"] if h["key"] != "c:" + this_chat][:limit], 1):
+    for i, h in enumerate(got["c"][:limit], 1):
         r = rows[h["key"][2:]]
         when = datetime.fromtimestamp(r["updated"]).strftime("%d %b %Y") if r.get("updated") else ""
         found = f"{'user' if h['role'] == 'user' else 'assistant'}: {h['snippet']}" if h["snippet"] else "(its title matched)"

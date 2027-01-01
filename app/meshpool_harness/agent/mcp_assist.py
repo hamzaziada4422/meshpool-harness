@@ -21,6 +21,8 @@ import json
 import os
 import re
 
+from meshpool_harness.core.toolerr import STUCK
+
 FIND = "mcp_find_tools"
 
 FAIL_HINT = ("\n[meshpool] This call FAILED. Read the message: if it names a missing or wrong argument, a step to do "
@@ -139,7 +141,7 @@ def classify(out: str, is_error: bool, was_paged: bool = False) -> tuple[str, st
     if not assist_on():
         return "", "", not is_error
     if is_error:
-        return "ERROR (tool call failed): ", FAIL_HINT, False
+        return "ERROR (tool call failed): ", "" if STUCK in str(out) else FAIL_HINT, False
     if soft_failure(out):
         return "", SOFT_HINT, False
     hint = page_hint(out)

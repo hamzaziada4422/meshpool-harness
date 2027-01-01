@@ -226,9 +226,13 @@ def _cs_size(rPr) -> None:
 
 
 def rtl_run(r) -> None:
+    """A size for Arabic that is there stays: a clause added to a contract with Arabic of 14 points in text of 12 came out at
+    12. A run marked w:rtl without one takes it from its style, as its neighbours do."""
+    from docx.oxml.ns import qn
     rPr = r._r.get_or_add_rPr()
+    if rPr.find(qn("w:rtl")) is None and rPr.find(qn("w:szCs")) is None:
+        _cs_size(rPr)
     rPr.get_or_add_rtl()
-    _cs_size(rPr)
     if r.bold:
         rPr.get_or_add_bCs()
     if r.italic:
@@ -272,6 +276,19 @@ def rtl_document(doc) -> int:
                         if RTL.is_rtl(p.text):
                             rtl_paragraph(p)
     return n
+
+
+def language(doc, text: str) -> None:
+    """The language of a document of ours: python-docx's own template says English (US), and Word then drew a red line under
+    every word of a German letter."""
+    from docx.oxml.ns import qn
+    from meshpool_harness.replytext import language_tags
+    for lang in doc.styles.element.iter(qn("w:lang")):
+        for key, tag in language_tags(text).items():
+            if tag:
+                lang.set(qn(key), tag)
+            else:
+                lang.attrib.pop(qn(key), None)
 
 
 def finish(doc, title: str | None = None, footer: str | None = None, author: str | None = None) -> None:
