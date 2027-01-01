@@ -45,6 +45,21 @@ def test_the_name_of_an_attached_file_opens_it(chat):
     assert page.errors == [], page.errors
 
 
+def test_the_corrected_file_opens_and_not_the_attachment_it_was_made_from(chat):
+    page, runs, work, box = chat  # noqa: F811
+    n, link = NAMES[0], "I saved the corrected [Till report.csv](<Till report.csv>)."
+    (Path(work) / "out").mkdir(exist_ok=True)
+    (Path(work) / "out" / n).write_text("a,b\n9,9\n")
+    card = "f => { const e = {type: 'files', files: [{path: f[0], inside: true, new: f[1]}], broken: [], missing: [], i: 8}; S.cur.log.push(e); applyEv(e); }"
+    page.evaluate(card, ["out/Other.csv", True])
+    page.evaluate(card, [f"out/{n}", False])                                                         # only shown, not made by the chat
+    assert page.evaluate(OPENED, [link, ""]) == [runs, f"_uploads/chat-{CID}/{n}"]
+    page.evaluate(card, [f"out/{n}", True])
+    assert page.evaluate(OPENED, [link, ""]) == [work, f"out/{n}"]
+    assert page.evaluate(OPENED, [f"The figure is in [{NAMES[1]}](<{NAMES[1]}>).", ""]) == [runs, f"_uploads/chat-{CID}/{NAMES[1]}"]
+    assert page.errors == [], page.errors
+
+
 def test_a_link_by_its_full_path_to_an_attached_file_is_a_link(chat):
     page, runs, work, box = chat  # noqa: F811
     for n in NAMES[:2]:

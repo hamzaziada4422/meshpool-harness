@@ -3194,7 +3194,8 @@ function attTarget(f) {
   return m ? {root: m[1], path: `_uploads/${m[2]}/${m[3].replace(/\\/g, "/")}`} : {root: "", path: String(f ?? "")};
 }
 // The files attached to this chat, by name (cur.att): an answer names one without its place, and the click looked for it in the
-// chat's folder only. A file of that name in the folder is the one that opens, and only this chat's own attachments count.
+// chat's folder only. A file of that name in the folder is the one that opens, then one the chat made or changed in a folder below
+// it (out/Till report.csv: the corrected one), then the attachment. Only this chat's own attachments count.
 const nfc = s => String(s ?? "").normalize("NFC");
 const ownAtt = o => !!S.cur?.id && !!o.root && o.path.startsWith(`_uploads/chat-${S.cur.id}/`);
 function noteAtts(ev, cur) { for (const f of splitAtt(ev.text).files) { const o = attTarget(f); if (o.root) (cur.att ||= new Map()).set(nfc(baseName(f)), o); } }
@@ -3203,7 +3204,9 @@ async function openNamed(path, root) {
   if (!at || !ownAtt(at)) return openPreview(root || here, path);
   let s = null; try { s = await api(`/api/fs/stat?root=${encodeURIComponent(here)}&path=${encodeURIComponent(path)}`); } catch (e) { /* not a place the app reads */ }
   if (S.cur?.id !== id) return;
-  return s && !s.gone ? openPreview(here, path) : openPreview(at.root, at.path);
+  if (s && !s.gone) return openPreview(here, path);
+  const made = outputFiles().filter(o => nfc(baseName(o.path)) === nfc(path)).pop();
+  return made ? openPreview(here, made.path) : openPreview(at.root, at.path);
 }
 // A message of yours as the chat shows it: the files sent with it as chips (a click opens them), not the line the
 // server adds for the model ("Attached files (in this chat's folder): ..."). What was sent is unchanged.
