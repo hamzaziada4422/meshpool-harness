@@ -221,8 +221,10 @@ def _set_notes(prs, o, ctx):
     if not text:                                              # never "notes set" over notes wiped to nothing
         why = "the text held only [QA] check lines" if str(o.get("text") or "").strip() else "no text was given"
         raise NotDone(f"notes not set on slide {n}: {why}; its notes are unchanged")
-    slide.notes_slide.notes_text_frame.text = text
-    return f"notes set on slide {n}"
+    frame = slide.notes_slide.notes_text_frame
+    old = " ".join(frame.text.split())
+    frame.text = text
+    return f"notes set on slide {n}" + (f" (they said \"{old[:200]}{'...' * (len(old) > 200)}\" before)" if old and old not in " ".join(text.split()) else "")
 
 
 def _title_of(slide):
