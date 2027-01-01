@@ -39,6 +39,8 @@ def home(tmp_path, monkeypatch):
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("MH_CHECK_RUN", raising=False)
     monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "temp"))
+    (tmp_path / "temp").mkdir()
     (tmp_path / "home").mkdir()
     (tmp_path / "work").mkdir()
     yield tmp_path
@@ -95,7 +97,7 @@ def _gate(home, sent, run, **kw):
 def test_the_owners_wrong_deck_goes_back_once_with_three_points_and_ends_right(home):
     work = home / "work"
     _owner(work, "bad")
-    g = _gate(home, [str(work / "facts.md")], "t1")
+    g = _gate(home, [str(work / "facts.md")], "t1", temp=tempfile.gettempdir())
     msg = g.step("Here is the deck.")
     assert all(x in msg for x in ("12%", "0%", "24", "29", "28.5", "25.5", "facts.md")), msg
     assert msg.count("\n- ") == 3 and "figure:differs" not in msg, msg

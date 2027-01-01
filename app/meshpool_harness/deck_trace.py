@@ -245,16 +245,12 @@ def _skip_name(name: str) -> bool:
 
 def _claims_of(mod, deck: Path, temp: str = "") -> dict:
     """What the script that made the deck left for this check: its files, sums and cells. In the private temp folder of the chat's commands
-    (temp, core/tools.py _scratch); where that isn't known, in any of them. Only when it was written for what the deck says now: a note
+    (temp, core/tools.py _scratch), or the system's for an agent outside the app. Only when it was written for what the deck says now: a note
     from an older script, perhaps of another chat, had its own files read. Claims are looked at again, never believed."""
-    places = [Path(temp)] if temp else [Path(tempfile.gettempdir())]
-    try:
-        places += [d for d in places[0].glob("meshpool-scratch-*") if d.is_dir()] if not temp else []
-    except OSError:
-        pass
     now = mod._contents_of(deck)
-    for d in places:
-        f = Path(mod._claims_file(deck, str(d)))
+    own = Path(mod._claims_file(deck, temp or tempfile.gettempdir()))
+    # in the chat's folder also by what it says: a script may save beside the deck and move it there. The system's folder may hold ten thousands
+    for f in [own, *(sorted(own.parent.glob("*.json"), key=_mtime, reverse=True)[:50] if temp else [])]:
         try:
             st = f.stat()
         except OSError:

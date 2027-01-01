@@ -740,7 +740,7 @@ def test_a_quotation_mark_that_nobody_closed_holds_up_nothing(home, sent):
     began = time.process_time()
     _, told, line = _turn(work, f"cq{len(sent)}", sent=sent)
     assert time.process_time() - began < 12 and "8 of 9 figures traced." in line, line
-    assert ("orders.csv could only be read in part" in line or "orders.csv could not be read" in line) == (len(sent) > 1), line
+    assert ("orders.csv could only be read in part" in line) == (len(sent) > 1) and "could not be read" not in line, line
 
 
 def test_a_part_that_was_not_read_is_said_and_proves_nothing(home):
@@ -753,12 +753,12 @@ def test_a_part_that_was_not_read_is_said_and_proves_nothing(home):
     assert len(facts) >= 2000 and sure and not why
 
 
-@pytest.mark.parametrize("letters", ["1234567890", " ", ",", "a", "1 ", "1,", "1 234 ", "(", "$", "a. "])
+@pytest.mark.parametrize("letters", ["1234567890", " ", ",", "a", "1 ", "1,", "1 234 ", "(", "$", "a. ", "\n"])
 def test_no_reader_takes_time_by_the_square_of_a_cells_length(letters):
     from meshpool_harness import deck_trace as DT
     mod, text = DT.lib(), "x" + letters * (200_000 // len(letters)) + "1"
     began = time.process_time()
-    for read in (mod._cell_of, lambda t: mod._cell_of(t[:32_000]), mod._heading, mod._amounts_in, lambda t: mod._csv_facts(f'Call,Notes\nA,"{t}"\n', False), lambda t: mod._prose(t[:60_000])):
+    for read in (mod._cell_of, lambda t: mod._cell_of(t[:32_000]), mod._heading, mod._amounts_in, lambda t: mod._csv_facts(f'Call,Notes\nA,"{t}"\n', False), lambda t: mod._prose(t[:60_000]), DT.said_by_the_person):
         read(text)
     assert time.process_time() - began < 12
 
@@ -948,9 +948,13 @@ def test_a_note_of_an_older_script_or_another_chat_counts_for_nothing(home, monk
     note(mine, {"contents": "another deck of this name"})
     assert not DT._claims_of(mod, deck)
     note(other, {"contents": now})
+    assert not DT._claims_of(mod, deck) and not DT._claims_of(mod, deck, str(mine))
+    note(home, {"contents": now})                               # an agent outside the app: the system's own temp folder
     assert DT._claims_of(mod, deck)["claims"] and not DT._claims_of(mod, deck, str(mine))
     note(mine, {"contents": now})
     assert DT._claims_of(mod, deck, str(mine))["claims"][0]["text"] == "412 staff"
+    deck.replace(work / "Moved.pptx")
+    assert DT._claims_of(mod, work / "Moved.pptx", str(mine))["claims"] and not DT._claims_of(mod, work / "Moved.pptx")
     _hand(deck, words="The firm has 413 staff")                 # written again, by another way, after the script
     assert not DT._claims_of(mod, deck, str(mine))
 
