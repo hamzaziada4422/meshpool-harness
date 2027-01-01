@@ -557,10 +557,19 @@ def test_pages_and_notes_beside_a_typed_balance_sheet_need_not_balance(wb, tmp_p
 
 
 # ---------------------------------------------------------------- typed totals under a heading in numbers
+def asked(tmp_path, wb):
+    """The questions about typed figures, the same at the end of a turn and in the audit. None of them is a fault."""
+    wb.save(tmp_path / "b.xlsx")
+    gate, got = office_finish.check_file(tmp_path, "b.xlsx", request="a workbook"), audit.report(str(tmp_path / "b.xlsx"))
+    assert gate["fails"] == [] and not gate["error"] and not faults([(f["rule"], f["where"], f["level"], None) for f in got["findings"]])
+    both = [sorted(x["message"] for x in xs if x["rule"].removeprefix("logic:") in ("sum_typed", "sides_not_equal")) for xs in (gate["tell"], got["findings"])]
+    assert both[0] == both[1] and not any("Put in" in x or "Write" in x for x in both[0]), both
+    assert ("question" in audit.words(got)) == bool(got["findings"])
+    return both[0]
+
+
 def totals(tmp_path, *lines):
-    from engines.review.asked_for import _book_totals
-    book(Plan=rows(1, *lines)).save(tmp_path / "b.xlsx")
-    return [x["message"] for x in _book_totals(tmp_path / "b.xlsx")]
+    return asked(tmp_path, book(Plan=rows(1, *lines)))
 
 
 NORTH, SOUTH, TOTAL = ("North", 100, 110, 120), ("South", 80, 85, 90), ("Total", 180, 195, 210)
@@ -575,15 +584,50 @@ NORTH, SOUTH, TOTAL = ("North", 100, 110, 120), ("South", 80, 85, 90), ("Total",
     (("Team", "People", "Monthly wage"), ("Kitchen", 6, 2100), ("Floor", 11, 1850), ("Office", 2, 2900), ("Total", 19, 2039.47)), (("Product", "Sales", "Margin %"), ("Tea", 1200, 35), ("Coffee", 5400, 62), ("Cake", 900, 20), ("Total", 7500, 52.6)),
     (("GBP", 2026), ("Tickets", 800), ("Shop", 200), ("Total", 1000), ("Staff", -600), ("Hall", -150), ("Total costs", -750)), (("EUR", "2026"), ("Rent", 900), ("Service", 120), ("Total", 1020), ("Repairs", 300), ("Insurance", 80), ("Total", 380)),
     (("Item", "Amount"), ("Timber", 400), ("Nails", 50), ("Subtotal", 450), ("Labour", 700), ("Transport", 90), ("Subtotal", 790), ("VAT 20%", 248), ("Total", 1488)), (("Item", "EUR"), ("Rent", 400), ("Power", 100), ("Subtotal", 500), ("Total (two sites)", 1000)),
-    (("Course", "Members"), ("Swimming", 80), ("Yoga", 45), ("Chess", 20), ("Total", 112)), (("Month", "In", "Stock at the end"), ("Jan", 50, 130), ("Feb", 40, 110), ("Mar", 70, 150), ("Total", 160, 150)),
-    (("EUR m", 2026), ("North", 14), ("South", 24), ("East", 34), ("West", 44), ("Total", 118))],
+    (("Month", "In", "Stock at the end"), ("Jan", 50, 130), ("Feb", 40, 110), ("Mar", 70, 150), ("Total", 160, 150)),
+    (("EUR m", 2026), ("North", 14), ("South", 24), ("East", 34), ("West", 44), ("Total", 118)), (("EUR m", 2026), ("North", 1.4), ("South", 2.4), ("East", 3.4), ("West", 4.4), ("Total", 12)),
+    (("Site", "Highest load"), ("North", 40), ("South", 75), ("East", 60), ("Total", 75)), (("Item", "EUR"), ("Rent", 100), ("Power", "n/a"), ("Fuel", 50), ("Total", 150)),
+    (("EUR", 2026), ("Opening", 1000), ("Drawn", 200), ("Repaid", 300), ("Total", 900)), (("EUR", 2026), ("Sales", 1000), ("Cost of sales", 400), ("Gross profit", 600), ("Wages", 250), ("Rent", 50), ("Total", 300)),
+    (("Item", "EUR"), ("Rent", 100), ("Power", "=B2*2"), ("Fuel", 50), ("Water", 20), ("Total", 370))],
     ids=["years", "the last one first", "a title", "one year", "words over the years", "months", "a column of notes", "price and units", "staff and cost", "what is left",
-         "an average price", "an average wage", "a margin", "a second total", "two totals", "subtotals", "two sites", "members counted once", "stock at the end", "rounded"])
-def test_a_right_typed_total_is_not_called_wrong(lines, tmp_path):
+         "an average price", "an average wage", "a margin", "a second total", "two totals", "subtotals", "two sites", "stock at the end", "rounded", "a rounded total", "the largest", "a line without a figure", "a loan", "costs without a sign", "a formula among the lines"])
+def test_a_typed_total_that_the_figures_explain_is_not_asked_about(lines, tmp_path):
     assert totals(tmp_path, *lines) == []
 
 
 @pytest.mark.parametrize("head", ["Amount", 2026])
 def test_a_typed_total_that_counts_a_subtotal_twice_is_told(head, tmp_path):
     said = totals(tmp_path, ("EUR", head), ("Timber", 400), ("Nails", 50), ("Subtotal", 450), ("Labour", 700), ("Total", 1600))
-    assert len(said) == 1 and "Plan!B6 is 1,600" in said[0] and "add up to 1,150:" in said[0]
+    assert len(said) == 1 and "Plan!B6, 'Total': it says 1,600" in said[0] and "add up to 1,150, a difference of 450" in said[0]
+
+
+@pytest.mark.parametrize("lines, cell, total, run, gap", [
+    ((("USD", "Actual", "Budget"), (None, 2026, 2026), NORTH[:3], SOUTH[:3], ("Total", 180, 205)), "C5", "205", "195", "10"),
+    ((("Item", "EUR"), ("Rent", 1200), ("Wages", 5300), ("Power", 410), ("Insurance", 290), ("Total", 7900)), "B6", "7,900", "7,200", "700"), ((("EUR", 2026), ("Rent", 1200), ("Wages", 5300), ("Total", 7900)), "B4", "7,900", "6,500", "1,400"),
+    ((("Course", "Members"), ("Swimming", 80), ("Yoga", 45), ("Chess", 20), ("Total", 112)), "B5", "112", "145", "33"), ((("USD", 2026, 2027, 2028), NORTH, SOUTH, ("Total", 180, 205, 210)), "C4", "205", "195", "10"),
+    ((("Item", "EUR"), ("Rent", 100), ("Power", "-"), ("Fuel", 50), ("Water", 20), ("Total", 200)), "B6", "200", "170", "30"), ((("Item", "EUR"), ("Pens", 2.5), ("Ink", 3.25), ("Total", 7.75)), "B4", "7.75", "5.75", "2")],
+    ids=["years without a name", "a list", "under a year", "members counted once", "one year of three", "a line without a figure", "cents"])
+def test_a_typed_total_unlike_its_lines_is_a_question_to_the_person(lines, cell, total, run, gap, tmp_path):
+    said = totals(tmp_path, *lines)
+    assert len(said) == 1 and said[0].startswith(f"Plan!{cell}, 'Total': it says {total}, and the lines above it add up to {run}, a difference of {gap}."), said
+
+
+def test_the_person_reads_the_question_and_no_repair(tmp_path):
+    from meshpool_harness import filereply
+    book(Costs=rows(1, ("Item", "EUR"), ("Rent", 1200), ("Wages", 5300), ("Total", 7900))).save(tmp_path / "b.xlsx")
+    tell = office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["tell"]
+    for lang in ("en", "ar", "fr"):
+        (got,), _ = filereply.questions([("b.xlsx", tell)], lang)
+        assert got["n"] == 1 and "Costs!B4" in got["lines"][0] and (lang != "en" or "it says 7,900, and the lines above it add up to 6,500, a difference of 1,400" in got["lines"][0]), got
+
+
+def test_a_sheet_gets_one_question_about_its_typed_totals(tmp_path):
+    wrong = (("USD", 2026, 2027, 2028), NORTH, SOUTH, ("Total", 190, 205, 220))
+    said = asked(tmp_path, book(Plan=rows(1, *wrong), Budget=rows(1, *wrong)))
+    assert len(said) == 2 and all(f"{c}4 says" in x for x in said for c in "CD"), said
+
+
+@pytest.mark.parametrize("k", [1, 1000])
+def test_a_closing_balance_that_is_off_is_a_question(k, tmp_path):
+    said = asked(tmp_path, sheet(("USD", "Opening", "Closing"), (610, 250, 360, 610), (655, 262, 373, 635), k=k))
+    assert len(said) == 1 and said[0].startswith("Balance!C2, 'Total assets': it says 655") and "are 635" in said[0] and "a difference of 20" in said[0], said

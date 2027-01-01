@@ -134,7 +134,8 @@ FAULTY = [
      docx(LETTER[:3], "We would like to walk through the space with you, agree any repairs and"), "middle of a sentence"),
     ("not-open", "the file does not open", ASK_MOVE, "memo.docx", broken, "open|zip|read|corrupt"),
     ("book-ref", "#REF! in a workbook", ASK_BUD, "budget.xlsx", xlsx(*BUD, ("Total", "=SUM(B2:B4)", "Sum"), ("Per person", "=#REF!/40", "Sum")), "error|broken"),
-    ("book-total", "a typed total that counts the subtotal twice", ASK_BUD, "budget.xlsx", xlsx(*BUD[:3], ("Subtotal", 31000, "Sum"), BUD[3], ("Total", 74500, "Sum")), "add up"),
+    ("book-total", "a typed total that is wrong", ASK_BUD, "budget.xlsx", xlsx(*BUD, ("Total", 45300, "Sum")), "add up"),
+    ("book-subtotal", "a typed total that counts the subtotal twice", ASK_BUD, "budget.xlsx", xlsx(*BUD[:3], ("Subtotal", 31000, "Sum"), BUD[3], ("Total", 74500, "Sum")), "add up"),
     ("book-placeholder", "[Insert supplier] in a workbook", ASK_BUD, "budget.xlsx", xlsx(*BUD, ("[Insert supplier]", 500, "Quote"), ("Total", "=SUM(B2:B5)", "Sum")), r"Insert supplier"),
     ("figure-two", "the text and the table give two prices", "Write a proposal for Westgate Hospitals", "proposal.docx",
      docx("# Proposal for Westgate Hospitals", "We recommend a review of ten wards. The price is £48,000, based on our rate card of 2026.", "# Scope", "Ten wards.", "# Price",
@@ -168,7 +169,7 @@ def run(app: Path) -> list[dict]:
             p = Path(tmp) / file
             make(p)
             f = OF.review(tmp, 0, render=False, request=ask, before=set())["files"][0]
-            says = [f"[{x['rule']}] {x['message']}" for x in f["fails"]] + ([f["error"]] if f["error"] else [])
+            says = [f"[{x['rule']}] {x['message']}" for x in f["fails"] + f["tell"]] + ([f["error"]] if f["error"] else [])
             seen = L.render_doc(str(p), Path(tmp) / "look", request=ask)
             says += L.finding_lines(seen) + ([seen["error"]] if seen.get("error") else [])
             hit = next((x for x in says if want and re.search(want, x)), "")

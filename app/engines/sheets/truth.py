@@ -579,9 +579,9 @@ def _period_over(ws, get, row: int, c: int):
     return None
 
 
-def off_balance(ws, get, rows: dict[str, int], within) -> tuple[list[tuple[int, float, float]], int]:
-    """[(column, assets, liabilities plus equity)] where a balance sheet doesn't balance and the figures leave no other reading, and how
-    many columns were looked at. `get`: the value of a cell.
+def off_balance(ws, get, rows: dict[str, int], within) -> tuple[list, list, int]:
+    """[(column, assets, liabilities plus equity)] where a balance sheet doesn't balance and the figures leave no other reading, the same where
+    they may have one, which is a question ("Closing", "Members' share"), and how many columns were looked at. `get`: the value of a cell.
     A column may show a part of the balance sheet, which need not balance: what is in dollars, due within a year or pledged. So a column is called off when it
     has equity and is the only one, or stands under a period and isn't a part of a column that balances (the total beside the years in which the items fall due). Parts
     that balance only together, one currency or year each, are not called off either."""
@@ -601,14 +601,14 @@ def off_balance(ws, get, rows: dict[str, int], within) -> tuple[list[tuple[int, 
         seen[c] = (v["assets"], both, [abs(x) if _num(x) else 0 for x in v.values()], _period_over(ws, get, rows["assets"], c), whole)
     off = [c for c, (a, both, *_) in seen.items() if abs(a - both) > within(a)]
     if len(off) > 1 and abs(sum(seen[c][0] - seen[c][1] for c in off)) <= within(max(seen[c][0] for c in off)):
-        return [], len(seen)
-    out = []
+        return [], [], len(seen)
+    out, asked = [], []
     for c in off:
         a, both, figures, when, whole = seen[c]
         part = any(d not in off and seen[d][3] in (None, when) and all(x <= y for x, y in zip(figures, seen[d][2])) for d in seen)
-        if whole and (len(seen) == 1 if when is None else not part):
-            out.append((c, a, both))
-    return out, len(seen)
+        if whole:
+            (out if (len(seen) == 1 if when is None else not part) else asked).append((c, a, both))
+    return out, asked, len(seen)
 
 
 def _reads_rows(formula, rows) -> bool:
@@ -636,7 +636,7 @@ def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
         rows = _bs_rows(ws, B)
         if "assets" not in rows or not ({"liab_equity"} <= rows.keys() or {"liabilities", "equity"} <= rows.keys()):
             continue
-        off, looked = off_balance(ws, lambda at, t=ws.title: vals.get(t, at), rows, lambda a: max(0.01, 1e-7 * abs(a)))
+        off, _, looked = off_balance(ws, lambda at, t=ws.title: vals.get(t, at), rows, lambda a: max(0.01, 1e-7 * abs(a)))
         cmp.compared += looked
         for c, a, le in off:
             cmp.out.append(_finding(

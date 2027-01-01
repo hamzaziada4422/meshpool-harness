@@ -491,8 +491,7 @@ def _twice(labels: list[str], above: list[float], total: float) -> float | None:
 
 
 def _said_twice(where: str, total: float, run: float) -> str:
-    return (f"The total typed in {where} is {total:,g}, and the lines above it add up to {run:,g}: a subtotal is counted a second time. "
-            "Put in the right total.")
+    return f"The total typed in {where} is {total:,g}, and the lines above it add up to {run:,g}: a subtotal is counted a second time."
 
 
 def table_totals(path) -> list[dict]:
@@ -511,35 +510,6 @@ def table_totals(path) -> list[dict]:
                 run = _twice([x[0] for x in rows], above, v)
                 if run is not None:
                     out.append(_fail("total", _said_twice(f"the column '{t[0][c][:30]}'", v, run)))
-    return out
-
-
-def _num(c) -> bool:
-    return isinstance(c.value, (int, float)) and not isinstance(c.value, bool) and "%" not in str(c.number_format)
-
-
-def _book_totals(path) -> list[dict]:
-    """A total typed into a workbook that counts a subtotal twice (a formula adds the lines itself)."""
-    from openpyxl import load_workbook
-    wb = load_workbook(str(path))
-    out = []
-    for ws in wb.worksheets:
-        if ws.max_row > 2000 or ws.max_column > 60:
-            continue
-        rows = list(ws.iter_rows())
-        names = [next((str(c.value) for c in r if c.value not in (None, "")), "") for r in rows]
-        for i, r in enumerate(rows):
-            if not _TOTAL_ROW.fullmatch(names[i]):
-                continue
-            for j, c in enumerate(r):
-                if not _num(c):
-                    continue
-                k = i
-                while k > 0 and _num(rows[k - 1][j]):
-                    k -= 1
-                runs = [_twice(names[n:i], [rows[x][j].value for x in range(n, i)], c.value) for n in (k, k + 1)]      # the first row may hold the years
-                if run := next((x for x in runs if x is not None), None):
-                    out.append(_fail("total", _said_twice(f"{ws.title}!{c.coordinate}", c.value, run)))
     return out
 
 
@@ -613,7 +583,7 @@ def check(path, request: str) -> list[dict]:
     text = "\n".join(paras + [" | ".join(r) for t in tables for r in t])
     out = _who(req, text) + _when(req, text)
     if ext in (".xlsx", ".xlsm"):
-        return out + [f for f in _unfinished(req, paras, []) if f["rule"] == "asked:placeholder"] + _book_totals(path)
+        return out + [f for f in _unfinished(req, paras, []) if f["rule"] == "asked:placeholder"]
     out += _how_much(req, text) + _language(req, paras, path) + _unfinished(req, paras, tables)
     if ext == ".docx":
         out += _parts(req, text, _headings(path)) + _wide(path)

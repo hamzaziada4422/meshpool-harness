@@ -161,7 +161,7 @@ class _Audit:
     def look(self) -> None:
         self.values()
         if self.b is not None or not self.seen.formulas:
-            for part in (self.errors, self.rules, self.plugs, self.cells_as_text, self.whole_shares, self.proved, self.follow) if self.b is not None else (self.cells_as_text,):
+            for part in (self.errors, self.rules, self.plugs, self.cells_as_text, self.whole_shares, self.proved, self.follow, self.typed_totals, self.typed_balances) if self.b is not None else (self.cells_as_text, self.typed_totals, self.typed_balances):
                 n = list(self.found)
                 try:
                     part()
@@ -226,13 +226,13 @@ class _Audit:
             out["also"] = (["circular reference"] if self.none else ["error values", "circular reference", "balance sheets that don't balance", "checks that fail"])
 
     # ---- findings of the audit itself
-    def say(self, rule: str, kind: str, cells: list, said: str, why: str, should: str, level: str = "fault", hit: list = (), unknown: str = "") -> None:
+    def say(self, rule: str, kind: str, cells: list, said: str, why: str, should: str, level: str = "fault", hit: list = (), unknown: str = "", name: str = "") -> None:
         """A finding in the form of logic.say. `hit`: the main results that show nothing usable because of it."""
         x = self.b.cells.get(cells[0]) if self.b is not None and cells and isinstance(cells[0], tuple) else None
         cells = list(dict.fromkeys(cells))
         names = [self._at(k) for k in cells]
         where = names[0] if names else ""
-        name = self.b.called(x) if x is not None else ""
+        name = (self.b.called(x) if x is not None else "") or name
         head = f"{where}, {name}" if name and name != where else where or self.p.name
         shown = [f"{_name(self.b, y)} shows {y.v}" for y in hit[:3]]
         self.found.append({"rule": rule, "kind": kind, "level": level, "where": where, "said": said, "why": why, "should": should, "message": f"{head}: {said}. {why}. {should}.", "fix": None, "effect": None,
@@ -511,6 +511,43 @@ class _Audit:
             self.say("text_reference", "reference that stands as text", [(sh, r, c) for r, c in at], f"{'it holds' if len(at) == 1 else f'it and {len(at) - 1} more hold'} the name of a cell as text, '{first}'", "The reader sees those words and no figure",
                      "Is it a list of cells, or do the figures belong there?", "question", unknown="a question, so nothing was changed")
 
+    def typed_totals(self) -> None:
+        """Typed totals that are not the sum of their lines, one question for a sheet. Nothing typed shows what was meant, so it is never a fault."""
+        from engines.sheets.typed_totals import figure, unexplained
+        named = {c for f in self.found for c in f.get("cells") or [f["where"]]}
+        for sheet, all_ in unexplained(self.seen.wb).items():
+            if not (got := [x for x in all_ if self._at((sheet, *x[:2])) not in named]):
+                continue
+            (_, _, name, total, run), *more = got
+            more = [(self._at((sheet, r, c)).rpartition("!")[2], t, x) for r, c, _, t, x in more]
+            said = f"it says {figure(total)}, and the lines above it add up to {figure(run)}, a difference of {figure(abs(total - run))}"
+            said += "".join(f"; {at} says {figure(t)}, its lines {figure(x)}" for at, t, x in more[:3]) + (f"; {len(more) - 3} more on this sheet" if len(more) > 3 else "")
+            self.ask_typed("sum_typed", "typed total unlike its lines", [(sheet, r, c) for r, c, *_ in got], name, said)
+
+    def typed_balances(self) -> None:
+        """A typed balance sheet whose two sides differ: in a workbook without formulas what the rules of the gate say, and where the column may show a part a question."""
+        from engines.forge.common import load_rules
+        from engines.sheets import truth
+        from engines.sheets.typed_totals import figure
+        named = {c for f in self.found for c in f.get("cells") or [f["where"]]}
+        for ws in self.seen.wb.worksheets:
+            rows = truth._bs_rows(ws, load_rules()["xlsx"]["balance"])
+            if "assets" not in rows or "liab_equity" not in rows and not {"liabilities", "equity"} <= rows.keys():
+                continue
+            off, asked, _ = truth.off_balance(ws, lambda at, w=ws: self.vals[w.title][at].value if self.vals is not None else w[at].value, rows, lambda a: max(0.01, 1e-7 * abs(a)))
+            for c, a, both in [*(off if not self.seen.formulas else []), *asked]:
+                keys = [(ws.title, rows[k], c) for k in ("assets", "liab_equity") if k in rows]
+                if {self._at(k) for k in keys} & named:
+                    continue
+                name, said = str(ws.cell(rows["assets"], 1).value or "Total assets").strip(), f"it says {figure(a)}, and liabilities plus equity are {figure(both)}, a difference of {figure(abs(a - both))}"
+                if (c, a, both) in asked:
+                    self.ask_typed("sides_not_equal", "two sides of a balance sheet apart", keys, name, said)
+                else:
+                    self.say("balance", "balance that is off", keys, said, "Assets and what finances them have to be equal", "Find the line that is missing or wrong", name=f"'{name}'")
+
+    def ask_typed(self, rule: str, kind: str, keys: list, name: str, said: str) -> None:
+        self.say(rule, kind, keys, said, "Nothing in the figures explains it", "", "question", name=f"'{name[:50]}'")
+
     def plugs(self) -> None:
         if self.none:
             return
@@ -638,7 +675,7 @@ def _only_asks(f: dict) -> None:
     f.update(fix=None, effect=None, effect_why="")
 
 
-_PARTS = {"errors": "error values", "rules": "circles, balances and checks", "plugs": "lines typed to make a total fit", "cells_as_text": "references that stand as text", "whole_shares": "percentages behind an error", "proved": "what makes a check fail", "follow": "what follows from what"}
+_PARTS = {"errors": "error values", "rules": "circles, balances and checks", "plugs": "lines typed to make a total fit", "cells_as_text": "references that stand as text", "typed_totals": "typed totals", "typed_balances": "typed balance sheets", "whole_shares": "percentages behind an error", "proved": "what makes a check fail", "follow": "what follows from what"}
 
 
 _ROOM = W._phrases("headroom|cushion|surplus|above|below|over|under|margin|spare|left|marge|excedent|فائض|هامش")
@@ -828,7 +865,7 @@ def words(got: dict) -> str:
         out = [(f"No slip was proved in {name}, but {_worth(low)} is below nought. A share can't be worth less than nothing, so look at what it is worked out from." if low else f"Nothing wrong found in {name} by the comparisons listed below.")
                + (f" {counts} to settle." if asked else "")]
     else:
-        out = [f"{name} has no formulas, so there is nothing to work out or to check."] if not got.get("formulas") else [f"No fault found in the parts of {name} that could be checked; what was left out is named below." + (f" {counts} to settle." if asked else "")]
+        out = [f"{name} has no formulas, so there is nothing to work out or to check." if not asked else f"{name} has no formulas, so nothing was worked out. {counts} to settle."] if not got.get("formulas") else [f"No fault found in the parts of {name} that could be checked; what was left out is named below." + (f" {counts} to settle." if asked else "")]
     k = 0
     for title, gs in (("Faults", faults), ("Questions, which may be right as they are", asked)):
         if gs:
