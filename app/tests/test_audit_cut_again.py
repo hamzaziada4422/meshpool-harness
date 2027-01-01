@@ -120,3 +120,17 @@ def test_after_a_cut_the_answer_says_only_what_was_looked_at():
             said = problems({"files": [{"file": "plan.xlsx", "unchecked": [what], "fails": [], "points": []}]}, lang)
             assert rest not in said and (at in said) is looked, said
     assert "No fault was found in the rest." in problems({"files": [{"file": "plan.xlsx", "unchecked": [OF.LARGE], "fails": [], "points": []}]})      # that look was made to its end
+
+
+@office
+def test_an_edit_that_was_cut_before_its_error_values_were_looked_at_does_not_claim_them(tmp_path, monkeypatch):
+    from engines.forge import validate_xlsx
+    plan(tmp_path / "plan.xlsx")
+    old, since = (tmp_path / "plan.xlsx").read_bytes(), time.time() - 2
+    plan(tmp_path / "plan.xlsx", H3="=B2/0")
+    for name in ("CHECK_SECONDS", "AGAIN_SECONDS"):
+        monkeypatch.setattr(OF, name, 6.0)
+    monkeypatch.setattr(validate_xlsx, "validate", lambda *a, **k: [time.sleep(0.1) for _ in range(300)])
+    g = OF.Gate(tmp_path, since, request="Add a line", before={"plan.xlsx"}, was=lambda q: old)
+    g.step("The line is in.")
+    assert "its results and the logic of its formulas were not tested" in g.note and "looked at" not in g.note, g.note

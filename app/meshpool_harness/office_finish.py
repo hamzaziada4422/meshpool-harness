@@ -404,7 +404,6 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
             _huge(p, out)
         elif light:
             formulas = _light(p, ext, out)
-            out["results"] = True
             if ext == ".pptx" and not out["fails"]:
                 _broken_pages(p, out, bool(render), sent, was, bool(there))
             if formulas > EDIT_FORMULAS and _before(p, sent, was, there) != b"":
@@ -412,6 +411,7 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
             elif ext in (".xlsx", ".xlsm") and not any(x["rule"] in ("opens", "zip", "xml_syntax") for x in out["fails"]):
                 from engines.forge.validate_xlsx import validate
                 old, broken = _before(p, sent, was, there), validate(str(p)).get("failures") or []
+                out["results"] = True                       # its error values are looked at here, not in _light
                 _logic(p, out, broken, sent, light=True, old=old, request=request, looked=looked, end=end)
                 _cells_of_an_edit(p, out, broken, old, request, looked)
         elif ext == ".pptx":
