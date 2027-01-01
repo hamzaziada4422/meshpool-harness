@@ -17,7 +17,7 @@ import time
 from copy import copy
 from dataclasses import dataclass, field
 from functools import lru_cache
-from itertools import product
+from itertools import combinations, product
 from pathlib import Path
 
 from engines.sheets import effect
@@ -128,9 +128,9 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
     def more() -> None:
         m.end = time.monotonic() + SECONDS
     try:
-        picks, s.ends = _ends(cases, f, more) if not m.why else (None, False)
+        picks, s.ends, had = _ends(cases, f, more) if not m.why else (None, False, {})
     except (_Dark, TimeoutError):
-        picks, s.ends = None, False                                            # an error under one of the mixes: all low against all high
+        picks, s.ends, had = None, False, {}                                   # an error under one of the mixes: all low against all high
     s.ends = s.ends or len(cases) == 1
     for c, lo, hi in zip(cases, *picks) if picks else ():
         c.low, c.high = given[c.x][lo], given[c.x][hi]
@@ -149,7 +149,8 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         if not _num(whole):
             s.notes.append(f"The {side} case has no figure: {'the result shows ' + str(whole) if whole is not None else unsure or 'the workbook could not be recalculated with it'}.")
         setattr(s, side, float(whole) if _num(whole) else None)
-    if _num(s.low) and _num(s.high) and s.low > s.high:                        # two costs: the high values give the low result
+    swapped = _num(s.low) and _num(s.high) and s.low > s.high
+    if swapped:                                                                # two costs: the high values give the low result
         s.low, s.high = s.high, s.low
         for c in cases:
             c.low, c.high = c.high, c.low
@@ -161,14 +162,34 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         c.label = names[c.x.key]
     if s.low == s.high == s.base:
         s.notes.append(f"None of these inputs moves {s.label} ({place(*x.key)}). Is it the right result, or are they not linked to it?")
+
+    def turns_down(c: Case) -> tuple:
+        """Why the higher value of an input stands in the low case, as far as it was seen: the input turned alone there, in the high case, and from today's values."""
+        k = cases.index(c)
+
+        def lower(mix: tuple) -> bool:
+            """Whether the higher value of this input gives the lower result beside the others of a mix."""
+            two = [had.get((*mix[:k], side, *mix[k + 1:])) for side in (0, 1)]
+            two = two if given[c.x][0] <= given[c.x][1] else two[::-1]
+            return None not in two and two[1] < two[0]
+
+        def today() -> bool:
+            try:
+                return f({c.x: max(given[c.x])}) < f({c.x: min(given[c.x])})
+            except (_Dark, TimeoutError):
+                return False
+        if picks and not swapped and lower(picks[0]):
+            m.end = max(m.end, time.monotonic() + 1)
+            return ("works the other way", "it takes the result down there") if lower(picks[1]) and today() else ("moves the result both ways", "with the other values of the low case it takes the result down")
+        return ("works the other way", "it takes the result down there") if len(cases) == 1 else ()
     for c in cases:
         a, z = given[c.x]
         if not min(a, z) <= c.x.v <= max(a, z):
             s.notes.append(f"{c.label} is {figure(c.x.v, c.x.fmt)} today, which lies outside its {figure(a, c.x.fmt)} to {figure(z, c.x.fmt)}. Is that meant?")
         if c.low == c.high and a != z:
-            s.notes.append(f"{c.label} has the value {figure(c.low, c.x.fmt)} in both cases: with it the others give the lowest and the highest result.")
-        elif c.low > c.high and s.low != s.high and (picks or len(cases) == 1):
-            s.notes.append(f"{c.label} works the other way: its higher value, {figure(c.low, c.x.fmt)}, stands in the low case, because it takes the result down there.")
+            s.notes.append(f"{c.label} has the value {figure(c.low, c.x.fmt)} in both cases" + (": with it the others give the lowest and the highest result." if s.ends else "."))
+        elif c.low > c.high and s.low != s.high and (why := turns_down(c)):
+            s.notes.append(f"{c.label} {why[0]}: its higher value, {figure(c.low, c.x.fmt)}, stands in the low case, because {why[1]}.")
     s.ends = s.ends and (not unsure or len(cases) == 1)
     if not s.ends:
         s.notes.append("Whether another mix of these values gives a lower or a higher result can't be followed here.")
@@ -245,9 +266,10 @@ MIXES = 6                                         # inputs of which every mix of
 
 
 def _ends(cases: list, f, more=lambda: None) -> tuple:
-    """((which value each input has where the result is lowest, the same where it is highest), whether that is sure): 0 its low one, 1 its high one. A low cost lifts the
-    profit that a low price takes down, so all the low values together need not give the low result. Where inputs tie, each keeps its own side. When the time is over before every mix was worked out, more() sets it anew once, and one input is turned
-    at a time: each then stands where it takes the result by itself, but another mix may go further."""
+    """((which value each input has where the result is lowest, the same where it is highest), whether every mix was worked out, what was): 0 is the low value
+    of an input, 1 its high one. A low cost lifts the profit that a low price takes down, so all the low values together need not give the low result. From
+    both ends one input is turned at a time, then two, then every mix is worked out where that fits into the time. The ends are the lowest and the highest of
+    all that was seen. When the time is over, more() sets it anew once. Where inputs tie, each keeps its own side."""
     had: dict = {}
 
     def at(mix: tuple) -> float:
@@ -255,27 +277,49 @@ def _ends(cases: list, f, more=lambda: None) -> tuple:
             had[mix] = f({c.x: (c.low, c.high)[k] for c, k in zip(cases, mix)})
         return had[mix]
 
-    def best(sign: int) -> tuple:
-        """The best mix from all low (or all high) on, one input turned at a time until none helps."""
-        now, turned = (0 if sign < 0 else 1,) * len(cases), True
-        while turned:
-            turned = False
-            for k in range(len(cases)):
-                new = (*now[:k], 1 - now[k], *now[k + 1:])
+    def turned(now: tuple, sign: int, many: int) -> tuple:
+        """The best mix from here on, up to so many inputs turned at a time until none helps."""
+        again = True
+        while again:
+            again = False
+            for ks in (ks for n in range(1, many + 1) for ks in combinations(range(len(cases)), n)):
+                new = tuple(1 - v if k in ks else v for k, v in enumerate(now))
                 if sign * (at(new) - at(now)) > 1e-9 * max(1.0, abs(at(now))):
-                    now, turned = new, True
+                    now, again = new, True
         return now
-    if len(cases) > MIXES:
-        return (best(-1), best(1)), True
-    try:
+
+    def work() -> bool:
+        start = time.monotonic()
+        ends = {-1: (0,) * len(cases), 1: (1,) * len(cases)}
+        for mix in ends.values():
+            at(mix)
+        for many in (1, 2):
+            for sign in (-1, 1, -1, 1):                                        # on the way to one end something further on the other side may be seen
+                top = max(had, key=lambda x: sign * had[x])
+                ends[sign] = turned(top if sign * had[top] > sign * had[ends[sign]] else ends[sign], sign, many)
+        if len(cases) > MIXES and (len(cases) > 20 or 2 ** len(cases) * (time.monotonic() - start) / len(had) > SECONDS / 2):
+            return False
         for mix in product((0, 1), repeat=len(cases)):
             at(mix)
-    except TimeoutError:
-        more()
-        return (best(-1), best(1)), False
+        return True
+    sure = False
+    for last in (False, True):
+        try:
+            sure = work()
+            break
+        except TimeoutError:
+            if last:
+                break
+            more()
+        except _Dark:                                                          # an error under one of many mixes: what was seen stands
+            if len(cases) <= MIXES or len(had) < 2 * len(cases):
+                raise
+            break
+    if len(had) < 2:
+        raise TimeoutError
     lo, hi = min(had.values()), max(had.values())
     near = lambda v, end: math.isclose(v, end, rel_tol=1e-9, abs_tol=1e-9)
-    return (min((x for x, v in had.items() if near(v, lo)), key=sum), max((x for x, v in had.items() if near(v, hi)), key=sum)), True
+    return (min((x for x, v in had.items() if near(v, lo)), key=sum), max((x for x, v in had.items() if near(v, hi)), key=sum)), sure, had
 
 
 def _turn(f, now: float, base: float, limit: float, share: bool, said) -> tuple:
