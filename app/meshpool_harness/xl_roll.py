@@ -139,6 +139,7 @@ class Line:
     twins: int = 1                                    # how many columns in a row have the same period: 2026 Actual, 2026 Budget
     beside: set = field(default_factory=set)          # the rows over the headings (columns before them) that hold a figure for each period: No 1, 2, 3
     so_far: dict = field(default_factory=dict)        # column behind the last period -> how many months it will add up when it is full: 2027 to date
+    front: bool = False                               # the total of a year stands before its months: FY26, Jan-26, Feb-26
     mixed: str = ""                                   # why it isn't clear which column comes after which
 
     @property
@@ -183,6 +184,14 @@ class Line:
 
     def at_end(self, pos: int) -> bool:
         return pos in (self.last.pos, self.last.pos + self.offs[-1])
+
+    @property
+    def fine(self) -> tuple:
+        """The kind of its shortest periods: the months among months, quarters and years."""
+        return min((c.key for c in self.cols), key=lambda k: k[1])
+
+    def between(self, a: int, z: int) -> list:
+        return [c for c in self.cols if a <= c.pos <= z]
 
     def cell(self, line: int, pos: int):
         return self.ws._cells.get((line, pos) if self.axis == "col" else (pos, line))
@@ -358,8 +367,9 @@ def timelines(b: Book) -> list[Line]:
                 twins, mixed = _alternating(items)
                 for run in _runs(items[::twins]):
                     cols = [Col(pos, w, w.end, x) for pos, w, x in run]
-                    _aligned(cols)
-                    _join(out, Line(b.wb[sh], axis, [line], cols, yearless=bare, twins=twins, mixed=mixed))
+                    front = _in_front(rows, axis, line, cols)
+                    _aligned(cols, front)
+                    _join(out, Line(b.wb[sh], axis, [line], cols, yearless=bare, twins=twins, mixed=mixed, front=front))
     out = [ln for ln in out if not any(_stands_over(ln, x) for x in out)]
     for ln in out + _linked(b, out):
         if ln not in out:
@@ -380,7 +390,7 @@ def _with_totals(rows: dict, axis: str, line: int, items: list) -> list:
         before = [q for q in have if q < pos and have[q].kind == "cal" and have[q].span == small]
         if pos in have or not before or not isinstance(x.v, str) or not x.v.strip():
             continue
-        w = P.read(x.v)
+        w = P.read(x.v) or _year_named(x.v)
         if w is None and max(have) > pos:             # what it adds up says what it is, when a later period shows that it is closed
             over = set()
             for y in (xs[pos] for k, xs in rows.items() if k > line and pos in xs and xs[pos].f):
@@ -398,6 +408,39 @@ def _with_totals(rows: dict, axis: str, line: int, items: list) -> list:
     return sorted(out, key=lambda i: i[0])
 
 
+_YEAR_WORDS = frozenset(W.norm("gj wj geschäftsjahr wirtschaftsjahr jahr summe gesamt gesamtjahr total full year année annee exercice ejercicio año ano anno esercizio totale "
+                               "السنة المالية سنة عام إجمالي الإجمالي مجموع المجموع").split())
+
+
+def _year_named(text) -> P.When | None:
+    """GJ 2027, Total 2026, Summe 2026: a year with the words that stand before a total. `words.period` reads FY27 and 2027 only."""
+    m = re.fullmatch(r"\s*([^\d]+?)[\s.:]*((?:19|20)\d\d)\s*", str(text))
+    ws = W.norm(m[1]).split() if m else []
+    return P.When("cal", 12, int(m[2]) * 12 + 12) if ws and set(ws) <= _YEAR_WORDS else None
+
+
+def _in_front(rows: dict, axis: str, line: int, cols: list) -> bool:
+    """Whether the totals stand before what they add up: =SUM(C2:D2) under FY26 in column B. Typed totals do where the months behind them lie in their year."""
+    if cols[0].at.kind != "cal":
+        return False
+    small, seen = min(c.at.span for c in cols), []
+    for k, c in enumerate(cols):
+        if c.at.span == small:
+            continue
+        for xs in (rows[r] for r in rows if r > line and c.pos in rows[r]):
+            n = xs[c.pos].refs[0] if xs[c.pos].f and len(xs[c.pos].refs) == 1 and xs[c.pos].f.upper().startswith("=SUM(") and xs[c.pos].refs[0][0] == "r" else None
+            if n is not None:
+                seen.append((n[3] if axis == "col" else n[2]) == c.pos + 1)
+    if seen:
+        return all(seen)
+    for k, c in enumerate(cols[:-1] if cols[-1].at.span == small else []):
+        def inside(x, c=c):
+            return x.at.span < c.at.span and c.at.end - c.at.span < x.at.end <= c.at.end
+        if c.at.span > small and inside(cols[k + 1]) and not (k and inside(cols[k - 1])):
+            return True
+    return False
+
+
 def _stands_over(ln: Line, x: Line) -> bool:
     """A year written once over its quarters is a heading of theirs and no timeline of its own."""
     if ln is x or ln.ws is not x.ws or ln.axis != x.axis or len(x.cols) <= len(ln.cols) or not 0 < min(x.heads) - max(ln.heads) <= 3 or ln.kind != "cal" or x.kind != "cal":
@@ -412,8 +455,8 @@ def _so_far(ln: Line) -> None:
     small = min(c.at.span for c in ln.cols)
     fine = [c for c in ln.cols if c.at.span == small]
     end = max(c.end for c in fine)
-    ln.running = [c for c in ln.cols if c.at.span > small and c.end > end and c.end - c.at.span < end and c.pos > fine[-1].pos]
-    if ln.running and len(fine) >= 2:
+    ln.running = [c for c in ln.cols if c.at.span > small and c.end > end and c.end - c.at.span < end and (c.pos > fine[-1].pos or ln.front)]
+    if ln.running and len(ln.cols) - len(ln.running) >= 2:
         ln.cols = [c for c in ln.cols if c not in ln.running]
     else:
         ln.running = []
@@ -446,19 +489,34 @@ def _linked(b: Book, lines: list) -> list:
     return out
 
 
-def _aligned(cols: list) -> None:
-    """A business year that ends in June: FY26 behind the months to June 2026 ends with them."""
+def _aligned(cols: list, front: bool = False) -> None:
+    """A business year that ends in June: FY26 behind the months to June 2026 ends with them. A full one proves it, or two that stand behind the same month of their
+    years; otherwise the year is the one that holds the months in front of it and none of those behind it: FY26, Apr-26, May-26, FY27 ends in March."""
     if cols[0].at.kind != "cal":
         return
     small = min(c.at.span for c in cols)
     for span in {c.at.span for c in cols} - {small}:
-        off = {p.end - c.end for p, c in zip(cols, cols[1:]) if c.at.span == span and p.at.span < span}
-        full = [k for k, c in enumerate(cols) if c.at.span == span and sum(x.at.span == small for x in cols[:k]) * small >= span]
-        if not full and sum(c.at.span == span for c in cols) < 2:
-            continue                                  # FY26 behind January to March 2026: the year isn't full yet, and nothing says that it ends in March
-        if len(off) == 1 and 0 < -min(off) < 12:
+        full, pairs, most, least = set(), [], 0, -11
+        for k, c in enumerate(cols):
+            if c.at.span != span:
+                continue
+            own, rest = [], next((x for x in cols[k + 1:] if x.at.span == small), None)
+            for x in cols[k + 1:] if front else reversed(cols[:k]):
+                if x.at.span >= span:
+                    break
+                own += [x] if x.at.span == small else []
+            own = own[::-1] if front else own
+            if rest is not None and not front:
+                most = min(most, rest.end - small - c.end)
+            if own:
+                pairs.append(own[0].end - c.end)
+                most, least = min(most, own[-1].end - small - c.end + span), max(least, own[0].end - c.end)
+                if len(own) * small >= span and own[0].end - own[-1].end + small == span:
+                    full.add(own[0].end - c.end)
+        by = full.pop() if len(full) == 1 else 0 if full else pairs[0] if len(pairs) > 1 and len(set(pairs)) == 1 else most if least <= most else 0
+        if 0 < -by < 12:
             for c in cols:
-                c.end += min(off) if c.at.span == span else 0
+                c.end += by if c.at.span == span else 0
 
 
 def _join(out: list, new: Line) -> None:
@@ -806,6 +864,10 @@ def _target(group: list, periods, to) -> int:
 def _plan(b: Book, ln: Line, goal: int) -> None:
     """What this timeline gets when everything up to `goal` is there: the next month, and the quarter it closes."""
     ln.plan, ln.here = {}, False
+    tops = [c for c in (*ln.cols, *ln.running) if c.at.span > ln.fine[1]] if ln.front and ln.kind == "cal" else []
+    if tops and goal > max(c.end for c in tops):
+        raise Refused(f"on {ln.title} each total stands before the periods it adds up, and the one after {ln.shown(max(tops, key=lambda c: c.end))} has no column yet. Put that in first with "
+                      "insert_columns or insert_rows, and then roll forward")
     for key, step in ln.steps.items():
         old = ln.of(key)[-1]
         small = min(c.at.span for c in ln.cols)
