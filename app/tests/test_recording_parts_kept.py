@@ -112,12 +112,44 @@ def test_parts_of_a_recording_nobody_came_back_to_are_removed(service):
     forgotten, recent, other = old.with_name("a" * 40 + ".parts"), old.with_name("b" * 40 + ".parts"), old.with_name("backup.parts")
     for d in (forgotten, recent, other):
         d.mkdir()
-        (d / "0000-a.json").write_text("{}", encoding="utf-8")
+        (d / f"0000-{'a' * 24}.json").write_text("{}", encoding="utf-8")
     then = time.time() - 31 * 86400
     for d in (forgotten, other):
         os.utime(d, (then, then))
     TX.transcribe(path)
     assert set(_left()) == {recent, other}               # a folder with another name is not ours
+
+
+def test_a_file_of_somebody_else_in_such_a_folder_stays(service):
+    path, calls, answers = service
+    answers[2] = NO_WORDS
+    TX.transcribe(path)
+    mine, old = _left()[0], _left()[0].with_name("a" * 40 + ".parts")
+    old.mkdir()
+    (old / f"0000-{'a' * 24}.json").write_text("{}", encoding="utf-8")
+    for d in (mine, old):
+        (d / "backup.md").write_text("keep me", encoding="utf-8")
+    os.utime(old, (time.time() - 31 * 86400,) * 2)
+    TX.transcribe(path)
+    assert [[f.name for f in d.iterdir()] for d in _left()] == [["backup.md"]] * 2 and set(_left()) == {mine, old}
+
+
+def test_a_recording_read_on_this_computer_is_read_whole_again(service, monkeypatch):
+    """That costs nothing, and the next try may use another size of the model."""
+    path, calls, _ = service
+    monkeypatch.setattr(TX, "route", lambda: ("local", "faster-whisper"))
+    size = ["small"]
+
+    def local(part, language=""):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("out of memory")
+        return f"Words of {size[0]}."
+    monkeypatch.setattr(TX, "_local", local)
+    TX.transcribe(path)
+    size[0] = "large"
+    text = TX.transcribe(path)
+    assert text.count("Words of large.") == 3 and "small" not in text.split("\n\n", 1)[1] and _left() == []
 
 
 def test_an_answer_without_any_words_is_asked_for_again(service):

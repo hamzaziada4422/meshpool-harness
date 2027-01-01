@@ -556,14 +556,25 @@ class _Parts:
         if self.dir is None:
             return
         if whole:
-            shutil.rmtree(self.dir, ignore_errors=True)
+            self._drop(self.dir)
         old = time.time() - self.KEEP_DAYS * 86400
         for d in self.dir.parent.glob("*.parts"):
             try:
                 if re.fullmatch(r"[0-9a-f]{40}\.parts", d.name) and d.stat().st_mtime < old:
-                    shutil.rmtree(d, ignore_errors=True)
+                    self._drop(d)
             except OSError:
                 pass
+
+    @staticmethod
+    def _drop(d: Path) -> None:
+        """Only the files written here go, and the folder once it is empty."""
+        try:
+            for f in d.iterdir():
+                if re.fullmatch(r"\d{4}-[0-9a-f]{24}\.json", f.name):
+                    f.unlink(missing_ok=True)
+            d.rmdir()
+        except OSError:
+            pass
 
 
 def _each(ex, fn, items, account):
@@ -624,7 +635,7 @@ def transcribe(path, language: str = "", progress=None) -> str:
         limits: list[int] = []
         cut: list[int] = []
         done = [0]
-        kept = _Parts(cache)
+        kept = _Parts(cache if how != "local" else None)     # read here it costs nothing, and the model's size may change
 
         def one(i: int) -> None:
             data = parts[i].read_bytes()
