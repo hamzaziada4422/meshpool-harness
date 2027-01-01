@@ -268,13 +268,13 @@ class Watch:
         self.agent.emit({"type": "status", "text": text})
         self.agent._last_ev_at = quiet                   # nothing moved: the stall line keeps its own count
 
-    def looked_at(self, name: str, n: int) -> None:
-        """One file was looked at n times (or more), and no answer brought more than a few new words (agent_guards). With somebody there the
+    def looked_at(self, path: str, n: int) -> None:
+        """One file was opened n times (or more), and no answer brought more than a few new words (agent_guards). With somebody there the
         card comes after ten minutes; a run with nobody there can be over before, or go on for the night."""
         a = self.agent
         try:
             if n >= SAVES and not (self.noted or a._stop or _other_work(a)) and _nobody(a):
-                self._note(_words("head_looks", n=n, name=name))
+                self._note(_words("head_looks", n=n, name=os.path.basename(path)))
         except Exception as e:  # noqa: BLE001 - a check-in never stops a turn
             swallowed(e, "agent.check_in.looked_at")
 
@@ -562,7 +562,7 @@ class _None:
     def saved(self, path):
         pass
 
-    def looked_at(self, name, n):
+    def looked_at(self, path, n):
         pass
 
     def asked(self):

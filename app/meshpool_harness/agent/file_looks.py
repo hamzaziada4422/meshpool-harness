@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import unicodedata
 
 from meshpool_harness.agent import repeats as RP
@@ -58,6 +59,37 @@ def name_in(words: str, files: dict) -> str:
         return known
     m = ENDS.search(t)
     return re.split(r"[\s/\\=(,;|<>&\[`\"']", t[max(0, m.start() - 120):m.end()])[-1] if m else ""
+
+
+_READERS = {"head", "tail", "cat", "strings", "xxd", "od", "pdftotext", "pdfinfo", "unzip"}
+_OPENS = re.compile(r"\b(?:Presentation|Document|load_workbook|read_excel|ExcelFile|PdfReader|ZipFile|open)\(\s*(['\"])([^'\"\n]+)\1")
+_WORKED = re.compile(r"\[exit 0\]|Chunk ID: \w+\nWall time: [^\n]*\nProcess exited with code 0\n")
+
+
+def opened(root, args: dict, out: str) -> str:
+    """The one file that a command opened, by its real path. "" when that isn't certain: it only names the file (ls, echo, grep), opens
+    two, has the name from a variable or a pattern, goes to another folder first, or failed."""
+    from meshpool_harness.core.tools import shell_script
+    cmd = args.get("command") or args.get("cmd")
+    cmd = shell_script(cmd) if isinstance(cmd, list) else cmd          # ["bash", "-lc", "head -c 5 deck.pptx"]
+    if not isinstance(cmd, str) or not _WORKED.match(str(out or "")) or "chdir" in cmd:
+        return ""
+    if re.match(r"\s*python[\d.]*\s", cmd):
+        named = [m[2] for m in _OPENS.finditer(cmd)]
+    else:
+        try:
+            words = shlex.shlex(cmd.strip().split("\n")[0], posix=True, punctuation_chars=True)
+            words.whitespace_split = True
+            named = []
+            for w in words:
+                if w[0:1] in tuple("|;&<>()"):
+                    break
+                named.append(w)
+        except ValueError:                                # a quote that is not closed
+            return ""
+        named = named[1:] if named and named[0] in _READERS else []
+    at = {os.path.realpath(os.path.join(str(root), str(args.get("workdir") or ""), os.path.expanduser(x))) for x in named if x.lower().endswith(KINDS)}
+    return at.pop() if len(at) == 1 and os.path.isfile(next(iter(at))) else ""
 
 
 def said(name: str, args: str) -> tuple:

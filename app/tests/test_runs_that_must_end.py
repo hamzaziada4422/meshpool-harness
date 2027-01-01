@@ -86,8 +86,14 @@ NAMES = {
 
 # a few words with another figure in each, asked for in two ways in turn: no row of equal answers, so nothing is said
 UNTOLD = ("how large the words are",)
+# the name comes from a redirection, a pattern or a variable: no count of looks at one file, and no line about it
+UNTIED = ("a name with a space and no quotes", "a pattern", "a variable", "a full path")
 # the same lines of the same text (repeats._lines), a file that is not there, and one script with another number: these end as before
 ENDS = {"one page over and over": 26, "one page, other words to ask for it": 26, "ten pages round and round": 60, "a letter wrong": 26, "a script that reads it": 70}
+
+
+def _lines(r):
+    return [e["text"] for e in r.events if "looked at 30 times so far, and the work goes on" in str(e.get("text"))]
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -96,7 +102,31 @@ def test_looking_at_the_same_thing_in_another_way_each_time_is_told(room, name):
     assert r.final.strip() == SAID and (r.ran <= ENDS[name] if name in ENDS else r.ran == 125), (r.ran, r.told[-1:])
     assert bool(r.told) == (name not in UNTOLD), r.told[:2]
     if name not in ENDS:                                 # nobody is there: one line in the record of the run, and it goes on
-        assert len([e for e in r.events if "looked at 30 times so far, and the work goes on" in str(e.get("text"))]) == 1
+        assert len(_lines(r)) == (name not in UNTIED), _lines(r)
+
+
+@pytest.mark.parametrize("step", [
+    lambda i: H.sh(f"head -c 300 'store {i}/report.xlsx' | wc -c"),
+    lambda i: H.py(f"from openpyxl import load_workbook\nprint(load_workbook('store {i}/report.xlsx').active['A1'].value)"),
+    lambda i: H.sh(f"echo 'report.xlsx, try {i}'"), lambda i: H.sh(f"ls -l report.xlsx | cut -c1-{i + 5}"), lambda i: H.sh(f"grep -c report.xlsx notes.txt | head -{i + 1}"),
+    lambda i: H.sh(f"head -c {i + 5} report.xlsx deck.pptx"), lambda i: H.sh(f"cd 'store {i}' && head -c 300 report.xlsx | wc -c"),
+    lambda i: H.sh(f"head -c {i + 5} report.xlsx/x"),
+], ids=["40 folders", "40 folders, a script", "echo", "ls", "grep", "two files", "another folder first", "it failed"])
+def test_what_is_not_forty_looks_at_one_file_is_not_called_that(room, step):
+    """"report.xlsx has been looked at 30 times" stood in the record for forty files of that name, each opened once, and for a name in an echo."""
+    from openpyxl import Workbook
+    for i in range(40):
+        (room / f"store {i}").mkdir()
+        Workbook().save(room / f"store {i}" / "report.xlsx")
+    shutil.copy(room / "store 1" / "report.xlsx", room)
+    (room / "notes.txt").write_text("see report.xlsx")
+    assert not _lines(_go(room, [step(i) for i in range(40)], "Which store has no report?"))
+
+
+def test_one_file_opened_by_two_paths_is_one_file(room):
+    (room / "link").symlink_to(room, target_is_directory=True)
+    r = _go(room, [H.sh(f"head -c {i + 5} {'link/' if i % 2 else ''}deck.pptx") for i in range(40)])
+    assert _lines(r) == ["deck.pptx has been looked at 30 times so far, and the work goes on."]
 
 
 @pytest.mark.parametrize("loop", H.LOOPS)
