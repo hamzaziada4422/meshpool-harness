@@ -766,14 +766,14 @@ def _add(out: list, path: Path, rows: list[list[tuple[str, int]]], above: list[s
 
 def extract(files: list, go_on=lambda: None) -> Found:
     """Every table of these files. A page or a file that could not be read is named. go_on(): raises when the person stopped it."""
-    from meshpool_harness import scanread as SR
+    from meshpool_harness import docread, scanread as SR
     found = Found([], [])
     for k, f in enumerate(map(Path, files), start=1):
         go_on()
         SR.say(f"reading {f.name} ({k} of {len(files)})")
         read = {".pdf": lambda p: _pdf(p, found.left), ".docx": _word, ".docm": _word, ".dotx": _word, ".pptx": _slides, ".pptm": _slides}.get(f.suffix.lower())
         if read is None:
-            why = "it is damaged and could not be read" if f.suffix.lower() in (".xlsx", ".xlsm") and not zipfile.is_zipfile(f) else "a workbook has its tables on sheets already" if f.suffix.lower() in (".xlsx", ".xlsm", ".xls", ".csv", ".ods") else \
+            why = ("it is protected with a password, so it can't be read" if docread.ole_kind(f) == "encrypted" else "it is damaged and could not be read") if f.suffix.lower() in (".xlsx", ".xlsm") and not zipfile.is_zipfile(f) else "a workbook has its tables on sheets already" if f.suffix.lower() in (".xlsx", ".xlsm", ".xls", ".csv", ".ods") else \
                 f"tables are read from PDF, Word and PowerPoint, not from {f.suffix or 'a file without an ending'}"
             found.left.append(f"{f.name}: {why}")
             continue

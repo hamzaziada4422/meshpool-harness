@@ -187,11 +187,9 @@ def _shows(n, there: list) -> bool:
 
 def _heading_scale(quote: str) -> float:
     """The scale a heading states for the figures under it ("In millions of pounds"), and not the one of a single figure ("5 million people")."""
-    from engines.sheets.statement_checks import detect_units
     rest = _SIZED.sub(" ", digits(quote).lower().translate(_FOLD))
     rest = re.sub(r"(?<!['\u2018\u2019`\d.,])\d[\d.,]*", " ", rest)            # the 000 of "EGP 12,000" is none of "EGP '000"
-    said = W.money_unit(rest)
-    return said[1] if said and said[1] != 1 else detect_units(rest)[0]
+    return W.stated_scale(rest)
 
 
 def _no_scale(n, answer: str, quote: str, question: str, there: list) -> bool:
@@ -744,6 +742,10 @@ def _result_unit(formula: str, units: dict[str, _Unit]) -> _Unit | None:
             if not take(",", ";") and ts[0] != ")":
                 raise SyntaxError
         t = t.upper()
+        if t in ("TODAY", "NOW", "DATE", "EDATE", "EOMONTH", "WORKDAY", "DATEVALUE"):
+            return _Unit(kind="date", name=t)
+        if t in ("DAYS", "DAYS360", "NETWORKDAYS"):
+            return _Unit((("day", 1),), 1.0, "", "days")
         if t in ("ABS", "ROUND", "ROUNDUP", "ROUNDDOWN", "TRUNC", "INT", "CEILING", "FLOOR"):
             return args[0] if args else None
         if t in ("SUM", "MIN", "MAX", "AVERAGE", "MEDIAN", "IF", "IFERROR"):

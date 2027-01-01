@@ -76,3 +76,32 @@ def test_a_page_whose_reading_failed_is_not_counted_as_read():
     bad.error = "The model call failed"
     assert SR._how_it_went([bad], 0) == ["1 scanned page could not be read."]
     assert SR._how_it_went([good, bad], 2) == ["1 scanned page could not be read.", "meshpool read 1 scanned page and checked the numbers; 2 numbers are unsure and shown with both readings."]
+
+
+@pytest.mark.parametrize("quote, question, answer, right", [
+    ("The price of the boxes is EGP 500 per thousand units", "Price", "EGP 500 per thousand units", True), ("The price is USD 12 per million tokens", "Price", "USD 12 per million tokens", True),
+    ("USD 4.50 per thousand impressions", "Price", "USD 4.50", True), ("USD 9 per million BTU", "Price of gas", "USD 9 per million BTU", True), ("EGP 90 per 1,000 views", "Price", "EGP 90 per 1,000 views", True),
+    ("EGP 500 for each thousand units", "Price", "EGP 500 for each thousand units", True), ("The premium is EGP 4 per EGP thousand insured", "Premium", "EGP 4", True), ("EGP 20 a day for the thousand islands tour", "Price", "EGP 20 a day", True),
+    ("All amounts in EGP thousand ... Rent 1,250", "Rent", "EGP 1,250", False), ("In millions of pounds ... Revenue £ 12", "Revenue", "£12", False), ("Dollars in thousands ... Rent $1,250", "Rent", "$1,250", False),
+    ("EGP '000 ... Rent 1,250", "Rent", "EGP 1,250", False), ("بالآلاف ... الإيجار 1,250 جنيه", "الإيجار", "1,250 جنيه", False), ("In Tausend EUR ... Miete 1,250", "Miete", "EUR 1,250", False)])
+def test_only_a_scale_that_is_stated_for_the_amounts_refuses_an_answer(quote, question, answer, right):
+    """A right price per thousand was refused, and the refusal asked for one a thousand times too large."""
+    from engines.research import grid as GR
+    said = GR._against(answer, quote, question)
+    assert (said is None) == right, said
+
+
+def test_days_until_a_date_are_days(tmp_path):
+    import datetime as dt
+    end = dt.date.today() + dt.timedelta(days=455)
+    D.word(tmp_path / "A.docx", f"The lease ends on {end.day} {end:%B %Y}. Clause 2 is about the upkeep of the stairs and of nothing else at all.")
+    when = f"{end.day} {end:%B %Y}"
+    text, bad = D.office("document_grid", tmp_path, model=None, files=["A.docx"], questions=["End", "Days left: =[End]-TODAY()", "Notice by: =EDATE([End],-3)"], answers=[{"file": "A.docx", "question": "End", "answer": when, "quote": f"ends on {when}"}], save_as="o.xlsx")
+    assert not bad and "455" in text and "1901" not in text, text
+
+
+def test_a_workbook_with_a_password_is_not_called_damaged(tmp_path, monkeypatch):
+    from meshpool_harness import docread
+    (tmp_path / "Book.xlsx").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + "EncryptedPackage".encode("utf-16-le"))
+    text, _ = D.office("document_tables", tmp_path, files=["Book.xlsx"])
+    assert "password" in text and "damaged" not in text, text

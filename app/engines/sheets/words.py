@@ -538,6 +538,29 @@ def money_unit(text) -> tuple | None:
     return None
 
 
+def stated_scale(text) -> float:
+    """The scale that a heading states for amounts, and 1 when none is proved: "EGP thousand", "in millions", "Dollars in thousands", "(000s)". A price "per
+    thousand units" states none."""
+    t = re.sub(r"(?<![a-z])t(?=(?:eur|chf)(?![a-z])|€)", "tausend ", str(text).translate(_DIGITS).lower()).replace("us$", "$")
+    for m in _UNIT.finditer(t):
+        if (s := m.group("s1") or m.group("s2")) and not _EACH.search(t[:m.start()]):
+            return _SCALE[s]
+    if m := re.search(r"\(\s*(?:[^\W\d_]+\s+)?['\u2019]?(000s?)\s*\)|(?<!\d)['\u2019](000s?)(?!\d)", t):
+        return 1e3
+    ws = t.translate(_SAME).translate(_APART).split()
+    for k, (a, w) in enumerate(zip(["", *ws], ws)):                # "in thousands", "بالمليون"
+        bare = w if a in ("in", "en") or len(ws) == 1 else next((w[len(p):] for p in ("بال", "ب") if w.startswith(p)), "")
+        bare = bare.translate(_BARE_ALEF)
+        if bare in _SPELT_BARE and (len(ws) == k + 1 or ws[k + 1] in ("of", "de") or not ws[k + 1].isalpha() or bare.endswith("s") or a not in ("in", "en")):
+            return _SPELT_BARE[bare]
+    return 1.0
+
+
+_BARE_ALEF = str.maketrans("آأإ", "ااا")
+_SPELT_BARE = {k.translate(_BARE_ALEF): v for k, v in _SPELT.items()}
+_EACH = re.compile(r"(?:(?<![^\W\d_])(?:per|each|every|a|an|je|pro|par|لكل|كل)|/)\s*$")
+
+
 def exchange(text) -> bool:
     """"EUR per USD": the words hold two currencies, so the figure turns one into the other."""
     t = str(text).translate(_DIGITS).lower().replace("us$", "$").replace("ريال سعودي", "ريال")
