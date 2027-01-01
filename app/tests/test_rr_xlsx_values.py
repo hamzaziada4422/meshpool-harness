@@ -14,6 +14,7 @@ from meshpool_harness.agent import core
 from meshpool_harness.ui import previews as P
 from meshpool_harness.ui import workbench as W
 from test_om_bugs018 import _idle, home, proj as om_proj  # noqa: F401
+from turn_step import step
 
 needs_office = pytest.mark.skipif(
     not (os.environ.get("MH_ALLOW_SYSTEM_SOFFICE") == "1" and shutil.which("soffice")) and not office_runtime.find_soffice(),
@@ -83,7 +84,7 @@ def test_a_turn_that_wrote_a_workbook_leaves_cached_values_in_it(home, om_proj, 
             turn[k] += v
             self.usage[k] += v
         cp = getattr(self, "checkpoint", None)                                # as a python or write path would,
-        with (cp.tool("bash", {"command": "python make.py"}) if cp else contextlib.nullcontext()):   # booked
+        with step(self), (cp.tool("bash", {"command": "python make.py"}) if cp else contextlib.nullcontext()):   # booked
             make_book(om_proj / "area.xlsx")
         calls.append(1)
         return {"role": "assistant", "content": "Made area.xlsx."}, False

@@ -30,7 +30,9 @@ from meshpool_harness import chat_titles as CT
 from meshpool_harness import config as C
 from meshpool_harness import leftovers, proctree
 from meshpool_harness import session_store as SS
+from meshpool_harness import turn_steps as TS
 from meshpool_harness.core import usage as USAGE
+from meshpool_harness.core.tools import read_only
 from meshpool_harness.harnesses import env_keys, hide_keys
 from meshpool_harness.harnesses.acp import _kill_tree
 from meshpool_harness.harnesses.safe_tools import SAFE_MCP
@@ -650,11 +652,17 @@ class PiAgent:
                 diff = _edit_diff(args.get("path", ""), args, self.root)
             elif name == "write":
                 diff = _write_diff(args.get("path", ""), args.get("content", ""), self.root)
+            if self._book and name not in READ_ONLY and not (name == "bash" and read_only(str(args.get("command") or ""))):
+                self._book.begin(m.get("toolCallId"), args)
             self._emit({"type": "tool_start", "id": m.get("toolCallId"), "name": label, "summary": _summary(name, args),
                         "mcp": mcp, "diff": diff})
         elif t == "tool_execution_end":
             tid = m.get("toolCallId")
             denied = tid in self._denied
+            if self._book:
+                self._book.drop(tid) if denied else self._book.end(tid)
+                if "meshpool_office" in str(m.get("toolName")) and not m.get("isError"):
+                    self._book.saved(_result_text(m.get("result")))
             self._emit({"type": "tool_end", "id": tid, "name": m.get("toolName", ""), "ok": not m.get("isError"),
                         "denied": denied, "output": _result_text(m.get("result"))[:6000]})
         elif t == "extension_ui_request":
@@ -698,7 +706,20 @@ class PiAgent:
         except PiError:
             pass
 
+    _book = None                                 # the running turn's steps (turn_steps.outside)
+
     def _gate(self, m: dict) -> bool:
+        """The answer to Pi's question, which the person may have thought about for a while."""
+        ok = self._may(m)
+        try:
+            tid = json.loads(m.get("message") or "{}").get("id")
+        except (ValueError, AttributeError):
+            tid = None
+        if self._book and tid in self._book.spans:
+            self._book.asked(tid, ok)
+        return ok
+
+    def _may(self, m: dict) -> bool:
         try:
             d = json.loads(m.get("message") or "{}")
         except ValueError:
@@ -898,6 +919,7 @@ class PiAgent:
         with self.__dict__.setdefault("_turn_gate", threading.Lock()):
             self._turn_live = False
 
+    @TS.outside
     def send(self, text: str, images: list | None = None, _show: bool = True) -> str:
         over = USAGE.over_budget(self.usage_task) if self.usage_task else None
         if over is not None:                             # the spending limit: an outside agent cannot be refused per call

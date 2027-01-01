@@ -563,7 +563,8 @@ def _changed_workbooks(agent, g: dict) -> list[Path]:
                 and not any(part.startswith(".") or part == "tool-output" for part in parts):
             out.append(p)
     from meshpool_harness.end_time import others
-    return others(out)[:6]
+    from meshpool_harness.turn_steps import mine
+    return others(mine(root, out))[:6]
 
 
 def session_values(agent, g: dict) -> list[dict]:

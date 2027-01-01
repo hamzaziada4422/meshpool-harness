@@ -526,3 +526,99 @@ def test_a_right_typed_total_is_not_called_wrong(lines, tmp_path):
 def test_a_wrong_typed_total_under_years_is_told_without_the_year_in_the_sum(tmp_path):
     said = totals(tmp_path, ("USD", 2026, 2027, 2028), NORTH, SOUTH, ("Total", 180, 205, 210))
     assert len(said) == 1 and "Plan!C4 is 205" in said[0] and "add up to 195." in said[0]
+
+
+@pytest.mark.parametrize("across", [False, True], ids=["down a column", "along a row"])
+def test_a_long_list_of_references_costs_no_more_a_line_than_a_short_one(across):
+    """3,000 lines "Field | Goes to" took 27 seconds to look at and 8 to link after a small edit (1 Jan 2027). Counted in calls, not seconds."""
+    import sys
+
+    from meshpool_harness.xl_cells import text_ref_cells
+
+    def work(n):
+        cells, calls = {(1, 1): "Field", (1, 2): "Goes to"}, 0
+        for i in range(2, n + 2):
+            cells |= {(2, 1): "Field", (2, i): f"Plan!B{i}"} if across else {(i, 1): f"Field {i}", (i, 2): f"Plan!B{i}"}
+
+        def count(frame, event, arg):
+            nonlocal calls
+            calls += event in ("call", "c_call")
+        sys.setprofile(count)
+        try:
+            text_ref_cells(cells, ["Fields", "Plan"], {})
+        finally:
+            sys.setprofile(None)
+        return calls
+    assert work(400) < 2.5 * work(200)
+
+
+DAIRY = {"Guide": rows(1, ("Dairy plan, how to read it",), (), ("Figure", "Value"), ("Milk cheque", "Plan!B4"), ("Profit", "Plan!B6")),
+         "Plan": rows(1, (None, 2027, 2028), ("Cows", 120, 130), ("Cheque per cow", 3100, 3150), ("Milk cheque", "=B2*B3", "=C2*C3"), ("Feed", -140000, -151000), ("Profit", "=B4+B5", "=C4+C5"))}
+
+
+@pytest.mark.parametrize("theirs", [True, False], ids=["the person's workbook", "one of this turn"])
+def test_the_app_changes_no_text_of_the_person_and_says_what_is_true(theirs, tmp_path, monkeypatch):
+    """Asked for a bold heading: "I left it as it is" stood in the answer, and the app then made formulas of Guide!B4 and B5."""
+    import time
+    import types
+
+    from openpyxl.styles import Font
+
+    from meshpool_harness import checkpoints, xl_values
+    from meshpool_harness.ui.agent_api import Session
+    p, cp, since = tmp_path / "w" / "dairy.xlsx", checkpoints.Checkpoints(tmp_path / "w", tmp_path / "turns"), time.time() - 1
+    p.parent.mkdir()
+    wb = book(**DAIRY)
+    if theirs:
+        wb.save(p)
+        xl_values.fill(p)
+    old = p.read_bytes() if theirs else b""
+    cp.begin_turn("Make the heading bold in dairy.xlsx", 0)
+    wb["Guide"]["A1"].font = Font(bold=True)
+    wb["Guide"]["A7"], wb["Guide"]["B7"] = "Feed", "Plan!B5"                      # this one the turn wrote
+    wb.save(p)
+    gate = office_finish.Gate(p.parent, since, request="Make the heading bold in dairy.xlsx", before={"dairy.xlsx"} if theirs else set(), render=False, was=lambda f: old)
+    sent = gate.step("The heading is bold.")
+    wb["Guide"]["B7"] = "=Plan!B5" if theirs else "Plan!B5"                         # the model puts its own right
+    wb.save(p)
+    while gate.step("The heading is bold."):
+        pass
+    said = gate.note
+    Session._finish_values(types.SimpleNamespace(cp=cp, agent=types.SimpleNamespace(), emit=lambda e: None))
+    now = openpyxl.load_workbook(p)["Guide"]
+    assert [now[c].value for c in ("B4", "B5", "B7")] == (["Plan!B4", "Plan!B6", "=Plan!B5"] if theirs else ["=Plan!B4", "=Plan!B6", "=Plan!B5"])
+    if theirs:
+        assert "Guide!B4, 'Milk cheque'" in said and "it and 1 more hold the name of a cell as text, 'Plan!B4'" in said and "B7" not in said, said
+        assert "Guide!B7: it holds the name of a cell as text, 'Plan!B5'" in sent, sent       # and that one goes back, without theirs
+
+
+def test_text_of_the_person_stays_when_nobody_knows_what_stood_there(tmp_path):
+    from meshpool_harness.xl_values import link_text_refs
+    book(**DAIRY).save(tmp_path / "a.xlsx")
+    was = (tmp_path / "a.xlsx").read_bytes()
+    assert link_text_refs(tmp_path / "a.xlsx", None) == [] == link_text_refs(tmp_path / "a.xlsx", was)
+    wb = book(**{"How to read": DAIRY["Guide"], "Plan": DAIRY["Plan"]})              # the sheet under a new name
+    wb.save(tmp_path / "b.xlsx")
+    assert link_text_refs(tmp_path / "b.xlsx", was) == [] and link_text_refs(tmp_path / "b.xlsx") == ["How to read!B4", "How to read!B5"]
+
+
+@pytest.mark.parametrize("lang, words", [("en", "holds the name of a cell as text"), ("ar", "اسم خلية مكتوب كنص"), ("fr", "le nom d'une cellule")])
+def test_a_reference_as_text_in_the_persons_workbook_is_told_in_plain_words(lang, words, tmp_path):
+    from meshpool_harness.filereply import points
+    book(**{"My guide": {k: v for k, v in DAIRY["Guide"].items() if not k.endswith("5")}, "Plan": DAIRY["Plan"]}).save(tmp_path / "dairy.xlsx")
+    got = [f for f in audit.points(str(tmp_path / "dairy.xlsx"))[0] if f["rule"] == "text_reference"]
+    assert [(f["where"], f["level"], f["said"]) for f in got] == [("My guide!B4", "fault", "it holds the name of a cell as text, 'Plan!B4'")]
+    said = points([("dairy.xlsx", [{**got[0], "keep": True, "before": True}])], lang)[0]
+    assert words in said and "formula(s)" not in said and "رقم محفوظ" not in said and "un nombre" not in said, said
+
+
+def test_what_the_app_mends_itself_is_mended_before_anything_is_said_of_it(tmp_path):
+    from meshpool_harness import checkpoints
+    from meshpool_harness.agent.core import _cache_formula_values
+    (tmp_path / "w").mkdir()
+    p, cp = tmp_path / "w" / "dairy.xlsx", checkpoints.Checkpoints(tmp_path / "w", tmp_path / "turns")
+    cp.begin_turn("Build me a dairy plan as dairy.xlsx", 0)
+    book(**DAIRY).save(p)
+    _cache_formula_values(p.parent, 0, cp)
+    assert openpyxl.load_workbook(p)["Guide"]["B4"].value == "=Plan!B4"
+    assert not [x for x in office_finish.check_file(p.parent, "dairy.xlsx", render=False)["fails"] if "as text" in x["message"]]

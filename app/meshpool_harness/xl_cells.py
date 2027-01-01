@@ -427,19 +427,23 @@ def text_ref_cells(cells: dict, names, unsure: dict | None = None) -> dict:
             rows.setdefault(r, {})[c] = v
             columns.setdefault(c, {})[r] = v
     text = lambda v: isinstance(v, str) and not v.startswith("=")  # noqa: E731
+    words = {r: [(c, v) for c, v in rows[r].items() if text(v)] for r in {at[0] for at in hits}}
+    named = {r: min((c for c, _ in row if (r, c) not in hits), default=None) for r, row in words.items()}
+    listing = {r: bool(row and row[0][0] <= 3 and LISTING_LABEL.search(row[0][1])) for r, row in words.items()}
     out = {}
-    for (r, c), f in hits.items():
-        left = [v for k, v in rows[r].items() if k < c and text(v) and not text_ref(v, names)]
-        first = next((v for k, v in rows[r].items() if k <= 3 and text(v)), "")
+    for c in sorted({at[1] for at in hits}):                     # what is true of a whole column is worked out once: a list has thousands of lines
         top, *rest = columns[c].items()
-        head = top[1] if top[0] < r and not text_ref(top[1], names) else None
-        listed = head is not None and len(rest) > 1 and all(text_ref(v, names) for _, v in rest)
-        if not left or LISTING_LABEL.search(first) or text(head) and LISTING_LABEL.search(head):
-            continue
-        if not listed or _of_figures(head) and not any(text(v) and LISTING_LABEL.search(v) for q in rows if q < top[0] for v in rows[q].values()):
-            out[r, c] = f
-        elif unsure is not None:
-            unsure[r, c] = f
+        head = top[1] if (top[0], c) not in hits else None
+        listed = head is not None and len(rest) > 1 and all((r, c) in hits for r, _ in rest)
+        here = head is not None and text(head) and LISTING_LABEL.search(head)
+        figures = not listed or _of_figures(head) and not any(text(v) and LISTING_LABEL.search(v) for q in rows if q < top[0] for v in rows[q].values())
+        for r in (r for r in columns[c] if (r, c) in hits):
+            if named[r] is None or named[r] > c or here or listing[r]:
+                continue
+            if figures:
+                out[r, c] = hits[r, c]
+            elif unsure is not None:
+                unsure[r, c] = hits[r, c]
     return out
 
 

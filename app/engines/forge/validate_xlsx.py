@@ -11,6 +11,7 @@ Exit code 1 when any error-severity failure remains.
 """
 from __future__ import annotations
 
+import copy
 import datetime
 import json
 import os
@@ -431,7 +432,44 @@ def _bare(col, value) -> list:
 
 def validate(path: str, rules: dict | None = None, recompute: dict | None = None, before: str | None = None,
              do_recalc: bool | None = None) -> dict:
-    rules = rules or load_rules()
+    """What the workbook rules say of a file. At the end of a turn the check of the file and the receipt both ask it of the same bytes: the turn's clock
+    (end_time.Clock.found) keeps the answer, and the second time only the record of the checks is made (1 Jan 2027: 4 s of 20,000 formulas, 17 of 77,600).
+    An answer in which something could not be checked is not kept, so that it is tried again."""
+    from meshpool_harness.end_time import NOW
+    rules, clock = rules or load_rules(), NOW.get()
+    key = None if clock is None or before else ("xlsx", sha256(path), Path(path).name, json.dumps([rules, recompute, do_recalc], sort_keys=True, default=str))
+    got = clock.found.get(key) if key else None
+    if got is None:
+        got = _validate(path, rules, recompute, before, do_recalc)
+        if key and got[0]["sha256"] == key[1] and not any(f.get("unchecked") for f in got[0]["failures"]):
+            clock.found[key] = copy.deepcopy(got)           # the caller takes findings out of its own
+    else:
+        got = copy.deepcopy(got)
+    res, sums = got
+    res["file"] = str(path)
+    if sums is not None:
+        _record(path, res, *sums)
+    return res
+
+
+def _record(path, res: dict, has_total: bool, has_formula: bool) -> None:
+    """The visible-checks recorder: the rules that ran (no-op when idle), and what the closing line may say it checked ("totals" needs one)."""
+    try:
+        from meshpool_harness import checks
+
+        from .findings import proven
+        told, names_ = proven(res["failures"], res["rules"])
+        checks.fact("at", True, os.path.abspath(str(path)))      # a working file that is gone at the end is told of by nobody (checks.gone)
+        checks.rules_ran("workbook_rules", "workbook rules", told, subject=os.path.basename(str(path)), names=names_,
+                         unchecked=unchecked_list(res["failures"]))
+        checks.fact("workbook_totals", has_total, os.path.basename(str(path)))
+        checks.fact("workbook_formulas", has_formula, os.path.basename(str(path)))
+    except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation
+        pass
+
+
+def _validate(path: str, rules: dict, recompute: dict | None, before: str | None, do_recalc: bool | None) -> tuple:
+    """(what validate() gives, (the workbook has totals, it has formulas), or None for a file that can't be opened)."""
     R = rules["xlsx"]
     file_sha = sha256(path)
     failures: list[dict] = []
@@ -443,7 +481,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             failures.append(F("X0", "unreadable", f"The workbook cannot be opened: {type(e).__name__}: {e}",
                               fix_scope="renderer"))
         return {"file": str(path), "sha256": file_sha, "failures": failures, "stats": {}, "evidence": {},
-                "rules": {r: "not_run" if st == "pass" else st for r, st in summarize(failures, RULES).items()}}
+                "rules": {r: "not_run" if st == "pass" else st for r, st in summarize(failures, RULES).items()}}, None
     for ws in wb.worksheets:                             # a formula written out as text (a list of changes) calculates nothing
         for row in ws.iter_rows():
             for c in row:
@@ -763,7 +801,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             sh = XC.quote_sheet(g["sheet"])
             ex = "; ".join(f"{sh}!{c}: {d}: {x}" for c, d, x in g["examples"])
             failures.append(F("X5", f"formula_{g['kind']}", f"{sh}!{XC.cell_list(g['cells'], 16)} ({len(g['cells'])} "
-                              f"formula(s)): {XC.KIND_WORDS.get(g['kind'], g['kind'])}. {ex}. Fix it where the formula "
+                              f"formula{'s' if len(g['cells']) > 1 else ''}): {XC.KIND_WORDS.get(g['kind'], g['kind'])}. {ex}. Fix it where the formula "
                               "is written; the cells listed together share the cause.", sheet=g["sheet"],
                               cell=g["cells"][0], measured=len(g["cells"])))
             failures[-1]["cells"] = g["cells"]
@@ -1059,29 +1097,18 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                        status="not_run", severity="info", fix_scope="renderer") for r in TABLE_SKIPS]
     rules_status = summarize(failures, RULES)
     digest = rule_digest(failures, rules_status)
-    try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
-        from meshpool_harness import checks
-        from .findings import proven
-        told, names_ = proven(failures, rules_status)
-        checks.fact("at", True, os.path.abspath(str(path)))      # a working file that is gone at the end is told of by nobody (checks.gone)
-        checks.rules_ran("workbook_rules", "workbook rules", told, subject=os.path.basename(str(path)), names=names_,
-                         unchecked=unchecked_list(failures))
-        has_total = has_formula = False                  # what the closing line may say it checked ("totals" needs one)
-        for ws in wb.worksheets:
-            for row in ws.iter_rows(max_row=3000):
-                for c in row:
-                    if isinstance(c.value, str):
-                        if c.value.startswith("="):
-                            has_formula = True
-                            has_total = has_total or "SUM(" in c.value.upper() or "SUBTOTAL(" in c.value.upper()
-                        elif re.match(r"\s*(?:grand\s+|sub)?totals?\b", c.value, re.I):
-                            has_total = True
-        checks.fact("workbook_totals", has_total, os.path.basename(str(path)))
-        checks.fact("workbook_formulas", has_formula, os.path.basename(str(path)))
-    except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation
-        pass
+    has_total = has_formula = False
+    for ws in wb.worksheets:
+        for row in ws.iter_rows(max_row=3000):
+            for c in row:
+                if isinstance(c.value, str):
+                    if c.value.startswith("="):
+                        has_formula = True
+                        has_total = has_total or "SUM(" in c.value.upper() or "SUBTOTAL(" in c.value.upper()
+                    elif re.match(r"\s*(?:grand\s+|sub)?totals?\b", c.value, re.I):
+                        has_total = True
     return {"file": str(path), "sha256": file_sha, "rules": rules_status, "failures": failures, "digest": digest,
-            "stats": stats, "evidence": {k: evidence_id(file_sha, k) for k in stats}}
+            "stats": stats, "evidence": {k: evidence_id(file_sha, k) for k in stats}}, (has_total, has_formula)
 
 
 # What is wrong when a rule does not pass, in the words the digest line uses ("X2 fail: a number typed inside a formula: ...")

@@ -7,6 +7,7 @@ import pytest
 import test_file_replies_0052 as T
 from meshpool_harness import office_finish as OF
 from meshpool_harness.agent import core
+from turn_step import step
 
 REAL = OF.check_file
 
@@ -31,7 +32,8 @@ def test_a_file_that_cannot_be_opened_is_said(tmp_path, monkeypatch, name, ask, 
 
         def write(*x, **kk):
             out = post(*x, **kk)
-            (tmp_path / "Work" / name).write_bytes(b"hello" * 200)
+            with step(self):
+                (tmp_path / "Work" / name).write_bytes(b"hello" * 200)
             return out
         self._post = write
         return send(self, text, *a, **k)

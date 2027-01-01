@@ -769,6 +769,7 @@ _ODD = [(re.compile(rx), said) for rx, *said in (
     (r"link to|other file|another file|external|other workbook", "the figure comes from another workbook, so it may be missing on another computer",
      "الرقم مأخوذ من ملف آخر، وقد لا يظهر على جهاز آخر", "le chiffre vient d'un autre classeur, il peut donc manquer sur un autre ordinateur"),
     (r"stale|stored", "the value saved in the file is not what the formula gives now", "القيمة المحفوظة في الملف ليست ما تعطيه المعادلة الآن", "la valeur enregistrée n'est pas celle que la formule donne maintenant"),
+    (r"text_reference|stands as text", "it holds the name of a cell as text", "فيها اسم خلية مكتوب كنص", "elle contient le nom d'une cellule sous forme de texte"),
     (r"text", "a number is kept as text", "رقم محفوظ كنص", "un nombre est enregistré comme du texte"),
     (r"date", "the day and the month look swapped", "يبدو أن اليوم والشهر متبادلان", "le jour et le mois semblent inversés"),
     (r"(?<!irr_)average", "an average balance stands where the closing one is expected, or the reverse", "رصيد متوسط مكان رصيد نهاية المدة، أو العكس", "un solde moyen remplace le solde de clôture, ou l'inverse"),
@@ -1099,9 +1100,10 @@ def spelled(groups: list) -> list[str]:
 
 _MANY = ("too many cells", "عدد خلاياه كبير جدًا", "trop de cellules")
 _FORMATTED = ("{n} cells, {k} of them empty but formatted", "عدد خلاياه {n}، منها {k} فارغة لكنها منسّقة", "{n} cellules, dont {k} vides mais mises en forme")
-# why the time ran out: a small workbook on a slow computer is not called large
+# why it was cut: a small workbook on a slow computer is not called large
 _LATE = {True: (", because it is a large workbook and the time for it ran out", " لأن الملف كبير وانتهى الوقت المخصص لذلك", ", car le classeur est grand et le temps prévu est écoulé"),
-         False: (", because the time for it ran out", " لأن الوقت المخصص لذلك انتهى", ", car le temps prévu est écoulé")}
+         False: (", because the time for it ran out", " لأن الوقت المخصص لذلك انتهى", ", car le temps prévu est écoulé"),
+         "stopped": (", because the check was stopped", " لأن الفحص أُوقف", ", car la vérification a été arrêtée")}
 _REST_OK = (" No fault was found in the rest.", " ولم يُعثر على خطأ في بقية ما فُحص.", " Aucune erreur n'a été trouvée dans le reste.")
 # after a check that was cut: no word on a rest that nobody looked at to the end, only what was looked at
 _LOOKED_AT = (" What was looked at: whether it opens, its totals and its error values.", " ما فُحص هو: هل يُفتح الملف، ومجاميعه، وقيم الخطأ فيه.",
@@ -1118,15 +1120,16 @@ def no_results(n: int, name: str, lang: str = "en") -> str:
 
 
 def _in_part(unchecked: str) -> str:
-    """The sentence for a workbook that was too large to be checked whole ("" for anything else): office_finish's LARGE, LATE, OVER and HUGE."""
+    """The sentence for a workbook that was not checked whole ("" for anything else): office_finish's LARGE, LATE, OVER and HUGE, and the two after a Stop."""
     from meshpool_harness import office_finish as OF
-    return {OF.LARGE: "large", OF.LATE: "late", OF.OVER: "late all", OF.HUGE: "huge"}.get(unchecked, "")
+    return {OF.LARGE: "large", OF.LATE: "late", OF.OVER: "late all", OF.HUGE: "huge", OF.STOPPED[OF.LATE]: "late", OF.STOPPED[OF.OVER]: "late all"}.get(unchecked, "")
 
 
 def problems(report: dict, lang: str = "en", said: str = "") -> str:
     """The real problems left in the files of a turn, one plain sentence each, in the person's language ("" for none).
     said: the reply; what it says already is not said again. A file's "points" are its cells that are wrong; a question among them is left to the
     line of checks (questions)."""
+    from meshpool_harness import office_finish as OF
     out, i, at_cells = [], _IN.get(lang, 0), []
     for f in (report or {}).get("files") or []:
         name = os.path.basename(str(f.get("file") or ""))
@@ -1152,7 +1155,7 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
                 continue
             ok = "" if k == "late all" or fails or any(x.get("level") != "question" for x in f.get("points") or []) else (_LOOKED_AT if k == "late" else _REST_OK)[i]
             cells = _FORMATTED[i].format(n=_number(f["formatted"][0], lang), k=_number(f["formatted"][1], lang)) if f.get("formatted") else _MANY[i]
-            line = _SAY[k][i].format(cells=cells, f=name, at="; ".join(dict.fromkeys(where.get(k, []))), ok=ok, why=_LATE[bool(f.get("large"))][i])
+            line = _SAY[k][i].format(cells=cells, f=name, at="; ".join(dict.fromkeys(where.get(k, []))), ok=ok, why=_LATE["stopped" if set(OF.STOPPED.values()) & set(f.get("unchecked") or []) else bool(f.get("large"))][i])
             if line not in said:
                 out.append(line)
     return "\n\n".join(x for x in (" ".join(out[:4]), points(at_cells, lang, said)[0]) if x)

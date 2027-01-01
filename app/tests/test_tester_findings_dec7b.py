@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from meshpool_harness import checks as CK  # noqa: E402
 from meshpool_harness import figures_match as FM  # noqa: E402
+from turn_step import step  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -117,8 +118,9 @@ def test_the_agent_turn_compares_what_it_wrote_and_tells_the_model(tmp_path, mon
     def post(base, key, body, stream):
         seen.append(body["messages"])
         if len(seen) == 1:
-            _book(work / "book.xlsx", INVOICES)
-            _memo(work / "memo.docx", "Total billed: $2,462.75.")
+            with step(a):
+                _book(work / "book.xlsx", INVOICES)
+                _memo(work / "memo.docx", "Total billed: $2,462.75.")
             return {"choices": [{"message": {"role": "assistant", "content": "Done: book.xlsx and memo.docx."},
                                  "finish_reason": "stop"}], "usage": {}}, False
         return {"choices": [{"message": {"role": "assistant", "content": "The memo total was wrong: fixed."},
