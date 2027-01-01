@@ -352,3 +352,71 @@ def test_the_page_offers_to_make_nothing_when_the_drive_went_away(tmp_path):
     root.mkdir()
     assert _page_turn(root, tmp_path, False, "Saved as `Budget 2027.xlsx`.") == [["Budget 2027.xlsx"]]
     assert _page_turn(root, tmp_path, False, "Saved as `Budget 2027.xlsx`.", gone=True) == []
+
+
+# ---------- the data folder was moved ----------------------------------------------------------------------------------------------------------------
+SID, HEX = "20261231-211731-e575", "0123456789ab"
+
+
+@pytest.fixture
+def moved(tmp_path, monkeypatch):
+    """The present data folder, with this chat's attachments and its own folder in it, and the place they were at before (gone)."""
+    from meshpool_harness import config as C
+    new = tmp_path / "new home"
+    monkeypatch.setenv("MESHPOOL_HOME", str(new))
+    monkeypatch.delenv("MH_RUNS_DIR", raising=False)
+    box = C.runs_dir() / "_uploads" / f"chat-{SID}"
+    (new / "chats" / HEX).mkdir(parents=True)
+    box.mkdir(parents=True)
+    (box / "Till report.xlsx").write_text("x")
+    return new, box
+
+
+@pytest.mark.parametrize("old", ["/Volumes/Old disk/mesh pool", "/home/مريم/بيانات", r"C:\Users\Jane Doe\AppData\meshpool"])
+def test_what_a_saved_chat_says_of_its_files_follows_the_data_folder(moved, old):
+    import json
+
+    from meshpool_harness import project_store as PS
+    new, box = moved
+    sep = "\\" if "\\" in old else "/"
+    up = sep.join([old, "runs", "_uploads", f"chat-{SID}"])
+    mine = sep.join([old, "chats", HEX])
+    args = json.dumps({"path": up + sep + "Till report.xlsx", "cwd": mine})
+    ask = f"See /docs and the rest.\n\nAttached files (in meshpool's attachments for this chat): {up}{sep}Till report.xlsx, {up}{sep}b.csv"
+    data = {"workdir": str(new / "chats" / HEX), "messages": [
+        {"role": "user", "content": ask}, {"role": "user", "content": [{"type": "text", "text": ask}]},
+        {"role": "assistant", "content": f"Read {up}{sep}Till report.xlsx", "tool_calls": [{"function": {"name": "x", "arguments": args}}]}]}
+    got = PS.moved_files(data, SID)["messages"]
+    want = f"See /docs and the rest.\n\nAttached files (in meshpool's attachments for this chat): {box}{sep}Till report.xlsx, {box}{sep}b.csv"
+    assert got[0]["content"] == want and got[1]["content"][0]["text"] == want
+    assert got[2]["content"] == f"Read {box}{sep}Till report.xlsx"
+    assert json.loads(got[2]["tool_calls"][0]["function"]["arguments"]) == {"path": f"{box}{sep}Till report.xlsx", "cwd": str(new / "chats" / HEX)}
+    assert data["messages"][0]["content"] == ask                                   # the record itself is not written over
+
+
+def test_nothing_else_in_a_saved_chat_is_touched(moved, tmp_path):
+    from meshpool_harness import project_store as PS
+    new, box = moved
+    here, linked = tmp_path / "still here", tmp_path / "linked"
+    (here / "runs" / "_uploads" / f"chat-{SID}").mkdir(parents=True)
+    linked.symlink_to(new)
+    for said in (f"{here}/runs/_uploads/chat-{SID}/a.csv", f"{linked}/runs/_uploads/chat-{SID}/a.csv", "/gone/runs/_uploads/chat-20261231-211731-ffff/a.csv",
+                 f"/gone/runs/_uploads/chat-{SID}-2/a.csv", "/gone/chats/ffffffffffff/a.csv", "/gone/project/a.csv", f"the folder runs/_uploads/chat-{SID} is meshpool's",
+                 f"cp /docs/a.txt sub/runs/_uploads/chat-{SID}/a.txt", f"{box}/Till report.xlsx"):
+        data = {"workdir": "/gone/project", "messages": [{"role": "user", "content": said}]}
+        assert PS.moved_files(data, SID) is data, said
+
+
+def test_both_readers_of_a_saved_chat_give_the_new_place(moved, monkeypatch):
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.agent import core as K
+    from meshpool_harness.ui import agent_api as A
+    new, box = moved
+    monkeypatch.setattr(A, "SESSIONS", new / "runs" / "sessions")
+    monkeypatch.setattr(K, "SESSIONS", new / "runs" / "sessions")
+    ask = f"One page.\n\nAttached files (in meshpool's attachments for this chat): /old disk/runs/_uploads/chat-{SID}/Till report.xlsx"
+    SS.write_snapshot(new / "runs" / "sessions" / SID, {"id": SID, "workdir": f"/old disk/chats/{HEX}", "harness": "meshpool-work", "created": 1, "updated": 1,
+                                                        "messages": [{"role": "user", "content": ask}, {"role": "assistant", "content": "Done."}]})
+    assert f"{box}/Till report.xlsx" in A._saved(SID)["messages"][0]["content"]
+    a = K.Agent.resume(str(new / "chats" / HEX), SID, emit=lambda e: None)
+    assert f"{box}/Till report.xlsx" in a.messages[1]["content"]

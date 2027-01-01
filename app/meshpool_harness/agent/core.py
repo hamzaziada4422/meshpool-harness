@@ -11407,8 +11407,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         if "messages" not in best:                       # only the chat that won is read in full
             best = SS.read(best_dir) or best
         kw.setdefault("profile", "work" if best.get("harness") == "meshpool-work" else "code")
-        from meshpool_harness.project_store import moved_home
-        a = cls(moved_home(best["workdir"]), session_id=best["id"], **kw)
+        from meshpool_harness.project_store import moved_files, moved_home
+        best = moved_files({**best, "workdir": moved_home(best["workdir"])}, best["id"])
+        a = cls(best["workdir"], session_id=best["id"], **kw)
         if isinstance(best.get("route"), dict):
             try:
                 from meshpool_harness.hrouter.route import Route

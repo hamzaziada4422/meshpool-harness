@@ -6786,6 +6786,7 @@ def _saved(sid: str) -> dict | None:
             d["messages"] = repair_tool_pairs(d["messages"])[0]       # a saved chat never loads with an orphan
         if d and d.get("workdir"):
             d["workdir"] = PS.moved_home(d["workdir"])
+            d = PS.moved_files(d, sid)
         return d
     except OSError:
         return None

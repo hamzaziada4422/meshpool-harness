@@ -21,12 +21,14 @@ import contextlib
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import threading
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import unquote
 
 from meshpool_harness import config as C
 from meshpool_harness import fsio
@@ -778,6 +780,58 @@ def moved_home(path) -> str:
         if here.is_dir() and not here.is_symlink():
             return str(here)
     return old
+
+
+_PATH_BEGINS = re.compile(r"""(?:^|(?<=["'`(])|(?<=\): )|(?<=, ))(?:[A-Za-z]:[\\/]|/)""")
+
+
+def moved_files(data: dict, sid: str) -> dict:
+    """A saved chat whose data folder was moved: what its messages say of its own attached files and its own folder becomes the
+    place they are at now (the chips opened nothing, and the model was given paths that are gone). Only this chat's id and its own
+    folder's name count, only where the old place is gone and the new one is there. What was saved on the disk isn't changed here."""
+    work = str(data.get("workdir") or "")
+    own = {("chats", Path(work).name): work} if is_scratch(work) else {}
+    own[("runs", "_uploads", f"chat-{sid}")] = str(C.runs_dir() / "_uploads" / f"chat-{sid}")
+    own = {k: v for k, v in own.items() if os.path.isdir(v) and not os.path.islink(v)}
+    texts: list[str] = []
+
+    def walk(x, put=None):
+        if isinstance(x, str):
+            if not any(k[-1] in x for k in own):
+                return x
+            texts.append(x)
+            return put(x) if put else x
+        if isinstance(x, dict):
+            new = {k: walk(v, put) for k, v in x.items()}
+            return new if any(new[k] is not v for k, v in x.items()) else x
+        if isinstance(x, list):
+            new = [walk(v, put) for v in x]
+            return new if any(a is not b for a, b in zip(new, x, strict=True)) else x
+        return x
+
+    parts = {k: data[k] for k in ("messages", "events") if isinstance(data.get(k), list)}
+    if own:
+        walk(parts)
+    gone: dict[str, str] = {}                              # the old place as it is written there -> the new one, written alike
+    for k, here in own.items():
+        tail = re.compile(r"[\\/]{1,2}" + r"[\\/]{1,2}".join(map(re.escape, k)) + r"(?![\w-])")
+        for t in texts:
+            for m in tail.finditer(t):
+                head = t[max(0, m.start() - 600):m.start()].rsplit("\n", 1)[-1]
+                at = [b.start() for b in _PATH_BEGINS.finditer(head)]
+                old = head[at[-1]:] + m.group(0) if at else ""
+                if not old or old in gone or old == here:
+                    continue
+                spelt = {old, unquote(old)}
+                with contextlib.suppress(ValueError):      # in a tool call's arguments: "C:\\\\Users", "\\u0645"
+                    spelt.add(json.loads(f'"{old}"'))
+                with contextlib.suppress(OSError, ValueError):
+                    if not any(os.path.lexists(s) for s in spelt):
+                        gone[old] = json.dumps(here)[1:-1] if "\\\\" in old or "\\u" in old else here
+    if not gone:
+        return data
+    rx = re.compile(r"(?<![\w/\\.~%-])(" + "|".join(map(re.escape, sorted(gone, key=len, reverse=True))) + r")(?![\w-])")
+    return {**data, **walk(parts, lambda s: rx.sub(lambda m: gone[m.group(1)], s))}
 
 
 def is_scratch(path: str) -> bool:
