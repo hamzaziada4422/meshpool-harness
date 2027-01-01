@@ -21,6 +21,7 @@ import re
 import unicodedata
 from pathlib import Path
 
+from meshpool_harness.agent import critic
 from meshpool_harness.agent.picture_rule import _asks_something, own, say
 
 NOTHING = ("[meshpool] The message names {names}, and no tool ran in this turn, so nothing was read or changed. Do the work now. "
@@ -57,6 +58,16 @@ def _named(agent) -> list:
     return sorted(n for n in names if n.lower() in mine and said.count(n.lower()) == mine.count(n.lower()))
 
 
+def _came_along(agent) -> set:
+    """The files an editor sent along with a question, text and all (acp_server.prompt): they have been read. A request for a change is
+    not answered by reading, so it, and a message that can't be told to be a question, leaves them out."""
+    words, paths = getattr(agent, "sent_along", None) or ("", ())
+    if not paths or any(map(critic.asks_for_change, re.split(r"(?<=[.?!\u061f])\s+|\n+", words))) \
+            or not (critic._QUESTION.match(words) or _asks_something(words)):
+        return set()
+    return {re.split(r"[/\\]", p)[-1].lower() for p in paths}             # by name: an editor beside a container has another path for it
+
+
 def untouched(agent, g: dict) -> list:
     """The named files, when no step ran in this turn, none of the chat's earlier steps names them and the disk shows no change."""
     start = g.get("msg0", 0)
@@ -64,7 +75,8 @@ def untouched(agent, g: dict) -> list:
         return []
     before = " ".join(a for _, a in _calls(agent, 0)).lower()
     mine = own(agent).lower()
-    names = [n for n in _named(agent) if "@" + n.lower() not in mine]     # @name puts the file's text in the message
+    here = _came_along(agent)
+    names = [n for n in _named(agent) if "@" + n.lower() not in mine and n.lower() not in here]     # @name puts the file's text in the message
     try:
         if any(os.stat(os.path.join(agent.root, n)).st_mtime > g.get("t0", 0) for n in names):
             return []

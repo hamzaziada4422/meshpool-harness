@@ -308,7 +308,7 @@ def test_resource_blocks_reach_the_model(model, tmp_path, project):
             {"type": "resource_link", "uri": "file:///x/other.md", "name": "other.md"}]}, timeout=120)
         assert r.get("result", {}).get("stopReason") == "end_turn", r
         sent = json.dumps([b.get("messages") for b in model.bodies])
-        assert "EMBEDDED-MARKER" in sent and "file:///x/notes.md" in sent and "file:///x/other.md" in sent
+        assert "EMBEDDED-MARKER" in sent and "file:///x/notes.md" in sent and "(attached: /x/other.md)" in sent
     finally:
         _stop(proc)
 
