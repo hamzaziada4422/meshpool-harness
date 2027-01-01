@@ -1258,12 +1258,20 @@ class Checkpoints:
             with self._journal_paths(t, self._targets(name, args)):
                 yield did
             return
+        from meshpool_harness import seen_files as SF
+        chat = self.store.parent.name
+        known = set() if "__" in name else SF.as_noted(chat)          # the office tools keep for themselves what they read and wrote
         w = self._begin_window()
         try:
             yield did
         finally:
             pre, post, *more = self._end_window(w)
             did += [p for p in post if pre.get(p) != post[p]]
+            if known:
+                try:
+                    SF.scripted(chat, [self.root / p for p in did], known)
+                except OSError as e:                                 # the next edit by address asks for a read, no more
+                    swallowed(e, "checkpoints.tool")
             self._book(t, pre, post, *more)
             self._flush()
             self._save_cache()

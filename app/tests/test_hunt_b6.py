@@ -144,7 +144,7 @@ def test_a_file_saved_again_with_the_same_words_or_never_read_is_edited(shared):
     assert not S.edit_office_file(str(f), RENT)[1]                   # another chat that never read it
 
 
-def test_undo_and_a_script_cost_one_read_and_nobody_is_blamed(shared):
+def test_undo_costs_one_read_and_nobody_is_blamed(shared):
     f = budget(shared)
     S.read_document(str(f))
     before = f.read_bytes()
@@ -154,6 +154,26 @@ def test_undo_and_a_script_cost_one_read_and_nobody_is_blamed(shared):
     assert bad and not any(w in said.lower() for w in ("somebody", "someone", "colleague", "user"))
     S.read_document(str(f))
     assert not S.edit_office_file(str(f), RENT)[1] and rows(f)["Rent"] == [2000] * 3
+
+
+def test_a_script_of_the_chat_itself_costs_nothing(shared):
+    from meshpool_harness import config as C
+    from meshpool_harness.checkpoints import Checkpoints
+    home = C.runs_dir() / "sessions" / "ines"
+    home.mkdir(parents=True)
+    f = budget(shared)
+    S.read_document(str(f))
+    cp = Checkpoints(shared, home / "checkpoints", mode="journal")
+    cp.begin_turn("t", 0, 0)
+    with cp.tool("bash", {"command": "python put_a_row_in.py"}):
+        colleague(f)
+    assert not S.edit_office_file(str(f), [{"op": "set_cell", "sheet": "Costs", "cell": "B6", "value": 2000}])[1]
+    assert rows(f)["Rent"][0] == 2000
+    colleague(f)                                                     # a colleague, and then a command that writes the file too
+    with cp.tool("bash", {"command": "python widen.py"}):
+        colleague(f, drinks)
+    assert "Read it again" in S.edit_office_file(str(f), [{"op": "set_cell", "sheet": "Costs", "cell": "B6", "value": 1}])[0]
+    cp.end_turn()
 
 
 def test_a_restarted_server_still_knows_and_the_note_goes_with_the_chat(shared):

@@ -118,11 +118,13 @@ def test_every_step_keeps_the_format_for_a_figure_that_fits_the_rates_above(fold
 def test_formats_that_fit_are_still_taken_from_above(folder):
     for above, typed, want in ((0.1, "12.5%", (0.125, "0%")), (1250, "980", (980, '"€"#,##0'))):
         book(folder, "First", above, want[1])
+        S.read_document("plan.xlsx")                          # written anew by this test: an edit by address wants a read first
         edit("plan.xlsx", {"op": "set_cell", "sheet": "Plan", "cell": "B2", "value": typed})
         assert column_b(folder)[1] == want
     wb = openpyxl.load_workbook(folder / "plan.xlsx")         # and a cell made for a rate keeps its own format
     wb["Plan"]["B3"].number_format = "0.0%"
     wb.save(folder / "plan.xlsx")
+    S.read_document("plan.xlsx")
     edit("plan.xlsx", {"op": "set_cell", "sheet": "Plan", "cell": "B3", "value": "0.2"})
     assert column_b(folder)[2] == (0.2, "0.0%")
 

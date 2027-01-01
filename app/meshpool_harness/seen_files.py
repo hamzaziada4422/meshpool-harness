@@ -122,6 +122,18 @@ def changed(chat: str, path) -> bool:
     return bool(was) and stamp(path) not in ([], was.get("stamp")) and now(path).get("says") != was.get("says")
 
 
+def as_noted(chat: str) -> set:
+    """The files that are as this chat last read or wrote them."""
+    return {p for p in seen(chat) if not changed(chat, p)}
+
+
+def scripted(chat: str, paths, known: set) -> None:
+    """A command of the chat's own changed these files: it knows what it wrote, unless the file was another one before (known)."""
+    for p in paths:
+        if _path(p) in known and os.path.isfile(p):
+            note(chat, p, "wrote")
+
+
 def copy_of(path, says: str) -> dict:
     """For note(of=...): which file a copy was made from, and what that file said then."""
     return {"path": _path(path), "says": says}

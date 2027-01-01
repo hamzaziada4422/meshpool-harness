@@ -169,6 +169,7 @@ def test_a_line_and_the_format_of_each_series_stay(folder):
     data.add_series("Sales", (1200, 1300), "#,##0")
     data.add_series("Margin", (0.12, None), "0.0%")
     plain(folder, XL_CHART_TYPE.LINE, data)
+    S.read_document("d.pptx")                                             # written anew by this test: an edit by address wants a read
     give({"Sales": [1200, 1400]})
     assert figures(folder) == {"Sales": [1200, 1400], "Margin": [0.12, None]}
     assert "0.0%" in frame(folder).chart.series[1]._element.xml
