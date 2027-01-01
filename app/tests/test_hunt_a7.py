@@ -475,7 +475,8 @@ def test_both_readers_of_a_saved_chat_give_the_new_place(moved, monkeypatch):
 
 
 # ---------- a letter copied in a folder of many letters ----------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("how, whole", [("copied", True), ("copied and filled in", True), ("made by the chat", False), ("made, and one file cannot be read", True)])
+@pytest.mark.parametrize("how, whole", [("copied", True), ("copied and filled in", True), ("made by the chat", False), ("made, and one file cannot be read", True),
+                                        ("made, and one is empty", False), ("made, and one has a password", False)])
 def test_the_letterhead_of_a_copied_letter_stays_in_a_folder_of_many(tmp_path, monkeypatch, how, whole):
     import shutil
 
@@ -488,7 +489,14 @@ def test_the_letterhead_of_a_copied_letter_stays_in_a_folder_of_many(tmp_path, m
     for i in range(60):
         shutil.copy(w / "a.docx", w / f"Minutes {i:02}.docx")
     if "cannot be read" in how:
-        (w / "b.docx").write_bytes(b"PK locked")
+        _letter(w / "b.docx")
+        torn = (w / "b.docx").read_bytes()
+        at = torn.index(b"word/document.xml") + 60
+        (w / "b.docx").write_bytes(torn[:at] + b"\0" * 40 + torn[at + 40:])
+    if "empty" in how:
+        (w / "b.docx").write_bytes(b"")
+    if "password" in how:                                                # a stand-in: the header of an encrypted file
+        (w / "b.docx").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 2000 + "EncryptedPackage".encode("utf-16-le"))
     if "copied" in how:
         _letter(w / "Zeta letter.docx")
         os.utime(w / "Zeta letter.docx", (time.time() - 900,) * 2)

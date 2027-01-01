@@ -168,7 +168,8 @@ def marks(paths, secs: float = 0) -> dict:
     """What the user's own files already carry: their text and the hashes of their pictures. A firm or logo already in
     a deck or Word file the user brought (their template, their deck being revised) is theirs, not the model's, and
     stays. A deck meshpool made counts for nothing here (0.0.36 decks carried a firm no one asked for). all: every file could be
-    read, within secs: else nobody can say that a mark is not theirs."""
+    read, within secs: else nobody can say that a mark is not theirs. One that is no Office package (empty, torn, with a password)
+    shows its marks to nobody, the chat included, so it doesn't count."""
     import hashlib
     import time
     import zipfile
@@ -191,6 +192,10 @@ def marks(paths, secs: float = 0) -> dict:
                                   r"|footer\d*))\.xml$", name):
                         xml = z.read(name).decode("utf-8", "ignore")
                         text.append(" ".join(re.findall(r"<(?:a|w):t(?: [^>]*)?>([^<]*)<", xml)))
+        except zipfile.BadZipFile as e:
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "forge.brand_guard.marks")
+            every = every and not zipfile.is_zipfile(p)      # a package with a torn part: its letterhead may be in it
         except Exception as e:  # noqa: BLE001 - a file the guard cannot read keeps nothing
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "forge.brand_guard.marks")
