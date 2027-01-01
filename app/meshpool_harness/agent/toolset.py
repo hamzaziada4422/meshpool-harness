@@ -364,8 +364,18 @@ def _papers(root, asked: str, least: int = 2) -> bool:
         return False
 
 
-_MODEL = re.compile(r"\bmodels?\b|(?<!\w)(?:ال|هال)?(?:نموذج|موديل)(?!\w)", re.I)
-_PAPERS = re.compile(r"\b(?:files|pdfs|docs)\b|(?<!\w)[وفبلك]?(?:ل|ال|لل)?(?:عقود|ملفات|مستندات|وثائق|تقارير|اتفاقيات|فواتير|ايجارات)(?!\w)", re.I)
+# A file that is there is pointed at: "this model", "our budget", "the leases", "each of these contracts", "العقود". "Which AI model are you?" and "letters to
+# my bank" point at none.
+_THIS = re.compile(r"\b(?:this|my|our) (?:\w+ )?$|(?<!\w)(?:هذا|هذه|هال) ?(?:ال)?$", re.I)
+_THESE = re.compile(r"\b(?:the|these|those|my|our|all|both) (?:\w+ )?$", re.I)
+_MODEL = re.compile(r"\bmodel\b|(?:نموذج|موديل)(?!\w)", re.I)
+_PAPERS = re.compile(r"\b(?:files|pdfs|docs)\b", re.I)
+_AR_PAPERS = re.compile(r"(?<!\w)[وفبك]?(?:ال|لل)(?:عقود|ملفات|مستندات|وثائق|تقارير|اتفاقيات|فواتير|ايجارات)(?!\w)")
+
+
+def _pointed(t: str, rxs: list, how, many: bool = False) -> bool:
+    """Whether one of these nouns stands in the text with a word before it that points at a thing that is there."""
+    return any(how.search(t[:m.start()]) and (not many or m[0].lower().endswith("s")) for rx in rxs for m in rx.finditer(t))
 
 
 def _about(root, asked: str) -> set:
@@ -375,13 +385,13 @@ def _about(root, asked: str) -> set:
     t = _plain(own)
     if any(_BY_EXT[m.group(1).lower()] == "workbook" for m in _EXT.finditer(own)):
         out.add("study")
-    elif _MODEL.search(t) or any(rx.search(t) for rx in _RX["workbook"] + _AR_RX["workbook"]):
+    elif _pointed(t, [_MODEL, *_RX["workbook"], *_AR_RX["workbook"]], _THIS):
         try:
             if any(_BY_EXT.get(p.suffix.lower().lstrip(".")) == "workbook" and not p.name.startswith(("~$", ".")) for i, p in enumerate(Path(root).iterdir()) if i < 300):
                 out.add("study")
         except (OSError, TypeError):
             pass
-    if (_PAPERS.search(t) or any(m[0].endswith("s") for rx in _RX["document"] for m in rx.finditer(t))) and _papers(root, asked):
+    if (_AR_PAPERS.search(t) or _pointed(t, [_PAPERS, *_RX["document"]], _THESE, many=True)) and _papers(root, asked):
         out.add("grid")
     return out
 

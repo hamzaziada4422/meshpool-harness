@@ -232,7 +232,8 @@ def test_the_lookup_knows_what_people_call_a_case_and_a_source(tmp_path, words, 
     ("What notice period does each of these contracts have?", {"document_grid"}), ("Which of these contracts can be ended within 60 days?", {"document_grid"}),
     ("Compare the leases", {"document_grid", "document_tables"}), ("Extract the tables from the reports", {"document_tables"}), ("ما مدة الإخطار في العقود؟", {"document_grid"}),
     ("Give me a low and a high case for this model", {"excel_cases"}), ("How low can the price go before we lose money in model.xlsx?", {"excel_cases"}),
-    ("Where does the 410 in budget.xlsx come from?", {"excel_trace"})])
+    ("Where does the 410 in budget.xlsx come from?", {"excel_trace"}),
+    ("What is the margin in our budget?", {"excel_trace"}), ("Which of my files mention a penalty?", {"document_grid"}), ("Do all the contracts have a break clause?", {"document_grid"})])
 def test_a_plain_question_about_files_that_are_there_has_the_tools_that_answer_it(tmp_path, text, tools):
     """Review of 1 Jan 2027: none of these messages listed the tool that was made for it."""
     (full := tmp_path / "full").mkdir()
@@ -241,7 +242,9 @@ def test_a_plain_question_about_files_that_are_there_has_the_tools_that_answer_i
     assert tools <= set(job(say(chat(full), text)[0])), text
 
 
-@pytest.mark.parametrize("text", ["What is 12 times 9?", "What is a cover letter?", "What does a lease usually say?", "thanks!", "draw me a fox", "Compare the leases", "Is this model any good?"])
+@pytest.mark.parametrize("text", ["What is 12 times 9?", "What is a cover letter?", "What does a lease usually say?", "thanks!", "draw me a fox", "Compare the leases", "Is this model any good?",
+                                  "Which AI model are you?", "What model of laptop should I buy?", "Explain the business model of Uber", "What are minutes in an hour?", "How do I write letters to my bank?",
+                                  "What is a budget?", "How does a timesheet work?", "How long are reports usually?", "ما هو نموذج العمل؟"])
 def test_nothing_is_listed_where_no_such_files_are_or_none_is_spoken_of(tmp_path, text):
     if text not in ("Compare the leases", "Is this model any good?"):
         for n in ("Lease A.pdf", "Lease B.pdf", "model.xlsx"):
