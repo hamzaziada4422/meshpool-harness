@@ -532,7 +532,8 @@ def half_filled(path, request: str, was: bytes | None = None, sent=()) -> list[d
             continue
         if len(filled) <= len(had) and (was or set(standing) <= set(open_)):
             return []
-    return [_fail("field", f"Merge fields still stand unfilled beside others that are filled in: {_some([f"'{x[:40]}'" for x in standing])}.", len(standing))]
+    names = _some([f"'{x[:40]}'" for x in standing])
+    return [_fail("field", f"Merge fields still stand unfilled beside others that are filled in: {names}.", len(standing))]
 
 
 # ---- totals -----------------------------------------------------------------------------------------------------------
