@@ -7471,8 +7471,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     else:
                         cache[key] = Agent._clock(self).step(lambda: final_gate(  # noqa: B023 - run at once
                             f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None,  # noqa: B023
-                            attached(getattr(self, "messages", None) or [])),
-                            {"file": os.path.basename(f), "status": "not_run", "why": "the time for its check ran out"})
+                            attached(getattr(self, "messages", None) or []))) or {
+                            "file": os.path.basename(f), "status": "not_run", "why": "its check was stopped" if getattr(self, "_stop", False) else "the time for its check ran out"}
                 results.append(cache[key])
             except Exception as e:  # noqa: BLE001 - the gate never stops the receipt
                 swallowed(e, "agent.final_gate")

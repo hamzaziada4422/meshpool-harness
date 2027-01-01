@@ -162,7 +162,9 @@ LOOK_SECONDS = 45.0                               # of it for the logic and what
 LATE = "the logic of every formula: the time for it ran out"
 OVER = "the results and the logic of every formula: the time for them ran out"
 HUGE = "the results and the logic of every formula: too many cells"
-_IN_PART = (LARGE, LATE, OVER, HUGE)
+STOPPED = {x: x.partition(":")[0] + ": it was stopped" for x in (LATE, OVER)}         # after Stop no time ran out
+_CUT = {*STOPPED, *STOPPED.values()}
+_IN_PART = (LARGE, HUGE, *sorted(_CUT))
 
 
 def _light(p: Path, ext: str, out: dict) -> int:
@@ -329,7 +331,8 @@ def _in_time(check, out: dict, seconds: float) -> dict:
     if end_time.apart(run, seconds, clock.over if clock is not None else lambda: False)[0]:
         return out
     got = {k: list(v) if isinstance(v, list) else v for k, v in out.items() if k != "results"}
-    got["unchecked"] = [u for u in got["unchecked"] if u not in _IN_PART] + [LATE if out.get("results") else OVER]
+    cut = LATE if out.get("results") else OVER
+    got["unchecked"] = [u for u in got["unchecked"] if u not in _IN_PART] + [STOPPED[cut] if clock is not None and clock.over() else cut]
     return _levels(got)
 
 
@@ -348,12 +351,12 @@ def _bare(out: dict) -> dict:
 
 
 def _proved_before(p: Path, rel: str, out: dict, looked: dict) -> None:
-    """The faults an earlier look of this turn proved stay told when this look ran out of time and nothing they rest on has changed since: a slip the first
+    """The faults an earlier look of this turn proved stay told when this look was cut and nothing they rest on has changed since: a slip the first
     look had sent back was followed by "No fault was found in the rest", because the second look was cut (1 Jan 2027)."""
     from engines.sheets.still import standing
     proved = looked.setdefault("proved", {})
     was, had = proved.get(rel) or (b"", [])
-    if had and {LATE, OVER} & set(out["unchecked"]):
+    if had and _CUT & set(out["unchecked"]):
         clock = end_time.NOW.get()
         known = {(x["rule"], x.get("where") or x["message"]) for q in ("fails", "tell") for x in out[q]}
         had = [(q, x) for q, x in had if (x["rule"], x.get("where") or x["message"]) not in known]
