@@ -1575,6 +1575,55 @@ def _inner_scripts(cmd: str, deep: int = 4):
                 break
 
 
+_SAVES = re.compile(r"\.save\s*\(|\bto_excel\b|\bsave_as\b|\bSaveAs\b|open\([^)]*['\"][wa]b?\+?['\"]", re.I)
+_SAVED_AS = re.compile(r"(?:\.save|\bto_excel|\bSaveAs)\s*\(\s*r?(['\"])([^'\"$`{}]+)\1|open\(\s*r?(['\"])([^'\"$`{}]+)\3\s*,[^)]*['\"][wa]b?\+?['\"]", re.I)
+_COPIES = frozenset("cp install rsync ln copy xcopy robocopy cpi copy-item".split())
+_ALL_NAMED = frozenset("mv tee truncate move ren rename mi move-item rename-item out-file set-content".split())     # mv: the open file goes away
+_CONVERTS = frozenset("soffice libreoffice unoconv pandoc".split())
+
+
+def _written(script: str, win: bool) -> str:
+    """What the commands of a script write, one in quotes a line, and the folders they go to first; the whole script when a target is
+    not spelled out ($1, a saved name). `cp Plan.xlsx copy.xlsx` and `md5sum Plan.xlsx > sums.txt` only read Plan.xlsx."""
+    saves, to = _SAVES.findall(script), [m[1] or m[3] for m in _SAVED_AS.findall(script)]
+    if len(to) < len(saves):
+        return script
+    out: list = []
+    for seg in _segments(script):
+        for seg in re.split(r"\s&\s", seg) if win else (seg,):
+            masked = _OKREDIR.sub(lambda m: " " * len(m.group()), _scan(seg)[0])
+            arrows = list(re.finditer(r"[\d&]?>{1,2}\|?", masked))
+            to += [(words_of(seg[m.end():]) or ["$"])[0] for m in arrows]
+            w = words_of(seg[:arrows[0].start()] if arrows else seg) or []
+            names = [_prog_name(x.lstrip("({!`")).lower() for x in w]
+            if names[:1] in (["cd"], ["pushd"]):
+                out.append(seg)
+            if not w or names[0] in _ONLY_SAYS:
+                continue
+            i = next((i for i, n in enumerate(names) if n in _COPIES | _ALL_NAMED | _CONVERTS | {"dd"}), None)
+            if i is None:
+                continue
+            rest = [x.rstrip(")}") for x in w[i + 1:]]
+            ops = [x for x in rest if not x.startswith("-") and not (win and re.fullmatch(r"/\w{1,2}", x))]
+            if names[i] in _COPIES:
+                at = next((k for k, x in enumerate(rest) if x == "-t" or x.lower() == "-destination"), None)
+                if at is None and (len(ops) < 2 or any(x.startswith("--target") for x in rest)) or at == len(rest) - 1:
+                    return script
+                goal = ops[-1] if at is None else rest[at + 1]
+                to += [goal, *(f"{goal.rstrip('/')}/{os.path.basename(x)}" for x in ops if x != goal and not re.search(_OFFICE_ENDS + "$", goal, re.I))]
+            elif names[i] == "dd":
+                to += [x[3:] for x in rest if x.startswith("of=")]
+            elif names[i] in _CONVERTS:                      # to a PDF or a text it only reads; into the same kind it may be written over
+                if any(re.match(r"\.?(?:pdf|txt|csv|html?|png|jpe?g|md|markdown|plain)\b", x, re.I) for x in rest):
+                    continue
+                to += ops
+            else:
+                to += ops
+    if any(re.search(r"[$`{}*?]", x) for x in to):
+        return script
+    return "\n".join([*out, *(f'"{x}"' for x in to)])
+
+
 def office_lock(path) -> bool:
     """The file is open in Word, Excel, PowerPoint (they leave ~$name, or ~$ and the name less its first one or two
     letters) or LibreOffice (.~lock.name#) right now."""
@@ -1591,10 +1640,15 @@ def open_office_write(cmd: str, root, cwd=None) -> str:
     the deck the user had open in PowerPoint, without a question once ordinary work stopped asking. Such a command
     asks again; a command that only reads the open file does not."""
     for script, win in _inner_scripts(cmd) if cmd else ():
-        if writes(script) or _REWRITES.search(script) or win and _WIN_REWRITES.search(script):
-            name = _open_in_command(cmd, root, cwd) or (_open_in_command(script, root, cwd) if script != cmd else "")
-            if name:
-                return name
+        if script == cmd and (writes(script) or _REWRITES.search(script)):
+            name = _open_in_command(cmd, root, cwd)
+        elif writes(script) or _REWRITES.search(script) or win and _WIN_REWRITES.search(script):
+            text = _written(script, win)
+            name = _open_in_command(text, root, cwd) or (_open_in_command(cmd, root, cwd) if text == script != cmd else "")
+        else:
+            continue
+        if name:
+            return name
     return ""
 
 
