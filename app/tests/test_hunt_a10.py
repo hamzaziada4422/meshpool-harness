@@ -286,3 +286,18 @@ def test_a_formula_on_the_total_of_a_date_column_is_told(tmp_path):
     t = b.sheet("S", "List").table(["Name", "Due", "Owed"], [["a", dt.date(2026, 12, 1), 5], ["b", dt.date(2026, 12, 2), 6]], total="Total")
     b.sheet("T", "Sum").table(["What", "Value"], [["Owed", "=" + t.at("Owed", "Total")], ["Due", "=" + t.at("Due", "Total")], ["First", "=" + t.at("Due", 0)]])
     assert b.save(tmp_path / "a.xlsx") == ['S: a formula reads the total of "Due", a column that has none']
+
+
+def test_the_kit_never_names_a_sheet_longer_than_excel_takes(tmp_path):
+    from openpyxl import load_workbook
+    b = _kit().Book()
+    names = ["Brackley Town Council: Parks and Gardens Depot"] * 12 + ["brackley town council: parks AND gardens", "O'Dell", "'quoted'", "o'dell", "مجلس مدينة براكلي: قسم الحدائق والمتنزهات", "مجلس مدينة براكلي: قسم الحدائق والأشجار", "?"]
+    tables = [b.sheet(n, n).table(["Invoice", "Owed"], [["00417", i], ["00418", 20]], total="Total") for i, n in enumerate(names)]
+    b.sheet("All", "All").table(["Who", "Owed"], [[str(i), "=" + t.at("Owed", "Total")] for i, t in enumerate(tables)])
+    b.save(tmp_path / "a.xlsx")
+    wb = load_workbook(tmp_path / "a.xlsx")
+    got = wb.sheetnames
+    assert max(map(len, got)) <= 31 and len({x.casefold() for x in got}) == len(names) + 1 and not any(x[0] == "'" or x[-1] == "'" for x in got)
+    assert got[0] == "Brackley Town Council  Parks an" and got[1] == "Brackley Town Council  Parks a1" and got[13] == "O'Dell"
+    for i, x in enumerate(got[:-1]):
+        assert ("'" + x.replace("'", "''") + "'!") in next(r[1].value for r in wb["All"].iter_rows() if r[0].value == str(i))

@@ -73,7 +73,11 @@ class Book:
 
     def sheet(self, name, title, under=""):
         """A sheet with its message in the first row and, under it, what it is, the unit and the date."""
-        clean = re.sub(r"[\[\]:*?/\\]", " ", str(name)).strip()[:31]
+        clean = name = re.sub(r"[\[\]:*?/\\]", " ", str(name)).strip("' ")[:31].strip("' ") or "Sheet"
+        taken, n = {x.casefold() for x in self.wb.sheetnames}, 0
+        while clean.casefold() in taken:                       # 31 characters is all that Excel takes, with the number
+            n += 1
+            clean = f"{name[:31 - len(str(n))]}{n}"
         s = Sheet(self, self.wb.create_sheet(clean), str(title), str(under or ""))
         self.sheets.append(s)
         return s
