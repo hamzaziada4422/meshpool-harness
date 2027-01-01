@@ -1,4 +1,4 @@
-"""Faults the standing hunt found in edits of workbooks and decks, round 1: each test does what the person did."""
+"""Faults found by using the app in edits of workbooks and decks, round 1: each test does what the person did."""
 from __future__ import annotations
 
 import io

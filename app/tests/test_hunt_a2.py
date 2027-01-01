@@ -1,4 +1,4 @@
-"""Faults found by using the app as a customer would, round 2 (fixer A). Each test failed before its fix."""
+"""Faults found by using the app as a customer would, round 2. Each test failed before its fix."""
 from __future__ import annotations
 
 import sys

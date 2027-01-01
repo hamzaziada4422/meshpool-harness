@@ -1,4 +1,4 @@
-"""Faults the standing hunt found, round 3: each test does what the person did."""
+"""Faults found by using the app, round 3: each test does what the person did."""
 from __future__ import annotations
 
 import datetime
