@@ -203,6 +203,12 @@ def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
     out["fails"] = asked_for.once(out["fails"])
     if light and p.suffix.lower() == ".docx":
         out["fails"] += [_fail(x["rule"], x["message"], n=x["n"]) for x in asked_for.table_totals(str(p))]
+        from engines.sheets.typed_totals import figure
+        twice = " ".join(x["message"] for x in out["fails"] if x["rule"] == "asked:total")
+        for name, head, total, run in asked_for.unlike_totals(str(p)):
+            if f" is {total:,g}, " not in twice:
+                out["tell"].append(_question("totals:sum_typed", "typed total unlike its lines", [f"{name} ({head})" if head else name],
+                                             f"it says {figure(total)}, and the lines above it add up to {figure(run)}, a difference of {figure(abs(total - run))}", sums=[("", total, run)]))
 
 
 _AGREE = "that the slides agree with each other"

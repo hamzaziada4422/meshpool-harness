@@ -513,6 +513,39 @@ def table_totals(path) -> list[dict]:
     return out
 
 
+def unlike_totals(path) -> list[tuple]:
+    """(row, heading, the total, what its lines add up to) for a typed total in a table of a Word file that isn't the sum of its lines and that nothing
+    in the figures explains, the first of each table. The same reading as in a workbook (engines/sheets/typed_totals.py), and a question as there."""
+    from openpyxl import Workbook
+    from engines.review.doc_md import _format, _val
+    from engines.sheets.typed_totals import unexplained
+    tables = _read(path)[1]
+
+    def asked(points: bool) -> dict:
+        """points: 12.400 is twelve thousand, in a column where every figure with a point has this form."""
+        wb, out = Workbook(), {}
+        for k, t in enumerate(tables):
+            ws = wb.create_sheet(str(k))
+            for c in range(1, max(map(len, t), default=0) + 1):
+                col = [r[c - 1].strip() if c <= len(r) else "" for r in t]
+                thousands = points and all(re.fullmatch(r"\D*[1-9]\d{0,2}(?:\.\d{3})+\D*", x) for x in col if "." in x and _val(x) is not None)
+                for i, text in enumerate(col, 1):
+                    v = _val(text.replace(".", "") if thousands else text) if c > 1 else None
+                    if v is not None and abs(v) > 1e15:
+                        v = None
+                    if text:
+                        ws.cell(i, c, text if v is None else v).number_format = "0%" if v is not None and _format(text) == "pct" else "General"
+        for s, found in unexplained(wb).items():
+            out |= {(int(s), r, c): (name.strip(), total, run) for r, c, name, total, run in found}
+        return out
+
+    plain = asked(False)
+    got = {at: x for at, x in asked(True).items() if at in plain} if plain else {}                     # right when read either way: nothing to ask
+    first = {at[0]: (at, x) for at, x in reversed(sorted(got.items()))}
+    head = lambda k, c: h if tables[k] and c <= len(tables[k][0]) and (_val(h := tables[k][0][c - 1].strip()) is None or re.fullmatch(r"(?:19|20)\d\d", h)) else ""  # noqa: E731
+    return list(dict.fromkeys((name, head(k, at[2]), total, run) for k, (at, (name, total, run)) in sorted(first.items())))
+
+
 def _wide(path) -> list[dict]:
     """A Word table set wider than the text on its page: the last columns are off the paper."""
     from docx import Document
