@@ -67,6 +67,45 @@ def _text(data: bytes, name: str = "") -> str:
     return docread.decode_text(data).replace("\0", "")
 
 
+MANY_ROWS = 50                  # rows of a table that nobody adds up by reading them
+BY_COMMAND = "Work out sums, counts and averages over it with a command on the saved file, not by reading the lines."
+NO_COMMAND = "A sum, count or average over it has to take in every row: say so when you could not work it out."
+
+
+def _rows(name: str, data: bytes) -> str:
+    """"a table of 1,073 rows" for a CSV or tab file with more than MANY_ROWS, else "". A line break inside a cell makes no new
+    row; what stands above the heading, the heading and empty lines are no rows."""
+    if Path(name).suffix.lower() not in (".csv", ".tsv"):
+        return ""
+    if len(data) > 20 << 20:                           # too long to count in front of a message
+        return "a long table"
+    import csv
+
+    from meshpool_harness import csv_shape
+    text = _text(data, name)
+    sep = csv_shape.separator(text)[0]
+    lines = [x for x in csv_shape.without_sep_line(text).splitlines() if x.strip(f" {sep}\"")]
+    about, rows = "", []
+    try:
+        csv.field_size_limit(2**31 - 1)
+        rows = [r for r in csv.reader(io.StringIO(csv_shape.without_sep_line(text), newline=""), delimiter=sep, strict=True)
+                if any(c.strip() for c in r)]
+    except csv.Error:                                  # a stray quote: the lines are counted
+        about, rows = "about ", [x.split(sep) for x in lines]
+    widths = [len(r) for r in rows if len(r) > 1] or [1]
+    wide = max(set(widths), key=widths.count)
+    at = next((i for i, r in enumerate(rows) if len(r) == wide), 0)
+    headed = bool(rows) and not any(ch.isdigit() for c in rows[at] for ch in c)
+    n = len(rows) - at - headed                        # a first row with figures: a row, or a heading of years
+    about = about or ("" if headed else "about ")
+    return f"a table of {about}{n:,} rows" if n > MANY_ROWS else ""
+
+
+def without_command(text: str) -> str:
+    """The notes for a chat that has no command tool."""
+    return text.replace(BY_COMMAND, NO_COMMAND)
+
+
 def note(name: str, path: str, data: bytes, shown: bool = False) -> str:
     """The bracketed note for one attached file. shown: an image the model sees in this message."""
     if not data:
@@ -93,12 +132,14 @@ def note(name: str, path: str, data: bytes, shown: bool = False) -> str:
                 "text, tables and slides of these files, before answering, instead of asking the user to paste the "
                 "contents.]")
     if k == "text":
+        table = _rows(name, data)
         if len(data) <= INLINE_TEXT:
             body = _text(data, name).replace("```", "``​`")
-            return (f"[The user sent a text file: '{name}'. Its content is included below. The file is also saved at: "
+            return (f"[The user sent a text file: '{name}'. Its content is included below{f', {table}. {BY_COMMAND}' if table else '.'} The file is also saved at: "
                     f"{path}]\n```\n{body.rstrip()}\n```")
         return (f"[The user sent a text file: '{name}' ({size}). It is saved at: {path}. Its content is not inlined here "
-                "because it is long. Read the parts you need yourself before answering when the request involves it.]")
+                "because it is long. Read the parts you need yourself before answering when the request involves it."
+                + (f" It is {table}. {BY_COMMAND}]" if table else "]"))
     return (f"[The user sent a file: '{name}' ({size}). It is saved at: {path}. It is a binary file, not inlined as "
             "text. Read it with read_document first: it reads databases, Parquet files, archives and more, and for a kind it "
             "cannot read it says in one sentence what to save the file as. Or work on it with your other tools; do not "

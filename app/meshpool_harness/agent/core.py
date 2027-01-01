@@ -9722,7 +9722,13 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             return ""
 
     def fit_notes(self, text: str) -> str:
-        """The notes about attached files, without read_document in a turn that does not offer it (attach_notes.py)."""
+        """The notes about attached files, without read_document or a command in a turn that does not offer them (attach_notes.py)."""
+        from meshpool_harness import attach_notes as AN
+        if AN.BY_COMMAND in text:
+            full = getattr(self, "_tools_full", False)
+            if not any(self._offered_tool(n) for n in ("bash", "shell", "exec_command", "run_code")):
+                text = AN.without_command(text)
+            self._tools_full = full
         if "read_document" not in text:
             return text
         full = getattr(self, "_tools_full", False)              # looking at the list decides nothing about it
@@ -9730,7 +9736,6 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self._tools_full = full
         if offered or any(n.endswith("read_document") for n in getattr(self, "_lazy_hidden", None) or ()):
             return text                                         # (hidden: found through the tool search)
-        from meshpool_harness import attach_notes as AN
         return AN.without_reader(text)
 
     def _mcp_destructive(self, name: str) -> bool:
