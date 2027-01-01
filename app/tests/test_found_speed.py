@@ -1,4 +1,4 @@
-"""Work that grew with the square of the rows, points, chats or files. The steps are counted, for two sizes: no clock."""
+"""Work that grew with the square of the rows, points, chats or files. Two sizes are compared, by the steps where they can be counted."""
 from __future__ import annotations
 
 import json
@@ -14,6 +14,16 @@ from meshpool_harness.agent import left_behind as LB
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_ws09_turns import A  # noqa: E402,F401
+
+
+def busy(do) -> float:
+    """The processor time of a call, the best of five: only ever compared with the same call on less."""
+    out = []
+    for _ in range(5):
+        began = time.process_time()
+        do()
+        out.append(time.process_time() - began)
+    return min(out)
 
 
 def steps(module, do) -> int:
@@ -183,13 +193,22 @@ def test_the_page_looks_for_the_files_an_old_message_names_once(tmp_path, monkey
 def test_one_endless_word_in_a_report_is_gone_through_once():
     """A word of 200,000 figures that starts with a bracket took 97 s. Four times the letters: four times the work, not sixteen."""
     from meshpool_harness import away
-
-    def work(letters: int) -> float:
-        out = []
-        for _ in range(5):
-            began = time.process_time()
-            away._facts("Received (" + "1" * letters)
-            out.append(time.process_time() - began)
-        return min(out)
-    assert work(32000) < 9 * work(8000)
+    assert busy(lambda: away._facts("Received (" + "1" * 32000)) < 9 * busy(lambda: away._facts("Received (" + "1" * 8000))
     assert [away._facts(f"Paid {x} today") for x in ("(300)", "[300]", "(see)", "(300", "(Ann)")] == ["(300)", "300", "", "300", "Ann"]
+
+
+# ------------------------------------------------------------------------------------------------------ many files at once
+
+def test_the_words_about_many_files_undo_leaves_take_one_look_through_its_reasons():
+    """4,000 files that Undo leaves: the reasons and the files that are gone were gone through again for each of them, 6 s."""
+    from meshpool_harness import checkpoints as CP
+    from meshpool_harness.ui import agent_api as AP
+
+    def left(files: int) -> dict:
+        paths = [f"data/part {i}.csv" for i in range(files)]
+        return {"kept": paths, "gone": paths[::2], "notes": [f"{p}: {CP.CHANGED_AFTER if i % 2 else CP.GONE_AFTER}" for i, p in enumerate(paths)]}
+    for words in (AP.undo_words, AP.undo_message, AP.undo_note):
+        few, many = left(500), left(2000)
+        assert busy(lambda: words(many)) < 9 * busy(lambda: words(few)), words.__name__
+    odd = {"kept": ["a: b.txt", "a"], "gone": ["a"], "notes": [f"a: b.txt: {CP.AMBIGUOUS_NOTE}", f"a: {CP.GONE_AFTER}"]}
+    assert AP.undo_words(odd)["a: b.txt"] == "stays_shared"
