@@ -297,7 +297,7 @@ def _lying(root: Path, beside: Path, unread: list) -> list[Path]:
 def said_by_the_person(words: str) -> str:
     """The person's own words: without what only the model sees, and without the lines that name their files."""
     from meshpool_harness.ui.message_files import without_note
-    parts = [t.split("\u200b")[0] for t in re.split(r"(?:^|\n\n)(?:Latest message|Earlier messages):[^\S\n]*\n|\f", str(words or ""))]
+    parts = [t.split("\u200b")[0] for t in re.split(r"(?:^|\n\n)(?:Latest message|Earlier messages):[^\S\n]*\n|\f", re.sub(r"(\s{200})\s+", r"\1", str(words or "")))]          # without_note takes time by the square of a run of spaces
     return "\n\f\n".join(t for x in parts if (t := _NOT_THEIRS.sub("", without_note(x)).strip()))          # deck.py reads what a \f parts on its own
 
 
