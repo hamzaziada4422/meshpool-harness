@@ -712,8 +712,14 @@ class SharedCommands:
             return
         from meshpool_harness import checks
         run = f"{self.s.id}:{int(self.s.t_turn)}" if getattr(self.s, "t_turn", None) else ""
+        from meshpool_harness.filereply import spelled
         r = checks.summary(run) if run else {}
-        self.term.p(self.term.st.dim("  " + (str(r.get("line") or r.get("text") or "") or "No checks ran in this chat.")))
+        last = next((e for e in reversed(getattr(self.s, "events", None) or []) if e.get("type") == "checks_line" and not e.get("missing_workbook")), {})
+        line = str(r.get("line") or "")
+        if not line and not r.get("confirm"):                  # a chat opened again: what stood under its last answer
+            r, line = last, str(last.get("summary") or last.get("text") or "")
+        asks = spelled(r.get("confirm") or [])
+        self.term.p(self.term.st.dim("\n".join("  " + x for x in [*([line] if line else []), *asks] or ["No checks ran in this chat."])))
 
     def cmd_worktree(self, arg):
         import io

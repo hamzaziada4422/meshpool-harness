@@ -1,6 +1,7 @@
 """What the check at the end of a turn does with a finding on a workbook: a fault goes back once with its repair, a fault that is left and every
-question stand in the answer, with the effect and in the person's language, whatever the model does with the note (30 Dec 2026: a typed-over formula
-and a flipped sign were only written to qa.json, and an edit of the person's own file wasn't checked for its logic at all).
+question stand before the person, in their language, whatever the model does with the note (30 Dec 2026: a typed-over formula and a flipped sign were
+only written to qa.json, and an edit of the person's own file wasn't checked for its logic at all). A fault stands in the answer, with its effect; a
+question the answer leaves out stands in the line of checks under it, and never in the answer (31 Dec 2026).
 
 The findings here are planted ones, in the shape audit.points returns; the last part runs the real checks."""
 import json
@@ -33,6 +34,18 @@ def _finding(where="Model!D2", level="fault", rule="odd_one", weight=0.118, effe
             "effect": effect, "effect_why": "" if effect else "the result can't be worked out here", "weight": weight if effect else 0.0}
 
 
+class Note(str):
+    """What the app adds to the answer; .line is what the line of checks under it opens to, the questions the answer left out."""
+    line = ""
+
+
+def _note(g) -> Note:
+    from meshpool_harness.filereply import spelled
+    note = Note(g.note)
+    note.line = "\n".join(spelled(g.asks))
+    return note
+
+
 def _turn(tmp_path, monkeypatch, rounds, request=BUILD, reply="The model is in model.xlsx.", steps=6):
     """One turn: `rounds` holds what the checks find each time they look (the last one from then on). Returns (messages sent back, what is added to the answer)."""
     work = tmp_path / "work"
@@ -58,7 +71,7 @@ def _turn(tmp_path, monkeypatch, rounds, request=BUILD, reply="The model is in m
             wb.save(work / "model.xlsx")
     else:
         raise AssertionError(f"the turn never ended: {len(sent)} messages")
-    return sent, g.note
+    return sent, _note(g)
 
 
 def _names(text, where) -> bool:
@@ -93,8 +106,10 @@ def test_a_fault_that_is_left_is_not_said_again_when_the_reply_says_it(tmp_path,
 # ------------------------------------------------------------------------------------------------ questions
 @pytest.mark.parametrize("lang, request_", [("en", BUILD), ("ar", "ابن لي نموذجا ماليا لثلاث سنوات في إكسل"), ("fr", "Construis-moi un modèle financier sur trois ans dans Excel")])
 @pytest.mark.parametrize("reply", ["The model is in model.xlsx.", ""], ids=["the note is ignored", "the turn stops early"])
-def test_a_question_is_always_in_the_answer_in_the_persons_language(lang, request_, reply, tmp_path, monkeypatch):
+def test_a_question_always_reaches_the_person_in_their_language_and_not_in_the_answer(lang, request_, reply, tmp_path, monkeypatch):
     _, note = _turn(tmp_path, monkeypatch, [[_finding("Model!C3", "question", "typed")]], request=request_, reply=reply)
+    assert note == "", note
+    note = note.line
     assert _names(note, "Model!C3") and "Net 2027" not in note and "23" not in note, note      # nothing proves another figure (ruling of 31 Dec 2026)
     english = re.findall(r"\b(?:the|is|was|with|other|year|before|typed|row)\b", note)
     if lang == "en":
@@ -112,17 +127,25 @@ def test_a_question_is_never_told_as_a_mistake_to_mend(tmp_path, monkeypatch):
 def test_a_question_the_reply_has_asked_already_is_not_asked_twice(tmp_path, monkeypatch):
     sent, note = _turn(tmp_path, monkeypatch, [[_finding("Model!C3", "question", "typed")]],
                        reply="The model is in model.xlsx. One question: 33 is typed over the formula in Model!C3. With the formula Net 2027 is 23.475 instead of 21. Is that meant?")
-    assert sent == [] and note == ""
+    assert sent == [] and note == note.line == ""
 
 
 def test_an_effect_that_is_not_known_is_said_as_not_known(tmp_path, monkeypatch):
     _, note = _turn(tmp_path, monkeypatch, [[_finding("Model!C3", "question", "typed", effect=None)]])
-    assert _names(note, "Model!C3") and "23" not in note and "None" not in note, note
+    assert note == "" and _names(note.line, "Model!C3") and "23" not in note.line and "None" not in note.line, note.line
+
+
+CELLS = {"Model!B9": 0.01, "Model!C9": 0.40, "Model!D9": 0.02, "Model!E9": 0.30, "Model!F9": 0.20}
+
+
+def test_every_question_is_in_the_line_the_costliest_first(tmp_path, monkeypatch):
+    _, note = _turn(tmp_path, monkeypatch, [[_finding(c, "question", "typed", weight=w, said=f"a number of its own in {c[-2:]}") for c, w in CELLS.items()]])
+    assert note == "" and [x[2:10] for x in note.line.splitlines()[1:]] == sorted(CELLS, key=CELLS.get, reverse=True), note.line
 
 
 def test_three_are_told_in_full_the_costliest_first_and_the_rest_are_counted(tmp_path, monkeypatch):
-    cells = {"Model!B9": 0.01, "Model!C9": 0.40, "Model!D9": 0.02, "Model!E9": 0.30, "Model!F9": 0.20}
-    found = [_finding(c, "question", "typed", weight=w, said=f"a number of its own in {c[-2:]}") for c, w in cells.items()]
+    cells = CELLS
+    found = [_finding(c, weight=w, said=f"a number of its own in {c[-2:]}") for c, w in cells.items()]
     _, note = _turn(tmp_path, monkeypatch, [found])
     assert [c for c in cells if _names(note, c)] == ["Model!C9", "Model!E9", "Model!F9"], note
     assert note.index("C9") < note.index("E9") < note.index("F9")
@@ -133,7 +156,7 @@ def test_a_fault_and_a_question_in_one_file(tmp_path, monkeypatch):
     q = _finding("Model!C3", "question", "typed")
     sent, note = _turn(tmp_path, monkeypatch, [[_finding(), q], [q]])
     assert "Model!D2" in sent[0] and len(sent) == 1
-    assert _names(note, "Model!C3") and not _names(note, "Model!D2"), note
+    assert note == "" and _names(note.line, "Model!C3") and not _names(note.line, "Model!D2"), note.line
 
 
 # ------------------------------------------------------------------------------------------------ right files, and the log
@@ -173,7 +196,7 @@ def _real(root, wb, request, was=None, reply="Done, it is in model.xlsx."):
     sent = []
     while len(sent) < 6 and (msg := g.step(reply)):
         sent.append(msg)
-    return sent, g.note
+    return sent, _note(g)
 
 
 @needs_office
@@ -181,7 +204,7 @@ def _real(root, wb, request, was=None, reply="Done, it is in model.xlsx."):
 def test_no_slip_ends_in_the_log_only(name, tmp_path):
     sent, note = _real(tmp_path / "w", A.plant(A.small(), A.SLIPS[name]), BUILD)
     cell = A.SLIPS[name][1]
-    assert any(_names(m, cell) for m in [*sent, note]), (sent, note)
+    assert any(_names(m, cell) for m in [*sent, note, note.line]), (sent, note)
 
 
 @needs_office
@@ -205,7 +228,8 @@ def test_an_edit_of_a_right_file_gets_no_word(name, tmp_path):
     make = A.SOUND[name]
     wb = make()
     wb.worksheets[0]["H1"] = "Checked by the finance team"
-    assert _real(tmp_path / "w", wb, "Add 'Checked by the finance team' in H1", was=make()) == ([], "")
+    sent, note = _real(tmp_path / "w", wb, "Add 'Checked by the finance team' in H1", was=make())
+    assert (sent, note, note.line) == ([], "", "")
 
 
 # ------------------------------------------------------------------------------------------------ the same ways to stay silent, with other inputs
@@ -228,6 +252,7 @@ def _loop(says=True, on=True):
                          ids=["link to another file", "typed result", "circle nobody explains"])
 def test_what_only_the_workbook_rules_see_is_asked(make, cell, request_, tmp_path):
     sent, note = _real(tmp_path / "w", make(), request_)
+    note = note + note.line                              # a link is a question or a fault by where it leads
     assert _names(note, cell), note
     assert len(re.findall(rf"{cell}(?!\d)", note)) == 1, note
     assert not [m for m in sent if "are not right yet" in m and "refers back" in m], sent
@@ -245,7 +270,7 @@ def test_an_edit_that_types_over_a_formula_or_closes_a_circle_is_not_kept_quiet(
 @pytest.mark.parametrize("slip", [A.SLIPS["typed over a formula"], LINK, TYPED_RESULT], ids=["typed over", "link", "typed result"])
 def test_a_question_older_than_the_edit_is_asked_and_the_cell_left_alone(slip, tmp_path):
     sent, note = _real(tmp_path / "w", A.plant(A.small(), slip, ("Inputs", "B2", 0.12)), "Set growth to 12% in model.xlsx", was=A.plant(A.small(), slip))
-    assert _names(note, f"{slip[0]}!{slip[1]}"), note
+    assert _names(note + note.line, f"{slip[0]}!{slip[1]}"), (note, note.line)
     assert len(sent) == 1 and "Leave it as it is in the file" in sent[0], sent
 
 
@@ -261,9 +286,10 @@ def test_a_right_workbook_gets_no_word_new_or_edited(name, tmp_path):
     before = A.SOUND[name]()
     after = A.SOUND[name]()
     after.worksheets[0]["H1"] = "Checked by the finance team"
-    assert _real(tmp_path / "edit", after, "Add 'Checked by the finance team' in H1", was=before)[1] == ""
+    _, note = _real(tmp_path / "edit", after, "Add 'Checked by the finance team' in H1", was=before)
+    assert note == note.line == ""
     sent, note = _real(tmp_path / "new", A.SOUND[name](), BUILD)
-    assert "!" not in note and not [m for m in sent if "refers back" in m or "is unusual" in m], (sent, note)
+    assert "!" not in note + note.line and not [m for m in sent if "refers back" in m or "is unusual" in m], (sent, note)
 
 
 def test_a_file_nobody_can_compare_is_told_and_not_mended(tmp_path, monkeypatch):
@@ -278,8 +304,8 @@ def test_a_file_nobody_can_compare_is_told_and_not_mended(tmp_path, monkeypatch)
 def test_a_question_is_asked_once_in_a_chat_and_a_fault_until_it_is_right(tmp_path, monkeypatch):
     found = [_finding("Model!C3", "question", "typed"), _finding()]
     first, second = (_turn(tmp_path, monkeypatch, [found])[1] for _ in range(2))
-    assert _names(first, "Model!C3") and _names(first, "Model!D2"), first
-    assert not _names(second, "Model!C3") and _names(second, "Model!D2"), second
+    assert _names(first.line, "Model!C3") and _names(first, "Model!D2") and not _names(first, "Model!C3"), first
+    assert second.line == "" and _names(second, "Model!D2"), second
 
 
 @pytest.mark.parametrize("mended", [False, True])
@@ -301,10 +327,15 @@ def test_an_outside_harness_gives_the_same_note_and_not_twice(final, there, tmp_
     A.small().save(tmp_path / "model.xlsx")
     monkeypatch.setattr(audit, "points", lambda *a, **k: ([_finding("Model!C3", "question", "typed")], "", []))
     since = time.time() - 5
-    note = OF.run(tmp_path, since, lambda m: None, tmp_path / "s", request=BUILD, before=set())
-    assert _names(note, "Model!C3"), note
-    out = OF.closing(final, [], tmp_path, since, BUILD, note)
-    assert ("Unusual in model.xlsx" in out) is there and len(re.findall(r"C3", out)) == 1, out
+    from meshpool_harness import checks as CK
+    CK.begin("t1")
+    try:
+        note = OF.run(tmp_path, since, lambda m: None, tmp_path / "s", request=BUILD, before=set())
+        assert note == "" and "Unusual in model.xlsx" in str(CK.confirm("t1"))
+        out = OF.closing(final, [], tmp_path, since, BUILD, note)
+        assert out == final and ("Unusual in model.xlsx" in str(CK.confirm("t1"))) is there
+    finally:
+        CK.end("t1")
 
 
 @pytest.mark.parametrize("reply, told", [
@@ -385,8 +416,15 @@ def test_a_model_that_answers_the_note_with_nothing_does_not_hide_the_fault(tmp_
 
 
 def test_a_question_reaches_the_person_past_an_empty_reply(tmp_path, monkeypatch):
-    out, _, _ = _played(tmp_path, monkeypatch, [_finding("Model!C3", "question", "typed", said="33 is typed between formulas")], [])
-    assert "Model!C3" in out and "it may be meant" in out, out
+    from meshpool_harness import checks as CK
+    CK.begin("t1")
+    try:
+        out, events, _ = _played(tmp_path, monkeypatch, [_finding("Model!C3", "question", "typed", said="33 is typed between formulas")], [])
+    finally:
+        CK.end("t1")
+    assert out == "Growth is 12% now in model.xlsx." and not [e for e in events if e["type"] == "error"], out
+    (ask,) = CK.confirm("t1")
+    assert "Model!C3" in ask["lines"][0] and "it may be meant" in ask["lines"][0], ask
 
 
 def test_an_empty_reply_with_nothing_to_tell_is_still_an_error(tmp_path, monkeypatch):

@@ -14,8 +14,9 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
 from engines.sheets import words as W
-from engines.sheets.graph import MAX_CELLS, Book, Cell, is_check, terms, verdict, walk
+from engines.sheets.graph import MAX_CELLS, Book, Cell, _neat, is_check, terms, too_many_cells, verdict, walk
 from engines.sheets.logic import Logic, copied, digits, in_a_list, show
+from meshpool_harness import xl_cells as XC
 from meshpool_harness.xl_eval import _AGG, Calc, Unsupported, XlError, _arith, _cmp, _each, _num, _Rng, _txt
 
 SECONDS = 15.0                            # for one workbook, all inputs together
@@ -663,14 +664,34 @@ def met(b: Book, x: Cell) -> bool:
 
 
 def is_gap(b: Book, x: Cell) -> bool:
-    """A check that shows the difference: =ROUND(C23-C30,3) under "Check", where 0 is what it hopes for."""
-    if x.tree is None or not x.num or not (W._has(b.name(x), W.CHECK) or W._has(x.sheet, W.CHECK) or b.named(x)[2] is not None and W._has(b.named(x)[2].text, W.CHECK)):
+    """A check that shows the difference: =ROUND(C23-C30,3) under "Check", where 0 is what it hopes for. The workbook says so at the figure itself; a sheet
+    called "EBITDA check" holds subtractions that are results (31 Dec 2026: synergies of 5.4 were told as a check that fails)."""
+    if x.tree is None or not x.num:
         return False
     t = x.tree
     while t[0] == "f" and t[1] in ("ROUND", "ABS", "INT", "TRUNC", "ROUNDDOWN", "ROUNDUP") and t[2]:
         t = t[2][0]
     ts = [s for s, n in terms(t) if any(m[0] == "r" for m in walk(n))]      # =B2/B3-1 is a growth rate, on a checks tab too
-    return any(s > 0 for s in ts) and any(s < 0 for s in ts) and not a_side(b, x)
+    if not (any(s > 0 for s in ts) and any(s < 0 for s in ts)) or a_side(b, x):
+        return False
+    return W._has(b.name(x), W.CHECK) or b.named(x)[2] is not None and W._has(b.named(x)[2].text, W.CHECK) or meant_nil(b, x)
+
+
+def meant_nil(b: Book, x: Cell) -> bool:
+    """The table is one of checks by the heading over the names of its rows, or a formula tests the cell itself, and nothing beside it, against 0 or a tolerance."""
+    if any(c < x.c and (h := b.header(x.sheet, x.r, c)) is not None and W._has(h.text, W.CHECK) for c, _ in b._line(x.sheet, x.r)[0]):
+        return True
+
+    def reads(tree) -> list:
+        return [m[1] == x.sheet and m[2] <= x.r <= m[4] and m[3] <= x.c <= m[5] for m in walk(tree) if m[0] == "r"]
+    for y in b.readers(x.key):
+        if y.key == x.key or y.tree is None:
+            continue
+        tests = [(n[1], one, other) for n in walk(y.tree) if n[0] == "o" and n[1] in ("=", "<>", "<", "<=", ">", ">=") for one, other in ((n[2], n[3]), (n[3], n[2])) if any(reads(one))]
+        if sum(reads(y.tree)) == len(tests) and any(                     # =IF(C5=0,0,B5/C5) keeps a division from failing, and tests nothing
+                all(reads(one)) and (other[0] == "n" and other[1] == 0 if how in ("=", "<>") else any(m[0] == "f" and m[1] == "ABS" for m in walk(one))) for how, one, other in tests):
+            return True
+    return False
 
 
 def a_side(b: Book, x: Cell) -> bool:
@@ -749,7 +770,7 @@ class Shake(Logic):
                 del self.out[n:]
         n = len(self.m.lost)
         if n:
-            self.note = f"{n} of {len(self.b.formulas)} formulas could not be worked out here ({', '.join(sorted(self.m.odd)[:3])}), so nothing was moved through them"
+            self.note = f"{n} of {len(self.b.formulas)} formulas could not be worked out here ({', '.join(sorted(self.m.odd)[:3])}), so nothing was moved through them: {XC.cells_text([k[:1] + (self.b.cells[k].at,) for k in self.m.lost])}"
         self.note = "; ".join(t for t in (self.note, late) if t)
         return self.out
 
@@ -781,7 +802,7 @@ class Shake(Logic):
                     continue
                 if near and (len(near) == 2 or sum(1 for y in line.values() if y.tree is not None and _bare_shape(y) == _bare_shape(near[0])) >= 2) and x.where not in {f["where"] for f in self.out}:
                     y = near[0]
-                    self.say("check_fixed", x, f"{show(v, x) if not isinstance(v, str) else v.upper()} is typed, so this check can never fail", f"{y.at} beside it is worked out: {(y.f or '')[:60]}", "Put the formula of the cells beside it here",
+                    self.say("check_fixed", x, f"{show(v, x) if not isinstance(v, str) else v.upper()} is typed, so this check can never fail", f"{y.at} beside it is worked out: {_neat(y.f or '')}", "Put the formula of the cells beside it here",
                              fix=copied(x, y, None))
                     break
 
@@ -805,7 +826,6 @@ class Shake(Logic):
         self.out[before:] = keep
 
     def checks(self) -> None:
-        b, m = self.b, self.m
         cells = self._check_cells()
         self._found = cells
         self._where = {x.where: x for x, _ in cells}
@@ -833,7 +853,7 @@ class Shake(Logic):
                 continue
             twin = self._same_figure(x)
             if twin:
-                self.say("check_itself", x, f"{x.f[:70]} compares {twin.where} with itself, so this check can never fail", "Both sides come from the same cell",
+                self.say("check_itself", x, f"{_neat(x.f)} compares {twin.where} with itself, so this check can never fail", "Both sides come from the same cell",
                          "Compare two figures that are worked out in different ways")
                 continue
             if gap:
@@ -844,12 +864,12 @@ class Shake(Logic):
                     copies.append((x, None))
                 continue
             if (named or isinstance(x.v, str)) and not self._can_fail(x, reads):
-                self.say("check_fixed", x, f"{x.f[:70]} says {str(x.v).upper()} whatever its figures are, so this check can never fail", "Every figure it reads was changed and the answer stayed",
+                self.say("check_fixed", x, f"{_neat(x.f)} says {str(x.v).upper()} whatever its figures are, so this check can never fail", "Every figure it reads was changed and the answer stayed",
                          "Compare two figures, with a small tolerance, and let the answer depend on it")
                 continue
             loose = self._tolerance(x) if not W._has(b.name(x), _WITHIN) else None
             if loose:
-                self.say("check_loose", x, f"{x.f[:70]} lets a difference of {show(loose[0])} pass", f"The figure it guards is {show(loose[1])}", "Allow a rounding difference and no more")
+                self.say("check_loose", x, f"{_neat(x.f)} lets a difference of {show(loose[0])} pass", f"The figure it guards is {show(loose[1])}", "Allow a rounding difference and no more")
             if named:
                 copies.append((x, self._restates(x)))
         told = set()
@@ -858,7 +878,7 @@ class Shake(Logic):
             if y is None or told and (alone or (x.sheet, x.r) in told):
                 continue
             told.add((x.sheet, x.r))
-            self.say("check_copy", x, f"{x.f[:70]} works out {y.where} again with the formula of that cell", "It repeats the formula, so a wrong formula passes it" + (", and so does every check here" if alone else ""),
+            self.say("check_copy", x, f"{_neat(x.f)} works out {y.where} again with the formula of that cell", "It repeats the formula, so a wrong formula passes it" + (", and so does every check here" if alone else ""),
                      "Check it from the other side: the balance, the sum of the parts, the total of the statement", level=None if alone else "question")
         self._master(cells)
 
@@ -940,7 +960,7 @@ class Shake(Logic):
                 rows = [k[1] for k in mine]
                 left = [y for y in left if min(rows) - 1 <= y.r <= max(rows) + 1 or len(left) == 1 and y.r < x.r]
                 if left and len(left) < len(mine):
-                    self.say("check_missed", x, f"{(x.f or '')[:70]} does not read {b.called(left[0])} ({left[0].at})", "The overall answer stays good when that check fails", "Take every check into it")
+                    self.say("check_missed", x, f"{_neat(x.f or '')} does not read {b.called(left[0])} ({left[0].at})", "The overall answer stays good when that check fails", "Take every check into it")
 
     # ---- a verdict on a limit, the wrong way round
     def verdicts(self) -> None:
@@ -966,7 +986,7 @@ class Shake(Logic):
             if a is None or c is None or a == c:
                 continue
             if a != (good > 0):
-                self.say("verdict_turned", x, f"{x.f[:70]} says '{hi if good > 0 else lo}' for a {'high' if good > 0 else 'low'} {b.name(y)[:30]}",
+                self.say("verdict_turned", x, f"{_neat(x.f)} says '{hi if good > 0 else lo}' for a {'high' if good > 0 else 'low'} {b.name(y)[:30]}",
                          f"{b.name(y)[:30]} has to be {'at least' if good > 0 else 'at most'} {show(at)}", "Turn the comparison around")
 
     # ---- move an input, look at the results
@@ -1029,6 +1049,7 @@ class Seen:
         self.path, self.found, self.note = str(path), [], ""
         self.formulas = self.cells = 0
         self.wb = self.vals = None             # the workbook with its formulas, and with its figures
+        self.undo: dict = {}                   # Logic.undo
         self.why = ""                          # why the figures are not freshly worked out
         self.recalc = True                     # False: the caller asked for the file as it is
         self.book: Book | None = None          # None: the findings of the logic were not looked for
@@ -1036,14 +1057,23 @@ class Seen:
 
 
 NOT_ASKED = "it was not asked for"
+SHORT = "the workbook is so large that the time for them ran out"
 
 
-def examine(path: str, recalc: bool = True) -> Seen:
+def examine(path: str, recalc: bool = True, seconds: float | None = None) -> Seen:
+    """`seconds`: what the whole look may take, for a caller who has somebody waiting. What was not looked at then is in the note (SHORT)."""
     from openpyxl import load_workbook
 
     from engines.sheets import effect, qa
+    end = None if seconds is None else time.monotonic() + seconds
+
+    def left(most: float) -> float:
+        return most if end is None else min(most, max(1.0, end - time.monotonic()))
     out = Seen(path)
     out.recalc = recalc
+    if too_many_cells(path):
+        out.note = "the logic of the model was not tested: the workbook holds too many cells"
+        return out
     out.wb = wb = load_workbook(path)
     for ws in wb.worksheets:
         held = getattr(ws, "_cells", {}).values()
@@ -1072,24 +1102,25 @@ def examine(path: str, recalc: bool = True) -> Seen:
         return out
     out.book = b
     one = Logic(b)
+    one.seconds = None if end is None else end - time.monotonic()
     one.run()
-    two = Shake(b, one.out)
+    two = Shake(b, one.out, left(SECONDS))
     two.run()
-    out.machine = two.m
+    out.machine, out.undo = two.m, one.undo
     asked = one.asked + two.asked
     out.found = found = list({id(f): f for f in one.out + two.out + asked}.values())
     for f in asked:                                            # never read as a fault by somebody who takes the list as it is
         f["level"] = "question"
     for f in found:
         f.setdefault("level", "fault")
-    two.m.end = time.monotonic() + 10
+    two.m.end = time.monotonic() + left(10)
     out.found = found = effect._safe(lambda: effect.veto(b, found, two.m), lambda no: found)
-    effect.attach(b, found, two.m, f"the figures could not be recalculated: {why}" if why else "")
+    effect.attach(b, found, two.m, f"the figures could not be recalculated: {why}" if why else "", **({} if end is None else {"seconds": left(effect.SECONDS)}))
     for f in [f for f in found if f["rule"] == "circular" and f["fix"] and not why][:2]:
         effect.of_a_circle(b, f, two.m)
     late = sum(f["effect_why"] == effect.LATE for f in found)
     left = f"for {late} of {len(found)} findings the change in the main results was not worked out, because the time for it ran out" if late else ""
-    slow = f"{one.left} of the comparisons were not made, because the workbook is so large that the time for them ran out" if one.left else ""
+    slow = f"{one.left} of the comparisons were not made, because {SHORT}" if one.left else ""
     out.note = "; ".join(t for t in (two.note, slow, left) if t)
     return out
 

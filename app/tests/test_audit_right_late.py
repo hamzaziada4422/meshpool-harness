@@ -1,0 +1,398 @@
+"""Right workbooks that were still told of a fault on 31 December 2026, and beside each the real slip of its kind, which has to be found."""
+import openpyxl
+import pytest
+from openpyxl.comments import Comment
+
+from engines.forge.common import find_soffice
+from engines.sheets import audit
+from meshpool_harness import office_finish
+
+pytestmark = pytest.mark.skipif(not find_soffice(), reason="needs LibreOffice")
+
+
+def book(**sheets):
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for name, cells in sheets.items():
+        ws = wb.create_sheet(name.replace("_", " "))
+        for k, v in cells.items():
+            ws[k] = v
+    return wb
+
+
+def rows(first, *lines):
+    return {f"{openpyxl.utils.get_column_letter(c)}{r}": v for r, line in enumerate(lines, first) for c, v in enumerate(line, 1) if v is not None}
+
+
+def told(tmp_path, wb):
+    """[(rule, cell, level, fix)] of the audit; the gate at the end of the turn may say no more faults than it."""
+    p = tmp_path / "b.xlsx"
+    wb.save(p)
+    got = [(f["rule"], f["where"], f["level"], f["fix"]) for f in audit.report(str(p))["findings"]]
+    gate = office_finish.check_file(tmp_path, p.name, request="a workbook")
+    assert not gate["error"], gate["error"]
+    fails = {x["rule"] for x in gate["fails"] if x["rule"].startswith(("logic:", "X3")) and x["rule"] != "logic:not_moved"}       # no finding: a formula that can't be worked out here
+    assert fails <= {"X3"} | {f"logic:{r}" for r, _, level, _ in got if level == "fault"} and ("X3" not in fails or any(r in ("balance", "not_equal") for r, *_ in got)), gate["fails"]
+    return got
+
+
+def faults(got):
+    return [(r, w) for r, w, level, _ in got if level == "fault"]
+
+
+# ---------------------------------------------------------------- a part of a list that takes another figure
+def parts_of_a_group(slip=None):
+    names = ("Pumps", "Valves", "Cables", "Smart meters", "Central costs")
+    i = rows(4, ("Part", "Revenue", "EBITDA", "Multiple"), *zip(names, (320, 140, 210, 46, 12), (48.2, 19.5, 31.4, -5.1, -6.2), (8.5, 8, 7.5, 1.4, 7)))
+    lines = [(n, f"=Inputs!$C${r}", "Revenue" if r == 8 else "EBITDA", "=Inputs!$B$8" if r == 8 else f"=B{r}", f"=Inputs!$D${r}", f"=D{r}*E{r}") for r, n in enumerate(names, 5)]
+    s = rows(4, ("Part", "Group EBITDA", "Valued on", "Amount valued", "Multiple", "Enterprise value"), *lines, ("Enterprise value", None, None, None, None, "=SUM(F5:F9)"))
+    return book(Inputs=i, SOTP=s | (slip or {}))
+
+
+def test_a_part_valued_on_another_figure_is_no_slipped_reference(tmp_path):
+    got = told(tmp_path, parts_of_a_group())
+    assert faults(got) == [] and all(fix is None for *_, fix in got), got
+
+
+@pytest.mark.parametrize("cell, slip", [("D6", {"D6": "=B7", "D8": "=B8"}), ("F6", {"F6": "=D6*E5"})])
+def test_a_reference_one_cell_away_is_still_found(cell, slip, tmp_path):
+    got = told(tmp_path, parts_of_a_group(slip))
+    assert ("odd_one", f"SOTP!{cell}") in faults(got) or ("odd_row", f"SOTP!{cell}") in faults(got), got
+
+
+# ---------------------------------------------------------------- a unit cell that the row works with
+GIVEN = [("Media", 612, "GBP thousand"), ("Agency", 455, "GBP thousand"), ("Tools", 290, "GBP thousand"), ("Content", 84, "GBP thousand"), ("Events", 168100, "GBP"), ("Staff", 148200, "GBP")]
+
+
+def costs(total):
+    lines = [(n, v, u, f'=IF(C{r}="GBP thousand",B{r}*1000,B{r})', f"=D{r}/D$11") for r, (n, v, u) in enumerate(GIVEN, 5)]
+    return book(CAC=rows(4, ("Line", "Amount as given", "Unit as given", "All, GBP", "Share"), *lines, ("Total", None, None, total)))
+
+
+def test_a_formula_that_reads_the_unit_beside_it_is_in_the_unit_of_its_column(tmp_path):
+    assert faults(told(tmp_path, costs("=SUM(D5:D10)"))) == []
+
+
+def test_the_figures_as_given_are_still_in_two_units(tmp_path):
+    assert ("scale", "CAC!D11") in faults(told(tmp_path, costs("=SUM(B5:B10)")))
+
+
+# ---------------------------------------------------------------- a subtraction on a sheet called a check
+def targets(change="Change in EV", result=None):
+    w = rows(4, ("Target", "Currency", "As reported", "Database", "Synergies in the database figure"), ("Alder", "EUR", 34.2, 34.2, "=D5-C5"), ("Birch", "EUR", 18.6, 18.6, "=D6-C6"), ("Cedar", "USD", 21, 26.4, "=D7-C7"))
+    w |= rows(14, ("Target", "Multiple", "Price", "Implied EV used", "Implied EV on database", change, "Result" if result else None),
+              *[(n, m, 250, f"=C{q}*B{r}", f"=D{q}*B{r}-{less}" if less else f"=D{r}", f"=E{r}-D{r}", result and result.format(r=r)) for r, (n, q, m, less) in enumerate((("Alder", 5, 8.1, 1.38), ("Birch", 6, 7.4, 12.3), ("Cedar", 7, 7.9, 0)), 15)])
+    return book(EBITDA_check=w)
+
+
+def test_a_difference_is_no_check_because_the_sheet_is_called_one(tmp_path):
+    assert faults(told(tmp_path, targets())) == []
+
+
+@pytest.mark.parametrize("change, result", [("Check", None), ("Change in EV", '=IF(F{r}=0,"ok","look")'), ("Change in EV", '=IF(ABS(F{r})<0.01,"ok","look")')])
+def test_a_difference_that_the_sheet_wants_to_be_nil_is_a_check(change, result, tmp_path):
+    assert {("check_fails", "EBITDA check!F15"), ("check_fails", "EBITDA check!F16")} <= set(faults(told(tmp_path, targets(change, result))))
+
+
+def test_a_figure_inside_a_check_or_a_guard_is_no_check(tmp_path):
+    lines = [("Income", 100, 110, 121), ("Costs", 60, 62, 66), ("Free cash", "=B2-B3", "=C2-C3", "=D2-D3"), ("Share of income", "=IF(B4=0,0,B4/B2)", "=IF(C4=0,0,C4/C2)", "=IF(D4=0,0,D4/D2)")]
+    wb = book(Plan=rows(1, ("EUR", 2026, 2027, 2028), *lines), Checks=rows(1, ("Check", "Result"), ("Free cash adds up", "=ABS(SUM(Plan!B4:D4)-(SUM(Plan!B2:D2)-SUM(Plan!B3:D3)))<0.01"),
+              ("The last year", '=IF(ABS(Plan!D4-(Plan!D2-Plan!D3))<0.01,"ok","look")')))
+    assert faults(told(tmp_path, wb)) == []
+
+
+# ---------------------------------------------------------------- a check that fails and that the workbook speaks of
+def reconciliation(note=None, comment=False):
+    lines = [("Bank", 100, 100), ("Stock", 250, 262), ("Customers", 80, 80)]
+    w = rows(1, ("Check", "Ledger", "Count", "Difference", "Result"), *[(n, a, c, f"=B{r}-C{r}", f'=IF(ABS(D{r})<0.01,"ok","look")') for r, (n, a, c) in enumerate(lines, 2)])
+    wb = book(Checks=w | (note or {}))
+    if comment:
+        wb["Checks"]["D3"].comment = Comment("Twelve items were found on 3 January and are booked then.", "A. Clerk")
+    return wb
+
+
+@pytest.mark.parametrize("how", [{"note": {"F3": "Twelve items were found on 3 January"}}, {"comment": True}])
+def test_a_failing_check_that_the_file_explains_is_told_as_it_is(how, tmp_path):
+    p = tmp_path / "b.xlsx"
+    reconciliation(**how).save(p)
+    got = [f for f in audit.report(str(p))["findings"] if f["rule"] == "check_fails"]
+    assert [(f["where"], f["level"]) for f in got] == [("Checks!D3", "question")], got
+    assert "12" in got[0]["message"] and "Twelve items were found" in got[0]["message"] and "Find the figure" not in got[0]["message"], got
+
+
+@pytest.mark.parametrize("note", [{}, {f"F{r}": "What the ledger says against what was counted" for r in (2, 3, 4)}])
+def test_a_failing_check_that_nothing_explains_is_a_fault(note, tmp_path):
+    assert ("check_fails", "Checks!D3") in faults(told(tmp_path, reconciliation(note)))
+
+
+# ---------------------------------------------------------------- a number under a heading that is no amount
+def contents():
+    return book(Contents=rows(1, ("Contents", "Page"), ("Income statement", 3), ("Total assets", 4), ("Total liabilities", 5), ("Total equity", 6), ("Total liabilities and equity", 8)),
+                Balance=balance()["Balance"])
+
+
+def balance(head=None, numbers=(None,) * 4, liabilities=4440, change=False):
+    lines = [("EUR k", head, 2026, 2025), ("Fixed assets", None, 7300, 7400), ("Cash", None, 640, 410), ("Total assets", numbers[0], "=C2+C3", "=D2+D3"),
+             ("Total liabilities", numbers[1], liabilities, 4610), ("Total equity", numbers[2], 3500, 3200), ("Total liabilities and equity", numbers[3], "=C5+C6", "=D5+D6")]
+    return {"Balance": rows(1, *[(*x, ("Change" if r == 1 else f"=C{r}/D{r}-1") if change else None) for r, x in enumerate(lines, 1)])}
+
+
+@pytest.mark.parametrize("make", [contents, lambda: book(**balance("Note", (9, 14, 16, 17))), lambda: book(**balance("Anhang", (4, 5, 6, 8))), lambda: book(**balance(None, (4, 5, 6, 8))), lambda: book(**balance(change=True))],
+                         ids=["contents", "notes", "notes in German", "no heading", "change"])
+def test_numbers_that_are_no_amounts_need_not_balance(make, tmp_path):
+    assert told(tmp_path, make()) == []
+
+
+def test_a_balance_that_is_off_is_still_told_beside_note_numbers(tmp_path):
+    assert faults(told(tmp_path, book(**balance("Note", (9, 14, 16, 17), liabilities=4400)))) != []
+
+
+# ---------------------------------------------------------------- the tolerance of a check
+def with_tolerance(limit, inputs=()):
+    i = rows(1, ("Input", "Value", "Source"), ("Growth", .08, "Board plan"), ("Cost share", .62, "Board plan"), ("Tax rate", .25, "Tax law"), ("Price per unit", 14.5, "Price list"), ("Units, first year", 12000, "Order book"), *inputs)
+    m = rows(1, ("EUR", 2026, 2027, 2028), ("Units", "=Inputs!B6", "=B2*(1+Inputs!$B$2)", "=C2*(1+Inputs!$B$2)"), *[(n, *[f.format(c=c) for c in "BCD"]) for n, f in (
+        ("Revenue", "={c}2*Inputs!$B$5"), ("Costs", "={c}3*Inputs!$B$3"), ("Profit before tax", "={c}3-{c}4"), ("Tax", "={c}5*Inputs!$B$4"), ("Net profit", "={c}5-{c}6"), ("Messages", "={c}2*Prices!$B$2"))])
+    c = rows(1, ("Check", "Found", "Should be", "Difference", "Status"), *[(n, a, b, f"=B{r}-C{r}", f'=IF(ABS(D{r})<{limit},"ok","look")') for r, (n, a, b) in enumerate((
+        ("Net profit, first year", "=Model!B7", "=Model!B3-Model!B4-Model!B6"), ("Tax is a share of profit", "=Model!C6", "=Model!C5*Inputs!B4"), ("Costs", "=Model!D3-Model!D5", "=Model!D4")), 2)])
+    return book(Inputs=i, Model=m, Prices=rows(1, ("Item", "EUR", "Source"), ("Price per message", .01, "Price list")), Checks=c)
+
+
+def test_a_tolerance_has_nothing_to_do_with_a_price_of_the_same_size(tmp_path):
+    assert told(tmp_path, with_tolerance("0.01")) == []
+
+
+def test_a_tolerance_kept_as_an_input_makes_nothing_fit(tmp_path):
+    assert told(tmp_path, with_tolerance("Inputs!$B$7", [("Tolerance of the checks", .01, "Rounding")])) == []
+
+
+# ---------------------------------------------------------------- an input that says it is there to be read
+@pytest.mark.parametrize("note", ["Club list (for information)", "Liste des clubs (pour information)"])
+def test_an_input_for_information_is_not_asked_about(note, tmp_path):
+    assert told(tmp_path, with_tolerance("0.01", [("Clubs", 14, note)])) == []
+
+
+def test_an_input_that_nothing_uses_is_still_asked_about(tmp_path):
+    assert [(r, w, level) for r, w, level, _ in told(tmp_path, with_tolerance("0.01", [("Clubs", 14, "Club list")]))] == [("dead_input", "Inputs!B7", "question")]
+
+
+# ---------------------------------------------------------------- a check that shows which formula is wrong
+ROLLS = "=ABS(Model!D3-Model!C3*(1+Model!D2))<0.01"
+
+
+def grown(factor="", check=ROLLS):
+    m = rows(1, ("EUR", 2026, 2027, 2028, 2029, 2030), ("Growth", None, .05, .05, .05, .05), ("Revenue", 1000, "=B3*(1+C2)", f"=C3*(1+D2){factor}", "=D3*(1+E2)", "=E3*(1+F2)"),
+             ("Costs", *[f"={c}3*0.6" for c in "BCDEF"]), ("Profit", *[f"={c}3-{c}4" for c in "BCDEF"]))
+    return book(Model=m, Checks=rows(1, ("Check", "Holds"), ("Revenue 2028 is that of 2027 with its growth", check)))
+
+
+def test_a_check_that_holds_without_the_odd_formula_proves_it_wrong(tmp_path):
+    assert told(tmp_path, grown("*1.02")) == [("odd_one", "Model!D3", "fault", {"cell": "Model!D3", "formula": "=C3*(1+D2)"})]
+
+
+def test_an_odd_formula_that_does_not_explain_the_check_stays_a_question(tmp_path):
+    got = told(tmp_path, grown("*1.02", ROLLS.replace("D2", "D2+0.01")))
+    assert [(r, w, level, fix) for r, w, level, fix in got if r == "odd_one"] == [("odd_one", "Model!D3", "question", None)] and ("check_fails", "Checks!B2") in faults(got), got
+
+
+def test_a_check_of_the_last_year_does_not_prove_that_a_step_before_it_was_not_meant(tmp_path):
+    got = told(tmp_path, grown("*1.02", "=ABS(Model!F3-Model!B3*(1+Model!C2)*(1+Model!D2)*(1+Model!E2)*(1+Model!F2))<0.01"))
+    assert ("check_fails", "Checks!B2") in faults(got) and ("odd_one", "Model!D3", "question", None) in got, got
+
+
+def test_an_odd_formula_that_no_check_speaks_against_stays_a_question(tmp_path):
+    assert [(r, w, level, fix) for r, w, level, fix in told(tmp_path, grown("*1.02", "=ABS(SUM(Model!B5:F5)-(SUM(Model!B3:F3)-SUM(Model!B4:F4)))<0.01"))] == [("odd_one", "Model!D3", "question", None)]
+
+
+# ---------------------------------------------------------------- error values, and what this LibreOffice doesn't know
+SALES = rows(1, ("Region", "Sales"), ("North", 10), ("South", 20), ("North", 35), ("East", 5))
+LOOK = '=_xlfn.XLOOKUP("South",Data!A2:A5,Data!B2:B5)'
+
+
+def at_the_end(tmp_path, *lines):
+    """What the audit and the gate say of errors in a new workbook: [(cell, message)], [message], and what was not checked."""
+    p = tmp_path / "new.xlsx"
+    book(Data=SALES, Model=rows(1, ("Measure", "Value"), *lines)).save(p)
+    got = audit.report(str(p))
+    gate = office_finish.check_file(tmp_path, p.name, request="Build a model in Excel", new=True)
+    assert not gate["error"], gate["error"]
+    return [(f["where"], f["message"]) for f in got["findings"] if f["rule"] == "error_value"], [x["message"] for x in gate["fails"] if x["rule"] in ("X5", "logic:error_value")], " ".join([*gate["unchecked"], *(q["what"] for q in got["not_checked"])])
+
+
+def test_a_circle_hides_no_other_error(tmp_path):
+    found, gate, _ = at_the_end(tmp_path, ("Total", "=SUM(Data!B2:B5)"), ("Loop", "=B4+1"), ("Loop back", "=B3*2"), ("Lost", "=#REF!*2"), ("After the loop", "=B4+B2"), ("Average", "=B2/Data!C9"))
+    assert sorted(w for w, _ in found) == ["Model!B5", "Model!B7"], found
+    assert len(gate) == 2 and any("Model!B5" in m and "#REF!" in m for m in gate) and any("Model!B7" in m and "#DIV/0!" in m for m in gate), gate
+
+
+@pytest.mark.parametrize("bare, right", [
+    ('=MAXIFS(Data!B2:B5,Data!A2:A5,"North")', '=_xlfn.MAXIFS(Data!B2:B5,Data!A2:A5,"North")'), ('=XLOOKUP("South",Data!A2:A5,Data!B2:B5)', LOOK),
+    ("=SUM(FILTER(Data!B2:B5,Data!B2:B5>9))", "=SUM(_xlfn._xlws.FILTER(Data!B2:B5,Data!B2:B5>9))"), ("=LET(x,2,x+1)", "_xlfn.LET(...)")])
+def test_a_function_without_its_prefix_is_an_error(bare, right, tmp_path):
+    found, gate, no = at_the_end(tmp_path, ("Total", "=SUM(Data!B2:B5)"), ("Measured", bare), ("Share", "=B3/B2"), ("Rest", "=B2-B3"))
+    assert [w for w, _ in found] == ["Model!B3"] and right in found[0][1] and "doesn't know" not in no, (found, no)
+    assert len(gate) == 1 and right in gate[0], gate
+
+
+def test_a_function_that_only_this_libreoffice_lacks_is_no_fault(tmp_path):
+    found, gate, no = at_the_end(tmp_path, ("Total", "=SUM(Data!B2:B5)"), ("Look up", LOOK), ("Share", "=B3/B2"), ("Rest", "=B2-B3"))
+    if "XLOOKUP" in no:                                            # a LibreOffice from 24.8 on works it out
+        assert "doesn't know XLOOKUP" in no
+    assert found == [] and gate == [], (found, gate)
+
+
+def test_a_function_that_excel_does_not_have_is_told_in_a_new_workbook(tmp_path):
+    _, gate, _ = at_the_end(tmp_path, ("Total", "=SUM(Data!B2:B5)"), ("Price", '=BDP("x")'), ("Share", "=B3/B2"), ("Rest", "=B2-B3"))
+    assert len(gate) == 1 and "#NAME?" in gate[0], gate
+
+
+# ---------------------------------------------------------------- the list of the second machine, 31 December 2026
+YEARS = (2026, 2027, 2028, 2029)
+
+
+def across(f, columns="BCDE"):
+    return [f.replace("#", c) for c in columns]
+
+
+def loans(*lines, total="=#2+#3", at=5):
+    return book(Returns=rows(1, ("USD thousand", *YEARS), ("Senior loan", 800, 700, 600, 500), ("Second loan", 200, 180, 160, 140), *lines, ("Total borrowings", *across(total)),
+                             ("Business value", 1500, 1600, 1700, 1800), ("Equity value", *across(f"=#{at + 1}-#{at}"))))
+
+
+@pytest.mark.parametrize("wb", [
+    loans(("Interest paid", 60, 55, 48, 40)),
+    loans(("Repaid in the year", 100, 120, 120, 120)),
+    loans(("Undrawn facility", 300, 300, 250, 250)),
+    loans(("Arrangement fee", *across("=#2*0.02"))),
+    book(Plan=rows(1, ("EUR", *YEARS), ("Rent", 40, 41, 42, 43), ("Bad debts, shown under other income", 5, 6, 5, 7), ("Wages", 90, 92, 95, 97), ("Total running costs", *across("=#2+#4")))),
+    book(North=rows(1, ("EUR", *YEARS), ("Sales", 10, 11, 12, 13), ("Costs", 6, 7, 7, 8)), South=rows(1, ("EUR", *YEARS), ("Sales", 20, 21, 22, 23), ("Costs", 12, 13, 14, 15)),
+         West=rows(1, ("EUR", *YEARS), ("Sales", 5, 6, 6, 7), ("Costs", 4, 4, 4, 5)), Group=rows(1, ("EUR", *YEARS), ("Sales", *across("=North!#2+South!#2")), ("Costs", *across("=North!#3+South!#3"))))],
+    ids=["interest", "repaid", "undrawn", "a fee on a loan", "a line of another kind", "a company that is not consolidated"])
+def test_a_line_that_a_total_leaves_out_is_no_fault(wb, tmp_path):
+    got = told(tmp_path, wb)
+    assert faults(got) == [] and all(fix is None for *_, fix in got), got
+
+
+def cash(label="Cash at the start of the year", end="Cash at the end of the year", first=100):
+    return book(Balance=rows(1, ("EUR thousand", *YEARS), ("Sales", 900, 950, 990, 1000), ("Cash", *across("=Flow!#5"))),
+                Flow=rows(1, ("EUR thousand", *YEARS), ("Sales", *across("=Balance!#2")), ("Costs", -720, -760, -792, -800), (label, first, *across("=Balance!#3", "BCD")), (end, *across("=SUM(#2:#4)"))))
+
+
+def paid_later(label, source):
+    return book(Income=rows(1, ("EUR thousand", *YEARS), (source, 50, 55, 60, 66), ("Interest", 5, 5, 4, 4)),
+                Flow=rows(1, ("EUR thousand", *YEARS), ("Receipts", 300, 320, 340, 360), (label, 40, *across("=Income!#2", "BCD")), ("Left", *across("=#2-#3"))))
+
+
+@pytest.mark.parametrize("wb", [cash(), cash("Bank and cash carried in", "Bank and cash carried out"), paid_later("Tax paid", "Tax charge"), paid_later("Dividends", "Net income")],
+                         ids=["cash at the start", "carried in", "tax paid a year later", "dividends of the year before"])
+def test_a_figure_of_the_year_before_is_no_wrong_period_where_it_has_to_be_that_one(wb, tmp_path):
+    assert faults(told(tmp_path, wb)) == []
+
+
+def test_a_row_that_takes_the_year_after_is_still_found(tmp_path):
+    wb = paid_later("Tax", "Tax charge")
+    for c, d in zip("BCD", "CDE"):
+        wb["Flow"][f"{c}3"] = f"=Income!{d}2"
+    wb["Flow"]["E3"] = 66
+    assert ("wrong_period", "Flow!B3") in faults(told(tmp_path, wb))
+
+
+@pytest.mark.parametrize("wb", [
+    book(Plan=rows(1, ("Case", 1), ("Growth", "=OFFSET(B2,$B$1,0)", "=OFFSET(C2,$B$1,0)"), ("Base", .03, .04), ("Low", .01, .02), ("Sales", "=100*(1+B2)", "=B5*(1+C2)"))),
+    book(Costs=rows(1, ("Cost", "EUR"), ("Rent", 40), ("Wages", 90), ("Power", 12), ("Total", "=SUM(B2:OFFSET(B5,-1,0))"))),
+    book(List=rows(1, ("Line", "Item", "EUR"), ("=ROW(A2)-1", "Rent", 40), ("=ROW(A3)-1", "Wages", 90), ("=ROW(A4)-1", "Power", 12), ("Total", None, "=SUM(C2:C4)"))),
+    book(Plan=rows(1, ("Month", "=COLUMNS($B$1:B1)", "=COLUMNS($B$1:C1)", "=COLUMNS($B$1:D1)"), ("Sales", 5, 6, 7), ("So far", "=SUM($B2:B2)", "=SUM($B2:C2)", "=SUM($B2:D2)")))],
+    ids=["a case chosen by its distance", "a total that grows with its list", "a line number", "a month number"])
+def test_a_formula_that_names_its_own_cell_for_the_place_is_no_circle(wb, tmp_path):
+    assert faults(told(tmp_path, wb)) == []
+
+
+def test_a_formula_that_takes_its_own_figure_is_still_a_circle(tmp_path):
+    got = told(tmp_path, book(Costs=rows(1, ("Cost", "EUR"), ("Rent", 40), ("Wages", 90), ("Power", 12), ("Total", "=SUM(B2:OFFSET(B5,0,0))+B5"))))
+    assert [r for r, _ in faults(got)] in (["circle"], ["circular"]), got
+
+
+def prices(first=5, *more, typed="#N/A"):
+    return rows(1, ("Day", "Price", "Average", *[h for h, _ in more]), *[(n - 1, 9 + n, typed, *[f.replace("#", str(n)) for _, f in more]) for n in range(2, 2 + first - 1)],
+                *[(n - 1, 9 + n, f"=AVERAGE(B{n - 3}:B{n})", *[f.replace("#", str(n)) for _, f in more]) for n in range(1 + first, 13)])
+
+
+@pytest.mark.parametrize("wb", [
+    book(Prices=prices()), book(Prices=prices(5, ("Above", "=B#-C#"))), book(Prices=prices(5, ("Above", "=B#-C#"), ("In per cent", "=D#/C#"))),
+    book(Rates=rows(1, ("Month", "Jan", "Feb", "Mar", "Apr", "May"), ("Visitors", 40, 44, 41, 47, 52), ("Average of three", "#N/A", "#N/A", "=AVERAGE(B2:D2)", "=AVERAGE(C2:E2)", "=AVERAGE(D2:F2)")))],
+    ids=["a list", "a column that reads it", "two columns that read it", "along a row"])
+def test_na_typed_where_there_is_no_figure_yet_is_no_error(wb, tmp_path):
+    assert faults(told(tmp_path, wb)) == []
+    assert not [x for x in office_finish.check_file(tmp_path, "b.xlsx", light=True)["fails"] if "error" in x["rule"] or x["rule"] == "X5"]
+
+
+def test_an_error_that_is_typed_and_reaches_a_total_is_still_found(tmp_path):
+    cells = prices()
+    cells |= {"E1": "Highest average", "E14": "=MAX(C2:C12)"}
+    assert ("error_value", "Prices!C2") in faults(told(tmp_path, book(Prices=cells)))
+    assert ("error_value", "Prices!C2") in faults(told(tmp_path, book(Prices=prices(typed="#DIV/0!"))))
+
+
+PLAN = rows(1, ("EUR", 2026, 2027), ("Sales", 100, 110), ("Costs", 60, 66), ("Profit", "=B2-B3", "=C2-C3"))
+
+
+@pytest.mark.parametrize("lines", [
+    (("Cell", "What was wrong", "Now"), ("Plan!B4", "#DIV/0! in the low case", "corrected"), ("Plan!C3", "#REF! after a row was deleted", "a formula again")),
+    (("By", "Cell", "What"), ("Sara", "Plan!B4", "cost corrected"), ("Omar", "Plan!C3", "typed over")),
+    (("Figure", "Amount", "Taken from"), ("Sales", 100, "Plan!B2"), ("Costs", 60, "Plan!B3")),
+    ((1, "Plan!B4", "#N/A where the price was missing"), (2, "Plan!C4", "as above"))],
+    ids=["what was wrong", "who changed it", "where it comes from", "numbered"])
+def test_a_list_of_cells_and_of_their_errors_is_no_error(lines, tmp_path):
+    from meshpool_harness.xl_values import link_text_refs
+    assert faults(told(tmp_path, book(Plan=PLAN, Changes=rows(1, *lines)))) == []
+    assert link_text_refs(tmp_path / "b.xlsx") == []                                   # and nobody turns it into formulas
+
+
+def test_a_reference_typed_where_the_figure_belongs_is_still_found(tmp_path):
+    got = told(tmp_path, book(Plan=PLAN, Summary=rows(1, ("EUR", 2026, "Remark"), ("Sales", "=Plan!B2", "as planned"), ("Profit", "Plan!B4", "before tax"))))
+    assert [w for _, w in faults(got)] == ["Summary!B3"], got
+
+
+@pytest.mark.parametrize("form, value", [("hh:mm", 0), ("hh:mm", .25), ("[h]:mm", 1.5), ("h:mm AM/PM", 0)])
+def test_a_workbook_with_times_of_day_can_be_read(form, value, tmp_path):
+    wb = book(Shifts=rows(1, ("Shift", "Start", "Hours"), ("Early", value, 8), ("Late", .5, 8), ("Total", None, "=SUM(C2:C3)")), Heads=rows(1, ("Item", value, .5), ("Staff", 4, 5)))
+    for ws, cell in (("Shifts", "B2"), ("Shifts", "B3"), ("Heads", "B1"), ("Heads", "C1")):
+        wb[ws][cell].number_format = form
+    assert faults(told(tmp_path, wb)) == []
+    assert audit.report(str(tmp_path / "b.xlsx"))["opened"]
+
+
+def interest(rate=("Rate", .08), tax=("Tax rate", .21), line="Interest", debt=(100, 90, 80, 70)):
+    return book(Plan=rows(1, ("USD", *YEARS), ("Debt", *debt), (line, *across("=#2*#5")), ("After interest", 50, 52, 54, 56), rate, tax, ("Tax", *across("=#4*#6"))))
+
+
+def test_a_rate_that_the_copies_of_a_formula_lost_is_found(tmp_path):
+    got = told(tmp_path, interest())
+    assert faults(got) == [("empty_input", f"Plan!{c}{r}") for r in (3, 7) for c in "CDE"] or sorted(faults(got)) == sorted(("empty_input", f"Plan!{c}{r}") for r in (3, 7) for c in "CDE"), got
+    assert ("empty_input", "Plan!C3", "fault", {"cell": "Plan!C3", "formula": "=C2*$B$5"}) in got and ("empty_input", "Plan!D7", "fault", {"cell": "Plan!D7", "formula": "=D4*$B$6"}) in got
+
+
+@pytest.mark.parametrize("wb", [
+    interest(("Rate", .08, .08, .08, .08), ("Tax rate", .21, .21, .21, .21)), interest(("Rate", .08, 0, 0, 0), ("Tax rate", .21, .21, 0, 0)),
+    interest(("Discount given", .1), ("Tax rate", .21, .21, .21, .21), "Discount"), interest(("Rate", .08), ("Tax rate", .21, .21, .21, .21), debt=(100, 0, 0, 0)),
+    *[book(Plan=rows(1, ("USD", *YEARS), ("Gain on the sale", gain), ("Tax rate", .21, .21, .21, .21), ("Tax on the gain", *across("=#2*#3")), ("Left", *across("=300-#4")))) for gain in (100, .5)]],
+    ids=["a rate in every year", "nought is typed", "a discount in one year", "a loan that is paid back", "a gain taxed once", "a small gain taxed once"])
+def test_a_blank_that_means_none_is_no_fault(wb, tmp_path):
+    assert [f for f in told(tmp_path, wb) if f[0] == "empty_input"] == faults(told(tmp_path, wb)) == []
+
+
+@pytest.mark.parametrize("wb, asked", [
+    (book(Value=rows(1, ("USD m", "Amount"), ("Firm value", 1000), ("Net debt", "=-(300+50-40)"), ("Equity value", "=B2+B3"), ("Shares", 100), ("Per share", "=B4/B5"))), []),
+    (book(Value=rows(1, ("USD m", "Amount"), ("Firm value", 1000), ("Net debt", "=300+50-40"), ("Equity value", "=B2+B3"), ("Shares", 100), ("Per share", "=B4/B5"))), ["Value!B4"]),
+    (book(Inputs=rows(1, ("Item", "Value"), ("Sales", 500), ("Growth", .03), ("Costs share", .6)),
+          Summary=rows(1, ("USD k", 2027), ("Sales", "=Inputs!B2*(1+Inputs!B3)"), ("Costs", "=B2*Inputs!B4"), ("Profit", "=B2-B3"), ("Margin", "=B4/B2"))), []),
+    (book(Inputs=rows(1, ("Item", "Value"), ("Sales", 500), ("Growth", .03), ("Costs share", .6)),
+          Summary=rows(1, ("USD k", 2027), ("Sales", "=Inputs!B2*(1+Inputs!B3)"), ("Costs", "=B2*Inputs!B4"), ("Profit", "=B2-B3"), ("Margin", "=B4/B2"), ("Best year", 2027))), ["Summary!B6"])],
+    ids=["a net debt worked out as a deduction", "a net debt that is added", "a year over one column", "a year that is a result"])
+def test_what_is_asked_about_a_net_debt_and_a_single_year(wb, asked, tmp_path):
+    assert [w for r, w, _, _ in told(tmp_path, wb) if r in ("sign", "output_typed")] == asked
+
+
+def test_a_formula_that_could_not_be_worked_out_is_named(tmp_path):
+    book(Plan=rows(1, ("Case", 1), ("Growth", "=OFFSET(B2,$B$1,0)", "=OFFSET(C2,$B$1,0)"), ("Base", .03, .04), ("Low", .01, .02), ("Sales", "=100*(1+B2)", "=B5*(1+C2)"))).save(tmp_path / "b.xlsx")
+    left = [x["why"] for x in audit.report(str(tmp_path / "b.xlsx"))["not_checked"] if x["what"] == "part of the logic"]
+    assert len(left) == 1 and "2 of 4 formulas could not be worked out" in left[0] and left[0].endswith("Plan!B2:C2"), left

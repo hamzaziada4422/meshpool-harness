@@ -152,7 +152,29 @@ def cell_list(coords, cap: int = 12) -> str:
 
 # ------------------------------------------------------------------------------------------------ values
 def is_error(v) -> bool:
-    return isinstance(v, str) and v.startswith(ERRORS)
+    """An error value, and not a text about one ("#DIV/0! in the low case")."""
+    return isinstance(v, str) and v.startswith(ERRORS) and (v in ERRORS or v.startswith("Err:") and v[4:].isdigit())
+
+
+def meant_na(bad: dict, typed: set) -> set:
+    """The cells where somebody typed #N/A for a figure that isn't there yet, the first days of a moving average: no error leaves their line. One that reaches a
+    total or another line is a gap in the workbook. bad: {(sheet, "B7"): the cells it reads} of every cell that shows an error; typed: those where #N/A is typed."""
+    back: dict = {}
+    for at, reads in bad.items() if typed else ():
+        for k in reads:
+            if k in bad:
+                back.setdefault(k, set()).add(at)
+    out = set()
+    for one in typed:
+        seen, todo = {one}, [one]
+        while todo:
+            new = back.get(todo.pop(), set()) - seen
+            seen |= new
+            todo += new
+        cells = [(s, *_CELL.match(a).groups()) for s, a in seen]
+        if len({s for s, _, _ in cells}) == 1 and 1 in (len({c for _, c, _ in cells}), len({r for _, _, r in cells})):
+            out.add(one)
+    return out
 
 
 def show(v) -> str:
@@ -390,24 +412,44 @@ def text_ref(value, sheetnames) -> str | None:
     return "=" + t if sh.lower() in {str(n).lower() for n in sheetnames} else None
 
 
+def text_ref_cells(cells: dict, names) -> dict:
+    """{(row, column): the formula that belongs there} of the references typed as text on one sheet, `cells` being {(row, column): what the cell holds}.
+    A figure has a name on its left. Where the reference stands first in its row, or where a column holds nothing but references under its heading, it is
+    a list of cells (which were changed, where a figure comes from), and so it is in a row or a column labelled source, cell or location."""
+    hits = {at: f for at, v in cells.items() if (f := text_ref(v, names))}
+    if not hits:
+        return {}
+    rows: dict = {}
+    columns: dict = {}
+    for (r, c), v in sorted(cells.items()):
+        if v is not None and str(v).strip():
+            rows.setdefault(r, {})[c] = v
+            columns.setdefault(c, {})[r] = v
+    text = lambda v: isinstance(v, str) and not v.startswith("=")  # noqa: E731
+    out = {}
+    for (r, c), f in hits.items():
+        left = [v for k, v in rows[r].items() if k < c and text(v) and not text_ref(v, names)]
+        first = next((v for k, v in rows[r].items() if k <= 3 and text(v)), "")
+        top, *rest = columns[c].items()
+        head = top[1] if top[0] < r and text(top[1]) else ""
+        listed = head and not text_ref(head, names) and len(rest) > 1 and all(text_ref(v, names) for _, v in rest)
+        if left and not listed and not LISTING_LABEL.search(first) and not LISTING_LABEL.search(head):
+            out[r, c] = f
+    return out
+
+
 def text_refs(wb) -> list[tuple[str, str, str, str]]:
     """[(sheet, cell, text, formula)] of every reference typed as text in an openpyxl workbook loaded with formulas.
-    A tab that lists where things are (Sources, Checks, Notes) and a row labelled source, cell or location may name a
-    cell as text on purpose, and are left out."""
+    A tab that lists where things are (Sources, Checks, Notes) may name a cell as text on purpose, and is left out."""
     out = []
     names = list(wb.sheetnames)
     for ws in wb.worksheets:
         if not hasattr(ws, "iter_rows") or LISTING_SHEET.search(ws.title):
             continue
-        for row in ws.iter_rows():
-            lab = next((str(c.value) for c in row[:3] if isinstance(c.value, str) and c.value.strip()), "")
-            if LISTING_LABEL.search(lab):
-                continue
-            for c in row:
-                f = text_ref(c.value, names)
-                link = getattr(c, "hyperlink", None) if f else None
-                if f and not (link and c.value in (link.location, link.target)):      # openpyxl shows an empty cell's link as its text
-                    out.append((ws.title, c.coordinate, c.value.strip(), f))
+        linked = {at for at, c in ws._cells.items() if (link := getattr(c, "hyperlink", None)) and c.value in (link.location, link.target)}      # openpyxl shows an empty cell's link as its text
+        if any(isinstance(c.value, str) and at not in linked and text_ref(c.value, names) for at, c in ws._cells.items()):
+            got = text_ref_cells({at: c.value for at, c in ws._cells.items() if at not in linked}, names)
+            out += [(ws.title, ws._cells[at].coordinate, ws._cells[at].value.strip(), f) for at, f in sorted(got.items())]
     return out
 
 

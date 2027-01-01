@@ -198,7 +198,7 @@ def test_an_empty_cell_with_a_link_is_no_reference_typed_as_text(tmp_path):
     write(p, x)
     wb = openpyxl.load_workbook(p)
     assert wb["S"]["C2"].hyperlink is not None and XC.text_refs(wb) == []
-    wb["S"]["D2"] = "T!B2"
+    wb["S"]["A2"], wb["S"]["D2"] = "Price", "T!B2"              # a figure has its name on its left
     assert [r[1] for r in XC.text_refs(wb)] == ["D2"]
 
 

@@ -711,6 +711,23 @@ def kept(key, make):
     return known[key]
 
 
+def cells_in(path) -> int:
+    """The filled cells of a workbook, counted in the file itself: opening one of millions takes a minute and gigabytes. 0 for one that is far from MAX_CELLS."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            parts = [i for i in z.infolist() if i.filename.startswith("xl/worksheets/") and i.filename.endswith(".xml")]
+            if sum(i.file_size for i in parts) < 12 * MAX_CELLS:       # <c r="A1"/> is the shortest there is
+                return 0
+            return sum(len(re.findall(rb"<(?:\w+:)?c[ >/]", z.read(i))) for i in parts)
+    except (OSError, zipfile.BadZipFile):
+        return 0                                                   # said by whoever opens it
+
+
+def too_many_cells(path) -> bool:
+    return cells_in(path) > MAX_CELLS
+
+
 class Book:
     file: str | None = None                # the workbook as saved, for what openpyxl doesn't tell (stored values, hidden rows)
 
@@ -1349,6 +1366,8 @@ class Book:
 
     def _unit_of(self, x: Cell) -> tuple:
         name, unit_, _ = self.row_name(x.sheet, x.r, x.c)
+        if unit_ and x.f is not None and any(self._text(y) == unit_ and any(z.sheet == x.sheet and z.r == x.r for z in self.one.get(y.key, ())) for y in self.by_sheet[x.sheet][x.r].values()):
+            unit_ = ""                                             # =IF(D5="GBP thousand",C5*1000,C5): the unit is that of the figure as given, and the row works with it
         lab, k, head = self.named(x)
         own = W.unit(unit_) if unit_ else ""
         if not own and head is not None:
@@ -1516,6 +1535,20 @@ class Book:
         if own in ("pct", "x", "days", "count", "bps"):
             return False
         return bool(cur) or own == "money" or self.kind(x) in W.MONEY
+
+
+def _neat(text: str, n: int = 60) -> str:
+    """A formula as a finding quotes it: whole when it is short, else its first parts and "...", never cut inside a sheet name."""
+    if len(text) <= n + 10:
+        return text
+    end, quote = 0, ""
+    for k, ch in enumerate(text):
+        if k >= n and end:
+            break
+        quote = ("" if ch == quote else quote) if quote else ch if ch in "'\"" else ""
+        if not quote and ch in "+-*/,;(<>=&" and k:
+            end = k + (ch == "(")
+    return f"{text[:end].rstrip()}..." if end else text
 
 
 def _far(x: Cell) -> str:

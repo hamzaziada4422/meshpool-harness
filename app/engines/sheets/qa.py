@@ -5,11 +5,13 @@ import re
 import subprocess
 import tempfile
 import time
+from contextvars import ContextVar
 from pathlib import Path
 
 from openpyxl import load_workbook
 
 from meshpool_harness.core.swallowed import swallowed
+from meshpool_harness.xl_cells import is_error as _is_error, meant_na as _meant_na
 from engines.sheets.graph import assumed as _assumed, ties as _ties
 from engines.sheets.words import money_unit as _money_unit, names_source as _names_source, period as _period, unit as _unit
 
@@ -18,6 +20,7 @@ CALC_SHEETS = re.compile(r"calc|model|output|summary|dashboard|p&l|pnl|forecast|
 INPUT_SHEETS = re.compile(r"input|assumption|data|source|raw", re.I)
 FINANCE_SHEETS = re.compile(r"comps|precedent|dcf|valuation", re.I)
 RECALC_TIMEOUT_S = 180
+UNTIL: ContextVar = ContextVar("recalc_until", default=None)      # time.monotonic() at which nobody waits for a recalculation any more
 
 
 def recalc(xlsx_path: str, out_dir: str, timeout: float | None = None) -> str:
@@ -34,6 +37,8 @@ def recalc(xlsx_path: str, out_dir: str, timeout: float | None = None) -> str:
     if not soffice:
         raise Unavailable()                          # says why: not installed, or a system copy Meshpool does not use
     total = float(timeout if timeout is not None else RECALC_TIMEOUT_S)
+    if (until := UNTIL.get()) is not None:
+        total = min(total, max(5.0, until - time.monotonic()))
     ends = time.monotonic() + total
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -261,6 +266,21 @@ def _failing(value) -> bool:
     return value is False or (isinstance(value, str) and value.strip().upper() in FAILING)
 
 
+def _without_meant(issues: list, wb) -> list:
+    """The issues without the #N/A that somebody typed where there is no figure yet (xl_cells.meant_na)."""
+    from engines.forge.validate_xlsx import _refs
+    bad, typed = {}, set()
+    for i in issues:
+        if i["check"] in ("error_literal", "formula_error"):
+            sh, _, at = i["cell"].rpartition("!")
+            v = str(wb[sh][at].value).strip()
+            bad[sh, at] = _refs(v, sh, {}, set(wb.sheetnames)) if v.startswith("=") else ()
+            if v == "#N/A":
+                typed.add((sh, at))
+    meant = {f"{sh}!{at}" for sh, at in _meant_na(bad, typed)}
+    return [i for i in issues if i["check"] != "error_literal" or i["cell"] not in meant]
+
+
 def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcoded: bool = False,
           truth: bool = True) -> dict:
     """Returns {"issues": [...], "warnings": [...], "stats": {...}}. issues empty == pass.
@@ -325,7 +345,7 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
                         issues.append({"check": "check_not_tying", "cell": f"{ws.title}!{c.coordinate}",
                                        "detail": f"'{_row_label(ws, c)}' shows {cv} after recalculation: the figures "
                                                  f"it compares do not tie ({v[:80]})"})
-                elif isinstance(v, str) and v.strip().startswith(ERRORS):
+                elif isinstance(v, str) and _is_error(v.strip()):
                     issues.append({"check": "error_literal", "cell": f"{ws.title}!{c.coordinate}", "detail": v})
                 elif isinstance(v, (int, float)) and not isinstance(v, bool):
                     n_numeric_const += 1
@@ -367,6 +387,8 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
             checks_status = read_ref(wb_v, "Checks!F3")
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "engines.sheets.qa.check")
+    if any(i["check"] == "error_literal" and i["detail"].strip() == "#N/A" for i in issues):
+        issues = _without_meant(issues, wb_f)
     return {"issues": issues, "warnings": warnings, "stats": {"sheets": wb_f.sheetnames, "formulas": n_formula,
                                         "numeric_constants": n_numeric_const, "named_ranges": names,
                                         "checks_status": checks_status, "recalculated": wb_v is not None}}

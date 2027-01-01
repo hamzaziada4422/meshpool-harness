@@ -26,6 +26,7 @@ from openpyxl.formula.tokenizer import Token, Tokenizer
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.cell import range_boundaries
 
+from engines.sheets import words as W
 from engines.sheets.graph import assumed as _assumed
 from engines.sheets.words import names_check
 
@@ -539,7 +540,19 @@ def _bs_rows(ws, B) -> dict[str, int]:
 
 
 def _period_cols(ws, row: int) -> list[int]:
-    return [c for c in range(2, _mc(ws) + 1) if ws.cell(row, c).value is not None]
+    return [c for c in range(2, _mc(ws) + 1) if ws.cell(row, c).value is not None and _amounts(ws, row, c)]
+
+
+def _amounts(ws, row: int, c: int) -> bool:
+    """The column holds amounts, which add up. Page numbers of a contents list and note numbers of a balance sheet are small, typed and under no period
+    and no currency; a change on the year before is a percentage or a quotient."""
+    x = ws.cell(row, c)
+    if "%" in str(x.number_format or "") or "/" in str(x.value):
+        return False
+    if not _num(x.value) or abs(x.value) >= 1000:
+        return True
+    above = [v for r in range(row - 1, 0, -1) if (v := ws.cell(r, c).value) is not None]
+    return any(W.period(v) or isinstance(v, str) and W.money_unit(v) for v in above)
 
 
 def _reads_rows(formula, rows) -> bool:
@@ -549,6 +562,15 @@ def _reads_rows(formula, rows) -> bool:
         return False
     f = re.sub(r"('[^']+'|[A-Za-z_][\w.]*)!\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?", "", f)
     return any(int(m.group(1)) in rows for m in re.finditer(r"(?<![A-Za-z_$])\$?[A-Z]{1,3}\$?(\d+)(?!\d)", f))
+
+
+def _time_over(ws, row: int, c: int):
+    """The year or month at the head of a cell's column: two balance sheets may stand one below the other."""
+    for r in range(row - 1, 0, -1):
+        v = ws.cell(r, c).value
+        if (p := W.period(v)) and (not _num(v) or all(x.value is None or W.period(x.value) or isinstance(x.value, str) and W.unit(x.value) for x in ws[r])):
+            return p
+    return None
 
 
 def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
@@ -566,7 +588,7 @@ def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
             else:
                 l_, e_ = (vals.get(ws.title, f"{L}{rows[k]}") for k in ("liabilities", "equity"))
                 le = l_ + e_ if _num(l_) and _num(e_) else None
-            if _num(a) and _num(le):
+            if _num(a) and _num(le) and len({_time_over(ws, r, c) for k, r in rows.items() if k == "assets" or (k == "liab_equity") == ("liab_equity" in rows)}) == 1:
                 cmp.compared += 1
                 if abs(a - le) > max(0.01, 1e-7 * abs(a)):
                     cmp.out.append(_finding(

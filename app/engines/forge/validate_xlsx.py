@@ -132,14 +132,34 @@ def _items(formula: str) -> tuple:
     return tuple(Tokenizer(formula).items)
 
 
-def _refs(formula: str, host_sheet: str, names: dict, wb_sheets: set, cap: int = 4000) -> set[tuple[str, str]]:
-    """Cells a formula reads, as (sheet, A1). Defined names are expanded to their destination cells."""
+# they take a cell for where it stands, not for what it holds, so a formula may name its own cell in them: =SUM(B2:OFFSET(B10,-1,0)) in B10
+_PLACES = {"OFFSET(": 1, **dict.fromkeys(("ROW(", "ROWS(", "COLUMN(", "COLUMNS(", "AREAS(", "SHEET(", "ISFORMULA(", "FORMULATEXT(", "_XLFN.SHEET(", "_XLFN.ISFORMULA(", "_XLFN.FORMULATEXT("), 99)}
+
+
+def _held(toks: list) -> list:
+    """The tokens of a formula without the cells that it only takes for their place (_PLACES)."""
+    out, inside = [], []
+    for t in toks:
+        if t.type in (Token.FUNC, Token.PAREN, Token.ARRAY) and t.subtype == Token.OPEN:
+            inside.append([_PLACES.get(t.value.upper().rpartition(":")[2], 0), 0])       # B2:OFFSET( is one token
+        elif t.subtype == Token.CLOSE and inside:
+            inside.pop()
+        elif t.type == Token.SEP and inside:
+            inside[-1][1] += t.value == ","
+        elif t.type == Token.OPERAND and inside and inside[-1][1] < inside[-1][0]:
+            continue
+        out.append(t)
+    return out
+
+
+def _refs(formula: str, host_sheet: str, names: dict, wb_sheets: set, cap: int = 4000, held: bool = False) -> set[tuple[str, str]]:
+    """Cells a formula reads, as (sheet, A1). Defined names are expanded to their destination cells. held: only those whose figure it takes."""
     out = set()
     try:
         toks = _items(formula)
     except Exception:
         return out
-    for t in toks:
+    for t in _held(toks) if held else toks:
         if t.type != Token.OPERAND or t.subtype != Token.RANGE:
             continue
         val = t.value
@@ -517,7 +537,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 if is_formula:
                     st["formulas"] += 1
                     deps = _refs(val, ws.title, names, sheets)
-                    graph[(ws.title, c.coordinate)].update(deps)
+                    graph[(ws.title, c.coordinate)].update(_refs(val, ws.title, names, sheets, held=True) if "(" in val else deps)
                     if any(d[0] != ws.title for d in deps):
                         st["cross_sheet_formulas"] += 1
                     if "[" in val and re.search(r"\[[^\]]+\.(xls|xlsx|xlsm)\]|\[\d+\]", val):
@@ -545,7 +565,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                         row_formats[c.row][c.number_format] += 1
                     col = _color(c)
                     styled_input = col in in_colors or _blue(col)
-                    if role in ("calc", "output", "checks") and not styled_input and (ws.title, c.row, c.column) not in belongs:
+                    year = isinstance(val, int) and 1950 <= val <= 2100 and all(ws.cell(q, c.column).value is None for q in range(1, c.row)) and ws.cell(c.row + 1, c.column).value is not None
+                    if role in ("calc", "output", "checks") and not styled_input and not year and (ws.title, c.row, c.column) not in belongs:      # `year`: the heading of its column
                         const_cells.append(c.coordinate)
                     if role == "input" and not styled_input:
                         style_issues.append((c.coordinate, "input_not_styled"))
@@ -558,7 +579,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                         else:
                             unsourced_rest.append(c.coordinate)
                 rv = v(ws.title, c.coordinate)
-                if isinstance(rv, str) and any(rv.startswith(e) for e in R["errors"]["error_values"]):
+                if XC.is_error(rv):
                     errors_found.append((ws.title, c.coordinate, rv))
                 sentence = is_formula and re.match(r'="[^"]{2,}', str(val)) and '"&' in str(val)    # words with a figure in
                 if (_is_num(val) or is_formula) and not sentence and any(c.coordinate in mr for mr in merged):    # them: no data
@@ -725,7 +746,10 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     # X5 errors and names: every error cell, grouped by sheet and error (Edita run: the agent found them one table at
     # a time, because the report listed 25 cells and "N more")
     by_err: dict = {}
+    meant = XC.meant_na({(s, a): graph.get((s, a), ()) for s, a, _ in errors_found}, {(s, a) for s, a, _ in errors_found if wb[s][a].value == "#N/A"})
     for sh, coord, e in errors_found:
+        if (sh, coord) in meant:
+            continue
         by_err.setdefault((sh, e), []).append(coord)
     for (sh, e), cs in by_err.items():
         failures.append(F("X5", "error_value", f"{XC.quote_sheet(sh)}!{XC.cell_list(cs, 16)}: {len(cs)} cell(s) "
@@ -1039,6 +1063,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         from meshpool_harness import checks
         from .findings import proven
         told, names_ = proven(failures, rules_status)
+        checks.fact("at", True, os.path.abspath(str(path)))      # a working file that is gone at the end is told of by nobody (checks.gone)
         checks.rules_ran("workbook_rules", "workbook rules", told, subject=os.path.basename(str(path)), names=names_,
                          unchecked=unchecked_list(failures))
         has_total = has_formula = False                  # what the closing line may say it checked ("totals" needs one)
