@@ -500,11 +500,11 @@ def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, mi
         raw = (chat or _chat)(SYSTEM, f"Figures:\n{body}\n\nSource documents:\n{docs}")
         data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
         by_id = {f["id"]: f for f in todo}
-        bad = []
+        known, bad = [n for _, t in sources for way in pool(t) for n in way], []
         for it in data.get("items") or []:
             f = by_id.get(int(it.get("id", -1)))
             if f and str(it.get("status", "")).lower() == "unsupported" and not _worked_out(f, sources):
-                bad.append(f)
+                bad.append(dict(f, lost=[n.raw for n in f["nums"] if not _held(n, known)]))
         seen = {int(it.get("id", -1)) for it in data.get("items") or []}
         if not seen:
             raise ValueError("no items")
@@ -519,13 +519,14 @@ _SOURCING = re.compile(r"(?i)\b(all|every|each)\b[^.\n]{0,40}\b(figures?|numbers
                        r"\b(tie|tied|ties|sourced|traced|match(?:es|ed)?|verified|from your|come from|reconcile[sd]?)\b")
 
 
-def _example(line: str) -> str:
-    """One figure of the line, for the person: of a table row its name and its first figure ("Net debt, 9.2"), not the row with its bars."""
-    line = " ".join(str(line).split())
+def _example(fig: dict) -> str:
+    """One line for the person. Of a table row its name and the figure that stands in no source ("Net debt, 6,377"), not the row with its
+    bars; when it isn't known which one that is (`lost`), all its figures: the first alone could be a right one."""
+    line, lost = " ".join(str(fig["line"]).split()), fig.get("lost") or []
     if line.startswith("|"):
         cells = [c for x in line.split("|") if (c := re.sub(r"\s*\[=.*", "", x).strip())]
-        first = next((c for c in cells[1:] if re.search(r"\d", c)), "")
-        line = ", ".join(x for x in (cells[0] if cells else "", first) if x)
+        figures = [c for c in cells[1:] if re.search(r"\d", c)]
+        line = ", ".join([*cells[:1], *([c for c in figures if any(n.raw in lost for n in _numbers(c))][:1] or figures)])
     return line if len(line) <= 110 else line[:107].rsplit(" ", 1)[0].rstrip(" ,;:(") + "..."
 
 
@@ -537,7 +538,7 @@ def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en"
     bad = res.get("unsupported") or []
     if not bad:
         return ""
-    ex = _example(bad[0]["line"])
+    ex = _example(bad[0])
     said = _SOURCING.search(final or "")
     if res.get("status") == "not_compared":
         return _not_compared(bad, list(res.get("missed") or []), ex, bool(said), ar)

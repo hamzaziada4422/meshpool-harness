@@ -202,10 +202,39 @@ def test_the_new_workbook_alone_starts_no_check(tmp_path):
     assert H._beside_the_book(figs, [tmp_path / "Model.xlsx"], [], lambda *a: pytest.fail("asked"), [])["status"] == "no_sources"
 
 
-def test_the_example_is_a_name_and_a_figure_not_a_row_with_bars():
+def _memo_row(tmp_path, accounts):
+    """The line under the reply when the checking model finds no source for one row of a memo's table."""
+    from docx import Document
+    d = Document()
+    t = d.add_table(2, 4)
+    for r, row in enumerate([["Line", "2024", "2025", "2026"], ["Net debt", "9,215", "8,410", "6,377"]]):
+        for c, v in enumerate(row):
+            t.cell(r, c).text = v
+    d.save(tmp_path / "Memo.docx")
+    (tmp_path / "accounts.csv").write_text("Line,2024,2025,2026\nNet debt," + accounts)
+    H.new_turn()
+    return H.verify_turn(tmp_path, [tmp_path / "Memo.docx"], [], "Done.", chat=lambda *a, **k: json.dumps(
+        {"items": [{"id": i, "status": "unsupported", "source": ""} for i in range(1, 9)]}))["line"]
+
+
+@pytest.mark.parametrize(("accounts", "shown"), [("9215,8410,5802\n", "Net debt, 6,377"), ("9215,8000,6377\n", "Net debt, 8,410"),
+                                                 ("9000,8410,6377\n", "Net debt, 9,215")])
+def test_the_example_shows_the_figure_that_is_in_no_file(tmp_path, accounts, shown):
+    """It showed the row's first figure, a right one, and kept quiet about the one that wasn't found."""
+    assert f'for example "{shown}".' in _memo_row(tmp_path, accounts)
+
+
+def test_the_example_shows_the_right_figure_when_a_file_could_not_be_read_either(tmp_path):
+    (tmp_path / "scan.png").write_text("not a picture")
+    line = _memo_row(tmp_path, "9215,8410,5802\n")
+    assert "Net debt, 6,377" in line and "9,215" not in line
+
+
+def test_the_example_shows_all_figures_of_a_row_without_bars_when_it_cant_tell():
     bad = [{"file": "Board deck.pptx", "line": "| Net debt | 9.2 | 6.3 | 3.5 |"}]
-    assert 'for example "Net debt, 9.2".' in H.compare_reply({"unsupported": bad}, "Done.")
-    assert "«Net debt, 9.2»" in H.compare_reply({"unsupported": bad}, "Done.", lang="ar")
+    assert 'for example "Net debt, 9.2, 6.3, 3.5".' in H.compare_reply({"unsupported": bad}, "Done.")
+    assert "«Net debt, 9.2, 6.3, 3.5»" in H.compare_reply({"unsupported": bad}, "Done.", lang="ar")
+
 
 
 # ---------- a kind of file the chat has already is not missing ---------------------------------------------------------------------------
