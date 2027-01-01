@@ -587,7 +587,10 @@ def _reported_gone(name: str, what: str, asked: str) -> bool:
                               and not _asked_name(name, str(asked or "").lower()))
 
 
-_MARK = re.compile(r"^[*_\"'\[`(\u2013\u2014]+|^[^\s\u2013\u2014]*[\u2013\u2014](?=\w)")     # also "list\u2014Price list.xlsx"
+def _unmarked(name: str) -> str:
+    """The name without what touches its first word and is no part of it: "\u00abPrice list 2026.xlsx", "list\u2014Price list 2026.xlsx",
+    "memo:Price list 2026.xlsx". What is no letter or digit in front of it goes, whatever mark it is."""
+    return re.sub(r"^[\W_]+", "", re.sub(r"^\S*(?:[^\w\s.,'\u2019&+#@%()\[\]-]|\.\.)", "", name))
 
 
 def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=(),
@@ -615,8 +618,8 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
             looked.add(shown.lower())
             if "there" in done and _reported_gone(shown, what, asked):
                 continue
-            # "(Price list 2026.xlsx)", "*Price list 2026.xlsx*": the mark before the first word is the sentence's, not the name's
-            names = list(dict.fromkeys((nm, *longer, *(_MARK.sub("", c) for c in longer), shown)))
+            # "(Price list 2026.xlsx)": the mark before the first word is the sentence's, not the name's
+            names = list(dict.fromkeys((nm, *longer, *map(_unmarked, longer), shown)))
             if not (any(_exists_somewhere(c, root, known, since, earlier) for c in names) or _theirs(names, given, calls, since)):
                 out.append(shown)
         out = _without_drafts(out, reply, made, asked)
