@@ -903,6 +903,7 @@
  "undo.goes": "{name} is removed",
  "undo.returns": "{name} comes back",
  "undo.back": "{name} goes back to how it was before",
+ "undo.open": "It looks open in another program. Close it first, or its next save brings the change back.",
  "undo.stays": "{name} stays as it is, because it changed after this reply",
  "undo.stays_ignored": "{name} stays as it is, because your .gitignore leaves it out",
  "undo.stays_big": "{name} stays as it is, because it is too large for Undo",

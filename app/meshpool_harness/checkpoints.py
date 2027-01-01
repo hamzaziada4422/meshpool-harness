@@ -1432,6 +1432,15 @@ class Checkpoints:
         untouched = rel not in post and getattr(self, "_bg", None) is None        # a background program is booked when it ends
         return pre.get(rel) is not None or bool(now) and (untouched or now in {_hashed(v) for v in pre.values()})
 
+    def gone(self) -> list[Path]:
+        """The files that were in the folder before the open turn and aren't any more: deleted, or renamed."""
+        with self._lk:
+            t = self._open_turn()
+            try:
+                return [self.root / p for p, v in self._pre_post(t, live=True)[0].items() if v and not os.path.lexists(self.root / p)] if t else []
+            except (OSError, ValueError):
+                return []
+
     @contextlib.contextmanager
     def own_write(self, paths):
         """Wrap a write Meshpool itself makes to files in the folder during a turn, outside any tool call: the
@@ -1685,11 +1694,15 @@ class Checkpoints:
                         keep(path, f"{other} now takes its name on this disk (names ignore case here), so it was left as is")
 
             gone = [p for p in kept if now.get(p, "") is None]      # kept, and no longer there: "stays as it is" is not true of it
+            # Mac and Linux put a file back under an open window, and that window's next save brings the change back: said, never refused,
+            # because a lock file a crash left behind would stop Undo for good
+            from meshpool_harness.core.permrules import office_lock
+            opened = [p for p in sorted(writes + unlinks) if office_lock(self.root / p)]
             if dry:
                 # QA report: the dialog before Undo listed every file as one that would change, then Undo kept the
                 # ones edited since. The same decisions, made without touching anything, for the dialog to show.
                 return {"restore": sorted(writes), "delete": sorted(unlinks), "kept": list(kept), "gone": gone, "notes": list(notes),
-                        "outside": list(outside)}
+                        "outside": list(outside), "open": opened}
             # Windows: a file open in Word or Excel can be neither replaced nor deleted. Said before anything is touched:
             # Undo used to put the others back, drop the turn from its list and leave this one for good, with no second try
             from meshpool_harness import winlock
@@ -1864,6 +1877,8 @@ class Checkpoints:
             out["gone"] = gone
         if outside:
             out["outside"] = outside
+        if opened := [p for p in opened if p in restored or p in deleted]:
+            out["open"] = opened
         if removed_dirs:
             out["removed_folders"] = removed_dirs
         if notes:

@@ -1,5 +1,5 @@
 """Found in use, 1 January 2027, eighth round: a scheduled task that waits behind a long one, the folder of a chat that is being deleted,
-Undo over an open file, a file sent along from an editor, a paper that was renamed, the card of an Office edit. Stand-ins, no network."""
+Undo over an open file. Stand-ins, no network."""
 import os
 import sys
 import time
@@ -185,3 +185,44 @@ def test_an_ordinary_new_chat_does_not_make_the_list_be_read_again(A, home_chat,
     new, reads = cleared(lambda: cleared.chat(str(tmp_path / "work")))
     assert reads <= 1 and not wd.exists() and (A.SESSIONS / new.id).exists()
     assert not any((A.SESSIONS / o).exists() for o in others)
+
+
+# ---------- Undo over a file that is open ------------------------------------------------------------------------------------------------------
+def _undo(tmp_path, locks, n=1):
+    """A turn that changed Plan.pptx, made `n` letters and removed old.txt; the person changed letter 7 since."""
+    from meshpool_harness.checkpoints import Checkpoints
+    root = tmp_path / "w"
+    root.mkdir()
+    (root / "Plan.pptx").write_bytes(b"old")
+    (root / "old.txt").write_text("x")
+    cp = Checkpoints(str(root), tmp_path / "store")
+    cp.begin_turn("change the title")
+    (root / "Plan.pptx").write_bytes(b"new, longer")
+    (root / "old.txt").unlink()
+    for i in range(1, n + 1):
+        (root / f"Letter {i:02}.docx").write_bytes(b"letter %d" % i)
+    cp.end_turn()
+    if n >= 7:
+        (root / "Letter 07.docx").write_bytes(b"theirs")
+    for lock in locks:
+        (root / lock).write_bytes(b"")
+    return root, cp
+
+
+@pytest.mark.parametrize("lock, name", [("~$Plan.pptx", "Plan.pptx"), (".~lock.Plan.pptx#", "Plan.pptx"), ("~$tter 01.docx", "Letter 01.docx")])
+def test_undo_says_that_a_file_is_open_and_still_undoes_it(tmp_path, monkeypatch, lock, name):
+    from meshpool_harness.ui import agent_api as A
+    root, cp = _undo(tmp_path, [lock])
+    assert cp.revert_to_before(1, dry=True).get("open") == [name]
+    r = cp.revert_to_before(1)
+    said = A.undo_message(r)[0]
+    assert (root / "Plan.pptx").read_bytes() == b"old" and not (root / "Letter 01.docx").exists()
+    assert f"{name} looks open in another program: close it there without saving" in said and "Plan.pptx" in said.split("looks open")[0]
+
+
+def test_undo_says_nothing_of_a_file_it_does_not_touch_or_that_is_closed(tmp_path):
+    from meshpool_harness.ui import agent_api as A
+    root, cp = _undo(tmp_path, ["~$Other.pptx", "~$tter 07.docx"], n=7)
+    assert cp.revert_to_before(1, dry=True)["open"] == []
+    r = cp.revert_to_before(1)
+    assert "open" not in r and "looks open" not in A.undo_message(r)[0]

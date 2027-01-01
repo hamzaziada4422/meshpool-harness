@@ -440,6 +440,10 @@ def undo_message(r: dict) -> tuple[str, str]:
         msg = "Undone. No files were put back."
     else:
         msg = "Undone. No files in this chat's folder had changed."
+    opened = once(r.get("open") or [])
+    if opened:
+        msg += (f" {names(opened)} {'looks' if len(opened) == 1 else 'look'} open in another program: close {'it' if len(opened) == 1 else 'them'} "
+                "there without saving, or the next save brings the undone change back.")
     gone = set(once(r.get("gone") or []))
     lost, kept = [p for p in kept if p in gone], [p for p in kept if p not in gone]      # not there any more: "kept as it is" is not true of them
     if lost:
