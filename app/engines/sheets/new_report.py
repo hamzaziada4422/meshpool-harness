@@ -47,7 +47,7 @@ def _own(t: F.Template, rep: O.Report, prints: dict | None = None) -> tuple:
                 if gone is not None and r not in prints[sh]:
                     continue
                 row = {c: b.cells.get((sh, r, c)) for c in ycol}
-                known = any(x is not None and x.typed for x in row.values())
+                known = any(x is not None and (x.typed or _taken(b, x) is not None) for x in row.values())
                 tables[sh, r] = sh, r0
                 for c, y in ycol.items():
                     x, k = row[c], (sh, r, c)
@@ -57,6 +57,29 @@ def _own(t: F.Template, rep: O.Report, prints: dict | None = None) -> tuple:
                     if label and (x is not None and (x.num or x.f) and not b.is_ratio(x) or x is None and (known or k in t.places) and not isinstance(b.wb[sh]._cells.get((r, c)), F.MergedCell)):
                         out.append((label, y, k, x))
     return out, years, tables, asked
+
+
+def _taken(b, x) -> float | None:
+    """The figure that a cell only takes over from typed ones of other sheets, as the years that an earlier report filled do: ='As printed'!E6*'As printed'!$E$5.
+    None for a figure of its own and for what is worked out on the sheet."""
+    if not x.f or x.tree is None or not x.refs or any(n[1] == x.sheet or n[2:4] != n[4:6] or (y := b.cells.get(n[1:4])) is None or not y.typed or not y.num for n in x.refs):
+        return None
+
+    def value(n) -> float:
+        if n[0] == "n":
+            return n[1]
+        if n[0] == "r":
+            return b.cells[n[1:4]].v
+        if n[0] == "u" and n[1] in "+-":
+            return value(n[2]) * (-1 if n[1] == "-" else 1)
+        if n[0] == "o" and n[1] in "+-*/":
+            p, q = value(n[2]), value(n[3])
+            return p + q if n[1] == "+" else p - q if n[1] == "-" else p * q if n[1] == "*" else p / q
+        raise ValueError(n[0])
+    try:
+        return round(value(x.tree), 9)
+    except (ValueError, ZeroDivisionError):
+        return None
 
 
 def compare(workbook, fin, map: dict | None = None, older: tuple = ()) -> dict:
@@ -204,10 +227,13 @@ def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
     sure = {O.same_name(a) for a, b in given.items() if [O.same_name(x) for x in ([b] if isinstance(b, str) else b)] == [O.same_name(a)]}
     factor, asked = _same_kind(t, cells, lines, r, units, tables, sure)
     got["notes"] += asked
+    source: dict = {}                                          # (sheet, row) -> the sheets that its figures are taken from
     mine: dict = {}                                            # (sheet, row) -> {year: figure}: the sign and the last place that they use
     for _, y, k, x in cells:
-        if x is not None and x.typed:
-            mine.setdefault(k[:2], {})[y] = x.v
+        if x is not None and (v := x.v if x.typed else _taken(t.b, x)) is not None:
+            mine.setdefault(k[:2], {})[y] = v
+            if not x.typed:
+                source.setdefault(k[:2], {}).update(dict.fromkeys(n[1] for n in x.refs))
     older = [o for f in older if f.years and f.currency == fin.currency and not (o := O.Report(f)).part]
     later, met = [], 0                                         # formulas of theirs with a printed line: looked at after the update
     free, empty = [], []                                       # formulas and empty cells of theirs that have no printed line by name
@@ -254,6 +280,11 @@ def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
                 got["changes"].append(row)
                 if k[0] in prints:
                     found.append((k, y, xs, turned))
+    filled = {(x["cell"].rpartition("!")[0], x["line"], x["year"]) for x in got["fill"]}
+    twice = [x for x in got["fill"] for sh, _, at in [x["cell"].rpartition("!")] for home in source.get((sh, F.coordinate_to_tuple(at)[0]), ()) if (home, x["line"], x["year"]) in filled]
+    if twice:                                                  # one figure stands in one place
+        got["fill"] = [x for x in got["fill"] if x not in twice]
+        got["notes"].append(f"Left empty, because the other years there are taken from another sheet, which holds the new figure now: {', '.join(x['cell'] for x in twice[:12])}. Copy the formula beside them.")
     moved = [x for x in got["changes"] + got["ask"] if "before" in x]
     paged = {x["cell"]: bool(re.search(r"\.\w+\b.*\bpage \d", x["before_from"], re.I)) for x in moved}
     for x in moved:                                            # the same figure of the same printed line, on a sheet that does name the file and the page
@@ -274,7 +305,7 @@ def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
         if hard := [x for x in got["fill"] if x["unsure"]]:
             got["notes"].append("Hard to read, so to be checked against the page: " + "; ".join(f"{x['line']} {x['year']}, page {x['page']} ({x['cell']})" for x in hard) + ".")
     for sh, ys in years.items():
-        gone = [y for y in fin.years if ys and y > max(ys)]
+        gone = [y for y in fin.years if ys and y > max(ys) and not (sh in prints and y in {x["year"] for x in got["fill"]})]      # As printed is a print, not a model
         if gone and any(k[0] == sh and lines[label].made_of and tables[k[:2]] in factor for label, _, k, _ in cells) and not any(c.startswith(f"{sh}, ") for c in columns):
             got["missing_years"] += [y for y in gone if y not in got["missing_years"]]
             got["notes"].append(f"{sh} has no column for {', '.join(str(y) for y in gone)}, so nothing of {'that year' if len(gone) == 1 else 'those years'} was filled. Roll the model forward by a column first, then give the report again.")

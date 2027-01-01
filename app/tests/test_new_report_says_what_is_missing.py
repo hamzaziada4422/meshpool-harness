@@ -83,3 +83,50 @@ def test_a_workbook_that_comes_to_the_printed_totals_raises_no_question(kind, tm
     said = " ".join(got["notes"])
     assert "works out to" not in said and "nothing to compare" not in said, said
     assert kind == "down to gross profit" or "none of the lines" not in said, said
+
+
+# --------------------------------------------------------------------------- the years before stand as links
+def _statement(pl, years, name):
+    return P.report(name, years, pl, None, units="(EUR thousand)")
+
+
+@pytest.mark.parametrize("unit, k", [("EUR thousand", 1), ("EUR million", .001)])
+def test_a_template_that_the_last_report_filled_takes_the_next_one(unit, k, tmp_path):
+    """Review of 1 Jan 2027: the years of the first report are formulas on As printed, so the new column stayed empty and As printed was said to lack a year."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "P&L"
+    ws["A1"], ws["A2"] = "Income statement", unit
+    ws.append(["Line", "FY2023", "FY2024", "FY2025"])
+    for name in ("Revenue", "Cost of sales"):
+        ws.append([name])
+    ws.append(["Gross profit", "=B4+B5", "=C4+C5", "=D4+D5"])
+    wb.save(tmp_path / "t.xlsx")
+    first = [("Revenue", 39000, 36000), ("Cost of sales", -23600, -22000), ("Gross profit", 15400, 14000)]
+    N.bring_in([_statement(first, (2024, 2023), "AR 2024.pdf")], tmp_path / "t.xlsx", tmp_path / "one.xlsx")
+    assert str(load_workbook(tmp_path / "one.xlsx")["P&L"]["C4"].value).startswith("='As printed'!")
+    got = N.bring_in([_statement(PL[:3], (2025, 2024), "AR 2025.pdf")], tmp_path / "one.xlsx", tmp_path / "two.xlsx")
+    ws = D.worked(tmp_path / "two.xlsx")["P&L"]
+    assert [round(ws[c].value, 6) for c in ("C4", "C5", "D4", "D5", "D6")] == [round(v * k, 6) for v in (39000, -23600, 42000, -25200, 16800)]
+    assert "no column" not in " ".join(got["notes"]) and "?" not in " ".join(got["notes"]), got["notes"]
+
+
+@pytest.mark.parametrize("column", [True, False])
+def test_a_sheet_that_takes_its_years_from_a_sheet_of_data(column, tmp_path):
+    """With a column for 2025 on the data sheet the figure goes there alone, without one it stands in the statement."""
+    wb = Workbook()
+    ws, data = wb.active, wb.create_sheet("Data")
+    ws.title = "P&L"
+    for s in (ws, data):
+        s["A1"], s["A2"] = "Income statement", "EUR thousand"
+    data.append(["Line", 2023, 2024, *([2025] if column else [])])
+    ws.append(["Line", 2023, 2024, 2025])
+    for r, (name, a, b) in enumerate((("Revenue", 36000, 39000), ("Cost of sales", 22000, 23600)), 4):
+        data.append([name, a, b])
+        ws.append([name, *(f"={'-' if r == 5 else ''}Data!{c}{r}" for c in "BC")])
+    ws.append(["Gross profit", "=B4+B5", "=C4+C5", "=D4+D5"])
+    wb.save(tmp_path / "m.xlsx")
+    got = N.bring_in([_statement(PL[:3], (2025, 2024), "AR 2025.pdf")], tmp_path / "m.xlsx", tmp_path / "o.xlsx")
+    at = {x["cell"]: x["now"] for x in got["fill"]}
+    assert at == ({"Data!D4": 42000, "Data!D5": 25200} if column else {"P&L!D4": 42000, "P&L!D5": -25200}), (at, got["notes"])
+    assert ("Left empty" in " ".join(got["notes"])) == column
