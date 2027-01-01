@@ -356,6 +356,35 @@ def test_of_the_chats_own_two_copies_the_deleted_one_was_not_renamed(tmp_path, m
     assert cp.moved(DS.FILES) == []                                    # which of the two it was, nobody knows
 
 
+@pytest.mark.parametrize("mode", ["journal", "scan"])
+@pytest.mark.parametrize("copy", [shutil.copy, shutil.copy2])
+@pytest.mark.parametrize("source", ["Letter 2026.md", "templates/Letter.md"])
+def test_the_file_a_deleted_copy_was_made_from_is_not_the_renamed_one(tmp_path, mode, copy, source):
+    d, cp = _made(tmp_path, mode)
+    (d / source).parent.mkdir(exist_ok=True)
+    (d / source).write_text("Dear Mrs Lund\n")
+    cp.begin_turn("copy it for 2027", 3, 2)
+    with cp.tool("exec_command", {"cmd": "cp"}) if mode == "journal" else cp._lk:
+        copy(d / source, d / "Letter 2027.md")
+    cp.end_turn()
+    (d / "Letter 2027.md").unlink()
+    assert cp.moved(DS.FILES) == [] and "moved" not in cp.revert_to_before(2)
+
+
+def test_a_backup_from_before_with_the_same_content_is_not_the_renamed_one(tmp_path):
+    d, cp = _made(tmp_path, "journal")
+    (d / "Plan backup.md").write_text("v2\n")
+    cp.begin_turn("write it", 3, 2)
+    with cp.tool("write_file", {"path": "Plan.md"}):                            # no command: nobody looked through the folder
+        (d / "Plan.md").write_text("v2\n")
+    cp.end_turn()
+    (d / "Plan.md").rename(d / "Old plan.md")
+    (d / "Plan backup.md").rename(d / "Plan backup 2.md")
+    assert cp.moved(DS.FILES) == []                                             # two hold the same
+    (d / "Old plan.md").unlink()
+    assert cp.moved(DS.FILES) == []
+
+
 def test_an_empty_file_is_not_looked_for_and_neither_is_one_the_chat_renamed(tmp_path):
     d, cp = _made(tmp_path, "scan", "Empty.txt", text="")
     (d / "Empty.txt").rename(d / "x.txt")

@@ -835,15 +835,17 @@ class Checkpoints:
             return list(self._same_now({p: v for p, v in left.items() if not os.path.lexists(self.root / p)}).items())
 
     def _same_now(self, lost: dict, secs: float = 1.5) -> dict:
-        """{path: the one file that holds what the path held}, of lost ({path: its value}). Nothing of a path when two files do, when
-        another lost file held the same, or when the folder is too big to look through in secs."""
+        """{path: the same file under its new name}, of lost ({path: its value}): on the disk a renamed file stays the file it was. One
+        that only holds the same is not it: the letter of last year that the chat had copied. Nothing of a path when two files hold the
+        same, when another lost file did, or when the folder is too big to look through in secs."""
         held = [h for v in lost.values() if (h := _hashed(v))]
         want = {h: p for p, v in lost.items() if (h := _hashed(v)) and held.count(h) == 1 and h != hashlib.sha1(b"").hexdigest()}
-        ends, own, found, end = {Path(p).suffix.lower() for p in want.values()}, set(), {}, time.monotonic() + secs
+        ends, own, ids, found, end = {Path(p).suffix.lower() for p in want.values()}, set(), {}, {}, time.monotonic() + secs
         if not want:
             return {}
         for t in self._load()["turns"]:                    # the chat's own copy of it, is not the renamed file
             own |= {p for p, v in {**(t.get("pre") or {}), **(t.get("post") or {})}.items() if v}
+            ids.update(t.get("ids") or {})
         size = {}
         for h in want:
             with contextlib.suppress(OSError):
@@ -862,13 +864,14 @@ class Checkpoints:
                     st = os.lstat(os.path.join(d, n))
                     if stat.S_ISREG(st.st_mode) and (len(size) < len(want) or st.st_size in size.values()) and (
                             h := _hash_file(Path(d, n))) in want:
-                        found.setdefault(h, []).append(at + n)
-        return {want[h]: at[0] for h, at in found.items() if len(at) == 1}
+                        found.setdefault(h, []).append((at + n, st.st_ino))
+        return {want[h]: at[0][0] for h, at in found.items() if len(at) == 1 and at[0][1] and at[0][1] == ids.get(want[h])}
 
     def torn(self, turns: int = 1) -> list[tuple[str, bool]]:
-        """The Office files and PDFs that the last turns wrote and that no program opens as they left them: [(path, kept)]. kept: a
-        version that opens was there before, and Undo of the turn that replaced it brings it back. Stop while a script saves over a
-        good workbook left half of it, and nobody said that the whole one is still kept (1 Jan 2027)."""
+        """The Office files and PDFs that the last turns damaged, as no program opens them now: [(path, kept)]. kept: a version that
+        opens was there before, and Undo of the turn that replaced it brings it back. Stop while a script saves over a good workbook
+        left half of it, and nobody said that the whole one is still kept (1 Jan 2027). Without such a version only a turn that was
+        stopped or cut off counts: a pointer file of Git LFS or an empty placeholder is as it should be."""
         from meshpool_harness.core import deliver as DL
 
         def opens(v, path: str) -> bool:
@@ -1139,6 +1142,9 @@ class Checkpoints:
             if gone:                                   # also one the turn made itself: its record is None, None then
                 t["removed"] = sorted({*(t.get("removed") or []), *gone})
             t["post"].update(post)
+            for p in post:                             # the file itself, whatever its name: _same_now
+                with contextlib.suppress(OSError):
+                    t.setdefault("ids", {})[p] = os.lstat(self.root / p).st_ino
             t["changed"] = self._changed(t, set(amb))
             self._dirty = True
 
@@ -1270,7 +1276,7 @@ class Checkpoints:
         turns = self._load()["turns"]
         live = [t for t in turns if not t.get("pruned") and self._done(t)]
         for t in live[:max(0, len(live) - undo_turns())]:
-            for k in ("pre", "post", "before", "after", "dirs"):
+            for k in ("pre", "post", "before", "after", "dirs", "ids"):
                 t.pop(k, None)
             t["pruned"] = True
             t["done"] = True
