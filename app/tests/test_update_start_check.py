@@ -65,7 +65,7 @@ def _clean(monkeypatch, tmp_path):
 
 def _copy_real_app(dst: Path, version: str | None = None) -> None:
     dst.mkdir(parents=True)
-    ign = shutil.ignore_patterns("__pycache__", "*.pyc", "vendor")
+    ign = shutil.ignore_patterns("__pycache__", "*.pyc")
     for d in ("meshpool_harness", "profiles", "defaults"):
         if (APP_DIR / d).is_dir():
             shutil.copytree(APP_DIR / d, dst / d, ignore=ign)
@@ -310,6 +310,20 @@ def test_desktop_run_check_mode_requires_home_and_runs_isolated(monkeypatch, tmp
                                       encoding="utf-8")
     monkeypatch.setattr(S, "HERE", no_js)
     assert DT.run(check=True) != 0
+
+
+@pytest.mark.parametrize("gone", ["strings/en.json", "i18n.js", "shell.js", "vendor/purify.min.js"])
+def test_a_version_without_one_file_its_page_loads_has_not_started(monkeypatch, tmp_path, gone):
+    """The page and app.js came back whole, and the window stayed empty: app.js stops without the words or the helpers."""
+    ui = tmp_path / "ui"
+    shutil.copytree(APP_DIR / "meshpool_harness" / "ui", ui, ignore=shutil.ignore_patterns("__pycache__", "*.py"))
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("MESHPOOL_HOME", str(home))
+    monkeypatch.setattr(S, "HERE", ui)
+    assert S._page_ready() is True and DT.run(check=True) == 0
+    (ui / gone).unlink()
+    assert S._page_ready() is False and DT.run(check=True) != 0
 
 
 # ------------------------------------------------------------------ Fault 1: Mac quit probe tests desktop startup

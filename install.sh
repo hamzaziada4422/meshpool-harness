@@ -178,12 +178,13 @@ app_mac() {
   BACKUP="${DEST:?}/$APP.previous"
   STAGE="${DEST:?}/.$APP.new.$$"
   REPLACED="${DEST:?}/.$APP.old.$$"
+  GONE="${DEST:?}/.$APP.gone.$$"
   LOCK="${DEST:?}/.meshpool.installing"
   app_cleanup() {
     if [ ! -e "$DEST/$APP" ] && [ ! -L "$DEST/$APP" ] && { [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; }; then
       mv "$BACKUP" "$DEST/$APP" 2>/dev/null || true
     fi
-    rm -rf "$STAGE" ${REPLACED:+"$REPLACED"}
+    rm -rf "$STAGE" "$GONE" ${REPLACED:+"$REPLACED"} 2>/dev/null || true
     if [ -n "${MNT:-}" ]; then hdiutil detach "$MNT" -quiet 2>/dev/null || true; fi
     if [ "$(cat "$LOCK" 2>/dev/null || true)" = "$$" ]; then rm -f "$LOCK"; fi
     rm -rf "$TMP"
@@ -193,7 +194,7 @@ app_mac() {
   trap 'app_cleanup' EXIT
   trap 'app_cleanup; trap - EXIT INT TERM; exit 130' INT
   trap 'app_cleanup; trap - EXIT INT TERM; exit 143' TERM
-  rm -rf "$DEST/.$APP.new."* "$DEST/.$APP.old."*
+  rm -rf "$DEST/.$APP.new."* "$DEST/.$APP.old."* "$DEST/.$APP.gone."* 2>/dev/null || true
   # Before any download, so it also works without the internet.
   if [ ! -e "$DEST/$APP" ] && [ ! -L "$DEST/$APP" ] && [ -e "$BACKUP" ]; then
     mv "$BACKUP" "$DEST/$APP" || die "An earlier install stopped part way, and your app could not be put back. In Finder, rename $BACKUP to $APP."
@@ -240,7 +241,7 @@ app_mac() {
       fi
     else
       # An older copy still there would take the app inside itself.
-      rm -rf "$BACKUP" 2>/dev/null || true
+      drop_backup || true
       if [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; then
         die "Could not remove the old copy at $BACKUP. Move it to the Trash and run this again. Your existing $APP was kept."
       fi
@@ -285,11 +286,11 @@ app_mac() {
     REPLACED=""
     die "Could not open $APP or put your previous app back. Move the new app to the Trash if it is still there, then rename $RESTORE to $APP."
   fi
-  rm -rf "$REPLACED"
+  rm -rf "$REPLACED" 2>/dev/null || true
 
   if [ -n "$HAD_OLD" ] && ! bundle_clears_backup "$DEST/$APP"; then
     # An older release cannot clear .previous on its own, so do not leave a second full bundle behind.
-    rm -rf "$BACKUP" 2>/dev/null || true
+    drop_backup || true
     HAD_OLD=""
   fi
 
@@ -301,6 +302,11 @@ app_mac() {
     say "  [ -e \"$BACKUP\" ] && mv \"$DEST/$APP\" \"$DEST/$APP.failed\" && mv \"$BACKUP\" \"$DEST/$APP\" && rm -rf \"$DEST/$APP.failed\""
   fi
   say ""
+}
+
+# An old copy is renamed before it is removed, so .previous is always a whole app, also when the removal is cut off.
+drop_backup() {
+  if [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; then mv "$BACKUP" "$GONE" 2>/dev/null && rm -rf "$GONE" 2>/dev/null; fi
 }
 
 # A real Mac bundle whose app code predates cleanup_previous cannot remove .previous after a good start.

@@ -18,6 +18,7 @@ developer checkout or command-line install is never touched (their update stays 
 """
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import os
@@ -161,11 +162,17 @@ def cleanup_previous() -> bool:
         return False
     if _RUNS_FROM and _folder_id(b) != _RUNS_FROM:
         return False                                      # another app is in this one's place: .previous is this copy
-    bak = b.with_name(b.name + ".previous")
-    if not bak.exists() or _RUNS_FROM and _folder_id(bak) == _RUNS_FROM:       # looked at last: install.sh may change them
+    for part in b.parent.glob(f".{glob.escape(b.name)}.gone.*"):               # a removal that was cut off
+        shutil.rmtree(part, ignore_errors=True)
+    bak, gone = b.with_name(b.name + ".previous"), b.with_name(f".{b.name}.gone.{os.getpid()}")
+    if not os.access(bak, os.W_OK) or _RUNS_FROM and _folder_id(bak) == _RUNS_FROM:     # looked at last: install.sh may change them
         return False
-    shutil.rmtree(bak, ignore_errors=True)
-    return not bak.exists()
+    try:
+        bak.rename(gone)                                  # first: .previous is always a whole app, also when this is cut off
+    except OSError:
+        return False
+    shutil.rmtree(gone, ignore_errors=True)
+    return True
 
 
 def mark_started(clean: bool = True) -> bool:
@@ -814,6 +821,9 @@ priv() {{ /usr/bin/osascript -e "do shell script \\"$(esc "$1")\\" with administ
 sh_user() {{ /bin/bash -c "$1" >> "$LOG" 2>&1; }}
 run() {{ if [ "$NEED_ADMIN" = 1 ]; then priv "$1"; else sh_user "$1"; fi; }}
 Q_OLD=$(printf '%q' "$OLD"); Q_NEW=$(printf '%q' "$NEW"); Q_BAK=$(printf '%q' "$BAK")
+Q_GONE=$(printf '%q' "${{OLD%/*}}/.${{OLD##*/}}.gone.$$")
+# An old copy is renamed before it is removed, so .previous is always a whole app, also when the removal is cut off.
+DROP_BAK="{{ [ ! -e $Q_BAK ] || mv $Q_BAK $Q_GONE; }} && {{ rm -rf $Q_GONE; :; }}"
 # Same lock file as install.sh, taken the same way: one install or update in this folder at a time.
 take_app_lock() {{
   local n owner tmp="$LOCK.$$"
@@ -927,8 +937,9 @@ if [ "$REOPEN" = 1 ]; then
 fi
 
 say "swapping $OLD"
-# the old app is renamed aside (not deleted), the new one moved in; if the second move fails, the first is undone
-if ! run "rm -rf $Q_BAK && mv $Q_OLD $Q_BAK && {{ mv $Q_NEW $Q_OLD || {{ mv $Q_BAK $Q_OLD; exit 5; }}; }}"; then
+# an install that was cut off may have left the app itself in .previous: it goes back first. Then the old app is renamed
+# aside (not deleted) and the new one moved in; if that second move fails, the first is undone
+if ! run "{{ [ -e $Q_OLD ] || [ ! -e $Q_BAK ] || mv $Q_BAK $Q_OLD; }} && $DROP_BAK && mv $Q_OLD $Q_BAK && {{ mv $Q_NEW $Q_OLD || {{ mv $Q_BAK $Q_OLD; exit 5; }}; }}"; then
   say "swap failed or was cancelled; rolled back"
   [ -d "$OLD" ] || run "mv $Q_BAK $Q_OLD"
   finish false "meshpool could not be updated (permission was not given). It will ask again at the next update."
@@ -952,7 +963,7 @@ gone=0
 LAUNCHED_PIDS=""
 # 30 s to appear. Once it runs it has 3 minutes: macOS looks through a new app before its first start, and a slow Mac
 # takes its time. A process missing once may be the app starting itself again; missing for 3 s, it died.
-for i in $(seq 1 360); do
+for i in $(seq 1 420); do
   if [ -n "$STARTED" ] && ready_ok; then ok=1; break; fi
   cur_pids=""
   if cur_pids=$(pgrep -f "$OLD_PAT" 2>/dev/null); then
@@ -989,7 +1000,7 @@ if [ "$ok" = 0 ] && [ "$seen" = 1 ] && [ "$gone" = 0 ] && [ -n "$STARTED" ] && !
 [ -n "$STARTED" ] && rm -f "$STARTED.try" 2>/dev/null || true
 if [ "$ok" = 1 ]; then
   say "new app is running; removing the old copy"
-  run "rm -rf $Q_BAK"; rm -rf "$STAGE"
+  run "$DROP_BAK"; rm -rf "$STAGE"
   finish true "meshpool was updated."
   exit 0
 fi

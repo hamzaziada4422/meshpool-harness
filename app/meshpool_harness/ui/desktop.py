@@ -677,16 +677,18 @@ def _fetch_whole(opener, url: str, timeout: float) -> bytes | None:
 
 
 def _check_server(port: int, url: str, deadline: float) -> bool:
-    """Prove the local server returns its startup page and app.js whole over loopback HTTP."""
+    """Prove the local server returns its startup page and every script it loads whole over loopback HTTP."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     page = _fetch_whole(opener, url, deadline - time.monotonic())
     if not page:
         return False
     low = page.lower()
-    if b"<html" not in low or b"</html>" not in low or b"/ui/app.js" not in page:
+    from meshpool_harness.ui.server import page_scripts
+    scripts = page_scripts(page.decode("utf-8", "replace"))
+    if b"<html" not in low or b"</html>" not in low or "app.js" not in scripts:
         return False
-    app_js = _fetch_whole(opener, f"http://127.0.0.1:{int(port)}/ui/app.js", deadline - time.monotonic())
-    return bool(app_js and app_js.strip())
+    return all((_fetch_whole(opener, f"http://127.0.0.1:{int(port)}/ui/{s}", deadline - time.monotonic()) or b"").strip()
+               for s in scripts)
 
 
 def run(check: bool = False) -> int:

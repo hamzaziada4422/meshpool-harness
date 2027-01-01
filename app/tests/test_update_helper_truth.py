@@ -135,7 +135,7 @@ def _run_helper(script_path: Path, stubs: Path, extra_env: dict, short_wait: boo
     if (stubs / "fake_osascript").exists():
         text = text.replace("/usr/bin/osascript", str(stubs / "fake_osascript"))
     if short_wait:
-        text = text.replace("seq 1 360", "seq 1 3")
+        text = text.replace("seq 1 420", "seq 1 3")
     script_path.write_text(text, encoding="utf-8")
     env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}", **extra_env)
     return subprocess.run(["/bin/bash", str(script_path)], env=env, timeout=30, check=False)
@@ -229,7 +229,7 @@ def test_mac_helper_holds_lock_during_swap_and_releases_it_on_exit(monkeypatch, 
     text = text.replace(f"PID={os.getpid()}", "PID=999999")
     text = text.replace("/usr/bin/codesign", str(stubs / "true_cs"))
     text = text.replace("/usr/bin/xattr", str(stubs / "fake_xattr"))
-    text = text.replace("seq 1 360", "seq 1 2")
+    text = text.replace("seq 1 420", "seq 1 2")
     script.write_text(text, encoding="utf-8")
 
     helper_env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}")

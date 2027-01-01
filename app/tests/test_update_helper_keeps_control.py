@@ -144,8 +144,8 @@ def _run_helper(script_path: Path, stubs: Path, extra_env: dict, short_wait: boo
     text = text.replace("/usr/bin/codesign", str(stubs / "true_cs"))
     text = text.replace("/usr/bin/xattr", str(stubs / "fake_xattr"))
     if short_wait:
-        assert text.count("seq 1 360") == 1
-        text = text.replace("seq 1 360", "seq 1 3")
+        assert text.count("seq 1 420") == 1
+        text = text.replace("seq 1 420", "seq 1 3")
     script_path.write_text(text, encoding="utf-8")
     env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}", **extra_env)
     return subprocess.run(["/bin/bash", str(script_path)], env=env, timeout=30, check=False)
@@ -462,6 +462,86 @@ def test_a_protected_old_copy_never_asks_for_a_password_at_start(monkeypatch, tm
     finally:
         apps.chmod(0o755)
     assert AU.started_path().exists() and bak.exists() and not calls
+
+
+# ------------------------------------------------------------------ an install or a clean-up that was cut off
+
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
+@pytest.mark.parametrize("starts", [False, True])
+def test_helper_finds_the_app_where_a_cut_off_install_left_it(monkeypatch, tmp_path, starts):
+    """install.sh was stopped between its two renames while the helper waited: the only app is the one in .previous."""
+    apps, old, launched, _ = _setup_mac(monkeypatch, tmp_path)
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    bak = apps / "Meshpool.app.previous"
+    old.rename(bak)
+    if starts:
+        (AU.udir() / "started.json.try").mkdir()                     # it runs and cannot say so: the old copy is kept
+    r = _run_helper(Path(launched[0][-1]), _make_stubs(tmp_path, "exit 0", "exit 0" if starts else "exit 1"), {}, short_wait=True)
+    assert (r.returncode == 0) is starts
+    assert (old / "v").read_text(encoding="utf-8") == ("new" if starts else "old")
+    assert (bak / "v").read_text(encoding="utf-8") == "old" if starts else not bak.exists()
+
+
+def test_a_clean_up_that_is_cut_off_leaves_no_half_copy_to_go_back_to(monkeypatch, tmp_path):
+    """The next install keeps .previous as the app that works, so that name never stands for a half removed one."""
+    bundle, bak = tmp_path / "Meshpool.app", tmp_path / "Meshpool.app.previous"
+    bundle.mkdir()
+    (bak / "Contents" / "MacOS").mkdir(parents=True)
+    (bak / "Contents" / "MacOS" / "Meshpool").write_text("x", encoding="utf-8")
+    (bak / "Contents" / "Info.plist").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(AU, "mac_bundle", lambda: bundle)
+    monkeypatch.setattr(AU, "_RUNS_FROM", AU._folder_id(bundle))
+    real = shutil.rmtree
+
+    def cut_off(p, *a, **k):
+        if tmp_path not in Path(p).parents:
+            return real(p, *a, **k)
+        (Path(p) / "Contents" / "MacOS" / "Meshpool").unlink()
+    monkeypatch.setattr(shutil, "rmtree", cut_off)
+    AU.cleanup_previous()
+    assert not bak.exists()
+    monkeypatch.setattr(shutil, "rmtree", real)
+    AU.cleanup_previous()                                            # the next start takes the rest away
+    assert [p.name for p in tmp_path.iterdir()] == ["Meshpool.app"]
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
+def test_helper_removes_an_old_copy_only_under_another_name(monkeypatch, tmp_path):
+    apps, old, launched, _ = _setup_mac(monkeypatch, tmp_path)
+    (apps / "Meshpool.app.previous").mkdir()
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    stubs = _make_stubs(tmp_path, "exit 0", "exit 1")
+    asked = tmp_path / "mv.log"
+    (stubs / "mv").write_text(f'#!/bin/bash\necho "$@" >> "{asked}"\nexec {shutil.which("mv")} "$@"\n', encoding="utf-8")
+    (stubs / "mv").chmod(0o755)
+    _run_helper(Path(launched[0][-1]), stubs, {}, short_wait=True)
+    assert (old / "v").read_text(encoding="utf-8") == "old"
+    first = asked.read_text(encoding="utf-8").splitlines()[0]
+    assert first.startswith(f"{old}.previous {apps}/.Meshpool.app.gone."), first
+    assert sorted(p.name for p in apps.iterdir()) == ["Meshpool.app"]
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
+def test_an_app_that_appears_late_still_has_three_minutes_to_start(monkeypatch, tmp_path):
+    """It is seen after 28 s and is ready 160 s later. Time is counted in looks here, two in a second."""
+    _, old, launched, _ = _setup_mac(monkeypatch, tmp_path)
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    looks, pid_file, started = tmp_path / "looks", tmp_path / "app.pid", AU.started_path()
+    body = (f'n=$(( $(cat "{looks}" 2>/dev/null || echo 0) + 1 )); echo $n > "{looks}"\n'
+            f'[ $n -ge 56 ] || exit 1\n'
+            f'[ $n -lt 376 ] || printf \'{{"bundle": "%s", "version": "0.2.0", "pid": %s}}\' "{old}" "$(cat "{pid_file}")" > "{started}"\n'
+            f'cat "{pid_file}"\n')
+    stubs = _make_stubs(tmp_path, "exit 0", body)
+    (stubs / "sleep").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+    (stubs / "sleep").chmod(0o755)
+    app = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    pid_file.write_text(str(app.pid), encoding="utf-8")
+    try:
+        r = _run_helper(Path(launched[0][-1]), stubs, {})
+    finally:
+        app.kill()
+        app.wait(5)
+    assert r.returncode == 0 and (old / "v").read_text(encoding="utf-8") == "new"
 
 
 # ------------------------------------------------------------------ rollback retry after 1 day or checksum change

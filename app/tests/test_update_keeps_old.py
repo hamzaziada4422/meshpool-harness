@@ -121,8 +121,8 @@ def _run_helper(script_path: Path, stubs: Path, extra_env: dict, short_wait: boo
     text = text.replace(f"PID={os.getpid()}", "PID=999999")
     text = text.replace("/usr/bin/codesign", str(stubs / "true_cs")).replace("/usr/bin/xattr", str(stubs / "true_cs"))
     if short_wait:
-        assert text.count("seq 1 360") == 1
-        text = text.replace("seq 1 360", "seq 1 3")
+        assert text.count("seq 1 420") == 1
+        text = text.replace("seq 1 420", "seq 1 3")
     script_path.write_text(text, encoding="utf-8")
     env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}", **extra_env)
     return subprocess.run(["/bin/bash", str(script_path)], env=env, timeout=30, check=False)

@@ -207,10 +207,16 @@ def _startup_page(nonce: str) -> str:
         .replace("__MESHPOOL_PAGE__", PAGE)
 
 
+def page_scripts(page: str) -> list:
+    """The files under /ui/ that the page loads as scripts: when one is missing, the window stays empty."""
+    return re.findall(r'<script src="/ui/([^"?]+)', page)
+
+
 def _page_ready() -> bool:
-    """True when the server can read its startup page and main script from disk."""
+    """True when the server can read its startup page and every script that page loads."""
     try:
-        return bool(_startup_page("check").strip()) and bool((HERE / "app.js").read_bytes().strip())
+        scripts = page_scripts(_startup_page("check"))
+        return "app.js" in scripts and bool(i18n_script().strip()) and all((HERE / s).read_bytes().strip() for s in scripts)
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "ui.server._page_ready")
         return False

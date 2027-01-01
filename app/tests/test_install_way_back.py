@@ -283,3 +283,41 @@ def test_upgrading_from_older_release_with_leftover_backup_keeps_the_older_relea
     assert _entries(apps) == ["Meshpool.app", "Meshpool.app.previous"]
     assert _version(app) == "new-version"
     assert _version(apps / "Meshpool.app.previous") == "v0.0.57"
+
+
+@needs_sh
+@pytest.mark.parametrize("new_release", ["def cleanup_previous():\n    return True\n", "def check():\n    return None\n"])
+def test_an_old_copy_is_renamed_before_it_is_removed(tmp_path, new_release):
+    """A removal that is cut off must not leave a half app under the name the next install goes back to."""
+    env, apps, _ = _setup_mac_env(tmp_path, ditto_body=COPY)
+    old_au = _make_existing_app(apps, "Meshpool.app", "v0.0.57") / "Contents" / "Resources" / "app" / "meshpool_harness" / "autoupdate.py"
+    old_au.parent.mkdir(parents=True)
+    old_au.write_text("def check():\n    return None\n", encoding="utf-8")
+    _make_existing_app(apps, "Meshpool.app.previous", "v0.0.56")
+    _make_existing_app(apps, ".Meshpool.app.gone.123", "v0.0.55")                # what a removal that was cut off left
+    _set_dmg_autoupdate(tmp_path, new_release)
+    asked = tmp_path / "mv.log"
+    _write_tool(tmp_path / "fakebin" / "mv", f'echo "$@" >> "{asked}"\nexec {shutil.which("mv")} "$@"\n')
+    code, out = _run(env)
+    assert code == 0, out
+    gone = [line for line in asked.read_text(encoding="utf-8").splitlines() if ".previous " in line and "/.Meshpool.app.gone." in line]
+    assert len(gone) == (1 if "cleanup_previous" in new_release else 2), gone
+    assert [p.name for p in apps.iterdir() if p.name.startswith(".")] == []
+
+
+@needs_sh
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs a user who is not root")
+def test_an_old_copy_that_may_not_be_removed_does_not_stop_the_install(tmp_path):
+    """Files of an administrator: the copy can be moved out of the way, and the rest of it has to wait."""
+    env, apps, _ = _setup_mac_env(tmp_path, ditto_body=COPY)
+    app = _make_existing_app(apps, "Meshpool.app", "v1")
+    _make_existing_app(apps, ".Meshpool.app.gone.123", "v0")
+    shut = apps / ".Meshpool.app.gone.123" / "Contents"
+    shut.chmod(0o555)
+    try:
+        code, out = _run(env)
+        assert code == 0, out
+        assert _version(app) == "new-version" and _version(apps / "Meshpool.app.previous") == "v1"
+        assert not (apps / ".meshpool.installing").exists()
+    finally:
+        shut.chmod(0o755)
