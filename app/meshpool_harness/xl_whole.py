@@ -2,7 +2,7 @@
 
 =RANK(B3,$B$2:$B$5) has to end on the new line, the running total =SUM($B$2:B5) in row 5 must not. Both may end on the last line. The running one goes along
 with the line above it. Lines that read the same rows belong together, be it the whole list or a block at its end, such as a year: all of them are made
-longer, or all of them are named and left."""
+longer, or all of them are named and left. One formula alone in the list, such as the sum of a quarter in its first line, is named and left."""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -92,10 +92,9 @@ class Inside:
                 if ":" in (t := _text(ws, r, c)) and str(last) in t:
                     self._look(r, c, _areas(t, ws.title)[1], _beside(ws, rows, r, c, t, (-1,)), last, span, runs, same)
             for (a, _), lines in same.items():
-                one = len(lines) == 1 and (last in lines or bool(_beside(ws, rows, min(lines), c, _text(ws, min(lines), c))))
                 # a block takes in a line that says 2026 as the others do, or says nothing there, not one that says 2027
-                fits = a <= min(lines) and len(lines) > 1 and all(_word(getattr(ws._cells.get((new[0], k)), "value", None)) in ("", v) for k, v in _labels(ws, a, last, span).items())
-                whole = not one and (a in starts or fits)
+                fits = a <= min(lines) and all(_word(getattr(ws._cells.get((new[0], k)), "value", None)) in ("", v) for k, v in _labels(ws, a, last, span).items())
+                whole = len(lines) > 1 and (a in starts or fits)     # one formula alone may be the sum of a quarter: nobody can tell
                 for r, which in lines.items():
                     if whole:
                         self.whole.setdefault((r, c), set()).update(which)

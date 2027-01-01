@@ -125,3 +125,13 @@ def test_lines_outside_the_last_two_that_read_them_are_named():
     shops("=B{r}/SUM($B$4:$B$5)")
     msg, _, f, _ = edit({"op": "add_row", "sheet": "M", "values": ["Aswan", 1000]})
     assert f["M", "C4"] == "=B4/SUM($B$4:$B$5)" and "C2:C6 (=B2/SUM($B$4:$B$5)) still end on row 5" in words(msg), msg
+
+
+@pytest.mark.parametrize("total", [True, False])
+@pytest.mark.parametrize("line,formula", [(2, "=SUM(B2:B4)"), (2, "=SUM($B$2:$B$4)"), (3, "=AVERAGE(B2:B4)"), (4, "=SUM(B2:B4)")])
+def test_one_formula_alone_is_left_and_named_with_its_old_range(line, formula, total):
+    """The quarter in its first line: the fourth month is none of it."""
+    book(M=[["Month", "Sales", "Quarter"], *[[m, 10 * (i + 1), formula if i + 2 == line else None] for i, m in enumerate(("Jan 26", "Feb 26", "Mar 26"))], *([["Total", "=SUM(B2:B4)"]] if total else [])])
+    msg, _, f, _ = edit({"op": "add_row", "sheet": "M", "values": ["Apr 26", 7]})
+    assert f["M", f"C{line}"] == formula and f"C{line} ({formula}) still ends on row 4" in words(msg), msg
+    assert not total or f["M", "B6"] == "=SUM(B2:B5)"
