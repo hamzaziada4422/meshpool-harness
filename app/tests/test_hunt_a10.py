@@ -407,7 +407,7 @@ def test_what_was_told_in_a_message_that_was_lost_is_told_again(office, monkeypa
     assert NO_MORE in _told(office, f)
 
 
-# ---- an attached table says how long it is --------------------------------------------------------------------------------------------
+# ---- a long attached table asks for a command --------------------------------------------------------------------------------------------
 HEAD = "Date,What,Amount,Note\n"
 
 
@@ -415,28 +415,27 @@ def _lines(n, what="Shell"):
     return "".join(f"2026-01-{i % 28 + 1:02d},{what},{i},x\n" for i in range(n))
 
 
-@pytest.mark.parametrize("name, data, said", [
-    ("bank.csv", (HEAD + _lines(1073)).encode(), "a table of 1,073 rows."),
-    ("bank.csv", (HEAD + _lines(5000)).encode(), "a table of 5,000 rows."),                    # named only, not in the message
-    ("bank.csv", (HEAD + _lines(60)).replace(",", ";").encode(), "a table of 60 rows."),
-    ("bank.tsv", (HEAD + _lines(60)).replace(",", "\t").encode(), "a table of 60 rows."),
-    ("bank.csv", (HEAD + _lines(60, '"Shell\nLondon, 2\n"')).encode(), "a table of 60 rows."),
-    ("bank.csv", ("Account,00417\nFrom 1 January\n\n" + HEAD + _lines(60) + ",,,\n\n").encode(), "a table of 60 rows."),
-    ("bank.csv", (HEAD + _lines(60, "Café £")).encode("cp1252"), "a table of 60 rows."),
-    ("bank.csv", (HEAD + _lines(60)).encode("utf-16"), "a table of 60 rows."),
-    ("bank.csv", _lines(60).encode(), "a table of about 60 rows."),                             # no heading, or one with figures
-    ("bank.csv", (HEAD + _lines(30) + '2026-01-01,"abc,5,x\n' + _lines(30)).encode(), "a table of about 61 rows."),
-    ("bank.csv", (HEAD + _lines(20)).encode(), ""),
-    ("bank.csv", b" \n" * 90, ""),
-    ("notes.txt", (HEAD + _lines(90)).encode(), ""),
-    ("notes.md", b"a line\n" * 20000, ""),
-    ("list.json", b"[1, 2,\n" * 90, ""),
+@pytest.mark.parametrize("name, data, long", [
+    ("bank.csv", (HEAD + _lines(1073)).encode(), True),
+    ("bank.csv", (HEAD + _lines(5000)).encode(), True),                                        # named only, not in the message
+    ("bank.csv", (HEAD + _lines(60)).replace(",", ";").encode(), True),
+    ("bank.tsv", (HEAD + _lines(60)).replace(",", "\t").encode(), True),
+    ("bank.csv", ("Nile Trading,,,\nAccount 1234,,,\n,,,\n" + HEAD + _lines(60) + "Total,,1000,\n").encode(), True),
+    ("bank.csv", (HEAD + _lines(60, "Café £")).encode("cp1252"), True),
+    ("bank.csv", (HEAD + _lines(60)).encode("utf-16"), True),
+    ("bank.csv", (HEAD + _lines(30) + '2026-01-01,"abc,5,x\n' + _lines(30)).encode(), True),
+    ("bank.csv", (HEAD + _lines(20, '"Shell\nLondon, 2\n"')).encode(), False),                 # 61 lines, 21 rows
+    ("bank.csv", (HEAD + _lines(20)).encode(), False),
+    ("bank.csv", b" \n" * 90, False),
+    ("notes.txt", (HEAD + _lines(90)).encode(), False),
+    ("notes.md", b"a line\n" * 20000, False),
+    ("list.json", b"[1, 2,\n" * 90, False),
 ])
-def test_the_note_of_an_attached_table_gives_its_rows_and_asks_for_a_command(name, data, said):
+def test_the_note_of_a_long_attached_table_asks_for_a_command(name, data, long):
     from meshpool_harness import attach_notes as AN
     note = AN.note(name, f"/x/{name}", data).split("\n```")[0]
     assert note.startswith(f"[The user sent a text file: '{name}'") and f"saved at: /x/{name}" in note and note.endswith("]")
-    assert (said in note and AN.BY_COMMAND in note) if said else ("rows" not in note and "sums" not in note)
+    assert (f"It is a long table. {AN.BY_COMMAND}" in note) is long and ("sums" in note) is long and " rows" not in note
 
 
 @pytest.mark.parametrize("tools, command", [(["bash", "read_file"], True), (["mcp__meshpool__run_code"], True), (["read_file", "read_document"], False)])
@@ -445,7 +444,7 @@ def test_a_chat_without_a_command_tool_is_not_told_to_use_one(office, tools, com
     s = office.chat(office.project(linked=False))
     s.agent.tool_schemas = lambda *a, **k: [{"function": {"name": n}} for n in tools]
     got = s.agent.fit_notes("sum it\n\n\u200b" + AN.note("bank.csv", "/x/bank.csv", (HEAD + _lines(90)).encode()))
-    assert "a table of 90 rows" in got and (AN.BY_COMMAND in got) is command and (AN.NO_COMMAND in got) is not command
+    assert "It is a long table." in got and (AN.BY_COMMAND in got) is command and (AN.NO_COMMAND in got) is not command
 
 
 # ---- add_row with a row number -----------------------------------------------------------------------------------------------------------
