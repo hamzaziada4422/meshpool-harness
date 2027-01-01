@@ -63,3 +63,12 @@ def test_a_bridge_with_arabic_names_in_an_english_deck_has_no_plus_behind_its_fi
     for names, want in ((("Sales\nالمبيعات", "Costs\nالتكلفة"), ["1.4", "4.5", "\u22124.7", "1.2"]), (("Sales", "Costs"), ["1.4", "+4.5", "\u22124.7", "1.2"])):
         slide, _ = _made(tmp_path, lambda p, box: p.bridge(box, [("2024", 1.4), (names[0], 4.5), (names[1], -4.7), ("2025", 1.2)], title="Profit, EGP m"))
         assert [t.text for label in charts(slide)[0]._chartSpace.iter(qn("c:dLbl")) for t in label.iter(qn("a:t")) if t.text] == want
+
+
+def test_the_last_figure_of_a_line_that_ends_on_the_axis_is_not_written_over_the_names(tmp_path):
+    """Two lines of cash both ended at 0: the second "0.0" lay on the "30" under the axis. A line that ends high keeps its figure under its end."""
+    months, falls = [str(m) for m in range(0, 31, 3)], [round(9.9 - 0.33 * m, 2) for m in range(0, 31, 3)]
+    for series, want in (({"Without the round": [1.9, 1.3, 0.6] + [0] * 8, "With the round": falls}, ["RIGHT", "RIGHT"]),
+                         ({"Cash": falls}, ["RIGHT"]), ({"Cash": [v + 5 for v in falls]}, ["BELOW"])):
+        slide, _ = _made(tmp_path, lambda p, box: p.line(p.body.rows(3, 1)[0], months, series, title="Cash left, USD million, by month", fmt="0.0"))
+        assert [s.points[10].data_label.position.name for s in charts(slide)[0].plots[0].series] == want

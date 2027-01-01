@@ -3773,13 +3773,14 @@ class Page:
             near = {n for (v, m), (w, o) in zip(at_end, at_end[1:]) if w - v < 0.12 * (high - low) for n in (m, o)}
             _, tall = self._plot_size(ch, names, b)
             mids = [((v - low) / (high - low) * tall, label) for v, _ in at_end]
-            beside = {i: (XL_LABEL_POSITION.RIGHT, to - mid) for (_, i), (mid, _), to in zip(at_end, mids, _side_by_side(mids, 0, tall))} if len(near) > 2 else {}
+            ground = [i for (_, i), (mid, _) in zip(at_end[:1], mids) if mid < label + 0.05]          # under its end stand the names of the axis
+            beside = {i: (XL_LABEL_POSITION.RIGHT, to - mid) for (_, i), (mid, _), to in zip(at_end, mids, _side_by_side(mids, 0, tall))} if len(near) > 2 or ground else {}
             for i in moving:
                 v = lines[i][last[i]]
                 falls = last[i] and v < next((x for x in reversed(lines[i][:last[i]]) if x is not None), v)
                 under = i == at_end[0][1] if i in near else falls                                  # clear of the line and of the other label
                 cut = any(0 <= (vs[0] - v) * (-1 if under else 1) < 0.12 * (high - low) for vs in lines[:limits])          # a limit runs where it would stand
-                now[i] = beside[i] if i in near and i in beside else ((XL_LABEL_POSITION.RIGHT if cut else XL_LABEL_POSITION.BELOW if under else XL_LABEL_POSITION.RIGHT if i in near and i != at_end[-1][1]
+                now[i] = beside[i] if i in beside and (i in near or i in ground) else ((XL_LABEL_POSITION.RIGHT if cut else XL_LABEL_POSITION.BELOW if under else XL_LABEL_POSITION.RIGHT if i in near and i != at_end[-1][1]
                                                                        else XL_LABEL_POSITION.ABOVE), 0.0)
                 write(i, *now[i], b, False)
 
