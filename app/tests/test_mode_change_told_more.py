@@ -407,7 +407,8 @@ def test_an_empty_older_line_or_plan_leaves_the_saved_mode(env, new, old):
     assert C.permission_mode() == new
 
 
-@pytest.mark.parametrize("line", ["MH_PERMISSION_MODE: ask", "MH_PERMISSION_MODE ask", "MH_PERMISSION_MODE", "MH_PERMISSION_MODE: skip"])
+@pytest.mark.parametrize("line", ["MH_PERMISSION_MODE: ask", "MH_PERMISSION_MODE ask", "MH_PERMISSION_MODE", "MH_PERMISSION_MODE: skip",
+                                  "MH_PERMISSION_MODE: ask # scope=work", "MH_AGENT_PERMISSIONS: \0", "MH_AGENT_PERMISSIONS: ask # a=b"])
 @pytest.mark.parametrize("new", ["edits", "auto", "skip", "bypass"])
 def test_a_mode_line_without_its_sign_is_an_unclear_one(env, new, line):
     """A colon for the = sign, or a line that was cut off: it was no line at all, and the other one counted alone."""

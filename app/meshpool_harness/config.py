@@ -552,15 +552,17 @@ def _parse(text: str) -> dict:
         if not line or line.startswith("#"):
             continue
         k, sign, v = line.partition("=")
-        if not sign:                                      # a mode with a colon, or a line that was cut off: an unclear mode
-            k = next((m for m in _MODE_KEYS if re.match(m + r"\b", line)), None)
-            if k:
-                out[k] = line[len(k):].strip() + " ?"
+        k = k.strip()
+        mode = next((m for m in _MODE_KEYS if re.match(m + r"\b", k)), None)
+        if mode and (not sign or k != mode):              # a mode with a colon, or a line that was cut off: an unclear mode
+            out[mode] = "?"
+            continue
+        if not sign:
             continue
         v = v.strip()
         if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
             v = v[1:-1]
-        out[k.strip()] = v
+        out[k] = v
     return out
 
 

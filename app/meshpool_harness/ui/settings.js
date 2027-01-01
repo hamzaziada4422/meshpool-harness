@@ -538,7 +538,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       $("#capMode").onchange = async () => { showMode(); const v = $("#capMode").value; try { await post("/api/settings", {values: {MH_AGENT_PERMISSIONS: v}}); S.draft.mode = ""; await loadSettings();
           const now = defaultMode();                   // an older line in the settings file can ask for more than the mode picked here
           if (now !== v) { $("#capMode", b).value = now; showMode(); }
-          res("capRes", "ok", now === v ? T('settings.saved_new_chats_start_this') : T("set.new_chats_saved", {mode: T("access." + now)})); } catch (e) { res("capRes", "bad", e.message); } };
+          res("capRes", "ok", now === v ? T('settings.saved_new_chats_start_this') : T("set.new_chats_saved", {mode: MODE_NAME[now]})); } catch (e) { res("capRes", "bad", e.message); } };
       if (bu) {
         const showBu = () => { const m = bu.modes.find(x => x.id === $("#capBrowser").value) || {}; $("#capBrowserD").textContent = `${m.desc || ""} (${m.detail || ""})`; $("#capCdpW").hidden = m.id !== "attach"; };
         $("#capBrowser").onchange = $("#capCdp").onchange = $("#capShow").onchange = async () => { showBu(); try { await post("/api/browser-use", {mode: $("#capBrowser").value, cdp_url: $("#capCdp").value, show_window: $("#capShow").value === "1"}); res("capRes", "ok", "Saved. New chats use it."); } catch (e) { res("capRes", "bad", e.message); } };

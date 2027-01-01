@@ -183,25 +183,26 @@ def test_a_mode_saved_in_capabilities_is_the_next_chats(page):
     assert "mode" not in sent and sent["mode_shown"] == "ask"
 
 
-def test_saving_a_mode_says_what_new_chats_start_in(app, page):
+@pytest.mark.parametrize("auto,name,shown", [("1", "access.ask", "ask"), ("0", "access.ask_all", "ask_all")])
+def test_saving_a_mode_says_what_new_chats_start_in(app, page, auto, name, shown):
     """An older line in the settings file asks for more than the mode picked here. The page said "New chats start this way"."""
     cfg = Path(app["work"]).parent / "mh" / "meshpool.config"
     was = cfg.read_text(encoding="utf-8")
     _shows(page, "ask")
     try:
-        cfg.write_text(cfg.read_text(encoding="utf-8") + "MH_PERMISSION_MODE: ask\n", encoding="utf-8")
+        cfg.write_text(cfg.read_text(encoding="utf-8") + f"MH_PERMISSION_MODE: ask\nMH_SANDBOX_AUTO={auto}\n", encoding="utf-8")
         page.evaluate("() => openSettings('caps')")
         page.wait_for_selector("#capMode")
         page.select_option("#capMode", "edits")
         page.wait_for_function("() => document.querySelector('#capRes').textContent")
-        ask = page.evaluate("() => T('access.ask')")
+        ask = page.evaluate("k => T(k)", name)
         assert f"start with: {ask}." in page.inner_text("#capRes")
         assert page.eval_on_selector("#capMode", "s => s.value") == "ask"
         page.evaluate("() => openSettings('permissions')")
         page.wait_for_selector("#permAuto")
         page.select_option("#permAuto", "edits")
         page.wait_for_function("t => document.body.textContent.includes(t)", arg=f"start with: {ask}.")
-        page.wait_for_function("() => document.querySelector('#permAuto')?.value === 'ask'")
+        page.wait_for_function("m => document.querySelector('#permAuto')?.value === m", arg=shown)
         assert "MH_AGENT_PERMISSIONS=edits" in cfg.read_text(encoding="utf-8")
     finally:
         cfg.write_text(was, encoding="utf-8")
