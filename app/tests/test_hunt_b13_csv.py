@@ -17,6 +17,7 @@ CELLS = [  # the number format, the value, what the CSV says
     ("mm/dd/yyyy", DAY, "09/01/2017"), ("yyyy-mm-dd", DAY, "2017-09-01"), ("dddd, d mmmm yyyy", DAY, "Friday, 1 September 2017"),
     ("[$-809]d mmmm yyyy", DAY, "1 September 2017"), ("dd/mm/yyyy", AT, "01/09/2017 14:30:15"), ("d mmmm yyyy, dddd", AT, "1 September 2017, Friday 14:30:15"),
     ("mm-dd-yy", DAY, "2017-09-01"), ("d-mmm-yy", DAY, "2017-09-01"), ("mmm yy", DAY, "2017-09-01"), ("m/d/yy h:mm", AT, "2017-09-01 14:30:15"),     # no order, or not all of it
+    ("mmmm", DAY, "2017-09-01"), ("mmm", D.datetime(2026, 1, 1), "2026-01-01"), ("[$-409]mmmm;@", AT, "2017-09-01 14:30:15"),       # the month alone
     ("0.0%", 0.731666, "73.1666%"), ('#,##0 "EUR"', -1234567.891, "-1234567.891"), ("#,##0.00", 1234.5, "1234.5"), ("General", 2017, "2017"),
     ("@", "007", "007"), ("000000", 42, "000042"), ("General", "09/01/2017", "09/01/2017"), ("General", 'x, "y"\n10/25/2017', 'x, "y"\n10/25/2017')]
 
@@ -75,10 +76,10 @@ def test_seconds_that_the_format_hides_are_said_and_so_is_a_failed_second_run(pr
 def test_an_old_workbook_and_one_without_dates(proj):
     exe = O._soffice()
     subprocess.run([exe, f"-env:UserInstallation={(proj / 'prof').as_uri()}", "--headless", "--convert-to", "xls", "--outdir", str(proj),
-                    str(_book(proj / "Old.xlsx", [CELLS[0], ("d-mmm-yy", DAY, ""), CELLS[13]]))], timeout=120, capture_output=True)
-    assert _rows(O.convert_document(str(proj / "Old.xls"), "csv")[0]) == ["01/09/2017", "2017-09-01", "73.1666%"]
-    said = O.convert_document(str(_book(proj / "Plain.xlsx", CELLS[13:17])), "csv")[0]
-    assert _rows(said) == [c[2] for c in CELLS[13:17]] and "Tell the user" not in said
+                    str(_book(proj / "Old.xlsx", [CELLS[0], ("d-mmm-yy", DAY, ""), ("0.0%", 0.731666, "73.1666%"), ("mmmm", DAY, "")]))], timeout=120, capture_output=True)
+    assert _rows(O.convert_document(str(proj / "Old.xls"), "csv")[0]) == ["01/09/2017", "2017-09-01", "73.1666%", "2017-09-01"]
+    said = O.convert_document(str(_book(proj / "Plain.xlsx", CELLS[16:20])), "csv")[0]
+    assert _rows(said) == [c[2] for c in CELLS[16:20]] and "Tell the user" not in said
 
 
 def test_two_files_that_do_not_match_are_not_mixed(tmp_path):

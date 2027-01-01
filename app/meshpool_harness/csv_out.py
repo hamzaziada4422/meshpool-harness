@@ -35,7 +35,8 @@ def dated(src: Path, into: Path) -> tuple[Path, bool]:
 
             def whole(m):
                 code = _letters(codes.get(m[2], own.get(m[2], "0")))
-                if m[2] not in codes and m[2] not in own or not re.search("[yd]", code) and m[2] not in own or \
+                day = re.search("[yd]", code) or "m" in code and not re.search(r"[hs:0#?]", code)      # "September" alone; not minutes, nor [h]:mm
+                if m[2] not in codes and m[2] not in own or not day and m[2] not in own or \
                         all(x in code for x in ("yyy", "m", "d")) or "general" in code:
                     return m[0]
                 return f'{m[1]}{"9002" if re.search("[hs]", code) else "9001"}"'
