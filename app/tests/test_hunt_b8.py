@@ -12,6 +12,7 @@ from pathlib import Path
 import docx
 import pytest
 from docx.oxml.ns import qn
+from pptx import Presentation
 from test_hunt_b6 import shared  # noqa: F401
 
 from meshpool_harness import agent_import as AI
@@ -177,3 +178,17 @@ def test_other_failures_are_still_tried_again():
     assert "up to 3 times" in MA.classify("LibreOffice could not convert x.docx: it ended", True)[1]
     said = toolerr.describe(OSError(errno.ENOSPC, "No space left on device"), "edit_office_file", "Could not edit Plan.xlsx: ")
     assert said.startswith("Could not edit Plan.xlsx: the disk is full.") and MA.classify(said, True)[1] == ""
+
+
+# ---------- the copy of a slide, changed in the same call ----------
+
+@pytest.mark.parametrize("layout", [1, 6])
+def test_the_copy_of_a_slide_takes_the_steps_after_it(shared, layout):  # noqa: F811
+    """"title of slide 2 set", and the copy still had the old one."""
+    d = Presentation()
+    s = d.slides.add_slide(d.slide_layouts[layout])
+    (s.shapes.title or s.shapes.add_textbox(0, 0, 4000000, 900000)).text_frame.text = "Old"
+    d.save(shared / "Board.pptx")
+    said, bad = S.edit_office_file(str(shared / "Board.pptx"), [{"op": "duplicate_slide", "slide": 1}, {"op": "set_title", "slide": 2, "text": "New"}])
+    assert not bad and "Not done" not in said
+    assert [s.shapes[0].text_frame.text for s in Presentation(shared / "Board.pptx").slides] == ["Old", "New"]

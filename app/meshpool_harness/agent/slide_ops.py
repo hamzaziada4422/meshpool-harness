@@ -716,6 +716,8 @@ def _duplicate_slide(prs, o, ctx):
         new._element.set(k, v)
     for c in src._element:
         new._element.append(copy.deepcopy(c))
+    for name in ("shapes", "placeholders", "background"):      # python-pptx keeps the ones it had: the next step of the same
+        new.__dict__.pop(name, None)                           # call wrote into those, said "set", and the copy kept its old words
     rels, base = part.rels._rels, part.rels._base_uri
     rels.clear()
     own, copied = [], {}
