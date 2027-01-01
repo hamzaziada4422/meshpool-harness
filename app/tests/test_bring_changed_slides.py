@@ -385,6 +385,20 @@ def test_a_slide_shown_again_is_in_the_pdf_again(proj):
     assert "look different: 2." in said, said
 
 
+def test_with_every_slide_hidden_no_pdf_is_made_and_the_answer_says_so(proj):
+    """It said "ask for it once more", which never helped, and the old PDF went on showing the slides."""
+    _add({**A, "after": 2}, name="deck.pdf")
+    was = (proj / "deck (updated).pdf").read_bytes()
+    _hide(proj, *range(1, 7))
+    for new in ({**F, "slide": 3}, {"slide": 3, "after": 2}):      # made again, then asked for the PDF
+        said = _add(new)
+        assert "All its slides are hidden, so no PDF is made of it. deck (updated).pdf is the old one and still shows the slides." in said, said
+        assert "once more" not in said and "For the PDF alone" not in said and (proj / "deck (updated).pdf").read_bytes() == was
+    _hide(proj, 1, 2, 3, show="1")
+    _right_pages(proj, _add({**A, "slide": 3}), [4, 5, 6])
+    assert sorted(p.name for p in proj.glob("*.pdf")) == ["deck (updated).pdf", "deck.pdf"]
+
+
 def test_a_hidden_slide_stays_hidden_when_it_is_made_again(proj):
     _add({**A, "after": 2}, name="deck.pdf")
     _hide(proj, 3)
@@ -548,3 +562,85 @@ def test_a_link_to_a_slide_leads_to_the_one_made_again(proj):
     assert prs.slides[0].shapes[0].click_action.target_slide.slide_id == prs.slides[2].slide_id
     with zipfile.ZipFile(proj / "deck.pptx") as z:
         assert sum(n.startswith("ppt/slides/slide") for n in z.namelist()) == 6
+
+
+# ---------------------------------------------------------------- the PDF can't be written
+def _alone(said) -> dict:
+    """The call for the PDF alone, as the answer gives it."""
+    import json
+    import re
+    return json.loads(re.search(r"new=\[(\{.*?\})\]", said)[1])
+
+
+def _files(proj) -> dict:
+    return {p.name: p.read_bytes() for p in proj.iterdir() if p.is_file()}
+
+
+@pytest.mark.parametrize("name", ["deck (updated).pdf", "deck.pptx"])
+def test_a_file_that_is_open_elsewhere_is_seen_before_anything_is_saved(proj, monkeypatch, name):
+    """The deck was saved with the slide, and the answer said that it was not."""
+    import builtins
+    _add({**A, "after": 2}, name="deck.pdf")
+    was, real = _files(proj), builtins.open
+
+    def held(p, mode="r", *a, **k):
+        if str(p) == str(proj / name) and "+" in mode:
+            raise PermissionError(1, "in use", str(p))
+        return real(p, mode, *a, **k)
+    monkeypatch.setattr(builtins, "open", held)
+    said = _add({**F, "slide": 3}, fails=True)
+    assert f"Nothing was saved, because {name} could not be written. It may be open in another program" in said
+    assert _files(proj) == was
+    monkeypatch.setattr(builtins, "open", real)
+    _right_pages(proj, _add({**F, "slide": 3}), [])
+
+
+def test_a_disk_without_room_for_the_pdf_leaves_the_deck_as_it_was(proj, monkeypatch):
+    import shutil
+    _add({**A, "after": 2}, name="deck.pdf")
+    was, real = _files(proj), shutil.copyfile
+
+    def full(a, b, **k):
+        if str(b).startswith(str(proj)) and str(b).endswith(".pdf"):
+            real(a, b, **k)
+            raise OSError(28, "No space left on device", str(b))
+        return real(a, b, **k)
+    monkeypatch.setattr(shutil, "copyfile", full)
+    assert "Nothing was saved, because there was no room for deck (updated).pdf." in _add({**B, "after": 6}, fails=True)
+    assert _files(proj) == was
+
+
+@pytest.mark.parametrize("new, alone", [({**B, "after": 1}, {"slide": 2, "after": 1}), ({**F, "slide": 3}, {"slide": 3, "after": 2}), ({"slide": 3, "after": 5}, {"slide": 5, "after": 4})],
+                         ids=["new", "made again", "moved"])
+@pytest.mark.parametrize("same", [True, False], ids=["the same again", "the PDF alone"])
+def test_when_the_pdf_fails_all_the_same_the_answer_is_true_and_asking_again_makes_it(proj, monkeypatch, new, alone, same):
+    import os
+    _add({**A, "after": 2}, name="deck.pdf")
+    _hide(proj, 5)
+    was, real = _files(proj), os.replace
+
+    def held(a, b, **k):
+        if str(b).endswith(".pdf"):
+            raise PermissionError(13, "in use", str(b))
+        return real(a, b, **k)
+    monkeypatch.setattr(os, "replace", held)
+    said = _add(new)
+    assert "deck.pptx is saved and can be edited in PowerPoint, but deck (updated).pdf could not be written, so it still shows the slides as they were." in said, said
+    assert "Saved: " in said and "(updated)" not in said.split("Tell the user")[0] and "is the same as a PDF" not in said and "not saved" not in said
+    now = _files(proj)
+    assert now["deck.pptx"] != was["deck.pptx"] and {**now, "deck.pptx": 0} == {**was, "deck.pptx": 0}
+    assert _alone(said) == alone
+    monkeypatch.setattr(os, "replace", real)
+    if same and "title" not in new:                      # its number is another slide's now
+        return
+    slides = list(Presentation(str(proj / "deck.pptx")).slides)
+    words, hidden = [DA._texts(s) for s in slides], [i for i, s in enumerate(slides, 1) if s._element.get("show") == "0"]
+    said = _add(new if same else alone)
+    _right_pages(proj, said, hidden)
+    assert [DA._texts(s) for s in Presentation(str(proj / "deck.pptx")).slides] == words
+    assert sorted(_files(proj)) == sorted(was), said     # under the same name
+    if not same:
+        assert "so the deck was not changed" in said and "is the same as a PDF" in said and "Slide 3" not in said, said
+    assert "Nothing to add" in _add(alone)               # and then there is nothing left to do
+    _add({**B, "title": "One more", "after": 0})
+    assert sorted(_files(proj)) == sorted(was)

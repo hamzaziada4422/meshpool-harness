@@ -4186,10 +4186,24 @@ def _beside(ends: str, fits) -> Path | None:
 
 
 def _pdf_of(deck) -> Path | None:
-    """The PDF that add_slides made of this deck last, when it is there and nobody changed it since."""
+    """The PDF that add_slides made of this deck last, when it is there and nobody changed it since. It can be older than the deck."""
     from meshpool_harness import deck_add
-    made = deck_add.origin(deck)[1] if Path(deck).suffix.lower() == ".pptx" else ""
+    made = deck_add.origin(deck)[1] or deck_add.stale(deck) if Path(deck).suffix.lower() == ".pptx" else ""
     return _beside(".pdf", lambda q: deck_add.sha_of(q) == made) if made else None
+
+
+def _replaceable(p: Path) -> None:
+    """Raises the OSError that replacing this file would meet: open in another program (Windows), or locked. A file that is only read-only for
+    this person can be replaced elsewhere than on Windows, so that is not one."""
+    import errno
+    if not p.exists():
+        return
+    try:
+        with open(p, "r+b"):
+            pass
+    except OSError as e:
+        if os.name == "nt" or e.errno != errno.EACCES:
+            raise
 
 
 def _slides_list(rows: list) -> str:
@@ -4383,7 +4397,8 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                         raise
                     continue
                 there = [f'"{t}" is already there as slide {n}, so it was not added again.' for t, n in got.there]
-                if not got.places and not got.shifted:
+                only_pdf = not got.places and not got.shifted
+                if only_pdf and made:
                     one = got.there[0][1] if got.there else next(it.slide for it in items)
                     return (f"Nothing to add: {' '.join(there) or 'the slide stands there already.'}\nSaved: {deck}\nTell the user where it is. To change it, send it with "
                             f'"slide": {one} and the whole new content; to move it, new=[{{"slide": {one}, "after": <number>}}].'), False
@@ -4415,6 +4430,7 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
             pdf = then
         except PD.DeckError as e:
             return f"{e}" + (" Call add_slides once more." if e.again else ""), True
+        none_shown = len(got.hidden) == len(got.order)
         if got.hidden and page.is_file():                # a slide somebody hid is not handed on with the PDF
             try:
                 DA.only_seen(page, got.hidden)
@@ -4422,34 +4438,60 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                 swallowed(e, "office_mcp_server.add_slides")
                 page.unlink(missing_ok=True)
         has_pdf = page.is_file()
-        DA.remember(part, sha, DA.sha_of(page) if has_pdf else "", _chat())
         if stopped():
             return str(say("newslide.stopped", "Stopped, so no slide was added.")), True
         printed = bool(got.stuck and pdf and DA.prints(last or pdf, [(now if last else page, n) for page, now, n in got.stuck]))
         strange = _unknown_figures(items, f"{asked}\n{DA.words_of(part)}")
         stem = src.stem if is_pdf else src.stem.removesuffix(" (updated)")
         busy = bool(deck) and (not _in_project(deck) or bool(_open_in(deck)[0]))      # Undo can't put it back, or an app would write over it
-        if busy:
+        if busy and not only_pdf:                        # for the PDF alone, an open deck stays as it is
             out = _dest(None, f"{stem} (updated).pptx", ".pptx", False, exact=True)
         else:
             out = deck or _dest(None, f"{stem}.pptx", ".pptx", False, exact=True)
-        before = DA.origin(deck)[1] if deck else ""
-        old_pdf = _beside(".pdf", lambda q: DA.sha_of(q) == before) if before and not busy else None
-        page_out = (old_pdf or _dest(None, f"{stem} (updated).pdf", ".pdf", False, exact=True)) if has_pdf else None
+        old_pdf = _pdf_of(deck) if deck else None        # as the deck was before
+        mine = old_pdf if not busy or only_pdf else None
+        page_out = (mine or _dest(None, f"{stem} (updated).pdf", ".pdf", False, exact=True)) if has_pdf else None
+        older, unmarked, no_pdf = DA.sha_of(mine) if mine else "", part.read_bytes(), None
+        DA.remember(part, sha, DA.sha_of(page) if has_pdf else "", _chat(), older)
+        waits, at = {}, out
         try:
-            for one, to in ((part, out), (page, page_out)):
-                if to is None:
-                    continue
-                wait = to.with_name(f".{to.stem[:80]}.{os.getpid()}.{threading.get_ident()}.part{to.suffix}")
+            for one, to in ((None if only_pdf and busy else part, out), (page, page_out)):
+                if one is not None and to is not None:
+                    at, waits[to] = to, to.with_name(f".{to.stem[:80]}.{os.getpid()}.{threading.get_ident()}.part{to.suffix}")
+                    shutil.copyfile(one, waits[to])
+            for at in waits:                         # before the first of the two is replaced
                 try:
-                    shutil.copyfile(one, wait)
-                    os.replace(wait, to)             # whole, or not there
-                finally:
-                    wait.unlink(missing_ok=True)
+                    _replaceable(at)
+                except OSError as e:
+                    swallowed(e, "office_mcp_server.add_slides")
+                    return str(say("newslide.locked", f"Nothing was saved, because {at.name} could not be written. It may be open in another program: close it there, then "
+                                   "ask again.", name=at.name)), True
+            for at, wait in waits.items():
+                try:
+                    os.replace(wait, at)             # whole, or not there
+                except OSError as e:
+                    if at != page_out:
+                        raise
+                    swallowed(e, "office_mcp_server.add_slides")
+                    no_pdf, page_out = page_out, None
+            if no_pdf and out in waits:              # the deck is saved: it must not say that it has this PDF
+                part.write_bytes(unmarked)
+                DA.remember(part, sha, "", _chat(), older)
+                try:
+                    shutil.copyfile(part, waits[out])
+                    os.replace(waits[out], out)
+                except OSError as e:
+                    swallowed(e, "office_mcp_server.add_slides")
         except OSError as e:
             swallowed(e, "office_mcp_server.add_slides")
+            if at == page_out:
+                return str(say("newslide.no_room", f"Nothing was saved, because there was no room for {at.name}. Check that the disk is not full and that the folder can be "
+                               "written to, then ask again.", name=at.name)), True
             return str(say("convert.no_room", f"The deck was not saved: {out.name} could not be written. Check that the disk is not full, that the folder can "
                            "be written to and that the file is not open in another program.", name=out.name)), True
+        finally:
+            for wait in waits.values():
+                wait.unlink(missing_ok=True)
     # ---- what is said
     fresh = [n for n in got.places if n not in got.again]
     title = got.titles
@@ -4470,7 +4512,10 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
     went = sorted(n for n in got.shifted if n not in got.again)
     if went:
         lines.append(f"Moved in {out.name}: now slide{'s' if len(went) != 1 else ''} {', '.join(map(str, went))}")
-    lines += [f"Saved: {out}"] + ([f"Saved: {page_out}"] if page_out else []) + there
+    if only_pdf:
+        lines += there or ["The slide stands there already, so the deck was not changed."]
+        there = []
+    lines += ([] if only_pdf else [f"Saved: {out}"]) + ([f"Saved: {page_out}"] if page_out else []) + there
     for which, one, more in ((sorted(fresh), ("newslide.one", 'Slide {page}, "{title}", is new.'), ("newslide.more", "Slides {pages} are new.")),
                              (sorted(n for n in got.again if n not in got.shifted), ("newslide.again", 'Slide {page}, "{title}", has the new content.'),
                               ("newslide.again_more", "Slides {pages} have the new content.")),
@@ -4485,11 +4530,11 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
         tell.append(say("newslide.differ", f"The words on these other slides are not all as they were, so look at them: {PD._pages(differ)}.", pages=PD._pages(differ)))
     if off:
         tell.append(say("newslide.totals", f"The number of slides printed beside the page number is not right on these slides, so correct it there: {PD._pages(off)}.", pages=PD._pages(off)))
-    elif differ == [] and (got.moved or any(at + 1 not in got.places for at in got.numbers)):
+    elif differ == [] and not only_pdf and (got.moved or any(at + 1 not in got.places for at in got.numbers)):
         tell.append(say("newslide.numbers", "On the other slides only the page numbers changed."))
-    elif differ == []:
+    elif differ == [] and not only_pdf:
         tell.append(say("newslide.others", "The other slides are as they were."))
-    for n, stale in sorted(got.lists.items()):
+    for n, stale in sorted(got.lists.items()) if not only_pdf else ():
         tell.append(say("newslide.list", f"Slide {n} lists the slides with their page numbers, and that list was not changed, so it is not right any more.", page=str(n)))
         lines.append(f"The list on slide {n} was not changed." + "".join(f' "{t[:80]}" has {a} there and is {b} now.' for t, a, b in stale) +
                      (" The new slides are not in it." if fresh else "") + " Offer the user to put it right with edit_office_file.")
@@ -4498,9 +4543,19 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                         deck=out.name, pdf=page_out.name))
     elif page_out:
         tell.append(say("newslide.files", f"{out.name} can be edited in PowerPoint, and {page_out.name} is the same as a PDF.", deck=out.name, pdf=page_out.name))
+    elif no_pdf and old_pdf:
+        tell.append(say("newslide.old_pdf", f"{out.name} is saved and can be edited in PowerPoint, but {no_pdf.name} could not be written, so it still shows the slides as they "
+                        "were. It may be open in another program: close it there, then ask for the PDF again.", deck=out.name, pdf=no_pdf.name))
+    elif no_pdf:
+        tell.append(say("newslide.pdf_failed", f"{out.name} is saved and can be edited in PowerPoint, but its PDF, {no_pdf.name}, could not be written. Check that the disk is not "
+                        "full and that the folder can be written to, then ask for the PDF again.", deck=out.name, pdf=no_pdf.name))
+    elif none_shown:
+        tell.append(say("newslide.none_shown", f"{out.name} can be edited in PowerPoint. All its slides are hidden, so no PDF is made of it.", deck=out.name))
+        if old_pdf:
+            tell.append(say("newslide.none_shown_old", f"{old_pdf.name} is the old one and still shows the slides.", pdf=old_pdf.name))
     else:
         tell.append(say("newslide.no_pdf", f"{out.name} can be edited in PowerPoint. Its PDF could not be made this time; ask for it once more.", deck=out.name))
-    if busy:
+    if busy and not only_pdf:
         tell.append(say("newslide.copy", "It is a copy; the deck you had is unchanged."))
     if got.plain:
         tell.append(say("newslide.plain", "The look of the other pages could not be taken over, so the new slide is plain."))
@@ -4521,6 +4576,9 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
         said = PD._words(first.pages, *([now.get(n, n) for n in x] for x in (first.pictures, first.scans, first.wordless, first.unsure)))
         tell += [x for x in (said, convert_notes.left_out(src, "pptx")) if x]
     lines.append(f"Tell the user: {join(' ', tell)}")
+    if not page_out and not none_shown:
+        one = min([*got.places, *got.shifted, *(n for _, n in got.there), *got.ours])
+        lines.append(f'For the PDF alone, once the user asks for it: call add_slides with this deck and new=[{{"slide": {one}, "after": {one - 1}}}]. That changes no slide.')
     for n, why in faults.items():
         lines.append(f'Slide {n} is not good yet: {why}. Send it again with "slide": {n} and shorter words or fewer figures; it takes the place of this one.')
     if strange and not faults:

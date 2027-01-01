@@ -1955,6 +1955,17 @@ def origin(deck) -> tuple:
         return "", ""
 
 
+def stale(deck) -> str:
+    """The sha of the PDF made from it before its last change, when that change has no PDF: it could not be written, or no slide is shown."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(deck) as z:
+            m = re.search(rf"{FROM}[0-9a-f]{{40}}::([0-9a-f]{{40}})".encode(), z.read("docProps/core.xml"))
+        return m[1].decode() if m else ""
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return ""
+
+
 def mark_of(chat: str) -> str:
     """A chat as it is written into a deck: a short hash, "" for a run outside a chat."""
     return hashlib.sha1(chat.encode()).hexdigest()[:12] if chat else ""
@@ -1971,8 +1982,8 @@ def chat_of(deck) -> str:
         return ""
 
 
-def remember(deck: Path, pdf_sha: str, made_sha: str = "", chat: str = "") -> None:
-    """Write it into the file's own properties, and on each slide the words it has in this PDF. The properties by hand: LibreOffice names that part in a way python-pptx doesn't know, and it
+def remember(deck: Path, pdf_sha: str, made_sha: str = "", chat: str = "", older: str = "") -> None:
+    """Write it into the file's own properties, and on each slide the words it has in this PDF. older: without a new PDF, the one that stands there still. The properties by hand: LibreOffice names that part in a way python-pptx doesn't know, and it
     would add a second one of the same name, which PowerPoint takes for a damaged file."""
     import io
     import zipfile
@@ -1993,7 +2004,7 @@ def remember(deck: Path, pdf_sha: str, made_sha: str = "", chat: str = "") -> No
         root = etree.fromstring(z.read(name))
         el = root.find(tag)
         el = etree.SubElement(root, tag) if el is None else el
-        el.text = f"{FROM}{pdf_sha}" + (f":{made_sha}" if made_sha else "") + (f"#{mark_of(chat)}" if chat else "")
+        el.text = f"{FROM}{pdf_sha}" + (f":{made_sha}" if made_sha else f"::{older}" if older else "") + (f"#{mark_of(chat)}" if chat else "")
         with zipfile.ZipFile(deck, "w", zipfile.ZIP_DEFLATED) as out:
             for n, i in infos.items():
                 out.writestr(i, etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True) if n == name else z.read(i))
