@@ -1605,6 +1605,11 @@ def _not_as_read(p: Path) -> str:
             "something else now. Read it again with read_document, then give the steps for what it holds now.")
 
 
+def _saved_meanwhile(p: Path) -> str:
+    return (f"Did not change {p.name}: it was saved from somewhere else while this change was being written, twice. That save "
+            "stands and nothing of this change is in the file. Read it again and make the change once more.")
+
+
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
                   ocr: str | None = None, range: str | None = None):  # noqa: A002 - the argument the model sends
     from meshpool_harness import seen_files as SF
@@ -3079,7 +3084,9 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         return _edit_office_file(path, operations, output, in_place)
 
 
-def _edit_office_file(path: str, operations: list, output: str | None, in_place: bool | None):
+def _edit_office_file(path: str, operations: list, output: str | None, in_place: bool | None, again: bool = False):
+    """again: the second and last try, after a save from somewhere else during the first."""
+    import copy
     import shutil
     from meshpool_harness import seen_files as SF
     from meshpool_harness.agent import word_edit as WE
@@ -3106,6 +3113,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
+    found, given = SF.stamp(p), copy.deepcopy(operations)
     other = _not_as_read(p)
     if other and any(_by_address(o, ext) for o in operations):
         return other, True
@@ -3123,6 +3131,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     # Read from the source and write a part file next to `out`, moved into place only once it is whole: a failed
     # edit leaves no half-made copy behind, and a failed in-place save never truncates the user's file.
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
+    there = SF.stamp(out)
     done, errors, broken = [], list(misfits), []
     kept: list = []                                          # results LibreOffice cannot calculate (xl_keep)
     was = p.read_bytes() if ext in (".xlsx", ".xlsm") else None
@@ -3380,6 +3389,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         if out == p:
             shutil.copymode(p, part)                         # in place: the file keeps its permissions
         now = SF.now(part)
+        if (SF.stamp(p), SF.stamp(out)) != (found, there):   # writing 20,000 rows takes seconds: a colleague saved meanwhile
+            part.unlink(missing_ok=True)
+            return (_saved_meanwhile(out), True) if again else _edit_office_file(path, given, output, in_place, True)
         os.replace(part, out)
         if known:
             _seen(out, "wrote", now)
@@ -4156,7 +4168,7 @@ def _edit_in_place(path: str, exts: tuple, fn, create: bool = False):
         return _edit_alone(path, exts, fn, create)
 
 
-def _edit_alone(path: str, exts: tuple, fn, create: bool):
+def _edit_alone(path: str, exts: tuple, fn, create: bool, again: bool = False):
     import shutil
 
     from meshpool_harness import seen_files as SF
@@ -4165,6 +4177,7 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool):
         return f"This works on {' and '.join(exts)} files.", True
     if not p.exists() and not (create and _in_project(p)):
         return f"File not found: {p}", True
+    found = SF.stamp(p)
     other = _not_as_read(p)                          # all of these go by a cell's or a slide's place
     if other:
         return other, True
@@ -4189,6 +4202,9 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool):
         if out == p and p.exists():
             shutil.copymode(p, part)                 # in place: the file keeps its permissions
         now = SF.now(part)
+        if SF.stamp(p) != found:                     # saved from somewhere else meanwhile: once more on that file
+            part.unlink(missing_ok=True)
+            return (_saved_meanwhile(p), True) if again else _edit_alone(path, exts, fn, create, True)
         os.replace(part, out)
         _seen(out, "wrote", now)
     except (ValueError, KeyError, TypeError) as e:
@@ -4771,12 +4787,16 @@ def _in_place(fn, kw: dict):
     src = Path(kw["path"])
     tmp = src.with_name(f".{src.stem}.meshpool-update{src.suffix}")
     kw["output"] = str(tmp)
+    from meshpool_harness import seen_files as SF
+    found = SF.stamp(src)
     try:
         text, failed = fn(**kw)
         if failed:
             return text, True
         if not tmp.is_file():
             return str(text) + "\nNothing was written; the deck is unchanged.", True
+        if SF.stamp(src) != found:
+            return f"Did not change {src.name}: it was saved from somewhere else while this ran. Read it again and run this once more.", True
         mine = not _not_as_read(src)
         os.replace(tmp, src)
         if mine:

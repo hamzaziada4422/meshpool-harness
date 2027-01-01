@@ -172,3 +172,63 @@ def test_a_restarted_server_still_knows_and_the_note_goes_with_the_chat(shared):
     assert not SF.changed("ines", f)
     S.read_document(str(f))
     assert list(SF.seen("ines")) == [str(f)] and SF.seen("ines")[str(f)]["how"] == "read"
+
+
+# ---- a save while the edit is being written ----------------------------------------------------------------------------------
+def while_written(monkeypatch, name: str, save, times: int = 1) -> list:
+    """The colleague saves at one fixed point: the change is worked out, and not yet in the file."""
+    done, real = [], getattr(openpyxl.Workbook, name)
+
+    def slow(self, to, *a, **k):
+        real(self, to, *a, **k)
+        if ".part" in str(to) and len(done) < times:
+            done.append(to)
+            monkeypatch.setattr(openpyxl.Workbook, name, real)
+            save()
+            monkeypatch.setattr(openpyxl.Workbook, name, slow)
+    monkeypatch.setattr(openpyxl.Workbook, name, slow)
+    return done
+
+
+def drinks(wb):
+    wb["Guests"]["B2"] = 99
+
+
+@pytest.mark.parametrize("edit", [
+    lambda f: S.edit_office_file(str(f), [{"op": "set_cell", "sheet": "Costs", "cell": "B2", "value": 1}]),
+    lambda f: S.write_cells(str(f), "Costs", [{"ref": "B2", "value": 1}]),
+])
+def test_a_save_while_the_edit_is_written_keeps_both(shared, monkeypatch, edit):
+    f = budget(shared)
+    hit = while_written(monkeypatch, "save", lambda: colleague(f, drinks))
+    said, bad = edit(f)
+    wb = openpyxl.load_workbook(f)
+    assert hit and not bad and "Changed" in said
+    assert (wb["Costs"]["B2"].value, wb["Guests"]["B2"].value) == (1, 99)
+    assert not list(shared.glob(".*part*"))
+
+
+def test_a_row_put_in_meanwhile_or_a_second_save_leaves_his_file_alone(shared, monkeypatch):
+    f = budget(shared)
+    S.read_document(str(f))
+    while_written(monkeypatch, "save", lambda: colleague(f))
+    said, bad = S.edit_office_file(str(f), RENT)
+    assert bad and "Read it again" in said and rows(f)["Van"] == [850, 850, 910]
+    f = budget(shared, "Other.xlsx")
+    while_written(monkeypatch, "save", lambda: colleague(f, drinks), times=2)
+    said, bad = S.edit_office_file(str(f), RENT)
+    assert bad and said.startswith("Did not change Other.xlsx") and "twice" in said
+    assert rows(f)["Rent"] == [1900] * 3 and openpyxl.load_workbook(f)["Guests"]["B2"].value == 99
+
+
+def test_the_stored_results_are_not_put_over_a_newer_save(shared, monkeypatch):
+    f = budget(shared)
+
+    def slow(*_a, **_k):
+        colleague(f, drinks)
+        return {("Costs", "E2"): 13450}
+    monkeypatch.setattr(XV, "_DONE", {})
+    monkeypatch.setattr(XV, "_compute", slow)
+    assert XV.fill(f) == 0
+    assert openpyxl.load_workbook(f)["Guests"]["B2"].value == 99
+    assert not list(shared.glob("*meshpool-*"))
