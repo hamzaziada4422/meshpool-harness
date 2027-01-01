@@ -299,6 +299,30 @@ def test_a_change_made_with_the_edit_tool_is_not_written_over_by_the_script(tmp_
     assert _rent(tmp_path / "Plan (2).xlsx") == 1400 and len(list(tmp_path.glob("*.xlsx"))) == 2
 
 
+def test_cells_written_with_write_cells_stay_too(tmp_path, monkeypatch, capsys):
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.chdir(tmp_path)
+    _book().save(tmp_path / "Plan.xlsx")
+    said, bad = S.write_cells(str(tmp_path / "Plan.xlsx"), "Plan", [{"ref": "F31", "value": "HELLO"}])
+    assert not bad, said
+    _book(1300).save(tmp_path / "Plan.xlsx")
+    assert load_workbook(tmp_path / "Plan.xlsx")["Plan"]["F31"].value == "HELLO" and _rent(tmp_path / "Plan (2).xlsx") == 1300
+
+
+def test_a_title_with_the_words_of_the_mark_is_no_mark(tmp_path, monkeypatch):
+    from openpyxl import Workbook
+
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.chdir(tmp_path)
+    wb = Workbook()
+    wb.properties.title = "meshpool sheet.py"
+    wb.save(tmp_path / "Plan.xlsx")
+    S.edit_office_file(str(tmp_path / "Plan.xlsx"), [{"op": "set_cell", "sheet": "Sheet", "cell": "A1", "value": 1}], in_place=True)
+    assert load_workbook(tmp_path / "Plan.xlsx").properties.title == "meshpool sheet.py"
+    _book().save(tmp_path / "Plan.xlsx")
+    assert load_workbook(tmp_path / "Plan.xlsx")["Sheet"]["A1"].value == 1
+
+
 @pytest.mark.parametrize("ours", [True, False])
 def test_the_edit_tool_writes_its_mark_only_beside_that_of_sheet_py(ours, tmp_path, monkeypatch):
     """A file of the person gets no property, and what they wrote into the properties stays."""

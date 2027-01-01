@@ -1384,8 +1384,8 @@ def _free(path, theirs=None):
                 about = z.read("docProps/core.xml").decode("utf-8", "replace")
         except (OSError, KeyError, zipfile.BadZipFile):
             about = ""
-        if (not theirs or p.resolve() != theirs.resolve()) and MADE in about and not re.search(r"lastModifiedBy>\s*[^<\s]", about):
-            if f"{MADE}, changed since" not in about:
+        if (not theirs or p.resolve() != theirs.resolve()) and (mark := re.search(rf"identifier(?:\s[^>]*)?>{MADE}[^<]*<", about)) and not re.search(r"lastModifiedBy>\s*[^<\s]", about):
+            if f">{MADE}, changed since<" not in mark[0]:
                 break
             changed = changed or p == path
         p, n = path.with_name(f"{path.stem} ({n}){path.suffix}"), n + 1

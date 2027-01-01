@@ -2219,6 +2219,10 @@ def _slow(tool: str, fn, path: str, **kw):
         j = _SLOW.get(key)
         if j is not None and tool in _ENDS and _ended(j):      # asked again after Stop: that work is over, a new one begins
             j = None
+        elif j is not None and _ended(j):                      # work that Stop doesn't end at once: what it stopped at is over, what still runs goes on for the new call
+            j = None if j["event"].is_set() and j["result"] == (STOPPED, True) else j
+            if j is not None:
+                j["by"].clear()
         same = j is not None and j.get("kw") == kw
         if j is None:
             j = {"event": threading.Event(), "result": None, "started": time.time(), "progress": "", "polls": 0,
@@ -2405,6 +2409,7 @@ def _into_theirs_now(path: str, into: str, at: int = 0, map: dict | None = None,
     """The statements of a report in the user's own workbook (engines.sheets.new_report.bring_in): a copy, never the file itself."""
     from engines.sheets import new_report as NR, scanned
     from meshpool_harness import offline as _OFF, xl_values
+    from meshpool_harness.agent.mcp_stdio import Stopped
     q = Path(into)
     if path.strip():
         path, why = _fetched(path)
@@ -2419,6 +2424,8 @@ def _into_theirs_now(path: str, into: str, at: int = 0, map: dict | None = None,
             return why, True
         try:
             fins = [scanned.read_financials(p, pages=pages)]
+        except Stopped:
+            raise
         except Exception as e:  # noqa: BLE001
             return _err(e, "read_financials", f"Could not read the statements in {p.name}: "), True
     elif not company.strip():
@@ -2439,6 +2446,8 @@ def _into_theirs_now(path: str, into: str, at: int = 0, map: dict | None = None,
             dest.unlink()
     except ValueError as e:                             # a file that can't be filled: one sentence for the user
         return str(e), True
+    except Stopped:
+        raise
     except Exception as e:  # noqa: BLE001
         return _err(e, "fetch_financials", f"Could not bring the report into {q.name}: "), True
     said = "\n".join(f"- {n}" for n in got["notes"])
@@ -2986,14 +2995,16 @@ def _part_of(out: Path) -> Path:
 def _worked_on(part: Path) -> None:
     """Says in a workbook that a script wrote with sheet.py that it was changed since: the script would write over the change when it runs again."""
     import zipfile
-    core, made = "docProps/core.xml", b">meshpool sheet.py<"
+    core = "docProps/core.xml"
     with zipfile.ZipFile(part) as z:
-        if core not in z.namelist() or made not in z.read(core):
+        was = z.read(core) if core in z.namelist() else b""
+        now = re.sub(rb"(identifier(?:\s[^>]*)?>meshpool sheet\.py)<", rb"\1, changed since<", was)
+        if now == was:
             return
         parts = [(i, z.read(i)) for i in z.infolist()]
     with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
         for i, data in parts:
-            z.writestr(i, data.replace(made, b">meshpool sheet.py, changed since<") if i.filename == core else data)
+            z.writestr(i, now if i.filename == core else data)
 
 
 def _carry_into(original: bytes, wb, part, same_kind: bool = True, settled: bool = False):
@@ -4583,6 +4594,8 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool):
                 out = _free(p.with_name(f"{p.stem} (edited){p.suffix}"))
                 part = _part_of(out)
                 os.replace(made, part)
+        if p.exists() and p.suffix.lower() in (".xlsx", ".xlsm"):
+            _worked_on(part)
         if out == p and p.exists():
             shutil.copymode(p, part)                 # in place: the file keeps its permissions
         os.replace(part, out)

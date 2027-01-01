@@ -117,3 +117,50 @@ def test_the_cases_of_a_workbook_end_with_their_programs(tmp_path, monkeypatch):
     t.join(10)
     assert said and "stopped" in said[0][0].lower(), said
     assert [p.name for p in tmp_path.glob("*.xlsx")] == ["shop.xlsx"]
+
+
+def test_a_report_stopped_on_its_way_into_a_workbook_begins_anew(tmp_path, monkeypatch):
+    """fetch_financials with `into`: the first answer after Stop was an error with a line of code in it. Work that is still reading goes on for the new call."""
+    import report_pages as P
+    from openpyxl import Workbook
+
+    from engines.sheets import scanned
+    d = tmp_path / "chat"
+    d.mkdir()
+    (d / "AR.pdf").write_bytes(b"%PDF-1.4 invented")
+    wb = Workbook()
+    for row in (["Results"], ["EGP thousand"], ["Line", 2024, 2025], ["Net sales", 11300], ["Cost of sales", -6900]):
+        wb.active.append(row)
+    wb.save(d / "ours.xlsx")
+    go, reads = threading.Event(), []
+
+    def read(p, pages=None, **k):
+        reads.append(1)
+        go.wait(20)
+        return P.report(str(p), (2025, 2024), [("Net sales", 11500, 11300), ("Cost of sales", -7200, -6900), ("Gross profit", 4300, 4400)], None)
+    monkeypatch.setattr(scanned, "read_financials", read)
+    monkeypatch.setattr(O, "_not_a_report", lambda p: "")
+    t, ev, said = _call("fetch_financials", d, path="AR.pdf", into="ours.xlsx")
+    _until(lambda: reads)
+    ev.set()                                                                    # Stop, while the scan is being read
+    t2, _, again = _call("fetch_financials", d, path="AR.pdf", into="ours.xlsx")
+    time.sleep(0.5)
+    go.set()
+    t2.join(30)
+    assert again and not again[0][1] and "Stopped" not in again[0][0] and "filled" in again[0][0] and len(reads) == 1, (again, reads)
+
+
+def test_a_report_that_was_stopped_says_so_in_plain_words(tmp_path, monkeypatch):
+    from engines.sheets import new_report, scanned
+    (tmp_path / "AR.pdf").write_bytes(b"%PDF-1.4")
+    (tmp_path / "ours.xlsx").write_bytes(b"x")
+    monkeypatch.setattr(O, "_not_a_report", lambda p: "")
+    monkeypatch.setattr(O, "_resolve", lambda p, **k: tmp_path / str(p).rsplit("/", 1)[-1])
+    monkeypatch.setattr(O, "_readable", lambda p: True)
+    monkeypatch.setattr(scanned, "read_financials", lambda *a, **k: None)
+
+    def stop(*a, **k):
+        raise mcp_stdio.Stopped
+    monkeypatch.setattr(new_report, "bring_in", stop)
+    with pytest.raises(mcp_stdio.Stopped):                                      # _slow makes the sentence of it
+        O._into_theirs_now("AR.pdf", str(tmp_path / "ours.xlsx"), filename="o.xlsx")
