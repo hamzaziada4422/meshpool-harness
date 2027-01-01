@@ -1267,6 +1267,9 @@ class Checkpoints:
                 swallowed(e, "checkpoints.tool")
             return
         known = set() if "__" in name else SF.as_noted(chat)          # the office tools keep for themselves what they read and wrote
+        from meshpool_harness.core import permrules as PR
+        if any(PR.leaves_running(c) for c in PR.commands_of(name, args)):
+            self.goes_on()
         said = SF.told(args, self.root) if known else ""              # before it runs: a script may delete itself
         w = self._begin_window()
         try:
@@ -1401,11 +1404,11 @@ class Checkpoints:
     def others_saved(self, path) -> bool:
         """Somebody else (a colleague, a sync program) saved this file during the open turn: no step of the turn wrote what stands in
         it. The checks at the end went by the time alone, and told the model to repair a colleague's deck. False when it cannot be
-        told (no turn open, Undo off, scan mode, a program in the background): the time decides then."""
+        told (no turn open, Undo off, scan mode, a program in the background or one a command left running): the time decides then."""
         rel = _rel_in_root(self.root, path)
         with self._lk:
             t = self._open_turn()
-            if t is None or not rel or self.disabled or self.mode != "journal" or getattr(self, "_bg", None) is not None:
+            if t is None or not rel or self.disabled or self.mode != "journal" or getattr(self, "_bg", None) is not None or t.get("goes_on"):
                 return False
             try:
                 now = _hashed(self._value_of(rel, _ignore_rules(self.root), store=False))
@@ -1484,6 +1487,14 @@ class Checkpoints:
             self._bg_count += 1
             if self._bg_count == 1:
                 self._bg = self._begin_window()
+
+    def goes_on(self) -> None:
+        """A command of the open turn left a program running that may save files later. For others_saved only: what Undo books
+        stays as it is, so it never takes back what somebody else saved meanwhile."""
+        with self._lk:
+            t = self._open_turn()
+            if t is not None and not t.get("goes_on"):
+                t["goes_on"] = self._dirty = True
 
     def window_close(self) -> None:
         with self._lk:

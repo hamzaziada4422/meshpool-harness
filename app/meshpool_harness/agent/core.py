@@ -11080,6 +11080,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             out += self._ci_after(name, args, t0)      # a push or workflow run: its GitHub Actions runs, waited for
         if cp_on and ok and not denied and "Call office_job_status with this id" in out:
             cp.window_open()                            # the engine goes on building: its files land later this turn
+        if cp_on and not denied and "[the command finished but left a background process running" in out:
+            cp.goes_on()                                # a script started it: the command itself doesn't say so
         out += self._lookup_note(name, args)
         if ok and not denied:
             out += self._image_note(name, args, out, t0)

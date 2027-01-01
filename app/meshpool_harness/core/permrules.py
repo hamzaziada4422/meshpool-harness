@@ -896,6 +896,20 @@ def _shell_text(cmd: str) -> str:
     return out + cmd[at:]
 
 
+_LEAVES = re.compile(r"(?<![\w./-])(?:nohup|setsid|disown|start-job|start-threadjob)(?![\w./-])"
+                     r"|(?:(?<![\w./-])start-process|(?:^|[;&|({\n])\s*start(?:\.exe)?)(?=\s)(?![^;|\n]*\s[-/]wait\b)", re.I)
+
+
+def leaves_running(cmd: str) -> bool:
+    """A program of this command may go on after the command is over: `make.py &`, nohup, setsid, disown, start, Start-Process,
+    Start-Job, also in a shell of its own. An & between two commands of cmd, in a quote or in Python code leaves nothing."""
+    for script, win in _inner_scripts(_shell_text(cmd)):
+        text = _scan(script)[0]
+        if _LEAVES.search(text) or re.search(r"&[ \t]*(?:\n|$)" if win else r"(?<![&>|<])&(?![&>])", re.sub(r"&&", "  ", text)):
+            return True
+    return False
+
+
 # A line that only names a program or asks its version, whole: nothing in it runs but the looking up.
 _ONLY_ASKS = re.compile(r"\s*(?:(?:ba|z|da|k)?sh\s+-c\s+(?P<q>['\"]))?\s*(?:(?:which|type|whereis|command\s+-v)\s+[\w.-]+|[\w./-]+\s+--version)\s*(?(q)(?P=q))\s*")
 

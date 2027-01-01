@@ -242,6 +242,62 @@ def test_a_deck_of_the_turn_itself_is_checked_as_before(chat, how):
     assert "Plan.pptx slide 1" in told and gate == ["Plan.pptx"]
 
 
+@pytest.mark.parametrize("cmd", [
+    "(sleep 2; python make.py Plan.pptx) >/dev/null 2>&1 & echo started", "python make.py Plan.pptx &", "nohup python make.py > log.txt 2>&1",
+    "setsid python make.py", "python make.py & disown", "bash -lc 'python make.py &'", "cat > make.py <<'PY'\nx = 1\nPY\npython make.py &",
+    'cmd /c start "" python make.py', 'start "" /b python make.py', "powershell -Command \"Start-Process python -ArgumentList make.py\"",
+    "pwsh -c \"Start-Job { python make.py }\"", "$p = Start-Process python make.py -PassThru"])
+@pytest.mark.parametrize("tool", ["bash", "exec_command", "bash_many", "shell"])
+def test_a_deck_that_a_program_left_running_saves_later_is_checked(chat, cmd, tool):
+    t0, cp = _begin(chat), chat.a.checkpoint
+    with cp.tool(tool, {"bash": {"command": cmd}, "exec_command": {"cmd": cmd}, "bash_many": {"commands": ["ls", cmd]},
+                        "shell": {"command": ["bash", "-lc", cmd]}}[tool]):
+        pass
+    with cp.tool("bash", {"command": "ls"}):
+        pass
+    _off_slide(chat.root / "Plan.pptx")
+    told, gate = _faults(chat, t0)
+    assert "Plan.pptx slide 1" in told and gate == ["Plan.pptx"]
+    cp.end_turn()
+    assert not cp.turns()[0]["changed"]                # Undo still leaves it alone: it may be somebody else's
+    t0 = _begin(chat)                                  # the next turn starts anew
+    _off_slide(chat.root / "Orda pitch.pptx")
+    assert "Orda pitch.pptx" not in _faults(chat, t0)[1]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell commands")
+@pytest.mark.parametrize("cmd", ["(sleep 1.5; cp made.bin Plan.pptx) >/dev/null 2>&1 & echo started", "sh start.sh"])
+def test_a_deck_that_lands_between_two_steps_is_checked(chat, cmd):
+    import json
+    _off_slide(chat.root / "made.pptx")
+    (chat.root / "made.pptx").rename(chat.root / "made.bin")
+    (chat.root / "start.sh").write_text("(sleep 1.5; cp made.bin Plan.pptx) &\necho started\n")          # the command doesn't say it
+    t0 = _begin(chat)
+    for c in (cmd, "ls"):
+        out = chat.a._run_tool_raw({"id": c, "function": {"name": "shell", "arguments": json.dumps({"command": ["bash", "-c", c]})}})
+        assert "ERROR" not in out and (c == "ls" or "started" in out), out
+    assert not (chat.root / "Plan.pptx").exists()
+    for _ in range(100):
+        if (chat.root / "Plan.pptx").exists():
+            break
+        time.sleep(0.05)
+    time.sleep(0.2)
+    told, gate = _faults(chat, t0)
+    assert "Plan.pptx slide 1" in told and gate == ["Plan.pptx"]
+
+
+@pytest.mark.parametrize("cmd", [
+    "python make.py 2>&1 | tail -3 && ls &> log.txt", "echo 'R & D'; grep \"a & b\" notes.txt", "cat nohup.out", "npm start", "ls |& cat",
+    "python - <<'PY'\nd = df[(df.a > 1) & (df.b < 2)]\nPY", 'cmd /c "dir & type a.txt"', "powershell -Command \"& python make.py\"",
+    "start /wait python make.py", "powershell -Command \"Start-Process python make.py -Wait\""])
+def test_a_command_that_leaves_nothing_running_keeps_a_colleagues_deck_out(chat, cmd):
+    t0 = _begin(chat)
+    with chat.a.checkpoint.tool("bash", {"command": cmd}):
+        pass
+    _off_slide(chat.root / "Orda pitch.pptx")
+    assert _faults(chat, t0) == ("", [])
+
+
 def test_a_deck_only_renamed_or_changed_by_somebody_after_the_turn_wrote_it_is_left(chat):
     _off_slide(chat.root / "Old.pptx")
     os.utime(chat.root / "Old.pptx", (1, 1))
