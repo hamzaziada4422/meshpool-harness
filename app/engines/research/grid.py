@@ -218,10 +218,10 @@ def _in_which_scale(answer: str, quote: str, question: str) -> str:
     """The question about an amount of money without a scale, where the words it quotes state one apart from it ("in EGP thousand"). It may stand in that
     scale, and it may be a figure a share, which such a heading leaves out: nothing in the words tells, so the answer is taken and asked about."""
     asked, named, got = W.money_unit(question), W.money_unit(answer), _scaled(digits(answer))
-    if len(got) != 1 or got[0].scale != 1 or got[0].unit in ("%", "x", "bps") or not (named or asked) or asked and asked[1] != 1 or _A_PER.search(f"{question} {answer} {quote}"):
+    if len(got) != 1 or got[0].scale != 1 or got[0].unit in ("%", "x", "bps") or not (named or asked) or _A_PER.search(f"{question} {answer} {quote}"):
         return ""
     there, alike = _numbers(quote), lambda s: abs(abs(s.value) - abs(got[0].value)) <= 1e-9 * abs(s.value)
-    if W.stated_scale(answer) != 1 or any(s.scale > 1 and same_number(got[0], s) for s in there) or not any(s.scale == 1 and alike(s) for s in there) or W.stated_scale(question) != 1 or (scale := _heading_scale(quote, True)) == 1:
+    if W.stated_scale(answer) != 1 or any(s.scale > 1 and same_number(got[0], s) for s in there) or not any(s.scale == 1 and alike(s) for s in there) or (scale := _heading_scale(quote, True)) == 1 or scale in (asked and asked[1], W.stated_scale(question)):
         return ""
     return f"{got[0].raw} is taken as it stands, and the words quoted give amounts in {({1e3: 'thousands', 1e6: 'millions', 1e9: 'billions'}).get(scale, f'units of {scale:,.0f}')}. Is this one in them too?"
 
@@ -590,6 +590,11 @@ def _scale_open(g: Grid) -> dict[tuple[int, int], str]:
     return {at: why for at, x in sorted(g.cells.items()) if x.state == "found" and (why := _in_which_scale(x.answer, x.quote, g.questions[at[1]].split("\n")[0]))}
 
 
+def _scale_word(why: str) -> str:
+    """What stands behind an answer whose scale is asked about: "EGP 1,250 (in thousands?)"."""
+    return f"in {re.search(r'give amounts in ([^.]+)', why)[1]}?"
+
+
 def _read(g: Grid, corpus: Corpus) -> dict[tuple[int, int], tuple]:
     """{(row, column): (value, format, unit, is it a date)} of the answers that are one figure or one date, each figure read as its file writes them. One whose scale is
     asked about is none yet: nothing is worked out from it."""
@@ -953,6 +958,7 @@ def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -
     for ref in [*ws[1], *S[1]]:
         ref.alignment = Alignment(wrap_text=True, vertical="top", horizontal=ref.alignment.horizontal)
         _put(ref.parent, 1, ref.column, ref.value)
+    unsure = _scale_open(g)
     opens = [(g.rows[i], heads[j], g.get(i, j).answer, why) for (i, j), why in _doubts(g, read).items()]
     for i, lab in enumerate(g.rows):
         name = _put(ws, i + 2, 1, lab)
@@ -980,6 +986,9 @@ def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -
             if fig:
                 x.number_format = _with_unit(fig[1], fig[2]) if own[j] else fig[1]
                 x.alignment = Alignment(vertical="top")
+            elif (i, j) in unsure:                                # the question stands at the answer itself
+                x.value = f"{x.value} ({say(_scale_word(unsure[i, j]))})"
+                x.fill = PatternFill("solid", fgColor="FFF2CC")
             r = S.max_row + 1
             for c in cell.citations:
                 p = corpus.passage(c)
@@ -1004,7 +1013,7 @@ def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -
                 else:
                     x.hyperlink = first.url
                 x.font = link
-                x.comment = Comment((cell.quote or S.cell(r, 5).value)[:500], "meshpool")
+                x.comment = Comment((f"{unsure[i, j]}\n" if (i, j) in unsure else "") + (cell.quote or S.cell(r, 5).value)[:500], "meshpool")
     for j in range(len(g.questions)):
         words = max((len(g.get(i, j).answer) for i in range(len(g.rows)) if not (figures[j] or {}).get(i)), default=0)
         ws.column_dimensions[get_column_letter(j + 2)].width = 16 if words <= 16 and len(heads[j]) <= 32 else 24 if words <= 60 else 42
@@ -1033,7 +1042,7 @@ def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -
 _ARABIC = {"Document": "المستند", "No.": "م", "File or page": "الملف أو الصفحة", "Place": "الموضع", "Words quoted": "النص المقتبس", "In the text": "في سياقه", "Answers": "الإجابة",
            "Read on": "تاريخ القراءة", "Question": "السؤال", "What is open": "ما لم يحسم", "Why": "السبب", "Open": "مفتوح", "Not read": "لم يقرأ", NOT_FOUND: "غير موجود في المستندات",
            UNREAD: "غير موجود في الجزء الذي أمكنت قراءته", SO_FAR: "غير موجود في الجزء الذي قرئ حتى الآن", REFUSED: "بلا إجابة: الإجابة المقدمة لا يسندها النص", FAILED: "بلا إجابة", "page": "صفحة", "sheet": "ورقة", "slide": "شريحة",
-           "Table": "الجدول", "File": "الملف", "Page": "الموضع", "Unit": "الوحدة", "Periods": "الفترات", "Rows": "الصفوف", "To check": "للمراجعة", "What": "ما لم يصل إلى ورقة", "Column": "العمود",
+           "in thousands?": "بالآلاف؟", "in millions?": "بالملايين؟", "in billions?": "بالمليارات؟", "Table": "الجدول", "File": "الملف", "Page": "الموضع", "Unit": "الوحدة", "Periods": "الفترات", "Rows": "الصفوف", "To check": "للمراجعة", "What": "ما لم يصل إلى ورقة", "Column": "العمود",
            "Back to contents": "العودة إلى المحتويات", "not stated": "غير مذكورة", "Not clear on the scan": "غير واضح في الصورة", "Belongs to no column": "لا يخص أي عمود",
            "table": "جدول", "pages": "الصفحات", "to": "إلى"}
 OURS = "meshpool document grid"            # in the properties of the workbooks made here: a folder's own table is no document of it
@@ -1181,12 +1190,13 @@ def as_text(t: Table, values: dict | None = None) -> str:
     count = {"found": "answered", "not_found": "not found in the documents", "unread": "not found in the part that could be read", "failed": "not answered", "open": "open"}
     lines = [f"{len(g.rows)} document{'s' * (len(g.rows) != 1)}, {len(g.questions)} question{'s' * (len(g.questions) != 1)}: " + ", ".join(f"{n.count(k)} {v}" for k, v in count.items() if k in n) + ".", "",
              "| Document | " + " | ".join(q.replace("|", "/") for q in g.questions) + " |", "|---" * (len(g.questions) + 1) + "|"]
+    unsure = _scale_open(g)
     for i, lab in enumerate(g.rows):
         said = []
         for j in range(len(g.questions)):
             x = g.get(i, j)
             where = place(c.passage(x.citations[0]), c.sources[t.sources[i]].path or "") if x.ok and x.citations else ""
-            said.append(re.sub(r"\s+", " ", (x.answer[:160] + ("..." if len(x.answer) > 160 else "") + (f" ({where})" if where else "") if x.state != "formula" else
+            said.append(re.sub(r"\s+", " ", (x.answer[:160] + ("..." if len(x.answer) > 160 else "") + (f" ({_scale_word(unsure[i, j])})" if (i, j) in unsure else "") + (f" ({where})" if where else "") if x.state != "formula" else
                                               str((values or {}).get((i, j), "worked out in the workbook"))) or "open").replace("|", "/"))
         lines.append(f"| {lab} | " + " | ".join(said) + " |")
     why = [f"- {g.rows[i]}, {g.questions[j]}: {x.note}" for (i, j), x in sorted(g.cells.items()) if x.state in ("failed", "unread", "open") and x.note]

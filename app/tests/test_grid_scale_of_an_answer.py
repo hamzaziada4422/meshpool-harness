@@ -44,3 +44,30 @@ def test_with_its_scale_it_is_taken_and_calculated_in_it(tmp_path):
 def test_what_is_no_amount_or_has_no_scale_is_taken_as_it_is(tmp_path, quote, question, answer):
     text, _ = _said(tmp_path, quote, question, answer)
     assert "refused" not in text and f"{answer} (page 1)" in text, text
+
+
+@pytest.mark.parametrize("ar", [False, True])
+def test_the_question_stands_at_the_figure_and_no_scale_is_implied(tmp_path, ar):
+    """Three rows: one amount under a heading for many lines, two whose scale is known. Nothing says EGP thousand of the first, and nothing adds it to the others."""
+    from openpyxl import load_workbook
+    q = "قيمة التأمين بالجنيه" if ar else "Deposit in EGP"
+    said = {"A.docx": ("All amounts in EGP thousand. Deposit 1,250 in cash.", "EGP 1,250"), "B.docx": ("The deposit is EGP 900,000 and it is paid in cash.", "EGP 900,000"), "C.docx": ("The deposit is EGP 125 thousand and it is paid in cash.", "EGP 125 thousand")}
+    for name, (quote, _) in said.items():
+        D.word(tmp_path / name, quote + " " + D.FILLER.format(n=2))
+    text, bad = D.office("document_grid", tmp_path, model=None, files=list(said), questions=[q, f"{'الضعف' if ar else 'Twice'}: =[{q}]*2"],
+                         answers=[{"file": n, "question": q, "answer": a, "quote": quote} for n, (quote, a) in said.items()], save_as="o.xlsx")
+    assert not bad and "EGP 1,250 (in thousands?)" in text and "Is this one in them too?" in text, text
+    wb = load_workbook(tmp_path / "o.xlsx")
+    ws = wb["Grid"]
+    rows = {ws.cell(r, 1).value: r for r in range(2, 5)}
+    at = ws.cell(next(r for n, r in rows.items() if n.startswith("A")), 2)
+    assert str(at.value).startswith("EGP 1,250 (") and str(at.value).endswith("؟)" if ar else "in thousands?)") and "Is this one in them too?" in at.comment.text and at.fill.fgColor.rgb.endswith("FFF2CC"), at.value
+    assert ws["B1"].value == q and not any(w in str(c.value) + c.number_format for c in (ws["B1"], ws["C1"], at, ws.cell(at.row, 3)) for w in ("EGP thousand", "EGP '000", "آلاف الجنيهات"))
+    assert str(ws.cell(at.row, 3).value).startswith("Not worked out")
+    assert not [c.coordinate for row in ws.iter_rows() for c in row if isinstance(c.value, str) and c.value.startswith("=") and at.coordinate in c.value.replace("$", "")]
+
+
+@pytest.mark.parametrize("asked, silent", [("Deposit in EGP thousand", True), ("Deposit in EGP million", False)])
+def test_a_question_in_another_scale_than_the_words_is_no_proof(asked, silent):
+    from engines.research import grid as G
+    assert (G._in_which_scale("1,250", "All amounts in EGP thousand. Deposit 1,250 in cash.", asked) == "") == silent
