@@ -327,6 +327,23 @@ def test_other_files_that_are_no_use_say_so_in_one_sentence(tmp_path, bad):
     assert path.name in said and "\n" not in said and len(said) < 260 and not re.search(r"zip|exception|KeyError|None", said, re.I)
 
 
+@pytest.mark.parametrize("rtl", [False, True])
+@pytest.mark.parametrize("way", ["its path", "from its folder", "through a link"])
+def test_a_deck_is_never_saved_over_the_file_of_the_company(tmp_path, monkeypatch, way, rtl):
+    path = their_file(tmp_path / "theirs.pptx")
+    before = path.read_bytes()
+    to = {"its path": path, "from its folder": "theirs.pptx", "through a link": tmp_path / "link.pptx"}[way]
+    if way == "through a link":
+        to.symlink_to(path)
+    monkeypatch.chdir(tmp_path)
+    d = pages(Deck(template=str(path), rtl=rtl))
+    with pytest.raises(ValueError, match=r'"theirs\.pptx" is the file that was given as template=.*another name'):
+        d.save(to)
+    assert path.read_bytes() == before
+    _full(save(d, tmp_path / "new.pptx")[0])
+    _full(save(d, tmp_path / "new.pptx")[0])                                              # over its own file it may be saved again
+
+
 def test_an_upright_paper_with_a_look_that_lies_across_is_said(tmp_path):
     path = their_file(tmp_path / "t.pptx")
     with pytest.raises(ValueError, match=r"t\.pptx.*lie across.*leave paper= out"):

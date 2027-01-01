@@ -497,6 +497,7 @@ class Deck:
         if template and kind not in ("", "wall") and size[0] >= size[1]:
             raise ValueError(f'the pages of template="{os.path.basename(os.fspath(template))}" lie across, and paper="{paper}" stands upright: leave paper= out, or give a template that stands upright')
         globals().update(_sizes(*size, kind == "wall") if template else _WALL if kind == "wall" else {**_SHEET, **({"W": 8.5, "H": 11.0} if kind == "letter" else {})} if paper else _SCREEN)
+        self._theirs = os.path.abspath(template) if template else ""
         self.prs, self.rtl, self.font, self.pages, self.faults, self.notes = prs, rtl, font, [], [], []
         self._figs, self._fig_norms, self._given, self._figures_called = _Figures(), {}, [], False
         self.story, self.hues, self.material = None, {}, []       # outline(), options(), given()
@@ -1289,6 +1290,9 @@ class Deck:
     def save(self, path):
         """Lays out every page, writes the file and prints the faults page by page. Fix those in the script, then look at the
         pages. All pages start at one height and use one size of type: when one of them needs the smaller size, all take it."""
+        if self._theirs and (os.path.abspath(path) == self._theirs or os.path.exists(path) and os.path.exists(self._theirs) and os.path.samefile(path, self._theirs)):
+            name = os.path.basename(self._theirs)
+            raise ValueError(f'"{name}" is the file that was given as template=, and saving the deck there would replace it with all its slides: give save() another name, such as "{os.path.splitext(name)[0]} new deck.pptx"')
         pages = [p for p in self.pages if not p.cover]
         self._listen()
         for p in pages:
