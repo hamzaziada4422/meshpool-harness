@@ -216,8 +216,12 @@ def _projects(a):
         rows = PS.list_projects()
         _out(rows, js, [f"{r['id']}  {r.get('name')}" for r in rows] or ["(no projects)"])
     elif sub == "new":
-        r = PS.create(" ".join(_need(pos, 1, "projects")), link=o.get("--folder"))
-        _out(r, js, [f"{r['id']}  {r.get('name')}"])
+        body = {"folder": o.get("--folder", "")}
+        if "--folder" in o and not body["folder"].strip():       # an empty variable of the shell
+            raise ValueError("--folder needs a value.")
+        _where(body)
+        r = PS.create(" ".join(_need(pos, 1, "projects")), link={"type": "folder", "path": body["folder"]} if body["folder"] else None)
+        _out(r, js, [f"{r['id']}  {r.get('name')}" + (f"  {body['folder']}" if body["folder"] else "")])
     elif sub == "show":
         r = PS.detail(_need(pos, 1, "projects")[0])
         _out(r, js, [f"{r.get('name')}", r.get("instructions") or "", f"knowledge: {len(r.get('knowledge') or [])} file(s)"])
