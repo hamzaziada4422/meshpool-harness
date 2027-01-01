@@ -82,3 +82,22 @@ def test_word_table(tmp_path, refused):
     d = docx.Document(tmp_path / "Offer.docx")
     assert [[c.text for c in r.cells] for r in d.tables[0].rows][3:] == [["Lamp", "1", "10"], ["Total", "", "26"]] and said.count(WHY) == 2
     assert "A note" in [p.text for p in d.paragraphs]
+
+
+def test_a_note_written_over_by_a_range_is_named(tmp_path):
+    """The line added in between moved the first note to where the second is written: the answer says what stood there."""
+    def note(ref, text):
+        return {"op": "set_range", "start": ref, "values": [[text, None]]}
+    rows, cup = [["Item", "Amount"], ["Mug", 2], ["Box", 3], ["Total", 5]], {"op": "add_row", "values": ["Cup", 1]}
+
+    def edit(name, *steps, rows=rows):
+        (tmp_path / name).mkdir()
+        said, got = _edit(tmp_path / name, *steps, rows=rows)
+        return said, [r[0] for r in got["Stock"]]
+    said, names = edit("a", note("A6", "Call Ana"), cup, note("A7", "Paid in May"))
+    assert names[-1] == "Paid in May" and 'A7 said "Call Ana" before' in said and "lacks" not in said
+    said, names = edit("b", cup, note("A4", "Pan"))                                            # the total, as the file was read
+    assert names[4] == "Pan" and 'A5 said "Total" before' in said
+    said, names = edit("c", cup, note("A4", "Pan"), rows=rows[:3])                             # the line this edit added
+    assert names[3] == "Pan" and 'A4 said "Cup" before' in said
+    assert "before)" not in edit("d", cup, note("A2", "Jug"))[0]                               # a line of the list, as it was asked

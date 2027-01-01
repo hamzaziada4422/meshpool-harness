@@ -3299,7 +3299,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     start = openpyxl.utils.cell.coordinate_from_string(str(
                         o.get("start") or o.get("cell") or o.get("range") or "A1").split(":")[0].replace("$", "").upper())
                     c0, r0 = openpyxl.utils.column_index_from_string(start[0]), start[1]
-                    kept, under = [], []
+                    kept, under, stood, ours = [], [], [], places.wrote(ws)
                     for i, vals in enumerate(o.get("values") or []):
                         for j, v in enumerate(vals if isinstance(vals, list) else [vals]):
                             cell = ws.cell(row=places.view(ws).row(r0 + i), column=c0 + j)
@@ -3310,6 +3310,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                             if _is_formula(cell.value) and not _is_formula(v) and not o.get("replace_formula"):
                                 kept.append(cell.coordinate)
                                 continue
+                            if isinstance(cell.value, str) and not _is_formula(cell.value) and cell.value != v and (cell.row in ours or cell.row != r0 + i):
+                                stood.append(f"{cell.coordinate} said \"{cell.value.strip()[:60]}\" before")
                             XE.put(ws, cell, v)
                     if under:
                         errors.append(f"{ws.title}: {', '.join(under[:6])} not written: a merged cell covers it. Its text "
@@ -3317,7 +3319,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     if kept:
                         errors.append(f"{ws.title}: {', '.join(kept[:6])} hold formulas and were left as they were; "
                                       "pass replace_formula=true if the user wants them gone")
-                    done.append(f"{ws.title}: {len(o.get('values') or [])} row(s) written from {start[0]}{start[1]}")
+                    done.append(f"{ws.title}: {len(o.get('values') or [])} row(s) written from {start[0]}{start[1]}" + (f" ({', '.join(stood[:4])})" if stood else ""))
                 elif op == "delete_rows":
                     first = int(o.get("row") or o.get("start") or o.get("idx") or 0)
                     n = int(o.get("count") or o.get("amount") or 1)

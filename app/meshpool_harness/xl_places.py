@@ -234,6 +234,11 @@ class Places:
         view.next = 0
         return [(r, k) for r, k in reversed(out)]
 
+    def wrote(self, ws) -> set:
+        """The lines this edit added and the rows its steps wrote before them, where they are now. None without such a line."""
+        view = self.views.get(id(ws))
+        return view.new | (view.old - view.first) | (view.given or set()) if view and view.new else set()
+
     # ------------------------------------------------------------------ what a step names
     def now(self, ws, step: dict, op: str) -> tuple[dict, str]:
         """(the step with its cells and formulas where they are now, a note for the reply or "")."""
