@@ -614,7 +614,7 @@ class _Sheet:
             if t.name == "sheetData":
                 if head.endswith("/>"):
                     continue
-                out += [around[pos:mark], self._cells(cells)]
+                out += [around[pos:mark], self._covered(cells, self._cells(cells), around[t.end:])]
                 pos = mark
                 continue
             new = self._beside(t.name, around[t.start:t.end])
@@ -856,6 +856,57 @@ class _Sheet:
                     inside = numbers.sub(rf"\g<1>{to}", inside)
             return f"<{p}row{head}>{inside}</{p}row>" if inside else f"<{p}row{head}/>"
         return re.sub(rf"<{p}row(\s[^<>]*?)?(?:/>|>(.*?)</{p}row>)", row, data, flags=re.S)
+
+    def _covered(self, was: str, data: str, tail: str) -> str:
+        """The new cells inside a merged one, in the look of the one before: the line around or under a title is drawn on the cells it covers."""
+        if not any(m.n > 0 for m in self.place.maps):
+            return data
+        p, new = self.p, {}
+        for ref in re.findall(r"""<(?:[\w.-]+:)?mergeCell\s[^<>]*?\bref=["']([^"']+)["']""", tail):
+            now = self.place.area(ref)
+            if not now or ":" not in now:
+                continue
+            c0, r0, c1, r1 = XR._box(ref)
+            a0, b0, a1, b1 = XR._box(now)
+            if (a1 - a0, b1 - b0) == (c1 - c0, r1 - r0) or (a1 - a0 + 1) * (b1 - b0 + 1) > 5000:
+                continue
+            cols, rows = ({self.place.one(axis, i): i for i in range(x, y + 1)} for axis, x, y in (("col", c0, c1), ("row", r0, r1)))
+            for r in range(b0, b1 + 1):
+                for c in range(a0, a1 + 1):
+                    if r not in rows or c not in cols:
+                        like = tuple(next((of[i] for i in range(at, first - 1, -1) if i in of), None) for of, at, first in ((rows, r, b0), (cols, c, a0)))
+                        if None not in like:
+                            new[r, c] = like
+        looks = {}
+        for r, c in set(new.values()):
+            tag = re.search(rf"""<{p}c\s[^<>]*?\br=["']{get_column_letter(c)}{r}["'][^<>]*>""", was)
+            if tag and (s := PK.attrs(tag[0]).get("s")) not in (None, "0"):
+                looks[r, c] = s
+        by_row: dict = {}
+        for (r, c), like in new.items():
+            if like in looks:
+                by_row.setdefault(r, {})[c] = f'<{p}c r="{get_column_letter(c)}{r}" s="{looks[like]}"/>'
+        if not by_row:
+            return data
+        out, pos, left = [], 0, sorted(by_row)
+        for m in re.finditer(rf"<{p}row(\s[^<>]*?)?(?:/>|>(.*?)</{p}row>)", data, re.S):
+            n = re.search(r"""\sr=["'](\d+)["']""", m[1] or "")
+            if not n:
+                return data
+            while left and left[0] < int(n[1]):
+                r = left.pop(0)
+                out += [data[pos:m.start()], f'<{p}row r="{r}">' + "".join(x for _, x in sorted(by_row[r].items())) + f"</{p}row>"]
+                pos = m.start()
+            if left and left[0] == int(n[1]):
+                cells = [(XR._number(x[1]), x[0]) for x in re.finditer(rf"""<{p}c\s[^<>]*?\br=["']([A-Z]+)\d+["'][^<>]*?(?:/>|>.*?</{p}c>)""", m[2] or "", re.S)]
+                if "".join(x for _, x in cells) != (m[2] or "").strip():
+                    return data
+                there = {c for c, _ in cells}
+                cells = sorted(cells + [(c, x) for c, x in by_row[left.pop(0)].items() if c not in there])
+                out += [data[pos:m.start()], f"<{p}row{(m[1] or '').rstrip('/')}>" + "".join(x for _, x in cells) + f"</{p}row>"]
+                pos = m.end()
+        out.append(data[pos:])
+        return "".join(out + [f'<{p}row r="{r}">' + "".join(x for _, x in sorted(by_row[r].items())) + f"</{p}row>" for r in left])
 
     def _cell(self, m, r: int, c: int, to: int, shared: dict) -> str:
         p, col = self.p, self.place.one("col", c)

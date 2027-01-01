@@ -1780,6 +1780,7 @@ class _Put(_Find):
         if ws_pivots:
             raise Refused(f"{ws.title} has a pivot table on it, which can't be copied to a new sheet here. Copy the sheet in Excel first, then the rest can be done")
         new = self.wb.create_sheet(title, self.wb._sheets.index(ws) + 1)
+        new._copied_from = ws.title
         self.new_sheets[ws] = new
         R.moves(self.wb).append(("sheet", new.title))
         ends = re.compile(r"(?P<a>'[^']*(?:''[^']*)*'|[^\W\d][\w.]*:[^\W\d][\w.]*)!")
@@ -2321,6 +2322,8 @@ class _Terms(_Put):
             every = [s for c in (getattr(ch, "_charts", None) or [ch]) for s in c.series]
             for s in [s for s, k in zip(list(part.series), kinds) if k == "x"]:
                 made = copy.deepcopy(s)
+                if getattr(made, "dLbls", None) is not None and "CELLRANGE" in str(_texts_of(made.dLbls)):       # labels typed in cells beside the one it is like
+                    made.dLbls = None
                 made.idx, made.order = max(x.idx for x in every) + 1, max(x.order if x.order is not None else x.idx for x in every) + 1
                 for ref in R._chart_refs(_One(made)):
                     self._point(ref, self.onto(ref.f, ""))
@@ -2354,6 +2357,11 @@ def _with(node: Node, says: dict) -> Node:
     if id(node) in says:
         return Node("leaf", [says[id(node)]], "new")
     return Node(node.kind, [_with(p, says) if isinstance(p, Node) else p for p in node.parts], node.name)
+
+
+def _texts_of(x) -> str:
+    from openpyxl.xml.functions import tostring
+    return tostring(x.to_tree("x"))
 
 
 def _values_of(s) -> list:

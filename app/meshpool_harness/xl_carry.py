@@ -291,10 +291,11 @@ def _columns(ws, looks) -> dict:
     """{column number: its width, look and folding} of the columns that have any, as runs [(first, last, {attribute: value}, look)]."""
     runs = []
     for d in ws.column_dimensions.values():
+        if XR.never_set(d):
+            continue
         d.reindex()
         a = {"width": d.width if d.width else None, "hidden": bool(d.hidden), "outlineLevel": int(d.outlineLevel or 0), "collapsed": bool(d.collapsed), "bestFit": bool(d.bestFit)}
-        if a != {"width": 13, "hidden": False, "outlineLevel": 0, "collapsed": False, "bestFit": False} or d.has_style or d.min != d.max:
-            runs.append((d.min, d.max, a, looks.key(d._style) if d.has_style else None))
+        runs.append((d.min, d.max, a, looks.key(d._style) if d.has_style else None))
     return sorted(runs, key=lambda r: r[:2])
 
 
@@ -557,7 +558,10 @@ def _new_sheets(k: PK.Package, wb) -> bool:
         if not hasattr(ws, "_cells") or ws._charts or ws._images or ws._pivots or ws.tables:
             raise NotCarried("a new sheet with a chart, a picture or a table")
         part, book = k.free("xl/worksheets/sheet{}.xml"), k.book
-        k.add(part, f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="{PK.MAIN}" xmlns:r="{PK.REL}"><sheetData/></worksheet>', PK.SHEET_CT)
+        like = k.sheet_part(copied) if (copied := getattr(ws, "_copied_from", None)) in there else None
+        margins = [PK.attrs(x[t.start:t.end]) for x in ["".join(PK.split_cells(k.text(like))[::2])] for t in PK.children(x) if t.name == "pageMargins"] if like else []
+        margins = "".join("<pageMargins" + "".join(f' {n}="{v}"' for n, v in m.items()) + "/>" for m in margins[:1])      # openpyxl doesn't tell its own default from one that is stated
+        k.add(part, f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="{PK.MAIN}" xmlns:r="{PK.REL}"><sheetData/>{margins}</worksheet>', PK.SHEET_CT)
         rid, sheets, xml = k.relate(book, "worksheet", part), k.sheets(), k.text(book)
         block = next(t for t in PK.children(xml) if t.name == "sheets")
         inside, p = xml[block.start:block.end], PK.prefix(xml)
@@ -1251,7 +1255,7 @@ class _Edit:
         return xml
 
     def _charts(self, ws, was: list, now: list) -> None:
-        """A chart that reads other cells now. Anything else about a chart is not known here."""
+        """A chart that reads other cells now, and one with a series more. Anything else about a chart is not known here."""
         from openpyxl.drawing.spreadsheet_drawing import SpreadsheetDrawing
         from openpyxl.xml.functions import fromstring
         drawing = self.k.one(self.k.sheet_part(ws.title), "drawing")
@@ -1259,10 +1263,14 @@ class _Edit:
         parts = [rels[r.id].to for r in SpreadsheetDrawing.from_tree(fromstring(self.k.read(drawing)))._chart_rels] if drawing else []
         if len(was) != len(now) or len(parts) != len(was):
             raise NotCarried(f"charts on {ws.title}")
-        for part, (at, x), (to, y) in zip(parts, was, now, strict=True):
+        for i, (part, (at, x), (to, y)) in enumerate(zip(parts, was, now, strict=True)):
             if at != to:
                 raise NotCarried(f"a chart on {ws.title} moved")
             other: dict = {}
+            there = _count_series(x)
+            new = there and _count_series(y) > there
+            if new:
+                y = _first_series(y, there)
             _pairs(x, y, other)
             if other:
                 def sub(m, other=other):
@@ -1273,6 +1281,8 @@ class _Edit:
                     p = re.escape(m[1])
                     return f"<{m[1]}{m[2]}><{m[1]}f>{escape(other[f])}</{m[1]}f>" + re.sub(rf"<{p}(numCache|strCache|multiLvlStrCache)>.*?</{p}\1>", "", m[4], flags=re.S) + f"</{m[1]}{m[2]}>"
                 self.k.write(part, re.sub(r"<((?:\w+:)?)(numRef|strRef|multiLvlStrRef)>\s*<(?:\w+:)?f>([^<]*)</(?:\w+:)?f>(.*?)</\1\2>", sub, self.k.text(part), flags=re.S))
+            if new:
+                self.k.write(part, _more_series(self.k.text(part), ws._charts[i], there))
 
     # ---------------------------------------------------------------- the workbook
     def _book(self, a: dict, b: dict) -> None:
@@ -1336,6 +1346,70 @@ class _Edit:
         else:
             self.k.unrelate(self.k.book, part)
             self.k.remove(part)
+
+
+# ------------------------------------------------------------------------------------------------ a chart with one series more
+def _count_series(t: tuple) -> int:
+    return sum(1 if x[0] == "ser" else _count_series(x) for x in t[3])
+
+
+def _rank(ser: tuple) -> int:
+    return next(int(dict(x[1])["val"]) for x in ser[3] if x[0] == "idx")
+
+
+def _first_series(t: tuple, n: int) -> tuple:
+    """The chart without the series numbered after the first n: a new one always gets a number after those there are."""
+    return (*t[:3], tuple(x if x[0] == "ser" else _first_series(x, n) for x in t[3] if x[0] != "ser" or _rank(x) < n))
+
+
+def _more_series(xml: str, chart, there: int) -> str:
+    """The chart's own XML with the series put in that the chart in memory has more: each behind the one it follows there. The rest of the text stays."""
+    from lxml import etree
+    tree = etree.fromstring(_bytes_of(chart._write()))
+    every = [x for x in tree.iter(f"{{{_C}}}ser")]
+    number = {id(x): int(x.find(f"{{{_C}}}idx").get("val")) for x in every}
+    new = {id(x) for x in sorted(every, key=lambda x: number[id(x)])[there:]}
+
+    def reads(text) -> tuple:
+        from html import unescape
+        return tuple(unescape(f) for f in re.findall(r"<(?:[\w.-]+:)?f(?:\s[^<>]*)?>([^<]*)<", re.sub(r"<((?:[\w.-]+:)?)extLst>.*?</\1extLst>", "", text, flags=re.S)))
+    for x in every:
+        if id(x) not in new:
+            continue
+        before, after = x.getprevious(), x.getnext()
+        beside = next(((y, behind) for y, behind in ((before, True), (after, False)) if y is not None and y.tag == x.tag), None)
+        found = [m for m in RP._SER.finditer(xml) if beside and reads(m[0]) == reads(etree.tostring(beside[0]).decode())]
+        if len(found) != 1:
+            raise NotCarried("a chart was changed")
+        m, p = found[0], found[0][1]
+        for name in ("idx", "order"):
+            used = [int(v) for v in re.findall(rf'<(?:[\w.-]+:)?{name}\s+val="(\d+)"', xml)]
+            x.find(f"{{{_C}}}{name}").set("val", str(max(used) + 1))
+        at = m.end() if beside[1] else m.start()
+        xml = xml[:at] + _ser_xml(x, p) + xml[at:]
+    return xml
+
+
+_C, _A = "http://schemas.openxmlformats.org/drawingml/2006/chart", "http://schemas.openxmlformats.org/drawingml/2006/main"
+
+
+def _bytes_of(el) -> bytes:
+    from openpyxl.xml.functions import tostring
+    data = tostring(el)
+    return data if isinstance(data, bytes) else data.encode()
+
+
+def _ser_xml(el, p: str) -> str:
+    """A series as text, in the prefix the chart's own parts are written with."""
+    def one(x, top=False):
+        uri, _, name = x.tag[1:].partition("}")
+        if uri not in (_C, _A):
+            raise NotCarried("a chart was changed")
+        tag = (p if uri == _C else "a:") + name
+        a = (f' xmlns:a="{_A}"' if top else "") + "".join(f' {k}="{PK.quote(v)}"' for k, v in x.attrib.items() if not k.startswith("{"))
+        body = escape(x.text or "") + "".join(one(y) for y in x if isinstance(y.tag, str) and y.tag.rpartition("}")[2] not in ("numCache", "strCache", "multiLvlStrCache"))
+        return f"<{tag}{a}>{body}</{tag}>" if body else f"<{tag}{a}/>"
+    return one(el, True)
 
 
 def _pairs(x: tuple, y: tuple, out: dict) -> None:
