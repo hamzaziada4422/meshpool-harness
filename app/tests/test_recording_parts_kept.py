@@ -109,14 +109,24 @@ def test_parts_of_a_recording_nobody_came_back_to_are_removed(service):
     answers[2] = NO_WORDS
     TX.transcribe(path)
     old = _left()[0]
-    forgotten, recent = old.with_name("forgotten.parts"), old.with_name("recent.parts")
-    for d in (forgotten, recent):
+    forgotten, recent, other = old.with_name("a" * 40 + ".parts"), old.with_name("b" * 40 + ".parts"), old.with_name("backup.parts")
+    for d in (forgotten, recent, other):
         d.mkdir()
         (d / "0000-a.json").write_text("{}", encoding="utf-8")
     then = time.time() - 31 * 86400
-    os.utime(forgotten, (then, then))
+    for d in (forgotten, other):
+        os.utime(d, (then, then))
     TX.transcribe(path)
-    assert _left() == [recent]
+    assert set(_left()) == {recent, other}               # a folder with another name is not ours
+
+
+def test_an_answer_without_any_words_is_asked_for_again(service):
+    """A speech service that answers with something else than a text gives no words: that part was not read."""
+    path, calls, answers = service
+    answers[1], answers[2] = _reply("", prompt_tokens=10), NO_WORDS
+    TX.transcribe(path)
+    text = TX.transcribe(path)
+    assert len(calls) == 5 and text.index("Words 4.") < text.index("Words 5.") < text.index("Words 3.")
 
 
 def test_nothing_is_kept_when_keeping_is_off(service, monkeypatch):

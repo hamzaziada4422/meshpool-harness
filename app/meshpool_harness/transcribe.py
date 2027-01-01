@@ -560,7 +560,7 @@ class _Parts:
         old = time.time() - self.KEEP_DAYS * 86400
         for d in self.dir.parent.glob("*.parts"):
             try:
-                if d.stat().st_mtime < old:
+                if re.fullmatch(r"[0-9a-f]{40}\.parts", d.name) and d.stat().st_mtime < old:
                     shutil.rmtree(d, ignore_errors=True)
             except OSError:
                 pass
@@ -642,7 +642,8 @@ def transcribe(path, language: str = "", progress=None) -> str:
                     t = _post_chat(model, data, language)
                 else:
                     t = _local(parts[i], language)
-                kept.keep(i, data, t, False)
+                if t:                            # silence is "[no speech]" or asked for again
+                    kept.keep(i, data, t, False)
             except SpendingLimit:
                 raise
             except Exception as e:  # noqa: BLE001 - one piece failing is named in the transcript
