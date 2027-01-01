@@ -928,7 +928,8 @@ def _read_once(p: PageData) -> tuple[int, int]:
 def _once_line(once: int, total: int) -> str:
     if not once:
         return ""
-    return "read once, nothing on the page proves the numbers" if once == total else f"{once} of {total} numbers read once, nothing on the page proves them"
+    # what was done, and no more: a sum across a row or a running balance may confirm them, and nobody has looked at that here
+    return ("" if once == total else f"{once} of {total} numbers ") + "read once, not confirmed by a sum that meshpool checked"
 
 
 def summarize(p: PageData) -> str:

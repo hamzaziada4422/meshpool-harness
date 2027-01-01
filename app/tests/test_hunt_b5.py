@@ -41,7 +41,7 @@ METERS = [("Block A", "8,750"), ("Block B", "9,020"), ("Block C", "1,310")]
 ])
 def test_one_reading_without_a_proof_is_not_said_to_check(rows):
     said = SR.summarize(_page(rows))
-    assert "check" not in said and "read once, nothing on the page proves the numbers" in said
+    assert "numbers check" not in said and said.endswith("read once, not confirmed by a sum that meshpool checked")
 
 
 @pytest.mark.parametrize("page", [
@@ -55,13 +55,21 @@ def test_numbers_a_total_or_a_second_reading_proves_keep_the_mark(page):
     assert SR.summarize(page).endswith("all numbers check")
 
 
+def test_a_page_whose_rows_add_up_across_is_not_said_to_prove_nothing():
+    rows = [["Rent", "1,200", "1,210", "1,220", "1,230", "4,860"], ["Other", "300", "310", "320", "330", "1,260"]]
+    p = SR.build_page(0, {"title": "", "columns": ["Q1", "Q2", "Q3", "Q4", "Year"], "rows": [{"label": n, "values": v} for n, *v in rows]}, None)
+    p.method = "vision"
+    SR.resolve([p])
+    assert SR.summarize(p).endswith("read once, not confirmed by a sum that meshpool checked")      # only what was done is said
+
+
 def test_numbers_beside_a_total_that_it_does_not_prove_are_counted():
     p = _page([*METERS, ("Total", "19,080"), ("Keys handed out", "412"), ("Visits", "97")])
-    assert SR.summarize(p).endswith("2 of 6 numbers read once, nothing on the page proves them")
+    assert SR.summarize(p).endswith("2 of 6 numbers read once, not confirmed by a sum that meshpool checked")
 
 
 @pytest.mark.parametrize("rows,line", [
-    (METERS, "meshpool read 1 scanned page; read once, nothing on the page proves the numbers."),
+    (METERS, "meshpool read 1 scanned page; read once, not confirmed by a sum that meshpool checked."),
     ([*METERS, ("Total", "19,080")], "meshpool read 1 scanned page and checked the numbers."),
 ])
 def test_the_line_above_a_scan_says_what_was_proved(tmp_path, monkeypatch, rows, line):
