@@ -344,6 +344,20 @@ def test_a_deck_is_never_saved_over_the_file_of_the_company(tmp_path, monkeypatc
     _full(save(d, tmp_path / "new.pptx")[0])                                              # over its own file it may be saved again
 
 
+@pytest.mark.parametrize("gone", ["the part", "the link to it"])
+def test_a_file_without_a_theme_is_one_plain_sentence(tmp_path, gone):
+    path = their_file(tmp_path / "t.pptx")
+    with zipfile.ZipFile(path) as a, zipfile.ZipFile(tmp_path / "Bare look.pptx", "w") as b:
+        for n in a.namelist():
+            data = a.read(n)
+            if gone == "the link to it" and n.startswith("ppt/slideMasters/_rels/"):
+                data = re.sub(rb'<Relationship [^>]*relationships/theme"[^>]*/>', b"", data)
+            if gone != "the part" or not n.startswith("ppt/theme/"):
+                b.writestr(n, data)
+    with pytest.raises(ValueError, match=r'^template="Bare look\.pptx" (?:has no theme|is damaged)[^\n]*$'):
+        Deck(template=str(tmp_path / "Bare look.pptx"))
+
+
 def test_an_upright_paper_with_a_look_that_lies_across_is_said(tmp_path):
     path = their_file(tmp_path / "t.pptx")
     with pytest.raises(ValueError, match=r"t\.pptx.*lie across.*leave paper= out"):

@@ -6422,6 +6422,13 @@ def _their_deck(path):
         raise no(damaged) from None
     if not len(prs.slide_layouts) or min(w, h) < 2:
         raise no(f"has no page layouts to work with: {again}")
+    try:
+        theme = etree.fromstring(prs.slide_masters[0].part.part_related_by(RT.THEME).blob, etree.XMLParser(resolve_entities=False, no_network=True))
+        whole = len(theme.find(".//" + qn("a:clrScheme"))) > 0
+    except (KeyError, TypeError, AttributeError, etree.XMLSyntaxError):
+        whole = False
+    if not whole:
+        raise no("has no theme, the part that holds its colours and fonts: open it in PowerPoint, choose a theme under Design, save it and give it again")
     return prs, used
 
 
