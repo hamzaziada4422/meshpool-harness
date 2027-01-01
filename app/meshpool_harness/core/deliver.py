@@ -796,8 +796,34 @@ def _without_drafts(missing: list, reply: str, made: list[dict], asked: str, ear
 _MOVED = re.compile(r"\b(?:mv|move|move-item|ren|rename|rename-item|rm|del|remove|remove-item|unlink|replace)\b", re.I)
 
 
-# the same by a pattern or a loop, which names no file: "rm Flu*.pdf", os.remove(f) over a glob
-_REMOVES = re.compile(r"\b(?:mv|move|move-item|ren|rename|rename-item|rm|del|remove|remove-item|unlink|rmtree|os\.replace)\b|\s-delete\b", re.I)
+# the same by a pattern or a loop, which names no file: "rm Flu*.pdf", os.remove(f) over a glob. Not df.rename(...)
+_VERB = r"(?:rm|rmdir|mv|move|move-item|ren|rename|rename-item|del|erase|remove-item|unlink)"
+_CODE = r"(?:\bos\.(?:remove|unlink|rename|replace)|\bshutil\.(?:move|rmtree)|\.unlink)\("
+_REMOVES = re.compile(rf"(?:^|[;&|(\"'{{]|\b(?:do|then|sudo|xargs\b[^|;&\n]*?)|\s-exec)\s*{_VERB}(?=\s|$)|{_CODE}|\s-delete\b", re.I | re.M)
+# ... and of those, one that says neither a name nor a pattern
+_BLIND = re.compile(rf"\b{_VERB}\s[^;|&\n]*[$%]\w|\bxargs\b|(?<![\"']\)){_CODE}(?!\s*[rf]?[\"'])", re.I)
+
+
+def _removed(path: str, command: str) -> bool:
+    """Did this command move or delete the file without naming it: by a pattern that fits its name, with its folder, or, where there is
+    no pattern at all, through a variable? One that names other files ("mv notes.txt old.txt") did not."""
+    from fnmatch import fnmatchcase
+    at = path.replace("\\", "/").lower()
+    folders, name = at.split("/")[:-1], at.rsplit("/", 1)[-1]
+    for part in filter(_REMOVES.search, re.split(r"&&|\|\||[;\n]", command)):
+        blind = _BLIND.search(part)                                       # for f in Flu*.pdf; do rm "$f": the pattern stands elsewhere
+        text = re.sub(r"\{[^{}\s]*,[^{}]*\}", "*", (command if blind else part).replace("\\ ", " ")).lower()
+        quoted = re.split(r"[\"']", text)
+        words = [re.sub(r"[\"']", "", w) for w in re.findall(r"(?:\"[^\"]*\"|'[^']*'|[^\s\"';|&()])+", text)] + quoted
+        words += [w for q in quoted if (m := re.match(rf"\s*{_VERB}\s", q)) for w in q[m.end():].split()]                  # bash -lc 'rm *.png'
+        words = [w.replace("\\", "/").rstrip("/") for w in words]
+        globs = [w.rpartition("/") for w in words if "*" in w or "?" in w]
+        for folder, _, last in globs:                                     # "build/*.pdf" is about that folder alone
+            if fnmatchcase(name, last) and (re.search(r"\w", last.rsplit(".", 1)[0]) or folder.rsplit("/", 1)[-1] in ("", ".", *folders)):
+                return True
+        if {w.rsplit("/", 1)[-1] for w in words} & set(filter(None, folders)) or blind and not globs:
+            return True
+    return False
 
 
 def _said(path: str, words: str) -> bool:
@@ -819,7 +845,7 @@ def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked
         steps = [part.lower() for e in evs if e.get("type") == "tool_start"
                  for part in re.split(r"&&|[;|\n]", str(e.get("summary") or "")) if _MOVED.search(part)]
         out, gone, wrote = [], [], _written_names(evs)
-        emptied = max((i for i, e in enumerate(evs) if e.get("type") == "tool_start" and _REMOVES.search(str(e.get("summary") or ""))), default=-1)
+        ran = [(i, str(e.get("summary") or "")) for i, e in enumerate(evs) if e.get("type") == "tool_start"]
         words = re.sub(r"[\s_-]+", " ", f"{reply} {asked}".lower())
         for b in bad:
             at = [wrote[n] for n in (_base(b["path"]), _base(b["path"]).split(" ")[-1]) if n in wrote]
@@ -829,7 +855,7 @@ def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked
             elif not (_exists_somewhere(str(b["path"]), root, known, t0, inside_since=t0)
                       or (not t0 and _theirs((str(b["path"]),), given, calls, since))
                       or any(_base(b["path"]) in s for s in steps)
-                      or (at and max(at) <= emptied and not _said(str(b["path"]), words))):
+                      or (at and not _said(str(b["path"]), words) and any(i >= max(at) and _removed(str(b["path"]), c) for i, c in ran))):
                 gone.append(b)
         keep = _without_drafts([str(b["path"]) for b in gone], reply, made, asked)
         return out + [b for b in gone if str(b["path"]) in keep]

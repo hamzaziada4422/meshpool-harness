@@ -22,6 +22,7 @@ def _told(root, *then, reply=ONE, first=()):
 @pytest.mark.parametrize("command", [
     "rm Flu*.pdf", 'pdfunite Flu*.pdf "All letters.pdf" && rm Flu*.pdf', 'for f in Flu*.pdf; do rm "$f"; done', "find . -name 'Flu*.pdf' -delete",
     "python -c \"import glob,os; [os.remove(f) for f in glob.glob('Flu letter *.pdf')]\"", "Remove-Item Flu*.pdf", "mv Flu*.pdf /tmp/x/",
+    'rm "Flu letter "*.pdf', "rm Flu\\ letter\\ {A,B}.pdf", "ls | grep Flu | xargs -d '\\n' rm", "rm -f ./*.pdf", "python - <<X\nfor p in made:\n    p.unlink()\nX",
 ])
 def test_files_made_on_the_way_and_removed_by_a_pattern_are_no_loss(tmp_path, command):
     assert _told(tmp_path, *_step("exec_command", command, n=9)) == []
@@ -29,6 +30,8 @@ def test_files_made_on_the_way_and_removed_by_a_pattern_are_no_loss(tmp_path, co
 
 def test_a_file_that_was_lost_is_still_told(tmp_path):
     rm = _step("exec_command", "rm Flu*.pdf", n=9)
+    for other in ("mv notes.txt old.txt", "rm Draft*.pdf", "rm -rf build/*", "python -c \"df = df.rename(columns={'a': n}); os.remove('x.txt')\"", "echo rm $x"):
+        assert _told(tmp_path, *_step("exec_command", other, n=9)) == list(LETTERS), other      # it removed something else
     assert _told(tmp_path) == list(LETTERS)                                                     # nobody of this turn removed it
     assert _told(tmp_path, first=rm) == list(LETTERS)                                           # the folder was emptied before they were made
     assert _told(tmp_path, *rm, reply="I made Flu letter A.pdf and the rest.") == [LETTERS[0]]  # the answer promises it
