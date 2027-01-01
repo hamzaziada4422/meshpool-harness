@@ -3220,10 +3220,11 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             from meshpool_harness import xl_edit as XE
             from meshpool_harness import xl_refs as XR
             from meshpool_harness.xl_order import Rows
+            from meshpool_harness.xl_pictures import Beside
             wb, keep_rich = XE.open_book(p)              # bold words inside a cell stay bold
             heads, fresh = XE.table_heads(wb), []        # fresh: sheets made here, whose columns fit what is written
             new_rows = Rows(wb, operations, lambda s: _XLSX_ALIASES.get(s.get("op"), s.get("op")))
-            places = new_rows.places
+            places, photos = new_rows.places, Beside(wb)
             for o in operations:
                 op, ws = o.get("op"), None
                 bad = _xlsx_refs(o)          # "Inputs!B28" as the cell: its sheet taken out, the rest checked
@@ -3320,6 +3321,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                         continue
                     moved, said, runs = 0, [], places.delete(ws, first, n)
                     for at, k in runs:
+                        photos.deleted(ws, at, k)
                         got, more = XR.shift_rows(wb, ws, at, -k)
                         moved, said = max(moved, got), said + [x for x in more if x not in said]
                     new_rows.rows_moved(ws)
@@ -3427,7 +3429,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     done[-1] += before
             done += XE.settle(wb)
             XE.full_names(wb)
-            done += XE.rename_columns(wb, heads) + XR.not_taken_in(wb) + XR.formulas_left_out(wb)
+            done += XE.rename_columns(wb, heads) + XR.not_taken_in(wb) + XR.formulas_left_out(wb) + photos.others()
             for ws in fresh:
                 XE.refit(ws, None)
             broken = _broken_formulas(wb)
