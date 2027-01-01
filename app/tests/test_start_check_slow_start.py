@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 from meshpool_harness import autoupdate as AU
@@ -88,10 +89,8 @@ def test_desktop_signals_ready_before_deleting_backup_and_retries_partial_cleanu
     bundle.mkdir()
     backup = tmp_path / "Meshpool.app.previous"
     backup.mkdir()
-    first = backup / "first"
-    first.touch()
-    last = backup / "last"
-    last.touch()
+    (backup / "first").touch()
+    (backup / "last").touch()
     monkeypatch.setattr(AU, "mac_bundle", lambda: bundle)
     calls = []
     cleanup_threads = []
@@ -100,8 +99,8 @@ def test_desktop_signals_ready_before_deleting_backup_and_retries_partial_cleanu
     def remove(path, *, ignore_errors):
         calls.append("cleanup")
         cleanup_threads.append(threading.current_thread())
-        if first.exists():
-            first.unlink()  # Leave a partial backup as if the app quit mid-cleanup.
+        if (Path(path) / "first").exists():
+            (Path(path) / "first").unlink()  # Leave a partial backup as if the app quit mid-cleanup.
         else:
             shutil.rmtree(path, ignore_errors=ignore_errors)
         cleaned.set()
@@ -118,11 +117,13 @@ def test_desktop_signals_ready_before_deleting_backup_and_retries_partial_cleanu
     assert S.serve(0, open_browser=False, desktop=True, on_ready=on_ready) == 0
     assert cleaned.wait(5)
     assert calls == ["ready", "cleanup"]
-    assert not first.exists() and last.exists()
+    assert not backup.exists()                                         # half an app never stands under the name that is put back
+    left = list(tmp_path.glob(".Meshpool.app.gone.*"))
+    assert [sorted(f.name for f in d.iterdir()) for d in left] == [["last"]]
 
     cleaned.clear()
     assert S.serve(0, open_browser=False, desktop=True, on_ready=on_ready) == 0
     assert cleaned.wait(5)
     assert calls == ["ready", "cleanup", "ready", "cleanup"]
     assert all(t.daemon and t is not threading.current_thread() for t in cleanup_threads)
-    assert not backup.exists()
+    assert not list(tmp_path.glob("*previous*")) and not list(tmp_path.glob(".*gone*"))
