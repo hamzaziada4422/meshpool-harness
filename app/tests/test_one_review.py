@@ -48,6 +48,9 @@ def test_a_fault_is_found_with_no_model(tmp_path, case):
     if case[0] == "section-memo":                     # found by the words of the request: an opinion, kept in the log (0.0.55)
         assert not any(re.search(want, x) for x in says)
         says = [x["message"] for x in f["opinions"]]
+    if case[0] in ("book-total", "book-subtotal"):        # a typed total may be meant: a question to the person, no fault
+        assert not any(re.search(want, x) for x in says)
+        says = [x["message"] for x in f["tell"]]
     assert any(re.search(want, x) for x in says), (fault, says)
 
 
@@ -431,12 +434,15 @@ def test_an_ordinary_right_file_passes_the_checks_against_the_request(tmp_path, 
     from engines.review import asked_for as A
     make(tmp_path / file)
     assert A.check(tmp_path / file, ask) + (A.table_totals(tmp_path / file) if file.endswith(".docx") else []) == []
+    if file.endswith(".xlsx"):
+        from openpyxl import load_workbook
+        from engines.sheets.typed_totals import unexplained
+        assert unexplained(load_workbook(tmp_path / file)) == {}
 
 
 def test_a_total_that_counts_the_subtotal_twice_is_found(tmp_path):
-    from engines.review import asked_for as A
     X(("Item", "Amount"), ("Design work", 1000), ("Subtotal", 1000), ("VAT 20%", 200), ("Total", 2200))(tmp_path / "i.xlsx")
-    assert "add up to 1,200" in A.check(tmp_path / "i.xlsx", "Make an Excel invoice")[0]["message"]
+    assert "add up to 1,200" in OF.check_file(tmp_path, "i.xlsx", request="Make an Excel invoice")["tell"][0]["message"]
 
 
 @pytest.mark.parametrize("ask", [

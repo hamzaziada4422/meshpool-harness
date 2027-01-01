@@ -469,42 +469,33 @@ def _unfinished(req: str, paras: list[str], tables: list[list[list[str]]]) -> li
 
 # ---- totals -----------------------------------------------------------------------------------------------------------
 _TOTAL_ROW = re.compile(r"\s*(?:(?:grand )?total\s*(?:due|cost|costs|amount)?\s*:?|المجموع|الإجمالي|الاجمالي)\s*(?:\([^)]*\))?\s*", re.I)
-_PART_SUM = re.compile(r"\b(?:sub-? ?total|total|net|gross)\b|المجموع|الإجمالي|الاجمالي|الصافي", re.I)
-_TAKEN_OFF = re.compile(r"\b(?:discount|less|minus|deduct\w*|refund|deposit|paid|credit)\b|خصم", re.I)
-_NO_SUM = re.compile(r"\b(?:avg|average|mean|median|rate|unit|each|per|age|year|score|rank|no|number|id|share|ratio|margin)\b|%|متوسط|سعر الوحدة", re.I)
+_SUBTOTAL = re.compile(r"\s*(?:sub-? ?total|المجموع الفرعي|الإجمالي الفرعي|الاجمالي الفرعي)\s*:?\s*", re.I)
 
 
-def _off(head: str, labels: list[str], above: list[float], total: float, beside: list[list]) -> float | None:
-    """What the lines above a typed total add up to, when the total is wrong however it is read: as the sum of the lines
-    with or without the subtotals between them, as quantity times price, as an average or as a count. None when it may be right."""
-    if len(above) < 2 or _NO_SUM.search(head):
-        return None
-    signed = [-abs(v) if _TAKEN_OFF.search(n) else v for n, v in zip(labels, above)]
-    items, run, part, sums = [], 0.0, 0.0, []
-    for n, v in zip(labels, signed):
-        if _PART_SUM.search(n) and items:
-            sums.append(v)
-            part = v
+def _twice(labels: list[str], above: list[float], total: float) -> float | None:
+    """What the lines above a typed total add up to, when the total counts a subtotal a second time, else None. Only this is certain from figures alone.
+    A total that isn't the sum of its lines may be an average price, people counted once, a balance or a sum with a line the table doesn't show,
+    and twice the subtotal alone may be two sites or both ways."""
+    run = part = 0.0
+    subs = []
+    for name, v in zip(labels, above):
+        if not _SUBTOTAL.fullmatch(name):
+            run, part = run + v, part + v
+        elif min(abs(v - run), abs(v - part)) > 0.005:
+            return None
         else:
-            items.append(v)
-            run += v
-            part += v
-    fits = [run, part, sum(sums), sum(above), sum(above) / len(above), len(above), max(above), min(above)] if not sums \
-        else [run, part, sum(sums)]
-    fits += [above[0] * above[1], above[0] - above[1]] if len(above) == 2 else []       # a price under a number of units, costs under sales
-    for col in beside:
-        if len(col) == len(above) and all(isinstance(x, (int, float)) for x in col):
-            fits.append(sum(a * b for a, b in zip(above, col)))
-    return None if any(abs(x - total) <= max(0.51, 0.001 * abs(total)) for x in fits) else run
+            subs.append(v)
+            part = 0.0
+    near = max(0.005, 1e-9 * abs(total))
+    return run if any(subs) and abs(part) > near and abs(total - run - sum(subs)) <= near and abs(total - run) > near else None
 
 
-def _said_off(where: str, total: float, run: float) -> str:
-    return (f"The total typed in {where} is {total:,g}, and the lines above it add up to {run:,g}. Put in the right total; a "
-            "subtotal is not counted a second time.")
+def _said_twice(where: str, total: float, run: float) -> str:
+    return f"The total typed in {where} is {total:,g}, and the lines above it add up to {run:,g}: a subtotal is counted a second time."
 
 
 def table_totals(path) -> list[dict]:
-    """A total in a table of a Word file that is wrong."""
+    """A total in a table of a Word file that counts a subtotal twice."""
     from engines.review.doc_md import _val
     out = []
     for t in _read(path)[1]:
@@ -512,68 +503,13 @@ def table_totals(path) -> list[dict]:
             if i < 3 or not _TOTAL_ROW.fullmatch(r[0]):
                 continue
             rows = [x for x in t[1:i] if len(x) == len(r)]
-            cols = [[_val(x[c]) for x in rows] for c in range(len(r))]
             for c in range(1, len(r)):
-                v = _val(r[c])
-                if v is None or any(x is None for x in cols[c]) or "%" in r[c]:
+                v, above = _val(r[c]), [_val(x[c]) for x in rows]
+                if v is None or any(x is None for x in above):
                     continue
-                run = _off(t[0][c] if c < len(t[0]) else "", [x[0] for x in rows], cols[c], v, cols[1:c] + cols[c + 1:])
+                run = _twice([x[0] for x in rows], above, v)
                 if run is not None:
-                    out.append(_fail("total", _said_off(f"the column '{t[0][c][:30]}'", v, run)))
-    return out
-
-
-def _num(c) -> bool:
-    return isinstance(c.value, (int, float)) and not isinstance(c.value, bool) and "%" not in str(c.number_format)
-
-
-def _number_heading(row, above, name: str) -> str:
-    """Whether the first row of numbers over a total is the table's heading and no line: "years" (2026, 2027, 2028 with no
-    words over them), "maybe" (one year alone, years under words as in "Actual, Budget", months 1 to 12), or "" for a line.
-    A row with a name of its own under a heading in words is a line, also when its amounts are near 2,000."""
-    cells = [c for c in row if _num(c)]
-    v = [c.value for c in cells]
-    if any(x != int(x) for x in v) or any("," in str(c.number_format) for c in cells):
-        return ""
-    steps = {b - a for a, b in zip(v, v[1:])}
-    counts_up = len(v) > 1 and steps in ({1}, {-1})
-    years = all(1900 <= x <= 2100 for x in v)
-    words = above is not None and any(isinstance(above[c.column - 1].value, str) and above[c.column - 1].value.strip() for c in cells)
-    if words and name != str(v[0]) and not counts_up:
-        return ""
-    if years and counts_up and not words:
-        return "years"
-    return "maybe" if counts_up or years and (min(steps, default=0) >= 0 or max(steps) <= 0) else ""
-
-
-def _book_totals(path) -> list[dict]:
-    """A total typed into a workbook that is not the sum of the numbers above it (a formula adds them itself)."""
-    from openpyxl import load_workbook
-    wb = load_workbook(str(path))
-    num = _num
-    out = []
-    for ws in wb.worksheets:
-        if ws.max_row > 2000 or ws.max_column > 60:
-            continue
-        rows = list(ws.iter_rows())
-        names = [next((str(c.value) for c in r if c.value not in (None, "")), "") for r in rows]
-        for i, r in enumerate(rows):
-            if not _TOTAL_ROW.fullmatch(names[i]):
-                continue
-            for j, c in enumerate(r):
-                if not num(c):
-                    continue
-                k = i
-                while k > 0 and num(rows[k - 1][j]):
-                    k -= 1
-                head = str(rows[k - 1][j].value or "") if k else ""
-                off = lambda k: _off(head, names[k:i], [rows[x][j].value for x in range(k, i)], c.value,  # noqa: E731
-                                     [[rows[x][q].value for x in range(k, i)] for q in range(len(r)) if q != j])
-                run = off(k)
-                if run is not None and (kind := _number_heading(rows[k], rows[k - 1] if k else None, names[k])):
-                    run = off(k + 1) if kind == "years" else None       # not sure what the row is: nothing is called wrong
-                if run is not None:
-                    out.append(_fail("total", _said_off(f"{ws.title}!{c.coordinate}", c.value, run)))
+                    out.append(_fail("total", _said_twice(f"the column '{t[0][c][:30]}'", v, run)))
     return out
 
 
@@ -647,7 +583,7 @@ def check(path, request: str) -> list[dict]:
     text = "\n".join(paras + [" | ".join(r) for t in tables for r in t])
     out = _who(req, text) + _when(req, text)
     if ext in (".xlsx", ".xlsm"):
-        return out + [f for f in _unfinished(req, paras, []) if f["rule"] == "asked:placeholder"] + _book_totals(path)
+        return out + [f for f in _unfinished(req, paras, []) if f["rule"] == "asked:placeholder"]
     out += _how_much(req, text) + _language(req, paras, path) + _unfinished(req, paras, tables)
     if ext == ".docx":
         out += _parts(req, text, _headings(path)) + _wide(path)

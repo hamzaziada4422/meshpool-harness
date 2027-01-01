@@ -222,12 +222,16 @@ def looks(wb, vals, input_color=None, link_color=None, sheets=None, most=5):
 
 _MASTER = re.compile(r"(?i)\b(?:master|overall|all)\s+(?:checks?|status|result)\b|\bchecks?\s+(?:pass|ok|status|summary)\b|^\s*overall\s*$")
 
+_ALL_CHECKS = re.compile(r"(?i)\b(?:master|overall|all)\s+checks?\b")
 
-def _master_flag(wb, vals):
+
+def _master_flag(wb, vals, named=False):
     """(where, value, zero_passes) of the workbook's master check: a defined name such as master_check, else a row
     labelled master, overall or all checks on a Checks or Cover sheet, else a Checks sheet's last 0/1/TRUE/FALSE in
     column C. None when there is none. Other numbers in column C are not a flag: the DCF kit keeps its limits there
     (0.005, 1e-06), and a run that read 1e-06 as "a check fails" fudged audited figures for 20 minutes (0.0.36).
+    named=True: only a defined name or a row that says master, overall or all checks. The last 0 in column C may be any figure,
+    and so may an "Overall result": sales lost in 2027 were told as a check that fails (1 Jan 2027).
     zero_passes is True for a sum-of-differences master (SUM or ABS formula, or a label saying it should be 0)."""
     def zero_ok(ws_f, coord, label=""):
         f = ws_f[coord].value if ws_f is not None else None
@@ -252,12 +256,12 @@ def _master_flag(wb, vals):
         ws_f = wb[ws.title] if ws.title in wb.sheetnames else None
         for row in ws.iter_rows():
             label = " ".join(str(c.value) for c in row[:3] if isinstance(c.value, str))
-            if _MASTER.search(label):
+            if (_ALL_CHECKS if named else _MASTER).search(label):
                 cell = next((c for c in row[1:] if isinstance(c.value, (bool, int, float))
                              or (isinstance(c.value, str) and _FLAGWORD.fullmatch(c.value.strip()))), None)
                 if cell is not None:
                     return (f"{ws.title}!{cell.coordinate}", cell.value, zero_ok(ws_f, cell.coordinate, label))
-    for ws in vals.worksheets:
+    for ws in [] if named else vals.worksheets:
         if "check" not in ws.title.lower():
             continue
         last = None
