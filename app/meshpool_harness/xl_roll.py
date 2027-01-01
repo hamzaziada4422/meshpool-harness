@@ -919,9 +919,12 @@ def _stands(ps: list, i: int, n: int) -> tuple[bool, float]:
 _LOOKS = frozenset("SUMIF SUMIFS COUNTIF COUNTIFS AVERAGEIF AVERAGEIFS MAXIFS MINIFS MATCH XMATCH LOOKUP HLOOKUP VLOOKUP XLOOKUP INDEX FILTER".split())
 
 
+_COMPARED, _COMPARES = re.compile(r"\s*(?:<=|>=|<>|=|<|>)"), re.compile(r"[\w)\"]\s*(?:<=|>=|<>|=|<|>)\s*$")
+
+
 def _looked_up(ps: list, ln_of: dict) -> set:
     """The pieces of a formula that are searched for a period, with the headings or beside them: they hold every period there is, whatever the words around it name."""
-    found, heads = {}, set()
+    found, heads, compared, plain = {}, set(), set(), set()
     for i, ln in ln_of.items():
         along = ps[i].ends(ln.axis)
         if len(along) != 2:
@@ -932,13 +935,18 @@ def _looked_up(ps: list, ln_of: dict) -> set:
             if depth < 0:
                 name = (ch[1] or "").upper().rpartition(".")[2]
                 break
-        if name in _LOOKS:
-            a, z = along[0][1], along[1][1]
+        a, z = along[0][1], along[1][1]
+        by = _COMPARED.match(str(ps[i + 1]) if i + 1 < len(ps) else "") or _COMPARES.search(str(ps[i - 1]) if i else "")
+        if by:                                        # SUMPRODUCT((years=C$4)*sales) says the same as SUMIF(years,C$4,sales)
+            compared.add((id(ln), a, z))
+        if name in _LOOKS or by or name == "SUMPRODUCT":
             over = [e[1] for e in ps[i].ends("row" if ln.axis == "col" else "col")]
             found[i] = id(ln), a, z
             if over and (any(over[0] <= h <= over[-1] for h in ln.heads) or over[0] < min(k for k in (*ln.kinds, 10 ** 7)) or ln.hit(a) is not None and ln.hit(a)[0] is ln.of(ln.hit(a)[0].key)[0]):
                 heads.add(found[i])
-    return {i for i, k in found.items() if k in heads}
+        if name == "SUMPRODUCT" and not by:
+            plain.add(i)
+    return {i for i, k in found.items() if k in heads and (i not in plain or k in compared)}
 
 
 def _range(ln: Line, ps: list, i: int, a: int, z: int, texts: list, column: int | None) -> tuple[str, str]:

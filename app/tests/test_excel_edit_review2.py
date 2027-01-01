@@ -210,3 +210,14 @@ def test_a_quarter_without_its_year_is_taken_only_where_there_is_one(name, right
     cell = "B3" if name == "Q3" else "D3"
     msg, bad, f, _ = edit({"op": "roll_forward", "periods": 0, "actual": name, "actuals": [{"cell": cell, "value": 111}]})
     assert bad is not right and f["M", cell] == (111 if right else 110), msg
+
+
+def test_a_year_added_up_with_sumproduct_reads_every_month_like_sumif():
+    """The ranges slid by a year, the new year was 0 and the roll was refused for the margin below it."""
+    from openpyxl.utils import get_column_letter as L
+    months = [f"{m} {y}" for y in (2026, 2027) for m in "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()]
+    book(P=[["", *months], ["Year", *[int(m[-4:]) for m in months]], ["Sales", 100, *[f"={L(c)}3*1.02" for c in range(2, 25)]]],
+         A=[["", 2026, 2027], ["Sales", *[f"=SUMPRODUCT((P!$B$2:$Y$2={c}$1)*P!$B3:$Y3)" for c in "BC"]], ["Half of it", "=B2/2", "=C2/2"], ["share", "=B3/B2", "=C3/C2"]])
+    msg, bad, f, v = edit({"op": "roll_forward", "periods": 12})
+    assert not bad and f["A", "D2"] == "=SUMPRODUCT((P!$B$2:$AK$2=D$1)*P!$B3:$AK3)" and f["A", "B2"].count("$AK") == 2, msg
+    assert v["A", "D2"] == pytest.approx(sum(100 * 1.02 ** k for k in range(24, 36)))
