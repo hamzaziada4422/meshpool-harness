@@ -141,20 +141,22 @@ def test_a_lease_is_judged_only_where_its_process_can_be_seen():
     assert _held(**dict(gone, pid=os.getpid())) == (False, False)      # another program has its number now
 
 
-def _claim_worker(home, tid, barrier, out):
+def _claim_worker(home, tid, barrier, out, answered):
     os.environ["MESHPOOL_HOME"] = home
     from meshpool_harness import assistant as AS2
     barrier.wait(30)
     out.put(bool(AS2.claim(tid)))
+    answered.wait(60)                                                  # a claim is free again once its process has ended
 
 
 def test_M18_02_claim_is_atomic_across_processes():
     t = AS.add_task("x", "p", "daily")
     ctx = mp.get_context("spawn")
-    barrier, out = ctx.Barrier(4), ctx.Queue()
-    ps = [ctx.Process(target=_claim_worker, args=(str(C.home()), t["id"], barrier, out)) for _ in range(4)]
+    barrier, out, answered = ctx.Barrier(4), ctx.Queue(), ctx.Event()
+    ps = [ctx.Process(target=_claim_worker, args=(str(C.home()), t["id"], barrier, out, answered)) for _ in range(4)]
     [p.start() for p in ps]
     got = [out.get(timeout=60) for _ in ps]
+    answered.set()
     [p.join(30) for p in ps]
     assert got.count(True) == 1
 
