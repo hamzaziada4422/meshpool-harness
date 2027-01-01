@@ -180,10 +180,10 @@ jobs:
           ALL="app runtime git node harness-docs bin uv"
           say() { echo "  $1"; fail=1; }
           install() { MSYS2_ARG_CONV_EXCL="*" "$T/v1.exe" /S "/D=$(cygpath -w "$I")"; }
-          hold() {        # hold FILE: another program has it open until let_go
+          hold() {        # hold FILE [ReadWrite]: another program has it open until let_go; with ReadWrite others can write to it, but not remove it
             rm -f "$T/held" "$T/go"
-            MP_FILE="$(cygpath -w "$1")" MP_HELD="$(cygpath -w "$T/held")" MP_GO="$(cygpath -w "$T/go")" powershell -NoProfile -Command \
-              '$f = [IO.File]::Open($env:MP_FILE, "Open", "Read", "None"); Set-Content $env:MP_HELD 1; while (-not (Test-Path $env:MP_GO)) { Start-Sleep -Milliseconds 200 }; $f.Close()' &
+            MP_FILE="$(cygpath -w "$1")" MP_HELD="$(cygpath -w "$T/held")" MP_GO="$(cygpath -w "$T/go")" MP_SHARE="${2-None}" powershell -NoProfile -Command \
+              '$f = [IO.File]::Open($env:MP_FILE, "Open", "Read", $env:MP_SHARE); Set-Content $env:MP_HELD 1; while (-not (Test-Path $env:MP_GO)) { Start-Sleep -Milliseconds 200 }; $f.Close()' &
             for i in $(seq 1 100); do [ -e "$T/held" ] && return 0; sleep 0.2; done
             echo "the file could not be held open"; exit 1
           }
@@ -211,9 +211,10 @@ jobs:
           [ $rc = 2 ] || say "exit code $rc, not 2"
           kept "file open"
           echo "== a leftover of runtime cannot be removed"
-          mark; leftover runtime; hold "$I/runtime.old/half.txt"
+          mark; leftover runtime; hold "$I/runtime.old/half.txt"; before=$(stat -c %y "$I")
           install; rc=$?; let_go
           [ $rc = 2 ] || say "exit code $rc, not 2"
+          [ "$(stat -c %y "$I")" = "$before" ] || say "leftover open: a folder was moved all the same"
           kept "leftover open" runtime
           echo "== an update was cut off after it moved app aside, and a file in node is open"
           mark; move "$I/app" "$I/app.old"; hold "$I/node/mine.txt"
@@ -240,9 +241,22 @@ jobs:
           install; rc=$?; let_go
           [ $rc = 2 ] || say "exit code $rc, not 2"
           kept "second try"
+          echo "== the mark of a good update cannot be removed, and the next try fails"
+          mark; mkdir "$I.new"; echo > "$I.new/moving"; hold "$I.new/moving" ReadWrite
+          install; rc=$?; let_go
+          [ $rc = 0 ] || say "exit code $rc, not 0"
+          for d in $ALL; do [ -e "$I/$d.old/mine.txt" ] || say "mark in use: $d.old was removed while the mark says that it is needed"; done
+          hold "$I.new/moving"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          rm -rf "$I.new"                            # the open mark kept it there
+          kept "mark in use"
           echo "== nothing is open any more"
           install; rc=$?
           [ $rc = 0 ] || say "exit code $rc, not 0"
+          for f in app/f0299.txt runtime/python.exe git/stand-in.txt node/stand-in.txt harness-docs/stand-in.txt bin/stand-in.txt uv/stand-in.txt; do
+            [ -s "$I/$f" ] || say "the new $f is missing"
+          done
           for d in $ALL; do
             [ -d "$I/$d" ] && [ ! -e "$I/$d/mine.txt" ] && [ ! -e "$I/$d.old" ] || say "the new $d is not in its place alone"
           done
