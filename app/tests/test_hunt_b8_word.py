@@ -92,3 +92,13 @@ def test_a_new_arabic_document_still_has_a_size_for_its_arabic(shared):  # noqa:
     d = docx.Document(next(shared.glob("*.docx")))
     assert ("18", "18") in sizes(d.paragraphs)
     assert d.styles["Heading 1"].element.rPr.find(qn("w:szCs")).get(qn("w:val")) == d.styles["Heading 1"].element.rPr.find(qn("w:sz")).get(qn("w:val"))
+
+
+# ---------- the nearest text ----------
+
+@pytest.mark.parametrize("find,near", [("المادة الاولى", CLAUSES[0]), ("الماده الأولى مدة العقد", CLAUSES[0]), ("فاتورة الكهرباء", ""), ("السعر ٥٠٠ جنية", CLAUSES[1])])
+def test_arabic_typed_without_its_hamza_names_the_nearest_text(shared, find, near):  # noqa: F811
+    f = arabic(shared, *CLAUSES)
+    said, bad, d = edit(f, {"op": "replace_text", "find": find, "replace": "البند"})
+    assert bad and (f"The nearest text in the file is {near!r}" in said if near else "nearest" not in said)
+    assert [p.text for p in d.paragraphs] == list(CLAUSES)

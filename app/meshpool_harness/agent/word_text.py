@@ -126,12 +126,18 @@ def cut_word(text: str, a: int, b: int) -> str:
     return text[a:b]
 
 
+_HAMZA = str.maketrans("\u0622\u0623\u0625\u0671\u0624\u0626\u0649", "\u0627\u0627\u0627\u0627\u0648\u064a\u064a")
+
+
 def nearest(find: str, texts: list[str]) -> str:
-    """The text of the document closest to one that was not found, to name in the answer; "" when nothing is near."""
-    words = set(re.findall(r"\w+", even(find, True)[0]))
+    """The text of the document closest to one that was not found, to name in the answer; "" when nothing is near. A letter
+    typed without its hamza is near ("المادة الاولى" for "المادة الأولى"): the text is named, never changed for it."""
+    def words_of(t: str) -> set:
+        return set(re.findall(r"\w+", even(t, True)[0].translate(_HAMZA)))
+    words = words_of(find)
     best, score = "", 0.0
     for t in texts:
-        have = set(re.findall(r"\w+", even(t, True)[0]))
+        have = words_of(t)
         s = len(words & have) / max(1, len(words)) - 0.002 * abs(len(have) - len(words))
         if s > score:
             best, score = t, s
