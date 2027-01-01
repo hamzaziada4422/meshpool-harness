@@ -488,7 +488,6 @@
  "imp.left_ask_rules": "قواعد تسأل دائمًا: {names}",
  "imp.left_commands": "الأوامر: {names}",
  "imp.left_sub_agents": "الوكلاء الفرعيون: {names}",
- "imp.left_hooks": "الخطافات: {names}",
  "imp.left_more": "و{n} غيرها",
  "imp.left_rules": "القواعد لا تسري في meshpool. يمكنك إضافة قواعدك في الإعدادات، الأذونات والخصوصية.",
  "onb.open": "فتح",

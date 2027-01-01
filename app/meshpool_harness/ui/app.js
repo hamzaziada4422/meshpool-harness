@@ -5094,7 +5094,7 @@ async function importPanel(box, onDone) {
   // Plain labels for what other apps hold ("Notes from Claude Code", "Saved skills"); a hook has no plain name, so it is not listed
   const agents = f.agents.map(a => Object.assign({}, a, {items: a.items.filter(i => i.kind !== "hook")})).filter(a => a.items.length);
   // What stays behind, a line for each app, above the buttons before and after the import: who had `git push` denied there believed it held here too
-  const left = f.agents.map(a => [a.name, [...(a.not_taken || []), {kind: "hooks", names: a.items.filter(i => i.kind === "hook" && !i.exists).map(i => i.name)}].filter(x => x.names.length)]).filter(([, l]) => l.length)
+  const left = f.agents.map(a => [a.name, (a.not_taken || []).filter(x => x.names.length)]).filter(([, l]) => l.length)
     .map(([name, l]) => `<div class="pnote impleft" style="padding:8px 0;overflow-wrap:anywhere"><b>${esc(T("imp.left", {app: name}))}</b> ${l.map(x => esc(T("imp.left_" + x.kind.replace(/\W/g, "_"), {names: ""})) + x.names.slice(0, 20).map(n => `<bdi dir="auto">${esc(n.slice(0, 160))}</bdi>`).join(T("say.list")) + (x.names.length > 20 ? " " + esc(T("imp.left_more", {n: x.names.length - 20})) : "") + ".").join(" ")}${l.some(x => / rules$/.test(x.kind)) ? " " + esc(T("imp.left_rules")) : ""}</div>`).join("");
   if (!agents.length) { box.innerHTML = left ? `<h3 class="onb-h">Agents on this computer</h3>${left}` : `<span></span>`; onDone?.(null); return; }
   const KIND = {skill: "Saved skill", mcp: "Connected tool", memory: "Saved memory", instructions: "Notes"};

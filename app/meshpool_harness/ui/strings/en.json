@@ -487,7 +487,6 @@
  "imp.left_ask_rules": "Rules that always ask: {names}",
  "imp.left_commands": "Commands: {names}",
  "imp.left_sub_agents": "Sub-agents: {names}",
- "imp.left_hooks": "Hooks: {names}",
  "imp.left_more": "and {n} more",
  "imp.left_rules": "The rules do not hold in meshpool. You can add your own in Settings, Permissions and privacy.",
  "onb.open": "Open",
