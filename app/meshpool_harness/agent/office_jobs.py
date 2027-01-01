@@ -1015,7 +1015,7 @@ def note_delivered(jid: str) -> None:
     j = JOBS.get(jid) or {}
     try:
         made = [str(p) for p in _made(j)]
-        (Path(j["out"]) / "delivered.json").write_text(json.dumps({"files": made}), encoding="utf-8")
+        (Path(j["out"]) / "delivered.json").write_text(json.dumps({"files": made, **({"draft": True} if j.get("as_is") else {})}), encoding="utf-8")
     except (OSError, KeyError, TypeError):
         return
     shas = j.setdefault("delivered_sha", {})   # the file under its new name (save_as) is the chat's own too: a
@@ -1028,11 +1028,12 @@ def note_delivered(jid: str) -> None:
             pass
 
 
-def engine_made(path: str | Path, scope: str = "", limit: int = 200) -> bool:
+def engine_made(path: str | Path, scope: str = "", limit: int = 200, drafts: bool = True) -> bool:
     """Whether a file in the user's folder is one an engine job of this chat delivered (its delivered.json, newest job
     folders first): such a file is meshpool's own work, so a failed final check on it goes back to the model
     (agent/core.py _gate_send_back), where a deck the user brought is left as they made it. Only the chat's own jobs:
-    two chats in one folder each see the other's new files, and one must not be told to fix the other's deck."""
+    two chats in one folder each see the other's new files, and one must not be told to fix the other's deck. drafts=False:
+    not a draft that the person kept of a stopped build, which no build replaces."""
     try:
         want = str(Path(path).resolve())
         if not scope or str(scope).startswith("pid"):
@@ -1040,11 +1041,12 @@ def engine_made(path: str | Path, scope: str = "", limit: int = 200) -> bool:
         found = list(scratch_root(scope).glob("*/delivered.json"))
         for d in sorted(found, key=lambda x: x.stat().st_mtime, reverse=True)[:limit]:
             try:
-                files = json.loads(d.read_text(encoding="utf-8")).get("files") or []
+                got = json.loads(d.read_text(encoding="utf-8"))
+                files = got.get("files") or []
             except (OSError, ValueError):
                 continue
             if any(str(Path(f).resolve()) == want for f in files):
-                return True
+                return drafts or not got.get("draft")
     except OSError:
         pass
     return False

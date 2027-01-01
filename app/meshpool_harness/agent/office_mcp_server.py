@@ -299,7 +299,7 @@ def _own_target(want: str, ext: str) -> Path | None:
         if not (p.parent == proj or proj in p.parents):
             return None
         scope = _scope()
-        return p if (OJ._own_earlier(p, scope) or OJ.engine_made(p, scope)) else None
+        return p if (OJ._own_earlier(p, scope) or OJ.engine_made(p, scope, drafts=False)) else None
     except (OSError, ValueError):
         return None
 

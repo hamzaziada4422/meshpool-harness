@@ -53,7 +53,7 @@ def test_the_draft_is_saved_once_and_only_when_asked(chat, hung, build, A, monke
 
 
 @pytest.mark.parametrize("when", ["before the second build", "while it runs"])
-def test_a_second_draft_never_replaces_the_first(chat, hung, build, A, when):  # noqa: F811
+def test_a_second_draft_never_replaces_the_first(chat, hung, build, A, when, monkeypatch):  # noqa: F811
     """Both builds got the name "The water cycle (draft, 2 of 12 slides).pptx", and two hours of the person's work on the first were gone."""
     s = chat(*[("read_file", {"path": "network/ledger.csv"})] * 2)
     A.LIVE[s.id] = s
@@ -76,7 +76,12 @@ def test_a_second_draft_never_replaces_the_first(chat, hung, build, A, when):  #
     stopped(2)
     assert first.read_bytes() == b"two hours of work"
     assert sorted(p.name for p in _decks(A)) == ["The water cycle (draft, 2 of 12 slides) v2.pptx", "The water cycle (draft, 2 of 12 slides).pptx"]
-    assert not OJ._own_earlier(first, s.id)                                         # nor does a whole deck that is built later
+    monkeypatch.setattr(O, "_scope", lambda: s.id)
+    monkeypatch.setattr(O, "_project", lambda: A.PROJ)
+    for jobs in (OJ.JOBS, {}):                                                      # nor does a whole deck that is built later under its name,
+        with monkeypatch.context() as m:                                            # also after the app was closed
+            m.setattr(OJ, "JOBS", jobs)
+            assert OJ.engine_made(first, s.id) and not OJ._own_earlier(first, s.id) and O._own_target(str(first), ".pptx") is None
     assert [f["name"] for f in _said(s, "stopped_part")[-1]["files"]] == ["The water cycle (draft, 2 of 12 slides) v2.pptx"]
 
 
