@@ -218,6 +218,37 @@ def test_the_lookup_finds_by_meaning(tmp_path, words, tool):
     assert first.endswith(tool), results(a)[0][:300]
 
 
+@pytest.mark.parametrize("words, first, never", [
+    ("breakeven", "excel_cases", ()), ("break even price", "excel_cases", ()), ("downside", "excel_cases", ()), ("upside and downside", "excel_cases", ()),
+    ("where does this number come from", "excel_trace", ("make_deck", "fetch_financials")), ("the source of a figure", "excel_trace", ("make_deck",)), ("نقطة التعادل", "excel_cases", ())])
+def test_the_lookup_knows_what_people_call_a_case_and_a_source(tmp_path, words, first, never):
+    a = chat(tmp_path)
+    say(a, "What is new?", (MA.FIND, {"query": words}))
+    found = [n.rsplit("__", 1)[-1] for n in a._tools_found]
+    assert found and found[0] == first and not set(never) & set(found), found
+
+
+@pytest.mark.parametrize("text, tools", [
+    ("What notice period does each of these contracts have?", {"document_grid"}), ("Which of these contracts can be ended within 60 days?", {"document_grid"}),
+    ("Compare the leases", {"document_grid", "document_tables"}), ("Extract the tables from the reports", {"document_tables"}), ("ما مدة الإخطار في العقود؟", {"document_grid"}),
+    ("Give me a low and a high case for this model", {"excel_cases"}), ("How low can the price go before we lose money in model.xlsx?", {"excel_cases"}),
+    ("Where does the 410 in budget.xlsx come from?", {"excel_trace"})])
+def test_a_plain_question_about_files_that_are_there_has_the_tools_that_answer_it(tmp_path, text, tools):
+    """Review of 1 Jan 2027: none of these messages listed the tool that was made for it."""
+    (full := tmp_path / "full").mkdir()
+    for n in ("Lease A.pdf", "Lease B.pdf", "model.xlsx", "budget.xlsx"):
+        (full / n).write_bytes(b"x")
+    assert tools <= set(job(say(chat(full), text)[0])), text
+
+
+@pytest.mark.parametrize("text", ["What is 12 times 9?", "What is a cover letter?", "What does a lease usually say?", "thanks!", "draw me a fox", "Compare the leases", "Is this model any good?"])
+def test_nothing_is_listed_where_no_such_files_are_or_none_is_spoken_of(tmp_path, text):
+    if text not in ("Compare the leases", "Is this model any good?"):
+        for n in ("Lease A.pdf", "Lease B.pdf", "model.xlsx"):
+            (tmp_path / n).write_bytes(b"x")
+    assert not {"document_grid", "excel_cases", "excel_trace"} & set(job(say(chat(tmp_path), text)[0])), text
+
+
 @pytest.mark.parametrize("words, first, also", [
     ("compare versions of a file", "excel_diff", ()), ("compare two contracts", "excel_diff", ("document_grid",)), ("compare these two workbooks", "excel_diff", ("check_workbook",)),
     ("fill in a form", "", ("edit_office_file", "excel_template")), ("fill in the fields of the form", "", ("edit_office_file", "excel_template")), ("fill slides", "", ("deck_fill",)),

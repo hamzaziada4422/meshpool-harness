@@ -364,6 +364,28 @@ def _papers(root, asked: str, least: int = 2) -> bool:
         return False
 
 
+_MODEL = re.compile(r"\bmodels?\b|(?<!\w)(?:ال|هال)?(?:نموذج|موديل)(?!\w)", re.I)
+_PAPERS = re.compile(r"\b(?:files|pdfs|docs)\b|(?<!\w)[وفبلك]?(?:ل|ال|لل)?(?:عقود|ملفات|مستندات|وثائق|تقارير|اتفاقيات|فواتير|ايجارات)(?!\w)", re.I)
+
+
+def _about(root, asked: str) -> set:
+    """The jobs of a message that asks something of files that are there, and names no file to make or change: "Where does the 410 in budget.xlsx come from?",
+    "Compare the leases". A workbook it names, or the one in the folder when it speaks of a workbook or a model; documents when it speaks of several."""
+    own, out = str(asked or "").split(SEP)[0], set()
+    t = _plain(own)
+    if any(_BY_EXT[m.group(1).lower()] == "workbook" for m in _EXT.finditer(own)):
+        out.add("study")
+    elif _MODEL.search(t) or any(rx.search(t) for rx in _RX["workbook"] + _AR_RX["workbook"]):
+        try:
+            if any(_BY_EXT.get(p.suffix.lower().lstrip(".")) == "workbook" and not p.name.startswith(("~$", ".")) for i, p in enumerate(Path(root).iterdir()) if i < 300):
+                out.add("study")
+        except (OSError, TypeError):
+            pass
+    if (_PAPERS.search(t) or any(m[0].endswith("s") for rx in _RX["document"] for m in rx.finditer(t))) and _papers(root, asked):
+        out.add("grid")
+    return out
+
+
 def _on_the_web(messages) -> bool:
     """The browser was used in the turn before this message."""
     for m in reversed([x for x in messages or [] if isinstance(x, dict)]):
@@ -417,6 +439,8 @@ def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
         want |= set(JOBS["grid"])
     if any(j.startswith("workbook") for j in office) and _papers(getattr(agent, "root", None), asked, 1):
         want.add("fetch_financials")               # a report beside a workbook: its statements, or `into` the person's own lines
+    if not office:
+        want |= {n for j in _about(getattr(agent, "root", None), asked) for n in JOBS[j]}
     if office or deck:                             # the note beside the pack: what else is wanted often stands in a file of theirs
         want.add("make_document")
     if deck and (follows or any(j.startswith("deck") for j in jobs)):
@@ -454,8 +478,8 @@ class Box(MA.LazyTools):
             ("remind reminder later schedule daily weekly", "schedule_task"), ("forget", "memory_forget"), ("logo", "company_logo"),
             ("icon icons", "find_icon"), ("template", "house_template deck_profile"), ("audit errors", "excel_audit"), ("dcf valuation financials statements", "fetch_financials"),
             ("many several documents contracts leases answers questions folder grid matrix", "document_grid"), ("compare versions difference", "excel_diff"), ("tables extract pull", "document_tables"),
-            ("low high case scenario", "excel_cases"), ("fill", "excel_template edit_office_file deck_fill"), ("figure source trace origin", "excel_trace"),
-            ("رقم مصدر", "excel_trace"), ("سيناريو حاله منخفضه مرتفعه", "excel_cases"), ("تعبئه املا قالب", "excel_template"), ("مستندات عقود ملفات مجلد اسئله", "document_grid"), ("جداول", "document_tables"),
+            ("low high case cases scenario scenarios downside upside breakeven even", "excel_cases"), ("fill", "excel_template edit_office_file deck_fill"), ("figure number source trace origin", "excel_trace"),
+            ("رقم مصدر", "excel_trace"), ("سيناريو حاله منخفضه مرتفعه تعادل", "excel_cases"), ("تعبئه املا قالب", "excel_template"), ("مستندات عقود ملفات مجلد اسئله", "document_grid"), ("جداول", "document_tables"),
             ("chart data analyse analyze csv", "analyze_data"), ("browser website click page", "browser_open"),
             ("خطاب رساله مذكره وثيقه مستند وورد سيره تقرير", "make_document"), ("عرض شرائح بوربوينت", "make_deck"), ("تعديل عدل غير تغيير", "edit_office_file"),
             ("تحويل حول صيغه", "convert_document"), ("اكسل جدول ميزانيه", "recalc_and_read check_workbook"), ("تذكير ذكرني جدوله", "schedule_task"))
@@ -465,7 +489,7 @@ class Box(MA.LazyTools):
         text = " ".join([str(query or ""), *(str(n) for n in (names if isinstance(names, list) else [names] if names else []))])
         q = _plain(text)
         words = set(re.findall(r"\w{3,}", q.replace("_", " "))) - {"the", "and", "for", "with", "tool", "tools", "file", "files", "that", "this",
-                                                                      "need", "can", "make", "create"}
+                                                                      "need", "can", "make", "create", "where", "does", "come", "comes", "from"}
         words |= {re.sub(r"^(?:ال|لل)", "", w) for w in words}
         exact = [n for n in by if re.search(rf"(?<!\w){re.escape(_short(n))}(?!\w)", q)]
         hinted = {x for keys, tools in self.SAME if words & set(keys.split()) for x in tools.split()}
