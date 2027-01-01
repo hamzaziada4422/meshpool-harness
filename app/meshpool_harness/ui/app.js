@@ -3044,8 +3044,10 @@ function questionCard(ev, add) {
   let step = 0;
   const fss = $$(".qq", d);
   const show = n => {
+    const had = d.contains(document.activeElement);           // the focus stays in the card: what had it is hidden now
     step = Math.max(0, Math.min(fss.length - 1, n));
     if (many) { fss.forEach((fs, i) => { fs.hidden = i !== step; }); $(".qback", d).hidden = step === 0; $(".qsend", d).textContent = T(step === fss.length - 1 ? "ask.send" : "ask.next"); }
+    if (had) ($(".qopt[data-l][aria-checked=true]", fss[step]) || ($("input", fss[step]).value ? $("input", fss[step]) : $(".qopt[data-l]", fss[step])))?.focus({preventScroll: true});
   };
   const sync = () => {
     $$(".qq", d).forEach(fs => { const inp = $("input", fs), oth = $(".qother", fs); oth.setAttribute("aria-checked", inp.value.trim() ? "true" : "false"); });
@@ -3093,9 +3095,10 @@ function qKeys(e, d) {
   if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); const i = rows.indexOf(e.target.closest(".qopt")?.matches(".qother") ? $("input", e.target.closest(".qopt")) : e.target); rows[(i < 0 ? (k === "ArrowDown" ? 0 : rows.length - 1) : (i + (k === "ArrowDown" ? 1 : -1) + rows.length) % rows.length)]?.focus(); return; }
   if (/^[1-9]$/.test(k) && !inInput && !e.metaKey && !e.ctrlKey) { const r = rows[+k - 1]; if (r) { e.preventDefault(); if (r.tagName === "INPUT") r.focus(); else { d._pick(fs, r); r.focus(); } } return; }
   if (k === "Enter" && !e.shiftKey) {
+    if (e.repeat) { e.preventDefault(); return; }               // held down, it would run through the next questions
     const onRow = e.target.classList?.contains("qopt");
     if (onRow && e.target.getAttribute("aria-checked") !== "true" && !(e.metaKey || e.ctrlKey)) return;     // the first Enter chooses (native click)
-    if (e.target.classList?.contains("qsend")) return;
+    if (!onRow && e.target.tagName === "BUTTON") return;        // Back, Next: Enter presses the button it is on
     e.preventDefault(); d._submit();
   }
 }

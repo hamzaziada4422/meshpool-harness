@@ -15,7 +15,7 @@ from meshpool_harness.agent import office_mcp_server as OS
 from meshpool_harness.ui import agent_api as A
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_wf_ui018 import app, page  # noqa: E402,F401
+from test_wf_ui018 import _fake_chat, app, page  # noqa: E402,F401
 
 SURVEY = "\n\n".join(["Filler about the stairs. " * 60] * 9 + ["The roof over block C costs 186,400, says the surveyor."])
 
@@ -278,3 +278,52 @@ def test_the_chats_of_a_project_go_on_in_the_new_place_of_its_folder(office, how
         assert s.workdir == str(where) and Path(s.agent.root) == where and f"{old} is now {new}" in said
         assert [e["text"] for e in s.events if e["type"] == "user"] == ["what stands in the rents file, please?", "and the rent of flat 27?"]
         assert "is now" not in office.say(s, "thanks, and flat 28 as well?")
+
+
+# ---------- the card that asks several questions, from the keyboard -------------------------------------------------------------------------
+CARD = """() => { window._sent = []; const was = fetch; window.fetch = (u, o) => String(u).endsWith('/reply')
+    ? (_sent.push(JSON.parse(o.body).answers), Promise.resolve(new Response('{}'))) : was(u, o);
+  applyEv({type: 'question', id: 'q1', i: 1, timeout_s: 600, questions: [
+    {question: 'Who is it for?', options: [{label: 'The board'}, {label: 'A client'}]},
+    {question: 'What tone?', options: [{label: 'Formal'}, {label: 'Friendly'}]},
+    {question: 'How long?', options: [{label: 'A page'}, {label: 'Two pages'}]}]}); document.querySelector('#input').focus(); }"""
+NOW = """() => ({q: document.querySelector('.qcard .qq:not([hidden]) .qtext').textContent, at: document.activeElement.dataset.l || document.activeElement.id || document.activeElement.className,
+  sent: _sent.map(a => a.map(x => x.selected[0])), box: document.querySelector('#input').value})"""
+
+
+def test_back_goes_back_and_the_number_keys_answer_every_question(page):  # noqa: F811
+    _fake_chat(page, "t-a5-card")
+    page.evaluate(CARD)
+
+    def press(key, want):
+        page.keyboard.press(key)
+        page.wait_for_function("q => document.querySelector('.qcard .qq:not([hidden]) .qtext').textContent === q", arg=want)
+        return page.evaluate(NOW)
+    assert press("2", "What tone?")["at"] == "Formal"                               # the focus went along
+    assert press("2", "How long?")["at"] == "A page"
+    page.focus(".qcard .qback")
+    got = press("Enter", "What tone?")
+    assert got["at"] == "Friendly" and not got["sent"]                              # the answer given before, to be changed
+    press("1", "How long?")
+    page.keyboard.press("2")
+    page.focus(".qcard .qback")
+    assert not press("Enter", "What tone?")["sent"]                                 # also when the last one is answered
+    page.focus(".qcard .qsend")
+    assert press("Enter", "How long?")["at"] == "Two pages"
+    page.keyboard.press("Enter")                                                    # on a chosen row: sent, once
+    page.wait_for_function("() => _sent.length")
+    got = page.evaluate(NOW)
+    assert got["sent"] == [["A client", "Formal", "Two pages"]] and got["box"] == ""
+
+
+def test_enter_held_down_on_back_sends_nothing(page):  # noqa: F811
+    _fake_chat(page, "t-a5-held")
+    page.evaluate(CARD)
+    page.keyboard.press("1")
+    page.wait_for_function("() => document.activeElement.dataset.l === 'Formal'")
+    page.focus(".qcard .qback")
+    for _ in range(5):                                                              # a key that is down again without coming up repeats
+        page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    got = page.evaluate(NOW)
+    assert got["q"] == "Who is it for?" and got["at"] == "The board" and not got["sent"]
