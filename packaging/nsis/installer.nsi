@@ -63,10 +63,20 @@ Function MpRename
     Pop $2
 FunctionEnd
 
+; <name>.old can also be left over from an update that was cut off. It is removed before anything is moved, so that a
+; <name>.old found after a failed swap is always the version this run moved aside. Where the folder itself is missing,
+; <name>.old is the only copy there is: it stays, and is put back when a swap fails.
+!macro MP_CLEAR_OLD N
+  ${If} ${FileExists} "$INSTDIR\${N}\*.*"
+    RMDir /r "$INSTDIR\${N}.old"
+    ${If} ${FileExists} "$INSTDIR\${N}.old\*.*"
+      StrCpy $R9 "1"
+    ${EndIf}
+  ${EndIf}
+!macroend
 ; once one swap failed, the rest are not tried (each would wait out its retries); swap_failed puts back what moved
 !macro MP_SWAP N
   ${If} $R9 != "1"
-    RMDir /r "$INSTDIR\${N}.old"
     ${If} ${FileExists} "$INSTDIR\${N}\*.*"
       StrCpy $0 "$INSTDIR\${N}"
       StrCpy $1 "$INSTDIR\${N}.old"
@@ -89,9 +99,20 @@ FunctionEnd
   RMDir /r "$INSTDIR\${N}.old"
 !macroend
 !macro MP_ROLLBACK N
-  IfFileExists "$INSTDIR\${N}.old\*.*" 0 +3
-    RMDir /r "$INSTDIR\${N}"
-    Rename "$INSTDIR\${N}.old" "$INSTDIR\${N}"
+  ${If} ${FileExists} "$INSTDIR\${N}.old\*.*"
+    ; moved away whole, not deleted in place: a file that is open would leave half a folder in the way
+    ${If} ${FileExists} "$INSTDIR\${N}\*.*"
+      StrCpy $0 "$INSTDIR\${N}"
+      StrCpy $1 "$INSTDIR.new\${N}"
+      Call MpRename
+    ${EndIf}
+    StrCpy $0 "$INSTDIR\${N}.old"
+    StrCpy $1 "$INSTDIR\${N}"
+    Call MpRename
+    ${If} ${Errors}
+      StrCpy $R8 "1"
+    ${EndIf}
+  ${EndIf}
 !macroend
 
 Section "meshpool" SecMain
@@ -130,7 +151,16 @@ Section "meshpool" SecMain
     File /r "Meshpool\*.*"
   !endif
   SetOutPath "$INSTDIR"
-  StrCpy $R9 "0"
+  StrCpy $R9 "0"     ; 1: this update cannot go on
+  StrCpy $R8 "0"     ; 1: a folder could not be put back
+  !insertmacro MP_CLEAR_OLD app
+  !insertmacro MP_CLEAR_OLD runtime
+  !insertmacro MP_CLEAR_OLD git
+  !insertmacro MP_CLEAR_OLD node
+  !insertmacro MP_CLEAR_OLD harness-docs
+  !insertmacro MP_CLEAR_OLD bin
+  !insertmacro MP_CLEAR_OLD uv
+  StrCmp $R9 "1" nothing_moved
   !insertmacro MP_SWAP app
   !insertmacro MP_SWAP runtime
   !insertmacro MP_SWAP git
@@ -165,7 +195,12 @@ Section "meshpool" SecMain
     !insertmacro MP_ROLLBACK harness-docs
     !insertmacro MP_ROLLBACK bin
     !insertmacro MP_ROLLBACK uv
+  nothing_moved:
     RMDir /r "$INSTDIR.new"
+    ${If} $R8 == "1"
+      MessageBox MB_OK|MB_ICONSTOP "meshpool could not be updated, and a part of the previous version could not be put back: a file in $INSTDIR is in use. Restart the computer and run this installer again." /SD IDOK
+      Abort
+    ${EndIf}
     MessageBox MB_OK|MB_ICONSTOP "meshpool could not be updated: a file in $INSTDIR is in use or the disk is full. The previous version was kept." /SD IDOK
     Abort
   swap_done:
