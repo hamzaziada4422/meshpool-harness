@@ -2910,6 +2910,8 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
     One bad step never costs the others, and never stops the tool half-way."""
     from meshpool_harness.core.toolargs import Misfit, fit_object, fit_value
     good, bad = [], []
+    if ext == ".xlsx":
+        _all_known(steps)
     for i, o in enumerate(steps, 1):
         if not isinstance(o, dict):
             bad.append(f"step {i} is not an object with an op, so it was left out")
@@ -2942,6 +2944,23 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
                 bad.append(f"{at}: {why}")
         good.append(o)
     return good, bad
+
+
+def _all_known(steps: list) -> None:
+    """Refuse the whole call when one step moves cells and another is none this tool has: half of what was asked would be done, and the steps
+    written again after it would name cells where they no longer are."""
+    ops = []
+    for o in steps:
+        op = o.get("op") if isinstance(o, dict) else None
+        op = str(op[0] if isinstance(op, list) and len(op) == 1 else op or "")
+        ops.append(_XLSX_ALIASES.get(op, op))
+    odd = next((i for i, op in enumerate(ops) if op not in XLSX_OPS.split(", ")), None)
+    mover = next((op for op in ops if op in _XLSX_MOVES), None)
+    if odd is not None and mover:
+        from meshpool_harness.xl_refs import Refused
+        e = Refused(f"step {odd + 1} has the unknown op {ops[odd][:40]!r} (the ops are {XLSX_OPS})")
+        e.rest = f" None of the steps was done, because {mover} moves cells. Give all of them again without that one."
+        raise e
 
 
 def _stops(op: str, at: str, why: str) -> None:
@@ -3130,7 +3149,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 return _edit_office_file(path, again, output, in_place, whole=True)
         except Refused as e:                                 # a step that moves cells: all of them or none
             return (f"Did not change {_resolve(path).name}: {e}."
-                    + (" None of the steps was done, because those after it name cells by where it puts them." if len(operations) > 1 else "")), True
+                    + getattr(e, "rest", " None of the steps was done, because those after it name cells by where it puts them." if len(operations) > 1 else "")), True
 
 
 _ASIDE = frozenset("op sheet source reason basis note".split())       # fields of any step that say why, not what
