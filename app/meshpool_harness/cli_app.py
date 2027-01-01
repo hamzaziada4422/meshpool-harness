@@ -427,7 +427,8 @@ def _schedule(a):
         r = AS.api_action({"action": "task_update", "id": _need(pos, 1, "schedule")[0], "enabled": sub == "enable"})
     else:
         raise ValueError(HELP["schedule"].splitlines()[0])
-    t = r["tasks"][-1:] if sub == "add" else [] if sub == "delete" else [x for x in r["tasks"] if x["id"] == pos[0]]
+    rows = r.get("tasks") or []
+    t = rows[-1:] if sub == "add" else [] if sub == "delete" else [x for x in rows if x["id"] == pos[0]]
     _out(r, js, [f"{sub}: ok"] + [f"{x['id']}  {x.get('name')}: {x['describe']}" for x in t])      # what was set, and when it runs next
     return 0
 
