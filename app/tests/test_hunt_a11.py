@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 
 from meshpool_harness import chat_rewind as CR
+from meshpool_harness import checkpoints as CP
+from meshpool_harness import deck_state as DS
 from meshpool_harness.agent import core
 from meshpool_harness.ui import agent_api as A
 
@@ -285,3 +287,92 @@ def test_a_full_disk_does_not_hold_a_long_paste_back(office, monkeypatch):  # no
     s = office.chat(office.project())
     office.say(s, "what did it cost?" + _block(1, DIARY))
     assert _said(s)[0] == [] and DIARY in _said(s)[1]
+
+
+# ---- a file of the chat that the person renamed or moved ------------------------------------------------------------------------------------
+def _made(tmp_path, mode, *names, text="the plan\n"):
+    d = tmp_path / "work"
+    d.mkdir()
+    for n in names:
+        (d / n).write_text("before\n")
+    cp = CP.Checkpoints(str(d), tmp_path / "store", mode=mode)
+    cp.begin_turn("write it", 1, 0)
+    with cp.tool("exec_command", {"cmd": "python make.py"}) if mode == "journal" else cp._lk:
+        for n in names:
+            (d / n).write_text(text, encoding="utf-8")
+    cp.end_turn()
+    return d, cp
+
+
+def _rename(d):
+    (d / "Year plan.md").rename(d / "خطة السنة.md")
+
+
+def _move(d):
+    (d / "Done" / "2026").mkdir(parents=True)
+    (d / "Year plan.md").rename(d / "Done" / "2026" / "Year plan.md")
+
+
+def _rename_and_write(d):
+    _rename(d)
+    (d / "خطة السنة.md").write_text("another\n", encoding="utf-8")
+
+
+def _two(d):
+    _rename(d)
+    (d / "copy.md").write_text("the plan\n")
+
+
+def _among_thousands(d):
+    for i in range(4000):
+        (d / f"note {i}.md").write_text(f"note {i:04}\n")
+    _rename(d)
+
+
+@pytest.mark.parametrize("mode", ["journal", "scan"])
+@pytest.mark.parametrize("does, now", [
+    (_rename, "خطة السنة.md"), (_move, "Done/2026/Year plan.md"), (_among_thousands, "خطة السنة.md"), (_rename_and_write, ""), (_two, ""),
+    (lambda d: (d / "copy.md").write_text("the plan\n"), ""), (lambda d: (d / "Year plan.md").unlink(), "")])
+def test_a_renamed_file_is_known_under_its_new_name(tmp_path, mode, does, now):
+    d, cp = _made(tmp_path, mode, "Year plan.md")
+    does(d)
+    line = DS.moved(cp.moved(DS.FILES))
+    assert (f'"Year plan.md" is not there any more, and "{now}" holds the same' in line) if now else not line
+    plan = cp.revert_to_before(1, dry=True)
+    assert plan["moved"] == ({"Year plan.md": now} if now else {})
+    r = cp.revert_to_before(1)
+    assert r.get("moved", {}) == plan["moved"] and not (now and not (d / now).exists())
+    msg, note = A.undo_message(r)[0], A.undo_note(r)
+    assert ("holds the same as Year plan.md." in msg and f"{now} holds the same as Year plan.md" in note) if now else "holds the same" not in msg + note
+
+
+@pytest.mark.parametrize("mode", ["journal", "scan"])
+def test_of_the_chats_own_two_copies_the_deleted_one_was_not_renamed(tmp_path, mode):
+    d, cp = _made(tmp_path, mode, "a.md", "b.md")
+    (d / "a.md").unlink()
+    assert cp.moved(DS.FILES) == []
+    (d / "b.md").unlink()
+    (d / "c.md").write_text("the plan\n")
+    assert cp.moved(DS.FILES) == []                                    # which of the two it was, nobody knows
+
+
+def test_an_empty_file_is_not_looked_for_and_neither_is_one_the_chat_renamed(tmp_path):
+    d, cp = _made(tmp_path, "scan", "Empty.txt", text="")
+    (d / "Empty.txt").rename(d / "x.txt")
+    assert cp.moved(DS.FILES) == []
+    cp.begin_turn("rename", 3, 2)
+    (d / "y.md").write_text("y\n")
+    cp.end_turn()
+    cp.begin_turn("rename", 5, 4)
+    (d / "y.md").rename(d / "z.md")
+    cp.end_turn()
+    assert cp.moved(DS.FILES) == []
+
+
+def test_the_next_message_tells_the_model_the_new_name(office):  # noqa: F811
+    s = office.chat(office.project())
+    root = Path(s.workdir)
+    _by(office, lambda: _book(root / "Jobs.xlsx"), stop=False)
+    office.say(s, "make the jobs list")
+    (root / "Jobs.xlsx").rename(root / "Jobs 2026 final.xlsx")
+    assert '"Jobs 2026 final.xlsx" holds the same' in office.say(s, "add the VAT to it")

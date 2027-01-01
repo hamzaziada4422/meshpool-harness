@@ -3303,7 +3303,7 @@ async function undoTurn(n) {
   let plan = null; try { plan = await post(`/api/agent/${S.cur.id}/undo_plan`, {turn: n}); } catch (e) { plan = null; }
   const turns = (S.cur.view?.turns || []).filter(x => x.n >= n), rel = p => String(p || "").replace(/\\/g, "/").replace(/^\.\//, ""), vis = p => p && !pvBuildFile(p);
   const last = p => turns.flatMap(x => x.changed || []).filter(c => rel(c.path) === rel(p)).pop()?.status;
-  const name = p => { const i = p.lastIndexOf("/"); return i < 0 ? ltr(p) : T("undo.in_folder", {name: ltr(p.slice(i + 1)), folder: ltr(p.slice(0, i))}); }, line = (k, p) => T(k, {name: name(p)});
+  const name = p => { const i = p.lastIndexOf("/"); return i < 0 ? ltr(p) : T("undo.in_folder", {name: ltr(p.slice(i + 1)), folder: ltr(p.slice(0, i))}); }, line = (k, p) => T(k, {name: name(p)}) + (plan?.moved?.[p] ? ". " + T("undo.same_now", {now: name(plan.moved[p])}) : "");
   // Without the server's plan the files themselves are still known: what this reply and the later ones changed. Nobody says yes to an unseen list.
   const lines = !plan ? turns.flatMap(x => x.changed || []).map(c => rel(c.path)).filter(vis).map(name) : undoLines(plan, vis, line, last);
   if (!await ask({title: T("undo.title"), text: T("undo.text") + " " + (!plan ? T(lines.length ? "undo.no_plan_files" : "undo.no_plan") : lines.length ? T("undo.files") : T("undo.no_files")), list: lines, ok: T("undo.ok"), cancel: T("common.cancel"), danger: true})) return;

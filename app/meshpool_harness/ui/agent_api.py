@@ -337,6 +337,8 @@ def undo_note(r: dict, replies: int = 1, files: bool = True) -> str:
         out.append(f"These files were not put back and are as they are now: {kept}.")
     if gone:
         out.append(f"These files are gone and could not be brought back: {gone}.")
+        if at := "; ".join(f"{now} holds the same as {p}" for p, now in list((r.get("moved") or {}).items())[:8]):
+            out.append(f"They may only have been renamed or moved: {at}.")
     if not (restored or deleted or kept or gone):
         out.append("No files were changed back.")
     return " ".join(out) + _old_scripts(r)
@@ -450,6 +452,7 @@ def undo_message(r: dict) -> tuple[str, str]:
         same = {why[p].split(", so ")[0] for p in lost}
         msg += f" Not brought back: {names(lost)}" + (f", because {same.pop()}." if len(same) == 1 and "" not in same
                                                       else " (see details for why).")
+        msg += "".join(f" {named(now)} holds the same as {named(p)}." for p, now in list((r.get("moved") or {}).items())[:4])
     if kept:
         one = len(kept) == 1
         if all(not why[p] or why[p] == CHANGED_AFTER for p in kept):
@@ -2180,7 +2183,7 @@ class Session:
                 with self.lock:
                     said = "\n".join(json.dumps(e, ensure_ascii=False, default=str) for e in self.events if e.get("type") in ("assistant", "tool_start"))
                 got = [(p, sure) for p, sure in got if sure or Path(p).name in said]
-            return DS.changed([p for p, _ in got], code=self.kind == "code") + DS.torn(self.cp.torn(30) if self.cp else [])
+            return DS.changed([p for p, _ in got], code=self.kind == "code") + (DS.torn(self.cp.torn(30)) + DS.moved(self.cp.moved(DS.FILES)) if self.cp else "")
         except Exception as e:  # noqa: BLE001 - a note never blocks a message
             swallowed(e, "ui.agent_api.Session._changed_outside")
             return ""

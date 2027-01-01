@@ -106,7 +106,7 @@ FOREIGN_KEEP = 5000
 FOREIGN_AGE = 24 * 3600
 AMBIGUOUS_NOTE = "another chat was working in this folder at the same time, so it was left as is"
 CHANGED_AFTER = "it changed after the agent's edit (by you or another app), so it was left as is"
-GONE_AFTER = "it was deleted after the agent's edit (by you or another app), so it was not put back"
+GONE_AFTER = "it was renamed, moved or deleted after the agent's edit (by you or another app), so it was not put back"
 
 
 class MissingObject(OSError):
@@ -817,6 +817,53 @@ class Checkpoints:
             if x["n"] > cut:
                 look(path, x["left"], True)
         return out
+
+    def moved(self, kinds: tuple) -> list[tuple[str, str]]:
+        """The files of these kinds that this chat made or changed, that are not there under their name any more, and where a file with the
+        same content is: [(path, now)], the latest turn first. The person renamed "Year plan.docx", and "the year plan" was made again."""
+        with self._lk:
+            left, seen = {}, set()
+            for t in reversed([t for t in self._load()["turns"] if self._done(t)]):
+                try:
+                    post = self._pre_post(t)[1]
+                except ValueError:
+                    break
+                for c in t.get("changed") or []:
+                    if c["path"] not in seen and c["path"].lower().endswith(kinds) and not c.get("ambiguous"):
+                        left[c["path"]] = post.get(c["path"])
+                    seen.add(c["path"])
+            return list(self._same_now({p: v for p, v in left.items() if not os.path.lexists(self.root / p)}).items())
+
+    def _same_now(self, lost: dict, secs: float = 1.5) -> dict:
+        """{path: the one file that holds what the path held}, of lost ({path: its value}). Nothing of a path when two files do, when
+        another lost file held the same, or when the folder is too big to look through in secs."""
+        held = [h for v in lost.values() if (h := _hashed(v))]
+        want = {h: p for p, v in lost.items() if (h := _hashed(v)) and held.count(h) == 1 and h != hashlib.sha1(b"").hexdigest()}
+        ends, own, found, end = {Path(p).suffix.lower() for p in want.values()}, set(), {}, time.monotonic() + secs
+        if not want:
+            return {}
+        for t in self._load()["turns"]:                    # the chat's own copy of it, is not the renamed file
+            own |= {p for p, v in {**(t.get("pre") or {}), **(t.get("post") or {})}.items() if v}
+        size = {}
+        for h in want:
+            with contextlib.suppress(OSError):
+                size[h] = len(self._get(h))
+        ignored = _ignorer(_ignore_rules(self.root))
+        for d, subs, names in os.walk(self.root):
+            at = Path(d).relative_to(self.root).as_posix()
+            at = "" if at == "." else at + "/"
+            subs[:] = [x for x in subs if not left_out(Path(d, x)) and not ignored(at + x, True)]
+            for n in names:
+                if time.monotonic() > end:
+                    return {}
+                if Path(n).suffix.lower() not in ends or at + n in own or n.startswith("~$"):
+                    continue
+                with contextlib.suppress(OSError):
+                    st = os.lstat(os.path.join(d, n))
+                    if stat.S_ISREG(st.st_mode) and (len(size) < len(want) or st.st_size in size.values()) and (
+                            h := _hash_file(Path(d, n))) in want:
+                        found.setdefault(h, []).append(at + n)
+        return {want[h]: at[0] for h, at in found.items() if len(at) == 1}
 
     def torn(self, turns: int = 1) -> list[tuple[str, bool]]:
         """The Office files and PDFs that the last turns wrote and that no program opens as they left them: [(path, kept)]. kept: a
@@ -1742,6 +1789,7 @@ class Checkpoints:
                         writes.remove(path)
                         keep(path, f"{other} now takes its name on this disk (names ignore case here), so it was left as is")
 
+            moved = self._same_now({p: agent_left[p] for p in kept if f"{p}: {GONE_AFTER}" in notes})
             gone = [p for p in kept if now.get(p, "") is None]      # kept, and no longer there: "stays as it is" is not true of it
             # Mac and Linux put a file back under an open window, and that window's next save brings the change back: said, never refused,
             # because a lock file a crash left behind would stop Undo for good
@@ -1751,7 +1799,7 @@ class Checkpoints:
                 # QA report: the dialog before Undo listed every file as one that would change, then Undo kept the
                 # ones edited since. The same decisions, made without touching anything, for the dialog to show.
                 return {"restore": sorted(writes), "delete": sorted(unlinks), "kept": list(kept), "gone": gone, "notes": list(notes),
-                        "outside": list(outside), "open": opened}
+                        "outside": list(outside), "open": opened, "moved": moved}
             # Windows: a file open in Word or Excel can be neither replaced nor deleted. Said before anything is touched:
             # Undo used to put the others back, drop the turn from its list and leave this one for good, with no second try
             from meshpool_harness import winlock
@@ -1924,6 +1972,8 @@ class Checkpoints:
         out = {"restored": restored, "deleted": deleted, "kept": kept, "message_index": t.get("message_index")}
         if gone := [p for p in kept if now.get(p, "") is None]:
             out["gone"] = gone
+        if moved:
+            out["moved"] = moved
         if outside:
             out["outside"] = outside
         if opened := [p for p in opened if p in restored or p in deleted]:

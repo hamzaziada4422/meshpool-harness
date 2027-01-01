@@ -1,4 +1,5 @@
 """Found in use, 1 January 2027, eleventh round, on the page. Stand-ins, no network."""
+import json
 import sys
 from pathlib import Path
 
@@ -65,3 +66,14 @@ def test_continue_sends_past_the_message_box(page):  # noqa: F811
     page.wait_for_function("() => S.cur.view.state === 'working'")
     assert [(b["text"], b.get("images"), b.get("files")) for b in got] == [("Continue where you left off.", None, None)] * 2
     assert page.evaluate(STATE)[:2] == [TYPED, ["Pasted text 1"]]
+
+
+def test_the_undo_dialog_names_the_file_under_its_new_name(page):  # noqa: F811
+    _fake_chat(page)
+    page.route("**/undo_plan", lambda r: r.fulfill(content_type="application/json", body=json.dumps({
+        "kept": ["Plan.docx", "Old.docx"], "gone": ["Plan.docx", "Old.docx"], "moved": {"Plan.docx": "Done/Year plan.docx"}, "words": {"Plan.docx": "lost_after", "Old.docx": "lost_after"}})))
+    page.evaluate("() => { S.cur.view = {turns: [{n: 1, changed: [{path: 'Plan.docx', status: 'added'}]}]}; undoTurn(1); }")
+    page.wait_for_selector("text=holds the same")
+    said = page.evaluate("document.body.innerText").replace("\u2066", "").replace("\u2068", "").replace("\u2069", "")
+    assert "Plan.docx isn't brought back, because it was renamed, moved or deleted after this reply. Year plan.docx (in Done) holds the same" in said
+    assert said.count("holds the same") == 1 and "Old.docx isn't brought back" in said

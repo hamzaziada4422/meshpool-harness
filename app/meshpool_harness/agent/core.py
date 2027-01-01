@@ -4584,7 +4584,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 got = [(p, sure) for p, sure in got if sure or Path(p).name in said or json.dumps(Path(p).name)[1:-1] in said]
             named = {SF._path(self.root / p) for p, _ in got}
             read = [DS._shown(p, self.root) for p in SF.read_before(self.id, DS.FILES) if SF._path(p) not in named]
-            return DS.changed([p for p, _ in got], code=self.profile == "code") + DS.read_before(read) + DS.torn(cp.torn(30) if hasattr(cp, "torn") else [])
+            return DS.changed([p for p, _ in got], code=self.profile == "code") + DS.read_before(read) + (DS.torn(cp.torn(30)) + DS.moved(cp.moved(DS.FILES)) if hasattr(cp, "moved") else "")
         except Exception as e:  # noqa: BLE001 - a note never blocks a message
             swallowed(e, "agent.core._changed_outside")
             return ""
