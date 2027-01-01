@@ -2268,7 +2268,7 @@ class Page:
             short = []
             for side in tree.sides():
                 ends = [max(p.y + p.h for p in k.parts) - min(p.y for p in k.parts) for k in side.kids]
-                short += [(k, e / max(ends)) for k, e in zip(side.kids, ends) if max(ends) > 2.6 and e < 0.3 * max(ends) and not all(p.pane for p in k.parts)]          # two short points beside a chart are a good page
+                short += [(k, e / max(ends)) for k, e in zip(side.kids, ends) if max(ends) > 2.6 and e < 0.25 * max(ends) and not all(p.pane for p in k.parts)]          # two short points beside a chart are a good page
             if not short:
                 break
         self.empty, self.hole = 1 - used / room.h, None
