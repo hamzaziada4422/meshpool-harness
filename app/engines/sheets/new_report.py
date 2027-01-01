@@ -184,12 +184,12 @@ def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
     got = {"changes": [], "fill": [], "ask": [], "unmatched": [], "missing_years": [], "notes": []}
     if r.part:
         got["notes"].append(f"{r.name} covers a part of a year ({r.part}), and the columns of {name} are whole years, so nothing was changed. In which column do its figures belong?")
-        return got, None, None, None
+        return got, None, None, None, None
     units = O.stated(t, [(label, t._what(x or F.Cell(*k, None, None, "General"))["unit"], k[0]) for label, _, k, x in cells])
     units = [prints[k[0]][k[1]].money if k[0] in prints else u for (_, _, k, _), u in zip(cells, units)]
     if ask := O.other_money(t, units, r):
         got["notes"].append(ask)
-        return got, None, None, None
+        return got, None, None, None, None
     units = {k: u for (_, _, k, _), u in zip(cells, units)}
     got["notes"] += columns
     if foreign := {k[0]: units[k][0] for _, _, k, _ in cells if units[k] and units[k][0] and r.fin.currency and units[k][0] != r.fin.currency.upper()}:
@@ -210,11 +210,14 @@ def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
             mine.setdefault(k[:2], {})[y] = x.v
     older = [o for f in older if f.years and f.currency == fin.currency and not (o := O.Report(f)).part]
     later, met = [], 0                                         # formulas of theirs with a printed line: looked at after the update
+    free, empty = [], []                                       # formulas and empty cells of theirs that have no printed line by name
     for label, y, k, x in cells:
         names = lines[label].made_of
         rep, xs = O._of_year([r], names, y)
         if not names and x is not None and x.typed and label not in got["unmatched"] and y in fin.years:
             got["unmatched"].append(label)
+        if not names and y in fin.years and tables[k[:2]] in factor and (x is None or x.f and not x.typed):
+            (empty if x is None else free).append((label, y, k, r.scale / units[k][1] if units[k] else factor[tables[k[:2]]]))
         if rep is None or tables[k[:2]] not in factor:
             continue
         met += x is not None
@@ -233,7 +236,7 @@ def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
             sign = 1 if any(v and any(p.line.values.get(q) for p in xs) for q, v in theirs.items()) else O._sign(t, k, xs[0], {})
             got["fill"].append({**row, "now": now * sign, "unsure": unsure})
         elif x.f:
-            later.append((k, row, room))
+            later.append((k, row, room, xs))
         elif not SN.same_print(x.v, now, room, any(p.line.total for p in xs)):
             said, there = _said_there(t.b, x), _printed_before(older, r, [*names, label], y, x.v, f, whole)
             if there and not re.search(re.escape(there.partition(": ")[0]) + r"\b", said):
@@ -275,14 +278,95 @@ def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
         if gone and any(k[0] == sh and lines[label].made_of and tables[k[:2]] in factor for label, _, k, _ in cells) and not any(c.startswith(f"{sh}, ") for c in columns):
             got["missing_years"] += [y for y in gone if y not in got["missing_years"]]
             got["notes"].append(f"{sh} has no column for {', '.join(str(y) for y in gone)}, so nothing of {'that year' if len(gone) == 1 else 'those years'} was filled. Roll the model forward by a column first, then give the report again.")
-    if rest := [x for x in got["unmatched"] if not lines[x].near]:
-        got["notes"].append(f"No printed line has the name of: {'; '.join(rest[:20])}. They stay as they are; a map of their names to the printed ones brings them in.")
+    empty = [x for x in empty if not lines[x[0]].near]
+    held = _holds(empty, mine, r, [n for ln in lines.values() for n in ln.made_of])
+    for label, (p, q) in held.items():
+        ys = ", ".join(str(y) for y in dict.fromkeys(y for name, y, *_ in empty if name == label))
+        got["notes"].append(f"{label} {ys} stays empty, because nothing is printed under the name. Its {q} figure is the printed one of {p.name}, page {p.line.page}. Is that the same line? A map says it.")
+    if rest := [x for x in got["unmatched"] if not lines[x].near and x not in held]:
+        bare = list(dict.fromkeys(name for name, *_ in empty if name in rest[:20]))
+        got["notes"].append(f"No printed line has the name of: {'; '.join(rest[:20])}. They stay as they are; a map of their names to the printed ones brings them in."
+                            + (f" Empty in {', '.join(str(y) for y in sorted({y for name, y, *_ in empty if name in bare}))}: {'; '.join(bare)}." if bare else ""))
     if not (got["changes"] or got["fill"] or got["ask"]):
         if met:
             got["notes"].insert(0, f"{r.name} prints the same figures as {name} for the years that both have.")
         elif not got["notes"]:
             got["notes"].append(f"{name} and {r.name} have no line and year in common, so nothing was compared.")
-    return got, r, later, O.Restated(t, r, found, prints) if found else None
+    for label in {x[0] for x in cells if x[3] is not None and x[3].f}:
+        xs = [p for n in lines[label].made_of for p in r.find(n)]
+        lines[label].total = bool(xs) and all(p.line.total for p in xs)
+    return got, r, later, O.Restated(t, r, found, prints) if found else None, (list(lines.values()), free, empty)
+
+
+def _holds(empty: list, mine: dict, r: O.Report, used: list) -> dict:
+    """{label of a row that stays empty: (the one printed line, used nowhere, that prints the figure which the row has for another year, that year)}"""
+    out, taken = {}, {x for n in used for x in r.find(n)}
+    for label, _, k, f in empty:
+        have = mine.get(k[:2], {})
+        room = lambda v: (r.step * f + SN._step([v])) / 2
+        ys = [y for y, v in have.items() if abs(v) > 10 * room(v) and any(y in p.line.values for p in r.lines)]
+        hit = [p for p in r.lines if not p.line.total and p not in taken and all(SN.same_print(have[y], p.line.values.get(y, 0) * f, room(have[y]), False) for y in ys)]
+        if ys and len(hit) == 1:
+            out[label] = hit[0], ys[0]
+    return out
+
+
+def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> list:
+    """What is left open once the figures stand in the workbook: its totals that are not the printed ones, totals that no printed one can be found for,
+    and printed lines that none of its lines holds. A total of theirs under another name is the printed one whose figures it had for the other years."""
+    lines, free, empty = rest
+    new = {x["year"] for x in got["fill"]} | {y for _, y, *_ in empty}
+    years = new | {x["year"] for x in got["changes"]}
+    moved = {(sh, *F.coordinate_to_tuple(at)) for x in got["fill"] + got["changes"] for sh, _, at in [x["cell"].rpartition("!")]} | {k for _, _, k, _ in empty}
+    moved = {x.key for x in b.after(list(moved))}
+
+    def value(wb, k):
+        v = wb[k[0]].cell(k[1], k[2]).value if wb is not None and k[0] in wb.sheetnames else None
+        return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    out, right, lone, rows = [], {}, [], {}
+
+    def check(label, y, k, p, printed, room, name=""):
+        v = value(now, k)
+        if v is None:
+            return
+        if SN.same_print(v, printed, room, False):
+            right.setdefault(y, set()).update(x.name for q in p if q.line.total for x in q.parts())
+            return
+        before = value(was, k) if y not in new else None
+        out.append(f"{label} {y} works out to {v:,.10g} ({k[0]}!{letters(k[2])}{k[1]}) and {printed:,.10g} is printed ({r.name}, page {p[0].line.page}{': ' + name if name else ''})."
+                   + (" It was the printed figure before." if before is not None and SN.same_print(before, printed, room, False) else "") + " What is missing?")
+    for k, row, room, xs in later:
+        check(row["line"], row["year"], k, xs, row["now"], room * 3)
+    for label, y, k, f in free:
+        if not W.names_check(label):
+            rows.setdefault((label, *k[:2]), {})[y] = k, f
+    for (label, *_), at in rows.items():
+        room = lambda y: r.step * at[y][1] * 1.5
+
+        def same(wb) -> list:
+            have = {y: v for y, (k, _) in at.items() if y not in new and (v := value(wb, k)) is not None}
+            if not any(abs(v) > 10 * room(y) for y, v in have.items()):
+                return []
+            return [p for p in r.lines if p.line.total and all(y in p.line.values and SN.same_print(v, p.line.values[y] * at[y][1], room(y), False) for y, v in have.items())]
+        hits = same(was) or same(now)
+        for y, (k, f) in at.items():
+            if k not in moved:
+                continue
+            if len({p.line.values.get(y) for p in hits}) == 1 and y in hits[0].line.values:
+                check(label, y, k, hits[:1], hits[0].line.values[y] * f, room(y), hits[0].name)
+            elif y in new:
+                lone.append(label)
+    asked = {n for y in sorted(years) for n in O._unused(lines, [r], {y})[0] if n not in right.get(y, ())}
+    if left := [x.name for x in r.lines if x.name in asked]:
+        out.append(f"Printed and used in none of the lines: {_first(left)}. Should {'it' if len(left) == 1 else 'they'} go into one?")
+    if lone and now is not None:
+        out.append(f"No printed total could be found for these, so there was nothing to compare: {_first(lone)}.")
+    return list(dict.fromkeys(out))
+
+
+def _first(names: list, most: int = 20) -> str:
+    names = list(dict.fromkeys(names))
+    return "; ".join(names[:most]) + (f"; and {len(names) - most} more" if len(names) > most else "")
 
 
 def _by_figures(cells: list, lines: dict, r: O.Report, units: dict) -> None:
@@ -300,7 +384,7 @@ def update(workbook, fin, out, map: dict | None = None, older: tuple = ()) -> di
     "results" to what compare gives: the main results before and now."""
     from engines.sheets.qa import values_or_why
     t = F.Template(workbook)
-    got, r, later, below = _compare(t, fin, map or {}, older)
+    got, r, later, below, rest = _compare(t, fin, map or {}, older)
     put = got["changes"] + got["fill"]
     if below:                                                  # the old print stays under its own report, the new one stands below it
         for x in got["changes"]:
@@ -312,6 +396,8 @@ def update(workbook, fin, out, map: dict | None = None, older: tuple = ()) -> di
         if below.unread:
             got["notes"].append(f"{', '.join(below.unread[:8])} still read{'s' * (len(below.unread) == 1)} the old figures, through a range or a name. Should they read the new ones?")
     if not put and not below:
+        if rest and rest[2]:
+            got["notes"] += _against(t.b, r, got, None, None, [], rest)
         return {"xlsx": "", **got, "results": []}
     b, out, beside = t.b, Path(out), ""
     was, why = values_or_why(str(workbook))
@@ -358,10 +444,7 @@ def update(workbook, fin, out, map: dict | None = None, older: tuple = ()) -> di
     if not clean:
         beside = str(home)
         got["notes"].append(f"{Path(workbook).name} holds charts or other parts that would be damaged if a sheet were added, so the list of changes stands in {home.name}.")
-    for k, row, room in later if now is not None else ():      # their totals against the printed ones
-        v = now[k[0]].cell(k[1], k[2]).value
-        if isinstance(v, (int, float)) and not SN.same_print(v, row["now"], room * 3, False):
-            got["notes"].append(f"{row['line']} {row['year']} works out to {v:,.10g} ({row['cell']}) and {row['now']:,.10g} is printed ({row['file']}, page {row['page']}). What is missing?")
+    got["notes"] += _against(b, r, got, was, now, later if now is not None else [], rest)
     if results:
         got["notes"].append("The main results move: " + "; ".join(f"{x['line']}: {x['before']:,.6g} to {x['now']:,.6g}" for x in results[:6]) + (f"; {len(results) - 6} more on the sheet Changes" if len(results) > 6 else "") + ".")
     return {"xlsx": str(out), "beside": beside, **got, "results": results}
