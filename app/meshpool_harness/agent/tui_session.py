@@ -255,7 +255,10 @@ class TermFrontend:
             from meshpool_harness.agent.tui import _mcp_for_run
             spec = A.run_mcp_spec()
             why = f"{h['name']} starts its own servers, not those of --mcp-config" if h.get("type") in ("acp", "pi") else "it was not started"
-            return out + [{"name": n, "error": why} for n in (_mcp_for_run(spec) if spec else {}) if n not in {r["name"] for r in rows}]
+            odd: list = []
+            given = _mcp_for_run(spec, odd) if spec else {}
+            return out + [{"name": n, "error": why} for n in given if n not in {r["name"] for r in rows}] \
+                + [{"name": n, "error": 'it is not {"command": ...} or {"url": ...}'} for n in odd]
         except Exception as _e:  # noqa: BLE001 - what is only said never fails the run
             swallowed(_e, "agent.tui_session.TermFrontend.servers_missing")
             return []

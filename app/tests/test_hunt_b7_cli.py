@@ -27,7 +27,7 @@ def quiet(monkeypatch, tmp_path):
 # ---------- the servers of --mcp-config ----------
 @pytest.mark.parametrize("text, why", [
     (None, "no file at"), ('{"mcpServers": {"a": {"command": "x"},}}', "could not read it"), ('{"x": 1}', "mcpServers"), ("[]", "mcpServers"),
-    ('{"ledger": {"command": "x"}}', "mcpServers"), ('{"mcpServers": ["a"]}', "mcpServers"), ('{"mcpServers": {"a": "npx a"}}', "a in it")])
+    ('{"ledger": {"command": "x"}}', "mcpServers"), ('{"mcpServers": ["a"]}', "mcpServers")])
 @pytest.mark.parametrize("how", ["file", "text"])
 def test_a_config_that_cant_be_read_ends_the_run_before_the_model_is_asked(monkeypatch, proj, capfd, tmp_path, text, why, how):  # noqa: F811
     monkeypatch.setattr(core.Agent, "_chat", lambda *a, **k: pytest.fail("asked the model"))
@@ -46,7 +46,13 @@ def test_right_configs_are_taken(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
     (tmp_path / "my servers.json").write_text('\ufeff{"servers": {"a": {"url": "https://x.invalid"}}, "inputs": []}', encoding="utf-8")
     assert _mcp_for_run("~/my servers.json") == {"a": {"url": "https://x.invalid"}}
-    assert _mcp_for_run(' {"mcpServers": {}}') == {}
+    for text in (' {"mcpServers": {}}', "{}", '{"mcpServers": null}', '{"mcpServers": []}'):
+        assert _mcp_for_run(text) == {}, text
+    for text, odd in (('{"mcpServers": {"_comment": "our ledger", "a": {"command": "b"}}}', ["_comment"]),
+                      ('{"mcpServers": {"a": {"command": "b"}, "old": null}}', ["old"]),
+                      ('{"mcpServers": {"a": {"command": "b"}}, "servers": []}', []), ('{"mcpServers": {"a": {"command": "b"}}, "servers": ["x"]}', [])):
+        named: list = []
+        assert _mcp_for_run(text, named) == {"a": {"command": "b"}} and named == odd, text
     assert _mcp_for_run('{"mcpServers": {"a": {"command": "b"}}, "servers": {"a": {"command": "c"}, "d": {"command": "e"}}}') == {
         "a": {"command": "b"}, "d": {"command": "e"}}
 
@@ -62,6 +68,14 @@ def test_a_server_that_does_not_start_is_named_and_the_run_goes_on(monkeypatch, 
     assert rc == 0 and got["ok"] and got["result"] == "No ledger tool here."
     assert [x["name"] for x in got["mcp_missing"]] == (["ledger"] if strict else ["saved", "ledger"])
     assert "in this run: ledger: " in cap.err and ("saved: " in cap.err) == (not strict)
+
+
+@pytest.mark.parametrize("name, value", [("_comment", '"our ledger"'), ("old", "null"), ("a", '"npx a"')])
+def test_an_entry_that_is_no_server_is_named_and_the_run_goes_on(monkeypatch, proj, capfd, name, value):  # noqa: F811
+    script(monkeypatch, "It is 42.")
+    assert cli.main(["--dir", str(proj), "-p", "how much", "--json", "--mcp-config", f'{{"mcpServers": {{"{name}": {value}}}}}']) == 0
+    cap = capfd.readouterr()
+    assert json.loads(cap.out)["result"] == "It is 42." and f"{name}: it is not" in cap.err
 
 
 def test_servers_that_start_or_were_not_asked_for_are_not_named(monkeypatch, proj, capfd):  # noqa: F811

@@ -2383,8 +2383,9 @@ def cannot_write(path: str) -> str:
     return "" if os.access(p if p.exists() else p.parent, os.W_OK) else f"{path} may not be written"
 
 
-def _mcp_for_run(spec: str) -> dict:
-    """--mcp-config: a path to a JSON file, or JSON text, with "mcpServers" (or "servers"). ValueError says what is wrong with it."""
+def _mcp_for_run(spec: str, not_servers: list | None = None) -> dict:
+    """--mcp-config: a path to a JSON file, or JSON text, with "mcpServers" (or "servers"). ValueError says why nothing in it can be used.
+    not_servers gets the names of entries that are no server ("_comment", one set to null): they are left out."""
     from meshpool_harness.agent import mcp as M
     s = spec.strip()
     try:
@@ -2397,14 +2398,14 @@ def _mcp_for_run(spec: str) -> dict:
         d = json.loads(s)
     except (OSError, ValueError) as e:
         raise ValueError(f"could not read it ({e})") from None
-    lists = [d[k] for k in ("servers", "mcpServers") if d.get(k) is not None] if isinstance(d, dict) else []
-    if not lists or not all(isinstance(x, dict) for x in lists):
+    lists = [d[k] for k in ("servers", "mcpServers") if d.get(k)] if isinstance(d, dict) else [d]
+    good = [x for x in lists if isinstance(x, dict)]
+    if not good and (lists or d and not {"servers", "mcpServers"} & set(d)):
         raise ValueError('it has no "mcpServers": {"name": {"command": ...}}')
-    out = {str(k): v for x in lists for k, v in x.items()}
-    bad = [k for k, v in out.items() if not isinstance(v, dict)]
-    if bad:
-        raise ValueError(f"{', '.join(bad)} in it is not {{\"command\": ...}} or {{\"url\": ...}}")
-    return out
+    out = {str(k): v for x in good for k, v in x.items()}
+    if not_servers is not None:
+        not_servers += [k for k, v in out.items() if not isinstance(v, dict)]
+    return {k: v for k, v in out.items() if isinstance(v, dict)}
 
 
 def _session_summary(term: "Terminal", sess, t_start) -> None:
