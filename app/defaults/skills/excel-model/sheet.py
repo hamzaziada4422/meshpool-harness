@@ -36,6 +36,7 @@ from openpyxl.utils import get_column_letter as letter
 
 PAGE = 142                     # characters that stand on an A4 page lying down in the size they have on screen
 WORDS = {"PASS": "passes", "FAIL": "fails"}      # a sheet speaks plainly
+CLOCK = (dt.time, dt.timedelta)                  # a time of day, a length of time
 WIDEST, LONG = 60, 22          # a column of words is at most this wide and then wraps; from here on it can give way
 
 
@@ -199,12 +200,18 @@ class Sheet:
             x.font, x.fill = self._font(bold=True, color=self.book.main), PatternFill("solid", fgColor=self.book.tint)
             x.alignment = Alignment(horizontal=self._way(kinds[c]), vertical="center", wrap_text=True, indent=self._in(kinds, c))
             x.border = Border(bottom=strong)
+
+        def shape(c, v):                                                       # the number format of a value: a time beside plain numbers has its own
+            col = [q[c] for q in rows]
+            return formats.get(header[c]) or _format([x for x in col if isinstance(x, CLOCK)] if isinstance(v, CLOCK) else col, kinds[c])
         body = rows + ([[total] + [None] * (len(header) - 1)] if total else [])
         for i, r in enumerate(body):
             at, last = first + i, bool(total) and i == len(body) - 1
             for c, v in enumerate(r):
-                fmt = formats.get(header[c]) or _format([q[c] for q in rows], kinds[c])
-                if last and c and kinds[c] == "number" and "%" not in fmt and '"x"' not in fmt and rows and not _dates([q[c] for q in rows], fmt):
+                fmt = shape(c, v)
+                if last and c and kinds[c] == "number" and "%" not in fmt and '"x"' not in fmt and rows and not _dates([q[c] for q in rows], fmt) \
+                        and (header[c] in formats or not any(isinstance(q[c], dt.time) for q in rows)):          # from 9:05 and from 8:00 add up to nothing
+                    fmt = re.sub(r"(?<!\[)\bhh?(?=:)", "[h]", fmt)                 # 25 hours are 25:00, not 1:00
                     v = f"=SUM({letter(c + 1)}{first}:{letter(c + 1)}{at - 1})"
                 if isinstance(v, str) and v.startswith("="):
                     v = re.sub(r"\[([^\[\]]+)\]", lambda m: f"{letter(header.index(m[1]) + 1)}{at}" if m[1] in header else m[0], v)
@@ -216,11 +223,12 @@ class Sheet:
                 if fmt and not isinstance(v, str) or isinstance(v, str) and v.startswith("="):
                     x.number_format = fmt or "General"
         for c, name in enumerate(header):
-            fmt = formats.get(name) or _format([q[c] for q in rows], kinds[c])
-            cells = [_shown(r[c], fmt) for r in rows]
+            cells = [_shown(r[c], shape(c, r[c])) for r in rows]
             lead = max((len(w) for w in re.split(r"\s+", name)), default=0) * 1.1 + 2
             need = max([len(x) + 2.5 for x in cells] + [lead, min(len(name) * 1.1 + 2, 16), 11 if kinds[c] == "number" and total else 0])
             self.wide[c] = max(self.wide.get(c, 0), min(200, need) + self._in(kinds, c))
+            if any(isinstance(r[c], dt.timedelta) and r[c] < dt.timedelta() for r in rows):
+                self.book.faults.append(f'{ws.title}: "{name}" holds a length of time below zero, which Excel shows as ####: give it in hours, such as -1.5')
             shares = [r[c] for r in rows if isinstance(r[c], float)]
             if name not in formats and shares and max(map(abs, shares)) < 1 and len(shares) == sum(r[c] not in (None, "", 0) for r in rows):
                 self.book.faults.append(f'{ws.title}: "{name}" holds figures under 1 such as {shares[0]:g}: when they are shares, give formats={{"{name}": "0.0%"}}')
@@ -402,7 +410,7 @@ def _bold(font):
 
 def _kind(cells):
     full = [v for v in cells if v not in (None, "")]
-    if full and all(isinstance(v, (int, float, dt.date)) or isinstance(v, str) and (v.startswith("=") or re.fullmatch(r"[-\u2212+(]?[\d.,\s]+(?:%|x)?\)?", v)) for v in full):
+    if full and all(isinstance(v, (int, float, dt.date, *CLOCK)) or isinstance(v, str) and (v.startswith("=") or re.fullmatch(r"[-\u2212+(]?[\d.,\s]+(?:%|x)?\)?", v)) for v in full):
         return "number"
     return "words"
 
@@ -410,7 +418,11 @@ def _kind(cells):
 def _format(cells, kind):
     nums = [v for v in cells if isinstance(v, (int, float)) and not isinstance(v, bool)]
     if any(isinstance(v, dt.date) for v in cells):
-        return "d mmm yyyy"
+        return "d mmm yyyy" + " h:mm" * any(isinstance(v, dt.datetime) and v.time() != dt.time() for v in cells)
+    clock = [v for v in cells if isinstance(v, CLOCK)]
+    if clock and not nums:
+        return ("[h]:mm" if any(isinstance(v, dt.timedelta) for v in clock) else "h:mm") + ":ss" * any(
+            v.seconds % 60 if isinstance(v, dt.timedelta) else v.second for v in clock)
     if kind != "number":
         return ""
     if nums and all(isinstance(v, int) and 1900 <= v <= 2100 for v in nums):
@@ -421,8 +433,11 @@ def _format(cells, kind):
 def _shown(v, fmt):
     if v is None:
         return ""
+    more = (":00" if re.search("s", fmt or "", re.I) else "") + (" PM" if "/p" in (fmt or "").lower() else "")
     if isinstance(v, dt.date):
-        return "30 Sep 2027"
+        return "30 Sep 2027" + (" 22:00" + more) * ("h" in (fmt or "").lower())
+    if isinstance(v, CLOCK):                                                   # 1:30 is counted as 01:30
+        return f"{int(v.total_seconds() // 3600) if isinstance(v, dt.timedelta) else 0:02d}:00{more}"
     if isinstance(v, str):
         return "0,000,000" if v.startswith("=") else v
     n = len(m[1]) if (m := re.search(r"0\.(0+)", fmt or "")) else 0
