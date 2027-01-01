@@ -528,12 +528,20 @@ def commands(root: Path) -> dict[str, Path]:
     return out
 
 
+def slash(text: str) -> tuple[str, str, str]:
+    """("chase", "invoices.csv", the notes) for "/chase invoices.csv" and the app's hidden notes behind it, which begin at the first
+    \\u200b: they are no part of a command. The name ends at any white space: the words may stand on the next line. "" for no command."""
+    at = text.find("\u200b")
+    said = (text if at < 0 else text[:at]).rstrip()
+    m = re.match(r"\s*/([^\s/]\S*)\s*", said)
+    return (m.group(1), said[m.end():], text[len(said):] if at >= 0 else "") if m else ("", "", "")
+
+
 def expand_command(text: str, root: Path) -> str | None:
     """'/review src/app.py' -> the command file's text with $ARGUMENTS filled in, or None when there is no such command."""
-    t = text.strip()
-    if not t.startswith("/") or t.startswith("//"):
+    name, rest, notes = slash(text)
+    if not name:
         return None
-    name, _, rest = t[1:].partition(" ")
     f = commands(root).get(name.lower())
     if not f:
         return None
@@ -545,7 +553,7 @@ def expand_command(text: str, root: Path) -> str | None:
     for i, w in enumerate(words[:9], 1):
         body = body.replace(f"${i}", w)
     body = re.sub(r"\$\d", "", body)
-    return (body.replace("$ARGUMENTS", rest.strip()).strip() + ("" if "$ARGUMENTS" in _read(f) or not rest.strip() else "\n\n" + rest.strip()))
+    return body.replace("$ARGUMENTS", rest).strip() + ("" if "$ARGUMENTS" in _read(f) or not rest else "\n\n" + rest) + notes
 
 
 # ---------------------------------------------------------------- @file mentions

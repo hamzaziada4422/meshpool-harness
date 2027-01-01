@@ -179,3 +179,50 @@ def test_undo_works_in_the_other_chats_after_the_agent_was_changed_between_two_m
     s, w, undone = _moved(tmp_path, monkeypatch, mode, turn, turn)
     assert undone["restored"] == ["Offer.docx"] and not undone["kept"]
     assert s.cp.mode == ("journal" if mode == "scan" else "scan")
+
+
+# ---------- commands: /review, /qa and those of one's own --------------------------------------------------------------------------------------
+NOTES = "\n\n\u200bToday is Friday 1 January 2027.\n\n\u200bWrite plainly."
+
+
+@pytest.fixture
+def heard(tmp_path, monkeypatch):
+    """Sends a message to meshpool's agent and gives what the model is sent of it."""
+    from meshpool_harness.agent import core
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "mh"))
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "sessions")
+    (tmp_path / "mh" / "commands").mkdir(parents=True)
+    (tmp_path / "w").mkdir()
+    a = core.Agent(str(tmp_path / "w"), approve=lambda *x: ("yes", ""), mode="auto")
+    monkeypatch.setattr(core.Agent, "_chat", lambda self, turn: ({"role": "assistant", "content": "Right."}, False))
+
+    def hear(text, **files):
+        for name, body in files.items():
+            (tmp_path / "mh" / "commands" / f"{name}.md").write_text(body)
+        a.send(text)
+        return next(str(m["content"]) for m in reversed(a.messages) if m["role"] == "user" and "Write plainly." in str(m["content"]))
+    hear.agent = a
+    return hear
+
+
+@pytest.mark.parametrize("word", ["/review", "/review quick", "/review\ntill.py", "/qa", "/qa\tthe shop"])
+def test_review_and_qa_look_and_change_nothing(heard, word):
+    got = heard(word + NOTES)
+    assert ("Do not edit any file." if "review" in word else "Do not change any files.") in got and "Make the edits" not in got
+    assert got.index("Do not") < got.index("Today is Friday") and ("till.py" in got) == ("till" in word)
+
+
+def test_an_own_command_runs_without_words_and_with_them_on_the_next_line(heard):
+    assert heard("/today" + NOTES, today="Say what changed today.").startswith("Say what changed today." + NOTES)
+    got = heard("/letter\nDear Ines,\nthe hall is free." + NOTES, letter="Translate into Dutch.")
+    assert got.startswith("Translate into Dutch.\n\nDear Ines,\nthe hall is free." + NOTES)
+
+
+def test_a_connected_apps_request_is_filled_with_the_persons_words_only(heard):
+    given = []
+    heard.agent.mcp = type("M", (), {"expand_prompt": lambda self, t: given.append(t) or "Review PR 12.", "__getattr__": lambda self, n: lambda *a, **k: []})()
+    try:
+        got = heard("/mcp__gh__review-pr 12 errors" + NOTES)
+    finally:
+        heard.agent.mcp = None
+    assert given == ["/mcp__gh__review-pr 12 errors"] and got.startswith("Review PR 12.\n\n") and "Today is Friday" in got
