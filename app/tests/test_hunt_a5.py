@@ -246,3 +246,35 @@ def test_the_page_names_the_file_that_was_replaced(page):  # noqa: F811
     assert add(("Minutes 2023.txt", b"old paper")) == "File added"
     assert add(("Minutes 2023.txt", b"new paper")) == "Replaced Minutes 2023.txt"
     assert add(("Minutes 2023.txt", b"third paper"), ("Lease.txt", b"lease")) == "Replaced Minutes 2023.txt. File added"
+
+
+# ---------- the folder of a project was moved ------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("how", ["changed", "unlinked first", "the old one is still there"])
+def test_the_chats_of_a_project_go_on_in_the_new_place_of_its_folder(office, how):
+    (office.folder / "2026").mkdir()
+    pid, old, new = office.project(), str(office.folder), office.folder.with_name("linked 2027")
+    top, sub, other = office.chat(pid), office.chat(pid, workdir=str(office.folder / "2026")), office.chat("", workdir=str(office.folder), kind="cowork")
+    for s in (top, sub, other):
+        office.say(s, "what stands in the rents file, please?")
+    sub.close()                                                                     # one is open, one is only saved
+    A.LIVE.pop(sub.id)
+    if how == "the old one is still there":
+        (new / "2026").mkdir(parents=True)
+    else:
+        office.folder.rename(new)
+        gone = A.view(sub.id, 0)
+        assert gone["readonly"] and "Its history is above" in gone["events"][-1]["text"]
+    if how == "unlinked first":
+        PS.update(pid, link=None)
+    PS.update(pid, link={"type": "folder", "path": str(new)})
+    at = {k: A._saved(s.id)["workdir"] for k, s in (("top", top), ("sub", sub), ("other", other))}
+    if how == "the old one is still there":
+        assert at == {"top": old, "sub": str(Path(old) / "2026"), "other": old}
+        return
+    assert at == {"top": str(new), "sub": str(new / "2026"), "other": old}          # the last is not of this project
+    for sid, where in ((top.id, new), (sub.id, new / "2026")):
+        s = chats.get(sid, no_mcp=True)
+        said = office.say(s, "and the rent of flat 27?")
+        assert s.workdir == str(where) and Path(s.agent.root) == where and f"{old} is now {new}" in said
+        assert [e["text"] for e in s.events if e["type"] == "user"] == ["what stands in the rents file, please?", "and the rent of flat 27?"]
+        assert "is now" not in office.say(s, "thanks, and flat 28 as well?")

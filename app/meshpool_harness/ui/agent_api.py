@@ -5758,6 +5758,36 @@ def session_action(sid: str, act: str, b: dict) -> dict:
     return s.view(since)
 
 
+def move_chats(pid: str, was: str, to: str) -> list[str]:
+    """The folder `was` of this project is gone and the person picked `to`: the project's chats that worked in it go on there.
+    A chat that is working, or is open in another meshpool, is left as it is. Returns the chats that moved."""
+    moved = []
+    for p in sorted(SESSIONS.glob("*/session.json")):
+        sid = p.parent.name
+        try:
+            d = SS.read_head(p.parent) or SS.read(p.parent) or {}
+            new = Path(to) / Path(d.get("workdir") or "").relative_to(was)
+            if not new.is_dir() or _listed_project(read_meta(sid), was, {was: pid}, d.get("kind")) != pid:
+                continue
+            with LOCK:
+                s = LIVE.get(sid)
+                if s and getattr(s, "state", "idle") in _BUSY:
+                    continue
+                LIVE.pop(sid, None)
+            if s:
+                s.close(end_terminals=False)             # it opens again in the new place
+            else:
+                _claim(sid, write=False)
+            d = SS.read(p.parent)
+            SS.write_snapshot(p.parent, dict(d, workdir=str(new)))
+            add_undo_note(sid, f"[meshpool] The folder of this chat was moved: {was} is now {to}. Every path under the old one is under the new one.")
+            moved.append(sid)
+        except (OSError, ValueError, TypeError) as e:    # not in that folder (relative_to), open elsewhere (ChatBusy), or damaged
+            swallowed(e, "ui.agent_api.move_chats")
+    list_dirty()
+    return moved
+
+
 def view(sid: str, since: int) -> dict:
     """A chat for the page. A chat whose project folder is gone still shows its history, read-only."""
     try:
@@ -5767,7 +5797,7 @@ def view(sid: str, since: int) -> dict:
         evs = tr.get("events") or events_from_messages(saved_messages(sid))
         evs = [_with_plain(dict(x, i=i)) for i, x in enumerate(evs)]
         evs.append({"type": "error", "i": len(evs), "text": f"This chat's project folder ({e}) was moved or deleted, "
-                    "so it can't continue here. Its history is below; start a new chat to keep working."})
+                    "so it can't continue here. Its history is above; start a new chat to keep working."})
         meta = read_meta(sid)
         return {"id": sid, "workdir": str(e), "state": "idle", "readonly": True, "mode": "ask", "kind":
                 meta.get("kind") or "code", "title": meta.get("title") or "Chat", "pinned": bool(meta.get("pinned")),
