@@ -526,7 +526,7 @@ class _Audit:
             more = [(self._at((sheet, r, c)).rpartition("!")[2], t, x) for r, c, _, t, x in more]
             said = f"it says {figure(total)}, and the lines above it add up to {figure(run)}, a difference of {figure(abs(total - run))}"
             said += "".join(f"; {at} says {figure(t)}, its lines {figure(x)}" for at, t, x in more[:3]) + (f"; {len(more) - 3} more on this sheet" if len(more) > 3 else "")
-            self.ask_typed("sum_typed", "typed total unlike its lines", [(sheet, r, c) for r, c, *_ in got], name, said)
+            self.ask_typed("sum_typed", "typed total unlike its lines", [(sheet, r, c) for r, c, *_ in got], name, said, [("", total, run), *more])
 
     def typed_balances(self) -> None:
         """A typed balance sheet whose two sides differ: in a workbook without formulas what the rules of the gate say, and where the column may show a part a question."""
@@ -545,12 +545,14 @@ class _Audit:
                     continue
                 name, said = str(ws.cell(rows["assets"], 1).value or "Total assets").strip(), f"it says {figure(a)}, and liabilities plus equity are {figure(both)}, a difference of {figure(abs(a - both))}"
                 if (c, a, both) in asked:
-                    self.ask_typed("sides_not_equal", "two sides of a balance sheet apart", keys, name, said)
+                    self.ask_typed("sides_not_equal", "two sides of a balance sheet apart", keys, name, said, [("", a, both)])
                 else:
                     self.say("balance", "balance that is off", keys, said, "Assets and what finances them have to be equal", "Find the line that is missing or wrong", name=f"'{name}'")
 
-    def ask_typed(self, rule: str, kind: str, keys: list, name: str, said: str) -> None:
+    def ask_typed(self, rule: str, kind: str, keys: list, name: str, said: str, sums: list) -> None:
+        """`sums`: (the cell, "" for the first, its figure, the one it is set against), for the sentence in another language (filereply.odd)."""
         self.say(rule, kind, keys, said, "Nothing in the figures explains it", "", "question", name=f"'{name[:50]}'")
+        self.found[-1]["sums"] = sums
 
     def plugs(self) -> None:
         if self.none:

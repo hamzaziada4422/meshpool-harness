@@ -408,8 +408,18 @@ def ruled(monkeypatch):
     return got
 
 
-def test_the_workbook_rules_run_once_on_a_file_that_stays_as_it_is(tmp_path, monkeypatch, ruled):
+def _typed(p: Path) -> None:
+    """A list without a formula whose total is not the sum of its lines: the end check asks about it (engines/sheets/typed_totals.py)."""
+    wb = openpyxl.Workbook()
+    for row in (("Store", "Sales"), ("North", 1200), ("South", 5300), ("Total", 7900)):
+        wb.active.append(row)
+    wb.save(p)
+
+
+@pytest.mark.parametrize("book", [_book, _typed], ids=["formulas", "typed totals"])
+def test_the_workbook_rules_run_once_on_a_file_that_stays_as_it_is(book, tmp_path, monkeypatch, ruled):
     from engines.forge import integrity
+    monkeypatch.setattr(sys.modules[__name__], "_book", book)
     gates, real = [], integrity.final_gate
     monkeypatch.setattr(integrity, "final_gate", lambda *a, **k: gates.append(real(*a, **k)) or gates[-1])
     _turn(_agent(tmp_path, monkeypatch, []))

@@ -621,6 +621,24 @@ def test_the_person_reads_the_question_and_no_repair(tmp_path):
         assert got["n"] == 1 and "Costs!B4" in got["lines"][0] and (lang != "en" or "it says 7,900, and the lines above it add up to 6,500, a difference of 1,400" in got["lines"][0]), got
 
 
+@pytest.mark.parametrize("lang, total, more, sides", [
+    ("ar", "المجموع لا يساوي حاصل جمع البنود التي فوقه، فالمكتوب 1,234.56 وحاصل الجمع 1,200.5، والفرق 34.06", "؛ وفي C4 المكتوب 205 وحاصل جمع بنوده 195",
+     "جانبا الميزانية العمومية غير متساويين، فإجمالي الأصول 655 والالتزامات مع حقوق الملكية 635، والفرق 20"),
+    ("fr", "le total n'est pas la somme des lignes au-dessus, il indique 1\u202f234,56 et elles donnent 1\u202f200,5, soit un écart de 34,06", " ; C4 indique 205, ses lignes 195",
+     "les deux côtés du bilan ne sont pas égaux, l'actif est de 655, le passif et les capitaux propres de 635, soit un écart de 20")])
+def test_the_question_has_its_figures_in_every_language(lang, total, more, sides, tmp_path):
+    """"The total leaves out a line or takes in one too many" stood there in Arabic and French, without a figure (1 Jan 2027)."""
+    from meshpool_harness import filereply
+
+    def said(name, wb):
+        wb.save(tmp_path / name)
+        (got,), _ = filereply.questions([(name, office_finish.check_file(tmp_path, name, request="a workbook")["tell"])], lang)
+        return " ".join([*got["lines"], *got["points"]])
+    assert total in said("a.xlsx", book(Costs=rows(1, ("Item", "EUR"), ("Rent", 1000.25), ("Wages", 200.25), ("Total", 1234.56))))
+    assert more in said("b.xlsx", book(Plan=rows(1, ("USD", 2026, 2027), NORTH[:3], SOUTH[:3], ("Total", 190, 205))))
+    assert sides in said("c.xlsx", sheet(("USD", "Opening", "Closing"), (610, 250, 360, 610), (655, 262, 373, 635)))
+
+
 def test_a_sheet_gets_one_question_about_its_typed_totals(tmp_path):
     wrong = (("USD", 2026, 2027, 2028), NORTH, SOUTH, ("Total", 190, 205, 220))
     said = asked(tmp_path, book(Plan=rows(1, *wrong), Budget=rows(1, *wrong)))

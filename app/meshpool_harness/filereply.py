@@ -754,6 +754,8 @@ _ODD = [(re.compile(rx), said) for rx, *said in (
     (r"^terminal$|^discounting$", "the value is worked out in another way than expected", "طريقة حساب القيمة تختلف عن المتوقع", "la valeur est calculée autrement que prévu"),
     (r"^not_equal$", "two totals that should be equal are not", "مجموعان يجب أن يتساويا غير متساويين", "deux totaux qui devraient être égaux ne le sont pas"),
     (r"^solved$", "an input is set so that the answer comes out", "مدخل محدد بحيث تظهر النتيجة المطلوبة", "une donnée est réglée pour obtenir le résultat"),
+    (r"^sum_typed$", "the total is not the sum of the lines above it", "المجموع لا يساوي حاصل جمع البنود التي فوقه", "le total n'est pas la somme des lignes au-dessus"),
+    (r"^sides_not_equal$", "the two sides of the balance sheet are not equal", "جانبا الميزانية العمومية غير متساويين", "les deux côtés du bilan ne sont pas égaux"),
     (r"^sum_period$", "the total takes in the wrong periods", "المجموع يشمل فترات غير صحيحة", "le total couvre les mauvaises périodes"),
     (r"^irr_average$|^weights_sum$|^stock_sum$|^ratio_in_sum$", "figures are added or averaged that can't be", "أرقام لا يصح جمعها أو حساب متوسطها", "des chiffres sont additionnés ou moyennés à tort"),
     (r"^typed|typed over", "a number is typed where the row has a formula", "رقم مكتوب باليد في صف محسوب بمعادلات", "un nombre est saisi à la place d'une formule"),
@@ -806,6 +808,14 @@ _POINT_SAY = {
     "confirms": ("{n} things to confirm in {k} files", "نقاط للتأكيد في أكثر من ملف: {n}", "{n} points à confirmer dans {k} fichiers"),
     "one": ('1 more point is listed under "Checked" below this answer.', "توجد نقطة أخرى تحت «تم فحص» أسفل هذه الإجابة (1).", "1 autre point figure sous « Checked », en dessous de cette réponse."),
     "more": ('{n} more points are listed under "Checked" below this answer.', "عدد النقاط الأخرى: {n}، وهي تحت «تم فحص» أسفل هذه الإجابة.", "{n} autres points figurent sous « Checked », en dessous de cette réponse."),
+}
+# The figures of a typed total or a typed balance sheet: its own, those of three more cells of the sheet, how many are left.
+_SUMS = {
+    "sum_typed": (", it says {a} and they add up to {b}, a difference of {d}", "، فالمكتوب {a} وحاصل الجمع {b}، والفرق {d}", ", il indique {a} et elles donnent {b}, soit un écart de {d}"),
+    "sides_not_equal": (", total assets are {a}, liabilities plus equity {b}, a difference of {d}", "، فإجمالي الأصول {a} والالتزامات مع حقوق الملكية {b}، والفرق {d}",
+                        ", l'actif est de {a}, le passif et les capitaux propres de {b}, soit un écart de {d}"),
+    "more": ("; {c} says {a}, its lines {b}", "؛ وفي {c} المكتوب {a} وحاصل جمع بنوده {b}", " ; {c} indique {a}, ses lignes {b}"),
+    "rest": ("; {n} more on this sheet", "؛ وعدد الباقي في هذه الورقة {n}", " ; {n} de plus sur cette feuille"),
 }
 # What a reviewer would ask before signing (engines/sheets/expert.py): English, Arabic, French.
 _QUESTIONS = {
@@ -907,7 +917,18 @@ def odd(x: dict, i: int = 0) -> str:
     if said and not i:
         return _code(said)
     rule, kind = str(x.get("rule") or "").rpartition(":")[2], str(x.get("kind") or "").lower()
-    return next(w[i] for t in (rule, kind, "") for rx, w in _ODD if rx.search(t))
+    return next(w[i] for t in (rule, kind, "") for rx, w in _ODD if rx.search(t)) + _sums(x, rule, i)
+
+
+def _sums(x: dict, rule: str, i: int) -> str:
+    """The figures behind "the total is not the sum": the English sentence of the finding has them, the other languages get them here."""
+    if rule not in _SUMS or not x.get("sums"):
+        return ""
+    lang = next(k for k, n in _IN.items() if n == i)
+    shown = lambda v: _number(round(v, 4), lang, digits=12)  # noqa: E731
+    (_, a, b), *more = x["sums"]
+    return (_SUMS[rule][i].format(a=shown(a), b=shown(b), d=shown(abs(a - b))) + "".join(_SUMS["more"][i].format(c=c, a=shown(t), b=shown(r)) for c, t, r in more[:3])
+            + (_SUMS["rest"][i].format(n=len(more) - 3) if len(more) > 3 else ""))
 
 
 def effect(x: dict, lang: str = "en") -> str:

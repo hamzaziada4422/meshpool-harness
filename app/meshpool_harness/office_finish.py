@@ -585,7 +585,7 @@ def _not_ours(p: Path, found: list, old: bytes | None, request: str, looked: dic
             f["keep"] = True
 
 
-_POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "keep", "unsure", "before", "asked", "also", "cells", "amount")
+_POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "keep", "unsure", "before", "asked", "also", "cells", "amount", "sums")
 
 
 def _logic(p: Path, out: dict, broken: list, sent=(), light: bool = False, old: bytes | None = None, request: str = "", looked: dict | None = None, end: float | None = None) -> None:
