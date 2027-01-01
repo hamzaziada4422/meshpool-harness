@@ -1019,9 +1019,9 @@ function attLines(refs) {
   return [...by].flatMap(([w, l]) => l.map(row => `\n\nAttached files (${w}): ${row.join(", ")}`)).join("");
 }
 // A message that did not go comes back whole, before what was typed or attached since.
-function sendBack(typed, atts) {
+function sendBack(typed, atts, gap = "\n\n") {
   const inp = $("#input"), now = inp.value.trim();
-  if (now !== typed) { inp.value = [typed, now].filter(Boolean).join("\n\n"); inp.dispatchEvent(new Event("input")); }
+  if (now !== typed) { inp.value = [typed, now].filter(Boolean).join(gap); inp.dispatchEvent(new Event("input")); }
   S.attachments = [...atts, ...S.attachments.filter(a => !atts.includes(a))]; renderAttach();
   return {text: inp.value, atts: S.attachments};
 }
@@ -2489,7 +2489,7 @@ document.addEventListener("click", async e => {              // Take back: a mes
     const t = r.taken?.text;
     if (t == null) { toast("The agent has already read it."); b.remove(); return; }
     const m = splitAtt(t);                      // its files as chips again, not as a line with their paths
-    sendBack(m.text, m.files.map((f, i) => ({name: baseName(f), path: f, ref: true, where: m.wheres[i]}))); $("#input").focus();
+    sendBack(m.text, m.files.map((f, i) => ({name: baseName(f), path: f, ref: true, where: m.wheres[i]})), "\n"); $("#input").focus();
     clearTimeout(S.cur.pollT); poll();
   } catch (err) { toast(err.message); b.disabled = false; }
 });

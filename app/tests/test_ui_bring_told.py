@@ -177,7 +177,7 @@ def test_a_message_taken_back_has_its_file_as_a_chip(rig, tmp_path):
         pg.fill("#input", "and be quick")
         pg.click("[data-takeback]")
         pg.wait_for_function("() => S.attachments.length === 1")
-        assert pg.input_value("#input") == "Use this one too\n\nand be quick"
+        assert pg.input_value("#input") == "Use this one too\nand be quick"
         pg.wait_for_function("() => !['working', 'starting', 'waiting'].includes(S.cur.view.state)", timeout=60000)
         rig.say(pg, pg.input_value("#input"))                  # and it goes again with its file, which is said again
         assert pg.evaluate("() => [...document.querySelectorAll('.msg-user')].at(-1).querySelectorAll('[data-said]').length") == 1
