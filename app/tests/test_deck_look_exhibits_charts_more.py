@@ -90,14 +90,15 @@ def test_shares_worked_out_from_a_table_are_not_traced_and_never_called_wrong(tm
 
 
 def test_a_part_of_a_stack_that_never_changes_is_no_limit(tmp_path):
-    """It was drawn as a dashed line across the columns and left out of the total over them."""
-    for flat in ("Post", "Rent"):
+    """It was drawn as a dashed line across the columns and left out of the total over them. Whatever it is called: a line in place of a part changes what the stack adds up to."""
+    for flat in ("Post", "Rent", "Minimum rent", "Budget", "Loan", "الحد الأدنى للإيجار"):
         slide, faults, _ = _exhibit(tmp_path, "bars", YEARS, {flat: [2, 2, 2, 2], "Staff": [5, 5, 6, 6]}, title="Cost, EUR m", stacked=True)
         chart = charts(slide)[0]
         assert faults == [] and len(chart._chartSpace.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))) == 2 and dict(real_series(chart))["Total"] == [7, 7, 8, 8]
-    for limit in ({"Most we may spend": [9] * 4}, {"Budget": [4] * 4}, {"Capacity": [8] * 4}, {"الحد الأعلى": [9] * 4}, {"Loan": [12] * 4}):
-        slide, faults, _ = _exhibit(tmp_path, "bars", YEARS, {"Rent": [3, 3, 4, 4], "Staff": [5, 5, 6, 6], **limit}, title="Cost, EUR m", stacked=True)
-        assert faults == [] and len(charts(slide)[0]._chartSpace.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))) == 2
+    for limit in ("Most we may spend", "Capacity", "الحد الأقصى"):                                                   # it is asked, never decided
+        slide, faults, said = _exhibit(tmp_path, "bars", YEARS, {"Rent": [3, 3, 4, 4], "Staff": [5, 5, 6, 6], limit: [9] * 4}, title="Cost, EUR m", stacked=True)
+        assert faults == [] and len(charts(slide)[0]._chartSpace.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))) == 3
+        assert f'"{limit}" is drawn as a part of the stack' in str(said)
 
 
 # ------------------------------------------------------------------------------------------------------- names beside stacks

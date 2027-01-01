@@ -147,10 +147,9 @@ def test_the_number_of_one_part_stands_at_that_part_and_its_series_alone_is_loud
 
 
 # ------------------------------------------------------------------------------------------------------------- limits
-@pytest.mark.parametrize("more", [{}, {"stacked": True}])
-def test_a_limit_over_lying_bars_is_a_dashed_line_and_no_bar(tmp_path, more):
+def test_a_limit_over_lying_bars_is_a_dashed_line_and_no_bar(tmp_path):
     series = {"2024": [4.1, 3.7, 2.0], "2025": [5.0, 3.7, 3.0], "Limit": [9.5, 9.5, 9.5]}
-    slide, faults, _ = _alone(tmp_path, lambda p, a, m: p.bars(a, ["Leeds", "Hull", "York"], series, title="EBITDA, EUR m", across=True, mark=m, **more), [("Leeds", "2025"), "Limit"])
+    slide, faults, _ = _alone(tmp_path, lambda p, a, m: p.bars(a, ["Leeds", "Hull", "York"], series, title="EBITDA, EUR m", across=True, mark=m), [("Leeds", "2025"), "Limit"])
     ch, = charts(slide)
     assert faults == [] and [s.name for s in ch.plots[0].series] == ["2024", "2025"]
     tag, = named(slide, "Limit")

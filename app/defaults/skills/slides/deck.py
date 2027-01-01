@@ -3163,7 +3163,7 @@ class Page:
     # --------------------------------------------------------------------------------------------------- charts
     def bars(self, box, names, series, title="", fmt="", mark=(), stacked=False, across=False, split=False, highlight=None):
         """Columns, or bars lying down with across=True. series: {"Budget": [..], "Actual": [..]}; the last one is the one that
-        speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line.
+        speaks, the others are grey. A series that never changes and is named as a limit ("Covenant", "Your limit", "Target") is drawn as a dashed line; in a stack every series is a part.
         stacked: True, or "100%" for the share each part has in its column, worked out here from the amounts.
         mark: the one the title speaks of, "2025", a series, or ("2025", "Rent") for one bar of a group or one part of a stack; up to five.
         split=True: a small chart for each series, up to twelve, all on one scale. Returns the list of them.
@@ -3188,10 +3188,10 @@ class Page:
             series, fmt = self._as_shares(names, series, title, fmt)
         T, fmt = XL_CHART_TYPE, fmt or _fits_all(series if whole else {**series, **given})
         say = _writer(fmt) if "{" in fmt else lambda v: _say(fmt, v)
-        limits = [] if whole else _limits(series)            # a part that never changes is still a part of the whole
-        if stacked:                                          # and of a stack: a limit is called one, or stands higher than the stack
-            stack = [sum(vs[j] or 0 for n, vs in series.items() if n not in limits) for j in range(len(names))]
-            limits = [n for n in limits if _LIMIT_SAID.search(n) or _TOP_OR_FOOT.search(n) or series[n][0] > max(stack)]
+        limits = _limits(series)
+        if stacked and limits:                               # all that is given for a stack is a part of it: a line in place of a part would change what the stack adds up to
+            self._remark(f'"{_one_line(limits[0])}" is drawn as a part of the stack and counts in its height: if it is a limit, leave it out of the series and say it in the text')
+            limits = []
         stacked = stacked and len(series) - len(limits) > 1           # one part is no stack: its figure stands over the bar
         kind = (T.BAR_STACKED if stacked else T.BAR_CLUSTERED) if across else (T.COLUMN_STACKED if stacked else T.COLUMN_CLUSTERED)
         asked = [n for n in series if n not in limits] + limits
@@ -3525,7 +3525,7 @@ class Page:
 
     def line(self, box, names, series, title="", fmt="", low=None, mark=(), split=False):
         """Lines over time; the last series is the one that speaks and the last point of each is labelled. A series that never
-        changes is a limit, drawn dashed. low: where the axis starts, when it should not be worked out from the figures.
+        changes and is named as a limit is drawn dashed. low: where the axis starts, when it should not be worked out from the figures.
         mark: what the title speaks of: a line, "2024", or ("2024", "Leeds") for one point of one line; up to five.
         split=True: a small chart for each line, up to twelve, all on one scale. Returns the list of them."""
         title, names = self._said(title), self._said(list(names))
@@ -5289,7 +5289,6 @@ def _some(names):
     return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
 
 
-_TOP_OR_FOOT = re.compile(r"(?i)\b(?:most|least|max|min|up to|capacity|highest|lowest|kapazität)\b|حد|سقف|هدف|ميزانية|موازنة|طاقة")
 _SHARE_SAID = re.compile(r"(?i)\b(?:shares?|per ?cent|percentage|proportions?|part|parts|anteile?|quote|quotas?|mix|split)\b|حصة|حصص|نسبة|نسب|توزيع|مئة|مائة")
 
 
@@ -5299,16 +5298,28 @@ def _as_long(names, series):
         raise ValueError(f"{bad!r} has {len(series[bad])} values for {len(names)} names")
 
 
-_CALLED_LIMIT = re.compile(r"(?i)(?<!\w)(?:limits?|covenants?|minimum|maximum|ceiling|threshold|limite|plafond|seuil|l[ií]mite|umbral|(?:ober|unter)?grenze|höchstwert|mindestwert)(?!\w)|(?<!\w)(?:ال)?(?:حد|سقف)(?!\w)")
-_PAST_LIMIT = re.compile(r"(?i)(?<!\w)(?:over|above|below|under|within|outside|past|breach\w*|broke\w*)(?!\w)")
+_A_LIMIT = (r"(?:limits?|covenants?|ceiling|threshold|hurdle(?: rate)?|targets?|goal|break-?even(?: point)?"
+            r"|limite|plafond|seuil|objectif|cible|l[ií]mite|umbral|objetivo|\w*grenze|höchstwert|mindestwert|\w*ziel|zielwert)")
+_A_LEAST = (r"(?:(?:the|our|your|their|its|required|agreed|legal|allowed|covenant|contract|bank(?:['’]s)?|price|rate|cash)\s+){0,3}"          # "Loyer minimum" and "Ground floor" are figures of their own
+            r"(?:minimum|maximum|m[ií]nimo|m[áa]ximo|floor|capacity)")
+_A_LIMIT_IS_NAMED = re.compile(                              # "Your limit", "Bank covenant", "Limit of the bank"; the words after it say whose it is
+    rf"(?i)(?!(?:.*\s)?(?:over|above|below|under|within|outside|past|up to|to|at|on|off|in|from|near|against|no|non|breach\w*|broke\w*|missed|au-dessus|sous|über|unter|sobre|bajo)\s)(?:[^\W\d][\w'’.&-]*\s+){{0,3}}{_A_LIMIT}"
+    r"|(?:most|least|worst|highest|lowest|maximum|minimum)\s(?:.*\s)?(?:allowed|permitted|(?:we|you|they) may \w+)"
+    rf"|{_A_LEAST}|(?:{_A_LIMIT}|{_A_LEAST})\s+(?:of|set|by|from|allowed|required|agreed|de|du|des|del|der|von|laut)(?!\w).*"
+    r"|(?:ال)?(?:حد|سقف|هدف)(?:\s+(?:الأقصى|الأدنى)(?:\s+(?:المسموح|المطلوب|المتفق)(?:\s.*)?)?|\s+(?!الأقصى|الأدنى)\w+)?")
+
+
+def _named_limit(name):
+    """Does the name of a series say that it is a limit, a target or the like? As the thing that is named, as in "Your limit 4.0x", not as a
+    word inside another name: "Minimum rent", "Limit orders", "Speed limit fines" and "Above the limit" are figures of their own."""
+    said = re.sub(r"[(\[][^)\]]*[)\]]", " ", str(name))
+    said = " ".join(re.sub(r"(?<![^\W\d_])(?:[A-Z]{3}\s?)?[-+−]?[$€£]?[\d٠-٩][\d٠-٩.,٫٬\s]*(?:%|٪|x\b|[a-z]{1,2}\b)?|[:;,=]", " ", said).split())
+    return bool(_A_LIMIT_IS_NAMED.fullmatch(said))
 
 
 def _limits(series):
-    """The series that hold one figure all along, beside others that move: a covenant, a minimum, a target. Two equal figures can be chance, so
-    with two names it must be called a limit, as "Your limit" is and "Orders over the limit" is not."""
-    def called(n):
-        return _CALLED_LIMIT.search(str(n)) and not _PAST_LIMIT.search(str(n))
-    flat = [n for n, v in series.items() if (len(v) > 2 or len(v) == 2 and called(n)) and None not in v and len(set(v)) == 1]
+    """The series that hold one figure all along, beside others that move, and that are named as a limit. Where the name does not say it, the kit can't know, and it stays what it is."""
+    flat = [n for n, v in series.items() if len(v) > 1 and None not in v and len(set(v)) == 1 and _named_limit(n)]
     return flat if len(flat) < len(series) else []
 
 

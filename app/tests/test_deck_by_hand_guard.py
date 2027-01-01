@@ -274,10 +274,10 @@ def test_a_covenant_is_a_dashed_limit_with_its_own_figure_and_the_company_speaks
     assert _axis(ch) == (2.5, 4.5), _axis(ch)                                                        # the breach can be seen
 
 
-def test_a_minimum_stands_in_a_column_chart_and_never_in_the_stack():
+def test_a_minimum_is_a_line_over_columns():
     d = Deck()
     p = d.page("Cash stays above the minimum")
-    p.bars(p.body, Q, {"Cash": [5.1, 4.4, 3.9, 6.2], "Minimum": [3.0] * 4}, stacked=True)
+    p.bars(p.body, Q, {"Cash": [5.1, 4.4, 3.9, 6.2], "Minimum": [3.0] * 4})
     bars, line = _chart(d).plots
     assert [s.name for s in bars.series] == ["Cash"] and [s.name for s in line.series] == ["Minimum 3.0"]
     p.bars(p.body, Q, {"Budget": [4] * 4, "Actual": [4] * 4})                                        # nothing moves: no limit among them

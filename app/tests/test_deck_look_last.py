@@ -2,10 +2,11 @@
 2.0497, and figures of titles and bridges behind "and 15 more places"."""
 import contextlib
 import io
+import itertools
 
 import pytest
 
-from deck_look import SIDES, IDS, charts, named, opened, plain, save, shapes
+from deck_look import SIDES, IDS, charts, named, opened, plain, real_series, save, shapes
 import deck as D
 from deck import Deck
 
@@ -60,17 +61,35 @@ def test_an_option_keeps_its_full_colour_in_the_legend(tmp_path):
 
 # ------------------------------------------------------------------------------------------------ a limit over two names
 @pytest.mark.parametrize("across", [False, True])
-@pytest.mark.parametrize("name", ["Your limit", "Covenant", "Limite de la banque", "الحد"])
+@pytest.mark.parametrize("name", ["Your limit", "Bank's covenant", "Limite de la banque", "الحد", "حد البنك", "Most you may give"])
 def test_a_limit_is_a_line_over_two_names_as_well(tmp_path, name, across):
     slide, faults = _made(tmp_path, lambda p, box: p.bars(box, ["A wet book", "A broken lamp"], {name: [50, 50], "Damage": [30, 80]}, title="Damage, EUR", across=across))
     assert faults == [] and [s.name for s in charts(slide)[0].plots[0].series] == ["Damage"]
     assert [" ".join(s.text.split()) for s in named(slide, "Limit" if across else "Series name") if "50" in s.text] == [f"{name} 50"]
 
 
-@pytest.mark.parametrize("name", ["Orders over the limit", "Budget", "Hull", "الوحدة"])
-def test_two_equal_figures_under_another_name_stay_bars(tmp_path, name):
-    slide, _ = _made(tmp_path, lambda p, box: p.bars(box, ["2025", "2026"], {name: [50, 50], "Leeds": [30, 80]}, title="Orders"))
-    assert [s.name for s in charts(slide)[0].plots[0].series] == [name, "Leeds"]
+ORDINARY = ["Orders over the limit", "Budget", "Hull", "الوحدة", "Minimum rent", "Loyer minimum", "Up to the limit", "Above the limit", "Speed limit fines", "Limit orders", "Maximum price", "Ground floor", "Market cap",
+            "مخالفات حد السرعة", "فوق الحد", "الحد الأدنى للإيجار"]
+
+
+@pytest.mark.parametrize("look", SIDES, ids=IDS)
+@pytest.mark.parametrize("name", ORDINARY)
+def test_a_word_in_an_ordinary_name_makes_no_limit(tmp_path, look, name):
+    """ "Minimum rent" became a line at 100 and was gone from its stack, with the totals over it."""
+    for names, across in itertools.product((["2025", "2026"], ["2024", "2025", "2026"]), (False, True)):
+        flat, other = [50] * len(names), [30, 80, 90][:len(names)]
+        slide, _ = _made(tmp_path, lambda p, box: p.bars(box, names, {name: flat, "Leeds": other}, title="Orders", across=across), **look)
+        assert [plain(s.name) for s in charts(slide)[0].plots[0].series] == [name, "Leeds"]
+
+
+@pytest.mark.parametrize("look", SIDES, ids=IDS)
+@pytest.mark.parametrize("across", [False, True])
+@pytest.mark.parametrize("name", ["Minimum rent", "Up to the limit", "Limit", "الحد الأدنى للإيجار", "الحد"])
+def test_nothing_in_a_stack_is_ever_a_line(tmp_path, look, name, across):
+    slide, _ = _made(tmp_path, lambda p, box: p.bars(box, ["2025", "2026"], {name: [100, 100], "Turnover rent": [20, 60]}, title="Rent, EUR k", stacked=True, across=across), **look)
+    chart = charts(slide)[0]
+    assert [plain(s.name) for s in chart.plots[0].series] == [name, "Turnover rent"] and not named(slide, "Limit")
+    assert across or dict(real_series(chart))["Total"] == [120, 160]
 
 
 # ------------------------------------------------------------------------------------------------ a marker of a plan
