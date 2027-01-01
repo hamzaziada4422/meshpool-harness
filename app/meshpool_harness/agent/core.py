@@ -5616,8 +5616,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             pass
         self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: the slide guard (phase 2)
         deck, how = self.deck_now(text)                      # a chat with a deck: its tools, whatever the words are
-        if deck:
-            self.office_on = True
+        if deck or self.profile == "code" and not self.office_on and TS.made_here(self.messages, self.root):
+            self.office_on = True                            # "a second sheet" after a restart: no word of it names a file
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn
             from meshpool_harness.office_intent import adds_slides, wants_revisions
             if TS.engines(asked) or deck or adds_slides(asked):  # a new deck, report or model: the engines join, and stay

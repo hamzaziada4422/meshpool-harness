@@ -19,7 +19,9 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import re
+import unicodedata
 from pathlib import Path
 
 from meshpool_harness.agent import mcp_assist as MA
@@ -349,6 +351,39 @@ def made(messages) -> set:
                 said = " ".join(a or b for _, a, _, b in PR._SAVED_AS.findall(text))     # no name in it: wb.save(out), so any it has
                 out |= {_BY_EXT[x.lower()] for x in _EXT.findall(said or text)}
     return out
+
+
+def made_here(messages, root) -> bool:
+    """This chat made or changed an office file: for a chat in the person's folder after a restart. What a note names, or a script that
+    was written to a file, counts only when such a file is there: code that exports a workbook has made none yet."""
+    from meshpool_harness.agent import compaction as CP
+    files = []
+
+    def there(text: str) -> bool:
+        if not files:
+            files.append("")                              # looked for once, and not through a whole disk
+            for n, (_d, subs, names) in enumerate(os.walk(root)):
+                subs[:] = [x for x in subs if not x.startswith(".") and x not in ("node_modules", "venv")]
+                files.extend(unicodedata.normalize("NFC", x) for x in names if _EXT.search(x) and not x.startswith("~$"))
+                if n >= 300:
+                    break
+        return any(x in unicodedata.normalize("NFC", text) for x in files[1:])
+    kept = []
+    for m in [x for x in messages or [] if isinstance(x, dict)]:
+        if m.get("role") == "user" and _own_words(m).startswith(CP.MARK) and not there(_own_words(m).split(CP.USER_MARK)[0]):
+            continue
+        calls = []
+        for c in [c for c in m.get("tool_calls") or [] if isinstance(c, dict)]:
+            f = c.get("function") or {}
+            try:                                          # "\\u0645" in the arguments is a letter of the name
+                text = "\n".join(map(str, json.loads(f.get("arguments") or "{}").values()))
+            except (ValueError, AttributeError):
+                text = str(f.get("arguments") or "")
+            if _short(f.get("name", "")) not in _BY_SCRIPT or not _EXT.search(text) or not (
+                    _short(f.get("name", "")) in ("write_file", "apply_patch") or re.search(r"\bcat\s*>|\btee\b", text)) or there(text):
+                calls.append(c)
+        kept.append({**m, "tool_calls": calls})
+    return bool(made(kept))
 
 
 def _asked_back(messages) -> bool:
