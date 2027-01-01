@@ -1,7 +1,13 @@
 """Faults the standing hunt found, round 8: each test does what the person did."""
 from __future__ import annotations
 
+import builtins
+import errno
+import io
 import json
+import os
+import shutil
+from pathlib import Path
 
 import docx
 import pytest
@@ -9,8 +15,10 @@ from docx.oxml.ns import qn
 from test_hunt_b6 import shared  # noqa: F401
 
 from meshpool_harness import agent_import as AI
+from meshpool_harness.agent import mcp_assist as MA
 from meshpool_harness.agent import office_mcp_server as S
 from meshpool_harness.agent import word_edit as WE
+from meshpool_harness.core import toolerr
 
 
 def letter(folder, *lines, name="Contract.docx"):
@@ -95,3 +103,77 @@ def test_import_says_nothing_of_what_is_not_there(claude, capsys, settings):
     assert AI.cli(["--dry-run"]) == 0
     assert "Not taken over" not in capsys.readouterr().out
     assert [a["not_taken"] for a in AI.scan()["agents"]] == [[], []]
+
+
+# ---------- a full disk ----------
+
+class Full:
+    """A disk with no room: whatever is written under `folder` breaks off after some bytes."""
+
+    def __init__(self, monkeypatch, folder, code=errno.ENOSPC):
+        self.on, real = True, builtins.open
+
+        def opened(f, mode="r", *a, **k):
+            fh = real(f, mode, *a, **k)
+            if self.on and set(mode) & set("wax+") and (isinstance(f, int) or Path(f).parent == folder):
+                fh.write(b"%PDF-1.7 half" if "b" in mode else "half")
+                fh.flush()
+                fh.close()
+                raise OSError(code, os.strerror(code))
+            return fh
+        for m in (builtins, io):
+            monkeypatch.setattr(m, "open", opened)
+        monkeypatch.setattr(os, "fdopen", opened)
+        real_rename = os.rename
+        monkeypatch.setattr(os, "rename", lambda a, b, **k: (_ for _ in ()).throw(OSError(errno.EXDEV, "another disk"))
+                            if Path(b).parent == folder else real_rename(a, b, **k))
+        monkeypatch.setattr(shutil, "_fastcopy_sendfile", lambda *a: (_ for _ in ()).throw(shutil._GiveupOnFastCopy()), raising=False)
+
+
+def office(monkeypatch):
+    """LibreOffice that makes a PDF of its own each time."""
+    from meshpool_harness import lo_session
+    n = []
+
+    def convert(exe, src, to, out, *a, **k):
+        n.append(1)
+        made = Path(out) / f"{Path(src).stem}.{to}"
+        made.write_bytes(b"%PDF-1.7 whole " + str(len(n)).encode())
+        return made
+    monkeypatch.setattr(lo_session, "convert", convert)
+    monkeypatch.setattr(S, "_soffice", lambda: "soffice")
+
+
+@pytest.mark.parametrize("code,why", [(errno.ENOSPC, "the disk is full"), (errno.EACCES, "the folder does not allow saving there")])
+@pytest.mark.parametrize("src,to", [("Preise.docx", "pdf"), ("Preise.md", "pdf"), ("Preise.md", "docx")])
+def test_a_conversion_that_can_not_be_saved_leaves_no_file(shared, monkeypatch, src, to, code, why):  # noqa: F811
+    office(monkeypatch)
+    if src.endswith("md"):
+        (shared / src).write_text("# Preise\n\nBrot 4,20")
+    else:
+        letter(shared, "Brot 4,20", name=src)
+    full = Full(monkeypatch, shared, code)
+    said, bad = S.convert_document(str(shared / src), to)
+    assert bad and why in said and [p.name for p in shared.iterdir()] == [src]
+    assert "3 times" not in MA.classify(said, True)[1] and toolerr.STUCK in said
+    full.on = False                                         # room again: it is made under the name asked for
+    assert not S.convert_document(str(shared / src), to)[1] and (shared / f"Preise.{to}").stat().st_size > 10
+
+
+@pytest.mark.parametrize("src", ["Preise.docx", "Preise.md"])
+def test_an_earlier_conversion_is_never_lost_on_a_full_disk(shared, monkeypatch, src):  # noqa: F811
+    office(monkeypatch)
+    f = letter(shared, "Brot 4,20", name=src) if src.endswith("docx") else shared / src
+    if src.endswith("md"):
+        f.write_text("# Preise\n\nBrot 4,20")
+    assert not S.convert_document(str(f), "pdf")[1]
+    was = (shared / "Preise.pdf").read_bytes()
+    Full(monkeypatch, shared)
+    assert S.convert_document(str(f), "pdf")[1]
+    assert (shared / "Preise.pdf").read_bytes() == was and len(list(shared.iterdir())) == 2
+
+
+def test_other_failures_are_still_tried_again():
+    assert "up to 3 times" in MA.classify("LibreOffice could not convert x.docx: it ended", True)[1]
+    said = toolerr.describe(OSError(errno.ENOSPC, "No space left on device"), "edit_office_file", "Could not edit Plan.xlsx: ")
+    assert said.startswith("Could not edit Plan.xlsx: the disk is full.") and MA.classify(said, True)[1] == ""

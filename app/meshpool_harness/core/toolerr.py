@@ -12,6 +12,7 @@ A ValueError, OSError or the like is the user's input or the machine: its messag
 logged. Never raises."""
 from __future__ import annotations
 
+import errno
 import sys
 import traceback
 
@@ -21,6 +22,9 @@ from meshpool_harness.core.swallowed import swallowed
 # unexpected one its place.
 _PLAIN = (ValueError,)
 _EXPECTED = (OSError, TimeoutError)             # the machine, not a bug: the type and message, no code location
+# stands in a failure only the person can clear; agent/mcp_assist.py then leaves out "call it again, up to 3 times"
+STUCK = "The same call fails again until the person has changed that: tell them, and don't repeat it."
+_FULL = (errno.ENOSPC, getattr(errno, "EDQUOT", -1))
 
 
 def location(exc: BaseException) -> str:
@@ -64,6 +68,8 @@ def describe(exc: BaseException, tool: str = "", prefix: str = "") -> str:
     name = type(exc).__name__
     body = msg if (isinstance(exc, _PLAIN) and msg) else (f"{name}: {msg}" if msg else name)
     pdf = _pdf_reason(name, msg)
+    if isinstance(exc, OSError) and exc.errno in _FULL:
+        return f"{prefix}the disk is full. {STUCK}"
     if pdf:                                  # a file problem the user can fix, not a fault to retry (0.0.30 Mac)
         return f"{prefix}{pdf}"
     if not isinstance(exc, _PLAIN + _EXPECTED):

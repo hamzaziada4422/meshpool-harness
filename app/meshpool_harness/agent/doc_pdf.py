@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
+from meshpool_harness import fsio
 from meshpool_harness import mdblocks as M
 from meshpool_harness import rtl as RTL
 
@@ -478,7 +479,7 @@ class Pages:
         if self.total > PAGES_UNNUMBERED or any(b.kind == "toc" for b in self.blocks):
             first = io.BytesIO()
             self._write(first, (refit or list)(self.compose()))
-        Path(target).write_bytes(first.getvalue())
+        fsio.atomic_write_bytes(target, first.getvalue(), fsync=False)     # whole or not at all: on a full disk an empty PDF stayed
 
     def _write(self, target, flow: list) -> int:
         from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate

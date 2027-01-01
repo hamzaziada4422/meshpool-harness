@@ -1575,7 +1575,10 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     path = _path or _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
     from meshpool_harness import fsio as _FS
     wanted = path
-    path = _FS.save_office(doc, path, beside_if_locked=True)   # never a half-written file under the user's name
+    try:
+        path = _FS.save_office(doc, path, beside_if_locked=True)   # never a half-written file under the user's name
+    except OSError as e:
+        return _not_saved(e, Path(path).name), True
     moved = (f" {Path(wanted).name} is open in another program, so this version was saved beside it as {path.name}: "
              "tell the user to close the old one.") if Path(path) != Path(wanted) else ""
     pics = _pictures_note(out.left_out)
@@ -3983,15 +3986,12 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
     except Exception as e:  # noqa: BLE001 - ReportLab's LayoutError and markup errors: said plainly, then one retry
         why = _pdf_reason(e)
         swallowed(e, "agent.office_mcp_server.make_pdf")
+        if isinstance(e, OSError) and OJ._why_not_saved(e) != OJ.NO_COPY:     # the pages are fine, the file can't be written
+            return _not_saved(e, Path(path).name), True
         try:
             pages.build(path, refit)                      # once more, without the parts that fit on no page
         except Exception as e2:  # noqa: BLE001
             swallowed(e2, "agent.office_mcp_server.make_pdf.retry")
-            try:
-                if not _path:                            # a free name from _dest is ours to remove, an earlier conversion is not
-                    Path(path).unlink(missing_ok=True)
-            except OSError:
-                pass
             return (f"The PDF could not be made: {_pdf_reason(e2)}. Nothing was saved. Make that part smaller (fewer "
                     "columns, shorter cells, a smaller picture) and call make_pdf again.", True)
         n = left[0]
@@ -4124,7 +4124,14 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         key = _conversion_key(src, to, output)
         with _convert_lock(key):
             dst = _own_conversion(key) or _dest(output, made.name, "." + to, bool(output), exact=True)
-            shutil.move(str(made), str(dst))
+            part = dst.with_name(f".{os.getpid()}.{threading.get_ident()}.part{dst.suffix}")
+            try:                                             # whole or not at all, and never over an earlier one until it is
+                shutil.move(str(made), str(part))
+                os.replace(part, dst)
+            except OSError as e:
+                with contextlib.suppress(OSError):
+                    part.unlink()
+                return _not_saved(e, dst.name), True
             _remember_conversion(key, dst)
     if src.suffix.lower() in (".xlsx", ".xlsm") and to == "csv":
         scan = _csv_scan(src, Path(dst))
@@ -4132,6 +4139,14 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
             return _capped(f"Saved: {dst}\n{scan}", src, "convert"), False
     lost = " ".join(x for x in (convert_notes.left_out(src, to), convert_notes.too_narrow(src, Path(dst))) if x)
     return f"Saved: {dst}" + (f"\nTell the user: {lost}" if lost else ""), False
+
+
+def _not_saved(e: OSError, name: str) -> str:
+    """A full stick left an empty "Preise.pdf" in the folder, and the model was told to try up to three times."""
+    from meshpool_harness.core.toolerr import STUCK, log
+    log(e, "office")
+    why = OJ._why_not_saved(e)
+    return f"{name} was not saved: {why}. Nothing new was left in the folder." + (f" {STUCK}" if why != OJ.NO_COPY else "")
 
 
 # The file each conversion made, per (chat, source, format, name asked for): a conversion of the same source in the same chat replaces
