@@ -615,6 +615,26 @@ def data_info() -> dict:
 CHAT_FILES = ("session.journal", "session.json", "transcript.jsonl", "transcript.json", "meta.json")
 
 
+def _as_told(raw: bytes) -> bytes:
+    """A chat's transcript.jsonl without the messages that the person took back before they were read."""
+    if b'"unsteer"' not in raw:
+        return raw
+    keep: list = []
+    for line in raw.splitlines(keepends=True):
+        try:
+            e = json.loads(line)
+        except ValueError:                               # a save on its way
+            e = {}
+        e = e if isinstance(e, dict) else {}
+        if e.get("type") == "unsteer":
+            at = next((i for i in range(len(keep) - 1, -1, -1) if keep[i][1].get("steer") and keep[i][1].get("text") == e.get("text")), None)
+            if at is not None:
+                del keep[at]
+        else:
+            keep.append((line, e))
+    return b"".join(line for line, _ in keep)
+
+
 def export_zip() -> bytes:
     """Every chat's history, the memory files and the scheduled tasks, as a zip the user can keep."""
     from meshpool_harness.agent.core import SESSIONS
@@ -623,7 +643,9 @@ def export_zip() -> bytes:
         def put(f: Path, name: str) -> None:
             try:
                 if f.is_file():
-                    z.writestr(zipfile.ZipInfo.from_file(f, name, strict_timestamps=False), f.read_bytes(), zipfile.ZIP_DEFLATED)
+                    raw = f.read_bytes()
+                    z.writestr(zipfile.ZipInfo.from_file(f, name, strict_timestamps=False),
+                               _as_told(raw) if f.name == "transcript.jsonl" else raw, zipfile.ZIP_DEFLATED)
             except FileNotFoundError:                    # a chat deleted, or its journal folded in, while this runs
                 pass
         for d in sorted(SESSIONS.iterdir()) if SESSIONS.exists() else []:

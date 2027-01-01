@@ -96,7 +96,7 @@ def test_project_delete_asks_first(monkeypatch, tmp_path):
         TUI.Session.cmd_project(me, arg)
         assert not left, "nobody was asked"
         return t.out.getvalue(), [p["id"] for p in PS.list_projects()]
-    for arg in (f"delete {pid}", f'delete "{pid}"', f"--json delete {pid}"):
+    for arg in (f"delete {pid}", f'delete "{pid}"', f"--json delete {pid}", f"delete --folder x {pid}"):
         for answers in ((), ("",), ("1",), ("yes",)):
             said, there = run(arg, *answers)
             assert pid in there and "Kept." in said and "Wholesale / مخبز" in said, (arg, answers)

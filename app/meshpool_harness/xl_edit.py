@@ -267,6 +267,13 @@ def _day_first(entries: list):
     return "both" if len(ways) > 1 else ways.pop() if ways else None
 
 
+def _column_way(e: dict) -> bool | None:
+    """True when the dates that stood in this column before are shown with the day first, False with the month, None when they don't say."""
+    c = e["cell"]
+    bare = _bare(c.number_format).lower() if e["known"] else ""
+    return None if "d" not in bare or "m" not in bare or bare.startswith("y") else bare.index("d") < bare.index("m")
+
+
 def settle(wb) -> list[str]:
     """The dates written in this edit, read by their column: 01/12/2026 above 13/12/2026 is the first of December. Read cell by cell, the
     first twelve days of a month stayed text and the others became dates. Where no date of a column says it, they stay text, and the
@@ -289,12 +296,17 @@ def settle(wb) -> list[str]:
                 first = None if first == "both" else first
             if first is None and all(e["a"] == e["b"] for e in es):
                 continue
-            left = []
+            left, turned, by_new = [], [], []
             for e in es:
                 c = e["cell"]
-                if isinstance(first, bool):
+                own = _column_way(e)
+                if isinstance(first, bool) and own is (not first) and max(e["a"], e["b"]) <= 12 and e["a"] != e["b"]:
+                    turned.append(c.coordinate)                                          # 05/12 in a dd/mm column stays 5 December beside a new 12/15
+                elif isinstance(first, bool):
                     day = _day(e["y"], e["b"], e["a"]) if first else _day(e["y"], e["a"], e["b"])
                     if day:
+                        if e["known"] and day != e["put"]:
+                            by_new.append(c.coordinate)
                         c.value = day
                         if not (e["known"] or _is_date_format(e["fmt"])) or not _is_date_format(c.number_format):
                             c.number_format = "dd/mm/yyyy" if first else "mm/dd/yyyy"
@@ -302,6 +314,13 @@ def settle(wb) -> list[str]:
                 elif not e["known"]:
                     c.value, c.number_format = e["text"], e["fmt"]
                     left.append(c.coordinate)
+            if turned:
+                way = "day" if not first else "month"
+                said.append(f"{ws.title}: the dates in {_list(turned)} are read with the {way} first, as the column shows its dates, but another date of "
+                            f"this edit can only have the {'day' if first else 'month'} first. Write them as 2026-12-31 to be sure")
+            if by_new:
+                said.append(f"{ws.title}: the dates in {_list(by_new)} are read with the {'day' if first else 'month'} first, because another date of this "
+                            "edit can only be read so. Write them as 2026-12-31 to be sure")
             if left:
                 said.append(f"{ws.title}: the dates in {_list(left)} are kept as text, because " + (
                     "some of them have the day first and others the month" if first else "nothing says which number is the day")

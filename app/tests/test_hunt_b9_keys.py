@@ -6,7 +6,7 @@ import pytest
 from test_ui_bugs018 import _code_chat, app, page  # noqa: F401 - fixtures
 
 WHERE = "() => { const a = document.activeElement; return a.closest('#pvp') ? 'preview' : a.closest('.xterm') ? 'terminal' : a.closest('.scrim') ? 'window' : a.closest('#ctx') ? 'menu' : a.id || a.tagName; }"
-LINE = "() => { const st = Object.values(PTY).find(x => x.wrap.isConnected), b = st.term.buffer.active, out = []; for (let i = 0; i < b.length; i++) out.push(b.getLine(i).translateToString(true)); return out.join('\\n'); }"
+LINE = "() => { const st = Object.values(PTY).find(x => x.wrap.isConnected), b = st.term.buffer.active, out = []; for (let i = 0; i < b.length; i++) { const l = b.getLine(i); out.push((l.isWrapped ? '' : '\\n') + l.translateToString(true)); } return out.join(''); }"        # one line also where a long folder breaks it
 
 
 def _chat(page, width):  # noqa: F811
