@@ -36,3 +36,16 @@ def test_opening_hours_in_a_word_file_made_from_markdown(tmp_path, monkeypatch):
 def test_a_folder_that_was_removed_is_known_by_its_path(path, command, gone):
     from meshpool_harness.core import deliver as DL
     assert DL._removed(path, command, "/srv/chat") is gone
+
+
+# ---- the same call again ---------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("tool, told", [
+    ("mcp__meshpool-office__convert_document", False), ("mcp__meshpool-office__make_pdf", False), ("mcp__meshpool-office__edit_office_file", False),
+    ("mcp__gmail__send_message", True), ("mcp__my-office__create_invoice", True), ("mcp__office__convert_document", True),
+    ("mcp__meshpool-office-365__send_mail", True), ("mcp__calendar__get_event", False)])
+def test_a_pdf_made_again_is_no_duplicate_booking(tmp_path, tool, told):
+    from meshpool_harness.agent import core
+    from meshpool_harness.agent import mcp_assist as MA
+    a = core.Agent(str(tmp_path), mode="auto")
+    args = {"path": "Quote.docx", "to": "pdf"}
+    assert a._repeat_note(tool, args, True) == "" and a._repeat_note(tool, args, True) == (MA.REPEAT if told else "")

@@ -149,14 +149,15 @@ class GuardsMixin:
     # ---------- independent grader (agent/grader.py) -----------------------------------------------------------
     def _repeat_note(self, name: str, args: dict, ok: bool) -> str:
         """E2E-AUTONOMY: the same connected-app call that already succeeded this turn, made again, and not a read:
-        say it may have been done twice. Reads are never flagged."""
+        say it may have been done twice. Reads are never flagged, nor are meshpool's own office tools: they write files,
+        which Undo takes back, and a PDF is made again when its document changed."""
         if not (_c.E2E and MA.assist_on()):
             return ""
         done = self.__dict__.setdefault("_done_calls", {})
         if self._turn_no != done.get("_turn"):
             done.clear()
             done["_turn"] = self._turn_no
-        if not ok or MA.read_like(name):
+        if not ok or MA.read_like(name) or name.startswith("mcp__meshpool-office__"):
             return ""
         key = name + ":" + json.dumps(args, sort_keys=True, default=str)     # all of it: a correction may stand far down
         if key in done:
