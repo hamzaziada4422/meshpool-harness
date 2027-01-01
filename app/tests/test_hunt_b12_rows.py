@@ -113,6 +113,18 @@ def test_nothing_is_named_where_no_formula_is_missing(tmp_path, steps):
     assert "have a formula there" not in _book(tmp_path, steps, STOCK)[0]
 
 
+@pytest.mark.parametrize("rows, steps, told", [
+    (RUNNING, _between(5, ["new", 5]), "D6 on Rota still reads row 4, the row above the new one: if the sum goes on through row 5, set_cell it"),
+    (RUNNING, _between(5, ["new", 5], ["two", 5]), "D7 on Rota still reads row 4, the row above the new ones: if the sum goes on through row 6, set_cell it"),
+    (RUNNING, _between(5, ["new", 5, 0.2, "=D4+B5"]), "D6 on Rota still reads row 4"),             # its own balance is there, the next one leaves it out
+    (RUNNING, [*_between(5, ["new", 5, 0.2, "=D4+B5"]), _cell("D6", "=D5+B6")], ""), (RUNNING, _between(5, ["May"]), ""), (STOCK, _between(4, ["new", 5, 1]), ""),
+    ([["Day", "In", "Index"], *([x, 5, f"=B{i}/$B$2"] for i, x in enumerate("abcd", 2))], _between(3, ["new", 5]), ""),      # the first line is the base of all
+])
+def test_a_balance_that_goes_on_past_the_new_line_is_named(tmp_path, rows, steps, told):
+    said = _book(tmp_path, steps, rows)[0]
+    assert told in said and ("still read" in said) == bool(told)
+
+
 def test_lines_that_are_not_alike_ask_for_nothing(tmp_path):
     rows = [["Item", "Cost", "Price"], ["a", 1, "=B2*2"], ["b", 1, "=B3*3"], ["c", 1, "=B4*4"]]
     assert "have a formula there" not in _book(tmp_path, _between(3, ["new", 5]), rows)[0]

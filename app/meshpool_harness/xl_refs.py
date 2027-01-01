@@ -440,7 +440,8 @@ def not_taken_in(wb) -> list[str]:
 
 def formulas_left_out(wb) -> list[str]:
     """Cells left empty in a line that an edit put between two others (ws.new_rows), where both of those have the same formula: a product
-    put into a stock list had no balance, and the total left it out. Said, never filled: it may be empty on purpose."""
+    put into a stock list had no balance, and the total left it out. Said, never filled: it may be empty on purpose. A running balance under
+    the line that still goes on from the row above it is named too."""
     from openpyxl.formula.translate import Translator
     from openpyxl.utils import get_column_letter as L
 
@@ -459,6 +460,13 @@ def formulas_left_out(wb) -> list[str]:
             before = RowMap(a, a - b - 1)                   # as they read without the new rows
             same = [c for c, v in up.items() if isinstance(v, str) and isinstance(w := down.get(c), str) and _is_formula(v) and _is_formula(w) and
                     Translator(_move(v, ws.title, ws.title, before), f"{L(c)}{a - 1}").translate_formula(f"{L(c)}{a}") == _move(w, ws.title, ws.title, before)]
+            lines = [r for r in run if XE._has_figure(got := XE._row_values(ws, r, range(1, ws.max_column + 1))) and not XE._is_total(ws, r, got)]
+            past = [f"{L(c)}{b + 1}" for c in same if any(
+                not m.group("skip") and m.group("r1") == str(a - 1) and not m.group("a1") and not m.group("r2") and _same(_sheet_of(m) or ws.title, ws.title)
+                for m in _REFS.finditer(down[c]))]
+            if past and lines:
+                out.append(f"{', '.join(past[:12])}{' and more' if len(past) > 12 else ''} on {ws.title} still read{'s' if len(past) == 1 else ''} row {a - 1}, the row "
+                           f"above the new one{'' if a == b else 's'}: if the sum goes on through row {lines[-1]}, set_cell {'it' if len(past) == 1 else 'them'} to read that")
             for r in run if same else ():
                 cells = XE._row_values(ws, r, range(1, ws.max_column + 1))
                 empty = [f"{L(c)}{r}" for c in same if c not in cells and type(ws._cells.get((r, c))).__name__ != "MergedCell"]
