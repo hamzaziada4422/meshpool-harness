@@ -6,7 +6,7 @@ import openpyxl
 import pytest
 
 from engines.forge import edits as E
-from meshpool_harness import xl_values
+from meshpool_harness import seen_files, xl_values
 from meshpool_harness.agent import office_mcp_server as OM
 
 
@@ -20,6 +20,7 @@ def book(tmp_path, rows, title="S", more=None):
         more(wb, ws)
     p = tmp_path / "b.xlsx"
     wb.save(p)
+    seen_files._MEM.clear()                    # another workbook at the same place, not the one the chat edited before
     return p
 
 
