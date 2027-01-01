@@ -253,3 +253,32 @@ def test_a_deck_only_renamed_or_changed_by_somebody_after_the_turn_wrote_it_is_l
     _off_slide(chat.root / "Made.pptx", "by Paul")
     told, gate = _faults(chat, t0)
     assert told == "" and gate == ["New.pptx"]
+
+
+def test_a_colleagues_figure_is_not_called_untraced_under_another_answer(chat, monkeypatch):
+    import openpyxl
+
+    from meshpool_harness.agent import honesty as H
+    def book(name, van):
+        wb = openpyxl.Workbook()
+        wb.active.append(["Van", van])
+        wb.save(chat.root / name)
+    seen = []
+    monkeypatch.setattr(H, "verify_turn", lambda root, files, *a, **k: seen.extend(Path(f).name for f in files) or {"line": "", "result": {}, "figures": 0})
+    t0 = _begin(chat)
+    book("Budget 2027.xlsx", 990)
+    with chat.a.checkpoint.tool("bash", {"command": "python make.py"}):
+        book("Mine.xlsx", 41)
+    chat.a.messages = [{"role": "user", "content": "take the line out"}]
+    chat.a._claims_gate({"t0": t0, "msg0": 0}, "It is out.")
+    assert seen == ["Mine.xlsx"]
+
+
+def test_one_figure_is_it_and_the_line_under_the_reply_still_knows_the_sentence():
+    from meshpool_harness import checks as CK
+    from meshpool_harness.agent import honesty as H
+    one = [{"file": "B.xlsx", "line": "Van, 990", "id": 1}]
+    for bad, lang, words in ((one, "en", "so make sure of it before"), (one * 2, "en", "so make sure of them before"),
+                             (one, "ar", "فتأكد منه قبل"), (one * 2, "ar", "فتأكد منها قبل")):
+        said = H.compare_reply({"status": "checked", "unsupported": bad}, "Done.", lang=lang)
+        assert words in said and CK._FLAGGED.search(said)

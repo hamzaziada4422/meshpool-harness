@@ -1080,6 +1080,7 @@ class GuardsMixin:
             there = getattr(cp, "was_there", None)
             if there:                        # only moved or renamed: the person's own paper, and a source for the rest (as look.doc_target)
                 blind = [f for f in blind if not (CL.deliverables([f]) and there(Path(self.root) / str(f), unchanged=True))]
+            blind = [f for f in blind if not self._not_ours(Path(self.root) / str(f), t0_)]       # a colleague's figures are his
             blind = [] if LK.seen(self, g, blind) else blind     # its author read it after the last change: no second reader
             from meshpool_harness.filereply import language
             from meshpool_harness import xl_keep as XK

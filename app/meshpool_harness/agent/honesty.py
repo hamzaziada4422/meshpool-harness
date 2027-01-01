@@ -574,10 +574,10 @@ def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en"
     if res.get("status") == "not_compared":
         return _not_compared(bad, list(res.get("missed") or []), ex, bool(said), ar)
     if ar:
-        return (f"بعض الأرقام في «{bad[0]['file']}» ليست في ملفاتك" if len(bad) > 1 else f"أحد الأرقام في «{bad[0]['file']}» ليس في ملفاتك") \
-            + f"، فتأكد منها قبل استخدام الملف، مثل: «{ex}»." + (" وما ورد أعلاه عن مطابقتها غير دقيق." if said else "")
+        return (f"بعض الأرقام في «{bad[0]['file']}» ليست في ملفاتك، فتأكد منها" if len(bad) > 1 else f"أحد الأرقام في «{bad[0]['file']}» ليس في ملفاتك، فتأكد منه") \
+            + f" قبل استخدام الملف، مثل: «{ex}»." + (" وما ورد أعلاه عن مطابقتها غير دقيق." if said else "")
     return ((f"Some figures in {bad[0]['file']} are not in your files" if len(bad) > 1 else f"One figure in {bad[0]['file']} is not in your files")
-            + f", so make sure of them before you use it, for example \"{ex}\"."
+            + f", so make sure of {'them' if len(bad) > 1 else 'it'} before you use it, for example \"{ex}\"."
             + (" It says above that they tie out, which is not right." if said else ""))
 
 
@@ -588,7 +588,7 @@ def _not_compared(bad: list, missed: list, ex: str, said: bool, ar: bool) -> str
     if ar:
         what = " و".join(names[:2]) + (" وملفات أخرى" if len(names) > 2 else "")
         return (f"لم أتمكن من مقارنة {'بعض الأرقام' if many else 'أحد الأرقام'} في «{bad[0]['file']}» بما أعطيتني، لأن المقارنة التلقائية لم تستطع قراءة "
-                f"{what} كاملا، فتأكد منها قبل استخدام الملف، مثل: «{ex}»." + (" وما ورد أعلاه عن مطابقتها لم أتحقق منه." if said else ""))
+                f"{what} كاملا، فتأكد {'منها' if many else 'منه'} قبل استخدام الملف، مثل: «{ex}»." + (" وما ورد أعلاه عن مطابقتها لم أتحقق منه." if said else ""))
     what = " and ".join(names) if len(names) < 3 else f"{names[0]} and {len(names) - 1} other files"
     return (f"I could not compare {'some figures' if many else 'one figure'} in {bad[0]['file']} with your files, because the automatic comparison "
             f"could not read all of {what}, so make sure of {'them' if many else 'it'} before you use it, for example \"{ex}\"."
