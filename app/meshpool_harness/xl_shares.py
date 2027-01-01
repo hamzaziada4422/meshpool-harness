@@ -1,8 +1,8 @@
 """A number typed right behind a sum, when a line goes into what is added up: =SUM(B2:B4)/3 is an average until a fourth line stands there.
 
 Excel makes the range longer and leaves the 3. `Shares` looks at every such formula before the lines go in (add_row, insert_rows, insert_columns, add_like) and
-once more when all steps are done. The number is raised only where it was the number of the lines that hold a figure, and what it is called doesn't say
-otherwise; that is said. Everywhere else the cell is named and the number stays: /2 over three lines may be a half, and /12 a month."""
+once more when all steps are done. The number stays and the cell is named: three cost lines over the three months of a quarter are divided by 3 as well, and
+no workbook says which of the two it was."""
 from __future__ import annotations
 
 import re
@@ -14,14 +14,16 @@ from meshpool_harness.xl_like import Node, _walk, tree
 
 STEPS = frozenset(("add_row", "insert_rows", "insert_columns", "add_like"))
 _MAY = re.compile(r"[/*]\s*\(?\s*\d|\d\s*%?\s*\*")
+# a formula that takes lines together and does nothing else with them: =(SUM(#)+#)/4, =AVERAGE(#,#), =ROUND(SUM(#),1)
+_ADDS = re.compile(r"=-?(?:[+(,;)\s#]|(?:SUM|AVERAGE|MAX|MIN|MEDIAN|COUNTA?|ROUND)(?=\()|SUBTOTAL\(\s*\d+(?=\s*[,;])|[/*]\s*[\d.]+%?|/\s*(?=COUNT)|(?<=[,;])\s*\d+(?=\s*\)))+", re.I)
 _UNITS = frozenset((7, 12, 24, 52, 60, 100, 360, 365, 366))                    # months, weeks, days: they don't count lines by themselves
 _MEAN = re.compile(r"\b(?:average|avg|mean|per|each|durchschnitt\w*|mittel\w*|schnitt|je|pro|moyenne?s?|par|promedio|media|medio|por|cada)\b|متوسط|معدل|لكل")
-_HALF = re.compile(r"\b(?:half|halves|halb\w*|halfte|hälfte|moitie|moitié|demi\w*|mitad|meta|metà|share|anteil|part)\b|نصف|حصة")
 
 
 class Shares:
     def __init__(self, wb):
         self.wb, self.was = wb, {}
+        self.had = {id(c): (c, getattr(c.value, "text", c.value)) for ws in wb.worksheets for c in ws._cells.values() if getattr(c, "value", None) is not None}
         for ws, c, text in _formulas(wb):
             if (got := self._read(ws, c, text)) is not None:
                 self.was[id(c)] = (c, _shape(text), got, [[self._lines(x[2], axis) for axis in (0, 1)] for x in got])
@@ -43,7 +45,7 @@ class Shares:
                 leaf = _typed(k)
                 if leaf is not None:
                     out.append((op, float(str(leaf).strip().rstrip("%")) / (100 if "%" in str(leaf) else 1), *sums[0], leaf))
-        return [(*x[:4], node, x[4]) for x in out] or None
+        return out or None
 
     def _sum(self, k, ws, c, deep: int = 0) -> tuple:
         """(the areas that =SUM(B2:B4) adds up, True), or those of the one cell it names or of (SUM(B2:B4)+B7), and False."""
@@ -91,8 +93,8 @@ class Shares:
 
     # ------------------------------------------------------------------ once the lines are in
     def settle(self, told: str = "") -> list[str]:
-        """Raises what counted the lines, and says what it did and what it left. told: the reply so far, which may name a cell already."""
-        raised, asked, out = {}, {}, []
+        """Names every typed number whose sum has more lines now. told: the reply so far, which may name a cell already."""
+        asked, out = {}, []
         for ws, c, text in _formulas(self.wb):
             old = self.was.get(id(c))
             if old is None or old[0] is not c or _shape(text) != old[1]:
@@ -101,21 +103,15 @@ class Shares:
             if new is None or len(new) != len(old[2]):
                 continue
             where, called = f"{ws.title}!{c.coordinate}", _called(ws, c)
-            for (op, n, areas, own, node, leaf), had in zip(new, old[3]):
+            for (op, n, areas, own, leaf), had in zip(new, old[3]):
                 grew = [(axis, was, now) for axis in (0, 1) for was, now in [(had[axis], self._lines(areas, axis))] if now[0] > was[0]]
                 if len(grew) != 1:
                     continue
                 _, (long0, full0), (long1, full1) = grew[0]
-                mean, half = _MEAN.search(called), _HALF.search(called)
+                mean = _MEAN.search(called)
                 num = str(leaf)
                 if op == "/":
                     if n != int(n) or n < 2 or (n in _UNITS or n >= 1000) and n != (full0 or long0):
-                        continue
-                    sure = own and full0 == n and not half and (mean or n > 2 and n not in _UNITS)
-                    if sure and full1 > full0:
-                        leaf.parts[:] = [str(leaf.parts[0]).replace(num.strip(), str(full1), 1)]
-                        c.value = _put(c, "=" + str(node))
-                        raised.setdefault((int(n), full1), []).append(where)
                         continue
                     if not own and "typed" in told and re.search(rf"(?<!\w){re.escape(where)}(?!\d)", told):
                         continue
@@ -131,13 +127,49 @@ class Shares:
                 elif 0 < n < 1 and abs(n * round(1 / n) - 1) < .02 and (n == .5 or mean or round(1 / n) == (full0 or long0)):
                     t = f"by a typed {num.strip()}, and its sum has more lines now than the {full0 or long0} it had: divide by their number instead if it is an average of them"
                     asked.setdefault(t, []).append((where, op))
-        for (a, b), cells in raised.items():
-            out.append(f"{_some(cells)} divided a sum of {a} lines by {a}, typed, and divide{'s' if len(cells) == 1 else ''} it by {b} now")
         for t, cells in asked.items():
             one = len(cells) == 1
             verb = ("divides" if one else "divide") if cells[0][1] == "/" else ("multiplies" if one else "multiply")
             out.append(f"{_some([w for w, _ in cells])} {verb} {t}")
-        return out
+        return out + self.short(told)
+
+    # ------------------------------------------------------------------ what stops right before a new line
+    def short(self, told: str = "") -> list[str]:
+        """Sums and averages that were there, take in a list down to its last line, and not the one these steps put in behind it: =SUM(B2:B4)+B5 and row 6."""
+        new = {(ws.title.casefold(), r, c): x for ws in self.wb.worksheets for (r, c), x in ws._cells.items() if _figure(x) and id(x) not in self.had}
+        new = {k: x for k, x in new.items() if not W.period(x.value)}
+        near, out = {str(r - 1) for _, r, _ in new} | {R.name_of("col", c - 1) for *_, c in new if c > 1}, []
+        for ws, c, text in _formulas(self.wb) if new else ():
+            old = self.had.get(id(c))
+            if old is None or not any(n in text for n in near) or not _ADDS.fullmatch(R._REFS.sub(lambda m: m[0] if m["skip"] else "#", text)) or _shape(str(old[1])) != _shape(text):
+                continue
+            what = re.sub(r"(?i)/\s*COUNTA?\([^()]*\)", "", text)                                       # the count may have grown where the sum didn't
+            areas = [self._area(m[0], ws, c) for m in R._REFS.finditer(what) if not m["skip"]]
+            if None in areas or len({a[0].casefold() for a in areas}) != 1:
+                continue
+            where = f"{ws.title}!{c.coordinate}"
+            for axis in (0, 1):                       # (sheet, first row, first column, last row, last column)
+                if len({(a[2 - axis], a[4 - axis]) for a in areas}) != 1:
+                    continue
+                lines = {k for a in areas for k in range(a[1 + axis], a[3 + axis] + 1)} if sum(a[3 + axis] - a[1 + axis] for a in areas) < 10 ** 5 else set()
+                first, last, over = min(lines, default=0), max(lines, default=0), areas[0][2 - axis]
+                if len(lines) < 2 or len(lines) != last - first + 1:
+                    continue
+                sheet = next(w for w in self.wb.worksheets if R._same(w.title, areas[0][0]))
+
+                def at(k, sheet=sheet, over=over, axis=axis):
+                    return sheet._cells.get((over, k) if axis else (k, over))
+                x = at(last + 1)
+                if x is None or (sheet.title.casefold(), x.row, x.column) not in new or _figure(up := at(first - 1)) and not W.period(up.value):
+                    continue                                 # it ends elsewhere, or begins inside the list: a part of it
+                names = [y for (r, k), y in sheet._cells.items() if (k if axis else r) == last + 1 and (r if axis else k) < over and isinstance(y.value, str) and not _text(y)]
+                spot = rf"(?<!\w){re.escape(c.coordinate)}(?!\d)"
+                if any(id(y) in self.had for y in names) or re.search(rf"{spot}[^;]*(?:does not include|only a part|does not count)|not part of[^;]*{spot}", told):
+                    continue                                 # no line of its own, or said already
+                name = f" ({names[0].value.strip()[:40]})" if names else ""
+                out.append(f"{where} ({text[:60]}) does not include the new {'column' if axis else 'row'} {R.name_of('col', last + 1) if axis else last + 1} of {sheet.title}{name}")
+                break
+        return out[:6] + ([f"{len(out) - 6} more formulas stop right before a new line in the same way"] if len(out) > 6 else [])
 
 
 def _some(cells: list) -> str:
@@ -155,14 +187,6 @@ def _text(c) -> str:
     v = getattr(c, "value", None)
     v = getattr(v, "text", v)
     return v if R._is_formula(v) else ""
-
-
-def _put(c, text: str):
-    """The value with the formula changed: an array formula stays one."""
-    if isinstance(c.value, str):
-        return text
-    c.value.text = text
-    return c.value
 
 
 def _formulas(wb):

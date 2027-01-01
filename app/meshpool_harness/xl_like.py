@@ -1958,7 +1958,7 @@ class _Terms(_Put):
     """Every formula that reads the named one beside the others of its kind reads the new one, too."""
 
     def terms(self) -> None:
-        self.read_by, self.raised, self.against, self.kept, self.short, left = [], [], [], [], [], []
+        self.read_by, self.against, self.kept, self.short, left = [], [], [], [], []
         for ws, c, text in list(self.formulas()):
             if id(c) in self.new_cells or ws in self.new_sheets or ws in self.new_sheets.values():
                 continue
@@ -2091,11 +2091,8 @@ class _Terms(_Put):
         if node.kind == "top" and node.kids[0].kind == "add":
             inner = node.kids[0]
             return Node("top", [self._sum(Node("add", [self._more(p) if isinstance(p, Node) else p for p in inner.parts], inner.name), True), *node.parts[1:]])
-        was = node
         parts = [self._more(p) if isinstance(p, Node) else p for p in node.parts]
         node = Node(node.kind, parts, node.name)
-        if node.kind == "op" and node.name == "3":
-            return self._shared_by(was, node)
         if node.kind == "add" or node.kind == "top":
             inner = node.kids[0] if node.kind == "top" else node
             if node.kind == "top" and inner.kind in ("add", "leaf", "call"):
@@ -2152,23 +2149,6 @@ class _Terms(_Put):
                 return True
         return False
 
-    def _shared_by(self, was: Node, now: Node) -> Node:
-        """(B2+B3)/2 is shared by 3 when the sum has one more in it."""
-        parts, n = list(now.parts), len(self.kin) + 1
-        for i in range(2, len(parts), 2):
-            top, old = parts[i - 2], was.parts[i - 2]
-            if parts[i - 1].strip() == "/" and i == 2 and str(top) != str(old) and parts[i].name == "num" and float(str(parts[i])) == n > 1 and self._counts(old) == n:
-                parts[i] = Node("leaf", [re.sub(r"[\d.]+", str(n + 1), str(parts[i]), count=1)], "num")
-                self.raised.append(self.at_cell)
-        return Node(now.kind, parts, now.name)
-
-    def _counts(self, node: Node) -> int:
-        """How many of the kind a sum in brackets adds up: one term each."""
-        while node.kind == "par":
-            node = node.kids[0]
-        terms = [b for *_, b in _terms(node)] if node.kind == "add" else node.kids if node.kind == "call" and node.name == "SUM" else []
-        return len(terms) if terms and all(self._is(b) in ("x", "s") for b in terms) else 0
-
     def _still_shared(self) -> dict:
         """{formula: the cell of the divisor, or None when it is typed in the formula} where a total the new one is part of is divided by as many as there were."""
         out, n = {}, len(self.kin) + 1
@@ -2182,11 +2162,12 @@ class _Terms(_Put):
                     continue
                 for a, op, b in zip(m.parts[::2], m.parts[1::2], m.parts[2::2]):
                     at = self._one_cell(a, ws.title)
-                    whole = at in sums or id(c) in {id(x) for x in self.read_by} and at is None and any(k == "xs" for *_, (k, _), _ in self.scan(str(a), ws.title, c.row))
+                    mine = [k for *_, (k, _), _ in self.scan(str(a), ws.title, c.row)] if at is None and id(c) in {id(x) for x in self.read_by} else []
+                    whole = at in sums or "xs" in mine or len(mine) == n + 1                      # a range over them, or =(B2+B3+B4)
                     if op.strip() != "/" or not whole:
                         continue
                     if b.name == "num":
-                        if at is not None and float(str(b)) == n:
+                        if (at is not None or "xs" not in mine) and float(str(b)) == n:             # with a range in it, `xl_shares` says so
                             out[c] = None
                     elif (to := self._one_cell(b, ws.title)) is not None:
                         home = next((w for w in self.wb.worksheets if w.title.casefold() == to[0]), None)
@@ -2699,8 +2680,6 @@ class _Like(_Terms):
             out.append(f"{self.names_of(errs)} can't be worked out until the figures are there")
         for t, cells in self.onward.items():
             out.append(f"{self.names_of(cells)} read{'s' if len(cells) == 1 else ''} {self.kin.get(t, t)}, and {self.name} does so in the same place: change that if it should read {self.like} instead")
-        if self.raised:
-            out.append(f"a typed number of {len(self.kin) + 1} is {len(self.kin) + 2} now, with one more in the sum it divides: {self.names_of(self.raised)}")
         shared = self._still_shared()
         n = len(self.kin) + 1
         if plain := [c for c, by in shared.items() if by is None]:

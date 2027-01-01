@@ -84,11 +84,12 @@ def test_costs_set_against_sales_say_when_the_new_cost_is_left_out(tmp_path):
     assert formulas(p)["M", "B5"] == "=B2-B3-B4" or "Rent is not part of M!B5:C5 (Net)" in msg
 
 
-@pytest.mark.parametrize("formula, want", [("=(B2+B3)/2", "=(B2+B3+B4)/3"), ("=SUM(B2,B3)/2", "=SUM(B2,B3,B4)/3"), ("=(B2+B3)/1000", "=(B2+B3+B4)/1000")])
-def test_a_typed_number_of_lines_goes_up_with_the_sum(tmp_path, formula, want):
+@pytest.mark.parametrize("formula, want", [("=(B2+B3)/2", "=(B2+B3+B4)/2"), ("=SUM(B2,B3)/2", "=SUM(B2,B3,B4)/2"), ("=(B2+B3)/1000", "=(B2+B3+B4)/1000")])
+def test_a_typed_number_of_lines_stays_and_is_named(tmp_path, formula, want):
     p = saved(tmp_path, AB.book(M=[["", 2025], ["Shops", 60], ["Online", 40], [None], ["Average", formula]]))
-    edit(p, add("Online", "Wholesale", M_B3=20))
+    msg = edit(p, add("Online", "Wholesale", M_B3=20))
     assert formulas(p)["M", "B6"] == want
+    assert ("M!B6" in msg and "by a typed 2: make it 3" in msg) == ("/2" in formula), msg
 
 
 def test_a_total_divided_by_the_typed_number_of_lines_is_named(tmp_path):

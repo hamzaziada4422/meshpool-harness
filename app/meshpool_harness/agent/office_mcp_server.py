@@ -3253,7 +3253,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     cell, where = XE.one_cell(ws, o["cell"])      # a merged cell is one cell, whichever part is named
                     o["cell"], old = cell.coordinate, cell.value
                     if shares:
-                        shares.was.pop(id(cell), None)           # written by these steps, so it is meant as it is
+                        shares.was.pop(id(cell), None)
+                        shares.had.pop(id(cell), None)           # written by these steps, so it is meant as it is
                     if _is_formula(old) and not _is_formula(v) and not o.get("replace_formula"):
                         errors.append(f"{ws.title}!{o['cell']} holds the formula {old} and was not overwritten with a "
                                       "typed value: that would freeze the model. Put a formula there, or pass "
