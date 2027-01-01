@@ -31,7 +31,7 @@ _FILE_OR_DOMAIN = frozenset(("zip", "md", "pub", "mov"))         # "ana@acme.md"
 _SPELLED_MARK = re.compile(r"\\u005b((?:email|ssn)-\d{1,6})(?:\\u005d|\])|\[((?:email|ssn)-\d{1,6})\\u005d", re.I)
 _LONGEST = len("[email-999999]")
 # row[EMAIL-1], f()[EMAIL-1] and rows[0][EMAIL-1] are code. What only looks so: the end of "\\n", "\\x0a", "%3A" or a colour code
-_CODE = re.compile(r"[A-Za-z0-9_)\]]\Z")
+_CODE = re.compile(r"(?:[A-Za-z0-9]_*|[)\]])\Z")           # not "_[email-1]_": that is text in italics
 _NO_CODE = re.compile(r"(?:\\(?:[A-Za-z]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;]*[A-Za-z])\Z")
 _IN_JSON = re.compile(r'(?:[^"\\]|\\.)*\Z', re.S)
 _NEAR = 60                                               # characters in front of a placeholder that are looked at
