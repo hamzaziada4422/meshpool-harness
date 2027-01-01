@@ -2454,6 +2454,16 @@ class _More:
                     self.counts[id(at)], done = at, True
         return done
 
+    def _amount(self, y) -> bool:
+        """A typed figure that a formula adds to others or takes with a minus is an amount, such as a price, whatever else it divides."""
+        def adds(t) -> bool:
+            if t[0] == "u":
+                return t[1] == "-" and t[2][0] == "r" and t[2][1:4] == y.key
+            if t[0] == "o" and t[1] in "+-" and any(k[0] == "r" and k[1:4] == y.key and o[0] != "n" for k, o in ((t[2], t[3]), (t[3], t[2]))):
+                return True
+            return False
+        return any(adds(t) for x in self.b.readers(y.key) if x.tree is not None for t in walk(x.tree))
+
     def _typed_at(self, t):
         """The cell with a typed whole number a reference leads to, by way of cells that only point on."""
         x = self.b.cells.get(t[1:4])
@@ -2598,7 +2608,7 @@ class _More:
             for role, t in _count_spots(x.tree):
                 y = self._typed_at(t) if t[0] == "r" and not t[7] and role != "times" else None
                 v = t[1] if t[0] == "n" else y.v if y is not None else None
-                if v is None or not fits(role, v) or y is not None and id(self.wb[y.sheet]._cells[y.r, y.c]) in self.counts:
+                if v is None or not fits(role, v) or y is not None and (id(self.wb[y.sheet]._cells[y.r, y.c]) in self.counts or self._amount(y)):
                     continue
                 out.append((cell, f"{v:g}" + (f" in {y.where}" if y is not None else "")))
                 break

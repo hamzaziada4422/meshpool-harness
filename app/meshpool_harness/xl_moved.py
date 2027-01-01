@@ -438,7 +438,7 @@ def report(before: bytes, after, moves, changed, steps=(), closure=None) -> str:
     if cells:
         out += ["Cells changed, with what stood there:", *cells]
     if b.formulas:
-        out += _results(e, b)
+        out += _results(e, b, {c for x in cells if "which gives" in x for c in [x.strip().partition(" ")[0].rstrip(":")]})
     return "\n".join(out)
 
 
@@ -465,7 +465,8 @@ def _book(e: _Edit, data: bytes) -> Book:
     return Book(wb, Values(), limit=10 ** 9)
 
 
-def _results(e: _Edit, b: Book) -> list[str]:
+def _results(e: _Edit, b: Book, shown: set = frozenset()) -> list[str]:
+    """shown: the changed cells whose result is told with them already."""
     now = lambda k: e.now.get(k, (False, None))[1]
     was = {k: v for k, (_, v) in e.was.items()}
     rest = {x.key for x in b.after(e.changed)}
@@ -481,8 +482,11 @@ def _results(e: _Edit, b: Book) -> list[str]:
     _never_calculated(e, b, was, rest)
     known = lambda k: k in was and (was[k] is not None or not e.was[k][0])
     moved = {x.key for x in b.formulas if known(x.key) and not alike(was[x.key], now(x.key)) and x.key not in luck}
-    main = [x for x in effect.outputs(b, m) if x.key not in e.changed and x.key not in luck]
-    out, told = [], [x for x in main if x.key in moved or x.key not in was and x.key in rest]
+    every = [x for x in effect.outputs(b, m) if x.key not in luck]
+    main = [x for x in every if x.key not in e.changed]
+    # a result whose own formula went on to the new period is a result all the same: what it was and what it is
+    again = {x.key for x in every if x.key in e.changed and x.key in moved and x.f and e.was[x.key][0] and place(*x.key) not in shown}
+    out, told = [], [x for x in every if x.key in again or x.key not in e.changed and (x.key in moved or x.key not in was and x.key in rest)]
     if told:
         out += ["Main results:", *(_line(b, x, was.get(x.key), now(x.key), x.key in was) for x in told[:RESULTS])]
         if len(told) > RESULTS:
@@ -519,6 +523,9 @@ def _named(b: Book, x: Cell) -> str:
 def _line(b: Book, x: Cell, old, new, there: bool = True) -> str:
     own, cur = b.unit(x)
     held = b.scale(x) if own not in ("pct", "x", "days", "count", "bps") else None
+    if held and held[1] == 1:                            # "USD in millions" over the sheet
+        from meshpool_harness.xl_habits import _says
+        held = next((u for t in (b.section(*x.key), b._corner_of(x), b._notes[x.sheet]) for u in [_says(t) if t else None] if u and u[0] == held[0] and u[1] > 1), held)
     unit = " ".join(t for t in (held[0], _SCALES.get(held[1], "")) if t) if held else {"x": "x", "days": "days"}.get(own, "")
     epoch = b.wb.epoch
     text = f"  {_named(b, x)}: "
