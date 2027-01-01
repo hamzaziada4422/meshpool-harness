@@ -97,12 +97,16 @@ def seen(chat: str) -> dict:
         return {}                                                        # damaged: nothing is known, nothing is refused
 
 
-def note(chat: str, path, how: str = "read", was: dict | None = None) -> None:
-    """Keep that this chat has read or written the file. was: now() from before the read, or of what was written."""
+def note(chat: str, path, how: str = "read", was: dict | None = None, of: dict | None = None) -> None:
+    """Keep that this chat has read or written the file. was: now() from before the read, or of what was written.
+    of: copy_of() the file it was made from as a copy; kept until the copy is read with something else in it."""
     was = now(path) if was is None else was
     if not was:
         return
     with _LOCK:
+        old = seen(chat).get(_path(path)) or {}
+        if of or (old.get("of") and (how == "wrote" or old.get("says") == was["says"])):
+            was = {**was, "of": of or old["of"]}
         kept = {**{k: v for k, v in seen(chat).items() if k != _path(path)}, _path(path): {**was, "at": time.time(), "how": how}}
         kept = dict(list(kept.items())[-MAX_FILES:])                     # the newest last
         f = _file(chat)
@@ -116,3 +120,20 @@ def changed(chat: str, path) -> bool:
     """The file says something else than when this chat last read or wrote it. False for a file it never read."""
     was = seen(chat).get(_path(path)) or {}
     return bool(was) and stamp(path) not in ([], was.get("stamp")) and now(path).get("says") != was.get("says")
+
+
+def copy_of(path, says: str) -> dict:
+    """For note(of=...): which file a copy was made from, and what that file said then."""
+    return {"path": _path(path), "says": says}
+
+
+def own_copy(chat: str, path) -> tuple[str, bool]:
+    """(the copy this chat made of the file, whether the file was read again after the copy was last read or written); "" when
+    there is none, when somebody changed or deleted the copy, or when the file itself has been changed since."""
+    notes, key = seen(chat), _path(path)
+    for copy, n in reversed(list(notes.items())):
+        of = n.get("of") or {}
+        if of.get("path") == key:
+            fits = os.path.isfile(copy) and not changed(chat, copy) and now(path).get("says") == of.get("says")
+            return (copy, notes.get(key, {}).get("at", 0) > n["at"]) if fits else ("", False)
+    return "", False

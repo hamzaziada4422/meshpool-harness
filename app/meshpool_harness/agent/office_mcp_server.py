@@ -1569,11 +1569,11 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     return f"Saved the Word document: {path}.{moved}{pics}{clarity_note}{_md_note(path, markdown)}{_one_page_note(path) or _length_note(path, title or '', markdown)}", False
 
 
-def _seen(p: Path, how: str = "read", was: dict | None = None) -> None:
+def _seen(p: Path, how: str = "read", was: dict | None = None, of: dict | None = None) -> None:
     """This chat knows what the file says (seen_files.py): its next step by address means this one."""
     try:
         from meshpool_harness import seen_files as SF
-        SF.note(_scope(), p, how, was)
+        SF.note(_scope(), p, how, was, of)
     except Exception as e:  # noqa: BLE001 - a note that can't be kept never fails the read or the edit
         swallowed(e, "office_mcp_server._seen")
 
@@ -1603,6 +1603,24 @@ def _not_as_read(p: Path) -> str:
         return ""
     return (f"Did not change {p.name}: it has been saved since this chat last read it, so a cell, row or slide may hold "
             "something else now. Read it again with read_document, then give the steps for what it holds now.")
+
+
+def _own_copy(p: Path, why: str, edit):
+    """The edit of a file that can't be changed itself (why) goes on in the copy this chat made of it: two edits of a workbook
+    open in Excel made two copies, each with half of the change. None when there is no such copy; the edit makes one then."""
+    from meshpool_harness import seen_files as SF
+    try:
+        copy, read_since = SF.own_copy(_scope(), p)
+    except Exception as e:  # noqa: BLE001 - not known: a new copy, as before
+        swallowed(e, "office_mcp_server._own_copy")
+        return None
+    if not copy:
+        return None
+    if read_since:
+        return f"Did not change {p.name}: {why}. This chat's changes so far are in {copy}. Read that file, and give its path and what it holds.", True
+    with _edit_lock(copy):
+        said, res = edit(copy)
+    return f"{p.name} is left as it is: {why}. This goes on in the copy this chat made of it. {said}", res
 
 
 def _saved_meanwhile(p: Path) -> str:
@@ -3121,6 +3139,12 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
     lost = _xlsx_lost_parts(p) if ext in (".xlsx", ".xlsm") else []
     kept_original = False
+    shut = _open_in(p)[0] if out == p else ""
+    if out == p and (lost or shut):
+        more = _own_copy(p, f"it is open in {shut}" if shut else f"openpyxl would drop its {', '.join(lost)}",
+                         lambda c: _edit_office_file(c, given, None, True))
+        if more:
+            return more
     if lost and out.resolve() == p.resolve():          # never rewrite the user's own file without those parts
         out, kept_original = _free(p.with_name(f"{p.stem} (edited){ext}")), True
     busy, lock = _open_in(out) if out.exists() else ("", "")
@@ -3394,7 +3418,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             return (_saved_meanwhile(out), True) if again else _edit_office_file(path, given, output, in_place, True)
         os.replace(part, out)
         if known:
-            _seen(out, "wrote", now)
+            _seen(out, "wrote", now, SF.copy_of(p, SF.now(p).get("says")) if busy or kept_original else None)
         if changes_ and out == p:
             from engines.sheets import assumption_log as _AL2
             for ref_, old_, new_, basis_ in changes_:
@@ -3419,10 +3443,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     if busy:
         msg = (f"Did not change {busy_name}: it is open in {busy} (its lock file {lock} is next to it). Saved a copy "
                f"as {out} instead, and {busy_name} is unchanged. Tell the user to close it there; if it is not open, "
-               f"the lock file was left behind and can be deleted. ")
+               f"the lock file was left behind and can be deleted. Make further changes in the copy. ")
     elif kept_original:
         msg = (f"Did not change {p.name} in place: the edit goes through openpyxl, which would drop its {what}. "
-               f"Saved a copy as {out} instead, and the original is unchanged. ")
+               f"Saved a copy as {out} instead, and the original is unchanged. Make further changes in the copy. ")
     else:
         msg = f"{'Changed' if out == p else 'Saved a copy as'} {out}. "
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
@@ -4191,6 +4215,9 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool, again: bool = False):
             why = f"openpyxl would drop its {', '.join(lost)}"
         elif busy:
             why = f"it is open in {busy}"
+        more = _own_copy(p, why, lambda c: _edit_alone(c, exts, fn, False)) if lost or busy else None
+        if more:
+            return more
         if why:
             out = _free(p.with_name(f"{p.stem} (edited){p.suffix}"))
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{out.suffix}")
@@ -4206,14 +4233,14 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool, again: bool = False):
             part.unlink(missing_ok=True)
             return (_saved_meanwhile(p), True) if again else _edit_alone(path, exts, fn, create, True)
         os.replace(part, out)
-        _seen(out, "wrote", now)
+        _seen(out, "wrote", now, SF.copy_of(p, SF.now(p).get("says")) if why else None)
     except (ValueError, KeyError, TypeError) as e:
         part.unlink(missing_ok=True)
         return _err(e, "change_file", f"Did not change {p.name}: "), True
     except Exception as e:  # noqa: BLE001
         part.unlink(missing_ok=True)
         return _err(e, "change_file", f"Could not change {p.name}: "), True
-    head = (f"Did not change {p.name} in place: {why}. Saved a copy as {out}; the original is unchanged."
+    head = (f"Did not change {p.name} in place: {why}. Saved a copy as {out}; the original is unchanged. Make further changes in the copy."
             if out != p else f"Changed {out}. Undo in meshpool takes this change back.")
     return head, res
 

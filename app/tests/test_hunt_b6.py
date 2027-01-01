@@ -232,3 +232,63 @@ def test_the_stored_results_are_not_put_over_a_newer_save(shared, monkeypatch):
     assert XV.fill(f) == 0
     assert openpyxl.load_workbook(f)["Guests"]["B2"].value == 99
     assert not list(shared.glob("*meshpool-*"))
+
+
+# ---- a file that is open in Excel is changed in one copy ---------------------------------------------------------------------
+def cell(ref: str, v) -> list:
+    return [{"op": "set_cell", "sheet": "Costs", "cell": ref, "value": v}]
+
+
+def opened(w: Path) -> Path:
+    f = budget(w)
+    (w / f"~${f.name}").write_bytes(b"x")
+    return f
+
+
+def copies(w: Path) -> dict:
+    return {p.name: (rows(p)["Staff"][0], rows(p)["Rent"][0]) for p in sorted(w.glob("Budget*")) if "edited" in p.name}
+
+
+@pytest.mark.parametrize("second", [
+    lambda f: S.edit_office_file(str(f), cell("B3", 900)),
+    lambda f: S.edit_office_file(str(f), cell("B3", 900), in_place=True),
+    lambda f: S.write_cells(str(f), "Costs", [{"ref": "B3", "value": 900}]),
+    lambda f: S.edit_office_file(str(f.with_name("Budget 2027 (edited).xlsx")), cell("B3", 900)),
+])
+def test_two_edits_of_an_open_workbook_are_in_one_copy(shared, second):
+    f = opened(shared)
+    before = f.read_bytes()
+    S.read_document(str(f))
+    said, bad = S.edit_office_file(str(f), cell("B5", 2000))
+    assert not bad and "further changes in the copy" in said
+    said, bad = second(f)
+    assert not bad and "Budget 2027 (edited).xlsx" in said
+    assert copies(shared) == {"Budget 2027 (edited).xlsx": (900, 2000)} and f.read_bytes() == before
+
+
+def test_a_copy_the_person_changed_or_deleted_or_of_another_chat_is_not_taken(shared):
+    f = opened(shared)
+    S.edit_office_file(str(f), cell("B5", 2000))
+    one = shared / "Budget 2027 (edited).xlsx"
+    colleague(one, lambda wb: wb["Costs"].__setitem__("B3", 7))
+    S.edit_office_file(str(f), cell("B3", 900))
+    assert copies(shared) == {one.name: (7, 2000), "Budget 2027 (edited) (2).xlsx": (900, 1900)}
+    chat("paul")
+    S.edit_office_file(str(f), cell("B3", 800))
+    assert copies(shared)["Budget 2027 (edited) (2).xlsx"] == (900, 1900)
+    assert copies(shared)["Budget 2027 (edited) (3).xlsx"] == (800, 1900)
+    (shared / "Budget 2027 (edited) (3).xlsx").unlink()
+    S.edit_office_file(str(f), cell("B3", 700))
+    assert copies(shared)["Budget 2027 (edited) (3).xlsx"] == (700, 1900)
+
+
+def test_a_file_saved_in_excel_since_gets_a_new_copy_and_rows_of_the_original_are_not_taken_for_the_copys(shared):
+    f = opened(shared)
+    S.edit_office_file(str(f), [{"op": "insert_rows", "sheet": "Costs", "row": 2}])
+    S.read_document(str(f))                                          # B5 is Rent here and Van in the copy
+    said, bad = S.edit_office_file(str(f), cell("B5", 2000))
+    assert bad and "Read that file" in said and "(edited).xlsx" in said
+    colleague(f, drinks)
+    S.read_document(str(f))
+    assert not S.edit_office_file(str(f), cell("B5", 2000))[1]
+    assert copies(shared) == {"Budget 2027 (edited).xlsx": (6100, 1900), "Budget 2027 (edited) (2).xlsx": (6100, 2000)}
