@@ -677,9 +677,23 @@ def is_gap(b: Book, x: Cell) -> bool:
     return W._has(b.name(x), W.CHECK) or b.named(x)[2] is not None and W._has(b.named(x)[2].text, W.CHECK) or meant_nil(b, x)
 
 
+_DIFFERENCE = W._phrases("difference|diff|ecart|differenz|الفرق|فرق")
+
+
+def _differs(b: Book, x: Cell) -> bool:
+    """=B2-C2 under "Difference" in a table whose names stand under "Check": Check | Found | Should be | Difference. A plan and what came of it need not agree."""
+    k = bisect_left(at := b._heads_over.get((x.sheet, x.c), ()), x.r)
+    if not k or not W._has(b.header(x.sheet, x.r, x.c).text, _DIFFERENCE):
+        return False
+    over, names, own = b._line(x.sheet, at[k - 1])[0], b._line(x.sheet, x.r)[0], [y for y in b.reads(x) if y.num]
+    return bool(over and names and over[0][0] == names[0][0] < x.c and W._has(over[0][1], W.CHECK)) and len(own) == 2 and all(y.sheet == x.sheet and y.r == x.r for y in own) \
+        and not any((h := b.header(y.sheet, y.r, y.c)) is not None and W._has(h.text, W.BUDGET) for y in own)
+
+
 def meant_nil(b: Book, x: Cell) -> bool:
-    """The table is one of checks by the heading over the names of its rows, or a formula tests the cell itself, and nothing beside it, against 0 or a tolerance."""
-    if any(c < x.c and (h := b.header(x.sheet, x.r, c)) is not None and W._has(h.text, W.CHECK) for c, _ in b._line(x.sheet, x.r)[0]):
+    """A formula tests the cell itself, and nothing beside it, against 0 or a tolerance, or it is a difference in a table of checks. The words over the names of the rows say nothing: a check line on top
+    ("Check: cash against the bank") was taken for the heading of every result under it (1 Jan 2027: cash less loan was told as a check that fails)."""
+    if _differs(b, x):
         return True
 
     def reads(tree) -> list:

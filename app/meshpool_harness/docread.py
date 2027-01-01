@@ -87,8 +87,9 @@ def _cache_get(key: str) -> str | None:
 
 
 def _cache_put(key: str, text: str) -> None:
-    if not text or isinstance(text, Unread) or text.startswith(_NOT_CACHED) or "OCR did not run" in text:
-        return                             # a failure or a partial OCR must be tried again, not remembered
+    from meshpool_harness.transcribe import PartialTranscript
+    if not text or isinstance(text, (Unread, PartialTranscript)) or text.startswith(_NOT_CACHED) or "OCR did not run" in text:
+        return                             # failures and incomplete reads must be tried again
     try:
         d = _cache_dir()
         d.mkdir(parents=True, exist_ok=True)
@@ -199,12 +200,22 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     if TX.is_media(p):                           # 0.0.39: speech to text is back, through the model service (transcribe.py)
         try:
             text = TX.transcribe(p, language=lang if lang and lang not in ("auto", "eng+ara") else "")
+        except TX.SpendingLimit as e:
+            return Unread(str(e))
         except RuntimeError as e:
             return Unread(f"{p.name} is an audio or video file ({p.stat().st_size // 1_000_000} MB). It could not be transcribed: {e}")
+        partial = isinstance(text, TX.PartialTranscript)
+        if partial:
+            max_chars = max(max_chars, len(text.partition("\n")[0]))
         if len(text) > max_chars:                  # the whole transcript is kept on disk: say where, never lose the rest
-            saved = TX.saved_copy(p, text)
-            text = (text[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(text):,}. The whole transcript "
-                    f"is saved at {saved}; read it there in parts.]")
+            label = "The rest of this read" if partial else "The whole transcript"
+            try:
+                where = f"is saved at {TX.saved_copy(p, text)}; read it there in parts."
+            except OSError as e:                   # a full disk does not take what was read and paid for
+                where = f"could not be saved ({type(e).__name__})."
+                if not partial:                    # words by which no cache keeps this answer: the next read tries again
+                    text = "[meshpool] The whole transcript could not be saved, so this is only its beginning.\n" + text
+            text = type(text)(text[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(text):,}. {label} {where}]")
         return text
     if ext in IMAGE_EXT:
         from meshpool_harness import ocr

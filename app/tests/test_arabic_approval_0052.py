@@ -79,7 +79,9 @@ def test_office_titles_and_lines_have_an_arabic_sentence(tmp_path):
              ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "insert_rows", "row": 4}]}),
              ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "insert_rows", "row": 4, "count": 2}]}),
              ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "rename_sheet", "sheet": "S1", "name": "S2"}]}),
-             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "set_format", "range": "B2:B9", "format": "pct"}]})]
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "set_format", "range": "B2:B9", "format": "pct"}]}),
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "add_like", "like": "قطاع ب", "name": "قطاع ج"}, {"op": "freeze_panes"}]}),
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "add_like", "like": "قطاع ب", "name": "قطاع ج", "inputs": [{"cell": "B3", "value": 0.2}, {"cell": "B4", "value": 30}]}]})]
     titles, lines = [], []
     for tool, args in calls:
         t, ls = K.office_card("mcp__meshpool_office__" + tool, args, tmp_path)

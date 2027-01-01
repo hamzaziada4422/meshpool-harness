@@ -123,8 +123,11 @@ def test_an_ordinary_chat_takes_the_values_from_the_file_undo_kept(proj, tmp_pat
 def test_the_edit_tool_says_what_was_kept_and_asks_for_no_fix(proj):
     _book(proj / "m.xlsx")
     text, failed = O.edit_office_file("m.xlsx", [{"op": "set_cell", "sheet": "Data", "cell": "A1", "value": 10}])
-    assert not failed and _vals(proj / "m.xlsx")["D1"] == 271.86
-    assert "keep their values from before" in text and "nothing to fix" in text and "#NAME?" not in text
+    v = _vals(proj / "m.xlsx")
+    assert not failed and v["D1"] == 271.86 and v["D2"] == pytest.approx(2718.6) and "#NAME?" not in text
+    assert "from before" not in text                                       # D1 has nothing to do with A1: nobody touched it, so there is nothing to say
+    text, _ = O.edit_office_file("m.xlsx", [{"op": "set_cell", "sheet": "Data", "cell": "A2", "value": 7}])
+    assert _vals(proj / "m.xlsx")["D3"] == 3 and "Data!D3" in text and "keeps its value from before" in text and "nothing to fix" in text and "#NAME?" not in text
     text, _ = O.edit_office_file("m.xlsx", [{"op": "set_cell", "sheet": "Data", "cell": "B1", "value": "=MyRate(A1)"}])
     assert "Not calculated here: Data!B1 uses MYRATE" in text and "leave the formula as it is" in text
     assert "#NAME?" not in text and "#DIV/0! in D10" in text                # a real error is still listed

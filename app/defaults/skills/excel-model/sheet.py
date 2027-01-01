@@ -1158,7 +1158,12 @@ def _print(ws, wide, rows):
 def finish(made):
     """Your own new workbook written with plain openpyxl, or one new sheet that you added to a file the person gave, made ready to
     send just before wb.save(): widths, headers over figures, printing. Never for a sheet of theirs: it keeps its own look."""
-    _unsigned(made if hasattr(made, "worksheets") else made.parent)
+    wb = made if hasattr(made, "worksheets") else made.parent
+    if wb is made and wb.loaded_theme is not None:                             # load_workbook: which sheets are new isn't known here
+        print("finish(): this workbook was opened from a file, so no sheet was touched. Call finish(ws) for each sheet that you added to it.")
+        return
+    if wb.loaded_theme is None:
+        _unsigned(wb)
     for ws in getattr(made, "worksheets", None) or [made]:
         _by_hand(ws)
         _prefixed(ws)

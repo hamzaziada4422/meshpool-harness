@@ -1,30 +1,39 @@
 ---
 name: excel-model-edit
-description: Change, review, compare or restyle an existing Excel workbook or financial model without breaking it. Map it, trace the cells, edit a copy, then report which outputs moved. Use when a workbook is attached and the request is to modify, update, audit, explain or restyle it.
+description: Change, review, compare or restyle an existing Excel workbook or financial model without breaking it. Map it, trace the cells, change it in place, then report which results moved. Use when a workbook is attached and the request is to modify, update, audit, explain or restyle it.
 ---
 
 # Editing an existing model
 
-**Asked only what is wrong with it?** Run `excel_audit`, change nothing and report: the faults by their effect, each with cell, reason, effect and fix; the questions apart from them; what was checked and what wasn't. No faults: say "nothing wrong found" and leave matters of taste out. Skill `finance-model-check` has the rest.
+**Asked only what is wrong with it?** Run `excel_audit`, change nothing and report: the faults by effect, each with cell, reason and fix; the questions apart; what was checked and what wasn't. No faults: say "nothing wrong found"; leave taste out. Skill `finance-model-check` has the rest.
 
-**Asked to change it?** The risk is never the change; it is what else the change touches. Use `office_find` if unsure which tool fits. The loop:
+**Asked to change it?** Read the file as it is now; what you read earlier may be old.
 
-1. **Map.** `excel_map` on the workbook before anything else: sheets and roles, flows between sheets, key outputs and the inputs that drive them, conventions, dropdowns, conditional formats, circular references, errors. Never edit a workbook you have not mapped.
-2. **Trace.** `excel_trace` on each cell you will touch (what it is built from; `down` for what it feeds).
-3. **Plan.** Write the change, where it goes (input, formula, structure), which outputs should move and which must not.
-4. **Edit a copy.** Never the original. The tools write new files. Keep the workbook's own conventions: colours, signs, number formats, formula shape for the row. If the model is not yours, its conventions win and you do not restructure what you were not asked to.
-5. **Recalculate and compare.** Input change: `excel_whatif` with `sets` like `Inputs!C8=0.12` and the cells to watch. Any other edit: `excel_diff` old against new with values. The diff flags a formula replaced by a typed number, the commonest silent damage.
-6. **Audit.** `excel_audit` on the new file. A fault that you brought in: repair it as the audit says and run it again. One that was in their file before: leave the cell and tell them. After a restyle pass the `style` file, so looks are judged by the template's own colours.
-7. **Report.** What changed, which outputs moved and by how much. Then what was wrong before you came, with cell, effect and fix, and the questions, each group on its own. Say what could not be checked.
+1. **Map.** `excel_map`: sheets, flows, key results, the inputs that drive them, the switches.
+2. **Trace.** `excel_trace` on each cell you will touch (`down` for what it feeds). If it is a formula, change the input it comes from.
+3. **Change it in one call of `edit_office_file`**, in place. The rest stays; references follow. Not with openpyxl: it drops newer charts (waterfall, treemap) and the first value of a data table without a word; `excel_template` keeps them.
+4. **Read the end of its reply**: what stood in each cell, main results before and after, results that should have moved and didn't, checks that fail now, new errors. Look into the last three.
+5. **Audit** with `excel_audit` after a change of structure. A fault that you brought in: repair it. One from before: leave it and tell them.
+6. **Tell the user** the cells, the results that moved and by how much, what was wrong before you came, and your questions.
 
-Where an edit goes: an assumption only in its input cell (trace a cell that shows the number to its input; never type over a formula); a wrong formula across the whole row; a new line inside the block above the total with the total's range extended; a new forecast year on every calculation sheet at once with every SUM, NPV and chart range extended; a new scenario by extending every CHOOSE and the dropdown.
+| They want | Step |
+| --- | --- |
+| another figure or formula | `set_cell`, `set_range`; keep the row's sign, unit and format |
+| one more scenario, segment, facility, product | `add_like` with `like`, `name`, `inputs` |
+| a line in a list with a total | `add_row` |
+| a row or column in or out | `insert_rows`, `insert_columns`, `delete_rows`, `delete_columns` |
+| to see what a change would do | `excel_whatif` |
+| two versions compared | `excel_diff` |
+| "make it look like ours" | `excel_style` on their template, then `excel_restyle`: looks only |
+| their template filled, and other files read it | a copy with the same file name, in its own folder |
 
-Structure: inserting rows with openpyxl does not update references. Write into blank rows, append below and extend totals, or do the insertion in LibreOffice, then `excel_map` again.
+`add_like` reaches every sheet or says why not: never do its work by hand.
 
-Company template: `excel_style` on their workbook (check the JSON by eye), `excel_restyle` on your model (changes look only, never a formula or value), then `excel_audit` with the style. If the template has its own sheets or named ranges other files read, build inside a copy of it, saved under the same file name in a folder of its own, with its sheet names.
+**One more month, quarter or year.** Insert it behind the last on every sheet with that timeline; heading and formulas like the last one's (`set_range`). Compare: old figures unchanged, no total that stops a period early. Run `excel_audit`. Tell the user which cells stand for the model's end (terminal value, closing balance, year to date), and which you moved.
 
-Conditional formatting only where it carries a signal the number format cannot: check statuses (1 green, 0 red), sensitivity grids (three-colour scale), variance columns, thresholds held in an input cell. Not for negatives, banding or logic.
+- **Vague** ("make it work", "fix it"): `excel_audit`, repair proven faults, ask about the rest. Restructure nothing. Two readings, two figures: ask once.
+- **It would break the model or rests on a wrong reading** (typing over a total, a period already there, "growth is in B7" when that is the margin): say what you see, with its cell, and offer what they mean.
+- **Several changes in one message**: one call, in their order. After a row goes in or out, name cells where they are then. Report each, and any not done.
+- **"Undo the third one"**: write back what the reply says stood there, formula and all.
 
-Say when a pivot table will not refresh until Excel opens the file, or when a client workbook holds objects openpyxl drops (slicers, some shapes, EMF pictures): then edit values in a copy and tell the user.
-
-A script of your own with openpyxl drops, without a word, the charts it can't read (waterfall, treemap and the other newer kinds) and the first value of an Excel data table: change the inputs of such a file with `excel_template` and `values`, which leaves every other part as it is, and for any other change tell the person what would be lost before you make it.
+Tell the user if the reply says a copy was made, or a pivot table or results wait for Excel.

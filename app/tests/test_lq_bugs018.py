@@ -114,9 +114,24 @@ def _has(path, marker):
 
 
 @pytest.mark.parametrize("kind", list(_KINDS))
-def test_lq01_an_excel_edit_never_drops_parts_openpyxl_cannot_keep_from_the_users_file(tmp_path, kind):
+def test_lq01_an_excel_edit_keeps_the_parts_openpyxl_cannot_keep(tmp_path, kind):
+    """Since the saver of PR 3 part b the edit goes into the file itself, and the part is still there, the same bytes."""
+    p = _workbook_with(kind, tmp_path / "book.xlsx")
+    with zipfile.ZipFile(p) as z:
+        was = {n: z.read(n) for n in z.namelist()}
+    msg, err = edit_office_file(str(p), [{"op": "set_cell", "sheet": "S", "cell": "C1", "value": 5}], in_place=True)
+    assert not err and msg.startswith("Changed") and "lack" not in msg and "drop" not in msg, msg
+    with zipfile.ZipFile(p) as z:
+        assert {n for n in was if z.read(n) != was[n]} == {"xl/worksheets/sheet1.xml"} and set(z.namelist()) == set(was)
+    assert _has(p, _KINDS[kind][6]) and openpyxl.load_workbook(p)["S"]["C1"].value == 5 and not (tmp_path / "book (edited).xlsx").exists()
+
+
+@pytest.mark.parametrize("kind", list(_KINDS))
+def test_lq01_an_excel_edit_never_drops_parts_openpyxl_cannot_keep_from_the_users_file(tmp_path, monkeypatch, kind):
     """LQ-01: edit_office_file saved .xlsx edits through openpyxl, which silently drops shapes and text boxes, form
     controls, slicers, threaded comments, data bars and sparklines. With in_place=true the user's own file lost them."""
+    from meshpool_harness import xl_carry
+    monkeypatch.setattr(xl_carry, "save", lambda *a, **k: xl_carry.Carried(False, "the saver can't"))      # what it can't carry goes the old way
     words, marker = _KINDS[kind][5], _KINDS[kind][6]
     p = _workbook_with(kind, tmp_path / "book.xlsx")
     assert _has(p, marker)

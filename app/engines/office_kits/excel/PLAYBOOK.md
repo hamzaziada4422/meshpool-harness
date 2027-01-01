@@ -49,7 +49,7 @@ Five properties, in order of importance. A model missing any of them is not done
 | **`IRR` needs a sign change and can find several roots** | For a single entry and single exit, also compute `(exit/entry)^(1/N)-1` and check the two agree |
 | **Percent cells store fractions** | Store 0.15, format `0.0%`. Typing 15 shows 1500% |
 | **Years typed as numbers get thousand separators** | Store year labels as text ("2026E") |
-| **Merged cells, text boxes, slicers, EMF pictures** are fragile when code saves a client's file | Before saving an upload, check for drawings and slicers (xlsx skill gotchas); edit around merged cells by writing the top-left anchor only |
+| **Merged cells, text boxes, slicers, EMF pictures** are fragile when code saves a client's file | Change it with `edit_office_file`; in a merged range write the top-left cell only |
 
 ---
 
@@ -171,7 +171,7 @@ Building is half the work. The other half is changing a model someone else made,
 python3 tools/modelmap.py map MODEL.xlsx -o map.md                       # read the whole workbook first
 python3 tools/modelmap.py trace MODEL.xlsx "Model!F26" --down            # what this cell feeds
 python3 tools/modelmap.py whatif MODEL.xlsx --set "Inputs!B19=0.22" --watch "Summary!B6"   # every value that moves
-python3 tools/modelmap.py diff OLD.xlsx NEW.xlsx --values                # what an edit changed, formulas pasted over included
+python3 tools/modelmap.py diff OLD.xlsx NEW.xlsx --values                # two versions compared, formulas pasted over included
 python3 tools/modelmap.py style COMPANY_TEMPLATE.xlsx -o style.json      # the company's look
 python3 tools/modelmap.py restyle MODEL.xlsx --style style.json -o OUT.xlsx
 python3 tools/modelaudit.py OUT.xlsx --input-color 1F4E79 --link-color 7030A0
@@ -183,7 +183,7 @@ Conditional formatting goes where it signals something: check flags, sensitivity
 
 ## Part 5. Spreading a client's messy file
 
-1. Keep the client's file untouched; work on a copy.
+1. Spread it into a workbook of your own; the client's file stays as it is.
 2. Run `modelaudit.py` on it to see where it is broken, and what each fault does to the results.
 3. Put reported figures on a Reported tab exactly as given. Never adjust there.
 4. Map each reported line to one standard line (mapping table: reported label, standard line, note reference).
@@ -205,11 +205,11 @@ Egypt specifics used before: corporate tax 22.5%; employee profit share treated 
 | Off-by-one range in a SUM or SUMPRODUCT | Clean file, wrong number | A hand recomputation |
 | Growth at or above WACC | Negative or infinite terminal value | Check on the Checks sheet; the builder blocks it |
 | Terminal value is most of the value | Answer driven by one assumption | TV share check with a limit; show the implied exit multiple |
-| Scenario switch doesn't reach the outputs | Bear and Bull show the Base answer | Verify each scenario in a copy |
+| Scenario switch doesn't reach the outputs | Bear and Bull show the Base answer | `modelmap whatif` with the selector set to each |
 | Interest circularity added without a breaker | Model stuck in errors | Opening-balance interest by default; breaker cell if iterative |
 | A data table, or a function this computer doesn't calculate | Values blank in checks | Explicit grids; try a newer function in one cell first, else an Excel-2007-era one |
 | Percent typed as whole numbers | 1500% growth | Fractions with `0.0%` format |
-| Saving a client file with openpyxl | Lost shapes, slicers, macros, EMF pictures | Check the parts first (xlsx skill); `keep_vba=True` for .xlsm |
+| Saving a client file with openpyxl | Lost shapes, slicers, form controls, EMF pictures | Change it with `edit_office_file`, which keeps every part |
 | Judgment inputs presented as facts | Reviewer trusts a guess | Yellow fill, a note, and a Sources row marked "judgment" |
 
 ---

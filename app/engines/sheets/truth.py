@@ -555,6 +555,84 @@ def _amounts(ws, row: int, c: int) -> bool:
     return any(W.period(v) or isinstance(v, str) and W.money_unit(v) for v in above)
 
 
+_DATE = re.compile(r"\s*\d{1,2}[./-]\d{1,2}[./-](?:\d{2}|\d{4})\s*")
+
+
+def _period_over(ws, get, row: int, c: int):
+    """The period a column is headed with and nothing else, else None: "Of which in dollars", "Due within a year" and "Closing" are none. A currency, "Actual"
+    or "Budget" under the year is passed over."""
+    for r in range(row - 1, 0, -1):
+        v = ws.cell(r, c).value
+        if isinstance(v, str) and v.startswith("="):
+            v = get(f"{get_column_letter(c)}{r}")
+        if _num(v):
+            years = [x.value for x in ws[r] if _num(x.value)]
+            if (p := W.period(v)) and all(W.period(x) for x in years) and all(abs(x - y) <= 1 for x, y in zip(years, years[1:])):
+                return p                                    # 2026, 2025 and no amounts near 2,000
+        elif isinstance(v, str) and not re.search(r"\w", v):
+            continue
+        elif v is not None:
+            if p := W.period(v) or isinstance(v, str) and _DATE.fullmatch(v) and v.strip():
+                return p
+            if not isinstance(v, str) or W.unit(v) != "money" and not W.period(f"{v} 2026"):
+                return None
+    return None
+
+
+def _last_place(ws, get, c: int, rows: dict[str, int], used: list, assets: float) -> float:
+    """One unit of the last place in which the two sides of a balance sheet are given, the coarser of the two: 1 where a side is whole, 0.1 for 18.9 on both.
+    Each side may be rounded by itself, so a difference of one unit shows nothing. A side is as fine as its totals, stored or shown (19.0), or as two of its larger
+    lines (a tenth of the assets or more): one alone with decimals over whole totals isn't a part of them, such as a ratio, a share price or a headcount."""
+    def fine(r):
+        x, shown = get(f"{get_column_letter(c)}{r}"), re.sub(r'"[^"]*"|\\.|\[[^\]]*\]|[_*].', "", str(ws.cell(r, c).number_format)).split(";")[0]
+        if not _num(x) or "%" in shown:
+            return None
+        cut = re.search(r"\.([0#?]+)(,?)", shown)
+        return abs(x), max(len(f"{abs(x):.6f}".rstrip("0").partition(".")[2]), len(cut[1]) if cut and not cut[2] else 0)
+    first, last = sorted((rows["assets"], max(r for r in used if r != rows["assets"])))
+    places = []
+    for side in (range(1, first + 1), range(first + 1, last + 1)):
+        got = {r: f for r in side if (f := fine(r))}
+        lines = sorted((n for r, (x, n) in got.items() if r not in used and x >= abs(assets) / 10), reverse=True)
+        places.append(max([n for r, (_, n) in got.items() if r in used] + lines[1:2], default=0))
+    return 10.0 ** -min(places)
+
+
+def off_balance(ws, get, rows: dict[str, int], within) -> tuple[list, list, int]:
+    """[(column, assets, liabilities plus equity)] where a balance sheet doesn't balance and the figures leave no other reading, the same where
+    they may have one, which is a question ("Closing", "Members' share"), and how many columns were looked at. `get`: the value of a cell.
+    A column may show a part of the balance sheet, which need not balance: what is in dollars, due within a year or pledged. So a column is called off when it
+    has equity and is the only one, or stands under a period and isn't a part of a column that balances (the total beside the years in which the items fall due). Parts
+    that balance only together, one currency or year each, are not called off either. Liabilities may be shown as a negative, above net assets, and so may all that stands against the assets."""
+    seen: dict[int, tuple] = {}
+    used = [r for k, r in rows.items() if k == "assets" or (k == "liab_equity") == ("liab_equity" in rows)]
+    for c in range(2, _mc(ws) + 1):
+        v = {k: get(f"{get_column_letter(c)}{r}") for k, r in rows.items()}
+        both = v.get("liab_equity")
+        split = [v.get("liabilities"), v.get("equity")]
+        if "liab_equity" not in rows:
+            both = sum(split) if all(map(_num, split)) else None
+        if _num(v["assets"]) and _num(both) and v["assets"] >= 0:      # debts, or the whole other side, shown as a negative
+            signs = [both, *([split[1] - split[0]] if "liab_equity" not in rows and split[0] < 0 else []), *([-both] if both < 0 and not any(_num(x) and x > 0 for x in split) else [])]
+            both = min(signs, key=lambda x: abs(v["assets"] - x))
+        if not _num(v["assets"]) or not _num(both) or len({_time_over(ws, r, c) for r in used}) > 1:      # two balance sheets, one below the other
+            continue
+        if not _amounts(ws, rows["assets"], c) and not (all(map(_num, split)) and both >= 100 and split[0] > 0 and abs(sum(split) - both) <= 1e-7 * both):
+            continue                                        # numbers of pages or notes don't add up, and below 100 they might by chance
+        whole = 0 not in split and split[0] != both         # a balance sheet without equity is a part of one
+        seen[c] = (v["assets"], both, [abs(x) if _num(x) else 0 for x in v.values()], _period_over(ws, get, rows["assets"], c), whole)
+    off = [c for c, (a, both, *_) in seen.items() if abs(a - both) > within(a) and abs(a - both) > _last_place(ws, get, c, rows, used, a) * (1 + 1e-6) + 1e-12 * abs(a)]
+    if len(off) > 1 and abs(sum(seen[c][0] - seen[c][1] for c in off)) <= within(max(seen[c][0] for c in off)):
+        return [], [], len(seen)
+    out, asked = [], []
+    for c in off:
+        a, both, figures, when, whole = seen[c]
+        part = any(d not in off and seen[d][3] in (None, when) and all(x <= y for x, y in zip(figures, seen[d][2])) for d in seen)
+        if whole:
+            (out if (len(seen) == 1 if when is None else not part) else asked).append((c, a, both))
+    return out, asked, len(seen)
+
+
 def _reads_rows(formula, rows) -> bool:
     """A formula that reads one of these rows of its own sheet (a reference without a sheet name)."""
     f = str(formula or "")
@@ -580,22 +658,14 @@ def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
         rows = _bs_rows(ws, B)
         if "assets" not in rows or not ({"liab_equity"} <= rows.keys() or {"liabilities", "equity"} <= rows.keys()):
             continue
-        for c in _period_cols(ws, rows["assets"]):
-            L = get_column_letter(c)
-            a = vals.get(ws.title, f"{L}{rows['assets']}")
-            if "liab_equity" in rows:
-                le = vals.get(ws.title, f"{L}{rows['liab_equity']}")
-            else:
-                l_, e_ = (vals.get(ws.title, f"{L}{rows[k]}") for k in ("liabilities", "equity"))
-                le = l_ + e_ if _num(l_) and _num(e_) else None
-            if _num(a) and _num(le) and len({_time_over(ws, r, c) for k, r in rows.items() if k == "assets" or (k == "liab_equity") == ("liab_equity" in rows)}) == 1:
-                cmp.compared += 1
-                if abs(a - le) > max(0.01, 1e-7 * abs(a)):
-                    cmp.out.append(_finding(
-                        "bs_imbalance", "X3", "error", f"{ws.title}!{L}{rows['assets']}",
-                        f"The balance sheet on {ws.title} does not balance: total assets are {_as_shown(a)} and "
-                        f"liabilities plus equity are {_as_shown(le)} (off by {_as_shown(a - le)}), in the sheet's "
-                        "own units."))
+        off, _, looked = off_balance(ws, lambda at, t=ws.title: vals.get(t, at), rows, lambda a: max(0.01, 1e-7 * abs(a)))
+        cmp.compared += looked
+        for c, a, le in off:
+            cmp.out.append(_finding(
+                "bs_imbalance", "X3", "error", f"{ws.title}!{get_column_letter(c)}{rows['assets']}",
+                f"The balance sheet on {ws.title} does not balance: total assets are {_as_shown(a)} and "
+                f"liabilities plus equity are {_as_shown(le)} (off by {_as_shown(a - le)}), in the sheet's "
+                "own units."))
         cash_bs = _find_row(ws, r"^cash( and cash equivalents| & equivalents| and equivalents)?\s*(\(.*\))?\s*$")
         cf = _find_row(ws, r"^((closing|ending) cash|cash (at )?(the )?(end|close)\b|closing cash balance)")
         if cash_bs and cf and cf != cash_bs:

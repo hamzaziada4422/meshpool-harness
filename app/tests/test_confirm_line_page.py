@@ -11,6 +11,7 @@ from meshpool_harness import filereply as FR
 from meshpool_harness.ui import agent_api, server
 from test_confirm_line import _ask
 from test_rescore2_behaviour import _idle, _model, chat, home  # noqa: F401
+from turn_step import made_in_turn
 
 
 def _event(asks, lang="en", sm=None, look="", warn=False):
@@ -29,12 +30,7 @@ def test_a_whole_turn_leaves_the_reply_alone_and_keeps_the_question(chat, monkey
     v = api.create({"kind": "cowork", "harness": "meshpool-work", "task": "model", "workdir": str(proj)})
     made.append(v["id"])
     s = api.LIVE[v["id"]]
-    send = s.agent.send
-
-    def turn(*a, **k):
-        A.small().save(proj / "model.xlsx")
-        return send(*a, **k)
-    monkeypatch.setattr(s.agent, "send", turn)
+    made_in_turn(s.agent, lambda: A.small().save(proj / "model.xlsx"))
     s.send("Build me a three year model of the company in Excel")
     _idle(s)
     said = [e["text"] for e in s.events if e.get("type") in ("assistant", "reply_trim") and e.get("text")]

@@ -2817,7 +2817,7 @@ class Session:
                     # Lina, Priya (round 3): "Checked as ...: found nothing to fix." read as noise in the answer. One
                     # short muted line in the turn's footer ("Checked · all good"), the sentence and items in its fold.
                     # Something still to look at, or a check that could not run, gets the warning mark (0.0.23).
-                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked|^Stopped", short, re.I))
+                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked|^Checked in part|^Stopped", short, re.I))
                     self.emit(Session._checks_line(short, full, sm, look, warn))
                     self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look,
                                       said, warn)
@@ -3521,6 +3521,7 @@ class Session:
             return None
         from meshpool_harness import dcf_agent as DCFA
         from meshpool_harness import dcf_net as NET
+        from meshpool_harness import turn_steps
         with self.lock:
             evs = list(self.events[ev0:])
         raw = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0]
@@ -3541,8 +3542,10 @@ class Session:
             return ""
         self.emit({"type": "status", "text": "No model file was written: meshpool is building the DCF workbook."})
         try:
-            res = NET.build(folder, need if isinstance(need, Path) else None, ask,
-                            own=self.cp.own_write if self.cp else None)
+            def own(paths):                             # the app's own file, and so this turn's
+                turn_steps.app_wrote(self.agent, [paths] if isinstance(paths, (str, os.PathLike)) else paths)
+                return self.cp.own_write(paths)
+            res = NET.build(folder, need if isinstance(need, Path) else None, ask, own=own if self.cp else None)
         except Exception as e:  # noqa: BLE001 - said, never a stuck turn
             from meshpool_harness.core import errtext as ET
             error = HR.hide_keys(e, getattr(self, "harness", None), self.agent, 2000)
@@ -3568,24 +3571,28 @@ class Session:
         wrote = self.cp.turn_written()
         if not wrote:
             return 0
-        from meshpool_harness import xl_keep, xl_values
-        from meshpool_harness.end_time import once_only
+        from meshpool_harness import turn_steps, xl_keep, xl_values
+        from meshpool_harness.end_time import STOP_GRACE, once_only
         n = 0
+        box = self.attachments_dir()
+        sent = [x for x in box.iterdir() if x.is_file()] if box.is_dir() else []
+        agent = getattr(self, "agent", None)
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
             if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file() or once_only(p):
                 continue
+            if not turn_steps.by(agent, p, getattr(self, "t_turn", 0)):     # another chat's, or saved by the person meanwhile
+                continue
             kept: list = []
 
             def fill(p=p, kept=kept) -> int:
-                try:                            # a reference typed as text ('Valuation!$B$58') becomes its formula first
-                    xl_values.link_text_refs(p)
-                except Exception as _e:  # noqa: BLE001 - the fill still runs
-                    swallowed(_e, "ui.agent_api.Session._finish_values.link")
+                xl_keep.link_ours(self.cp, p, sent=sent)
                 return xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
-            clock = getattr(self.agent, "_end_clock", None)          # what is left of the time from the last answer
+            clock = getattr(agent, "_end_clock", None)               # what is left of the time from the last answer
             with self.cp.own_write(p):
-                n += clock.step(fill, 0) if clock is not None else fill()
+                n += clock.step(fill, 0, cut=lambda: None, grace=STOP_GRACE) if clock is not None else fill()      # cut again: the answer says what is missing
+            if hasattr(agent, "_results_there"):
+                agent._results_there(p)
             for text in kept:
                 self.emit({"type": "status", "text": text})
         return n
@@ -5077,7 +5084,7 @@ def _create(body: dict, made: list) -> dict:
     if wt:
         wd = wt["workdir"]                          # the chat works in its own isolated copy of the folder
     try:
-        s = Session(workdir=wd, mode=body.get("mode"), harness=harness,
+        s = Session(workdir=wd, mode=C.normalize_mode(body.get("mode"), None) or C.new_chat_mode(body.get("mode_shown")), harness=harness,
                     kind=kind, model=model, plan=bool(plan), no_mcp=bool(body.get("no_mcp")), no_internet=no_net)
     except BaseException as e:
         if scratch:                                 # the private folder made above must not be left behind

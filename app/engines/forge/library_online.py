@@ -140,31 +140,9 @@ def _index_ahead() -> None:
     own process, the index stayed in its memory: 300 MB to 1.5 GB more in every app after its first library fetch
     (the 0.0.36 full test run ran out of memory on it). A deck reads the cache file; the deck builds it itself
     when this did not finish. Never raises."""
-    import subprocess
-    import sys
-    # the child ends with the app: a test that stopped its app left the child building (1.5 GB each) until the
-    # full test run ran out of memory. POSIX only; on Windows the child finishes the index and exits.
-    code = ("import os, sys, threading, time\n"
-            "sys.path[:0] = %r\n"
-            "def _watch(parent=int(sys.argv[1])):\n"
-            "    while os.getppid() == parent:\n"
-            "        time.sleep(1)\n"
-            "    os._exit(0)\n"
-            "if os.name != 'nt':\n"
-            "    threading.Thread(target=_watch, daemon=True).start()\n"
-            "from engines.forge import library_index as LI\n"
-            "LI.index()\n") % [x for x in sys.path if x]
+    from . import apart
     try:
-        p = subprocess.Popen([sys.executable or "python3", "-c", code, str(os.getpid())], cwd=str(Path.home()),
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        try:
-            _, err = p.communicate(timeout=900)
-        except subprocess.TimeoutExpired:
-            p.kill()
-            p.communicate()
-            raise
-        if p.returncode:
-            log.info("slide library index not built ahead: %s", (err or b"").decode("utf-8", "replace")[-300:])
+        apart.run("from engines.forge import library_index as LI\nLI.index()\n")
     except Exception as e:                                 # noqa: BLE001 - the deck builds it when it needs it
         log.info("slide library index not built ahead: %s", e)
 

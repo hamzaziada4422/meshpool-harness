@@ -689,15 +689,15 @@ _SAY = {
     "large": ("{f} was checked in part: the logic of each formula was not tested after this change, because it is a large workbook.{ok} Ask me to audit it if you want that too.",
               "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق كل معادلة بعد هذا التعديل لأن الملف كبير.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
               "{f} n'a été vérifié qu'en partie : la logique de chaque formule n'a pas été testée après cette modification, car le classeur est grand.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
-    "late": ("{f} was checked in part: the logic of its formulas was not fully tested, because it is a large workbook and the time for it ran out.{ok} Ask me to audit it if you want that too.",
-             "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق معادلاته بالكامل لأن الملف كبير وانتهى الوقت المخصص لذلك.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
-             "{f} n'a été vérifié qu'en partie : la logique de ses formules n'a pas été testée en entier, car le classeur est grand et le temps prévu est écoulé.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
-    "late all": ("{f} was checked in part: its results and the logic of its formulas were not tested, because it is a large workbook and the time for it ran out.{ok} Ask me to audit it if you want that too.",
-             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته لأن الملف كبير وانتهى الوقت المخصص لذلك.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
-             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés, car le classeur est grand et le temps prévu est écoulé.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
-    "huge": ("{f} was checked in part: its results and the logic of its formulas were not tested, because it has too many cells.{ok}",
-             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته لأن عدد خلاياه كبير جدًا.{ok}",
-             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés, car il contient trop de cellules.{ok}"),
+    "late": ("{f} was checked in part: the logic of its formulas was not fully tested{why}.{ok} Ask me to audit it if you want that too.",
+             "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق معادلاته بالكامل{why}.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+             "{f} n'a été vérifié qu'en partie : la logique de ses formules n'a pas été testée en entier{why}.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
+    "late all": ("{f} was checked in part: its results and the logic of its formulas were not tested{why}.{ok} Ask me to audit it if you want that too.",
+             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته{why}.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés{why}.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
+    "huge": ("{f} was checked in part: its results and the logic of its formulas were not tested, because it has {cells}.{ok}",
+             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته لأن {cells}.{ok}",
+             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés, car il contient {cells}.{ok}"),
     "seen": ("I could not look at how {f} turned out on this computer. Look through it before you send it.",
              "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله.",
              "Je n'ai pas pu voir le rendu de {f} sur cet ordinateur. Parcourez-le avant de l'envoyer."),
@@ -754,6 +754,8 @@ _ODD = [(re.compile(rx), said) for rx, *said in (
     (r"^terminal$|^discounting$", "the value is worked out in another way than expected", "طريقة حساب القيمة تختلف عن المتوقع", "la valeur est calculée autrement que prévu"),
     (r"^not_equal$", "two totals that should be equal are not", "مجموعان يجب أن يتساويا غير متساويين", "deux totaux qui devraient être égaux ne le sont pas"),
     (r"^solved$", "an input is set so that the answer comes out", "مدخل محدد بحيث تظهر النتيجة المطلوبة", "une donnée est réglée pour obtenir le résultat"),
+    (r"^sum_typed$", "the total is not the sum of the lines above it", "المجموع لا يساوي حاصل جمع البنود التي فوقه", "le total n'est pas la somme des lignes au-dessus"),
+    (r"^sides_not_equal$", "the two sides of the balance sheet are not equal", "جانبا الميزانية العمومية غير متساويين", "les deux côtés du bilan ne sont pas égaux"),
     (r"^sum_period$", "the total takes in the wrong periods", "المجموع يشمل فترات غير صحيحة", "le total couvre les mauvaises périodes"),
     (r"^irr_average$|^weights_sum$|^stock_sum$|^ratio_in_sum$", "figures are added or averaged that can't be", "أرقام لا يصح جمعها أو حساب متوسطها", "des chiffres sont additionnés ou moyennés à tort"),
     (r"^typed|typed over", "a number is typed where the row has a formula", "رقم مكتوب باليد في صف محسوب بمعادلات", "un nombre est saisi à la place d'une formule"),
@@ -769,6 +771,7 @@ _ODD = [(re.compile(rx), said) for rx, *said in (
     (r"link to|other file|another file|external|other workbook", "the figure comes from another workbook, so it may be missing on another computer",
      "الرقم مأخوذ من ملف آخر، وقد لا يظهر على جهاز آخر", "le chiffre vient d'un autre classeur, il peut donc manquer sur un autre ordinateur"),
     (r"stale|stored", "the value saved in the file is not what the formula gives now", "القيمة المحفوظة في الملف ليست ما تعطيه المعادلة الآن", "la valeur enregistrée n'est pas celle que la formule donne maintenant"),
+    (r"text_reference|stands as text", "it holds the name of a cell as text", "فيها اسم خلية مكتوب كنص", "elle contient le nom d'une cellule sous forme de texte"),
     (r"text", "a number is kept as text", "رقم محفوظ كنص", "un nombre est enregistré comme du texte"),
     (r"date", "the day and the month look swapped", "يبدو أن اليوم والشهر متبادلان", "le jour et le mois semblent inversés"),
     (r"(?<!irr_)average", "an average balance stands where the closing one is expected, or the reverse", "رصيد متوسط مكان رصيد نهاية المدة، أو العكس", "un solde moyen remplace le solde de clôture, ou l'inverse"),
@@ -805,6 +808,14 @@ _POINT_SAY = {
     "confirms": ("{n} things to confirm in {k} files", "نقاط للتأكيد في أكثر من ملف: {n}", "{n} points à confirmer dans {k} fichiers"),
     "one": ('1 more point is listed under "Checked" below this answer.', "توجد نقطة أخرى تحت «تم فحص» أسفل هذه الإجابة (1).", "1 autre point figure sous « Checked », en dessous de cette réponse."),
     "more": ('{n} more points are listed under "Checked" below this answer.', "عدد النقاط الأخرى: {n}، وهي تحت «تم فحص» أسفل هذه الإجابة.", "{n} autres points figurent sous « Checked », en dessous de cette réponse."),
+}
+# The figures of a typed total or a typed balance sheet: its own, those of three more cells of the sheet, how many are left.
+_SUMS = {
+    "sum_typed": (", it says {a} and they add up to {b}, a difference of {d}", "، فالمكتوب {a} وحاصل الجمع {b}، والفرق {d}", ", il indique {a} et elles donnent {b}, soit un écart de {d}"),
+    "sides_not_equal": (", total assets are {a}, liabilities plus equity {b}, a difference of {d}", "، فإجمالي الأصول {a} والالتزامات مع حقوق الملكية {b}، والفرق {d}",
+                        ", l'actif est de {a}, le passif et les capitaux propres de {b}, soit un écart de {d}"),
+    "more": ("; {c} says {a}, its lines {b}", "؛ وفي {c} المكتوب {a} وحاصل جمع بنوده {b}", " ; {c} indique {a}, ses lignes {b}"),
+    "rest": ("; {n} more on this sheet", "؛ وعدد الباقي في هذه الورقة {n}", " ; {n} de plus sur cette feuille"),
 }
 # What a reviewer would ask before signing (engines/sheets/expert.py): English, Arabic, French.
 _QUESTIONS = {
@@ -906,7 +917,18 @@ def odd(x: dict, i: int = 0) -> str:
     if said and not i:
         return _code(said)
     rule, kind = str(x.get("rule") or "").rpartition(":")[2], str(x.get("kind") or "").lower()
-    return next(w[i] for t in (rule, kind, "") for rx, w in _ODD if rx.search(t))
+    return next(w[i] for t in (rule, kind, "") for rx, w in _ODD if rx.search(t)) + _sums(x, rule, i)
+
+
+def _sums(x: dict, rule: str, i: int) -> str:
+    """The figures behind "the total is not the sum": the English sentence of the finding has them, the other languages get them here."""
+    if rule not in _SUMS or not x.get("sums"):
+        return ""
+    lang = next(k for k, n in _IN.items() if n == i)
+    shown = lambda v: _number(round(v, 4), lang, digits=12)  # noqa: E731
+    (_, a, b), *more = x["sums"]
+    return (_SUMS[rule][i].format(a=shown(a), b=shown(b), d=shown(abs(a - b))) + "".join(_SUMS["more"][i].format(c=c, a=shown(t), b=shown(r)) for c, t, r in more[:3])
+            + (_SUMS["rest"][i].format(n=len(more) - 3) if len(more) > 3 else ""))
 
 
 def effect(x: dict, lang: str = "en") -> str:
@@ -1097,19 +1119,38 @@ def spelled(groups: list) -> list[str]:
     return [re.sub("`", "", x) for g in groups for x in [*([g["lead"], *(f"- {p}" for p in g["points"])] if g.get("points") else []), *(g.get("lines") or [])]]
 
 
+_MANY = ("too many cells", "عدد خلاياه كبير جدًا", "trop de cellules")
+_FORMATTED = ("{n} cells, {k} of them empty but formatted", "عدد خلاياه {n}، منها {k} فارغة لكنها منسّقة", "{n} cellules, dont {k} vides mais mises en forme")
+# why it was cut: a small workbook on a slow computer is not called large
+_LATE = {True: (", because it is a large workbook and the time for it ran out", " لأن الملف كبير وانتهى الوقت المخصص لذلك", ", car le classeur est grand et le temps prévu est écoulé"),
+         False: (", because the time for it ran out", " لأن الوقت المخصص لذلك انتهى", ", car le temps prévu est écoulé"),
+         "stopped": (", because the check was stopped", " لأن الفحص أُوقف", ", car la vérification a été arrêtée")}
 _REST_OK = (" No fault was found in the rest.", " ولم يُعثر على خطأ في بقية ما فُحص.", " Aucune erreur n'a été trouvée dans le reste.")
+# after a check that was cut: no word on a rest that nobody looked at to the end, only what was looked at
+_LOOKED_AT = (" What was looked at: whether it opens, its totals and its error values.", " ما فُحص هو: هل يُفتح الملف، ومجاميعه، وقيم الخطأ فيه.",
+              " Ce qui a été regardé : s'il s'ouvre, ses totaux et ses valeurs d'erreur.")
+
+
+_NO_RESULTS = (("1 formula in {f} has no stored result yet; Excel works it out when you open it.", "{n} formulas in {f} have no stored result yet; Excel works them out when you open it."),
+               ("في «{f}» معادلة واحدة بلا نتيجة محفوظة بعد؛ يحسبها Excel عند فتح الملف.", "عدد المعادلات التي ليست لها نتيجة محفوظة بعد في «{f}»: {n}؛ يحسبها Excel عند فتح الملف."),
+               ("1 formule de {f} n'a pas encore de résultat enregistré ; Excel la calcule à l'ouverture.", "{n} formules de {f} n'ont pas encore de résultat enregistré ; Excel les calcule à l'ouverture."))
+
+
+def no_results(n: int, name: str, lang: str = "en") -> str:
+    return _NO_RESULTS[_IN.get(lang, 0)][n > 1].format(n=_number(n, lang), f=name)
 
 
 def _in_part(unchecked: str) -> str:
-    """The sentence for a workbook that was too large to be checked whole ("" for anything else): office_finish's LARGE, LATE, OVER and HUGE."""
+    """The sentence for a workbook that was not checked whole ("" for anything else): office_finish's LARGE, LATE, OVER and HUGE, and the two after a Stop."""
     from meshpool_harness import office_finish as OF
-    return {OF.LARGE: "large", OF.LATE: "late", OF.OVER: "late all", OF.HUGE: "huge"}.get(unchecked, "")
+    return {OF.LARGE: "large", OF.LATE: "late", OF.OVER: "late all", OF.HUGE: "huge", OF.STOPPED[OF.LATE]: "late", OF.STOPPED[OF.OVER]: "late all"}.get(unchecked, "")
 
 
 def problems(report: dict, lang: str = "en", said: str = "") -> str:
     """The real problems left in the files of a turn, one plain sentence each, in the person's language ("" for none).
     said: the reply; what it says already is not said again. A file's "points" are its cells that are wrong; a question among them is left to the
     line of checks (questions)."""
+    from meshpool_harness import office_finish as OF
     out, i, at_cells = [], _IN.get(lang, 0), []
     for f in (report or {}).get("files") or []:
         name = os.path.basename(str(f.get("file") or ""))
@@ -1133,8 +1174,9 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
         for k in dict.fromkeys(k for k in kinds if k):
             if k == "calc" and re.search(r"(?i)\bnot (?:be )?recalculat|n['’]t (?:be )?recalculat|تعذّ?ر[^.\n]{0,20}حساب|pas pu (?:être )?recalcul", said):
                 continue
-            ok = "" if fails or any(x.get("level") != "question" for x in f.get("points") or []) else _REST_OK[i]
-            line = _SAY[k][i].format(f=name, at="; ".join(dict.fromkeys(where.get(k, []))), ok=ok)
+            ok = "" if k == "late all" or fails or any(x.get("level") != "question" for x in f.get("points") or []) else (_LOOKED_AT if k == "late" else _REST_OK)[i]
+            cells = _FORMATTED[i].format(n=_number(f["formatted"][0], lang), k=_number(f["formatted"][1], lang)) if f.get("formatted") else _MANY[i]
+            line = _SAY[k][i].format(cells=cells, f=name, at="; ".join(dict.fromkeys(where.get(k, []))), ok=ok, why=_LATE["stopped" if set(OF.STOPPED.values()) & set(f.get("unchecked") or []) else bool(f.get("large"))][i])
             if line not in said:
                 out.append(line)
     return "\n\n".join(x for x in (" ".join(out[:4]), points(at_cells, lang, said)[0]) if x)

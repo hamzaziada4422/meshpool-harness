@@ -230,7 +230,7 @@ def range_text(fws, vws, rng: str, *, values_note: str = "", formula_cap: int = 
                     groups[key][2].append(f"{col_letter(c)}{r}")
                 line.append(show(v) if v is not None else "(no value)")
             else:
-                line.append(show(v if v is not None else f))
+                line.append(show(v if v is not None else "(no value)" if hasattr(f, "ref") else f))      # an array formula or a what-if table
         rows.append(line)
     out = []
     if values_note:
@@ -274,8 +274,9 @@ def lint_formula(formula: str, sheets=None) -> list[dict]:
     def sheet_ref(name, pos):
         if known is None or not name or "[" in name or "\\" in name or "/" in name:
             return
-        if name.strip().lower() not in known:
-            add("missing_sheet", pos, f"refers to sheet {quote_sheet(name)}, which this workbook does not have")
+        for one in name.split(":"):                       # 'Q1:Q3'!B1 reads the sheets from Q1 to Q3; no sheet's name holds a colon
+            if one.strip().lower() not in known:
+                add("missing_sheet", pos, f"refers to sheet {quote_sheet(one)}, which this workbook does not have")
     while i < n:
         ch = f[i]
         if ch == '"':
@@ -411,10 +412,12 @@ def text_ref(value, sheetnames) -> str | None:
     return "=" + t if sh.lower() in {str(n).lower() for n in sheetnames} else None
 
 
-def text_ref_cells(cells: dict, names) -> dict:
+def text_ref_cells(cells: dict, names, unsure: dict | None = None) -> dict:
     """{(row, column): the formula that belongs there} of the references typed as text on one sheet, `cells` being {(row, column): what the cell holds}.
-    A figure has a name on its left. Where the reference stands first in its row, or where a column holds nothing but references under its heading, it is
-    a list of cells (which were changed, where a figure comes from), and so it is in a row or a column labelled source, cell or location."""
+    A figure has a name on its left. Where the reference stands first in its row it is a list of cells (which were changed, where a figure comes from), and
+    so it is in a row or a column labelled source, cell or location. A column that holds nothing but references under its heading may be such a list or the
+    results of a cover: under "Value", "EUR" or 2026 the figures belong there. Under any other heading, or below a title like "Where each figure stands",
+    the text stays and the cells go to `unsure`, to be asked about (1 Jan 2027: a cover went out with Valuation!$B$4 for its equity value, without a word)."""
     hits = {at: f for at, v in cells.items() if (f := text_ref(v, names))}
     if not hits:
         return {}
@@ -425,28 +428,52 @@ def text_ref_cells(cells: dict, names) -> dict:
             rows.setdefault(r, {})[c] = v
             columns.setdefault(c, {})[r] = v
     text = lambda v: isinstance(v, str) and not v.startswith("=")  # noqa: E731
+    words = {r: [(c, v) for c, v in rows[r].items() if text(v)] for r in {at[0] for at in hits}}
+    named = {r: min((c for c, _ in row if (r, c) not in hits), default=None) for r, row in words.items()}
+    listing = {r: bool(row and row[0][0] <= 3 and LISTING_LABEL.search(row[0][1])) for r, row in words.items()}
     out = {}
-    for (r, c), f in hits.items():
-        left = [v for k, v in rows[r].items() if k < c and text(v) and not text_ref(v, names)]
-        first = next((v for k, v in rows[r].items() if k <= 3 and text(v)), "")
+    for c in sorted({at[1] for at in hits}):                     # what is true of a whole column is worked out once: a list has thousands of lines
         top, *rest = columns[c].items()
-        head = top[1] if top[0] < r and text(top[1]) else ""
-        listed = head and not text_ref(head, names) and len(rest) > 1 and all(text_ref(v, names) for _, v in rest)
-        if left and not listed and not LISTING_LABEL.search(first) and not LISTING_LABEL.search(head):
-            out[r, c] = f
+        head = top[1] if (top[0], c) not in hits else None
+        listed = head is not None and len(rest) > 1 and all((r, c) in hits for r, _ in rest)
+        here = head is not None and text(head) and LISTING_LABEL.search(head)
+        figures = not listed or _of_figures(head) and not any(text(v) and LISTING_LABEL.search(v) for q in rows if q < top[0] for v in rows[q].values())
+        for r in (r for r in columns[c] if (r, c) in hits):
+            if named[r] is None or named[r] > c or here or listing[r]:
+                continue
+            if figures:
+                out[r, c] = hits[r, c]
+            elif unsure is not None:
+                unsure[r, c] = hits[r, c]
     return out
 
 
-def text_refs(wb) -> list[tuple[str, str, str, str]]:
+_FIGURES = frozenset("value values amount amounts valeur valeurs montant montants wert werte betrag beträge القيمة قيمة المبلغ مبلغ".split())
+
+
+def _of_figures(head) -> bool:
+    """A heading that says figures stand under it, and not where they are: "Value", "Amount (EUR m)", "USD", 2026."""
+    from engines.sheets.words import money_unit, period
+    if not isinstance(head, str) or head.startswith("="):              # a year or a date, typed or worked out
+        return True
+    return re.sub(r"\([^)]*\)|[:,]", " ", str(head)).strip().lower() in _FIGURES or period(head) is not None or len(head) <= 24 and money_unit(head) is not None
+
+
+def text_refs(wb, unsure: dict | None = None) -> list[tuple[str, str, str, str]]:
     """[(sheet, cell, text, formula)] of every reference typed as text in an openpyxl workbook loaded with formulas.
-    A tab that lists where things are (Sources, Checks, Notes) may name a cell as text on purpose, and is left out."""
+    A tab that lists where things are (Sources, Checks, Notes) may name a cell as text on purpose, and is left out.
+    `unsure` takes {sheet: [(row, column)]} of those that may be a list of cells or figures that don't show."""
     out = []
     names = list(wb.sheetnames)
     for ws in wb.worksheets:
         if not hasattr(ws, "iter_rows") or LISTING_SHEET.search(ws.title):
             continue
-        if any(isinstance(c.value, str) and text_ref(c.value, names) for c in ws._cells.values()):
-            got = text_ref_cells({at: c.value for at, c in ws._cells.items()}, names)
+        linked = {at for at, c in ws._cells.items() if (link := getattr(c, "hyperlink", None)) and c.value in (link.location, link.target)}      # openpyxl shows an empty cell's link as its text
+        if any(isinstance(c.value, str) and at not in linked and text_ref(c.value, names) for at, c in ws._cells.items()):
+            asked: dict = {}
+            got = text_ref_cells({at: c.value for at, c in ws._cells.items() if at not in linked}, names, asked)
+            if asked and unsure is not None:
+                unsure[ws.title] = sorted(asked)
             out += [(ws.title, ws._cells[at].coordinate, ws._cells[at].value.strip(), f) for at, f in sorted(got.items())]
     return out
 

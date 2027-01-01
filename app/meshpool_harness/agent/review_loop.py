@@ -533,6 +533,8 @@ class ReviewLoopMixin:
                 from meshpool_harness.office_finish import answer_note
                 note = answer_note(g["office_gate"].report or {}, FR.language(asks), out)
                 out = (out.rstrip() + "\n\n" + note).strip() if note else out
+            if more := self._results_missing(g, FR.language(asks)):
+                out = out.rstrip() + "\n\n" + more
             if out == said:
                 return final
             out += apart
@@ -656,9 +658,10 @@ class ReviewLoopMixin:
         """Office files under the project written since the last look (the turn's start at first): one bounded walk.
         Scratch copies (_recalc.xlsx), lock files and hidden folders are left out."""
         from meshpool_harness.agent.core import _recent_files
+        from meshpool_harness.turn_steps import mine
         seen = g.setdefault("rb_seen", {})
         out = []
-        for p in _recent_files(self.root, float(g.get("t0", 0)) - 1, _OFFICE):
+        for p in mine(self.root, _recent_files(self.root, float(g.get("t0", 0)) - 1, _OFFICE)):
             if p.name.startswith(("_", "~$", ".~lock")):
                 continue
             s = _sig(p)

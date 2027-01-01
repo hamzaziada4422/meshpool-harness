@@ -151,3 +151,61 @@ def test_the_last_line_of_a_list_is_still_missed_by_its_total(tmp_path):
     found = [f for f in _told(tmp_path, {"Takings": rows}) if f["rule"] in LACKS]
     assert [(f["where"], f["level"], f["fix"]["formula"]) for f in found] == [("Takings!B7", "fault", "=SUM(B2:B6)")]
 
+
+
+# East stands in no total, but something worked out from it does: that isn't East itself
+TOUCHED = {"two per cent of it": "=D#*2%", "a condition": "=IF(D#>1000,50,20)", "the largest": "=MAX(B#:D#)*0.01", "a share of them all": "=SUM(B#:D#)*1%", "which is the best": "=IF(MAX(B#:D#)=B#,50,10)"}
+
+
+def _regions(extra, total, head=("North", "South", "East", "Transport"), lines=LINES):
+    return {"Pack": [["GBP", *head, "Total"]] + [[n, *v, extra.replace("#", str(r)), (total(r) if callable(total) else total).replace("#", str(r))] for r, (n, *v) in enumerate(lines, 2)]}
+
+
+@pytest.mark.parametrize("extra", TOUCHED.values(), ids=TOUCHED)
+def test_a_region_that_is_only_looked_at_is_missing_from_every_total(extra, tmp_path):
+    got = [f for f in _told(tmp_path, _regions(extra, "=B#+C#+E#")) if f["rule"] == "sum_column"]
+    assert [(f["level"], f["where"], f["fix"]["formula"]) for f in sorted(got, key=lambda f: f["where"])] == [("fault", f"Pack!F{r}", f"=B{r}+C{r}+E{r}+D{r}") for r in range(2, 6)]
+
+
+@pytest.mark.parametrize("extra", ["=D#*2%", "=D#*0.2"])
+@pytest.mark.parametrize("whole, less", [("=B#+C#+D#+E#", "=B#+C#+E#"), ("=SUM(B#:E#)", "=SUM(B#:C#)+E#")])
+def test_the_one_total_that_lacks_what_the_others_take_is_a_fault_with_its_repair(extra, whole, less, tmp_path):
+    got = [f for f in _told(tmp_path, _regions(extra, lambda r: less if r == 3 else whole)) if f["rule"] in LACKS]
+    assert [(f["rule"], f["level"], f["where"], f["fix"]["formula"]) for f in got] == [("sum_column", "fault", "Pack!F3", less.replace("#", "3") + "+D3")], got
+
+
+def test_a_list_whose_rounding_reads_the_line_that_is_missing(tmp_path):
+    rows = [["GBP", 2025, 2026], ["Kiosk", 400, 410], ["Harbour", 500, 510], ["Airport", 904, 917], ["Rounding", *(f"=ROUND(SUM({c}2:{c}4),-1)-SUM({c}2:{c}4)" for c in "BC")], ["Total", "=B2+B3+B5", "=C2+C3+C5"]]
+    got = [f for f in _told(tmp_path, {"P": rows}) if f["rule"] in LACKS]
+    assert got and all("Airport" in f["message"] and f["level"] == "question" for f in got), got
+
+
+def _company(*v):
+    return [["GBP", "Amount"], *([n, x] for n, x in zip(("Sales", "Costs", "Fee"), v))]
+
+
+def test_a_company_that_the_group_lacks_although_another_one_takes_a_fee_from_it(tmp_path):
+    sheets = {"Home": _company(400, -200, 9), "Merrow": _company("=200+Oslo!B2*0.01", -90, 3), "Oslo": _company(700, -500, 4), "Group": _company(*(f"=Home!B{r}+Merrow!B{r}" for r in (2, 3, 4)))}
+    got = [f for f in _told(tmp_path, sheets) if f["rule"] == "group_part"]
+    assert {f["where"] for f in got} == {"Group!B2", "Group!B3", "Group!B4"} and all("Oslo" in f["message"] for f in got), got
+
+
+PAY = [("Ash", 400, 50, 9000), ("Birch", 420, 0, 7000), ("Cedar", 390, 20, 8000), ("Elm", 500, 10, 11000)]
+SOUND = {
+    "pay with a commission on sales": _regions("=D#*2%", "=B#+C#+E#", ("Basic pay", "Overtime", "Sales", "Commission"), PAY),
+    "pay with a bonus for good sales": _regions("=IF(D#>8000,50,20)", "=B#+C#+E#", ("Basic pay", "Overtime", "Sales", "Bonus"), PAY),
+    "a small share of a joint venture": _regions("=D#*5%", "=B#+C#+E#", ("Home", "Merrow", "Joint venture 100%", "Joint venture 5% share")),
+    "yen, said by no heading": _regions("=ROUND(D#*0.0053,0)", "=B#+C#+E#", ("Home", "Merrow", "Tokyo local", "Tokyo group"), [(n, a, b, c * 190) for n, a, b, c in LINES]),
+    "a fee from a hotel of someone else": {"Pack": [["GBP", "Home", "Merrow", "Managed hotel", "Fee from it", "Total"], ["Sales", 5200, 1800, 2400, "=D2*3%", "=B2+C2+E2"],
+                                                   *([n, a, b, c, 0, f"=B{r}+C{r}+E{r}"] for r, (n, a, b, c) in enumerate((("Cost of sales", -3100, -990, -1500), ("Overheads", -900, -310, -420), ("Payroll", -300, -100, -90)), 3))]},
+    "the group in euros, by way of another sheet": {"Pack": [["GBP k", "Home", "Merrow", "UK group", "UK group in €", "Lyon", "Group total"], *([n, a, b, f"=B{r}+C{r}", f"=V!B{r}", c, f"=D{r}+F{r}"] for r, (n, a, b, c) in enumerate(LINES, 2))],
+                                                    "V": [["Line", "€"], *([n, f"=Pack!D{r}*1.17"] for r, (n, *_) in enumerate(LINES, 2))]},
+    "a commission among the costs": {"P": [["GBP k", 2025, 2026], ["Rent", 50, 51], ["Sales", 900, 950], ["Commission on sales", "=B3*2%", "=C3*2%"], ["Payroll", 300, 310], ["Total costs", "=B2+B4+B5", "=C2+C4+C5"]]},
+}
+
+
+@pytest.mark.parametrize("sheets", SOUND.values(), ids=SOUND)
+def test_a_figure_of_another_kind_behind_a_right_total_is_no_fault(sheets, tmp_path):
+    got = [f for f in _told(tmp_path, sheets) if f["rule"] in LACKS]
+    assert not any(f["level"] == "fault" for f in got), got
+    assert got == [] or "Managed hotel" in got[0]["message"], got

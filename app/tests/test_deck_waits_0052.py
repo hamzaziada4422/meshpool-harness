@@ -31,14 +31,15 @@ def test_research_waits_for_most_pages_until_its_time_is_up(monkeypatch):
         assert sorted(f.result() for f in RL._until_quiet(futs, None)) == [0, 1, 2]
 
 
-def test_the_library_is_read_before_the_first_slide_is_drawn(monkeypatch):
-    built, sig = [], "s1"
+def test_the_library_is_read_before_the_first_slide_is_drawn(tmp_path, monkeypatch):
+    sig = "s1"
     monkeypatch.setattr(LX, "on", lambda: True)
     monkeypatch.setattr(LX, "_signature", lambda: sig)
     monkeypatch.setattr(LX, "_MEM", {})
-    monkeypatch.setattr(LX, "index", lambda: built.append(1) or LX._MEM.setdefault(sig, {}))
+    monkeypatch.setattr(LX, "_path", lambda sig: tmp_path / sig)
+    (tmp_path / sig).write_text(f'{{"version": {LX.VERSION}, "by": {{}}, "items": {{}}}}')      # read before, so quickly there
     LX.warm().join(5)
-    assert built == [1] and LX.warm() is None
+    assert sig in LX._MEM and LX.warm() is None
     monkeypatch.setattr(LX, "_signature", lambda: 1 / 0)
     assert LX.warm() is None                                    # never stops a build
 

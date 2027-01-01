@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import codecs
+import contextlib
 import errno
 import fnmatch
 import hashlib
@@ -1113,6 +1114,7 @@ class _Detached(Exception):
         self.sess = sess
 
 
+_CUT = re.compile(r"\n\.\.\. \[\d+ chars truncated")
 _INT_TEXT = re.compile(r"[+-]?\d+")
 _NUM_TEXT = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 
@@ -1680,25 +1682,63 @@ class Workspace:
     def _cap(self, text: str, label: str) -> str:
         text = _squeeze(clean(text))
         cap = self.max_tool_chars
-        if len(text) <= cap:
+        if len(text) <= min(cap, MAX_TOOL_CHARS):
             return text
-        head = tail = HEAD if cap >= MAX_TOOL_CHARS else max(250, int(cap * 0.375))
-        more = {"read": " Read the rest with read_file start/end.", "grep": " Narrow the pattern or the path.",
-                "glob": " Use a narrower pattern."}.get(label, "") if cap < MAX_TOOL_CHARS else ""
-        with _CAP_LOCK:                          # bash_many may run commands in threads (MH_PARALLEL_MANY)
-            self._n += 1
-            n = self._n
-        f = self.run_dir / f"out_{n:03d}_{label}.txt"
-        cut = len(text) - head - tail
+        if cap > MAX_TOOL_CHARS and not text.isascii() and (len(text) > cap or len(text.encode("utf-8")) > cap):
+            # Wide characters can take several tokens each: above the usual limit the room is counted in UTF-8 bytes.
+            room, keep = cap // 2, min(cap, len(text)) // 2
+            head = text[:keep].encode("utf-8")[:room].decode("utf-8", "ignore")
+            tail = text[-keep:].encode("utf-8")[-room:].decode("utf-8", "ignore")
+            cap = max(MAX_TOOL_CHARS, 2 * min(len(head), len(tail)))
+        path = self._save_output(text, label)
+        if cap <= MAX_TOOL_CHARS:
+            head = tail = HEAD if cap >= MAX_TOOL_CHARS else max(250, int(cap * 0.375))
+            more = {"read": " Read the rest with read_file start/end.", "grep": " Narrow the pattern or the path.",
+                    "glob": " Use a narrower pattern."}.get(label, "") if cap < MAX_TOOL_CHARS else ""
+            where = f"; read_file path={path.name} reads it; full output in {path}" if path else ""
+            return (text[:head] + f"\n... [{len(text) - head - tail} chars truncated{where}"
+                    f"{'.' + more if more else ''}] ...\n" + text[-tail:])
+        # Keep the saved file on the last line so hard context cuts preserve it ("full output in <path>]").
+        footer = (("" if text.endswith("\n") else "\n")
+                  + f"[read_file path={path.name} reads it; full output in {path}]") if path else ""
+        if len(text) <= cap:                     # nothing is missing: said, so that it is not read again
+            return text + footer.replace("[", "[nothing cut; ", 1)
+        keep = cap // 2
+        while True:
+            head, tail_start = keep, len(text) - keep
+            head -= int(bool(head) and text[head - 1:head + 1] == "\r\n")
+            tail_start += int(text[tail_start - 1:tail_start + 1] == "\r\n")
+            shown = head + int(text[head - 1:head] not in ("", "\n"))         # past the end of a line that is shown whole
+            start, end = text.count("\n", 0, shown) + 1, text.count("\n", 0, tail_start - 1) + 1
+            lines = f"; use start/end for lines {start}-{end}" if path and end > start else ""
+            notice = f"\n... [{tail_start - head} chars truncated{lines}] ...\n"
+            room = cap - len(notice) - len(footer)
+            if head + (len(text) - tail_start) <= room or not keep:
+                return text[:head] + notice + text[tail_start:] + footer
+            keep = max(0, room // 2)
+
+    def _save_output(self, text: str, label: str) -> Path | None:
         try:                                     # the task may delete .run (e.g. git clean): recreate it
-            f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(text, encoding="utf-8", errors="replace")
+            self.run_dir.mkdir(parents=True, exist_ok=True)
+            while True:
+                with _CAP_LOCK:                  # bash_many may run commands in threads (MH_PARALLEL_MANY)
+                    self._n += 1
+                    path = self.run_dir / f"out_{self._n:03d}_{label}.txt"
+                try:
+                    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                except FileExistsError:
+                    continue
+                break
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", errors="replace", newline="") as f:
+                    f.write(text)
+            except OSError:
+                with contextlib.suppress(OSError):
+                    path.unlink()
+                raise
         except OSError:
-            return text[:head] + f"\n... [{cut} chars truncated{'.' + more if more else ''}] ...\n" + text[-tail:]
-        # the path stays last before "]": sub-agents and reports cite the file by it ("full output in <path>]")
-        return (text[:head] + f"\n... [{cut} chars truncated; read_file path={f.name} reads it; full output in {f}"
-                f"{'.' + more if more else ''}] ...\n"
-                + text[-tail:])
+            return None
+        return path
 
     # -- container (unmounted) file access
     def _cpath(self, p: str) -> str:
@@ -1763,7 +1803,9 @@ class Workspace:
         if sum(len(x) + 8 for x in lines[s - 1:e]) > 20 * cap:
             # a big file (a log, a data dump): only the head and the tail are shown, so only those are numbered, and no
             # numbered copy of the whole file goes to the run folder (135 MB read whole: 3.8 s and a 152 MB copy)
-            keep = HEAD if cap >= MAX_TOOL_CHARS else max(250, int(cap * 0.375))
+            keep = max(250, int(cap * 0.375))
+            if not text.isascii():
+                keep = min(keep, HEAD)             # wide characters can take several tokens each
 
             def rows(idx):
                 out, n = [], 0
@@ -3179,7 +3221,8 @@ class Workspace:
             text = p.read_text(encoding="utf-8", errors="replace")
         except OSError:
             return
-        if len(text) <= self.max_tool_chars and len(str(out)) >= len(text):     # printed whole, not cut
+        # printed whole, not cut: just under the limit the notice about a cut is as long as what it left out
+        if len(text) <= self.max_tool_chars and len(str(out)) >= len(text) and not _CUT.search(str(out)):
             self.remember_text(p, text, "you printed it")
 
     def apply_patch(self, input, base=None):

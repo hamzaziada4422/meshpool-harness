@@ -1666,6 +1666,10 @@ def _shrink_args(messages: list, keep: int = 200) -> None:
             f["arguments"] = json.dumps(a, ensure_ascii=False)
 
 
+# Tools that share the workspace limit. Tools with their own output limits do not take a share.
+_SIZED = {"read_file", "grep", "glob", "bash", "bash_start", "bash_output", "shell", "run_tests", "trace"}
+
+
 def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images: int = 0) -> None:
     """Make the conversation fit: elide older tool outputs, keeping fewer recent ones verbatim until it is under
     `limit`, then shorten long tool-call arguments. hard (the endpoint said the request is over the model's context):
@@ -2847,12 +2851,20 @@ _WALK_SKIP = frozenset({".git", "node_modules", ".venv", "venv", "env", "__pycac
 
 
 def _recent_office(root, since: float, ext: str, cap: int = 20000) -> list:
-    """Office files (by extension) modified at or after `since` under root: one bounded walk that skips version
+    """The Office files with this extension changed at or after `since` under root, without the very large workbooks: the end check alone reads those."""
+    from meshpool_harness.end_time import others
+    return others(f for f in _office_walk(root, since, cap) if f.suffix.lower() == ext)
+
+
+def _office_walk(root, since: float, cap: int = 20000) -> list:
+    """Office files modified at or after `since` under root: one bounded walk that skips version
     control, dependency and build folders and stops after `cap` entries, so a pre-answer check never stalls a chat
-    rooted in a large folder (code review: five full rglob walks per answer). Cached per (root, since) for a turn."""
+    rooted in a large folder (code review: five full rglob walks per answer). Kept for two seconds under (root, since): chats that end together
+    share the store, so each reads it once and takes away nothing of another (1 Jan 2027: a KeyError ended 10 of 15 turns)."""
     key = (str(root), since)
     cache = _recent_office.__dict__.setdefault("cache", {})
-    if key not in cache or time.time() - cache[key][0] > 2:      # one answer's checks share a walk, never the next
+    got = cache.get(key)
+    if got is None or time.time() - got[0] > 2:                  # one answer's checks share a walk, never the next
         found, seen = [], 0
         for d, dirs, files in os.walk(str(root)):
             dirs[:] = [x for x in dirs if x not in _WALK_SKIP and not x.startswith(".")]
@@ -2868,16 +2880,25 @@ def _recent_office(root, since: float, ext: str, cap: int = 20000) -> list:
                     pass
             if seen >= cap:
                 break
-        cache.clear()
-        cache[key] = (time.time(), found)
-    from meshpool_harness.end_time import others
-    return others(f for f in cache[key][1] if f.suffix.lower() == ext)       # a very large workbook is read by the end check alone
+        got = cache[key] = (time.time(), found)
+        for k, old in list(cache.items()):
+            if got[0] - old[0] > 2:
+                cache.pop(k, None)
+    from meshpool_harness.turn_steps import mine
+    return mine(root, got[1])
+
+
+def _begin_clock(clock, root, since: float) -> None:
+    """The time for the last checks begins (end_time.Clock), with the documents of the turn."""
+    try:
+        clock.begin(_office_walk(root, since))
+    except Exception as _swx:  # noqa: BLE001 - without its limit the turn still ends, and its checks run
+        swallowed(_swx, "agent.core.begin_clock")
 
 
 def _changed_workbooks(root, since: float) -> list:
     """The workbooks changed since then, the very large ones with them."""
-    _recent_office(root, since, ".xlsx")
-    return [f for f in _recent_office.__dict__["cache"][str(root), since][1] if f.suffix.lower() in (".xlsx", ".xlsm")]
+    return [f for f in _office_walk(root, since) if f.suffix.lower() in (".xlsx", ".xlsm")]
 
 
 IMG_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
@@ -2934,7 +2955,11 @@ def _rename_generic_outputs(agent, since: float, pre: set) -> str:
             if str(p) in pre or not outname.is_generic(p.name) or p.name.lower() in asked or p.name.startswith("~$"):
                 continue
             dest, _n = outname.choose(p.parent, p.name, p.suffix, getattr(agent, "_asked_text", "") or "")
+            book = getattr(agent, "_book", None)
+            own = book is not None and book.owns(p)
             os.replace(p, dest)
+            if own:
+                book.wrote(dest)
             notes.append(f"{p.name} is now {dest.name}")
     except OSError as e:
         swallowed(e, "core.rename_generic_outputs")
@@ -3485,22 +3510,30 @@ def _check_figures(root, since: float, cp=None, messages=None) -> list:
         return []
 
 
-def _cache_formula_values(root, since: float, cp=None, notes: list | None = None) -> int:
+def _turn_books(root, since: float, cp=None) -> list:
+    """The workbooks this turn wrote: never one it only read."""
+    files = _recent_office(root, since, ".xlsx")
+    wrote = cp.turn_written() if cp is not None else None
+    if wrote is not None:
+        mine = {str((Path(cp.root) / r).resolve()) for r in wrote}
+        files = [f for f in files if str(Path(f).resolve()) in mine]
+    return files
+
+
+def _cache_formula_values(root, since: float, cp=None, notes: list | None = None, chat: dict | None = None) -> int:
     """Workbooks written or changed this turn whose formulas have no stored result (openpyxl writes none) get the
     results written in, calculated once by the kept LibreOffice: Quick Look, phones and mail show numbers, not blanks.
     Formulas and formatting stay as they are. Never stops a turn. `cp`, the chat's checkpoints: each rewrite is booked
     to the open turn, so Undo of the turn puts the file back as it was before the turn (the persona run: the rewrite
     came after the edit was booked, and Undo kept the file as "changed since"). `notes` gets a sentence for results
-    LibreOffice cannot calculate, which keep their value from before the turn (xl_keep.py)."""
+    LibreOffice cannot calculate, which keep their value from before the turn (xl_keep.py). `chat`: the files of the chat (xl_origin.of_agent), so
+    that in a new file only the sheets the turn made are tidied: one that stood in a file of the person keeps its page,
+    widths, fonts and charts."""
     n = 0
     try:
-        from meshpool_harness import xl_keep, xl_values
+        from meshpool_harness import xl_keep, xl_origin, xl_values
         from meshpool_harness.end_time import once_only
-        files = _recent_office(root, since, ".xlsx")
-        wrote = cp.turn_written() if cp is not None else None
-        if wrote is not None:                        # only what this turn wrote: never a workbook it only read
-            mine = {str((Path(cp.root) / r).resolve()) for r in wrote}
-            files = [f for f in files if str(Path(f).resolve()) in mine]
+        files = _turn_books(root, since, cp)
         for f in [f for f in _changed_workbooks(root, since) if once_only(f)][:6]:
             if xl_values.some_without_result(f):
                 from meshpool_harness import checks as _CK
@@ -3508,15 +3541,19 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
         for f in files[:6]:
             if f.name.startswith("~$"):
                 continue
+            mine = xl_origin.made(cp, f, **(chat or {}))
             with (cp.own_write(f) if cp is not None else contextlib.nullcontext()):
-                if xl_keep.made_this_turn(cp, f):       # a workbook the person had keeps its charts where they are
+                if xl_keep.made_this_turn(cp, f) and mine.sheets:
                     try:
                         from meshpool_harness import xl_charts
-                        xl_charts.free_charts(f)
-                        xl_charts.print_one_page_wide(f)
+                        xl_charts.free_charts(f, mine.sheets)
+                        xl_charts.print_one_page_wide(f, mine.sheets, mine.bare)
                     except Exception as _swx:  # noqa: BLE001 - the workbook stays as it was written
                         swallowed(_swx, "agent.core.free_charts")
+                xl_keep.link_ours(cp, f, **(chat or {}))
                 n += xl_values.fill(f, before=xl_keep.before_turn(cp, f), notes=notes)
+            if cp is not None:                        # so that a later turn knows its own sheets again
+                xl_origin.remember(cp, f, mine.sheets)
             if xl_values.missing_after_fill(f):       # still blank: said under the reply, never left out
                 try:
                     from meshpool_harness import checks as _CK
@@ -3792,7 +3829,10 @@ def _xlsx_changes(path, ops: list) -> tuple[list, list]:
         op = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell": "set_cell", "write_range": "set_range",
               "delete_row": "delete_rows", "remove_rows": "delete_rows", "append_row": "add_row", "clear": "clear_cell",
               "clear_range": "clear_cell", "create_sheet": "add_sheet", "remove_sheet": "delete_sheet", "insert_row": "insert_rows",
-              "number_format": "set_format", "set_number_format": "set_format", "format_cells": "set_format"}.get(op, op)
+              "number_format": "set_format", "set_number_format": "set_format", "format_cells": "set_format",
+              **{k: "insert_columns" for k in ("insert_column", "add_column", "add_columns", "insert_cols", "insert_col")},
+              **{k: "delete_columns" for k in ("delete_column", "remove_column", "remove_columns", "delete_cols", "delete_col")},
+              **{k: "add_like" for k in ("add_another", "add_scenario", "add_case", "add_segment", "add_facility", "add_product", "add_product_line")}}.get(op, op)
         sheet = o.get("sheet")
         try:
             if op == "set_cell":
@@ -3815,6 +3855,16 @@ def _xlsx_changes(path, ops: list) -> tuple[list, list]:
             elif op == "insert_rows":
                 n, r = int(o.get("count") or o.get("amount") or 1), o.get("row") or o.get("start") or o.get("idx") or "?"
                 parts.append(f"insert a row above row {r}" if n == 1 else f"insert {n} rows above row {r}")
+            elif op in ("insert_columns", "delete_columns"):
+                from meshpool_harness.xl_refs import columns_of
+                _, at, n = columns_of(o)
+                c, last = get_column_letter(at), get_column_letter(min(at + n - 1, 16384))
+                parts.append((f"insert a column before column {c}" if n == 1 else f"insert {n} columns before column {c}") if op == "insert_columns"
+                             else f"delete column {c}" if n == 1 else f"delete columns {c} to {last}")
+            elif op == "add_like":
+                given = [_cell_text(it.get("value")) for it in o.get("inputs") or [] if isinstance(it, dict)]
+                parts.append(f"add {_q(o.get('name'))} like {_q(o.get('like'))} everywhere it belongs"
+                             + (f", with the figures {', '.join(given[:6])}{' and more' if len(given) > 6 else ''}" if given else ""))
             elif op == "rename_sheet":
                 parts.append(f"rename the sheet {_q(sheet or 'the first one', 30)} to "
                              f"{_q(o.get('name') or o.get('title') or o.get('new_sheet'), 30)}")
@@ -5649,11 +5699,41 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         done = threading.Event()
         self._last_ev_at = time.time()
         threading.Thread(target=self._stall_watch, args=(done,), daemon=True, name="stall-watch").start()
+        from meshpool_harness import turn_steps as TS
+        shared = getattr(self, "_book_of", None)     # a sub-agent's steps are its chat's
+        book = self._book = shared or TS.begin(
+            self, key="" if getattr(self, "_is_grader", False) else str(getattr(self, "dir", "") or ""),
+            scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""), files=lambda: getattr(self.ws, "turn_files", ()))
+        if shared is None:
+            for bid, e in list((getattr(self.ws, "_bg", None) or {}).items()):
+                if e.get("end") is None:                 # started in an earlier turn and still at work
+                    book.begin("bg:" + bid, e.get("command"))
+                    book.goes_on("bg:" + bid, lambda e=e: e.get("end"))
+        from meshpool_harness import end_time as ET
+        here, clock = TS.NOW.set(book), ET.NOW.get()
         try:
             return self._turn_inner()
         finally:
+            TS.NOW.reset(here)
+            ET.NOW.set(clock)                        # a Stop of this turn is not the next check's
+            if shared is None:
+                book.close()
             done.set()
             self._stuck_model = ""                   # an escalated model lasts for one turn only
+
+    def _step_over(self, book, cid, name: str, args, out, ok: bool) -> None:
+        """A step that could write returned (turn_steps). A command that goes on in the background ends later."""
+        sid = T.exec_session_id(str(out)) if ok and name in ("exec_command", "write_stdin") else None
+        if name == "write_stdin" and isinstance(args, dict):
+            book.end(f"exec:{args.get('session_id')}") if sid is None else None
+        if name == "bash_start" and ok and getattr(self.ws, "_bg", None):
+            e = list(self.ws._bg.values())[-1]
+            book.goes_on(cid, lambda: e.get("end"))
+        elif name == "exec_command" and sid is not None:
+            book.begin(f"exec:{sid}", args)
+            book.end(cid)
+        else:
+            book.end(cid)
 
     def _status(self, text: str) -> None:
         """A plain status line for the chat's working line ("Researching: ..."), so the first minutes of a turn say what
@@ -6036,10 +6116,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             continue
                     self._at_last_answer(g)
                     if os.environ.get("MH_CACHE_FORMULAS", "1") != "0":     # any route that wrote a workbook; a no-op when none needs it
-                        kept: list = []
-                        self._end_step(lambda: _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None), kept), first=True)  # noqa: B023 - run at once
-                        for text in kept:
-                            self.emit({"type": "status", "text": text})
+                        self._no_results = {}
+                        self._fill_results(g, first=True)
                     unread = list(getattr(self, "_turn_unread", None) or [])
                     if unread and not g.get("unread_checked"):
                         g["unread_checked"] = True        # the line under the reply says it to the person
@@ -6236,6 +6314,16 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 step_out = []
                 edit_failed: list = []                   # the files whose edit failed in this step
                 held = False
+                from meshpool_harness.core import context as CTX
+                try:
+                    win = self._ctx_window()
+                except Interrupted:
+                    raise
+                except Exception as _swx:  # noqa: BLE001 - use the existing limit if the window is unavailable
+                    swallowed(_swx, "agent.core._turn")
+                else:
+                    count = sum((name := c["function"]["name"]) in _SIZED or name.startswith("mcp__") for c in calls)
+                    self.ws.max_tool_chars = CTX.agent_tool_chars(win, count)
                 for batch in _batches(calls):
                     self._check_stop()
                     # an edit in this step failed: a check, a commit or a deck may be built on it, so those wait. A look, or
@@ -6614,6 +6702,22 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except Exception:  # noqa: BLE001
             return False
 
+    def _sheets_made(self, path):
+        """The sheets of a workbook that this chat made (xl_origin.Made)."""
+        from meshpool_harness import xl_origin
+        return xl_origin.made(getattr(self, "checkpoint", None), path, **xl_origin.of_agent(self))
+
+    def _whose_sheets(self, name: str, path: str) -> dict:
+        """What the tools that draw a workbook or write in one need to know of its sheets (xl_origin.whose)."""
+        from meshpool_harness import xl_keep, xl_origin
+        cp, p = getattr(self, "checkpoint", None), Path(self.root) / os.path.expanduser(path)
+        if not p.is_file():
+            return {}
+        ours, theirs, unknown = xl_origin.whose(cp, p, **xl_origin.of_agent(self))
+        if name.endswith("write_cells"):
+            return {"_ours": ours}
+        return {"_made": ours if xl_keep.made_this_turn(cp, p) else [], "_theirs": theirs, "_unknown": unknown}      # tidied at the end: shown so
+
     def _said_words(self) -> str:
         """The person's messages, the latest first, with the lines that name their files."""
         from engines.forge.units import latest_first
@@ -6625,18 +6729,55 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         if getattr(self, "_end_clock", None) is None:
             self._end_clock = ET.Clock(lambda: bool(getattr(self, "_stop", False)))
             if begin and (t0 := getattr(self, "_turn_started", None)):      # a turn that ends without an answer: a stop, an error, a limit
-                self._end_clock.begin(_changed_workbooks(self.root, t0))
+                _begin_clock(self._end_clock, self.root, t0)
         return self._end_clock
 
     def _at_last_answer(self, g: dict) -> None:
         from meshpool_harness import end_time as ET
         ET.NOW.set(self._clock(False))
-        _recent_office.__dict__.pop("cache", None)             # the walk of a moment ago may be older than the file
-        self._end_clock.begin(_changed_workbooks(self.root, g.get("t0", 0)))
+        since = g.get("t0", 0)
+        _recent_office.__dict__.get("cache", {}).pop((str(self.root), since), None)      # the walk of a moment ago may be older than the file
+        _begin_clock(self._end_clock, self.root, since)
 
-    def _end_step(self, fn, default=None, first: bool = False):
+    def _fill_results(self, g: dict, first: bool = False) -> None:
+        """The results of the formulas, stored in the workbooks of the turn. Where the time ran out, _no_results holds the files and is tried again."""
+        from meshpool_harness import xl_origin
+        kept, since, cp = [], g.get("t0", 0), getattr(self, "checkpoint", None)
+        self._end_step(lambda: _cache_formula_values(self.root, since, cp, kept, xl_origin.of_agent(self)), first=first,
+                       cut=lambda: self._no_results.update({str(f): "" for f in _turn_books(self.root, since, cp)}))
+        for text in kept:
+            self.emit({"type": "status", "text": text})
+
+    def _results_missing(self, g: dict, lang: str = "en") -> str:
+        """The fill of the results was cut: it is made once more with the time that is left, and what then still has none is said in the answer."""
+        from meshpool_harness import checks as CK, filereply as FR, xl_values
+        if not self.__dict__.get("_no_results"):
+            return ""
+        self._no_results = {}
+        with contextlib.suppress(Interrupted):        # a Stop ends the turn at its next step: the answer is whole
+            self._fill_results(g)
+        for f in list(self._no_results):
+            if n := xl_values.without_result(f):
+                self._no_results[f] = FR.no_results(n, Path(f).name, lang)
+                CK.not_checked("workbook_values", FR.no_results(n, Path(f).name).rstrip("."), "", Path(f).name)
+        return " ".join(x for x in self._no_results.values() if x)
+
+    def _results_there(self, path) -> None:
+        """The app filled the results in after all, once the turn was over: the answer no longer says that they are missing."""
+        from meshpool_harness import checks as CK, xl_values
+        said = (self.__dict__.get("_no_results") or {}).get(str(path))
+        if not said or xl_values.without_result(path):
+            return
+        self._no_results.pop(str(path))
+        CK.passed("workbook_values", "the formula results", None, Path(path).name)
+        text = str(self.messages[-1].get("content") or "") if self.messages else ""
+        if said in text:
+            self.messages[-1]["content"] = re.sub(r" {2,}|\n{3,}", lambda m: m[0][:1 if m[0][0] == " " else 2], text.replace(said, "")).strip()
+            self.emit({"type": "reply_trim", "text": self.messages[-1]["content"]})
+
+    def _end_step(self, fn, default=None, first: bool = False, cut=None):
         """One check after the last answer, within the time the turn has for them; a Stop ends the turn here."""
-        out = self._clock().step(fn, default, first)
+        out = self._clock().step(fn, default, first, cut=cut)
         if self._end_clock.on:
             self._check_stop()
         return out
@@ -6663,6 +6804,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
                                                   own=getattr(getattr(self, "checkpoint", None), "own_write", None),
                                                   was=getattr(getattr(self, "checkpoint", None), "was", None),
+                                                  made=self._sheets_made,
                                                   read=lambda system, user, room: self._aux_complete(      # the slides against each other
                                                       system, user, getattr(self, "_turn_usage", None) or {"in": 0, "cached": 0, "out": 0, "calls": 0},
                                                       max_tokens=room, source="slides", limit=READ_SECONDS),
@@ -7361,6 +7503,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except Exception:  # noqa: BLE001 - without it, the time alone decides as before
             changed = None
         changed = {str(Path(root) / r) for r in changed} if changed is not None else None
+        from meshpool_harness.turn_steps import mine
         out = []
         try:
             for dp, dn, fn in os.walk(str(root)):
@@ -7370,7 +7513,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 for f in fn:
                     q = os.path.join(dp, f)
                     if f.lower().endswith(exts) and not f.startswith("~$") and q not in known \
-                            and os.path.getmtime(q) >= t0 - 1 and (changed is None or q in changed):
+                            and os.path.getmtime(q) >= t0 - 1 and (changed is None or q in changed) and mine(root, [q]):
                         out.append(q)
                 if len(out) >= 6:
                     break
@@ -7401,8 +7544,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     else:
                         cache[key] = Agent._clock(self).step(lambda: final_gate(  # noqa: B023 - run at once
                             f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None,  # noqa: B023
-                            attached(getattr(self, "messages", None) or [])),
-                            {"file": os.path.basename(f), "status": "not_run", "why": "the time for its check ran out"})
+                            attached(getattr(self, "messages", None) or []))) or {
+                            "file": os.path.basename(f), "status": "not_run", "why": "its check was stopped" if getattr(self, "_stop", False) else "the time for its check ran out"}
                 results.append(cache[key])
             except Exception as e:  # noqa: BLE001 - the gate never stops the receipt
                 swallowed(e, "agent.final_gate")
@@ -7999,6 +8142,27 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                 "usage": getattr(self, "_last_usage", None)})
         return reply, flag
 
+    def _add_step_effort(self, body: dict, base: str) -> None:
+        from types import SimpleNamespace
+        from meshpool_harness import providers as PV
+        from meshpool_harness.agent.compaction import _least_effort
+        from meshpool_harness.core import modelcaps as MC
+        from meshpool_harness.profiles import for_model
+        if isinstance(body.get("reasoning_effort"), MC.StepEffort):
+            body.pop("reasoning_effort")
+        if PV.wire_for(base) != "openai":
+            return
+        if ("reasoning_effort" in body or (self.effort or "").strip() or getattr(self, "_less_think", False)
+                or os.environ.get("MH_REASONING_EFFORT", "").strip() or not MC.step_effort(self.messages, "low")):
+            return
+        prof = for_model(self._body_model, os.environ.get("MH_PROFILE"))
+        caps = MC.resolve(base, body["model"], prof)
+        if (str(prof.get("reasoning_effort") or "").strip() or caps.step_effort_refused
+                or "reasoning_effort" in {*caps.refused, *MC.refused(base, body["model"])}):
+            return
+        if _least_effort(SimpleNamespace(base_url=base), body["model"]):
+            body["reasoning_effort"] = MC.StepEffort("low")
+
     def _chat_call_raw(self, turn: dict) -> tuple[dict, bool]:
         body = self._body()
         # The model's provider decides where the call goes (providers.py): the key endpoint in settings or the
@@ -8013,6 +8177,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             raise RuntimeError(f"No API key. Add MESHPOOL_API_KEY to {C.config_path()} or open Settings in the app.")
         if wire != "chatgpt" and PV.key_problem(key):
             raise RuntimeError(PV.key_problem(key))
+        step_effort = os.environ.get("MH_STEP_EFFORT", "0") == "1"  # Ask for low effort on routine tool steps after the main work is written.
         stream = wire == "chat" and os.environ.get("MH_STREAM", "1") != "0"
         self.emit({"type": "model_start"})
         resp, streamed, cleaned, shrunk, last = None, False, False, False, None
@@ -8081,6 +8246,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     if h.is_down() and not self._await_endpoint(h, base, key, body["model"]):
                         why = getattr(h, "last_why", "")         # what its last probe said (DNS, refused ...)
                         raise _EndpointDown("HTTP 0: the model endpoint did not come back" + (f" ({why})" if why else ""))
+                    if step_effort and ("step_effort", base, body["model"]) not in fixed:
+                        self._add_step_effort(body, base)
                     slot = h.acquire(self._check_stop, self.emit)
                     sent = True
                     resp, streamed = self._post_slotted(h, slot, base, key, body, stream)
@@ -8114,6 +8281,12 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 if sent:                                   # QA report: a failed request still counts as a call
                     usage.record_failed(body["model"], base=base, source=self._src(), task=task, reservation=res,
                                         why=msg[:120])
+                if step_effort:
+                    from meshpool_harness.core import modelcaps as MC
+                    if MC.drop_step_effort(body, msg, base, body["model"]):
+                        fixed.add(("step_effort", base, body["model"]))
+                        attempt -= 1
+                        continue
                 if isinstance(e, _EndpointDown):           # it already waited the whole recovery time
                     raise
                 if type(e).__name__ == "UsageLimit":
@@ -10654,9 +10827,11 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                    "diff": _rd(self._diff(name, args)) if name in ("edit", "write_file", "apply_patch") and not bad else ""})
         ok, denied, ci_note = True, False, ""
         cp = getattr(self, "checkpoint", None)          # the chat's checkpoints (journal mode); sub-agents have none
-        cp_ctx = cp.tool(name, args, read_only=name in READ_ONLY - WRITES_FILES or self._inspection(
-            name, raw if isinstance(raw, str) else json.dumps(raw))) if cp else None
+        looks = name in READ_ONLY - WRITES_FILES or self._inspection(name, raw if isinstance(raw, str) else json.dumps(raw))
+        cp_ctx = cp.tool(name, args, read_only=looks) if cp else None
         cp_on = False                                    # opened only once the call may run: never across an approval wait
+        book = None if looks or name in PLAN_MCP - {"mcp__meshpool_office__recalc_values"} else getattr(self, "_book", None)
+        booked = f"{id(self)}:{cid}:{time.time_ns()}"    # sub-agents share the book, and some models number their calls anew
         try:
             if bad:
                 raise bad
@@ -10672,6 +10847,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             if cp_ctx and allowed and not steer:
                 cp_ctx.__enter__()
                 cp_on = True
+            if book is not None and allowed and not steer and not bad:
+                book.begin(booked, args)
             if steer:
                 out, ok = steer, False
             elif not allowed and self._stop:
@@ -10731,6 +10908,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     sent = attached(self.messages) if name.endswith(("check_deck", "check_workbook")) else []
                     if sent:
                         args = {**args, "_sent": [str(f) for f in sent]}
+                if name.endswith(("view_output", "write_cells")) and str(args.get("path") or "").lower().endswith((".xlsx", ".xlsm")):
+                    args = {**args, **self._whose_sheets(name, str(args["path"]))}
                 with self._page_gate(name) as gate:
                     out, err = self._wait(self.mcp.call, name, {**args, "_gate": gate} if gate else args,
                                           on_stop=getattr(self.mcp, "abort_calls", None))
@@ -10878,6 +11057,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             from meshpool_harness.core.toolerr import describe
             out, ok = "ERROR: " + describe(e, name), False       # the full traceback goes to the incident log
         finally:
+            if book is not None:
+                self._step_over(book, booked, name, args, locals().get("out"), ok and not denied)
             if cp_on:
                 cp_ctx.__exit__(None, None, None)
                 if ok and not denied and (name == "bash_start" or (
@@ -10892,6 +11073,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             out += self._flake_note(self.ws.commands[-1], out, self._stuck_note) if _envn is None else _envn
         if ok and not denied and not bad and name in ("bash", "shell", "exec_command", "bash_many"):
             out += self._ci_after(name, args, t0)      # a push or workflow run: its GitHub Actions runs, waited for
+        if ok and not denied and (name == "office_task" or name.startswith("mcp__meshpool_office__")) and getattr(self, "_book", None):
+            self._book.saved(out)
         if cp_on and ok and not denied and "Call office_job_status with this id" in out:
             cp.window_open()                            # the engine goes on building: its files land later this turn
         out += self._lookup_note(name, args)

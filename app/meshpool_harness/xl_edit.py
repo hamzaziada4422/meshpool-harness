@@ -15,7 +15,7 @@ _CUR = rf"US\$|E£|[$€£¥₹₪₺]|(?:{_CODES})|ج\.م\.?|ر\.س\.?|د\.إ\.
 _NUM = r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+"
 _AMOUNT = re.compile(rf"(?P<open>\()?\s*(?P<s1>[-−+])?\s*(?P<cur>{_CUR})?\s*(?P<s2>[-−])?\s*(?P<num>{_NUM})\s*"
                      rf"(?P<tail>%|{_CUR})?\s*(?P<close>\))?")
-_EURO = re.compile(rf"\s*(?P<s>[-−])?\s*(?P<c1>€)?\s*(?P<n>\d{{1,3}}(?:\.\d{{3}})+,\d{{1,2}})\s*(?P<c2>€)?\s*")
+_EURO = re.compile(r"\s*(?P<s>[-−])?\s*(?P<c1>€)?\s*(?P<n>\d{1,3}(?:\.\d{3})+,\d{1,2})\s*(?P<c2>€)?\s*")
 _ISO = re.compile(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?)?")
 _DMY = re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})")
 _MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
@@ -236,12 +236,10 @@ def above(ws, cell):
     return ws._cells.get((cell.row - 1, cell.column)) if cell.row > 1 else None
 
 
-def put(ws, cell, value) -> None:
-    v, fmt = typed(value, cell, above(ws, cell))
-    cell.value = v
-    if fmt:
-        cell.number_format = fmt
-    make_room(ws, cell)
+def put(ws, cell, value) -> list:
+    """The value typed into the cell, read and shown the way this workbook is kept (xl_habits). What is to be said of it, as xl_habits.Note."""
+    from meshpool_harness import xl_habits
+    return xl_habits.put(ws, cell, value)
 
 
 # ------------------------------------------------------------------------------------------------ merged cells
@@ -266,13 +264,22 @@ def one_cell(ws, ref: str):
 
 
 # ------------------------------------------------------------------------------------------------ bold words in a cell
-def open_book(path, **kw):
+def open_book(path, light=None, **kw):
     """(workbook, keep): cells with words in several styles are read as plain text, so the edit sees ordinary values;
-    keep() puts the styled words back into those the edit did not change. Without it any edit made them all plain."""
+    keep() puts the styled words back into those the edit did not change. Without it any edit made them all plain.
+    light: what of a large workbook is left out of memory (xl_light.plan)."""
     from openpyxl import load_workbook
     from openpyxl.cell.rich_text import CellRichText
     kw.setdefault("keep_vba", str(path).lower().endswith(".xlsm"))                   # its macros stay
-    wb = load_workbook(str(path), rich_text=True, **kw)
+    if light is not None:
+        from meshpool_harness import xl_light
+        with open(path, "rb") as f:
+            wb = xl_light.load(f.read(), light, **kw)
+    else:
+        wb = load_workbook(str(path), rich_text=True, **kw)
+    if not kw.get("read_only"):
+        from meshpool_harness import xl_carry
+        xl_carry.remember(wb)                             # the saver sees by it which sheets got a new name
     held = []
     for ws in wb.worksheets:
         for c in ws._cells.values():
@@ -709,6 +716,24 @@ def list_for(ws, filled: dict, values: list):
     return _List(c0, c1, head, first, last, end + 1 if tab.totalsRowCount else 0, sure=len(ws.tables) == 1), tab
 
 
+def list_with(ws, values: list, row: int):
+    """The list that holds the line in `row`, which may be any of the sheet: the sheet is read down to the first total after that row, as if it
+    ended there. None: no list of lines this wide has it, as a total, a heading or a line under the totals, or it is an Excel table."""
+    filled = _values_by_row(ws)
+    usual, tab = list_for(ws, filled, values)
+    if tab is not None or usual is None or row not in filled or _is_total(ws, row, filled[row]):
+        return None
+    ends = [r for r in sorted(filled) if r > row and (r + 1 not in filled or _is_total(ws, r, filled[r]))][:12]
+    if usual.first <= row <= usual.last and not any(_is_total(ws, r, filled[r]) for r in ends if r <= usual.last):
+        return usual
+    for end in ends:
+        area = _find_list(ws, {r: cells for r, cells in filled.items() if r <= end}, values)
+        if area is not None and area.first <= row <= area.last:
+            area.over = 0 if area.tail else area.over     # the total of the group above it has nothing to do with the line
+            return area if area.block >= len(values) else None
+    return None
+
+
 def table_end(tab) -> int:
     from openpyxl.utils.cell import range_boundaries
     return range_boundaries(tab.ref)[3]
@@ -772,11 +797,11 @@ def _alike(ws, area, at: int, end: int, first: list, rows: list) -> int:
     return n
 
 
-def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=()) -> tuple[str, int, "Next | None"]:
+def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=(), area=None) -> tuple[str, int, "Next | None"]:
     """Add one line to the list on the sheet, where a person would: under its last line and above its total, with the
     look of the lines above it and its formulas filled down, counted by every total, name, chart and filter over the
     list. A total goes under the list, and so does any row with under=True. moved: (formula, row) -> that formula with
-    its references where the cells are now. coming: the lines to add right after this one. Returns (what was done, in words;
+    its references where the cells are now. area: the list it goes into, when a line of it was named. coming: the lines to add right after this one. Returns (what was done, in words;
     the row; the room made for those of them that go there too, or None)."""
     from openpyxl.utils import get_column_letter
     from openpyxl.utils.cell import range_boundaries
@@ -790,16 +815,16 @@ def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=()) 
         at = max(filled) + 1                              # a note, under everything
         put(ws, ws.cell(at, min(c for row in filled.values() for c in row)), lone)
         return f"note added to {ws.title} in row {at}", at, None
-    area, tab = list_for(ws, filled, values)
+    area, tab = (area, None) if area else list_for(ws, filled, values)
     if area is None:
+        from meshpool_harness.xl_habits import sentences
         at = max(filled, default=0) + 1
-        for j, v in enumerate(values):
-            if v is not None:
-                put(ws, ws.cell(at, 1 + j), v)
-        return f"row {at} added to {ws.title}", at, None
+        notes = [n for j, v in enumerate(values) if v is not None for n in put(ws, ws.cell(at, 1 + j), v)]
+        return "; ".join([f"row {at} added to {ws.title}", *sentences(notes)]), at, None
     from meshpool_harness.xl_below import sums_table
     from meshpool_harness.xl_ends import leave_out
     from meshpool_harness.xl_latest import show_latest
+    from meshpool_harness.xl_whole import CLOSED
     figure = any(isinstance(v, (int, float)) and not isinstance(v, bool) or isinstance(v, str) and not R._is_formula(v) and reads_as_figure(v) for v in values)
     own_total = sums_table(ws, tab, area, values) if tab else is_total_line(ws, values) or any(
         R._is_formula(v) and any(r2 and r2 > r1 >= area.first and c1 == c2 == get_column_letter(area.c0 + j)
@@ -823,7 +848,8 @@ def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=()) 
     said, more = [], 0
     shift = (busy or pressed or any(merged_at(ws, at, c) for c in span)) and not in_table
     if coming and not below and src and not in_table and (shift or at >= old_end):
-        more = _alike(ws, area, at, old_end, values, coming)
+        from meshpool_harness.xl_whole import in_one_block
+        more = in_one_block(ws, area.first, area.last, span, values, coming[:_alike(ws, area, at, old_end, values, coming)])
     if shift:
         said += R.shift_rows(wb, ws, at, 1 + more)[1]
         for r in range(at, at + 1 + more):
@@ -848,7 +874,7 @@ def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=()) 
     shown = show_latest(ws, latest, at)
     if area.over and not tab and figure and not _counts(ws, area.over, at):
         missed.append(f"the total in row {area.over} does not count it (if it should, put it in a row inserted above that total)")
-    if not tab and figure and not missed:
+    if not tab and figure and not [m for m in missed if not m.endswith(CLOSED)]:
         missed += leave_out(ws, filled, area, at, 1 + more if shift else 0)
     missed += [f"{k} ({v}) still shows the earlier line, not the new one" for k, v in first if not any(m.startswith(f"{k} ") for m in missed)]
     return ("; ".join([f"row {at}{text}"] + said + missed + shown), at,
@@ -878,6 +904,8 @@ def _count_in(wb, ws, area, at: int, span, more: int = 0, end: int = 0, coming=(
     still leaves it out, the cells that show the latest value of a column, those left on its first: (name, formula))."""
     last, cols, body = area.last, (area.c0, area.c1), set(range(area.first, area.last + 1))
     from meshpool_harness.xl_latest import single_refs, words_at
+    from meshpool_harness.xl_offers import grow
+    from meshpool_harness.xl_whole import Inside
     starts, totals = _starts(ws, area, span), {}
     groups, under = set(starts), {}
     for r in sorted({r for r, c in ws._cells if r > at + more and area.c0 <= c <= area.c1}):
@@ -889,7 +917,8 @@ def _count_in(wb, ws, area, at: int, span, more: int = 0, end: int = 0, coming=(
         if not any(isinstance(v, str) and not v.startswith("=") and _LATEST.search(v) for v in row.values()):
             starts |= {r1 for v in row.values() for s, _, r1, _, r2, _ in R.refs(getattr(v, "text", v) if not isinstance(v, (int, float)) else "")
                        if r2 == last and r1 <= last and (s is None or s.casefold() == ws.title.casefold())}
-    grown, left = R.grow_ranges(wb, ws, last, starts, cols, body | set(range(at, at + 1 + more)), 1 + more)
+    inside = Inside(ws, area.first, last, span, starts, range(at, at + 1 + more))
+    grown, left = R.grow_ranges(wb, ws, last, starts, cols, body | set(range(at, at + 1 + more)), 1 + more, inside=inside.whole)
     top = {r: row for r in range(1, area.head or area.first) if (row := _row_values(ws, r, span))}
     latest, sums, stay, first = single_refs(ws, area, at, groups, {**top, **under}, {r for r in top if is_total_name(top[r])} | set(totals))
     for r, row in {**{r: row for r, row in top.items() if is_total_name(row) or any("+" in str(v) for v in row.values())}, **totals}.items():
@@ -902,7 +931,9 @@ def _count_in(wb, ws, area, at: int, span, more: int = 0, end: int = 0, coming=(
             if longer != v:
                 ws._cells[(r, c)].value = longer
                 grown += 1
-    said = [f"{ref} ({text[:60]}) does not include it" for ref, text in left[:3]]
+    filled = {c: [getattr(ws._cells.get((at, c)), "value", None), *(w[c - area.c0] if c - area.c0 < len(w) else None for w in coming[:more])] for c in span}
+    offers = grow(wb, ws, last, starts, {c: next((i for i, v in enumerate(vs) if v in (None, "")), more + 1) for c, vs in filled.items()})
+    said = offers + [f"{ref} ({text[:60]}) does not include it" for ref, text in left[:3]] + inside.said(last, at + more)
     if totals and area.tail:
         said += _left_out(ws, at, min(totals), [c for c in span if (min(totals), c) not in latest + stay])
     said += [_NOT_COUNTED.format(ws._cells[k].coordinate, ws._cells[k].value) for k in stay if getattr(ws._cells.get((at, k[1])), "value", None) not in (None, "")]
@@ -994,8 +1025,10 @@ def _goes_down(ws, area, src: int, c: int) -> bool:
 
 def _write(ws, area, at: int, values: list, src, old_end: int, moved=None) -> list[str]:
     """Write the values and fill the worked-out columns down. Returns what to say of one that was left empty."""
-    from openpyxl.formula.translate import Translator
-    said = []
+    from meshpool_harness import xl_habits
+    from meshpool_harness.xl_whole import filled_down
+    said, notes = [], []
+    values = xl_habits.block([values])[0]
     for j in range(max(len(values), area.c1 - area.c0 + 1)):
         c = area.c0 + j
         v = values[j] if j < len(values) else None
@@ -1008,7 +1041,7 @@ def _write(ws, area, at: int, values: list, src, old_end: int, moved=None) -> li
             if not _goes_down(ws, area, src, c):
                 said.append(f"{_letter(c)}{at} is left empty, as {up.coordinate} ({up_v:.60}) only reads earlier rows")
             else:
-                ws.cell(at, c).value = Translator(up_v, up.coordinate).translate_formula(ws.cell(at, c).coordinate)
+                ws.cell(at, c).value = filled_down(ws, area.first, src, c, ws.cell(at, c).coordinate)
             continue
         if v is None:
             continue
@@ -1017,19 +1050,16 @@ def _write(ws, area, at: int, values: list, src, old_end: int, moved=None) -> li
             if moved is not None:
                 v = moved(v, at)
             elif R._is_formula(up_v) and v.replace(" ", "") == up_v.replace(" ", ""):           # the line above, copied as it was
-                v = Translator(up_v, up.coordinate).translate_formula(cell.coordinate)
+                v = filled_down(ws, area.first, src, c, cell.coordinate)
             elif old_end != at and not any(r1 == at for s, _, r1, _, _, _ in R.refs(v) if s is None):
                 v = re.sub(rf"(?<![\w.!'\"$])(\$?[A-Za-z]{{1,3}}){old_end}(?![\w(.!])", rf"\g<1>{at}", v)   # the row it was thought to land in
             cell.value = v
             continue
-        if isinstance(v, str) and v.strip().endswith(("%", "٪")) and "%" not in cell.number_format and reads_as_figure(v):
+        rate = isinstance(v, str) and v.strip().endswith(("%", "٪")) and "%" not in cell.number_format and reads_as_figure(v)
+        if rate and not xl_habits.in_hundreds(ws, cell, up):
             cell.number_format = "General"                # a rate among amounts is not $0.14
-        new, fmt = typed(v, cell, up)
-        cell.value = new
-        if fmt:
-            cell.number_format = fmt
-        make_room(ws, cell)
-    return said
+        notes += xl_habits.into_list(ws, cell, v, up)
+    return said + xl_habits.sentences(notes)
 
 
 # ------------------------------------------------------------------------------------------------ column widths
@@ -1071,8 +1101,128 @@ def widths_now(ws) -> dict:
     return fit_widths(ws)
 
 
+# ------------------------------------------------------------------------------------------------ the look of a written cell
+def _kind(v) -> str:
+    v = getattr(v, "text", v)                             # the formula of an array
+    if isinstance(v, str):
+        return "formula" if v.startswith("=") else "text"
+    return "yes or no" if isinstance(v, bool) else "number" if isinstance(v, (int, float)) else "day"
+
+
+def read_as(v, fmt: str):
+    """(the number a reader takes the figure for in this format, as text, as a value). The value is None when that can't be told, and for a date."""
+    from decimal import ROUND_HALF_UP, Decimal
+    fmt = str(fmt or "General")
+    if fmt in ("General", "@") or _bare(fmt).strip().casefold() == "general":
+        return f"{v:g}", v
+    if _is_date_format(fmt):
+        return "a date", None
+    secs = re.findall(r'(?:"[^"]*"|\\.|\[[^\]]*\]|[^;"\\])+|(?<=;)(?=;|$)', fmt)
+    whole = next(iter([secs[1]] if v < 0 and len(secs) > 1 else [secs[2]] if v == 0 and len(secs) > 2 else secs), "")
+    sec = _bare(whole)
+    if re.search(r"\[[<>=]", fmt) or re.search(r"[0#?]\s*/|[eE][+-]", sec) or not whole:
+        return "nothing" if not whole else "another number", None
+    if not re.search(r"[0#?]", sec):
+        return (re.sub(r'["\\_*]', "", whole).strip() or "nothing"), (0 if v == 0 else None)
+    places = len(m[1]) if (m := re.search(r"\.([0#?]+)", sec)) else 0
+    by = Decimal(100) ** sec.count("%") / Decimal(1000) ** len(re.search(r"[0#?.](,*)[^0#?.,]*$", sec)[1] if re.search(r"[0#?.](,*)[^0#?.,]*$", sec) else "")
+    got = (abs(Decimal(repr(v))) * by).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP)
+    minus = v < 0 and (len(secs) < 2 or bool(re.search(r"[-−(]", whole)))          # "#,##0;[Red]#,##0" shows -75 as 75
+    return ("-" if minus and got else "") + f"{got:,}" + "%" * sec.count("%"), float(got / by) * (-1 if minus else 1)
+
+
+def _right(v, fmt: str) -> int:
+    """2: the format shows the figure as it is. 1: rounded, by so little that it is the same figure. 0: as another one."""
+    got = read_as(v, fmt)[1]
+    if got is None:
+        return 0
+    off = abs(got - v) / max(abs(v), 1e-300)
+    return 2 if off < 1e-9 else 1 if off <= (.05 if "%" in _bare(fmt) else .005) else 0
+
+
+def misread(cell) -> str:
+    """What a cell shows where that isn't the figure in it: "1,235 for 1234.567"; "" when it is, or when that can't be told."""
+    v, fmt = cell.value, cell.number_format
+    if _kind(v) != "number":
+        return ""
+    said, got = read_as(v, fmt)
+    if said == "another number" or got is not None and abs(got - v) <= 1e-5 * abs(v) and not ("%" in _bare(fmt) and abs(v) >= 2):
+        return ""
+    return f"{said} for {v}"
+
+
+def _look_of(c) -> tuple:
+    wb, at = c.parent.parent, c._style
+    return (wb._fonts[at.fontId], wb._fills[at.fillId])
+
+
+def _style_of(c) -> tuple:
+    return (*_look_of(c), c.number_format)
+
+
+def _is_year(v) -> bool:
+    return _kind(v) == "day" or isinstance(v, int) and not isinstance(v, bool) and 1900 <= v <= 2100
+
+
+def like_neighbour(ws, cell, shown: str = "", percent: bool = False) -> None:
+    """An empty cell nobody gave a look takes that of the cell above or below with a value of the same kind, else of one in its row, else that of
+    its row or column, if they have one. A heading, a total and a row that looks otherwise are no model for it. A number format is taken only
+    when it shows the figure as what it is. shown: the format of the text that was typed; percent: it had a percent sign."""
+    from copy import copy
+    from openpyxl.utils import get_column_letter
+    from meshpool_harness import xl_habits as H, xl_refs as R
+    r, c, v, kind = cell.row, cell.column, cell.value, _kind(cell.value)
+
+    def at(y, x):
+        got = ws._cells.get((y, x)) if y > 0 and x > 0 else None
+        return got if getattr(got, "value", None) is not None else None
+
+    def total(y):
+        return _is_total(ws, y, {x: got.value for x in range(1, c + 60) if (got := at(y, x)) is not None})
+    row = [x for k in range(1, 4) for x in (at(r, c - k), at(r, c + k)) if x is not None]
+    side = next((x for x in row if _kind(x.value) == kind), None)
+
+    def no_model(x) -> bool:
+        over, by = at(x.row - 1, c), at(x.row, side.column) if side is not None else None
+        if by is not None and _style_of(by) == _style_of(x) != _style_of(side):
+            return True                                   # the other row looks one way, this one another
+        if x.row < r:
+            if _is_year(x.value) and not (over is not None and _is_year(over.value)) and (not _is_year(v) or any(n is not None and _is_year(n.value) for n in (at(x.row, c - 1), at(x.row, c + 1)))):
+                return True                               # 2026 over the figures of 2026
+            if over is None or kind != "text" and _kind(over.value) == "text" and _look_of(over) == _look_of(x):
+                body = [b for b in (at(r + 1, c), side) if b is not None and _kind(b.value) == kind]
+                if x.font.b or x.fill.fill_type or any(_look_of(b) != _look_of(x) for b in body):
+                    return True
+        return total(x.row) and not total(r)
+    src = next((x for x in (at(r - 1, c), at(r + 1, c)) if x is not None and _kind(x.value) == kind and not no_model(x)), None)
+    across = src is None
+    src = src or side
+    if src is not None:
+        R.copy_style(src, cell)
+    else:
+        dims = (ws.row_dimensions[r] if r in ws.row_dimensions else None, ws.column_dimensions[get_column_letter(c)] if get_column_letter(c) in ws.column_dimensions else None)
+        if dim := next((d for d in dims if d is not None and d.has_style), None):
+            cell._style = copy(dim._style)
+    if kind in ("text", "yes or no"):
+        return
+    own, cell.number_format = cell.number_format, "General"
+    runs_on = bool(H._model(ws, cell))                    # the row is one thing in several periods: then what stands beside it says how it is shown
+
+    def fits(fmt: str, beside: bool) -> bool:
+        if _is_date_format(fmt) or fmt == "@":
+            return kind == "day" and fmt != "@" or kind == "formula" and not beside
+        return kind != "day" and (not beside or runs_on or not re.search(r'%|,(?![#0?])|["xX]', fmt))
+    fmts = [f for f, beside in ((own, across), *((x.number_format, True) for x in row if _kind(x.value) in ("number", "formula", "day"))) if f and fits(f, beside)]
+    if kind != "number":
+        cell.number_format = shown or next(iter(fmts), "General")
+        return
+    fmts = [f for f in (shown, *fmts) if f and ("%" not in _bare(f) or abs(v) <= 1 or percent)]
+    more = [f.replace("0%", to) for f in fmts if re.search(r"(?<![.0])0%", f) for to in ("0.0%", "0.00%")]
+    cell.number_format = next((f for n in (2, 1) for f in (fmts + more if n == 2 else fmts) if _right(v, f) == n), "General")
+
+
 def refit(ws, before: dict | None) -> None:
-    """Give a sheet meshpool made widths that fit its words. before: widths_now() from before the write; a column whose
+    """Give a sheet meshpool made widths that fit its words. before: widths_now() from before the write, {} for a sheet of the person; a column whose
     width is not that one was set on purpose and stays. None: a new sheet, every column is fitted."""
     if before is None:                                    # and it prints on pages as wide as it is, not cut in two
         from openpyxl.worksheet.properties import PageSetupProperties

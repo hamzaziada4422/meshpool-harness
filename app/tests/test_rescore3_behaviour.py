@@ -170,7 +170,11 @@ FAKE_WRITER = FAKE_ACP.replace('''    elif meth == "session/prompt":''', '''    
         wb = openpyxl.Workbook(); ws = wb.active
         ws.append(["Room", "Area"]); ws.append(["Kitchen", 14]); ws.append(["Hall", 10])
         ws.append(["Total", "=SUM(B2:B3)"])
-        wb.save(os.environ["FAKE_WRITE"])
+        step = {"toolCallId": "w1", "title": "python make.py", "kind": "execute"}
+        for kind, status in (("tool_call", "in_progress"), ("tool_call_update", "completed")):
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": dict(step, sessionUpdate=kind, status=status)}})
+            if kind == "tool_call":
+                wb.save(os.environ["FAKE_WRITE"])
         send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": {
             "sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Made room-summary.xlsx."}}}})
         send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})

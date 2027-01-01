@@ -58,6 +58,7 @@ from engines.sheets.graph import is_check, letters, verdict
 from engines.sheets.shake import Machine
 from engines.sheets.trace import Tracer, figure, key_of, place
 from meshpool_harness import xl_cells as XC
+from meshpool_harness.xl_moved import CHANCE, alike, change, check_cells, moved_by, number, points_of
 
 
 # ---------------------------------------------------------------- recalculation
@@ -423,16 +424,6 @@ def count(n, word):
     return f"{n:,} {word}{'' if n == 1 else 's'}"
 
 
-def points_of(d):
-    d = round(100 * d, 1 if abs(d) >= 0.001 else 3)
-    return f"{d:+g} point{'' if abs(d) == 1 else 's'}"
-
-
-def moved_by(d):
-    """How far a result moves, in words."""
-    return "from nothing" if math.isinf(d) else f"{d:+.1%}" if abs(d) < 10 else f"{1 + d:,.0f} times" if d > 0 else f"{d:+,.0%}"
-
-
 # ---------------------------------------------------------------- map
 def _timeline(b, sheet):
     """"row 1: 2026 to 2030 (5 columns)": the longest line of periods on a sheet, or ""."""
@@ -758,34 +749,11 @@ def cmd_trace(a):
 
 
 # ---------------------------------------------------------------- comparing two workbooks
-CHANCE = re.compile(r"(?i)\b(RAND|RANDBETWEEN|RANDARRAY|NOW)\s*\(")
 CHANCE_IN = re.compile(CHANCE.pattern.encode())
-
-
-def alike(x, y):
-    """The same value: 10 and 10.0 are, 10 and the text "10", or TRUE and 1, are not; the last digits of a calculation don't count."""
-    if number(x) and number(y):
-        return math.isclose(x, y, rel_tol=1e-9, abs_tol=1e-9)
-    if number(x) or number(y) or isinstance(x, bool) or isinstance(y, bool):
-        return x is y
-    return x == y
-
-
-def number(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def said(v, fmt=""):
     return "nothing" if v is None or v == "" else figure(v, fmt)
-
-
-def change(x, y, fmt=""):
-    """" +4.2%", or the difference where a share says nothing. A result that is itself a percentage moves by points: 15.3% to 13.1% is -2.2 points."""
-    if number(x) and number(y) and "%" in str(fmt or ""):
-        return points_of(y - x)
-    if not number(x) or not number(y) or not x:
-        return ""
-    return moved_by((y - x) / abs(x))
 
 
 def size(x, y):
@@ -827,8 +795,7 @@ def show(lines):
 
 def failing(b):
     """The checks of a workbook that don't hold, and how many there are."""
-    checks = {s for s in b.sheets if W._has(s, W.CHECK)}
-    seen = [x for x in b.formulas if is_check(x) and (x.sheet in checks or W._has(b.name(x), W.CHECK)) and verdict(x.v) is not None]
+    seen = check_cells(b)
     return {x.key for x in seen if verdict(x.v) is False}, len(seen)
 
 

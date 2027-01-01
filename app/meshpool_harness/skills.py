@@ -301,7 +301,7 @@ for _name, _old in {
     "interview-plan": {"6c7acd16d0f84a7129e7443b08ff390c247aad8c3bf934bd86fe2ac14ae46bba"},
     "invoice-quote": {"81073b2b4c9c266a3afaebfb83c16ecadaab0277215d0c79eb610b569a95b354"},
     "make-chart": {"7d213e67705adf78a23f6ead8d2247b7427f58ce3af3a74135ac06f8325bb2a0"},
-    "office-edit-helpers": {"04c750ddffc784441e8a159525016263531e7b7e65aa2b4c1eacb4fa84028d94", "5d66730b812c2a9ad20ccbe35ddf2007217d682430a85eca6ee1af5bd3308283"},
+    "office-edit-helpers": {"d19115aa069c1f79b17fbb3bbd936df32ea5c45b9cc3a7cbea19b423e49fb6ed", "04c750ddffc784441e8a159525016263531e7b7e65aa2b4c1eacb4fa84028d94", "5d66730b812c2a9ad20ccbe35ddf2007217d682430a85eca6ee1af5bd3308283"},
     "pivot-table": {"0d8fcb3680f9cd3bc4291bb214a9a2eb7f4d0877a40096b4bc9d74b22cfd611c"},
     "prioritise-roadmap": {"f3fda6bff5efabece7acdd326474a090f9143e0d53b318b446be89674206408c"},
     "project-plan": {"8d90b89edf6a9e7813ade6a8031c02f801bea81b70412d1e762ce0bbb0d3ce2d"},

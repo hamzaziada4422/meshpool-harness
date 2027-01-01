@@ -65,7 +65,7 @@ async function micSend(r) {
   r.wait ||= 90000 + (Date.now() - r.t0);    // a long recording has as long at the second try
   const late = setTimeout(() => r.stop.abort(), r.wait);
   let text = null;
-  try { text = String((await api("/api/speech/transcribe", {method: "POST", body: sound, headers: {"Content-Type": sound.type || "audio/webm"}, signal: r.stop.signal})).text || "").trim(); }
+  try { text = String((await api("/api/speech/transcribe", {method: "POST", body: sound, headers: {"Content-Type": sound.type || "audio/webm", "x-meshpool-chat": r.chat}, signal: r.stop.signal})).text || "").trim(); }
   catch (e) { /* said below, with the recording still here to try again */ }
   clearTimeout(late);
   if (r.gone) return;

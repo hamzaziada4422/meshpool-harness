@@ -175,10 +175,11 @@ def _screenshot_page(launch, url: str, out_file: Path, width: int, full: bool = 
         browser.close()
 
 
-def _as_finished(p: Path, tmp: Path) -> Path:
+def _as_finished(p: Path, tmp: Path, made=()) -> Path:
     """A workbook as it stands when the turn is over: xl_charts sets a sheet without a page set-up to one page wide then, and the look
-    before that showed a table cut over three pages, to be "fixed" (covenant case, 26 Dec 2026). On a copy; the file stays as it is."""
-    if p.suffix.lower() != ".xlsx":
+    before that showed a table cut over three pages, to be "fixed" (covenant case, 26 Dec 2026). On a copy; the file stays as it is.
+    made: the sheets the turn made (xl_origin.py); any other is drawn as it stands, which is how it stays."""
+    if p.suffix.lower() != ".xlsx" or not made:
         return p
     import shutil
 
@@ -187,15 +188,15 @@ def _as_finished(p: Path, tmp: Path) -> Path:
     copy.parent.mkdir()
     try:
         shutil.copyfile(p, copy)
-        xl_charts.free_charts(copy)
-        xl_charts.print_one_page_wide(copy)
+        xl_charts.free_charts(copy, made)
+        xl_charts.print_one_page_wide(copy, made, None)
     except Exception as e:  # noqa: BLE001 - then it is drawn as it is
         swallowed(e, "view._as_finished")
         return p
     return copy
 
 
-def render(path: str, pages=None, out_dir: Path | None = None, launch=None, width: int = 1280) -> dict:
+def render(path: str, pages=None, out_dir: Path | None = None, launch=None, width: int = 1280, made=()) -> dict:
     p = Path(path).expanduser()
     if not p.is_absolute():
         import os
@@ -232,7 +233,7 @@ def render(path: str, pages=None, out_dir: Path | None = None, launch=None, widt
     elif k == "office":
         from engines.forge.common import soffice_convert
         with tempfile.TemporaryDirectory() as tmp:
-            pdf = soffice_convert(str(_as_finished(p, Path(tmp))), "pdf", tmp)
+            pdf = soffice_convert(str(_as_finished(p, Path(tmp), made)), "pdf", tmp)
             if p.suffix.lower() in DECK and not pages and _pdf_n(pdf) > MAX_PAGES:
                 shots, notes = _deck_sheets(pdf, out, stem)
             else:

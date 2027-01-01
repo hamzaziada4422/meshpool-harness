@@ -54,9 +54,10 @@ def _engines() -> None:
 
 
 def changed(root, since: float, limit: int = 12) -> list[str]:
-    """The office files under root written or changed since `since` (project-relative, newest first)."""
+    """The office files under root that the turn wrote or changed since `since` (project-relative, newest first)."""
     from meshpool_harness.agent.goal import office_files
-    return [r for r in office_files(root, since, limit) if r.lower().endswith(OFFICE)]
+    from meshpool_harness.turn_steps import mine
+    return mine(root, [r for r in office_files(root, since, 10_000) if r.lower().endswith(OFFICE)][:200])[:limit]
 
 
 ONLY_TOLD = ("P42", "P43")        # two slides that do not agree may speak of two shops, or show what their words do not say: the person is told, the deck does not go back
@@ -162,7 +163,9 @@ LOOK_SECONDS = 45.0                               # of it for the logic and what
 LATE = "the logic of every formula: the time for it ran out"
 OVER = "the results and the logic of every formula: the time for them ran out"
 HUGE = "the results and the logic of every formula: too many cells"
-_IN_PART = (LARGE, LATE, OVER, HUGE)
+STOPPED = {x: x.partition(":")[0] + ": it was stopped" for x in (LATE, OVER)}         # after Stop no time ran out
+_CUT = {*STOPPED, *STOPPED.values()}
+_IN_PART = (LARGE, HUGE, *sorted(_CUT))
 
 
 def _light(p: Path, ext: str, out: dict) -> int:
@@ -200,6 +203,12 @@ def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
     out["fails"] = asked_for.once(out["fails"])
     if light and p.suffix.lower() == ".docx":
         out["fails"] += [_fail(x["rule"], x["message"], n=x["n"]) for x in asked_for.table_totals(str(p))]
+        from engines.sheets.typed_totals import figure
+        twice = " ".join(x["message"] for x in out["fails"] if x["rule"] == "asked:total")
+        for name, head, total, run in asked_for.unlike_totals(str(p)):
+            if f" is {total:,g}, " not in twice:
+                out["tell"].append(_question("totals:sum_typed", "typed total unlike its lines", [f"{name} ({head})" if head else name],
+                                             f"it says {figure(total)}, and the lines above it add up to {figure(run)}, a difference of {figure(abs(total - run))}", sums=[("", total, run)]))
 
 
 _AGREE = "that the slides agree with each other"
@@ -289,14 +298,17 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
     _engines()
     p, looked = Path(root) / rel, {} if looked is None else looked
     if p.suffix.lower() not in (".xlsx", ".xlsm"):
-        return _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked)
+        return _bare(_check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked))
     state = _state(p)
     if rel not in looked or looked[rel][0] != state:
         from meshpool_harness.checks import stage
         stage(f"Checking {p.name}")                         # the chat's working line: the file is there to open meanwhile
         began, spent = time.monotonic(), looked.get("seconds", 0.0)
         out = _in_time(lambda out: _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked, out), _blank(p, rel, light), max(CHECK_SECONDS - spent, AGAIN_SECONDS))
-        took = time.monotonic() - began
+        _proved_before(p, rel, out, looked)
+        if set(_IN_PART) & set(out["unchecked"]):
+            out["large"] = end_time.large(p)            # else the time ran out for another reason: a slow computer, a slow LibreOffice
+        out, took = _bare(out), time.monotonic() - began
         looked["seconds"] = spent + took
         if (clock := end_time.NOW.get()) is not None:
             clock.spent(took)
@@ -326,23 +338,64 @@ def _in_time(check, out: dict, seconds: float) -> dict:
     if end_time.apart(run, seconds, clock.over if clock is not None else lambda: False)[0]:
         return out
     got = {k: list(v) if isinstance(v, list) else v for k, v in out.items() if k != "results"}
-    got["unchecked"] = [u for u in got["unchecked"] if u not in _IN_PART] + [LATE if out.get("results") else OVER]
+    cut = LATE if out.get("results") else OVER
+    got["unchecked"] = [u for u in got["unchecked"] if u not in _IN_PART] + [STOPPED[cut] if clock is not None and clock.over() else cut]
     return _levels(got)
 
 
 def _levels(out: dict) -> dict:
     out.pop("results", None)
     out["unchecked"] = list(dict.fromkeys(out["unchecked"]))
-    out["fails"], out["tell"] = ([{**{k: v for k, v in x.items() if k != "cells"}, "level": level(x)} for x in out[q]] for q in ("fails", "tell"))
+    out["fails"], out["tell"] = ([{**x, "level": level(x)} for x in out[q]] for q in ("fails", "tell"))
     return out
+
+
+def _bare(out: dict) -> dict:
+    """What a look found, without what only the looks of the same turn need."""
+    for q in ("fails", "tell"):
+        out[q] = [{k: v for k, v in x.items() if k != "cells"} for x in out[q]]
+    return out
+
+
+def _proved_before(p: Path, rel: str, out: dict, looked: dict) -> None:
+    """The faults an earlier look of this turn proved stay told when this look was cut and nothing they rest on has changed since: a slip the first
+    look had sent back was followed by "No fault was found in the rest", because the second look was cut (1 Jan 2027)."""
+    from engines.sheets.still import standing
+    proved = looked.setdefault("proved", {})
+    was, had = proved.get(rel) or (b"", [])
+    if had and _CUT & set(out["unchecked"]):
+        clock = end_time.NOW.get()
+        known = {(x["rule"], x.get("where") or x["message"]) for q in ("fails", "tell") for x in out[q]}
+        had = [(q, x) for q, x in had if (x["rule"], x.get("where") or x["message"]) not in known]
+        try:
+            kept, moved = end_time.apart(lambda: standing(was, p, [(_cells_of(x), bool((x.get("fix") or {}).get("formula"))) for _, x in had]), min(AGAIN_SECONDS, max(clock.left(), 1.0) if clock else AGAIN_SECONDS),
+                                         clock.over if clock else lambda: False)[1] or ([], True)
+        except Exception as e:  # noqa: BLE001 - what can't be compared is not claimed; the answer says what was not tested
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "office_finish.proved_before")
+            kept, moved = [], True
+        for q, x in (had[i] for i in kept):             # another figure may have changed: what the repair does to the results is then not known
+            out[q].append({k: v for k, v in x.items() if not moved or k not in ("effect", "effect_why", "pct", "weight", "amount")})
+    faults = [(q, dict(x)) for q in ("fails", "tell") for x in out[q] if x["level"] == "fault" and _cells_of(x)]
+    proved[rel] = (p.read_bytes() if faults else b"", faults)
+
+
+def _cells_of(x: dict) -> list:
+    """The cells a finding is about, with their sheet; of one that only says them, those its words name."""
+    from meshpool_harness.filereply import _cells_in
+    at = [x["where"]] if x.get("where") else []
+    return list(dict.fromkeys([*at, *(x.get("cells") or ([] if at else [f"{s}!{c}" for s, c, _ in _cells_in(x["message"]) if s]))]))
 
 
 def _huge(p: Path, out: dict) -> None:
     """A workbook with too many cells to open here: whether Excel opens it, and the error values it was saved with."""
     from engines.forge.ooxml_check import check
     from engines.forge.tools import _problem_words
+    from engines.sheets.graph import formatted_in
     from meshpool_harness.xl_values import saved_errors
     out["unchecked"].append(HUGE)
+    if only := formatted_in(p):
+        out["formatted"] = only                             # too many with the empty ones, not with what is filled in
     for x in check(str(p)).get("problems") or []:
         out["fails"].append(_fail(x.get("check") or "opens", _problem_words(x)))
     if out["fails"]:
@@ -364,7 +417,6 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
             _huge(p, out)
         elif light:
             formulas = _light(p, ext, out)
-            out["results"] = True
             if ext == ".pptx" and not out["fails"]:
                 _broken_pages(p, out, bool(render), sent, was, bool(there))
             if formulas > EDIT_FORMULAS and _before(p, sent, was, there) != b"":
@@ -372,6 +424,7 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
             elif ext in (".xlsx", ".xlsm") and not any(x["rule"] in ("opens", "zip", "xml_syntax") for x in out["fails"]):
                 from engines.forge.validate_xlsx import validate
                 old, broken = _before(p, sent, was, there), validate(str(p)).get("failures") or []
+                out["results"] = True                       # its error values are looked at here, not in _light
                 _logic(p, out, broken, sent, light=True, old=old, request=request, looked=looked, end=end)
                 _cells_of_an_edit(p, out, broken, old, request, looked)
         elif ext == ".pptx":
@@ -519,6 +572,14 @@ def _not_ours(p: Path, found: list, old: bytes | None, request: str, looked: dic
     a, b = _earlier(p, old, looked, raw_cells), raw_cells(p)
     built = any(str(a.get(k, "")).startswith("=") or str(b.get(k, "")).startswith("=") or (k in a) != (k in b) and not isinstance(a.get(k, b.get(k)), str)
                 for k in a.keys() | b.keys() if a.get(k) != b.get(k))           # a formula or a line of figures came, went or changed
+    for f in [f for f in found if f["rule"] == "text_reference"]:                  # a column of them may be partly theirs and partly new: two findings
+        from engines.sheets.audit import as_text
+        parts = [[c for c in f["cells"] if (a.get(_cell(c)) == b.get(_cell(c))) is same] for same in (True, False)]
+        if all(parts):
+            found.remove(f)
+            for cells in parts:
+                said = as_text(len(cells), b.get(_cell(cells[0])))
+                found.append({**f, "where": cells[0], "cells": cells, "said": said, "message": f"{f['message'].partition(': ')[0] if cells[0] == f['where'] else cells[0]}: {said}. {f['why']}. {f['should']}."})
     for f in found:
         k = _cell(f["where"])
         same = a.get(k) == b.get(k)
@@ -530,7 +591,7 @@ def _not_ours(p: Path, found: list, old: bytes | None, request: str, looked: dic
             f["keep"] = True
 
 
-_POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "keep", "unsure", "before", "asked", "also", "cells", "amount")
+_POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "keep", "unsure", "before", "asked", "also", "cells", "amount", "sums")
 
 
 def _logic(p: Path, out: dict, broken: list, sent=(), light: bool = False, old: bytes | None = None, request: str = "", looked: dict | None = None, end: float | None = None) -> None:
@@ -1092,6 +1153,8 @@ def to_footer(report: dict) -> None:
     has in full is counted and not said again. A fault of an earlier turn that is still there is named. A question is no point that failed: it
     stands apart (to_confirm)."""
     from meshpool_harness import checks as CK
+    if (part := any(set(_IN_PART) & set(f.get("unchecked") or []) for f in _there(report))) or CK.in_part(CK.current()):
+        CK.fact("in_part", part)
     for f in _there(report):
         left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit()) and x not in points_of(f)]
         open_ = [x for x in points_of(f) + [x for x in f.get("tell") or [] if x.get("heard")] if x.get("level") != "question"]
@@ -1149,9 +1212,10 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None,
-                 told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None, read=None):
+                 told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None, read=None, made=None):
         self.printed = printed or {}       # the figures the app read from the pictures of this chat (photo_figures.seen)
         self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
+        self.made = made                   # made(path) -> the sheets of a workbook this turn made (xl_origin.Made); None: every sheet is its work
         self.sent = sent                   # the files the person sent in this chat
         self.words = str(words or "")      # the person's recent messages, with the files they attached
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
@@ -1208,7 +1272,7 @@ class Gate:
             if p.suffix.lower() in (".pptx", ".xlsx") and not _open_elsewhere(p):
                 try:
                     with (self.own or (lambda _p: contextlib.nullcontext()))([p]):
-                        mend(p)
+                        mend(p, *([lambda p=p: self.made(p)] if self.made is not None else []))
                 except Exception as e:  # noqa: BLE001 - a file that cannot be mended is reported by the check
                     from meshpool_harness.core.swallowed import swallowed
                     swallowed(e, "office_finish.mend")
@@ -1347,20 +1411,23 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
         return ""
     g = Gate(root, since, session_dir, render, request, before, scope=scope, read=read)
     clock = end_time.Clock(stopped)
-    end_time.NOW.set(clock)
-    while True:
-        clock.begin([g.root / rel for rel in changed(root, since)])
-        msg = g.step()
-        if not msg or stopped():
-            break
-        ask(msg)
-        if stopped():
-            break
-    if not g.done:                      # stopped mid-way: a half-made repair is not kept, what is known is recorded
-        g.done = True
-        if g.keep is not None:
-            g.settle()
-        g.close()
+    here = end_time.NOW.set(clock)
+    try:
+        while True:
+            clock.begin([g.root / rel for rel in changed(root, since)])
+            msg = g.step()
+            if not msg or stopped():
+                break
+            ask(msg)
+            if stopped():
+                break
+        if not g.done:                  # stopped mid-way: a half-made repair is not kept, what is known is recorded
+            g.done = True
+            if g.keep is not None:
+                g.settle()
+            g.close()
+    finally:
+        end_time.NOW.reset(here)        # its Stop is not the next check's
     if undone is not None:
         undone += (g.report or {}).get("kept") or []
     note = Note(g.note)

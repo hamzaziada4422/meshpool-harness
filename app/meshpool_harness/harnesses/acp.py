@@ -31,8 +31,10 @@ from meshpool_harness import chat_titles as CT
 from meshpool_harness import config as C
 from meshpool_harness import leftovers, proctree
 from meshpool_harness import session_store as SS
+from meshpool_harness import turn_steps as TS
 from meshpool_harness.core import usage as USAGE
 from meshpool_harness.harnesses import env_keys, hide_keys
+from meshpool_harness.harnesses.safe_tools import SAFE_MCP
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -915,6 +917,7 @@ class ACPAgent:
                     except OSError:
                         pass
                 write_src(path, p.get("content", ""), eol, bom)
+                self._book and self._book.wrote(path)
                 return self._respond(rid, None)
             self._respond(rid, error={"code": -32601, "message": f"method not supported: {m}"})
         except ACPError:
@@ -1031,6 +1034,7 @@ class ACPAgent:
         choice, _note = self.approve(kind, title, detail,
                                      [{"id": o["optionId"], "label": o.get("name") or o["optionId"],
                                        "kind": o.get("kind", "")} for o in options])
+        self._book and self._book.asked(tc.get("toolCallId"), choice not in (None, "", "no"))
         if choice in (None, "", "no"):
             return {"outcome": "selected", "optionId": reject["optionId"]} if reject else {"outcome": "cancelled"}
         if choice == "yes" and allow:
@@ -1049,6 +1053,8 @@ class ACPAgent:
             return                                 # session/load replays old turns: already in the saved thread
         if kind in ("agent_message_chunk", "agent_thought_chunk") and self._open_tools and self._sequential():
             self._answered.update(self._open_tools)   # the model wrote again: every step it started before has returned
+            for tid in list(self._open_tools):
+                self._book and self._book.end(tid)
         if kind == "agent_message_chunk":
             c = u.get("content") or {}
             if c.get("type") == "text" and c.get("text"):
@@ -1069,6 +1075,7 @@ class ACPAgent:
             self._flush_text(has_tools=True)
             tid = u.get("toolCallId") or uuid.uuid4().hex
             self._tools[tid] = u
+            self._book_step(tid, u)
             name, summary = self._mcp_label(*_label(u))
             self._open_tools[tid] = name
             self._emit({"type": "tool_start", "id": tid, "name": name, "summary": summary,
@@ -1085,6 +1092,7 @@ class ACPAgent:
                 if meta.get("terminal_exit"):
                     t["_term_exit"] = meta["terminal_exit"].get("exit_code")
                 t.update({k: v for k, v in u.items() if v is not None and k != "_meta"})
+                self._book_step(tid, t)
             if u.get("status") in ("completed", "failed"):
                 self._tool_end(tid, self._tools.get(tid, u))
         elif kind == "plan":
@@ -1167,8 +1175,25 @@ class ACPAgent:
                             "output": "Not finished: the turn ended."})
         self._answered.clear()
 
+    _book = None                               # the running turn's steps (turn_steps.outside)
+
+    def _book_step(self, tid: str, u: dict) -> None:
+        """A step the agent announced, and what is heard of it later: the turn's own if it could write a file."""
+        if self._book is None:
+            return
+        from meshpool_harness.core import tools as T
+        title, cmd = str(u.get("title") or ""), _command_of(u.get("rawInput"))
+        if title.startswith("mcp.") and title.count(".") >= 2:
+            title = "__".join(title.split(".", 2))
+        if u.get("kind") in ("read", "search", "think", "fetch") or title in SAFE_MCP or (cmd and T.read_only(cmd)):
+            self._book.drop(tid)
+            return
+        said = (title, u.get("rawInput"), u.get("locations"), [c.get("path") for c in u.get("content") or [] if isinstance(c, dict) and c.get("type") == "diff"])
+        self._book.names(tid, *said) if tid in self._book.spans else self._book.begin(tid, *said)
+
     def _tool_end(self, tid, u):
         self._open_tools.pop(tid, None)
+        self._book and self._book.end(tid)
         self._answered.discard(tid)
         out = _text_of(u.get("content"))
         if not out.strip() or re.fullmatch(r"\s*\[terminal [^\]]*\]\s*", out):
@@ -1181,6 +1206,8 @@ class ACPAgent:
                 u = dict(u, _term_exit=obs["exit_code"])         # a command that failed is not shown as done
         if u.get("_term_exit") not in (None, 0):
             u = dict(u, status="failed")
+        if self._book and "meshpool_office" in str(u.get("title")) and u.get("status") != "failed":
+            self._book.saved(out)
         self._emit({"type": "tool_end", "id": tid, "name": self._mcp_label(*_label(u))[0], "ok": u.get("status") != "failed",
                     "denied": False, "output": out[:6000]})
 
@@ -1567,6 +1594,7 @@ class ACPAgent:
         except Exception as _e:  # noqa: BLE001 - accounting never breaks a turn
             swallowed(_e, "harnesses.acp.ACPAgent._record_usage")
 
+    @TS.outside
     def send(self, text: str, images: list | None = None) -> str:
         over = USAGE.over_budget(self.usage_task) if self.usage_task else None
         if over is not None:                             # the spending limit: an outside agent cannot be refused per call

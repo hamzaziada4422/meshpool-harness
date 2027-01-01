@@ -5,8 +5,9 @@ repair. The document tool (`make_document`), the end of the turn (`office_finish
 workbook engine's brief (`agent/office_jobs.py`) all ask it.
 
 1. **Free checks, every time.** `office_finish.check_file`: the file opens, the rules for its kind, and for a new file what
-   the request itself says (`engines/review/asked_for.py`: names, dates, amounts, parts, language, placeholders, a typed total,
-   a table or a sentence that stops). No model. What fails goes back once, all of it, the most important first.
+   the request itself says (`engines/review/asked_for.py`: names, dates, amounts, parts, language, placeholders, a typed total
+   in a letter, a table or a sentence that stops). In a workbook a typed total unlike its lines is a question to the person
+   (`engines/sheets/typed_totals.py`). No model. What fails goes back once, all of it, the most important first.
 2. **No model reads it.** Until 0.0.54 a second model read each paper that mattered. Its view was an opinion, sent back as if
    it were a fault, and it is gone (`docs/plan/finance/messages.md`). A web page still has its reviewer (`agent/lookreview.py`).
 3. **A repair never makes a file worse.** `Kept` holds the version before the repair. When the checks say it is not better, or
