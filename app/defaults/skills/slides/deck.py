@@ -1339,7 +1339,7 @@ def _read_one(path):
             (z, sheets, strings, styles, base), over = _book_of(p)
             forms, lines, size, left, missing = [_format(c) for c in styles], [], 0, 1_500_000, False
             with over:
-                for _, part, _ in sheets:
+                for _, part, *_ in sheets:
                     width, last = 1, 0
                     for no, row in _sheet_rows(z, part, strings):
                         width = max(width, row[-1][0] + 1 if row else 0)
@@ -4946,7 +4946,7 @@ def _books_open():
 
 
 def _open_book(path):
-    """(zip file, [(sheet name, its part, bytes)], shared strings, [number format of each style], first day of the calendar)."""
+    """(zip file, [(sheet name, its part, bytes, whether it is hidden)], shared strings, [number format of each style], first day of the calendar)."""
     import zipfile
     with open(path, "rb") as f:
         start = f.read(8)
@@ -4971,7 +4971,7 @@ def _open_book(path):
         for s in book.iterfind("{*}sheets/{*}sheet"):
             kind, target = rels.get(next((v for k, v in s.attrib.items() if k.endswith("}id")), ""), ("", ""))
             if kind.endswith("/worksheet") and target.lower() in names:
-                sheets.append((s.get("name") or "", names[target.lower()], z.getinfo(names[target.lower()]).file_size))
+                sheets.append((s.get("name") or "", names[target.lower()], z.getinfo(names[target.lower()]).file_size, s.get("state") in ("hidden", "veryHidden")))
         pr = book.find("{*}workbookPr")
         base = dt.date(1904, 1, 1) if pr is not None and pr.get("date1904") in ("1", "true") else dt.date(1899, 12, 30)
         codes, styles = {}, []
@@ -5097,6 +5097,7 @@ def _sheet_rows(z, part, strings, wants=None):
             yield no, cells
 
 
+_HIDDEN = " (hidden sheet)"                                       # behind the place of a fact, so that whoever reads the place reads this too
 _NO_SHEET_NAME = re.compile(r"(?i)(?:sheet|tabelle|feuil(?:le)?|hoja|foglio|blad|ورقة|data|export)[\s_]?\d*")
 
 
@@ -5105,7 +5106,7 @@ def _book_facts(path, need):
     forms, out, bare, left = [_format(c) for c in styles], [], [], []
     with over:
         budget = _BOOK_MAX
-        for sheet, part, size in sorted(sheets, key=lambda s: s[2]):         # the small ones first: a summary is worth more than its postings
+        for sheet, part, size, hidden in sorted(sheets, key=lambda s: (s[3], s[2])):         # the small ones first: a summary is worth more than its postings. What a reader can't see comes last
             if size > budget:
                 left.append(sheet)
                 continue
@@ -5157,7 +5158,7 @@ def _book_facts(path, need):
                     when = f", {x.period}" if x.period and x.period not in x.label else ""
                     if (x.row, x.col) in kept and x.value == x.raw:          # "#,##0," shows 231 for 231,000, and no heading says thousands
                         x.value, x.step = x.raw * kept[x.row, x.col], x.step * kept[x.row, x.col]
-                    out.append(_Fact("", f"{sheet}!{_col_name(x.col)}{x.row}", f"{x.label}{when}: {x.shown}".lstrip(", :"), x.words, x.value, x.step, x.unit, x.cur, x.period, x.raw, x.more, x.label, x.shown, x.end, x.names, x.row, x.col))
+                    out.append(_Fact("", f"{sheet}!{_col_name(x.col)}{x.row}{_HIDDEN * hidden}", f"{x.label}{when}: {x.shown}".lstrip(", :"), x.words, x.value, x.step, x.unit, x.cur, x.period, x.raw, x.more, x.label, x.shown, x.end, x.names, x.row, x.col))
             except _Unread:
                 raise
             except Exception:                                    # cut short in the middle: nothing of a damaged file is used
@@ -5861,7 +5862,7 @@ class _Known:
                 self.by_word.setdefault(w, []).append(one)
             kind, by = _WORTH.get(f.unit, (f.unit, 1.0))
             self.by_value.setdefault(kind, []).append((abs(v) * by, id(one), one))
-            self.places.setdefault((re.split(r"[\\/]", f.file)[-1].lower(), f.place.replace("$", "").lower()), one)
+            self.places.setdefault((re.split(r"[\\/]", f.file)[-1].lower(), f.place.removesuffix(_HIDDEN).replace("$", "").lower()), one)
         self.parts, self.totals = {}, [one for one in self.all if one[1] & _TOTAL_WORDS]
         for got in self.by_value.values():
             got.sort(key=lambda t: t[0])
@@ -6206,7 +6207,7 @@ def _laid_over(out, known):
                     got[f.file, f.place] = f
                 if len(got) > 60:
                     break
-            cands[id(t)] = list(got.values())
+            cands[id(t)] = sorted(got.values(), key=lambda f: f.place.endswith(_HIDDEN))
         sheets = collections.Counter(k for t in some for k in dict.fromkeys(_sheet_of(f) for f in cands[id(t)]))
         best = None
         for sheet, many in sheets.most_common(3):
@@ -7062,7 +7063,7 @@ def _judged(x, known, page, deck_words, said):
         """It differs, unless the script says how the figure came about: a sum that is right or an assumption is no fault, only worth a remark."""
         got = _claimed(x, known, said, True)
         return replace(got, others=[f]) if got else _Found(x, "differs", "source", f, should=f.shown, why=why)
-    same = max((t for t in fits if t[1] == "same" and (t[0] > 1 or top < 3)), key=lambda t: (t[0], t[2].file in known.sure, abs(abs(t[2].raw) - abs(x.raw)) < 1e-9 * abs(x.raw), -t[2].step), default=None)          # the cell with the 180, and not the plan of 175 that rounds to it
+    same = max((t for t in fits if t[1] == "same" and (t[0] > 1 or top < 3)), key=lambda t: (t[0], not t[2].place.endswith(_HIDDEN), t[2].file in known.sure, abs(abs(t[2].raw) - abs(x.raw)) < 1e-9 * abs(x.raw), -t[2].step), default=None)          # the cell with the 180, and not the plan of 175 that rounds to it
     if same:
         f = same[2]
         if x.period and not f.period and not x.end:              # "31% of sales in 2024", where the sentence goes on "against 26% in 2024"

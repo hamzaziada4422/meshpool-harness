@@ -902,3 +902,27 @@ def test_an_xls_that_is_something_else_is_read_to_its_end(home):
         _hand(work / "Year.pptx", SHOPS, head=["Shop", "Sales 2025", "Sales 2026"])
         _, _, line = _turn(work, f"ox{name}", sent=(name,))
         assert line.endswith("8 figures traced."), (name, line)
+
+
+@pytest.mark.parametrize("state", ["hidden", "veryHidden"])
+def test_a_hidden_sheet_is_credited_last_and_named_as_hidden(home, state):
+    """Right figures were credited to "Draft v1!B2", a cell the person can't see in Excel."""
+    import openpyxl
+    work = home / "work"
+    wb = openpyxl.Workbook()
+    for name, more in (("Draft v1", ()), ("Summary", (["Staff cost", 61.3, 64.9], ["Rent", 12.7, 13.9]))):
+        ws = wb.active if name == "Draft v1" else wb.create_sheet(name)
+        ws.title = name
+        for row in (["EUR m", 2025, 2026], ["Revenue", 231.4, 247.7], ["EBITDA", 31.4, 47.7], *more):
+            ws.append(row)
+    wb["Draft v1"].append(["Order book", 88.2, 93.6])
+    wb["Draft v1"].sheet_state = state
+    wb.active = 1
+    wb.save(work / "fin.xlsx")
+    _old(work / "fin.xlsx")
+    _hand(work / "Year.pptx", [*DATED, ["Order book", "88.2", "93.6"]], head=["EUR m", "2025", "2026"])
+    report, _, line = _turn(work, state, sent=("fin.xlsx",))
+    g = report["files"][0]["figures"]
+    assert line.endswith("6 figures traced.") and [r["place"].split("!")[0] for r in g["rows"]] == ["Summary"] * 4 + ["Draft v1"] * 2, g["rows"]
+    assert g["rows"][-1]["place"] == "Draft v1!C4 (hidden sheet)"
+    assert len(g["lines"]) == 2 and all("fin.xlsx, Draft v1!" in x and "(hidden sheet)" in x for x in g["lines"])

@@ -705,6 +705,8 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
             rows[-1]["two"] = two
         if said_then:
             rows[-1].update({n: said_then.get(n, "") for n in ("by", "source", "path", "place", "quote", "kind")})
+        if x.state == "traced" and f is not None and f.place.endswith(mod._HIDDEN):
+            lines.append(f"Slide {x.item.slide}: the figure {x.item.shown} ({_short(x.item.label or x.item.where)}) is from {rows[-1]['source']}, {f.place}")
         if x.state == "differs":
             line = differs_said([two])
             line = line[0].upper() + line[1:]
