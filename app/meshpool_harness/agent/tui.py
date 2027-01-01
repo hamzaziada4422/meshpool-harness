@@ -2156,8 +2156,8 @@ def _notices(agent, mcp) -> list[str]:
         out.insert(0, f"Resumed: {getattr(agent, 'title', '') or 'last session'} ({len(agent.messages) - 1} messages).")
     if mcp:
         bad = [s["name"] for s in mcp.status() if s["status"] == "error"]
-        if bad:
-            out.append(f"MCP server{'s' if len(bad) > 1 else ''} {', '.join(bad)} failed to start. See /mcp.")
+        if bad:                                          # first: only the first notice is shown in full
+            out.insert(0, f"MCP server{'s' if len(bad) > 1 else ''} {', '.join(bad)} failed to start. See /mcp.")
         elif any(s["status"] == "connected" for s in mcp.status()):
             out.append("MCP servers are connected. See /mcp for their tools.")
     out.append("Shift+Tab cycles access: ask, accept edits, full access.")
@@ -2328,6 +2328,8 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
             note = front.denial_note()
             if note:
                 print(note, file=sys.stderr)
+            for r in front.servers_missing():
+                print(f"meshpool: MCP tools missing in this run: {r['name']}: {r['error']}", file=sys.stderr)
             if output_last_message:
                 Path(output_last_message).expanduser().write_text(front.answer(), encoding="utf-8")
             if json_out:
@@ -2367,23 +2369,27 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
 
 
 def _mcp_for_run(spec: str) -> dict:
-    """--mcp-config: a path to a JSON file, or JSON text, with "mcpServers" (or "servers")."""
-    import json as _json
+    """--mcp-config: a path to a JSON file, or JSON text, with "mcpServers" (or "servers"). ValueError says what is wrong with it."""
     from meshpool_harness.agent import mcp as M
     s = spec.strip()
     try:
-        if s.startswith("{"):
-            d = _json.loads(s)
-            d = d.get("mcpServers") or d.get("servers") or {} if isinstance(d, dict) else {}
-        else:
-            if not Path(s).expanduser().is_file():
+        if not s.startswith("{"):
+            f = Path(s).expanduser()
+            if not f.is_file():
                 raise ValueError(f"no file at {s}")
-            d = M.load_config(Path(s).expanduser())
+            M._owner_only(f)                            # it can hold tokens, like mcp.json
+            s = f.read_text(encoding="utf-8-sig")       # Windows programs put a mark in front
+        d = json.loads(s)
     except (OSError, ValueError) as e:
-        raise ValueError(f"could not read it ({e})")
-    if not isinstance(d, dict):
-        raise ValueError("no mcpServers in it")
-    return {str(k): v for k, v in d.items() if isinstance(v, dict)}
+        raise ValueError(f"could not read it ({e})") from None
+    lists = [d[k] for k in ("servers", "mcpServers") if d.get(k) is not None] if isinstance(d, dict) else []
+    if not lists or not all(isinstance(x, dict) for x in lists):
+        raise ValueError('it has no "mcpServers": {"name": {"command": ...}}')
+    out = {str(k): v for x in lists for k, v in x.items()}
+    bad = [k for k, v in out.items() if not isinstance(v, dict)]
+    if bad:
+        raise ValueError(f"{', '.join(bad)} in it is not {{\"command\": ...}} or {{\"url\": ...}}")
+    return out
 
 
 def _session_summary(term: "Terminal", sess, t_start) -> None:

@@ -242,6 +242,24 @@ class TermFrontend:
             time.sleep(0.1)
 
     # -- the result of a headless run
+    def servers_missing(self) -> list[dict]:
+        """[{name, error}]: the MCP servers this run was to have (the person's own, --mcp-config) and did not get."""
+        from meshpool_harness.ui import agent_api as A
+        try:
+            m, h = getattr(self.s, "mcp", None), self.s.harness
+            rows = m.status() if m else []
+            out = [{"name": r["name"], "error": str(r.get("reason") or r.get("error") or "it did not start")}
+                   for r in rows if r["status"] in ("error", "starting")]
+            if getattr(m, "config_error", "") and os.environ.get("MH_STRICT_MCP") != "1":
+                out.insert(0, {"name": "mcp.json", "error": m.config_error})
+            from meshpool_harness.agent.tui import _mcp_for_run
+            spec = A.run_mcp_spec()
+            why = f"{h['name']} starts its own servers, not those of --mcp-config" if h.get("type") in ("acp", "pi") else "it was not started"
+            return out + [{"name": n, "error": why} for n in (_mcp_for_run(spec) if spec else {}) if n not in {r["name"] for r in rows}]
+        except Exception as _e:  # noqa: BLE001 - what is only said never fails the run
+            swallowed(_e, "agent.tui_session.TermFrontend.servers_missing")
+            return []
+
     def reply(self) -> str:
         a = self.s.agent
         for m in reversed(getattr(a, "messages", None) or []):
@@ -305,6 +323,9 @@ class TermFrontend:
                "chat_id": self.s.id, "usage": self._usage(a, getattr(self, "_u0", None)),
                "steps": max(0, self._tool_steps(a) - getattr(self, "_steps0", 0)),
                "denied": list(self.denied)}
+        missing = self.servers_missing()
+        if missing:
+            out["mcp_missing"] = missing
         err = self._error() if failed else ""
         if err:
             out["error"] = err

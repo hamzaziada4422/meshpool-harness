@@ -8,7 +8,7 @@
 - `--permission-mode` is `ask`, `edits`, `auto` or `plan`. `--allowed-tools` and `--disallowed-tools` take tool names or `bash:` patterns. In `ask` and `edits`, ordinary commands and edits in the folder run in the OS sandbox without a question (Linux and macOS). With `-p` nobody can answer a question, so a step that needs one is refused, and the summary names each refused step and a flag that allows it.
 - `--model NAME` runs on that model. If the endpoint does not serve it, the run stops and lists the close names it does serve.
 - `--max-turns` stops after that many tool steps.
-- `--mcp-config` adds MCP servers for this run only. With `--strict-mcp-config`, only those servers start, not your saved ones or the project's.
+- `--mcp-config` adds MCP servers for this run only. With `--strict-mcp-config`, only those servers start, not your saved ones or the project's. A file that can't be read ends the run with exit code 2. A server that does not start is named on stderr and under `mcp_missing` in the JSON, and the run goes on.
 - `--settings FILE` applies meshpool settings for this run, from a JSON object or `KEY=VALUE` lines. Other flags still win.
 - `--subagent NAME` works as one of your [saved sub-agents](sub-agents.md): its instructions, tools and model.
 - `--agent ID` picks the agent that runs the session, an id from `meshpool agents` such as `meshpool-code`, `meshpool-work` or `codex`.

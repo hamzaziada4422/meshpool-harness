@@ -670,7 +670,13 @@ def _main(argv=None):
             os.environ["MH_MAX_STEPS"] = str(a.max_turns)
         if a.name:
             os.environ["MH_SESSION_NAME"] = a.name.strip()[:80]
-        if a.mcp_config:
+        if a.mcp_config:                     # read now: a run without the tools it was given answers as if it had them
+            from meshpool_harness.agent.tui import _mcp_for_run
+            try:
+                _mcp_for_run(a.mcp_config)
+            except ValueError as e:
+                print(f"meshpool: --mcp-config: {e}", file=sys.stderr)
+                return 2
             os.environ["MH_MCP_CONFIG"] = a.mcp_config
         try:
             extra = "\n\n".join(x for x in (a.append_system_prompt, _read_arg_file(a.append_system_prompt_file)) if x)
