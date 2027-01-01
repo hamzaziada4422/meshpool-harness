@@ -948,6 +948,9 @@ def _whole(p: Path, unread: list) -> str:
     return text
 
 
+_FAILED_SCAN = r"(?ms)^## Page (\d+) \(scanned, could not be read\).*?(?=^## Page |\Z)"
+
+
 def _whole_pdf(p: Path, unread: list) -> str:
     from meshpool_harness import docread as DR, pdfium_lock as PL, pdfpages as PP
     from engines.research.tables import in_reading_order
@@ -973,6 +976,9 @@ def _whole_pdf(p: Path, unread: list) -> str:
             m = (a + b) // 2
             return read(a, m) + "\n\n" + read(m + 1, b)
     text = in_reading_order(p, "\n\n".join(read(a, min(n, a + DR.PDF_PAGES - 1)) for a in range(1, n + 1, DR.PDF_PAGES)))
+    for m in re.finditer(_FAILED_SCAN, text):                    # the reason stands where the page's text would: no word of the document
+        torn.append((int(m[1]), "a scan, and its text could not be read"))
+    text = re.sub(_FAILED_SCAN, "", text)
     if n and len(torn) == n:
         raise ValueError(torn[0][1])
     bare = [int(m[1]) for m in re.finditer(r"(?m)^## Page (\d+)[^\n]*\n*(?=^## Page |^\[[^\n]*\Z|\Z)", text)]

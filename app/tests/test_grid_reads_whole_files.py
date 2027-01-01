@@ -59,6 +59,24 @@ def test_a_file_whose_end_can_not_be_read_is_never_not_found(tmp_path, monkeypat
     assert cell.state == "unread" and "81" in D.said(s.unread) and "damaged" in D.said(s.unread), s
 
 
+def test_a_scan_whose_reading_fails_is_named_and_not_called_not_found(tmp_path, monkeypatch):
+    """The sentence of the failed call stood in the place of the page's text, so every page counted as read (review, 1 Jan 2027)."""
+    from meshpool_harness import docread
+    real = docread.extract
+
+    def extract(path, *a, pages=None, **k):
+        text = real(path, *a, pages=pages, **k)
+        return text.replace("## Page 3", "## Page 3 (scanned, could not be read)\nThe model call failed: RuntimeError: HTTP 500", 1) if "## Page 3" in text else text
+    monkeypatch.setattr(docread, "extract", extract)
+    p = D.pdf(tmp_path / "lease.pdf", [D.FILLER.format(n=n) * 3 for n in (1, 2)] + [""])
+    c = R.Corpus(str(tmp_path / "store"), now="2027-01-01")
+    s = D.whole(c, p)
+    assert len(s.unread) == 1 and "page 3" in s.unread[0], s.unread
+    assert not [x for x in c.passages.values() if "HTTP 500" in x.text]
+    cell = G.grid(c, {"Lease": [s.id]}, ["Monthly rent"], client=D.Reader({}), model="stand-in").get(0, 0)
+    assert cell.state == "unread" and cell.answer == G.UNREAD and "page 3" in cell.note, cell
+
+
 # ------------------------------------------------------------------------------- a question in other words, another language
 @pytest.mark.parametrize("name", ["other words", "Arabic, short", "Arabic, long"])
 def test_the_model_is_asked_although_no_word_of_the_question_is_in_the_file(name, tmp_path):
