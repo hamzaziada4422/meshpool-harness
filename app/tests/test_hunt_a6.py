@@ -226,3 +226,11 @@ def test_a_connected_apps_request_is_filled_with_the_persons_words_only(heard):
     finally:
         heard.agent.mcp = None
     assert given == ["/mcp__gh__review-pr 12 errors"] and got.startswith("Review PR 12.\n\n") and "Today is Friday" in got
+
+
+def test_amounts_in_an_own_command_stay_amounts(heard):
+    body = "List what is in $ARGUMENTS over $500, not under $50 or $1,200.50. Add a fee of $5. Ask $1 first."
+    got = heard("/chase invoices.csv" + NOTES, chase=body)
+    assert got.startswith("List what is in invoices.csv over $500, not under $50 or $1,200.50. Add a fee of $5. Ask invoices.csv first." + NOTES)
+    assert heard("/two one" + NOTES, two="From $1 to $2.").startswith("From one to .\n\none" + NOTES)
+    assert heard("/pay $1 to $2 now" + NOTES, pay="Pay $ARGUMENTS").startswith("Pay $1 to $2 now" + NOTES)
