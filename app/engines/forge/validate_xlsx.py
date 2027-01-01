@@ -717,6 +717,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             failures[-1]["cells"] = ext_cells
 
     # X3 balance sheet balances
+    from engines.sheets.truth import off_balance
     B = R["balance"]
     bs_found = False
     for ws in wb.worksheets:
@@ -732,13 +733,9 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             if not have_values:
                 no_values("X3", f"{ws.title}: the balance sheet check")
                 continue
-            for c in pcols:
-                L = get_column_letter(c)
-                a = v(ws.title, f"{L}{rows['assets']}")
-                le = v(ws.title, f"{L}{rows['liab_equity']}") if "liab_equity" in rows else (
-                    (v(ws.title, f"{L}{rows['liabilities']}") or 0) + (v(ws.title, f"{L}{rows['equity']}") or 0)
-                    if _is_num(v(ws.title, f"{L}{rows['liabilities']}")) and _is_num(v(ws.title, f"{L}{rows['equity']}")) else None)
-                if _is_num(a) and _is_num(le) and abs(a - le) > B["tolerance"]:
+            for c, a, le in off_balance(ws, lambda at, t=ws.title: v(t, at), rows, lambda _: B["tolerance"])[0]:
+                if c in pcols:
+                    L = get_column_letter(c)
                     failures.append(F("X3", "bs_imbalance", f"{ws.title}!{L}: assets minus liabilities minus equity is "
                                       f"{a - le:,.4g}, not 0.", sheet=ws.title, cell=f"{L}{rows['assets']}",
                                       measured=a - le, limit=0))

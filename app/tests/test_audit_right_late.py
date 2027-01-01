@@ -485,19 +485,39 @@ def test_a_figure_typed_over_the_formula_of_its_list_is_still_a_fault(cells, at,
     assert ("typed", f"List!{at}") in faults(got), got
 
 
-# ---------------------------------------------------------------- a typed balance sheet without years
-def two_dates(closing=(655, 262, 373, 635), heads=("Opening", "Closing")):
-    return book(Balance=rows(1, ("USD thousand", *heads), *[(n, a, c) for n, a, c in zip(("Total assets", "Total liabilities", "Total equity", "Total liabilities and equity"), (610, 250, 360, 610), closing)]))
+# ---------------------------------------------------------------- a typed balance sheet and a column that shows a part of it
+ALL = (1055, 475, 580, 1055)
+DUE = (300, 425, 0, 425), (250, 50, 0, 50), (505, 0, 580, 580)
 
 
-def test_a_typed_balance_sheet_that_is_off_is_told_without_a_year_over_it(tmp_path):
-    two_dates().save(tmp_path / "b.xlsx")
+def sheet(heads, *cols, k=1):
+    names = ("Total assets", "Total liabilities", "Total equity", "Total liabilities and equity")
+    return book(Balance=rows(1, *([heads] if isinstance(heads[0], str) else heads), *[(n, *(c[i] and c[i] * k for c in cols)) for i, n in enumerate(names)]))
+
+
+@pytest.mark.parametrize("k", [1, 1000])
+@pytest.mark.parametrize("heads, cols", [
+    (("EUR thousand", "31 December", "Of which in dollars"), (ALL, (350, 200, 0, 200))), (("EUR thousand", 2026, "Due within a year"), (ALL, (445, 385, 0, 385))), (("EUR thousand", 2026, "Members' share"), (ALL, (520, 400, 90, 490))),
+    (("EUR thousand", "31.12.2026", "Of which in yen (m)"), (ALL, (47900, 21300, 0, 21300))), (((None, "Total", None, "Pledged"), ("EUR thousand", 2026, 2025, 2026, 2025)), (ALL, (1000, 450, 550, 1000), (350, 0, 0, 0), (330, 0, 0, 0))),
+    (("EUR thousand", 2027, 2028, 2029, "Total"), (*DUE, ALL)), (("EUR thousand", 2027, 2028, 2029), DUE), (("Thousand", "EUR", "USD", "Total"), ((750, 350, 450, 800), (305, 125, 130, 255), ALL)),
+    (("EUR thousand", "Exposure in dollars"), ((350, 200, 0, 200),)), (("USD", "Opening", "Closing"), ((610, 250, 360, 610), (635, 262, 373, 635)))],
+    ids=["in dollars", "within a year", "a share", "in yen", "pledged, two years", "by year due", "by year due, no total", "by currency", "in dollars alone", "opening and closing"])
+def test_a_column_that_shows_a_part_of_the_balance_sheet_need_not_balance(heads, cols, k, tmp_path):
+    sheet(heads, *cols, k=k).save(tmp_path / "b.xlsx")
+    assert office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"] == []
+
+
+@pytest.mark.parametrize("heads, cols", [
+    (("EUR thousand", 2026, 2025), ((1055, 475, 560, 1035), (1000, 450, 550, 1000))), (("EUR thousand", 2026, 2025, "Of which in dollars"), ((1055, 475, 560, 1035), (1000, 450, 550, 1000), (350, 200, 0, 200))),
+    ((("EUR thousand", "31.12.2026", "31.12.2025"), (None, "Actual", "Actual")), ((1055, 475, 560, 1035), (1000, 450, 550, 1000))), (("EUR thousand", "Closing"), ((1055, 475, 560, 1035),))],
+    ids=["years", "beside a part", "dates", "one column"])
+def test_a_typed_balance_sheet_that_is_off_is_still_told(heads, cols, tmp_path):
+    sheet(heads, *cols).save(tmp_path / "b.xlsx")
     said = [x["message"] for x in office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"]]
-    assert len(said) == 1 and "655" in said[0] and "635" in said[0], said
+    assert len(said) == 1 and "1,055" in said[0] and "1,035" in said[0], said
 
 
-@pytest.mark.parametrize("wb", [two_dates((635, 262, 373, 635)), two_dates((3, 4, 5, 6), ("Amount", "Page")), two_dates((12, 14, 15, 16), ("USD", "Note")), two_dates((112, 114, 115, 116), ("USD", "Page"))],
-                         ids=["it balances", "pages", "notes", "high page numbers"])
+@pytest.mark.parametrize("wb", [sheet(("EUR", "Amount", "Page"), ALL, (3, 4, 5, 6)), sheet(("USD", "USD", "Note"), ALL, (12, 14, 15, 16)), sheet(("Contents", "Page"), (112, 114, 115, 116))], ids=["pages", "notes", "high page numbers"])
 def test_pages_and_notes_beside_a_typed_balance_sheet_need_not_balance(wb, tmp_path):
     wb.save(tmp_path / "b.xlsx")
     assert office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"] == []
