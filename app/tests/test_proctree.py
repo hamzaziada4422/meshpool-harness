@@ -117,6 +117,40 @@ def test_run_returns_like_subprocess_run():
     assert r.stdout.strip() == "ABC"
 
 
+LATE = "import sys, time; time.sleep(0.6); d = sys.stdin.buffer.read(); print(len(d), d[-3:].hex())"
+
+
+@pytest.mark.parametrize("text", ["x" * 300_000, "عقد" * 50_000, b"y" * 300_000], ids=["text", "Arabic", "bytes"])
+def test_input_of_any_size_reaches_a_program_that_reads_late(text):
+    """In a turn, a hook that wasn't reading after 0.2 s got the first 64 KB and no end, and waited for its whole time limit."""
+    kw = {} if isinstance(text, bytes) else {"text": True, "encoding": "utf-8"}
+    raw = text if isinstance(text, bytes) else text.encode()
+    mark = proctree.STOP.set(lambda: False)
+    try:
+        r = proctree.run([sys.executable, "-c", LATE], timeout=20, input=text, capture_output=True, **kw)
+    finally:
+        proctree.STOP.reset(mark)
+    assert r.stdout.split() == (f"{len(raw)} {raw[-3:].hex()}".encode() if kw == {} else f"{len(raw)} {raw[-3:].hex()}").split()
+
+
+def test_a_program_that_never_reads_its_input_ends_by_itself_and_with_stop():
+    import threading
+    stop = []
+    mark = proctree.STOP.set(lambda: bool(stop))
+    try:
+        r = proctree.run([sys.executable, "-c", "print('no thanks')"], timeout=20, input="x" * 300_000, capture_output=True, text=True)
+        assert r.returncode == 0 and r.stdout.strip() == "no thanks"
+        threading.Timer(0.5, stop.append, [1]).start()
+        with pytest.raises(proctree.Stopped):
+            proctree.run([sys.executable, "-c", "import time; time.sleep(60)"], timeout=50, input="x" * 300_000, capture_output=True, text=True)
+    finally:
+        proctree.STOP.reset(mark)
+    for t in threading.enumerate():
+        if t.name == "proctree-input":
+            t.join(5)
+            assert not t.is_alive()
+
+
 def test_mutate_run_uses_the_tree_kill(monkeypatch, tmp_path):
     from meshpool_harness.core import mutate
     seen = []

@@ -15,6 +15,7 @@ import contextvars
 import os
 import signal
 import subprocess
+import threading
 import time
 
 _NO_WINDOW = 0x08000000
@@ -42,18 +43,36 @@ def stopped() -> bool:
     return bool(fn is not None and fn())
 
 
+def _feed(p, data) -> None:
+    """Write data to p's input and close it, on a thread of its own, however long p takes to read it. Ending p ends the thread too."""
+    if isinstance(data, str):
+        data.encode(getattr(p.stdin, "encoding", None) or "utf-8", getattr(p.stdin, "errors", None) or "strict")      # it fails here, not unseen
+    pipe, p.stdin = p.stdin, None              # p.communicate would close it
+
+    def write():
+        for step in (lambda: pipe.write(data), pipe.close):
+            try:
+                step()
+            except (OSError, ValueError):      # p has gone, or doesn't want to read all of it
+                pass
+    threading.Thread(target=write, daemon=True, name="proctree-input").start()
+
+
 def communicate(p, input=None, timeout: float | None = None) -> tuple:
     """p.communicate(input, timeout) that raises Stopped as soon as the turn it runs for is stopped."""
     given = () if input is None else (input,)
     if STOP.get() is None:
         return p.communicate(*given, timeout=timeout)
+    if input and getattr(p, "stdin", None) is not None:
+        _feed(p, input)                        # Python 3.12 forgets what is left of it when communicate is called again
+        given = ()
     end = None if timeout is None else time.monotonic() + timeout
     while True:
         left = 0.2 if end is None else min(0.2, max(0.0, end - time.monotonic()))
         try:
             return p.communicate(*given, timeout=left)
         except subprocess.TimeoutExpired as e:
-            given = ()                         # it has it, or gets the rest: given once
+            given = ()
             if stopped():
                 raise Stopped(p.args, timeout or 0) from None
             if end is not None and time.monotonic() >= end:
