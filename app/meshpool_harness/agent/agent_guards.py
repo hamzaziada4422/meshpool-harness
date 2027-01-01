@@ -164,6 +164,17 @@ class GuardsMixin:
         done[key] = True
         return ""
 
+    def _folder_away(self) -> bool:
+        """The files that stood in the folder when the turn began are all gone, and no step of the turn deleted one: the drive
+        or the network share it is on went away (1 Jan 2027: the model was told to make the person's budget again)."""
+        before, cp = getattr(self, "_tidy_before", None), getattr(self, "checkpoint", None)
+        try:
+            return bool(before) and cp is not None and not any(os.path.lexists(os.path.join(self.root, f)) for f in before) \
+                and bool(cp.turns()) and not cp.turns()[-1].get("done") and "gone" not in cp.turn_left().values()
+        except Exception as e:  # noqa: BLE001 - not known: the checks run as before
+            swallowed(e, "agent.core._folder_away")
+            return False
+
     def _not_ours(self, p, since: float) -> bool:
         """A file somebody else saved in the folder while the turn ran. The checks at the end are for the turn's own files."""
         other = getattr(getattr(self, "checkpoint", None), "others_saved", None)

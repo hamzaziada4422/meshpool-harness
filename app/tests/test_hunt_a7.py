@@ -316,3 +316,39 @@ def test_the_page_says_nothing_of_a_missing_file_under_a_plan(tmp_path):
     root.mkdir()
     assert _page_turn(root, tmp_path, False, "Saved as `Call checklist.docx`.") == [["Call checklist.docx"]]
     assert _page_turn(root, tmp_path, True, PLAN) == []
+
+
+@pytest.mark.parametrize("how, away", [("drive", True), ("deleted as asked", False), ("moved as asked", False), ("empty at the start", False),
+                                       ("no record", False), ("still there", False)])
+def test_nothing_is_made_again_when_the_folders_drive_went_away(chat, how, away):
+    f = chat.root / "Budget 2027.xlsx"
+    if how != "empty at the start":
+        f.write_text("x")
+    chat.a._begin_turn_state()
+    _begin(chat)
+    cp = chat.a.checkpoint
+    if how == "empty at the start":
+        with cp.tool("bash", {"command": "python make.py"}):
+            f.write_text("x")
+        f.unlink()
+    elif how in ("deleted as asked", "moved as asked"):
+        with cp.tool("bash", {"command": "rm *.xlsx"}):
+            f.rename(chat.root.parent / "b.xlsx") if "moved" in how else f.unlink()
+    elif how != "still there":
+        f.unlink()
+    if how == "no record":
+        chat.a.checkpoint = None
+    chat.a.messages = [{"role": "user", "content": "raise the van"}, {"role": "assistant", "content": "I saved Budget 2027.xlsx."}]
+    assert chat.a._folder_away() is away
+    back, said = chat.a._finish_faults({"t0": time.time(), "msg0": 0}, "I saved Budget 2027.xlsx.", {}, False)
+    if away:
+        assert not back and "connect it again" in said and len(chat.a.messages) == 2
+    else:
+        assert "connect it again" not in said
+
+
+def test_the_page_offers_to_make_nothing_when_the_drive_went_away(tmp_path):
+    root = tmp_path / "w"
+    root.mkdir()
+    assert _page_turn(root, tmp_path, False, "Saved as `Budget 2027.xlsx`.") == [["Budget 2027.xlsx"]]
+    assert _page_turn(root, tmp_path, False, "Saved as `Budget 2027.xlsx`.", gone=True) == []

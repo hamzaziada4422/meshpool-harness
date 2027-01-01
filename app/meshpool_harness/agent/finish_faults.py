@@ -38,6 +38,12 @@ class FinishFaultsMixin:
     def _finish_faults(self, g: dict, final: str, turn: dict, tools_off: bool) -> tuple[bool, str]:
         """(True, final) when the faults went back to the model, else (False, final with the plain sentences for the
         person that belong to what is left)."""
+        if self._folder_away():                 # every check below reads the folder, and one asked for the person's file to be made again
+            from meshpool_harness.agent.picture_rule import say
+            self._folder_gone = True
+            line = "\n\n" + say(self, "work.folder_away")
+            self._add_note(final + line, line)
+            return False, final + line
         n = g.get("faults_n", 0)
         may = n < TOLD_AT_MOST and not tools_off
         found: list = []                       # (name, text) in the order they are told

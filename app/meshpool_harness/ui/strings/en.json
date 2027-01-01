@@ -1634,6 +1634,7 @@
  "ap.c_pictures_made": "{numn} already made for this message.",
  "pic.none": "No picture was made. Ask for it again, or try another model.",
  "undo.show_copies": "Show the copies",
+ "work.folder_away": "None of the files that were in this folder at the start can be found now. If it is on a drive or a network, connect it again and then ask again.",
  "work.nothing": "No file was opened or changed for this answer.",
  "work.not_there": "“{part}” was not found in {names}. Check it before you use it.",
  "work.part": "“{part}” was not found in what was changed.",

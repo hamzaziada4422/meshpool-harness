@@ -1613,6 +1613,8 @@ class Session:
             missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before, past, given, calls, as_left) if Path(m).name.lower() not in told]
             if any(e.get("plan") for e in turn if e.get("type") == "user"):
                 missing = []                         # a plan names the file it will make
+            if getattr(getattr(self, "agent", None), "_folder_gone", False):
+                bad = missing = []                   # the folder's drive went away: the reply says it, and nothing is to be made again
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
                 from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
                 said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")

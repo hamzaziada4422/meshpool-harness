@@ -5708,6 +5708,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self._ci_fails_turn = 0                      # failed CI rounds in a row in this turn (each request starts again)
         self._stuck_model = ""                       # MH_ESCALATE_MODEL's pick for the rest of one turn
         self._flake_seen, self._flake_n = set(), 0   # agent/flaky.py: failure signatures seen, re-runs done this turn
+        self._folder_gone = False                    # the drive of the folder went away in this turn, and the person was told
         self._tidy_before, self._tidy_t0 = None, time.time()   # agent/tidy.py: what the user's folder held at the start
         if getattr(self, "profile", "") == "work":
             try:
@@ -6280,7 +6281,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         continue
                     if (not self.plan and not tools_off and not self._pace_wrapped and not g.get("act_nudged")
                             and _announces_action(_prose_before_call(final)) and self._tools_offered()
-                            and not g.get("handed_back") and not self._office_made(g)):
+                            and not g.get("handed_back") and not self._office_made(g) and not self._folder_away()):
                         # work announced and not started, in every wire style: "I'll check the folder and read the current
                         # deck..." after a malformed call ended the turn (Daniel, 0.0.18). Once a file is there the turn is
                         # done, whatever its last sentence says.
