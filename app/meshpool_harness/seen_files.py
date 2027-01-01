@@ -178,9 +178,9 @@ def changed(chat: str, path) -> bool:
     return bool(was) and stamp(path) not in ([], was.get("stamp")) and now(path).get("says") != was.get("says")
 
 
-def as_noted(chat: str) -> set:
-    """The files that are as this chat last read or wrote them."""
-    return {p for p in seen(chat) if not changed(chat, p)}
+def as_noted(chat: str, path=None) -> set:
+    """The files (or only this one) that are as this chat last read or wrote them."""
+    return {p for p in seen(chat) if (path is None or _path(path) == p) and not changed(chat, p)}
 
 
 def scripted(chat: str, paths, known: set, said: str | None = None) -> None:

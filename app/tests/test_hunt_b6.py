@@ -234,6 +234,33 @@ def journal(shared: Path):
     return cp
 
 
+def test_a_reference_the_app_links_at_the_end_of_a_turn_does_not_stop_the_next_edit(shared, monkeypatch):
+    from types import SimpleNamespace
+
+    from meshpool_harness.ui.agent_api import Session
+    monkeypatch.setenv("MH_CACHE_FORMULAS", "1")
+    monkeypatch.setattr(XV, "fill", lambda *_a, **_k: 0)
+    f, cp = budget(shared), journal(shared)
+
+    def written(ref):
+        with cp.tool("write_file", {"path": str(f)}):                # booked as written in this turn
+            said, bad = S.edit_office_file(str(f), [{"op": "set_cell", "sheet": "Costs", "cell": ref, "value": "Costs!$B$5"}])
+            assert not bad, said
+
+    def finish():
+        Session._finish_values(SimpleNamespace(cp=cp, emit=print))
+    written("G2")
+    finish()
+    assert openpyxl.load_workbook(f)["Costs"]["G2"].value == "=Costs!$B$5"
+    assert not S.edit_office_file(str(f), RENT)[1]
+    written("G3")
+    colleague(f)
+    monkeypatch.setattr(cp, "left_so", lambda _p: True)              # saved between that look and the link
+    finish()
+    assert "Read it again" in S.edit_office_file(str(f), RENT)[0]
+    cp.end_turn()
+
+
 def test_what_is_saved_while_a_command_runs_that_does_not_name_the_file_is_not_the_chats(shared):
     f, cp = budget(shared), journal(shared)
     S.read_document(str(f))

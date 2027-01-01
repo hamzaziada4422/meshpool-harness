@@ -3808,8 +3808,9 @@ class Session:
         wrote = self.cp.turn_written()
         if not wrote:
             return 0
+        from meshpool_harness import seen_files as SF
         from meshpool_harness import xl_keep, xl_values
-        n = 0
+        n, chat = 0, self.cp.store.parent.name
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
             if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file():
@@ -3818,7 +3819,9 @@ class Session:
                 continue
             with self.cp.own_write(p):
                 try:                            # a reference typed as text ('Valuation!$B$58') becomes its formula first
-                    xl_values.link_text_refs(p)
+                    known = SF.as_noted(chat, p)
+                    if xl_values.link_text_refs(p):         # the next edit by address is of this file, not of somebody else's
+                        SF.scripted(chat, [p], known)
                 except Exception as _e:  # noqa: BLE001 - the fill still runs
                     swallowed(_e, "ui.agent_api.Session._finish_values.link")
                 kept: list = []
