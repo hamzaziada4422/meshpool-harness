@@ -723,6 +723,9 @@ def test_text_of_the_person_stays_when_nobody_knows_what_stood_there(tmp_path):
     wb = book(**{"How to read": DAIRY["Guide"], "Plan": DAIRY["Plan"]})              # the sheet under a new name
     wb.save(tmp_path / "b.xlsx")
     assert link_text_refs(tmp_path / "b.xlsx", was) == [] and link_text_refs(tmp_path / "b.xlsx") == ["How to read!B4", "How to read!B5"]
+    wb.save(tmp_path / "c.xlsx")                                                     # a new workbook, asked against the person's other ones
+    assert link_text_refs(tmp_path / "c.xlsx", lambda: None) == [] == link_text_refs(tmp_path / "c.xlsx", lambda: {"Plan!B4", "Plan!B6"})
+    assert link_text_refs(tmp_path / "c.xlsx", lambda: {"Plan!B6"}) == ["How to read!B4"]
 
 
 @pytest.mark.parametrize("lang, words", [("en", "holds the name of a cell as text"), ("ar", "اسم خلية مكتوب كنص"), ("fr", "le nom d'une cellule")])

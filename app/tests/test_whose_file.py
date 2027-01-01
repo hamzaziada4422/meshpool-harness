@@ -205,7 +205,7 @@ def test_the_app_fills_no_results_into_anothers_workbook(firm, tmp_path):
     cp.begin_turn("x", 0)
     agent = types.SimpleNamespace(root=firm)
     book = TS.begin(agent, key="a", whole=True)
-    session = types.SimpleNamespace(cp=cp, agent=agent, t_turn=time.time(), emit=lambda e: None)
+    session = types.SimpleNamespace(cp=cp, agent=agent, t_turn=time.time(), emit=lambda e: None, attachments_dir=lambda: tmp_path / "sent")
     plan(firm / "plan.xlsx")
     was = (firm / "plan.xlsx").read_bytes()
     assert not Session._finish_values(session) and (firm / "plan.xlsx").read_bytes() == was
