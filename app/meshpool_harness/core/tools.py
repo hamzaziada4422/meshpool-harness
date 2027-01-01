@@ -811,6 +811,8 @@ def exit_cleanly_on_sigterm() -> None:
     if os.name == "nt" or threading.current_thread() is not threading.main_thread():
         return
     def bye(*_):
+        from meshpool_harness.end_time import end_soon
+        end_soon(143)                           # what still runs here, a check in the middle of a file, does not keep the process
         _kill_all_background()
         __import__("sys").exit(143)
     try:

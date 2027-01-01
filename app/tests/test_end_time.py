@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import os
+import signal
+import subprocess
 import sys
+import textwrap
 import time
 import zipfile
 from pathlib import Path
@@ -191,3 +194,41 @@ def test_a_small_file_has_no_limit_and_no_thread(tmp_path):
     clock = ET.Clock(lambda: True)
     clock.begin([tmp_path / "stores.xlsx"])
     assert clock.step(threading.get_ident) == threading.get_ident()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="SIGTERM exists only on Mac and Linux")
+def test_a_normal_kill_ends_the_process_in_the_middle_of_the_last_checks(tmp_path):
+    """The turn in the main thread, as on the command line. The kill went through the `finally` of the turn, which began the check of the file anew."""
+    app = Path(__file__).resolve().parents[1]
+    script = tmp_path / "run.py"
+    script.write_text(textwrap.dedent(f"""
+        import sys, time
+        from pathlib import Path
+        sys.path[:0] = [{str(app)!r}]
+        import pytest
+        from meshpool_harness.core import tools as T
+        from meshpool_harness import lo_run
+        from tests import test_end_time as E
+        from engines.forge import integrity, validate_xlsx
+        T.exit_cleanly_on_sigterm(); lo_run.install_signal_handlers()
+        m = pytest.MonkeyPatch()
+        m.setattr(E.ET, "LARGE_BYTES", 1000)
+        def validate(*a, **k):
+            print("checking", flush=True)
+            return E._slow(60)()
+        m.setattr(validate_xlsx, "validate", validate)
+        E._turn(E._agent(Path({str(tmp_path)!r}), m, []))
+        print("done", flush=True)
+    """))
+    p = subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                         env={**os.environ, "MESHPOOL_HOME": str(tmp_path / "home")})
+    try:
+        for line in p.stdout:
+            if line.startswith("checking"):
+                break
+        began = time.monotonic()
+        p.send_signal(signal.SIGTERM)
+        assert p.wait(40) == 143
+        assert time.monotonic() - began < 15 and "checking" not in p.stdout.read()
+    finally:
+        p.kill()
