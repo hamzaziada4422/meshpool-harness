@@ -268,7 +268,7 @@ def _off(x: _Lines, rows: dict, c: int, row: dict, total: float, kind: str, j: i
             return None
     if carried:
         return x.run
-    return min(filter(None.__ne__, (_plain(x, under), _plain(x, s) if j >= 0 or x.over is None else None)), key=lambda a: abs(a - total), default=None)
+    return min((a for a in (_plain(x, under), _plain(x, s) if j >= 0 or x.over is None else None) if a is not None), key=lambda a: abs(a - total), default=None)
 
 
 def _plain(x: _Lines, b: int) -> float | None:
