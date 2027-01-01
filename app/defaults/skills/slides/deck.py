@@ -3344,6 +3344,7 @@ class _Fact:
     names: tuple = ()           # of a row with more than one name, the words of each, and at last those of their headings: (("quay", "house"), ("leeds",), ("asset", "city"))
     row: int = 0                # in a table, its row and its column; 0 and -1 in a sentence
     col: int = -1
+    parts: frozenset = frozenset()         # of a year, named over the whole table: {"H2"}, see _parts_in()
 
 
 @dataclass
@@ -3412,6 +3413,7 @@ class _Seen:
     end: str = ""
     part: str = ""
     names: tuple = ()
+    parts: frozenset = frozenset()         # of a year, named over the whole table: {"H2"}, see _parts_in()
 
 
 @dataclass(slots=True)
@@ -4363,6 +4365,7 @@ def _grid(rows, title="", comma=0):
         loose = [*([section] if section else []), *reversed(intro), *corner, *reversed(top)]
         above = frozenset().union(*(h.words for h in loose))
         table_when = next((h.period for h in loose if h.period), "")
+        parts = frozenset().union(*(_parts_said(h.text) for h in loose))
         for k, c in sorted(nums.items()):
             hs = over(k)
             if hs and _ID_COL.fullmatch(hs[-1].text) and no_figures(k):
@@ -4370,7 +4373,7 @@ def _grid(rows, title="", comma=0):
             words = row_words.union(*(h.words for h in hs))
             label = ", ".join(x for x in (row_text, *(h.text for h in hs if h.only != "p")) if x)
             value, step, unit, cur = _priced(c.raw, c.step, c.unit, c.cur, c.scale, [*own_units, *row_heads, *reversed(hs)], loose, label)
-            yield _Seen(words, above - words, label, " ".join(c.text.split()), value, c.raw, step, unit, cur, _one_period(when, *(h.period for h in hs)) or table_when, r, k, line, names=each)
+            yield _Seen(words, above - words, label, " ".join(c.text.split()), value, c.raw, step, unit, cur, _one_period(when, *(h.period for h in hs)) or table_when, r, k, line, names=each, parts=parts)
         for k, c in asides:                                      # "8.9 (plan 9.1)", or a remark beside the figures
             near = [_Heading(row_text, row_words, period=when), *(h for h in over(k) if not _ASIDE.fullmatch(h.text))]
             told = _prose(c.text, comma, loose, near=near)
@@ -5170,7 +5173,7 @@ def _book_facts(path, need):
                     when = f", {x.period}" if x.period and x.period not in x.label else ""
                     if (x.row, x.col) in kept and x.value == x.raw:          # "#,##0," shows 231 for 231,000, and no heading says thousands
                         x.value, x.step = x.raw * kept[x.row, x.col], x.step * kept[x.row, x.col]
-                    out.append(_Fact("", f"{sheet}!{_col_name(x.col)}{x.row}{_HIDDEN * hidden}", f"{x.label}{when}: {x.shown}".lstrip(", :"), x.words, x.value, x.step, x.unit, x.cur, x.period, x.raw, x.more, x.label, x.shown, x.end, x.names, x.row, x.col))
+                    out.append(_Fact("", f"{sheet}!{_col_name(x.col)}{x.row}{_HIDDEN * hidden}", f"{x.label}{when}: {x.shown}".lstrip(", :"), x.words, x.value, x.step, x.unit, x.cur, x.period, x.raw, x.more, x.label, x.shown, x.end, x.names, x.row, x.col, x.parts))
             except _Unread:
                 raise
             except Exception:                                    # cut short in the middle: nothing of a damaged file is used
@@ -5217,7 +5220,7 @@ def _mail(path):
 
 
 def _fact(x, place, quote=""):
-    return _Fact("", place, (quote or x.quote).strip()[:240], x.words, x.value, x.step, x.unit, x.cur, x.period, x.raw, x.more, x.label, x.shown, x.end, x.names, x.row, x.col if x.shown not in x.label or not re.search(r"(?<![\w.,])" + re.escape(x.shown) + r"(?!\w|[.,]\d)", x.label) else -1)
+    return _Fact("", place, (quote or x.quote).strip()[:240], x.words, x.value, x.step, x.unit, x.cur, x.period, x.raw, x.more, x.label, x.shown, x.end, x.names, x.row, x.col if x.shown not in x.label or not re.search(r"(?<![\w.,])" + re.escape(x.shown) + r"(?!\w|[.,]\d)", x.label) else -1, x.parts)
 
 
 def _both_ways(facts, comma):
@@ -5887,7 +5890,7 @@ class _Known:
             named[f.file] = named[f.file] & over if f.file in named else over
         self.everywhere = frozenset.intersection(*map(frozenset, named.values())) if named else frozenset()          # what stands over every figure of every source
         self.lines, self.sheets, self.rows, self.raws, self.of_row, self.of_quote, self.items = {}, {}, None, None, None, None, ()
-        self.claims = ()                                         # what d.figures() has
+        self.claims, self.said_to_us = (), ""                    # what d.figures() has, and the person's messages
 
     def namesake(self, f):
         """Whether another table of the same file has a row of the same name."""
@@ -6029,6 +6032,7 @@ def _trace(prs, sources, claims=()):
     if len(pages) > 1:                                           # what the cover names is what the deck is about: "Northwind serves 541 customers"
         known.own |= pages[1].words if not any(x.slide == 1 for x in items) else frozenset()
     known.told = frozenset().union(*(_words_in(_level(n.text)) for n in sources if n.kind == "chat" and n.text))          # what the person speaks of, all through the message
+    known.said_to_us = _level(" ".join(n.text for n in sources if n.kind == "chat" and n.text))
     if "avg" in known.told:
         known.told |= {"average"}
     known.own |= frozenset().union(*(_words_in(_level(re.sub(r"\.\w+$", "", re.split(r"[\\/]", n.name)[-1]).replace("_", " "))) for n in sources if n.kind in ("file", "folder")))
@@ -6087,6 +6091,59 @@ def _trace(prs, sources, claims=()):
 
 _PART_OF_YEAR = re.compile(r"(?i)(?<!\w)(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th|erste[ns]?|zweite[ns]?|premier|second)[\s-]+(?:half|quarter|(?:three|six|nine|\d+) months|halbjahr|quartal|semestre|trimestre)|half[\s-]?year\w*|H[12]|Q[1-4]|by (?:march|june|september)|"
                            r"(?:three|six|nine) months|to date|so far|halbjahr\w*|bis (?:märz|juni|september)|semestre|monthly|a month|per month|quarterly|a quarter)(?!\w)|النصف (?:الأول|الثاني)|الربع|شهري")
+_NTH_OF_YEAR = (r"(?:first|second|third|fourth|last|[1-4](?:st|nd|rd|th|er|ère|e|º|ª|\.)?|erste[nrs]?|zweite[nrs]?|dritte[nrs]?|vierte[nrs]?|letzte[nrs]?|premi(?:er|ère)|seconde?|(?:deux|trois|quatr)ième|derni(?:er|ère)|"
+                r"primera?|segund[oa]|tercer|cuarto|últim[oa])")
+_MONTHS_OF_IT = (r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|drei|sechs|neun|trois|neuf|tres|seis|nueve|[1-9]|1[01])[\s-]*(?:months?|monate?n?|mois|meses)")
+_PART_NAMED = (rf"(?<!\w)(?:{_NTH_OF_YEAR}[\s-]+(?:half|quarter|quartal|hj|trimestre|semestre|mitad)|half[\s-]?year\w*|halbjahr\w*|jahreshälfte|hj|vierteljahr\w*|quartale?n?|semestr\w+|trimestr\w+|medio año|ytd|year[\s-]to[\s-]date|ltm|ttm|interim|"
+               r"(?:last|trailing|rolling) (?:twelve|12) months)(?!\w)|(?<!\w)[بلو]?(?:ال|ل)(?:نصف|ربع)(?!\w)|(?:نصف|ربع)\s?(?:ال)?(?:سنو|سنة|عام)|منذ بداية")
+_PART_IN_WORDS = re.compile(rf"(?i){_PART_NAMED}|(?<!\w)(?:quarters?(?! of)|{_MONTHS_OF_IT})(?!\w)|[أا]شهر")
+_PART_IN_A_TITLE = re.compile(rf"(?i){_PART_NAMED}|(?<!\w)(?:{_NTH_OF_YEAR}n?s?|primeros|les|ersten) {_MONTHS_OF_IT}(?!\w)|(?<!\w){_MONTHS_OF_IT} (?:to|ended|ending|of|bis|à|a|until)(?!\w)|(?:أول|[اأ]ول[ىي]?) \w+ [أا]شهر|[أا]شهر (?:\w+ )?ال[أا]ول|(?<!\w)(?:trois|six|neuf|[369]) premiers mois(?!\w)")
+_PART_CODE = r"(?:(?:[HS]|HJ\s?)[12]|[12](?:[HS]|\.?\s?HJ)|[QT][1-4]|[1-4][QT]|(?:[1-9]|1[01])\s?M)"
+_PART_OF_A_YEAR = re.compile(rf"(?i)(?<!\w)({_PART_CODE})[\s/.'-]*(?:(?:FY|CY)\s?)?'?(?:(?:19|20)\d\d|\d\d)(?!\w)|(?<!\w)(?:19|20)\d\d[\s/.-]*({_PART_CODE})(?!\w)")
+_PART_ALONE = re.compile(rf"(?i)(?:^|,)\s*({_PART_CODE})\.?\s*(?=,|$)")
+_ANY_PART = re.compile(rf"(?i)(?<!\w)({_PART_CODE})(?:'?\d\d)?(?!\w)")
+_PART_OVER = re.compile(rf"(?i)(?:^\s*|(?<!\w)(?!\d\d?\s?M))({_PART_CODE})(?!\w)")          # "9M results", and not "a cost of 5M"
+_WHOLE_YEAR = re.compile(r"(?i)(?<!\w)(?:(?:full|whole|entire|record|best|the)[\s-]+year(?! (?:before|ago|earlier))|annual\w*|fy|gesamtjahr\w*|geschäftsjahr\w*|exercice|annuel\w*|année (?:entière|complète)|año completo|anual\w*)(?!\w)|السنة|كامل العام")
+
+
+def _parts_in(text, *codes, words=_PART_IN_WORDS):
+    """The parts of a year that a text names: {"H2"} for "2H25", "S2 2025" and "2. HJ 2025", and "" for one that is said in words: "second half", "YTD"."""
+    out = set()
+    for m in (m for one in codes for m in one.finditer(text)):
+        code = re.sub(r"[\s.]", "", next(g for g in m.groups() if g)).upper().replace("HJ", "H").replace("S", "H").replace("T", "Q")
+        out.add({"6M": "H1", "3M": "Q1"}.get(code) or "".join(sorted(code, reverse=True)) if code[-1] != "M" or code in ("6M", "3M") else code)
+    return out | ({""} if words.search(re.sub(_ANY_PART, " ", text)) else set())
+
+
+@functools.lru_cache(maxsize=4096)
+def _parts_said(text):
+    """The parts of a year that stand anywhere in a heading of a source."""
+    return frozenset(_parts_in(_level(text), _ANY_PART))
+
+
+def _of_a_part(x, f, known, page):
+    """"for the whole of 2026", where the slide heads a figure with "H2", "9M" or "YTD" and the source has it for the year, or for another
+    part. A heading over the whole table counts too, unless it speaks of the year as well: "Q4 closed a record year"."""
+    if not re.fullmatch(r"\d{4}", f.period):
+        return ""
+    label, before = _level(x.label), _level(x.said).partition(_level(x.shown))[0].rstrip()
+    if before.endswith(":") and not _in_a_table(x):              # "Half-year revenue 2026: EUR 247.7m"
+        label = re.split(r"[.;!?]\s", before)[-1].rstrip(": ")
+    if _in_a_table(x) or _level(x.shown) not in label:
+        ours = _parts_in(label, _PART_OF_A_YEAR, _PART_ALONE)
+    else:                                                        # "H2 lifted revenue to EUR 247.7m in 2026" gives the year's
+        ours = _parts_in(label, _PART_OF_A_YEAR) - {""} | ({""} if x.words & {"ytd", "ltm", "ttm"} else set())
+    ours |= {x.period[-2:]} if re.fullmatch(r"\d{4} [QH]\d", x.period) else set()
+    over = _level(", ".join(dict.fromkeys((_over_of(x), _over_and_corner(x, page))))) if _in_a_table(x) and not ours else ""
+    if over and not _WHOLE_YEAR.search(_PART_IN_WORDS.sub(" ", over)):
+        ours = _parts_in(over, _PART_OF_A_YEAR, _PART_OVER, words=_PART_IN_A_TITLE)
+    if not ours:
+        return ""
+    chat = known.kinds.get(f.file) == "chat"
+    theirs = _parts_in(_level(f"{f.quote} {f.label}"), _ANY_PART) | ({""} if _PART_OF_YEAR.search(_level(f.label)) else set()) or _parts_in(_level(f"{_named_as(f)} {known.said_to_us if chat else ''}"), _ANY_PART) | f.parts
+    if theirs and ("" in ours | theirs or ours & theirs):
+        return ""
+    return f"for the whole of {f.period}" if not theirs else f"for {' and '.join(sorted(theirs))} {f.period}"
 
 
 def _same_stretch(x, o, page):
@@ -6512,9 +6569,9 @@ def _only_told_as_the_source_has_it(out, known, pages):
     below = {row_of(t.item, t.fact) for t in out if t.state == "traced" and t.by == "source" and t.fact and t.fact.col >= 0 and t.fact.value < 0 and t.item.raw < 0 and _in_a_table(t.item)}
     for t in out:
         x, f = t.item, t.fact
-        if t.state != "traced" or t.by != "source" or f is None:
+        if t.state != "traced" or t.by not in ("source", "chat") or f is None:
             continue
-        if more := _told_otherwise(x, f, known, pages[x.slide]) or (f.value < 0 < x.raw and f.col >= 0 and row_of(x, f) in below and "without its minus, which stands beside it in the same row"):
+        if more := _of_a_part(x, f, known, pages[x.slide]) if t.by == "chat" else _told_otherwise(x, f, known, pages[x.slide]) or (f.value < 0 < x.raw and f.col >= 0 and row_of(x, f) in below and "without its minus, which stands beside it in the same row"):
             t.state, t.by, t.fact, t.remark, t.stands = "untraced", "", None, True, True
             t.why = f'{_file_said(f.file)} has {_worth_said(f)}, but {more}: {f.place}, "{f.quote[:120]}"'
 
@@ -6554,8 +6611,10 @@ def _told_otherwise(x, f, known, page):
         return then
     if len(x.period) == 4 and len(f.period) > 4 and _sense(f.words, 0)[0] & _FLOWS:
         return f"for {f.period} alone"
-    if re.fullmatch(f.period + r"(?:-\d\d| Q\d)", x.period) and _sense(f.words, 0)[0] & _FLOWS:
+    if re.fullmatch(f.period + r"-\d\d", x.period) and _sense(f.words, 0)[0] & _FLOWS:
         return f"for the whole of {f.period}"
+    if part := _of_a_part(x, f, known, page):
+        return part
     if _in_a_table(x):
         spoken = _spoken_of(f, known) | known.everywhere | known.told
         if (x.slide, x.group.rpartition("/")[0]) in known.laid and _tongue(f"{page.title} {_over_of(x)} {x.label} {' '.join(page.sources)}") not in ("", "en", _tongue(f"{f.quote} {f.label}")):

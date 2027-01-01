@@ -40,11 +40,11 @@ def home(tmp_path, monkeypatch):
     os.environ.pop("MH_CHECK_RUN", None)
 
 
-def _hand(path, rows=ROWS, words="", head=HEAD):
+def _hand(path, rows=ROWS, words="", head=HEAD, title="The year held up"):
     """A deck of one table, made with python-pptx and not with deck.py."""
     prs = Presentation()
     s = prs.slides.add_slide(prs.slide_layouts[5])
-    s.shapes.title.text = "The year held up"
+    s.shapes.title.text = title
     t = s.shapes.add_table(len(rows) + 1, len(head), Inches(1), Inches(1.6), Inches(8), Inches(2.5)).table
     for i, r in enumerate([head, *rows]):
         for j, v in enumerate(r):
@@ -840,6 +840,47 @@ def test_dates_that_are_no_year_ends_stay_what_they_are(home, dates, form, title
     assert report["files"][0]["figures"]["traced"] == 0 and not _wrongs(report), report["files"][0]["figures"]["rows"]
 
 
+PARTS = [("H2 2025", "H2 2026"), ("2025 H1", "2026 H1"), ("2H25", "2H26"), ("S2 2025", "S2 2026"), ("HJ2 2025", "HJ2 2026"), ("2. HJ 2025", "2. HJ 2026"), ("9M 2025", "9M 2026"), ("YTD 2025", "YTD 2026"), ("LTM 2025", "LTM 2026"),
+         ("Q4 2025", "Q4 2026"), ("T4 2025", "T4 2026"), ("Second half 2025", "Second half 2026"), ("2. Halbjahr 2025", "2. Halbjahr 2026"), ("Deuxième semestre 2025", "Deuxième semestre 2026"),
+         ("Segundo semestre 2025", "Segundo semestre 2026"), ("Nueve meses 2025", "Nueve meses 2026"), ("النصف الثاني 2025", "النصف الثاني 2026"), ("الربع الرابع 2025", "الربع الرابع 2026")]
+
+
+@pytest.mark.parametrize("head", PARTS, ids=lambda h: h[1])
+@pytest.mark.parametrize("dated", [True, False], ids=["dates", "years"])
+def test_a_figure_of_the_year_is_not_traced_under_a_part_of_the_year(home, dated, head):
+    """A workbook headed 31/12/2025 and 31/12/2026, or 2025 and 2026, and a slide headed "H2 2025 | H2 2026" with its figures: 4 of 4 were traced."""
+    work = home / "work"
+    _dated(work, ("31/12/2025", "31/12/2026"), "dd/mm/yyyy") if dated else _csv(work, "EUR m,2025,2026\nRevenue,231.4,247.7\nEBITDA,31.4,47.7\n", "fin.csv")
+    _hand(work / "Part.pptx", DATED, head=["EUR m", *head])
+    sent = ("fin.xlsx" if dated else "fin.csv",)
+    report, _, _ = _turn(work, "pa", sent=sent)
+    assert report["files"][0]["figures"]["traced"] == 0 and not _wrongs(report), report["files"][0]["figures"]["rows"]
+    _hand(work / "Part.pptx", [["Revenue", "131.4", "147.7"], ["EBITDA", "31.4", "47.7"]], head=["EUR m", *head])           # its own value for that part is no fault either
+    report, _, _ = _turn(work, "pa2", sent=sent)
+    assert report["files"][0]["figures"]["traced"] == 0 and not _wrongs(report), report["files"][0]["figures"]["rows"]
+
+
+@pytest.mark.parametrize("title, right", [("H2 results", False), ("Second half in figures", False), ("Ergebnis im 2. Halbjahr", False), ("First nine months", False), ("Les neuf premiers mois", False), ("النصف الثاني من العام", False),
+                                         ("Q4 closed a record year", True), ("Results", True), ("Three quarters of sales come from the coast", True), ("Payback within three months", True), ("نصف الإيرادات من الساحل", True), ("Sales so far", True)])
+def test_a_title_that_names_a_part_of_the_year_counts_as_a_heading(home, title, right):
+    work = home / "work"
+    _csv(work, "EUR m,2025,2026\nRevenue,231.4,247.7\nEBITDA,31.4,47.7\n", "fin.csv")
+    _hand(work / "Part.pptx", DATED, title=title, head=["EUR m", "2025", "2026"])
+    report, _, _ = _turn(work, "pt", sent=("fin.csv",))
+    assert report["files"][0]["figures"]["traced"] == 4 * right and not _wrongs(report), report["files"][0]["figures"]["rows"]
+
+
+@pytest.mark.parametrize("name, text, traced", [
+    ("fin.csv", "EUR m,H2 2025,H2 2026\n", 4), ("fin.csv", "EUR m,S2 2025,S2 2026\n", 4), ("fin.csv", "Second half\nEUR m,2025,2026\n", 4), ("fin.csv", "H2 results\nEUR m,2025,2026\n", 4),
+    ("fin_H2.csv", "EUR m,2025,2026\n", 4), ("fin.csv", "EUR m,S1 2025,S1 2026\n", 0), ("fin.csv", "H1 results\nEUR m,2025,2026\n", 0)])
+def test_the_half_year_is_traced_to_a_source_of_that_half(home, name, text, traced):
+    work = home / "work"
+    _csv(work, text + "Revenue,231.4,247.7\nEBITDA,31.4,47.7\n", name)
+    _hand(work / "Part.pptx", DATED, head=["EUR m", "H2 2025", "H2 2026"])
+    report, _, _ = _turn(work, "ph", sent=(name,))
+    assert report["files"][0]["figures"]["traced"] == traced and not _wrongs(report), report["files"][0]["figures"]["rows"]
+
+
 def _shops(path):
     import openpyxl
     wb = openpyxl.Workbook()
@@ -899,6 +940,18 @@ def test_an_xls_that_is_something_else_is_read_to_its_end(home):
     os.rename(_shops(work / "new.xlsx"), work / "new.xls")
     (work / "page.xls").write_text("<html><table><tr><th>Shop</th><th>Sales 2025</th><th>Sales 2026</th></tr>" + "".join(
         f"<tr><td>Shop {i}</td><td>{1000 + i * 7}</td><td>{1100 + i * 7}</td></tr>" for i in range(1, 901)) + "</table></html>", encoding="utf-8")
+
+
+@pytest.mark.parametrize("words, right", [
+    ("Revenue in S2 2026 was EUR 247.7m", False), ("LTM revenue 2026 was EUR 247.7m", False), ("Half-year revenue 2026: EUR 247.7m", False), ("Revenue 2026 year to date: EUR 247.7m", False),
+    ("Revenue in 2026: EUR 247.7m", True), ("H2 lifted revenue to EUR 247.7m in 2026", True), ("H2 was weak. Revenue 2026: EUR 247.7m", True)])
+def test_a_sentence_that_names_a_part_of_the_year(home, words, right):
+    work = home / "work"
+    _csv(work, "EUR m,2025,2026\nRevenue,231.4,247.7\nEBITDA,31.4,47.7\n", "fin.csv")
+    _hand(work / "Part.pptx", DATED, words=words, head=["EUR m", "2025", "2026"])
+    report, _, _ = _turn(work, "pw", sent=("fin.csv",))
+    said = [r["state"] for r in report["files"][0]["figures"]["rows"] if "table" not in r["where"]]
+    assert said == (["traced"] if right else ["untraced"]) and not _wrongs(report), report["files"][0]["figures"]["rows"]
     for name in ("new.xls", "page.xls"):
         _old(work / name)
         _hand(work / "Year.pptx", SHOPS, head=["Shop", "Sales 2025", "Sales 2026"])
