@@ -216,6 +216,8 @@ def _text_of(content) -> str:
 
 
 _OH_RESULT = re.compile(r"Tool: [\w.-]+\nResult:\n")
+# Codex's own ids carry the effort: "deepseek-v4.1-flash[medium]" is priced as deepseek-v4.1-flash
+_EFFORT = re.compile(r"\[(?:none|minimal|low|medium|high|xhigh|max)\]$")
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 PLAN_BLOCKED = {"edit", "execute", "delete", "move"}      # ACP tool kinds that change something
 # Claude Code refuses to start a chat when its command sandbox cannot run here (ACPAgent._claude_meta asks for that).
@@ -654,6 +656,7 @@ class ACPAgent:
         if self._p and self._p.poll() is None:
             return False
         m = self.manifest
+        self._in_config = self.model if m.get("models") == "meshpool" else None      # what the settings written below name
         from meshpool_harness.harnesses import unsupported
         if m.get("builtin") and unsupported(m.get("id", "")):    # Claude Code, or the app's own npx/uvx is missing
             raise ACPError(unsupported(m["id"]))
@@ -1509,9 +1512,22 @@ class ACPAgent:
         if self.acp_session and self._p and self._p.poll() is None:
             self._apply_model()
 
+    def _runs_on(self) -> str:
+        """The model this chat's calls are made with, as far as meshpool knows: the chosen one when the agent took it or meshpool
+        wrote it into the agent's settings, else what the agent says it is on; "" for one that refused and says nothing. An agent
+        with an account of its own was shown with the chat's model, and its price."""
+        from meshpool_harness import providers as PV
+        now, bare = str(getattr(self, "model_now", None) or ""), PV.split(self.model)[1] if self.model else ""
+        if now:
+            return self.model if bare and (now == bare or now.endswith(("/" + bare, ":" + bare))
+                                           or now.startswith((bare + "[", bare + "/"))) else _EFFORT.sub("", now)
+        return getattr(self, "_in_config", self.model) or "" if self.manifest.get("models") == "meshpool" else ""
+
     def current_model(self) -> str:
-        if self.model:
+        if self.model and (not self.acp_session or self.model == "default"):      # not started: the one it will be asked to take
             return self.model
+        if self._runs_on():
+            return self._runs_on()
         if self.manifest.get("models") == "meshpool":
             from meshpool_harness import providers as PV
             return os.environ.get("MH_MODEL") or PV.DEFAULT_MODEL
@@ -1553,9 +1569,7 @@ class ACPAgent:
                 self._cost_seen = self._cost_now
             from meshpool_harness import providers as PV
             base = PV.price_base(self.manifest, self.model)
-            # Codex's own ids carry the effort: "deepseek-v4.1-flash[medium]" is priced as deepseek-v4.1-flash
-            model = re.sub(r"\[(?:none|minimal|low|medium|high|xhigh|max)\]$", "", str(
-                getattr(self, "model_now", None) or self.model or (PV.configured_model() if base else hid)))
+            model = _EFFORT.sub("", str(self._runs_on() or (PV.configured_model() if base else hid)))
             USAGE.record(model, (r.get("usage") if isinstance(r, dict) else None) or None, base=base,
                          source=f"external:{hid}", task=self.usage_task or None, extra=extra,
                          request_chars=len(prompt_text), reply_chars=len(final_text))
