@@ -419,7 +419,7 @@ def _prune(now: float) -> None:
         done = j.get("done")
         if not done or i in keep or now - done < KEEP_DONE_S:        # (the rebuild window is shorter than this)
             continue
-        paths = [p for p, sha in (j.get("delivered_sha") or {}).items() if sha]
+        paths = [p for p, sha in (j.get("delivered_sha") or {}).items() if sha and not j.get("as_is")]
         if paths:
             scope = j.get("scope", "")
             mine = _DELIVERED.pop(scope, {})              # popped and put back: the chat is now the latest
@@ -834,13 +834,14 @@ def _sha_of(p: Path) -> str:
 def _own_earlier(dest: Path, scope: str) -> bool:
     """dest is a file an earlier job of this chat delivered: a revision replaces it (the turn's checkpoint keeps the
     earlier version for Undo) instead of leaving "name (2).pptx" beside it and asking which one to keep (qa2). The
-    file having been opened and saved since does not make it someone else's: it is still the chat's own deck."""
+    file having been opened and saved since does not make it someone else's: it is still the chat's own deck. A draft the
+    person kept is theirs: they go on with it, and nothing replaces it."""
     try:
         want = dest.resolve()
     except OSError:
         return False
     for x in list(JOBS.values()):
-        if x.get("scope", "") != scope:
+        if x.get("scope", "") != scope or x.get("as_is"):
             continue
         for p, sha in (x.get("delivered_sha") or {}).items():
             if Path(p) == want and sha:
@@ -854,6 +855,18 @@ def _free(p: Path) -> Path:
         p = p.with_name(f"{stem} ({i}){suf}")
         i += 1
     return p
+
+
+def _take(p: Path) -> Path:
+    """p, or the next free name ("... v2.pptx"), taken with an empty file, so that no other build gets the same one."""
+    at, n = p, 1
+    while True:
+        try:
+            os.close(os.open(at, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666))
+            return at
+        except FileExistsError:
+            n += 1
+            at = p.with_name(f"{p.stem} v{n}{p.suffix}")
 
 
 def _home_for(j: dict, f: Path, root: Path) -> Path:
@@ -953,26 +966,29 @@ def deliver(jid: str) -> list[Path]:
                 dest = _draft_path(j, f, dest.parent)
             elif _generic_name(f.name):                 # deck.pptx, model.xlsx: never what the user is shown
                 dest = _described(j, f, dest.parent)
-            if dest.exists() and not _own_earlier(dest, j.get("scope", "")):
+            if not j.get("as_is") and dest.exists() and not _own_earlier(dest, j.get("scope", "")):
                 dest = _free(dest)
-            tmp = dest.with_name(f".{dest.name}.{jid}.part")
+            tmp, mine = dest.with_name(f".{dest.name}.{jid}.part"), None
             try:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(f, tmp)
+                if j.get("as_is"):                      # never over a draft the person may have gone on with
+                    dest = mine = _take(dest)
                 try:
                     os.replace(tmp, dest)               # never a half-written file under the user's name
                 except OSError:                         # the file is open in another program: a copy, said plainly
-                    if not dest.exists():
+                    if mine or not dest.exists():
                         raise
                     keep = dest
                     dest = _free(dest)
                     os.replace(tmp, dest)
                     j.setdefault("copies", []).append((keep.name, dest.name))
             except OSError as e:                        # a full disk, a folder that went read-only, a synced folder
-                try:                                    # that refused the file: said in the report, never silent,
-                    tmp.unlink()                        # and no .part file left in the user's folder
-                except OSError:
-                    pass
+                for x in filter(None, (tmp, mine)):     # that refused the file: said in the report, never silent,
+                    try:                                # and no .part file left in the user's folder
+                        x.unlink()
+                    except OSError:
+                        pass
                 j.setdefault("not_delivered", []).append((f.name, _why_not_saved(e)))
                 continue
             got.append(dest)

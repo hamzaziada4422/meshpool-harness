@@ -604,9 +604,14 @@ def keep(session, jid: str) -> list[dict]:
     if src is None:
         return []
     root, n = Path(session.workdir), 1
-    while (to := root / f"{src.stem} (draft{'' if n == 1 else f' {n}'}){src.suffix}").exists():
-        n += 1
-    shutil.copyfile(src, to)
+    while True:
+        to = root / f"{src.stem} (draft{'' if n == 1 else f' {n}'}){src.suffix}"
+        try:
+            with open(src, "rb") as a, open(to, "xb") as b:      # never over a file that is there, also one made just now
+                shutil.copyfileobj(a, b)
+            break
+        except FileExistsError:
+            n += 1
     good, _ = DL.verified([str(to)], session.workdir)
     if good:
         shutil.rmtree(at, ignore_errors=True)            # kept once

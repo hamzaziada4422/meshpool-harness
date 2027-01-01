@@ -52,6 +52,41 @@ def test_the_draft_is_saved_once_and_only_when_asked(chat, hung, build, A, monke
     assert "kept its finished part as a draft" in json.dumps(s.srv.asked[-1])
 
 
+@pytest.mark.parametrize("when", ["before the second build", "while it runs"])
+def test_a_second_draft_never_replaces_the_first(chat, hung, build, A, when):  # noqa: F811
+    """Both builds got the name "The water cycle (draft, 2 of 12 slides).pptx", and two hours of the person's work on the first were gone."""
+    s = chat(*[("read_file", {"path": "network/ledger.csv"})] * 2)
+    A.LIVE[s.id] = s
+
+    def stopped(n):
+        hung.inside.clear()
+        jid, _ = build(s.id, SLIDES, request="A deck on the water cycle" + ", with more blue" * (n - 1))
+        s.send("Read the ledger")
+        assert hung.inside.wait(20)
+        if n == 2 and when == "while it runs":
+            first.write_bytes(b"two hours of work")
+        s.stop(now=True)
+        idle(s, READY)
+        wait_for(lambda: len([e for e in _said(s, "stopped_part") if not e.get("kept")]) == n, 15, "the offer")
+        A.session_action(s.id, "stop", {"keep": jid})
+    stopped(1)
+    first, = _decks(A)
+    if when != "while it runs":
+        first.write_bytes(b"two hours of work")
+    stopped(2)
+    assert first.read_bytes() == b"two hours of work"
+    assert sorted(p.name for p in _decks(A)) == ["The water cycle (draft, 2 of 12 slides) v2.pptx", "The water cycle (draft, 2 of 12 slides).pptx"]
+    assert not OJ._own_earlier(first, s.id)                                         # nor does a whole deck that is built later
+    assert [f["name"] for f in _said(s, "stopped_part")[-1]["files"]] == ["The water cycle (draft, 2 of 12 slides) v2.pptx"]
+
+
+def test_drafts_made_at_once_each_get_a_name(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(12) as ex:
+        got = list(ex.map(lambda _: OJ._take(tmp_path / "Plan (draft).pptx"), range(60)))
+    assert len(set(got)) == 60 and (tmp_path / "Plan (draft) v60.pptx").exists()
+
+
 @pytest.mark.parametrize("asked, name", [
     ("Make a 12-slide board deck on Q3 results of Falcon Foods", "Q3 results of Falcon Foods (draft, 2 of 12 slides).pptx"),
     ("A deck on the water cycle", "The water cycle (draft, 2 of 12 slides).pptx"),
