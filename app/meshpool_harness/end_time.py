@@ -91,19 +91,25 @@ def apart(fn, seconds: float, stopped=lambda: False) -> tuple:
     return (True, got[0]) if got else (False, None)
 
 
+def _names(names: list) -> str:
+    names = list(dict.fromkeys(names))
+    first, more = names[:3], len(names) - 3
+    return ", ".join(first) + f" and {more} more" if more > 0 else " and ".join(x for x in (", ".join(first[:-1]), first[-1]) if x) if first else ""
+
+
 class Clock:
     """One turn's. begin() at each last answer; step() for each check until the file is there."""
 
     def __init__(self, stopped=lambda: False):
-        self.stopped, self.on, self.used, self.cut, self._files = stopped, False, 0.0, False, []
+        self.stopped, self.on, self.used, self.cut, self._files = stopped, False, 0.0, False, []      # _files: what the turn made
         self.first = self.until = 0.0
 
     def begin(self, files) -> None:
-        """The last answer is there, and these files with it."""
+        """The last answer is there, and these files with it: every document of the turn, as the last checks look at each of them."""
         from meshpool_harness import checks as CK
         big = [f for f in files if large(f)]
         now = time.monotonic()
-        self.on, self._files = bool(big), big
+        self.on, self._files = bool(big), big + [f for f in files if f not in big]
         self.first, self.until = now + FIRST_SECONDS, now + max(ALL_SECONDS - self.used, AGAIN_SECONDS)
         for f in big:
             if once_only(f):
@@ -140,7 +146,7 @@ class Clock:
         elif not done and not self.over() and not self.cut:
             self.cut = True
             from meshpool_harness import checks as CK
-            CK.not_checked("end_time", CUT, "the time for them ran out", Path(self._files[0]).name)
+            CK.not_checked("end_time", CUT, "the time for them ran out", _names([Path(f).name for f in self._files if Path(f).is_file()]))
         return out if done else default
 
     def spent(self, seconds: float) -> None:

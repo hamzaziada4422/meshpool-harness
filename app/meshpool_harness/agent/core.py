@@ -2883,6 +2883,14 @@ def _office_walk(root, since: float, cap: int = 20000) -> list:
     return list(got[1])
 
 
+def _begin_clock(clock, root, since: float) -> None:
+    """The time for the last checks begins (end_time.Clock), with the documents of the turn."""
+    try:
+        clock.begin(_office_walk(root, since))
+    except Exception as _swx:  # noqa: BLE001 - without its limit the turn still ends, and its checks run
+        swallowed(_swx, "agent.core.begin_clock")
+
+
 def _changed_workbooks(root, since: float) -> list:
     """The workbooks changed since then, the very large ones with them."""
     return [f for f in _office_walk(root, since) if f.suffix.lower() in (".xlsx", ".xlsm")]
@@ -6637,21 +6645,15 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         if getattr(self, "_end_clock", None) is None:
             self._end_clock = ET.Clock(lambda: bool(getattr(self, "_stop", False)))
             if begin and (t0 := getattr(self, "_turn_started", None)):      # a turn that ends without an answer: a stop, an error, a limit
-                self._begin_clock(t0)
+                _begin_clock(self._end_clock, self.root, t0)
         return self._end_clock
-
-    def _begin_clock(self, since: float) -> None:
-        try:
-            self._end_clock.begin(_changed_workbooks(self.root, since))
-        except Exception as _swx:  # noqa: BLE001 - without its limit the turn still ends, and its checks run
-            swallowed(_swx, "agent.core.begin_clock")
 
     def _at_last_answer(self, g: dict) -> None:
         from meshpool_harness import end_time as ET
         ET.NOW.set(self._clock(False))
         since = g.get("t0", 0)
         _recent_office.__dict__.get("cache", {}).pop((str(self.root), since), None)      # the walk of a moment ago may be older than the file
-        self._begin_clock(since)
+        _begin_clock(self._end_clock, self.root, since)
 
     def _fill_results(self, g: dict, first: bool = False) -> None:
         """The results of the formulas, stored in the workbooks of the turn. Where the time ran out, _no_results holds the files and is tried again."""

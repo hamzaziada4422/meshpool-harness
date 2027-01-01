@@ -296,7 +296,7 @@ def test_three_turns_that_end_at_the_same_moment_are_all_checked(tmp_path, monke
 def test_a_folder_that_cant_be_walked_ends_no_turn(tmp_path, monkeypatch):
     events: list = []
     agent = _agent(tmp_path, monkeypatch, events)
-    monkeypatch.setattr(A, "_changed_workbooks", lambda *a: {}["gone"])
+    monkeypatch.setattr(A, "_office_walk", lambda *a: {}["gone"] if sys._getframe(1).f_code.co_name == "_begin_clock" else [])
     assert _turn(agent).startswith(SAID) and not [e for e in events if e.get("type") == "error"]
 
 
@@ -350,3 +350,30 @@ def test_results_that_could_not_be_stored_in_time_are_tried_again_and_then_said(
         assert "all good" not in line["text"] or not said
     finally:
         s.stop() if hasattr(s, "stop") else None
+
+
+def test_a_cut_check_names_the_word_file_too(tmp_path, monkeypatch):
+    """The checks of memo.docx ran out of time, and only the workbook beside it was named."""
+    import docx
+
+    from meshpool_harness import checks as CK
+    from meshpool_harness.agent import look
+    monkeypatch.setattr(ET, "LARGE_BYTES", 1000)
+    monkeypatch.setattr(ET, "ALL_SECONDS", 5.0)
+    monkeypatch.setattr(ET, "AGAIN_SECONDS", 2.0)
+    monkeypatch.setattr(OF, "CHECK_SECONDS", 2.0)
+    monkeypatch.setattr(OF, "AGAIN_SECONDS", 1.0)
+    monkeypatch.setattr(look, "gate", _slow(30))
+    agent = _agent(tmp_path, monkeypatch, [])
+    d = docx.Document()
+    d.add_paragraph("Sales of all stores were 99,999.")
+    d.save(tmp_path / "memo.docx")
+    agent.steps[0] += f" && cp '{tmp_path}/memo.docx' '{tmp_path}/Stores/memo.docx'"
+    CK.begin(f"{agent.id}:1")
+    try:
+        _turn(agent)
+        line = CK.final_line(f"{agent.id}:1")
+        assert f"{ET.CUT} in stores.xlsx and memo.docx (the time for them ran out)" in line, line
+    finally:
+        CK.end(f"{agent.id}:1")
+    assert ET._names(["a", "b", "c", "d", "e"]) == "a, b, c and 2 more" and ET._names(["a", "b", "c"]) == "a, b and c" and ET._names(["a"]) == "a"
