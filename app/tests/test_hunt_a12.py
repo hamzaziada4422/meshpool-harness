@@ -54,6 +54,19 @@ def test_a_pdf_made_again_is_no_duplicate_booking(tmp_path, tool, told):
     assert a._repeat_note(tool, args, True) == "" and a._repeat_note(tool, args, True) == (MA.REPEAT if told else "")
 
 
+@pytest.mark.parametrize("tool, steps, told", [
+    ("edit_office_file", [{"op": "add_row", "table": 1, "values": ["Mug", "3"]}], True), ("edit_office_file", [{"op": "set_cell"}, {"op": "insert_rows", "row": 3}], True),
+    ("edit_office_file", [{"op": "insert_after"}], True), ("edit_office_file", [{"op": "append_paragraph"}], True), ("edit_office_file", [{"op": "delete_rows"}], True),
+    ("add_slides", None, True), ("edit_office_file", [{"op": "set_cell", "cell": "A1"}, {"op": "replace_text"}, {"op": "set_table_cell"}], False),
+    ("make_document", None, False), ("edit_office_file", "[]", False)])
+def test_a_row_or_a_slide_added_again_is_told(tmp_path, tool, steps, told):
+    from meshpool_harness.agent import core
+    from meshpool_harness.agent import mcp_assist as MA
+    a, tool = core.Agent(str(tmp_path), mode="auto"), "mcp__meshpool-office__" + tool
+    args = {"path": "q.docx", "operations": steps}
+    assert a._repeat_note(tool, args, True) == "" and a._repeat_note(tool, args, True) == (MA.REPEAT if told else "")
+
+
 # ---- commands: the counts of a long output ---------------------------------------------------------------------------------------------
 @pytest.fixture
 def ws(tmp_path, monkeypatch):

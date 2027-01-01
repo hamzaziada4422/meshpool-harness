@@ -47,6 +47,10 @@ def why_not(error: str) -> str:
     return next((k for part, k in _WHY_NOT if part in str(error or "")), "")
 
 
+# the steps of edit_office_file that do something more when they run again
+_ADDS = re.compile(r"(?:^|_)(?:add|insert|append|duplicate|(?:delete|remove)_rows?)(?:_|$)")
+
+
 class GuardsMixin:
     """Mixed into agent.core.Agent: the methods read and write the agent's own state."""
 
@@ -149,15 +153,19 @@ class GuardsMixin:
     # ---------- independent grader (agent/grader.py) -----------------------------------------------------------
     def _repeat_note(self, name: str, args: dict, ok: bool) -> str:
         """E2E-AUTONOMY: the same connected-app call that already succeeded this turn, made again, and not a read:
-        say it may have been done twice. Reads are never flagged, nor are meshpool's own office tools: they write files,
-        which Undo takes back, and a PDF is made again when its document changed."""
+        say it may have been done twice. Reads are never flagged, nor are meshpool's own office tools that write the same file
+        again, as a PDF when its document changed. The same row or slide added again is there twice."""
         if not (_c.E2E and MA.assist_on()):
             return ""
         done = self.__dict__.setdefault("_done_calls", {})
         if self._turn_no != done.get("_turn"):
             done.clear()
             done["_turn"] = self._turn_no
-        if not ok or MA.read_like(name) or name.startswith("mcp__meshpool-office__"):
+        own = name.removeprefix("mcp__meshpool-office__")
+        steps = args.get("operations") if own == "edit_office_file" and isinstance(args, dict) else None
+        twice = own == "add_slides" or any(
+            isinstance(o, dict) and _ADDS.search(str(o.get("op"))) for o in (steps if isinstance(steps, list) else ()))
+        if not ok or MA.read_like(name) or own != name and not twice:
             return ""
         key = name + ":" + json.dumps(args, sort_keys=True, default=str)     # all of it: a correction may stand far down
         if key in done:
