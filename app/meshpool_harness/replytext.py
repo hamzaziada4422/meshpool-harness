@@ -232,18 +232,31 @@ def language_name(texts, script: str) -> str:
     return NAMES.get(script, "the language of their messages")
 
 
+# letters that words of English take over from French and Spanish: crème brûlée, façade, naïve, jalapeño
+_LENT = set("\u00e0\u00e2\u00e7\u00e8\u00e9\u00ea\u00eb\u00ee\u00ef\u00f1\u00f4\u00fb")
+
+
+def _not_english(t: str) -> bool:
+    """Its Latin words have the letters of another language (für, não, więcej), and it has few small words of English: a quotation at
+    most. A word with a capital is often a name (Müller, São Paulo) and tells nothing. Without such letters it can't be told: no."""
+    words = re.findall(r"[^\W\d_]+", t)
+    with_ = [w for w in words if w[0].islower() and re.search(r"[\u00df-\u024f\u1e00-\u1eff]", w)]
+    sure = any(c > "\u00de" and c not in _LENT for w in with_ for c in w) or len(set(with_)) > 2
+    return sure and len(with_) >= 0.03 * len(words) and 2 * len(with_) > len(_EN.findall(t))
+
+
 def language_tags(text: str) -> dict:
     """What a Word file says its text is in, for the spelling check: {"w:val": of Latin, Greek and Cyrillic letters,
-    "w:eastAsia", "w:bidi"}. English as language_name calls it, or the language of a script that has only one; None where
-    the letters don't tell (German, French, Russian, which Chinese), so that Word takes its own default. A key left out
-    stays as it is. One English sentence quoted in a German report does not make it English: its small words are rare then."""
+    "w:eastAsia", "w:bidi"}, each only where the template's own (English, English, Arabic) is wrong: the language of a script that has
+    only one, or None where the letters tell that it is another but not which (German, French, Russian, Chinese), so that Word takes
+    its own default. In doubt the template's stays: an invoice or a menu in English has hardly a small word of English in it."""
     t = _counted(text)
     n = {name: len(rx.findall(t)) for name, rx in _SCRIPTS}
-    out, words = {"w:val": None}, len(re.findall(r"[A-Za-zÀ-ɏ]+", t))
+    out = {}
     if n["greek"] > max(n["latin"], n["cyrillic"]):
         out["w:val"] = "el-GR"
-    elif n["latin"] > n["cyrillic"] and language_name([t], "latin") == "English" and len(_EN.findall(t)) >= 0.06 * words:
-        out["w:val"] = "en-US"
+    elif n["cyrillic"] > n["latin"] or _not_english(t):
+        out["w:val"] = None
     if n["hangul"] > n["han"] + n["kana"]:
         out["w:eastAsia"] = "ko-KR"
     elif n["han"] + n["kana"]:                          # a Chinese text has a kana sign at most in a name

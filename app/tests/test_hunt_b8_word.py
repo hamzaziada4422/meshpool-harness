@@ -124,16 +124,29 @@ def language(f):
     ("Sehr geehrte Frau Hale,\n\nvielen Dank für Ihr Schreiben. Wir senden die Gutschrift diese Woche.", [None, "en-US", "ar-SA"]),
     ("Wir haben die Rechnung geprüft und senden die Gutschrift diese Woche, damit die Zahlung noch im März erfolgen kann.\n\n" * 4 +
      'Im Vertrag steht "the terms of use and this licence".', [None, "en-US", "ar-SA"]),
-    ("Madame,\n\nNous avons vérifié la facture et nous enverrons l'avoir cette semaine.", [None, "en-US", "ar-SA"]),
+    ("Madame,\n\nNous avons vérifié la facture, qui a été envoyée trop tard, et nous enverrons l'avoir cette semaine.", [None, "en-US", "ar-SA"]),
+    ("Según el contrato, el pago vence mañana y la información está al día.", [None, "en-US", "ar-SA"]), ("Umowa jest ważna dwa lata.", [None, "en-US", "ar-SA"]),
     ("Уважаемая госпожа, спасибо за письмо.", [None, "en-US", "ar-SA"]), ("Αγαπητή κυρία, ευχαριστούμε για το γράμμα.", ["el-GR", "en-US", "ar-SA"]),
-    ("زادت المبيعات بنسبة ٢٢٪ في مارس.", [None, "en-US", "ar-SA"]), ("שלום רב, תודה על המכתב.", [None, "en-US", "he-IL"]),
-    ("三月三日付のお手紙ありがとうございます。", [None, "ja-JP", "ar-SA"]), ("感谢您三月三日的来信。", [None, None, "ar-SA"]),
+    ("زادت مبيعات EBITDA بنسبة ٢٢٪ في مارس.", ["en-US", "en-US", "ar-SA"]), ("שלום רב, תודה על המכתב.", ["en-US", "en-US", "he-IL"]),
+    ("三月三日付のお手紙ありがとうございます。", ["en-US", "ja-JP", "ar-SA"]), ("感谢您三月三日的来信。", ["en-US", None, "ar-SA"]),
     ("زادت المبيعات في مارس.\n\nThe sales of the company went up and we will pay the rest this year.", ["en-US", "en-US", "ar-SA"])])
 def test_a_document_says_the_language_it_is_in_or_none(shared, text, tags):  # noqa: F811
     """A German letter was marked English (US): a red line under every word of it in Word."""
     said, bad = S.make_document(text, "note.docx")
     assert not bad, said
     assert language(next(shared.glob("*.docx"))) == tags
+
+
+@pytest.mark.parametrize("text", [
+    "# Invoice 2027-014\n\n**Bill to:** Müller GmbH, Zürich\n\n| Item | Quantity | Unit price |\n|---|---|---|\n| Consulting hours | 12 | $150 |\n\nPayment due: 30 days",
+    "# Renée Müller, résumé\n\nSenior accountant, São Paulo\n\n- Led monthly closing at Harbor Foods\n- Managed seven junior accountants",
+    "# Board meeting agenda\n\n1. Opening remarks\n2. Approval of minutes\n3. Hiring plan", "# Lunch menu\n\n- Tomato soup\n- Sautéed mushrooms, crème brûlée\n- Chocolate cake",
+    "Meeting moved. New room: 4B. Bring printed budgets.", "We sold 40 units last quarter and expect 55 next quarter. Margins held at 31%.", "EBITDA 2027",
+    "The café in Malmö is open, and the smörgåsbord is good."])
+def test_english_with_few_small_words_stays_english(shared, text):  # noqa: F811
+    """Found by the review: an invoice, a CV, an agenda and a menu lost the mark."""
+    assert not S.make_document(text, "note.docx")[1]
+    assert language(next(shared.glob("*.docx")))[0] == "en-US"
 
 
 def test_a_research_report_says_it_too(tmp_path):
