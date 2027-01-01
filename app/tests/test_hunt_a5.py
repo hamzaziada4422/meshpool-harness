@@ -106,6 +106,32 @@ def test_the_other_ways_into_a_project(office, how):
         ("Survey.txt" not in said and not mine.exists())
 
 
+def test_a_letter_on_the_projects_letterhead_keeps_its_logo_and_footer(office):
+    import io
+
+    import docx
+    from PIL import Image
+    logo, paper = io.BytesIO(), io.BytesIO()
+    Image.new("RGB", (200, 60), "navy").save(logo, "PNG")
+    logo.seek(0)
+    d = docx.Document()
+    d.sections[0].header.paragraphs[0].add_run().add_picture(logo)._inline.docPr.set("descr", "Company logo")
+    d.sections[0].footer.paragraphs[0].text = "Prepared by Lazard"
+    d.save(paper)
+    pid = office.project()
+    PS.knowledge_add(pid, "Letterhead.docx", paper.getvalue())
+    s = office.chat(pid)
+
+    def write(agent):
+        x = docx.Document(str(s.attachments_dir() / "knowledge" / "Letterhead.docx"))
+        x.add_paragraph("Dear Mrs Haddad")
+        x.save(str(office.folder / "Letter to flat 27.docx"))
+    office.act = write
+    office.say(s, "write the letter to flat 27 on our paper, please")
+    top = docx.Document(str(office.folder / "Letter to flat 27.docx")).sections[0]
+    assert "blip" in top.header._element.xml and top.footer.paragraphs[0].text == "Prepared by Lazard"
+
+
 # ---------- which passages of a project's files go with the question -----------------------------------------------------------------------
 def _book(filler: str, hit: str) -> bytes:
     return "\n\n".join([f"{i}. " + filler * 6 for i in range(1, 30)] + [hit] + [f"{i}. " + filler * 6 for i in range(31, 60)]).encode()

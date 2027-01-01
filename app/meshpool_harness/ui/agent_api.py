@@ -1618,7 +1618,8 @@ class Session:
                     if g.get("inside") and str(g["path"]) in mark and not _BG.made_by_us(fp):
                         continue                 # the user's own file, edited in place: its firm and logo are theirs
                     if keep is None:             # what the user's own files carry (their template's logo) stays
-                        src = [x for x in self.attachments_dir().glob("*") if x.is_file()][:40]
+                        box = self.attachments_dir()       # with the project's own files in it (project_store.chat_files)
+                        src = [x for x in (*box.glob("*"), *box.glob("knowledge/*")) if x.is_file()][:40]
                         src += [root / r for r in list(mark)[:400] if r.lower().endswith((".pptx", ".docx"))][:40]
                         keep = _BG.marks(src)
                     _BG.scrub(str(fp), said, keep=keep)
