@@ -593,6 +593,13 @@ def _unmarked(name: str) -> str:
     return re.sub(r"^[\W_]+", "", re.sub(r"^\S*(?:[^\w\s.,'\u2019&+#@%()\[\]-]|\.\.)", "", name))
 
 
+def _as_written(name: str, reply: str) -> list[str]:
+    """The ways a name of _claims can stand on disk: with the apostrophe that the reply, or a program for letters, gave it ("O\u2019Brien.xlsx"),
+    and with the marks in front that _claims takes off ("#1 offer.xlsx")."""
+    rx = r"(['\u2018\u2019=#>|:-]{0,3})(" + re.escape(name).replace("'", "['\u2018\u2019]") + ")"
+    return [name.replace("'", "\u2019"), *dict.fromkeys(m[1][i:] + m[2] for m in re.finditer(rx, _MD_ESCAPE.sub(r"\1", reply)) for i in range(len(m[1]) + 1))]
+
+
 def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=(),
                    past=(), given=(), calls: str = "", turn=None) -> list[str]:
     """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files; `asked`: the
@@ -609,7 +616,7 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
     how = {_loose(p): h for p, h in sorted((turn or {}).items(), key=lambda x: x[1] == "there")}
     try:
         out, looked, rows = [], set(), _whole_names(list(_claims(reply)))
-        done = [next((how[x] for c in (shown, *longer, nm) if (x := _loose(c)) in how), "") for nm, longer, shown in rows]
+        done = [next((how[x] for n in (shown, *longer, nm) for c in (n, *_as_written(n, reply)) if (x := _loose(c)) in how), "") for nm, longer, shown in rows]
         for (nm, longer, shown), what in zip(rows, done):
             if _internal(nm) or (Path(nm).suffix.lower() in _WORKING_EXT and not _asked_for(nm, asked)):
                 continue
@@ -620,6 +627,7 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
                 continue
             # "(Price list 2026.xlsx)": the mark before the first word is the sentence's, not the name's
             names = list(dict.fromkeys((nm, *longer, *map(_unmarked, longer), shown)))
+            names = list(dict.fromkeys([*names, *(w for n in names for w in _as_written(n, reply))]))
             if not (any(_exists_somewhere(c, root, known, since, earlier) for c in names) or _theirs(names, given, calls, since)):
                 out.append(shown)
         out = _without_drafts(out, reply, made, asked)

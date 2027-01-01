@@ -28,3 +28,14 @@ def test_a_file_in_downloads_is_found_by_its_own_letters(tmp_path, monkeypatch):
     (tmp_path / "Downloads").mkdir()
     openpyxl.Workbook().save(tmp_path / "Downloads" / NAMES[0])
     assert DL.claims_missing(f"I saved the list to Downloads ({NAMES[0]}).", tmp_path / "chat", [], ASK) == []
+
+
+@pytest.mark.parametrize("name", ["O\u2019Brien.xlsx", "L\u2019offre 2027.xlsx", "Kids\u2019 plan.xlsx", "\u201824 list.xlsx", "#1 offer.xlsx", "-5 offer.xlsx"])
+@pytest.mark.parametrize("said", ["I made {}.", "The list is saved as **{}**.", 'I saved the workbook as "{}".', "Created the workbook ({})."])
+def test_a_file_is_found_by_the_marks_its_name_has(tmp_path, name, said):
+    (tmp_path / "Other.xlsx").write_bytes(b"x")
+    assert DL.claims_missing(said.format(name), tmp_path, [], "a list in excel") or "O\u2019" in name     # lost: told, as before
+    (tmp_path / name).write_bytes(b"x")
+    assert DL.claims_missing(said.format(name), tmp_path, [], "a list in excel") == []
+    straight = name.replace("\u2019", "'")                         # the answer wrote the plain one
+    assert straight[0] == "\u2018" or DL.claims_missing(said.format(straight), tmp_path, [], "a list in excel") == []
