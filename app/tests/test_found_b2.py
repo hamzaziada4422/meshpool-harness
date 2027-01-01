@@ -42,6 +42,7 @@ class Chat(TS.SharedCommands):
     def __init__(self, folder):
         self.term, self.out, _ = S.make_terminal()
         self.s, self.pending_attach = SimpleNamespace(workdir=str(folder)), None
+        self.front = SimpleNamespace(used=lambda: None)          # the chat is told that it was used
 
     def _need_shared(self):
         return True
