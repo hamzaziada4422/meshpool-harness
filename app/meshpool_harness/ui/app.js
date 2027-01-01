@@ -3223,6 +3223,7 @@ document.addEventListener("click", e => {
 });
 function userBody(text, pics) {
   const a = splitAtt(text), pastes = [];
+  pics = pics010(pics, refs010(a)).map(p => p.name);      // the picture made of a HEIC photo for the model is not a second attachment
   a.text = a.text.replace(PASTE_RX, (m, name, body) => { pastes.push([name, body]); return ""; }).trim();
   return longText(a.text) + pastes.map(([name, body]) => `<details class="upaste"><summary>${esc(name)}</summary><pre>${esc(body)}</pre></details>`).join("") + (a.files.length ? `<span class="att">${a.files.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "")
     + (pics?.length ? `<span class="att">${ICON.clip} ${pics.map(esc).join(", ")}</span>` : "");

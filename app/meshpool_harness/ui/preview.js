@@ -11,7 +11,7 @@ const PV_GROUPS = [
   [/^pdf$/, "PDF", null],
   [/^html?$/, "web", "browser"],
   [/^(md|markdown)$/, "Markdown", "editor"],
-  [/^(png|jpe?g|gif|webp|svg|bmp)$/, "image", null],
+  [/^(png|jpe?g|gif|webp|svg|bmp|hei[cf]|tiff?)$/, "image", null],
 ];
 // what a file of another kind is called on its card; not a preview of its own
 const PV_WORDS = [
@@ -680,9 +680,9 @@ function pvFitCols(wrap, t, cols, V) {
 }
 
 // ---- cards under a reply
-const PV_CARD_RX = /\.(pptx?|pptm|ppsx|odp|docx?|odt|rtf|xlsx?|xlsm|ods|csv|tsv|pdf|html?|md|markdown|svg|png|jpe?g|gif|webp|zip)$/i;
+const PV_CARD_RX = /\.(pptx?|pptm|ppsx|odp|docx?|odt|rtf|xlsx?|xlsm|ods|csv|tsv|pdf|html?|md|markdown|svg|png|jpe?g|gif|webp|hei[cf]|tiff?|zip)$/i;
 // Workbooks too: the card asks for thumb=1, and the server draws the first sheet as a page (previews.meta).
-const PV_THUMB_RX = /\.(pptx?|pptm|ppsx|odp|docx?|odt|rtf|pdf|xlsx|xlsm|xls|ods)$/i;
+const PV_THUMB_RX = /\.(pptx?|pptm|ppsx|odp|docx?|odt|rtf|pdf|xlsx|xlsm|xls|ods|hei[cf]|tiff?)$/i;
 // One card per file for the turn, newest version (the thumbnail carries the file's modified time). Idempotent: called again
 // when the turn's file list arrives (checkpoint), it fills the same row.
 // A file an engine keeps for its build and checks (qa.json, slides.json, deck.provenance.json...), not the user's
