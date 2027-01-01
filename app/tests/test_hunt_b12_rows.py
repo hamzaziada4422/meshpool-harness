@@ -67,6 +67,22 @@ def test_rows_that_other_steps_wrote_between_two_new_ones_keep_their_place(tmp_p
     assert _book(tmp_path, steps, rows)[1] == {"Rota": want}
 
 
+LIST, PEN = [["Item", "Sum"], ["Tray", 5], ["Box", 7]], _row("Pen", 1)
+
+
+@pytest.mark.parametrize("steps, want", [
+    ([_range("A4", ["Total", "=SUM(B2:B3)"]), PEN, _range("A6", ["VAT", "=B5*0.14"])],                     # the total, not the new row
+     [*LIST, ["Pen", 1], ["Total", "=SUM(B2:B4)"], ["VAT", "=B5*0.14"]]),
+    ([_range("A6", ["Notes"], ["n1"]), PEN, _cell("A8", "n2")], [*LIST, ["Pen", 1], [None, None], ["Notes", None], ["n1", None], ["n2", None]]),
+    ([_cell("A6", "Notes"), PEN, _cell("A7", "n1")], [*LIST, ["Pen", 1], [None, None], ["Notes", None], ["n1", None]]),
+    ([_range("A6", ["Sum", "=SUM(B2:B4)"]), PEN, _cell("B7", "=B4*2")], [*LIST, ["Pen", 1], [None, None], ["Sum", "=SUM(B2:B4)"], [None, "=B4*2"]]),
+    ([_range("E1", ["x"], [1], [2], [3], [4]), PEN, _cell("E6", 5)],                                      # a column beside the list
+     [[*r, None, None, x] for r, x in zip([*LIST, ["Pen", 1], [None] * 2, [None] * 2], ["x", 1, 2, 3, 4, 5])]),
+])
+def test_what_a_step_wrote_under_a_list_before_the_new_row_is_where_it_says(tmp_path, steps, want):
+    assert _book(tmp_path, steps, LIST)[1] == {"Rota": want}
+
+
 STOCK = [["Item", "In", "Out", "Balance"], *([x, 9, 1, f"=B{i}-C{i}"] for i, x in enumerate("abcd", 2)), ["Total", "=SUM(B2:B5)", "=SUM(C2:C5)", "=SUM(D2:D5)"]]
 RUNNING = [["Day", "In", "Share", "Balance"], ["Mon", 5, "=B2/SUM($B$2:$B$5)", "=B2"], *([x, 5, f"=B{i}/SUM($B$2:$B$5)", f"=D{i - 1}+B{i}"] for i, x in enumerate("abc", 3))]
 
