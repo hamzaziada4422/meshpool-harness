@@ -105,7 +105,7 @@ def test_a_word_in_an_ordinary_name_makes_no_limit_of_two_equal_figures(tmp_path
 @pytest.mark.parametrize("look", SIDES, ids=IDS)
 @pytest.mark.parametrize("across", [False, True])
 @pytest.mark.parametrize("name", ["Minimum rent", "Up to the limit", "Limit", "الحد الأدنى للإيجار", "الحد"])
-def test_nothing_in_a_stack_is_ever_a_line(tmp_path, look, name, across):
+def test_nothing_in_a_stack_over_two_names_is_a_line(tmp_path, look, name, across):
     slide, _ = _made(tmp_path, lambda p, box: p.bars(box, ["2025", "2026"], {name: [100, 100], "Turnover rent": [20, 60]}, title="Rent, EUR k", stacked=True, across=across), **look)
     chart = charts(slide)[0]
     assert [plain(s.name) for s in chart.plots[0].series] == [name, "Turnover rent"] and not named(slide, "Limit")

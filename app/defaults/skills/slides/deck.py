@@ -3207,7 +3207,8 @@ class Page:
     def bars(self, box, names, series, title="", fmt="", mark=(), stacked=False, across=False, split=False, highlight=None):
         """Columns, or bars lying down with across=True. series: {"Budget": [..], "Actual": [..]}; the last one is the one that
         speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line; over two names
-        only when its name says so ("Your limit", "Target"). In a stack every series is a part.
+        only when its name says so ("Your limit", "Target"). In a stack of columns that
+        line is not counted in the total; over two names, and lying down, every series of a stack is a part.
         stacked: True, or "100%" for shares: they are drawn as they are given, and save() says where they do not add up to 100.
         mark: the one the title speaks of, "2025", a series, or ("2025", "Rent") for one bar of a group or one part of a stack; up to five.
         split=True: a small chart for each series, up to twelve, all on one scale. Returns the list of them.
@@ -3225,15 +3226,18 @@ class Page:
             if stacked:
                 raise ValueError("p.bars(): split=True gives each series a chart of its own, and a stack holds them in one: give one of the two")
             return self._small_charts(box, "bars", names, series, title, fmt, mark, across=across)
-        total, series = self._own_total(names, series) if stacked else (None, series)
+        limits = _limits(series, by_name=stacked and (across or len(names) < 3))
+        total = None
+        if stacked:
+            total, series, limits = self._stack_of(names, series, limits, across)
         given = {total[0]: total[1]} if total else {}        # the figures of the writer, never worked out again
-        whole = str(stacked).strip() in ("100%", "100") and len(series) > 1 and self._adds_up(names, series)
+        whole, before = str(stacked).strip() in ("100%", "100") and len(series) - len(limits) > 1, len(self.remarks)
+        if whole:
+            whole = self._adds_up(names, {n: v for n, v in series.items() if n not in limits})
+            if limits and all(abs(sum(v or 0 for v in c) - 100) <= 1.1 for c in zip(*series.values())):
+                del self.remarks[before:]                    # nothing is missing: the line is the rest, and that is said already
         T, fmt = XL_CHART_TYPE, fmt or _fits_all(series if whole else {**series, **given})
         say = _writer(fmt) if "{" in fmt else lambda v: _say(fmt, v)
-        limits = _limits(series, by_name=stacked)
-        if stacked and limits:                               # all that is given for a stack is a part of it: a line in place of a part would change what the stack adds up to
-            self._remark(f'"{_one_line(limits[0])}" is drawn as a part of the stack and counts in its height: if it is a limit, leave it out of the series and say it in the text')
-            limits = []
         stacked = stacked and len(series) - len(limits) > 1           # one part is no stack: its figure stands over the bar
         kind = (T.BAR_STACKED if stacked else T.BAR_CLUSTERED) if across else (T.COLUMN_STACKED if stacked else T.COLUMN_CLUSTERED)
         asked = [n for n in series if n not in limits] + limits
@@ -3349,7 +3353,7 @@ class Page:
             self._remark(f'names as long as "{" ".join(long.split())[:50]}.." take the height of the columns: lay the chart down with across=True, or shorten them')
         self._part_of(ch).key = tones if keyed else ()
         if (limits or keyed) and not across:
-            self._limits_beside(ch, names, list(series.values()), k, stacked)
+            self._limits_beside(ch, names, list(series.values())[:k + len(limits)], k, stacked)          # the total over a stack is no limit
         if limits and not stacked and not across:
             self._after(self._part_of(ch), lambda b: self._clear_of_limits(ch, names, list(series.values()), k, inks, fmt, b))
         if stacked and not across and not limits:
@@ -3372,6 +3376,24 @@ class Page:
                         put([n for n, p in zip(numbers, at_part) if p == pick], [e for e, p in zip(ends, at_part) if p == pick])
             self._mark(names, asked, marks, show, (lambda j, i: (j, -i)) if stacked and not across else lambda j, i: (j, i))
         return ch
+
+    def _stack_of(self, names, series, limits, across):
+        """(the total that the writer gives, or None; the series without it; those that are drawn as a line). A flat series over three or more columns
+        is a line and not in the sum, unless the writer's own total counts it: then it is a part."""
+        if limits and (across or len(names) < 3):
+            self._remark(f'"{_one_line(limits[0])}" is drawn as a part of the stack and counts in its height: if it is a limit, leave it out of the series and say it in the text')
+            limits = []
+        before = len(self.remarks)
+        total, parts = self._own_total(names, series)
+        if total or not limits:
+            return total, parts, []
+        del self.remarks[before:]                            # they speak of a sum with the limit in it
+        total, parts = self._own_total(names, {n: vs for n, vs in series.items() if n not in limits})
+        sums = ", ".join(f"{sum(vs[j] or 0 for vs in [*parts.values(), *(series[n] for n in limits)]):.12g}" for j in range(len(names)))
+        one = len(limits) == 1
+        self._remark(f'{" and ".join(chr(34) + _one_line(n) + chr(34) for n in limits)} {"never changes, so it is drawn as a line and is" if one else "never change, so they are drawn as lines and are"} not counted in the total of the stack: '
+                     f'if {"it is a part" if one else "they are parts"}, give the totals with {"it" if one else "them"} as well, "Total": [{sums}]')
+        return total, {n: vs for n, vs in series.items() if n in parts or n in limits}, limits
 
     def _own_total(self, names, series):
         """((name, figures) of the total that the writer gives for a stack, or None; the parts). It is the total when it is the sum of the others

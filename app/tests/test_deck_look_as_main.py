@@ -2,7 +2,7 @@
 Both kits made these charts on 1 Jan 2027 and what they drew was compared. What stands here is the result,
 with the reason wherever this kit does it otherwise than main."""
 import pytest
-from deck_look import charts, named, opened, plain, real_series, save
+from deck_look import charts, named, opened, plain, real_series, save, shapes
 from deck import Deck
 
 EN = ["Leeds", "York", "Hull", "Bath", "Derby", "Genk"]
@@ -58,14 +58,57 @@ def test_nearly_flat_and_several_flat_series_are_drawn_as_by_main(tmp_path, seri
     assert len(plots[0].series) == len(series) - lines and len(plots) == 1 + bool(lines)
 
 
-@pytest.mark.parametrize("who,n,main_drew_a_line", [("Minimum rent", 2, False), ("Minimum rent", 3, True), ("Limit", 4, True), ("الحد الأدنى للإيجار", 3, True)])
-def test_in_a_stack_every_series_is_a_part_which_main_did_from_three_names_on_otherwise(tmp_path, who, n, main_drew_a_line):
-    """Meant: a line in place of a part takes it out of the sum over the column."""
-    d, p = _page()
-    p.bars(p.body, EN[:n], {who: [100] * n, "Turnover rent": [20, 40, 60, 80][:n]}, title="Rent, EUR k", stacked=True)
-    save(d, tmp_path / "x.pptx")
-    got = {plain(k): v for k, v in real_series(charts(opened(tmp_path / "x.pptx").slides[0])[0])}
-    assert got == {who: [100] * n, "Turnover rent": [20, 40, 60, 80][:n], "Total": [120, 140, 160, 180][:n]}
+STACK = {"Staff": [10, 12, 13, 15], "Rent": [6, 7, 8.5, 10]}
+
+
+def _stack(tmp_path, names, series, **more):
+    d, p = _page(names[0] in AR)
+    p.bars(p.body, names, series, title="Cost, EUR k", **{"stacked": True, **more})
+    faults, remarks = save(d, tmp_path / "x.pptx")
+    assert faults == []
+    plots = list(charts(opened(tmp_path / "x.pptx").slides[0])[0].plots)
+    return [{plain(x.name): list(x.values) for x in plot.series} for plot in plots], [r for r in remarks if "drawn as a" in r]
+
+
+@pytest.mark.parametrize("who", ["Budget", "Capacity today", "Industry average", "Limit in the loan", "Target", "Your limit", "Minimum rent", "الميزانية", "المستهدف"])
+@pytest.mark.parametrize("parts", [1, 2])
+def test_a_flat_series_of_a_stack_is_a_line_and_not_in_the_total_as_by_main(tmp_path, who, parts):
+    """Budget 22 was stacked on top of a cost of 16, and 38 stood over it. What it is, nobody knows, so the writer is told."""
+    moving = dict(list(STACK.items())[:parts])
+    (bars, lines), said = _stack(tmp_path, (AR if who[0] > "z" else EN)[:4], {**moving, who: [22] * 4})
+    assert bars == moving and lines == {f"{who} {'22.0' if parts == 2 else '22'}": [22] * 4, **({"Total": [16, 19, 21.5, 25]} if parts == 2 else {})}
+    sums = ", ".join(f"{sum(c) + 22:g}" for c in zip(*moving.values()))
+    assert len(said) == 1 and f'"{who}" never changes' in said[0] and "not counted in the total" in said[0] and f'"Total": [{sums}]' in said[0]
+
+
+@pytest.mark.parametrize("names,own", [(EN[:4], {}), (EN[:4], {"Total": [16, 19, 21.5, 25]}), (AR[:4], {})])
+def test_only_the_limit_is_drawn_on_to_the_edges_of_a_stack_and_not_the_total(tmp_path, names, own):
+    """The total over the columns is a line that nobody sees. Beside a limit its name stood at the right, with dashes at the height of the first column."""
+    _stack(tmp_path, names, {**STACK, "Budget": [22] * 4, **own})
+    said = [plain(x.text) for x in shapes(opened(tmp_path / "x.pptx").slides[0]) if x.text]
+    assert "Budget 22.0" in said and "Total" not in said
+
+
+def test_the_totals_in_the_remark_are_written_out(tmp_path):
+    _, said = _stack(tmp_path, EN[:3], {"Rent": [1234567, 2345678, 3456789.5], "Staff": [10, 20, 30], "Budget": [1000000] * 3})
+    assert len(said) == 1 and '"Total": [2234577, 3345698, 4456819.5]' in said[0]
+
+
+def test_a_flat_part_stays_a_part_when_the_total_of_the_writer_counts_it(tmp_path):
+    (bars, lines), said = _stack(tmp_path, EN[:3], {"Minimum rent": [100] * 3, "Turnover rent": [20, 40, 60], "Total": [120, 140, 160]})
+    assert bars == {"Minimum rent": [100] * 3, "Turnover rent": [20, 40, 60]} and lines == {"Total": [120, 140, 160]} and said == []
+    (bars,), said = _stack(tmp_path, EN[:3], {"Rent": [30] * 3, "Pay": [50, 48, 45], "Power": [20, 22, 25], "Total": [100] * 3}, stacked="100%")
+    assert list(bars) == ["Rent", "Pay", "Power"] and said == []
+    (bars, lines), said = _stack(tmp_path, EN[:4], {**STACK, "Budget": [22] * 4, "Total": [16, 19, 21.5, 25]})
+    assert bars == STACK and lines == {"Budget 22.0": [22] * 4, "Total": [16, 19, 21.5, 25]} and len(said) == 1
+
+
+@pytest.mark.parametrize("who", ["Minimum rent", "Budget", "Your limit", "الحد الأدنى للإيجار"])
+def test_over_two_names_and_lying_down_every_series_of_a_stack_is_a_part_as_by_main(tmp_path, who):
+    (bars, lines), _ = _stack(tmp_path, EN[:2], {who: [100] * 2, "Turnover rent": [20, 60]})
+    assert bars == {who: [100] * 2, "Turnover rent": [20, 60]} and lines == {"Total": [120, 160]}
+    (bars,), _ = _stack(tmp_path, EN[:4], {**STACK, who: [22] * 4}, across=True)
+    assert bars == {**STACK, who: [22] * 4}
 
 
 SHARES = {t: {"Leeds": [t * 0.5, t * 0.45], "Hull": [t * 0.3, t * 0.35], "York": [t * 0.2, t * 0.2]} for t in (60, 90, 99, 100, 101, 130, 155, 300)}

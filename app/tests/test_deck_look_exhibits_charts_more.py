@@ -49,10 +49,13 @@ def test_shares_that_were_given_as_shares_stay_as_they_are_with_their_rounding(t
     assert faults == [] and dict(real_series(charts(slide)[0])) == {"Rent": [0.29, 0.4], "Staff": [0.71, 0.6]} and [f for _, f in items(_prs(slide))] == ["29%", "40%", "71%", "60%"]
 
 
-def test_a_part_that_never_changes_is_a_part_of_the_whole_and_no_limit(tmp_path):
-    slide, faults, _ = _exhibit(tmp_path, "bars", YEARS, {"Rent": [30, 30, 30, 30], "Staff": [50, 48, 45, 41], "Energy": [20, 22, 25, 29]}, title="Share of cost, %", stacked="100%")
-    chart = charts(slide)[0]
-    assert faults == [] and len(chart._chartSpace.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))) == 3 and chart._chartSpace.find(".//" + qn("c:lineChart")) is None
+def test_a_flat_share_is_a_line_over_three_names_or_more_and_a_part_over_two(tmp_path):
+    shares = {"Rent": [30, 30, 30, 30], "Staff": [50, 48, 45, 41], "Energy": [20, 22, 25, 29]}
+    for n, bars in ((4, 2), (3, 2), (2, 3)):
+        slide, faults, said = _exhibit(tmp_path, "bars", YEARS[:n], {k: v[:n] for k, v in shares.items()}, title="Share of cost, %", stacked="100%")
+        chart = charts(slide)[0]
+        assert faults == [] and len(chart._chartSpace.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))) == bars
+        assert ('"Rent" never changes, so it is drawn as a line' in str(said)) == (n > 2) and "do not add up" not in str(said)
 
 
 def test_twelve_parts_and_a_wrong_length_and_one_part(tmp_path):
@@ -95,14 +98,17 @@ def test_shares_that_leave_a_rest_out_are_drawn_as_given_and_it_is_said(tmp_path
     assert any("do not add up to" in r and f"({off})" in r for r in remarks), remarks
 
 
-def test_a_part_of_a_stack_that_never_changes_is_no_limit(tmp_path):
-    """It was drawn as a dashed line across the columns and left out of the total over them. Whatever it is called: a line in place of a part changes what the stack adds up to."""
+def test_a_flat_series_of_a_stack_is_a_line_over_four_names_and_a_part_over_two(tmp_path):
+    """Whatever it is called. Over four names the writer is told that it is not in the total, over two a limit is asked about."""
     for flat in ("Post", "Rent", "Minimum rent", "Budget", "Loan", "الحد الأدنى للإيجار"):
-        slide, faults, _ = _exhibit(tmp_path, "bars", YEARS, {flat: [2, 2, 2, 2], "Staff": [5, 5, 6, 6]}, title="Cost, EUR m", stacked=True)
+        slide, faults, said = _exhibit(tmp_path, "bars", YEARS, {flat: [2, 2, 2, 2], "Staff": [5, 5, 6, 6]}, title="Cost, EUR m", stacked=True)
         chart = charts(slide)[0]
-        assert faults == [] and len(chart._chartSpace.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))) == 2 and dict(real_series(chart))["Total"] == [7, 7, 8, 8]
+        assert faults == [] and len(chart._chartSpace.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))) == 1 and "Total" not in dict(real_series(chart))
+        assert f'"{flat}" never changes' in str(said) and '"Total": [7, 7, 8, 8]' in str(said)
+        slide, faults, _ = _exhibit(tmp_path, "bars", YEARS[:2], {flat: [2, 2], "Staff": [5, 6]}, title="Cost, EUR m", stacked=True)
+        assert faults == [] and dict(real_series(charts(slide)[0]))["Total"] == [7, 8]
     for limit in ("Most we may spend", "Capacity", "الحد الأقصى"):                                                   # it is asked, never decided
-        slide, faults, said = _exhibit(tmp_path, "bars", YEARS, {"Rent": [3, 3, 4, 4], "Staff": [5, 5, 6, 6], limit: [9] * 4}, title="Cost, EUR m", stacked=True)
+        slide, faults, said = _exhibit(tmp_path, "bars", YEARS[:2], {"Rent": [3, 4], "Staff": [5, 6], limit: [9] * 2}, title="Cost, EUR m", stacked=True)
         assert faults == [] and len(charts(slide)[0]._chartSpace.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))) == 3
         assert f'"{limit}" is drawn as a part of the stack' in str(said)
 
@@ -114,9 +120,9 @@ def _beside(slide):
 
 
 @pytest.mark.parametrize("series", [
-    {"Post": [1, 1, 1], "Fees": [1, 1, 1], "Fuel": [1, 1, 2], "Staff": [80, 81, 82]},                                         # thin ones at the foot
-    {"Staff": [80, 81, 82], "Fuel": [1, 1, 2], "Fees": [1, 1, 1], "Post": [1, 1, 1]},                                         # and at the top
-    {"Sales": [50, 70, 30], "Fees": [2, 2, 1], "Refunds": [-1, -2, -1], "Fines": [-1, -1, -1]}], ids=["foot", "top", "under zero"])
+    {"Post": [2, 1, 1], "Fees": [1, 2, 1], "Fuel": [1, 1, 2], "Staff": [80, 81, 82]},                                         # thin ones at the foot
+    {"Staff": [80, 81, 82], "Fuel": [1, 1, 2], "Fees": [1, 2, 1], "Post": [2, 1, 1]},                                         # and at the top
+    {"Sales": [50, 70, 30], "Fees": [2, 2, 1], "Refunds": [-1, -2, -1], "Fines": [-2, -1, -1]}], ids=["foot", "top", "under zero"])
 def test_the_names_of_thin_parts_stay_in_their_order_and_apart(tmp_path, series):
     slide, faults, _ = _exhibit(tmp_path, "bars", ["North", "South", "West"], series, title="Cost, EUR m", stacked=True)
     got = _beside(slide)
