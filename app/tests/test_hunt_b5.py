@@ -227,3 +227,69 @@ def test_the_card_before_forgetting_shows_the_sentence_that_goes(monkeypatch, as
                    approve=lambda kind, title, detail, *x, **k: cards.append((title, detail)) or ("no", ""))
     a._permit("mcp__meshpool-assistant__memory_forget", {"text": asked})
     assert cards == [("Forget a saved memory?", "The surveyor is Ms Lisle, 0555 0199")]
+
+
+# ---- a PDF and the file it was made from ---------------------------------------------------------------------------------------
+def _printed(path: Path, *lines: str) -> Path:
+    import os
+    import time
+
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(path))
+    for i, x in enumerate(lines):
+        c.drawString(60, 780 - 18 * i, x)
+    c.save()
+    os.utime(path, (time.time() - 60,) * 2)               # the workbook or document is saved a minute after it
+    return path
+
+
+def _plan(path: Path, north=1100.5, **more) -> None:
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.active.title = "Plan"
+    for r in (["USD", 2026, "Share"], ["North", north, 0.125], ["South", 80, -0.0712], ["Total", north + 80, 1 / 3]):
+        wb.active.append(r)
+    for r in (2, 3, 4):
+        wb.active[f"B{r}"].number_format, wb.active[f"C{r}"].number_format = '#,##0.00;(#,##0.00)', "0.0%"
+    for name, state in more.items():                      # a sheet that was not printed, and a hidden one
+        wb.create_sheet(name).append(["Assumption", 7.25])
+        wb[name].sheet_state = state
+    wb.save(path)
+
+
+PLAN = ("USD 2026 Share", "North 1,100.50 12.5%", "South 80.00 -7.1%", "Total 1,180.50 33.3%")
+
+
+def _stale(tmp_path) -> list:
+    from meshpool_harness import figures_match as FM
+    return [x for r in FM.stale_pdfs([tmp_path / "x.pdf"]) for x in r["off"]]
+
+
+@pytest.mark.parametrize("more", [{}, {"Workings": "visible", "Old": "hidden"}])
+def test_a_pdf_with_every_figure_of_a_workbook_saved_again_is_not_out_of_date(tmp_path, more):
+    _printed(tmp_path / "x.pdf", *PLAN)
+    _plan(tmp_path / "x.xlsx", **more)
+    assert _stale(tmp_path) == []
+
+
+def test_a_figure_changed_after_the_pdf_was_made_is_named(tmp_path):
+    _printed(tmp_path / "x.pdf", *PLAN)
+    _plan(tmp_path / "x.xlsx", north=1300)
+    assert _stale(tmp_path) == ["x.pdf was made before x.xlsx was last saved and does not show 1,300.00 (Plan!B2), 1,380.00 (Plan!B4): make the PDF again"]
+
+
+@pytest.mark.parametrize("lines", [(), ("USD 2026 Share", "North ### 12.5%", "South 80.00 -7.1%", "Total ### 33.3%"), ("Minutes of the board",)])
+def test_a_pdf_that_cannot_be_compared_is_said_as_that(tmp_path, lines):
+    _printed(tmp_path / "x.pdf", *lines)
+    _plan(tmp_path / "x.xlsx")
+    assert _stale(tmp_path) == ["x.xlsx was saved after x.pdf was made. If its figures changed, make the PDF again."]
+
+
+@pytest.mark.parametrize("amount,want", [("2,462.75", ""), ("2,642.75", "x.pdf was made before x.docx was last saved and does not show 2,642.75: make the PDF again")])
+def test_a_document_saved_again_is_held_against_its_pdf(tmp_path, amount, want):
+    import docx
+    d = docx.Document()
+    d.add_paragraph(f"Total billed: ${amount}, due on 14 March 2027. The counter-proposal stands.")
+    _printed(tmp_path / "x.pdf", "Total billed: $2,462.75, due on 14", "March 2027. The counter-", "proposal stands.", "Page 1 of 1")
+    d.save(tmp_path / "x.docx")
+    assert "; ".join(_stale(tmp_path)) == want

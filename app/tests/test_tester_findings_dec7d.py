@@ -140,7 +140,7 @@ def test_a_stale_pdf_is_caught(tmp_path):
     old = memo.stat().st_mtime - 60
     os.utime(pdf, (old, old))                            # exported before the memo's last edit
     res, line = _line(tmp_path, [], [memo, pdf], [], "pdf")
-    assert "memo.pdf is older than memo.docx" in line, line
+    assert "memo.docx was saved after memo.pdf was made" in line, line       # this PDF has no page to compare: said as that
 
 
 def test_a_fresh_pdf_passes(tmp_path):

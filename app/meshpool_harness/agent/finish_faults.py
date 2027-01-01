@@ -245,8 +245,10 @@ class FinishFaultsMixin:
         off = [r for r in _c()._check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None), self.messages) if r["off"]]
         maybe = [f"{r['doc']}: {', '.join(r['off'][:8])}" for r in off if r.get("kind", "figures_match") == "figures_match"]
         NOTE.note(self, NOTE.OPINION, "figures of a document in no cell", "; ".join(maybe))
-        proved = [x for r in off if r.get("kind", "figures_match") != "figures_match" for x in r["off"][:6]]
-        return "These do not check out: " + "; ".join(proved[:10]) + ". Fix what is wrong." if proved else ""
+        other = [r for r in off if r.get("kind", "figures_match") != "figures_match"]
+        proved = [x for r in other if not r.get("maybe") for x in r["off"][:6]]
+        said = ["These do not check out: " + "; ".join(proved[:10]) + ". Fix what is wrong."] if proved else []
+        return " ".join(said + [x for r in other if r.get("maybe") for x in r["off"]])       # what could not be compared says so itself
 
     def _left_behind(self, g: dict, final: str) -> list:
         from meshpool_harness.agent import left_behind as LB
