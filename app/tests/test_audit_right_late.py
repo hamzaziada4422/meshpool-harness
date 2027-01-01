@@ -418,6 +418,22 @@ def test_a_difference_named_a_check_still_fails(tmp_path):
     assert faults(got) == [("check_fails", "Plan!B5")], got
 
 
+CHECKED = ("Cash", "=Plan!B2", "=Ledger!B2", "=B2-C2"), ("Loan", "=Plan!B3", "=Ledger!B3", "=B3-C3")
+
+
+def checked(*heads, book_says=610):
+    return book(Plan=rows(1, ("EUR", 2026), ("Cash", 900), ("Loan", 610)), Ledger=LEDGER | {"A3": "Loan", "B3": book_says}, Agreed=rows(1, heads, *CHECKED))
+
+
+def test_a_difference_in_a_table_of_checks_has_to_be_0(tmp_path):
+    assert faults(told(tmp_path, checked("Check", "Found", "Should be", "Difference", book_says=590))) == [("check_fails", "Agreed!D3")]
+
+
+@pytest.mark.parametrize("heads", [("Check", "Actual", "Budget", "Difference"), ("Item", "Found", "Should be", "Difference"), ("Check", "Found", "Should be", "Still to pay")])
+def test_a_difference_that_need_not_be_0_is_no_check(heads, tmp_path):
+    assert faults(told(tmp_path, checked(*heads, book_says=590))) == []
+
+
 # ---------------------------------------------------------------- a 0 on a sheet named Check
 SALES = rows(1, ("USD", 2026, 2027), ("Sales", 900, 950), ("Costs", -300, -320), ("Net", "=B2+B3", "=C2+C3"))
 
