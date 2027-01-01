@@ -150,3 +150,92 @@ def test_a_half_is_rounded_as_excel_rounds_it(v, fmt, excel):
 def test_the_model_reads_the_percent_the_sheet_shows(tmp_path):
     from meshpool_harness.xl_notes import shown
     assert shown(.925, "0%") == ("percent", "93%")
+
+
+# ---- files that are in the zip of the reply ------------------------------------------------------------------------------------------------
+LETTERS = ("Megan Jones.pdf", "Megan Jones 2.pdf", "Ali Khan.pdf")
+
+
+def _zip(path, *names, broken=False):
+    import zipfile
+    with zipfile.ZipFile(path, "w") as z:
+        for n in names:
+            z.writestr(n, b"%PDF-1.4")
+    if broken:
+        path.write_bytes(path.read_bytes()[:40])
+
+
+def _told_after(root, reply, *made, new=True):
+    """The names the page says were not saved: (of the files a step wrote that are gone, of the names in the answer)."""
+    from meshpool_harness.core import deliver as DL
+    evs = [e for i, n in enumerate(LETTERS) for e in ({"type": "tool_start", "id": i, "name": "convert_document", "summary": n[:-4] + ".docx"},
+                                                       {"type": "tool_end", "id": i, "name": "convert_document", "ok": True, "output": f"Saved: {root}/{n}"})]
+    good, bad = DL.verified([*DL.paths_in_events(evs, root), *made], root)
+    good = [dict(g, new=new) for g in good]
+    return sorted(b["path"].rsplit("/", 1)[-1] for b in DL.still_broken(bad, evs, root, good, reply, "each letter as its own pdf, in a zip")), \
+        DL.claims_missing(reply, root, good, "each letter as its own pdf, in a zip")
+
+
+ZIPPED = 'I made Letters.zip with all letters. I saved the second Megan Jones as "Megan Jones 2.pdf".'
+
+
+@pytest.mark.parametrize("folder", ["", "letters/"])
+def test_a_letter_in_the_zip_of_this_turn_is_saved(tmp_path, folder):
+    _zip(tmp_path / "Letters.zip", *(folder + n for n in LETTERS))
+    assert _told_after(tmp_path, ZIPPED, "Letters.zip") == ([], [])
+    assert _told_after(tmp_path, "I saved Megan Jones 2.pdf in Letters.zip.", "Letters.zip") == ([], [])
+
+
+@pytest.mark.parametrize("inside,more,lost", [
+    (("Ali Khan.pdf",), {}, ["Megan Jones 2.pdf", "Megan Jones.pdf"]),                  # not packed
+    (("Megan.pdf", "2.pdf", "Jones 2.pdf.txt", "Ali Khan.pdf"), {}, ["Megan Jones 2.pdf", "Megan Jones.pdf"]),     # another name
+    (LETTERS, {"broken": True}, sorted(LETTERS)), (LETTERS, {"new": False}, sorted(LETTERS))])   # can't be opened; a zip from another day
+def test_a_letter_that_is_not_in_it_is_still_told(tmp_path, inside, more, lost):
+    _zip(tmp_path / "Letters.zip", *inside, broken=more.get("broken", False))
+    gone, missing = _told_after(tmp_path, ZIPPED, "Letters.zip", new=more.get("new", True))
+    assert [n for n in gone if n != "Letters.zip"] == lost and "Megan Jones 2.pdf" in missing
+
+
+def test_the_end_of_a_longer_name_in_the_zip_is_another_file(tmp_path):
+    _zip(tmp_path / "Letters.zip", "report.pdf")
+    assert _told_after(tmp_path, "I made Letters.zip and saved Board report.pdf.", "Letters.zip")[1] == ["Board report.pdf"]
+
+
+# ---- files meshpool put away itself ----------------------------------------------------------------------------------------------------
+def _after_tidy(root, reply, asked="give me the timetable 5b back as pdf, same look", name="Timetable 5B.docx", days=0, tidied=True):
+    import os
+    import time
+    from meshpool_harness.agent import tidy
+    from meshpool_harness.core import deliver as DL
+    f, t0 = root / name, time.time() - 5
+    f.parent.mkdir(exist_ok=True)
+    f.write_bytes(b"PK")
+    (root / "Timetable 5B.pdf").write_bytes(b"%PDF-1.4 " + b"x" * 3000)
+    folder = tidy.put_away(root, [f])[0] if tidied else f.unlink()
+    if days:                                                             # put away on another day, lost today
+        t0 += 86400 * days
+        os.utime(folder, (t0 - 86400, t0 - 86400))
+    evs = [{"type": "tool_start", "id": 1, "name": "convert_document", "summary": "Timetable 5B.pdf"},
+           {"type": "tool_end", "id": 1, "name": "convert_document", "ok": True, "output": f"Saved: {f}"}]
+    good, bad = DL.verified([*DL.paths_in_events(evs, root), "Timetable 5B.pdf"], root)
+    return [os.path.basename(b["path"]) for b in DL.still_broken(bad, evs, root, good, reply, asked, t0)]
+
+
+@pytest.mark.parametrize("reply", ["It is **Timetable 5B.pdf**.", "It is done.", "The timetable is in Timetable_5B.pdf, 1 page."])
+@pytest.mark.parametrize("name", ["Timetable 5B.docx", "word/Timetable 5B.docx"])
+def test_a_working_file_meshpool_put_away_is_no_loss(tmp_path, reply, name):
+    assert _after_tidy(tmp_path, reply, name=name) == []
+
+
+@pytest.mark.parametrize("reply,more", [
+    ("Timetable 5B.docx and Timetable 5B.pdf are ready.", {}), ("Timetable 5B is ready as Word and as PDF.", {}),      # the answer promises it
+    ("It is **Timetable 5B.pdf**.", {"tidied": False}), ("It is **Timetable 5B.pdf**.", {"days": 2})])                # gone, and nobody put it away today
+def test_a_file_the_answer_names_or_that_is_gone_is_still_told(tmp_path, reply, more):
+    assert _after_tidy(tmp_path, reply, **more) == ["Timetable 5B.docx"]
+
+
+def test_a_shorter_name_inside_a_longer_one_is_not_named(tmp_path):
+    from meshpool_harness.core.deliver import _said
+    others = {"megan jones 2.pdf", "timetable 5b.pdf"}
+    assert not _said("Megan Jones.pdf", 'the second is "megan jones 2.pdf"', others) and _said("Megan Jones 2.pdf", 'the second is "megan jones 2.pdf"', others)
+    assert _said("Megan Jones.pdf", "megan jones and megan jones 2.pdf", others) and not _said("Jones.pdf", "megan jones.pdf", {"megan jones.pdf"})
