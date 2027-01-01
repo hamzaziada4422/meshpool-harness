@@ -783,31 +783,52 @@ _MOVED = re.compile(r"\b(?:mv|move|move-item|ren|rename|rename-item|rm|del|remov
 # the same by a pattern or a loop, which names no file: "rm Flu*.pdf", os.remove(f) over a glob. Not df.rename(...)
 _VERB = r"(?:rm|rmdir|mv|move|move-item|ren|rename|rename-item|del|erase|remove-item|unlink)"
 _CODE = r"(?:\bos\.(?:remove|unlink|rename|replace)|\bshutil\.(?:move|rmtree)|\.unlink)\("
-_REMOVES = re.compile(rf"(?:^|[;&|(\"'{{]|\b(?:do|then|sudo|xargs\b[^|;&\n]*?)|\s-exec)\s*{_VERB}(?=\s|$)|{_CODE}|\s-delete\b", re.I | re.M)
-# ... and of those, one that says neither a name nor a pattern
+_REMOVES = re.compile(rf"(?:^|[;&|(\"'{{]|\b(?:do|then|sudo|xargs\b[^|;&\n]*?)|\s-exec|\s/c)\s*{_VERB}(?=\s|$)|{_CODE}|\s-delete\b", re.I | re.M)
+# ... and of those, one that takes what a variable or a pipe holds
 _BLIND = re.compile(rf"\b{_VERB}\s[^;|&\n]*[$%]\w|\bxargs\b|(?<![\"']\)){_CODE}(?!\s*[rf]?[\"'])", re.I)
 
 
+_TO = re.compile(r"\b(?:mv|move|move-item|ren|rename|rename-item)\s|\bos\.(?:rename|replace)\(|\bshutil\.move\(", re.I)
+
+
+@lru_cache(64)
+def _taken(command: str) -> tuple[set, set, set]:
+    """What a command moves or deletes without a file's name: (its patterns as (folder, name), its other words, the words piped into
+    xargs). Where it goes through a variable, the patterns of the whole command: for f in Flu*.pdf; do rm "$f"."""
+    def args(text: str) -> tuple[list, list]:
+        text = re.sub(r"\.startswith\(\s*([\"'])([^\"'\n]+)\1", r' "\2*" ', re.sub(r"\.endswith\(\s*([\"'])([^\"'\n]+)\1", r' "*\2" ', text.replace("\\ ", "\1")))
+        text = re.sub(r"\{[^{}\s]*(?:,|\.\.)[^{}]*\}", "*", text).lower()                      # {A,B} and {1..9}
+        text = re.sub(r"\$\{?\w+\}?|\{[^{}\s]+\}", "\0", text)                                # p$i.png, f"p{i}.png"
+        quoted = re.split(r"[\"']", re.sub(r"\0[\"'](?=/)", "\0", text))                        # "$TMP"/* is one word
+        words = [re.sub(r"[\"']", "", w) for w in re.findall(r"(?:\"[^\"]*\"|'[^']*'|[^\s\"';|&()])+", text)]
+        last = {x.replace("\\", "/").rstrip("/") for x in (words[-1:] + [q for q in quoted if re.search(r"\w", q)][-1:] + re.split(r"[\s\"'(),]+", text.strip(" \"'(),"))[-1:])}
+        words += quoted + [w for q in quoted if (m := re.match(rf"\s*{_VERB}\s", q)) for w in q[m.end():].split()]                  # bash -lc 'rm *.png'
+        words = [w.replace("\1", " ").replace("\\", "/").rstrip("/") for w in words]
+        globs = [w.replace("\0", "*").rpartition("/")[::2] for w in words if re.search(r"[*?]|\[[^\]]+\]", w) or "\0" in w and re.search(r"\w", w.rsplit("/", 1)[-1].rsplit(".", 1)[0])]
+        if re.search(_CODE, text):
+            words = quoted                                                                    # os.unlink(tmp) takes no folder "tmp"
+        return globs, [w for w in words if not (_TO.search(text) and w in last)]                # the target of a move was not removed
+    globs, rest, piped, blind = set(), set(), set(), False
+    for part in filter(_REMOVES.search, re.split(r"&&|\|\||[;\n]", command)):
+        got = args(part)
+        globs.update(got[0])
+        rest.update(w.rsplit("/", 1)[-1] for w in got[1])
+        blind = blind or bool(_BLIND.search(part))
+        piped.update(got[1] if re.search(r"\bxargs\b", part) else ())
+    if blind:
+        globs.update(x for x in args(command)[0] if re.search(r"\w", x[1]))
+    return globs, rest, piped
+
+
 def _removed(path: str, command: str) -> bool:
-    """Did this command move or delete the file without naming it: by a pattern that fits its name, with its folder, or, where there is
-    no pattern at all, through a variable? One that names other files ("mv notes.txt old.txt") did not."""
+    """Did this command move or delete the file without naming it: by a pattern that fits its name, or with its folder? One that names
+    other files ("mv notes.txt old.txt") did not, and of one that only says "$TMP" nobody knows."""
     from fnmatch import fnmatchcase
     at = path.replace("\\", "/").lower()
-    folders, name = at.split("/")[:-1], at.rsplit("/", 1)[-1]
-    for part in filter(_REMOVES.search, re.split(r"&&|\|\||[;\n]", command)):
-        blind = _BLIND.search(part)                                       # for f in Flu*.pdf; do rm "$f": the pattern stands elsewhere
-        text = re.sub(r"\{[^{}\s]*,[^{}]*\}", "*", (command if blind else part).replace("\\ ", " ")).lower()
-        quoted = re.split(r"[\"']", text)
-        words = [re.sub(r"[\"']", "", w) for w in re.findall(r"(?:\"[^\"]*\"|'[^']*'|[^\s\"';|&()])+", text)] + quoted
-        words += [w for q in quoted if (m := re.match(rf"\s*{_VERB}\s", q)) for w in q[m.end():].split()]                  # bash -lc 'rm *.png'
-        words = [w.replace("\\", "/").rstrip("/") for w in words]
-        globs = [w.rpartition("/") for w in words if "*" in w or "?" in w]
-        for folder, _, last in globs:                                     # "build/*.pdf" is about that folder alone
-            if fnmatchcase(name, last) and (re.search(r"\w", last.rsplit(".", 1)[0]) or folder.rsplit("/", 1)[-1] in ("", ".", *folders)):
-                return True
-        if {w.rsplit("/", 1)[-1] for w in words} & set(filter(None, folders)) or blind and not globs:
-            return True
-    return False
+    folders, name = at.split("/")[:-1], at.rsplit("/", 1)[-1]                 # of a path in the chat's folder, from there on
+    globs, rest, piped = _taken(command)
+    return any(fnmatchcase(name, last) and (re.search(r"\w", last.rsplit(".", 1)[0]) or folder.rsplit("/", 1)[-1] in ("", ".", *folders))      # "build/*.pdf"
+               for folder, last in globs) or bool(rest & set(filter(None, folders)) or {w for w in piped if len(w) > 2} & set(re.split(r"[\W_]+", name.rsplit(".", 1)[0])))
 
 
 def _said(path: str, words: str) -> bool:
@@ -831,6 +852,10 @@ def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked
         out, gone, wrote = [], [], _written_names(evs)
         ran = [(i, str(e.get("summary") or "")) for i, e in enumerate(evs) if e.get("type") == "tool_start"]
         words = re.sub(r"[\s_-]+", " ", f"{reply} {asked}".lower())
+
+        def inside(p: str) -> str:
+            f = Path(p)
+            return next((str(f.relative_to(r)) for r in (root, root.resolve()) if f.is_relative_to(r)), p)
         for b in bad:
             at = [wrote[n] for n in (_base(b["path"]), _base(b["path"]).split(" ")[-1]) if n in wrote]
             t0 = since if at else 0.0
@@ -839,7 +864,7 @@ def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked
             elif not (_exists_somewhere(str(b["path"]), root, known, t0, inside_since=t0)
                       or (not t0 and _theirs((str(b["path"]),), given, calls, since))
                       or any(_base(b["path"]) in s for s in steps)
-                      or (at and not _said(str(b["path"]), words) and any(i >= max(at) and _removed(str(b["path"]), c) for i, c in ran))):
+                      or (at and not _said(str(b["path"]), words) and any(i >= max(at) and _removed(inside(str(b["path"])), c) for i, c in ran))):
                 gone.append(b)
         keep = _without_drafts([str(b["path"]) for b in gone], reply, made, asked)
         return out + [b for b in gone if str(b["path"]) in keep]
