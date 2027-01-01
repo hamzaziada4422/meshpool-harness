@@ -2501,15 +2501,20 @@ def _fails_of(c: dict) -> list:
 _FILE_WRITE_CMD = re.compile(r"\bsed\s+(?:-\w+\s+)*-\w*i|\btee\b|\bdd\b[^|;]*\bof=|\binstall\s+-m|\bcp\s|\bmv\s")
 
 
+@functools.lru_cache(maxsize=8)
+def _file_words(cmd: str) -> tuple:
+    """Of a command: (the last part of every word in it, it may copy or move, its patterns). Read once for all the files it wrote."""
+    words = re.findall(r"[^\s'\"`=:;,()<>|&{}]+", cmd)
+    return ({w.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] for w in words}, bool(_FILE_WRITE_CMD.search(cmd)),
+            [w for w in dict.fromkeys(words) if re.search(r"[*?]", w) and re.search(r"\w", w)])
+
+
 def _names_file(cmd: str, path: str) -> bool:
     """The command says which file it writes: by its name, a pattern (`*.py`), or the folder it copies or moves. A cache, a
     report or a build's output that a checker leaves behind is named by nobody."""
-    p, words = Path(path), re.findall(r"[^\s'\"`=:;,()<>|&{}]+", cmd or "")
-    ends = {w.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] for w in words}
-    if p.name in ends or (_FILE_WRITE_CMD.search(cmd) and ends & set(p.parts[:-1])):
-        return True
-    return any(fnmatch.fnmatchcase(p.as_posix() if "/" in w else p.name, w.removeprefix("./"))
-               for w in words if re.search(r"[*?]", w) and re.search(r"\w", w))
+    p, (ends, moves, patterns) = Path(path), _file_words(cmd or "")
+    return p.name in ends or moves and not ends.isdisjoint(p.parts[:-1]) or any(
+        fnmatch.fnmatchcase(p.as_posix() if "/" in w else p.name, w.removeprefix("./")) for w in patterns)
 
 
 def _changes_things(call: dict) -> bool:

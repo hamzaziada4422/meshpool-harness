@@ -212,3 +212,13 @@ def test_the_words_about_many_files_undo_leaves_take_one_look_through_its_reason
         assert busy(lambda: words(many)) < 9 * busy(lambda: words(few)), words.__name__
     odd = {"kept": ["a: b.txt", "a"], "gone": ["a"], "notes": [f"a: b.txt: {CP.AMBIGUOUS_NOTE}", f"a: {CP.GONE_AFTER}"]}
     assert AP.undo_words(odd)["a: b.txt"] == "stays_shared"
+
+
+def test_a_long_script_is_read_once_for_all_the_files_it_wrote():
+    """A script of 2,000 lines that writes 2,000 files: 3.8 s at the end of the turn."""
+    from meshpool_harness.agent import core as C
+
+    def look(files: int):
+        script = "python - <<'E'\n" + "\n".join(f"write('out/part{i}.csv', rows[{i}])" for i in range(files)) + "\nE"
+        assert all(C._names_file(script, f"out/part{i}.csv") for i in range(files)) and not C._names_file(script, "out/other.csv")
+    assert busy(lambda: look(800)) < 9 * busy(lambda: look(200))
