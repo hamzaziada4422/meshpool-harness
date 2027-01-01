@@ -99,6 +99,11 @@ function newArtifact(anchor) {
 const WHENS = [["daily", "Every day"], ["weekdays", "Every weekday"], ["weekly", "Every week"], ["hourly", "Every hour"], ["every", "Every few minutes"], ["once", "Once"], ["cron", "Custom (cron)"]];
 const DAYS = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
 function taskDialog(t = {}) {
+  // The task's own folder is always in the list, also when it is gone: an edit is how such a task gets its new place.
+  let at = t.folder || "", picking = false;
+  const folders = () => { const ps = S.projects || [], own = [...new Set([t.folder, at])].filter(f => f && !ps.some(p => p.path === f)).map(f => ({path: f, name: projName(f)}));
+    return `<option value="">Default folder</option>${[...own, ...ps].map(p => `<option value="${esc(p.path)}">${esc(p.name)}${p.exists === false || t.folder_gone && p.path === t.folder ? ` (${esc(T("onb.not_found"))})` : ""}</option>`).join("")}<option value="?">${esc(T("composer.choose_a_folder_2"))}</option>`; };
+  const folder = `<label class="field"><span>Folder</span><select id="tkFolder">${folders()}</select>${t.folder_gone ? `<small class="res bad">${esc(T("folder.gone"))}</small>` : ""}</label>`;
   return new Promise(res => {
     const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
     sc.innerHTML = `<div class="dlg wide" role="dialog" aria-modal="true" aria-label="${t.id ? "Edit task" : "New task"}"><h3>${t.id ? "Edit task" : "New task"}</h3>
@@ -110,8 +115,8 @@ function taskDialog(t = {}) {
       <label class="field" id="tkMinF"><span>Minutes</span><input id="tkMin" type="number" min="15" value="${t.minutes || 60}"></label>
       <label class="field" id="tkAtF"><span>Date and time</span><input id="tkAt" type="datetime-local" value="${esc(t.at || "")}"></label>
       <label class="field" id="tkCronF"><span>Cron schedule</span><input id="tkCron" value="${esc(t.cron || "")}" placeholder="30 8 * * 1-5" spellcheck="false"></label></div>
-      ${t.id ? "" : `<div class="tkrow"><label class="field"><span>Mode</span><select id="tkKind"><option value="cowork" ${t.kind === "code" ? "" : "selected"}>Work</option><option value="code" ${t.kind === "code" ? "selected" : ""}>Code</option></select></label>
-      <label class="field"><span>Folder</span><select id="tkFolder"><option value="">Default folder</option>${t.folder && !(S.projects || []).some(p => p.path === t.folder) ? `<option value="${esc(t.folder)}" selected>${esc(projName(t.folder))}</option>` : ""}${(S.projects || []).map(p => `<option value="${esc(p.path)}" ${p.path === t.folder ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>`}
+      ${t.id ? folder : `<div class="tkrow"><label class="field"><span>Mode</span><select id="tkKind"><option value="cowork" ${t.kind === "code" ? "" : "selected"}>Work</option><option value="code" ${t.kind === "code" ? "selected" : ""}>Code</option></select></label>
+      ${folder}</div>`}
       <label class="field" id="tkSkipF"><span>Skip a run that is missed by more than (hours)</span><input id="tkSkip" type="number" min="0" step="1" value="${t.skip_if_missed_h || ""}" placeholder="Never skip: run it late"></label>
       <label class="switchrow"><input type="checkbox" id="tkChange" ${t.only_on_change ? "checked" : ""}> Only tell me when something changed</label>
       <div class="row"><button class="btn" data-a="0">Cancel</button><button class="btn primary" data-a="1">${t.id ? "Save task" : "Create task"}</button></div></div>`;
@@ -120,8 +125,16 @@ function taskDialog(t = {}) {
     for (const [k, id] of [["time", "tkTime"], ["day", "tkDay"], ["minutes", "tkMin"], ["at", "tkAt"], ["cron", "tkCron"], ["only_on_change", "tkChange"], ["skip_if_missed_h", "tkSkip"]]) $("#" + id, sc).addEventListener("change", () => touched.add(k));
     const show = () => { const w = $("#tkWhen", sc).value; $("#tkDayF", sc).hidden = w !== "weekly"; $("#tkTimeF", sc).hidden = !["daily", "weekdays", "weekly"].includes(w); $("#tkMinF", sc).hidden = w !== "every"; $("#tkAtF", sc).hidden = w !== "once"; $("#tkCronF", sc).hidden = w !== "cron"; };
     $("#tkWhen", sc).onchange = show; show();
+    const fo = $("#tkFolder", sc); fo.value = at;
+    fo.onchange = async () => {
+      if (fo.value !== "?") { at = fo.value; return; }
+      fo.value = at; picking = true;
+      const r = await pickProject({noHome: true}); picking = false;
+      if (r?.picked) at = r.picked;
+      fo.innerHTML = folders(); fo.value = at;
+    };
     const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); res(v); };
-    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
+    const key = e => { if (e.key === "Escape" && !picking) { e.stopPropagation(); done(null); } };
     document.addEventListener("keydown", key, true);
     sc.addEventListener("mousedown", e => { if (e.target === sc) done(null); });
     $("[data-a='0']", sc).onclick = () => done(null);
@@ -134,9 +147,10 @@ function taskDialog(t = {}) {
         if (v.only_on_change === init.only_on_change && !touched.has("only_on_change")) delete v.only_on_change;
         if (v.skip_if_missed_h === init.skip_if_missed_h && !touched.has("skip_if_missed_h")) delete v.skip_if_missed_h;
         if (v.when === init.when && t.when === undefined) delete v.when;
+        if (at !== (t.folder || "")) v.folder = at;
       } else {
         v.kind = $("#tkKind", sc)?.value || t.kind || "cowork";
-        const f = $("#tkFolder", sc)?.value ?? t.folder ?? ""; if (f) v.folder = f;
+        if (at) v.folder = at;
         if (v.when !== "cron") delete v.cron;
       }
       if (!v.prompt) { $("#tkPrompt", sc).focus(); return; }

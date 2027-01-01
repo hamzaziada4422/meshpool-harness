@@ -275,3 +275,23 @@ def test_other_files_and_commands_that_only_read_ask_nothing(desk):
                 'cat "Budget 2027.xlsx" | wc -c', "python3 -c \"import openpyxl; print(openpyxl.load_workbook('Budget 2027.xlsx').sheetnames)\"",
                 'unzip -l "Budget 2027.xlsx"', "cp a.csv b.csv"):
         assert PR.open_office_write(cmd, desk) == "", cmd
+
+
+# ---------- a scheduled task whose folder was renamed --------------------------------------------------------------------------------------------
+def test_a_task_whose_folder_is_gone_gets_a_new_one_in_its_edit_window(page):  # noqa: F811
+    from meshpool_harness.ui import hub
+    gone, there = page.app["work"] + "/Reports 2026", page.app["work"] + "/alpha"
+    row = hub._task_row({"id": "x1", "name": "Weekly report", "prompt": "Write it", "when": "weekly", "time": "16:45", "day": "fri", "folder": gone}, {}, {})
+    assert row["folder_gone"] and not hub._task_row({"id": "x2", "when": "daily", "folder": there}, {}, {})["folder_gone"]
+
+    def edit(pick=None):
+        page.evaluate("([t, there]) => { S.projects = [{path: there, name: 'Alpha', exists: true}]; window._p = taskDialog(t); }", [row, there])
+        shown = page.evaluate("() => $('#tkFolder').selectedOptions[0].textContent")
+        if pick is not None:
+            page.select_option("#tkFolder", pick)
+            page.wait_for_function("() => $('#tkFolder').value !== '?'")
+        return shown, page.evaluate("() => { document.querySelector('.dlg [data-a=\"1\"]').click(); return window._p; }")
+    assert edit() == ("Reports 2026 (Not found)", {"name": "Weekly report", "prompt": "Write it", "when": "weekly"})     # nothing sent unasked
+    assert edit(there)[1]["folder"] == there and edit("")[1]["folder"] == ""
+    page.evaluate("p => { window.pickProject = async () => ({picked: p}); }", page.app["work"] + "/beta")                    # Choose a folder...
+    assert edit("?")[1]["folder"] == page.app["work"] + "/beta"
