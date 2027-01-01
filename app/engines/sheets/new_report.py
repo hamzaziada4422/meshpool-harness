@@ -392,14 +392,19 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
             elif len({p.line.values.get(y) for p in hits}) == 1 and y in hits[0].line.values:
                 check(label, y, k, hits[:1], hits[0].line.values[y] * f, room(y), hits[0].name)
                 off.add((hits[0].name, y))
+            elif any(y in p.line.values and SN.same_print(v, p.line.values[y] * f, room(y), False) for p in r.lines):
+                continue                                       # printed, though as no total
             elif y in new and (sums := O.leaves(b, k, held_)) and len(sums) > 1 and abs(v) > 10 * room(y):
                 lone.append(label)
-    totals = {y: [p for p in r.lines if p.line.total and y in p.line.values] for y in years}
-    asked = set()
-    for y in sorted(years):                                    # a line is missing where a total that holds it is not the printed one, or where none could be set against the print
-        mine = [p for p in totals[y] if (p.name, y) in off] or ([] if y in right else totals[y])
-        held = {x.name for p in mine for x in p.parts()} - right.get(y, set())
-        asked |= {n for n in O._unused(lines, [r], {y})[0] if n in held}
+    used = {id(x) for ln in lines if not ln.total for n in ln.made_of for x in r.find(n)}
+    beside = {x.name for p in r.lines if p.line.total and any(id(x) in used and not x.line.total for x in p.members) for x in p.members}
+    # a line counts where a printed total adds it up beside lines that the workbook has, and where no total that agrees holds it: an impairment does,
+    # earnings a share, an "of which" and what follows after their last line do not
+    at_ = {x.name: k for k, x in enumerate(r.lines)}
+    last = {kind: max((k for k, x in enumerate(r.lines) if x.line.kind == kind and id(x) in used), default=-1) for kind in {x.line.kind for x in r.lines}}
+    for n in {n for n, _ in off} | {n for ns in right.values() for n in ns}:
+        last[r.lines[at_[n]].line.kind] = max(last[r.lines[at_[n]].line.kind], at_[n])      # what is printed after the last line they have is none of their statement
+    asked = {n for y in sorted(years) for n in O._unused(lines, [r], {y})[0] if n in beside and n not in right.get(y, ()) and at_[n] < last[r.lines[at_[n]].line.kind]}
     if left := [x.name for x in r.lines if x.name in asked]:
         out.append(f"Printed and used in none of the lines: {_first(left)}. Should {'it' if len(left) == 1 else 'they'} go into one?")
     if lone and now is not None:

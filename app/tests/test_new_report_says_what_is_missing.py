@@ -183,3 +183,23 @@ def test_lines_that_no_total_misses_are_not_asked_about(more, tmp_path):
     fin = _report(pl)
     said = " ".join(N.update(src, fin, str(tmp_path / "o.xlsx"))["notes"])
     assert "none of the lines" not in said and "works out to" not in said, said
+
+
+@pytest.mark.parametrize("names", [("EBIT", "PBT", "Net income"), ("Adjusted EBIT", "Adjusted PBT", "Adjusted net income"), ("Operating result", "Result before tax", "Net result"), ("Betriebsergebnis", "Ergebnis vor Steuern", "Jahresergebnis"), ("Trading profit", "B", "C")])
+def test_a_new_printed_line_is_named_whatever_their_totals_are_called(names, tmp_path):
+    a, b, c = names
+    src = _plain(tmp_path / "m.xlsx", "", None, [*TOP, (a, "SUM(#6:#8)"), ("Finance costs", -1400, -1500), (b, "#9+#10"), ("Income tax", -1400, -1600), (c, "#11+#12")])
+    said = " ".join(N.update(src, _report(), str(tmp_path / "o.xlsx"))["notes"])
+    assert "Printed and used in none of the lines: Impairment of goodwill." in said, said
+
+
+def test_it_is_named_beside_a_restated_figure_too(tmp_path):
+    pl = P.change(PL, **{"Administrative expenses": (-2350, -2300), "Operating profit": (8530, 8100), "Profit before tax": (7050, 6600), "Profit for the year": (5329, 5000)})
+    said = " ".join(N.update(_model(tmp_path / "m.xlsx"), _report(pl), str(tmp_path / "o.xlsx"))["notes"])
+    assert "Impairment of goodwill" in said and "restated" in said, said
+
+
+@pytest.mark.parametrize("name", ["EBIT (adjusted)", "EBIT (before impairment)", "EBIT (excl. one-offs)"])
+def test_what_stands_in_brackets_makes_another_measure(name, tmp_path):
+    src = _plain(tmp_path / "m.xlsx", "", None, [*TOP, (name, "SUM(#6:#8)"), ("Impairment of goodwill", 0, 0), ("Operating profit", "#9+#10")])
+    assert "works out to" not in " ".join(N.update(src, _report(), str(tmp_path / "o.xlsx"))["notes"])
