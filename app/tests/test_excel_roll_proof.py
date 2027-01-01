@@ -146,9 +146,8 @@ def test_the_periods_one_by_one_beside_the_last_one():
     msg, bad, f, _ = edit(ROLL)
     assert not bad and f["S", "B1"] == by_hand.replace("M!F4*10", "M!G4*10") and "S!B1 (Exit and flows) takes the periods up to 2030 one by one" in msg, msg
     book(M=years, S=[["Exit and flows", by_hand]])
-    was = Path("b.xlsx").read_bytes()
     msg, bad, f, _ = edit({**ROLL, "periods": 2})
-    assert bad and Path("b.xlsx").read_bytes() == was and "S!B1" in msg or "S!B1 (Exit and flows) takes the periods" in msg and "=M!H4*10+(M!B2" in f["S", "B1"] and "M!F2+M!F3)" in f["S", "B1"], msg
+    assert not bad and "S!B1 (Exit and flows) takes the periods up to 2030 one by one" in msg and f["S", "B1"] == by_hand.replace("M!F4*10", "M!H4*10"), msg
 
 
 def test_the_last_one_against_the_three_before_it():
