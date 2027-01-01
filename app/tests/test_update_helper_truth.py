@@ -210,6 +210,24 @@ def test_mac_helper_leaves_update_when_shell_installer_holds_lock(monkeypatch, t
     assert (apps / "Meshpool.app.previous" / "Contents" / "version.txt").read_text(encoding="utf-8").strip() == "old-version"
 
 
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
+def test_a_second_helper_leaves_the_record_of_the_first(monkeypatch, tmp_path):
+    """The one that finds the lock taken stops. The app it opens must still see the first one at work, or it removes the
+    copy the first one may have to put back."""
+    apps, _, launched = _setup_mac(monkeypatch, tmp_path)
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    first = subprocess.Popen(["/bin/sh", "-c", "sleep 60; :"], start_new_session=True)
+    try:
+        (apps / ".meshpool.installing").write_text(f"{first.pid}\n", encoding="utf-8")
+        AU.helper_pid_path().write_text(f"{first.pid}\n", encoding="utf-8")
+        r = _run_helper(Path(launched[0][-1]), _make_stubs(tmp_path, pgrep_body="exit 1"), {})
+        assert r.returncode == 2
+        assert AU.helper_pid_path().read_text(encoding="utf-8").strip() == str(first.pid) and AU._helper_active()
+    finally:
+        os.killpg(first.pid, signal.SIGKILL)
+        first.wait(timeout=5)
+
+
 @needs_sh
 @pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
 def test_mac_helper_holds_lock_during_swap_and_releases_it_on_exit(monkeypatch, tmp_path):

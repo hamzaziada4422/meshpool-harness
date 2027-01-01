@@ -795,12 +795,9 @@ OLD_REAL_PREFIX={q(old_real_prefix)}
 OLD_PAT={q(old_pat)}
 REOPEN={1 if reopen else 0}
 NEED_ADMIN={1 if needs_admin else 0}
-if [ -n "$HELPER_PID" ]; then
-  printf '%s\\n' "$$" > "$HELPER_PID" 2>/dev/null || true
-fi
 cleanup() {{
   [ "$(cat "$LOCK" 2>/dev/null || true)" = "$$" ] && rm -f "$LOCK" 2>/dev/null || true
-  [ -n "$HELPER_PID" ] && rm -f "$HELPER_PID" 2>/dev/null || true
+  [ -n "$HELPER_PID" ] && [ "$(cat "$HELPER_PID" 2>/dev/null || true)" = "$$" ] && rm -f "$HELPER_PID" 2>/dev/null || true
 }}
 trap 'cleanup' EXIT
 trap 'cleanup; trap - EXIT INT TERM; exit 130' INT
@@ -926,6 +923,10 @@ if ! take_app_lock; then
   finish false "Another install of meshpool is running, so this update was left for next time. Try again once it finishes."
   [ "$REOPEN" = 1 ] && [ -d "$OLD" ] && open "$OLD"
   exit 2
+fi
+# Only now: one that found the lock taken must not put its own number in the place of the one at work.
+if [ -n "$HELPER_PID" ]; then
+  printf '%s\\n' "$$" > "$HELPER_PID" 2>/dev/null || true
 fi
 
 if [ "$REOPEN" = 1 ]; then
