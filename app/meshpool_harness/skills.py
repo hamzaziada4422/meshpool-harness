@@ -558,11 +558,9 @@ def for_path(rel: str, seen: set) -> str:
 
 
 def get(name: str) -> dict | None:
-    key = slug(name)
-    for s in load_all() + _saved():
-        if s["id"] == key or slug(s["name"]) == key:
-            return s
-    return None
+    """By its id, and only when none has it by its name: a copy of a skill often keeps the name line of the first."""
+    key, rows = slug(name), load_all() + _saved()
+    return next((s for s in rows if s["id"] == key), None) or next((s for s in rows if slug(s["name"]) == key), None)
 
 
 def _saved() -> list[dict]:
@@ -898,6 +896,8 @@ def toggle(sid: str, on: bool):
 
 def remove(sid: str):
     d = folder() / slug(sid)
+    if folder().is_dir() and sid in os.listdir(folder()):      # a folder the person made: "House Style" is its own id
+        d = folder() / sid
     if d.is_dir() and d.parent == folder():
         shutil.rmtree(d)
     _edit_disabled(lambda off: off.discard(d.name))     # a removed skill leaves nothing in the disabled list (M17-02)

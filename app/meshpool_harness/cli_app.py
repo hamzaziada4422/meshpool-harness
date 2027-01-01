@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import re
 import sys
 
@@ -288,6 +289,26 @@ def _memory(a):
 
 
 # ------------------------------------------------------------------------------------------------ skills
+def _skill(name: str, gone: bool = False) -> str:
+    """The id of the skill meant: its id, which is its folder's name, also when its file can't be read; else its name, when one skill
+    has it. A copy made to work on keeps the name line of the first, and `remove memo` then took the copy. gone: it is to be removed, and
+    a name alone is not enough for that: `remove memo` a second time would take the copy."""
+    from meshpool_harness import skills as SK
+    SK.ensure_defaults()
+    there = [e.name for e in os.scandir(SK.folder()) if e.is_dir() and not e.name.startswith(".")]
+    if name in there:
+        return name
+    key = SK.slug(name)
+    hit = sorted({x for x in there if x == key} | {r["id"] for r in SK.load_all() if SK.slug(r["name"]) == key}) if name.strip() else []
+    if not hit:
+        raise _none("skill", name, "skills")
+    if len(hit) > 1:
+        raise ValueError(f"{len(hit)} skills are called {name}. Say which by its id: {', '.join(hit)}.")
+    if gone and hit[0] != key:
+        raise ValueError(f"No skill has the id {name}. To remove the one called that, give its id: {hit[0]}.")
+    return hit[0]
+
+
 def _skills(a):
     from meshpool_harness import skills as SK
     pos, o = _split(a, ("--description", "--body-file"), ("--json",))
@@ -303,21 +324,16 @@ def _skills(a):
             raise KeyError("No such skill.")
         _out(r, js, [r.get("text") or r.get("body") or json.dumps(r, default=str)])
     elif sub in ("enable", "disable"):
-        k = SK.get(_need(pos, 1, "skills")[0])             # by its name too, as show takes it
-        if not k:
-            raise _none("skill", pos[0], "skills")
-        r = SK.api_action({"action": "toggle", "id": k["id"], "on": sub == "enable"})
-        _out(r, js, [f"{sub}d: {k['id']}"])
+        sid = _skill(_need(pos, 1, "skills")[0])
+        r = SK.api_action({"action": "toggle", "id": sid, "on": sub == "enable"})
+        _out(r, js, [f"{sub}d: {sid}"])
     elif sub == "new":
         body = open(o["--body-file"], encoding="utf-8").read() if o.get("--body-file") else ""
         r = SK.api_action({"action": "create", "name": " ".join(_need(pos, 1, "skills")),
                            "description": o.get("--description") or "", "body": body})
         _out(r, js, ["created"])
     elif sub == "remove":
-        k = SK.get(_need(pos, 1, "skills")[0])
-        if not k or not (SK.folder() / k["id"]).is_dir():
-            raise _none("skill", pos[0], "skills")
-        _out(SK.api_action({"action": "remove", "id": k["id"]}), js, ["removed"])
+        _out(SK.api_action({"action": "remove", "id": _skill(_need(pos, 1, "skills")[0], gone=True)}), js, ["removed"])
     elif sub == "upload":
         import base64
         from pathlib import Path

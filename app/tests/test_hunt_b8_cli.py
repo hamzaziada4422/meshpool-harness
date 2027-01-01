@@ -69,6 +69,46 @@ def test_skills_and_tasks_by_their_name(capsys, tmp_path):
     assert rc == 1 and all(t["id"] in err for t in AS.tasks() if t["name"] == "Twice") and "2 tasks" in err
 
 
+def test_a_copy_that_keeps_the_name_of_the_first_is_not_taken_for_it(capsys):
+    """Found by the review: `skills remove memo` deleted house-memo, the person's own copy of memo, and left memo."""
+    from meshpool_harness import skills as SK
+    SK.ensure_defaults()
+    at = SK.folder()
+
+    def put(sid, text):
+        (at / sid).mkdir()
+        (at / sid / "SKILL.md").write_text(text, encoding="utf-8")
+    one = "---\nname: {}\ndescription: d\n---\nbody {}\n"
+    for sid, name in (("qq-memo", "qq-memo"), ("a-memo", "qq-memo"), ("qq-report", "QQ Weekly"), ("qq-weekly", "QQ Report"), ("House Style", "House Style")):
+        put(sid, one.format(name, sid))
+    there = {p.name for p in at.iterdir()}
+    assert SK.get("qq-memo")["id"] == "qq-memo" and SK.get("qq weekly")["id"] == "qq-weekly"
+    assert run(capsys, "skills", "disable", "qq-memo")[0] == 0 and SK._disabled() == {"qq-memo"}
+    assert run(capsys, "skills", "enable", "qq-memo")[0] == 0 and not SK._disabled()
+    rc, _out, err = run(capsys, "skills", "remove", "QQ Weekly")       # the name of one, the id of another
+    assert rc == 1 and "qq-report, qq-weekly" in err and {p.name for p in at.iterdir()} >= there
+    for asked, gone in (("qq-weekly", "qq-weekly"), ("qq-memo", "qq-memo"), ("House Style", "House Style")):
+        assert run(capsys, "skills", "remove", asked)[0] == 0
+        there -= {gone}
+        assert {p.name for p in at.iterdir() if p.is_dir()} == {n for n in there if (at / n).is_dir()} and not (at / gone).exists()
+    rc, _out, err = run(capsys, "skills", "remove", "qq-memo")         # once more: the copy stays
+    assert rc == 1 and "give its id: a-memo" in err and (at / "a-memo").is_dir()
+    assert run(capsys, "skills", "disable", "QQ weekly")[0] == 0 and SK._disabled() == {"qq-report"}
+
+
+@pytest.mark.parametrize("text", [None, "---\nname: [x\n: {\n---\nbody\n", "no front matter\n"])
+def test_a_skill_that_cannot_be_read_can_be_removed(capsys, text):
+    from meshpool_harness import skills as SK
+    bad = SK.folder() / "bad"
+    bad.mkdir(parents=True)
+    if text:
+        (bad / "SKILL.md").write_text(text)
+    assert run(capsys, "skills", "remove", "bad")[0] == 0 and not bad.exists()
+    for name in ("bad", "..", ".", "../skills", "", ".disabled.json"):
+        assert run(capsys, "skills", "remove", name)[0] == 1
+    assert SK.folder().is_dir()
+
+
 @pytest.mark.parametrize("argv,rc,said", [((), 1, "crm  error  no such command"), (("crm",), 1, "crm  error"), (("files",), 0, "files  connected"),
                                           (("old",), 1, "old  disabled")])
 def test_mcp_test_fails_when_a_server_does(capsys, monkeypatch, argv, rc, said):
