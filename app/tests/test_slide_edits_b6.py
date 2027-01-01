@@ -258,6 +258,27 @@ def test_a_cell_of_a_table_the_kit_wrote_from_the_right_is_counted_as_it_is_read
     assert "ليدز, 4.1, 3.3" in page_words._lines(next(s for s in Presentation(str(kit)).slides[0].shapes if s.has_table))
 
 
+@pytest.mark.parametrize("new,names_stay", [
+    ({"Debt": [12, 5.5, 5.2, 4.8], "Limit 5.0": [5.0] * 4}, False), ({"Debt": [6, 5.5, 5.2, 4.8], "Limit 4.0": [4.0] * 4}, False), ({"Debt": [6, 5.4, 5.1, 4.7], "Limit 5.0": [5.0] * 4}, True)],
+    ids=["a higher bar", "another limit", "the same height"])
+def test_new_figures_in_a_chart_of_the_kit_are_not_cut_off_and_no_old_name_stays(board, new, names_stay):
+    """The kit sets the top of the axis and writes "Limit 5.0" beside its line. A bar of 12 ended at 6.4, and the name stood where the line had been."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "defaults" / "skills" / "slides"))
+    from deck import Deck
+    d = Deck()
+    p = d.page("Debt stays above the limit for two years more", source="Accounts 2026")
+    p.bars(p.body, ["2023", "2024", "2025", "2026"], {"Debt": [6, 5.5, 5.2, 4.8], "Limit": [5.0] * 4}, title="Debt, EUR m")
+    kit = board.parent / "Kit.pptx"
+    d.save(kit)
+    edit(kit, {"op": "set_chart_data", "slide": 1, "series": new})
+    slide = slides(kit)[0]
+    chart = next(s.chart for s in slide.shapes if s.has_chart)
+    top = chart.value_axis.maximum_scale
+    assert top is None or top >= max(new["Debt"])
+    assert ("Names" in [s.name for s in slide.shapes]) is names_stay and chart.has_legend is not names_stay
+    assert [s.name for plot in chart.plots for s in plot.series] == list(new)
+
+
 def test_chart_data_changes_in_the_chart_and_in_its_workbook(board):
     b = F.slide_bytes(board)
     edit(board, {"op": "set_chart_data", "slide": 3, "categories": ["Q1", "Q2", "Q3", "Q4"],

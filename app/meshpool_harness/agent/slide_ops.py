@@ -277,7 +277,8 @@ def _set_table_cell(prs, o, ctx):
 
 def _set_chart_data(prs, o, ctx):
     slide, n = _slide(prs, o)
-    chart = _named(slide, n, o.get("shape"), lambda s: s.has_chart, "chart").chart
+    frame = _named(slide, n, o.get("shape"), lambda s: s.has_chart, "chart")
+    chart = frame.chart
     series = o.get("series")
     if not isinstance(series, dict) or not series or not all(isinstance(v, list) for v in series.values()):
         raise NotDone('set_chart_data needs `series` like {"name": [figures]}')
@@ -297,8 +298,61 @@ def _set_chart_data(prs, o, ctx):
         data.categories = cats
         for name, values in series.items():
             data.add_series(str(name), [None if v is None else float(v) for v in values])
+    before = _reach(chart)
     chart.replace_data(data)
-    return f"chart on slide {n} given its new figures"
+    return f"chart on slide {n} given its new figures" + _room_again(slide, frame, before)
+
+
+def _reach(chart):
+    """What the axis and the names beside a chart were made for: how high and how low its columns go, their last figures, and the lines that never change."""
+    bars, flat, highs, lows = [], {}, [0.0], [0.0]
+    for plot in chart.plots:
+        rows = [(s.name, list(s.values)) for s in plot.series]
+        stacked = any(g.get("val") in ("stacked", "percentStacked") for g in plot._element.iterfind(qn("c:grouping")))
+        for column in zip(*(vs for _, vs in rows)):
+            vs = [v for v in column if v is not None]
+            highs.append(sum(v for v in vs if v > 0) if stacked else max(vs, default=0))
+            lows.append(sum(v for v in vs if v < 0) if stacked else min(vs, default=0))
+        flat.update({name: vs[0] for name, vs in rows if len(vs) > 1 and len(set(vs)) == 1})
+        bars += [(name, vs[-1]) for name, vs in rows if vs and stacked]
+    return max(highs), min(lows), bars, flat
+
+
+def _room_again(slide, frame, before):
+    """The deck kit sets the ends of an axis and writes names beside the chart as text. New figures outgrow both: a bar was cut off at the
+    old end of the axis, and the name of a limit stayed where its line had been. Then the program sets the axis and a legend has the names."""
+    from pptx.enum.chart import XL_LEGEND_POSITION
+    chart, over = frame.chart, lambda s: s.left < frame.left + frame.width and frame.left < s.left + s.width and s.top < frame.top + frame.height and frame.top < s.top + s.height
+    high, low, bars, flat = _reach(chart)
+    laid = [s for s in slide.shapes if s._element.tag == qn("p:grpSp") and over(s)]
+    names = [s for s in laid if s.name == "Names"]
+    scales = [ax.find(qn("c:scaling")) for ax in chart._chartSpace.iter(qn("c:valAx"))]
+    top, foot = ([float(e.get("val")) for x in scales for e in x.iterfind(qn(tag))] for tag in ("c:max", "c:min"))
+    cut = len(scales) == 1 and (any(before[0] <= t < high for t in top) or any(low < f <= before[1] for f in foot))         # an end that a person set inside the figures is meant
+    if cut or names and (before[2], before[3]) != (bars, flat):
+        for x in scales:
+            for tag in ("c:max", "c:min"):
+                if (e := x.find(qn(tag))) is not None and not (tag == "c:min" and float(e.get("val")) == 0 <= low):
+                    x.remove(e)
+        sizes = [r.font.size for g in names for s in g.shapes if s.has_text_frame for p in s.text_frame.paragraphs for r in p.runs if r.font.size]
+        for g in names:
+            g._element.getparent().remove(g._element)
+        if names:
+            for lay in chart._chartSpace.findall(f".//{qn('c:plotArea')}/{qn('c:layout')}/{qn('c:manualLayout')}"):
+                lay.getparent().remove(lay)
+            chart.has_legend = False
+            chart.has_legend = True
+            chart.legend.position, chart.legend.include_in_layout = XL_LEGEND_POSITION.TOP, False
+            if sizes:
+                chart.legend.font.size = sizes[0]
+            for ser in chart._chartSpace.iter(qn("c:ser")):           # a line that is not drawn: the sum over a stack
+                if ser.find(f"{qn('c:spPr')}/{qn('a:ln')}/{qn('a:noFill')}") is not None and ser.getparent().tag == qn("c:lineChart"):
+                    gone = etree.Element(qn("c:legendEntry"))
+                    etree.SubElement(gone, qn("c:idx")).set("val", ser.find(qn("c:idx")).get("val"))
+                    etree.SubElement(gone, qn("c:delete")).set("val", "1")
+                    chart.legend._element.find(qn("c:legendPos")).addnext(gone)
+    left = [s.name for s in laid if s.name != "Names"]
+    return f". What is laid over the chart did not move ({', '.join(left)}): look at the page, and delete or move it where it no longer fits" if left else ""
 
 
 def _image(o, ctx):
