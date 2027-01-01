@@ -263,8 +263,8 @@ def test_a_conversion_is_told_to_convert_and_nothing_else():
 def test_a_long_text_with_a_correction_further_down_is_not_the_same_call(tmp_path):
     """Fault 7: only the first 600 characters were compared, so the corrected memo was called a repeat."""
     a = chat(tmp_path)
-    text = "# Move\n\n" + "The office moves in March. " * 60
-    say(a, "Write a memo about the move", *[(O + "make_document", {"markdown": text + end, "filename": "Move.docx"})
+    text = "The office moves in March. " * 60                                # a connected app: meshpool's own office tools get no such note
+    say(a, "Close the ticket about the move", *[("mcp__crm__close_ticket", {"note": text + end})
                                             for end in ("Crates come on Monday.", "Crates come on Tuesday.", "Crates come on Tuesday.")])
     first, second, third = results(a)
     assert MA.REPEAT.strip() not in second and MA.REPEAT.strip() in third
