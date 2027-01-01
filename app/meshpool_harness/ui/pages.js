@@ -98,7 +98,8 @@ function newArtifact(anchor) {
 /* ---------- Scheduled tasks ---------- */
 const WHENS = [["daily", "Every day"], ["weekdays", "Every weekday"], ["weekly", "Every week"], ["hourly", "Every hour"], ["every", "Every few minutes"], ["once", "Once"], ["cron", "Custom (cron)"]];
 const DAYS = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
-function taskDialog(t = {}) {
+// save(task) asks the server: the window stays, with all that was typed, until the task is taken, and says why one is not.
+function taskDialog(t = {}, save = null) {
   // The task's own folder is always in the list, also when it is gone: an edit is how such a task gets its new place.
   let at = t.folder || "", picking = false;
   const folders = () => { const ps = S.projects || [], own = [...new Set([t.folder, at])].filter(f => f && !ps.some(p => p.path === f)).map(f => ({path: f, name: projName(f)}));
@@ -119,6 +120,7 @@ function taskDialog(t = {}) {
       ${folder}</div>`}
       <label class="field" id="tkSkipF"><span>Skip a run that is missed by more than (hours)</span><input id="tkSkip" type="number" min="0" step="1" value="${t.skip_if_missed_h || ""}" placeholder="Never skip: run it late"></label>
       <label class="switchrow"><input type="checkbox" id="tkChange" ${t.only_on_change ? "checked" : ""}> Only tell me when something changed</label>
+      <p class="res bad" id="tkErr" role="alert" hidden></p>
       <div class="row"><button class="btn" data-a="0">Cancel</button><button class="btn primary" data-a="1">${t.id ? "Save task" : "Create task"}</button></div></div>`;
     document.body.appendChild(sc);
     const touched = new Set();
@@ -133,12 +135,17 @@ function taskDialog(t = {}) {
       if (r?.picked) at = r.picked;
       fo.innerHTML = folders(); fo.value = at;
     };
-    const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); res(v); };
+    let asking = false;                            // closed while the server is asked: what came of it is said all the same
+    const shut = () => { sc.remove(); document.removeEventListener("keydown", key, true); };
+    const done = v => { shut(); if (!asking) res(v); };
+    const wrong = (text, at) => { const e = $("#tkErr", sc); e.textContent = text; e.hidden = !text; if (text) e.scrollIntoView({block: "nearest"}); at?.focus(); };
     const key = e => { if (e.key === "Escape" && !picking) { e.stopPropagation(); done(null); } };
     document.addEventListener("keydown", key, true);
     sc.addEventListener("mousedown", e => { if (e.target === sc) done(null); });
     $("[data-a='0']", sc).onclick = () => done(null);
-    $("[data-a='1']", sc).onclick = () => {
+    $("[data-a='1']", sc).onclick = async () => {
+      if (asking) return;
+      wrong("");
       const v = {name: $("#tkName", sc).value.trim(), prompt: $("#tkPrompt", sc).value.trim(), when: $("#tkWhen", sc).value, time: $("#tkTime", sc).value, day: $("#tkDay", sc).value, minutes: +$("#tkMin", sc).value || 60, at: $("#tkAt", sc).value, cron: $("#tkCron", sc).value.trim(), only_on_change: $("#tkChange", sc).checked, skip_if_missed_h: +$("#tkSkip", sc).value || 0};
       if (t.id) {                                  // editing: send only what the person changed, never the dialog's defaults
         const init = {when: t.when || "daily", time: t.time || "09:00", day: t.day || "mon", minutes: t.minutes || 60, at: t.at || "", only_on_change: !!t.only_on_change, skip_if_missed_h: t.skip_if_missed_h || 0};
@@ -155,13 +162,23 @@ function taskDialog(t = {}) {
       }
       if (!v.prompt) { $("#tkPrompt", sc).focus(); return; }
       if (v.when === "cron" && !$("#tkCron", sc).value.trim()) { $("#tkCron", sc).focus(); return; }
-      done(v);
+      const min = $("#tkMin", sc), time = $("#tkTime", sc), skip = $("#tkSkip", sc);
+      if (!$("#tkMinF", sc).hidden && !(min.value && min.checkValidity())) return wrong(T("tasks.minutes"), min);
+      if (!$("#tkTimeF", sc).hidden && !time.value) return wrong(T("tasks.time"), time);
+      if (skip.validity.badInput || +skip.value < 0) return wrong(T("tasks.skip"), skip);
+      if (!save) return done(v);
+      asking = true; let why = "";
+      try { await save(v); } catch (e) { why = errWords(e.message); }
+      asking = false;
+      if (!why) return done(v);
+      if (sc.isConnected) return wrong(why);
+      toast(why, 5000); res(null);
     };
     $("#tkName", sc).focus();
   });
 }
 async function taskSave(v, id) {
-  try { await post("/api/assistant", id ? {action: "task_update", id, ...v} : {action: "task_add", ...v}); toast(id ? "Task saved" : "Task created"); return true; } catch (e) { toast(e.message, 5000); return false; }
+  await post("/api/assistant", id ? {action: "task_update", id, ...v} : {action: "task_add", ...v}); toast(id ? "Task saved" : "Task created");
 }
 // The page follows the tasks while it is open: every 4 s while one runs, every 20 s otherwise. `tkDraw` draws it anew with what was
 // read, `tkSeen` is what it shows. Nothing is read or drawn under a dialog or a menu; the search, its focus and its text stay.
@@ -200,13 +217,13 @@ async function pageScheduled() {
     if ((G.tab.scheduled || "yours") === "yours") closedApp011();
     bind();
   };
-  const add = async preset => { const v = await taskDialog(preset); if (v && await taskSave(v)) { await loadAccount(); pageScheduled(); } };
+  const add = async preset => { if (await taskDialog(preset, taskSave)) { await loadAccount(); pageScheduled(); } };
   const bind = () => {
     $$(".gcard.tpl").forEach(c => c.onclick = () => add(d.templates[+c.dataset.id.slice(1)]));
     $$(".gcard.task:not(.tpl)").forEach(c => {
       const t = d.tasks.find(x => x.id === c.dataset.id);
       const open = () => t.last_thread ? openThread(t.last_thread) : add2(t);
-      const add2 = async t0 => { const v = await taskDialog(t0); if (v && await taskSave(v, t0.id)) pageScheduled(); };
+      const add2 = async t0 => { if (await taskDialog(t0, v => taskSave(v, t0.id))) pageScheduled(); };
       c.onclick = e => { if (e.target.closest("[data-tk]")) return; open(); };
       c.querySelector("[data-tk]").onclick = e => ctxMenu({type: "click", currentTarget: e.currentTarget}, [
         ...(t.last_thread ? [{label: "Open the last run", icon: ICON.chat, fn: () => openThread(t.last_thread)}] : []),

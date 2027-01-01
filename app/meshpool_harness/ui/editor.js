@@ -392,8 +392,8 @@ function edFindRun(jump) {
   const q = $("#edFq").value, cs = $("#edFcase").getAttribute("aria-pressed") === "true", text = ta.value;
   f.ranges = [];
   if (q) {
-    const hay = cs ? text : text.toLowerCase(), needle = cs ? q : q.toLowerCase(); let i = -1;
-    while ((i = hay.indexOf(needle, i + 1)) !== -1 && f.ranges.length < 5000) f.ranges.push(i);
+    const hay = cs ? text : text.toLowerCase(), needle = cs ? q : q.toLowerCase(); let i = -needle.length;
+    while ((i = hay.indexOf(needle, i + needle.length)) !== -1 && f.ranges.length < 5000) f.ranges.push(i);
   }
   f.n = f.ranges.length; f.len = q.length;
   if (jump || f.i >= f.n) f.i = f.n ? Math.max(0, f.ranges.findIndex(x => x >= ta.selectionStart)) : -1;

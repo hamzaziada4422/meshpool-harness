@@ -657,6 +657,28 @@ def context_parts(pid: str, task: str = "", instructions_on: bool = True, memory
     return text, "\n\n".join(back)
 
 
+def rules_note(pid: str, on: bool, had: list | None, n: int) -> tuple[str, list, bool]:
+    """(what to tell a chat already begun about the instructions of its project, what to keep of it, whether the chat knows
+    nothing of this project). had: [[the number of messages before the one that brought them, project, mark of the
+    instructions]], None for a chat from before this was kept: nobody knows what it was given, so nothing is said. What a
+    message that was taken back said is not known any more."""
+    try:
+        ins = _read(_exists(pid) / "instructions.md").strip()[:INSTR_MAX] if pid and on else ""
+    except (KeyError, ValueError):
+        pid, ins = "", ""
+    now = [pid, hashlib.sha1(ins.encode()).hexdigest()[:16] if ins else ""]
+    kept = [x for x in had or [] if x[0] < n]
+    was = kept[-1][1:] if kept else now if had is None else ["", ""]
+    rec = kept if kept and was == now else (kept + [[n, *now]])[-20:]
+    if was == now or not (was[1] or was[0] == pid and ins):
+        return "", rec, bool(pid) and was[0] != pid
+    if was[0] != pid:
+        return "This chat is no longer in the project it was in. The instructions it was given for that project no longer hold.", rec, bool(pid)
+    return (("The user changed the instructions of this chat's project. These hold from now on, in place of the earlier ones (follow "
+             "them; where they differ from the general instructions, these win):\n" + ins) if ins else
+            "The instructions it was given for this chat's project no longer hold.", rec, False)
+
+
 # ---------- chats' own folders -----------------------------------------------------------------------------------------
 def new_scratch(pid: str = "") -> str:
     """A private working folder for a chat with no linked folder. In a project, the project's knowledge files are

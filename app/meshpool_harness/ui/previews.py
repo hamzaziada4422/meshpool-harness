@@ -6,6 +6,7 @@
   .html .md .txt, code                                 the text
   .pages .numbers .key .parquet .sqlite .zip ...       the words the app can read in it (docread_more), read only
   images and .svg                                      the page fetches the bytes from /raw
+  .heic .tif                                           PNG pages made with Pillow: a browser draws neither
 
 Every file is read through the same root check as /api/file (W.check_root + W._inside), so nothing outside a project
 or a chat's own folder is ever read. A conversion runs on one background thread at a time (LibreOffice is heavy),
@@ -14,6 +15,7 @@ cached under <home>/previews/<key>/ where key covers path, modified time and siz
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import hashlib
 import io
@@ -51,6 +53,7 @@ OFFICE = {".pptx", ".ppt", ".pptm", ".ppsx", ".pps", ".potx", ".odp", ".docx", "
 IWORK = {".key", ".pages", ".numbers"}
 SHEET = {".xlsx", ".xlsm", ".csv", ".tsv"}
 IMAGE = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp"}
+PHOTO = {".heic", ".heif", ".tif", ".tiff"}
 AUDIO = {".mp3", ".wav", ".m4a", ".ogg", ".oga", ".aac", ".flac"}
 VIDEO = {".mp4", ".mov", ".m4v", ".webm", ".ogv"}
 TEXT_SKIP = {".zip", ".gz", ".exe", ".dll", ".so", ".dylib", ".bin", ".mp4", ".mov", ".mp3", ".wav", ".7z", ".tar", ".db",
@@ -74,6 +77,8 @@ def kind_of(p: Path) -> str:
         return "sheet"
     if ext in IMAGE:
         return "image"
+    if ext in PHOTO:
+        return "photo"
     if ext in AUDIO:
         return "audio"
     if ext in VIDEO:
@@ -150,6 +155,59 @@ def _render(pdf: Path, page: int, width: int) -> bytes:
     return buf.getvalue()
 
 
+# ------------------------------------------------------------------ photos a browser can't draw
+def _grey(im, none):
+    """A picture of measured values in greys, from its darkest to its lightest. A dot without a value is black: NaN and infinity,
+    the largest number there is (maps write it so), and `none`, the value the file itself names for it (GDAL_NODATA)."""
+    import numpy as np
+    from PIL import Image
+    a = np.array(im.convert("I").convert("F") if im.mode[0] == "I" else im, dtype="float32")
+    on = np.isfinite(a) & (np.abs(a) < 1e30)
+    with contextlib.suppress(ValueError):
+        on &= a != np.float32(str(none or "nan").strip(" \0"))
+    a[~on] = 0
+    lo, hi = (float(a[on].min()), float(a[on].max())) if on.any() else (0.0, 0.0)
+    a -= lo
+    a *= 255 / ((hi - lo) or 1)
+    a[~on] = 0
+    return Image.fromarray(a.clip(0, 255).astype("uint8"))
+
+
+def _photo(p: Path, page: int = 0, width: int = 0) -> tuple[int, bytes]:
+    """(how many pages, the PNG of one of them at most `width` wide, the way up it was taken). A phone photo is one picture,
+    a scan can have many. ValueError with the reason when it can't be drawn."""
+    from PIL import Image, ImageOps
+
+    from meshpool_harness import ocr
+    ocr._heif()
+    n, buf = 1, io.BytesIO()
+    try:
+        with Image.open(p) as im:
+            n = getattr(im, "n_frames", 1) if im.format == "TIFF" else 1
+            if width and 0 <= page < n:
+                if page:
+                    im.seek(page)
+                none = getattr(im, "tag_v2", {}).get(42113)
+                im = ImageOps.exif_transpose(im)
+                ink = {} if im.mode != "CMYK" else {"icc_profile": None}      # the colours of a press mean nothing in a PNG
+                if im.mode[:1] in "IF":                   # 16 or 32 bits a dot, a scanner's: from its darkest to its lightest, not all white
+                    im = _grey(im, none)
+                if im.mode not in ("RGB", "RGBA", "L"):
+                    im = im.convert("RGBA" if im.mode in ("LA", "PA") or "transparency" in im.info else "RGB")
+                if im.width > width:
+                    im.thumbnail((width, im.height))
+                im.save(buf, "PNG", compress_level=3, **ink)
+    except Image.DecompressionBombError:
+        raise ValueError(say("read.too_large", "This file is too large to preview. meshpool cannot show it here.")) from None
+    except Exception as e:  # noqa: BLE001 - damaged, or there is no reader for it on this computer
+        swallowed(e, "previews.photo")
+        if p.suffix.lower().startswith(".hei") and ".heic" not in Image.registered_extensions():
+            raise ValueError(say("read.no_view_heic", "Photos of this kind (HEIC) can't be shown on this computer. Save it as JPEG or PNG to see "
+                                 "it here.")) from None
+        raise ValueError(friendly_error(p, e)) from None
+    return n, buf.getvalue()
+
+
 # ------------------------------------------------------------------ Office -> PDF (background, one at a time)
 def _convert_job(src: Path, key: str) -> None:
     if sys.platform.startswith("linux"):          # background work: the chat and the page come first (this thread's
@@ -194,7 +252,7 @@ def _convert_job(src: Path, key: str) -> None:
 def friendly_error(p: Path, e: BaseException) -> str:
     """A parser or converter failure as one plain sentence: no paths, no exception names, no tool output."""
     what = {".docx": "Word document", ".doc": "Word document", ".docm": "Word document", ".dotx": "Word document",
-            ".odt": "document", ".rtf": "document", ".pdf": "PDF"}.get(p.suffix.lower(), "file")
+            ".odt": "document", ".rtf": "document", ".pdf": "PDF", **dict.fromkeys(PHOTO, "picture")}.get(p.suffix.lower(), "file")
     kind = say("read.a." + what.split()[0].lower(), what)
     if isinstance(e, subprocess.TimeoutExpired):
         return say("read.convert_slow", f"Converting this {what} took too long. Try again in a moment.", what=kind)
@@ -620,6 +678,10 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
         return base | {"state": "ready", "sheets": _csv_sheet(p)}
     if k == "image":
         return base | {"state": "ready", "mime": "image/svg+xml" if p.suffix.lower() == ".svg" else None}
+    if k == "photo":                                # drawn once here, so a damaged one is said and not shown as an empty page
+        n = _photo(p)[0]
+        page_png(root, rel, 0, MIN_WIDTH * 2 if thumb else PAGE_WIDTH)
+        return base | {"kind": "pages", "state": "ready", "pages": min(n, MAX_PAGES), "total": n}
     if k in ("audio", "video"):
         return base | {"state": "ready"}
     if k == "none" and p.suffix.lower() == ".zip":              # what is in it, by name (never unpacked)
@@ -711,7 +773,7 @@ def page_png(root: str, rel: str, page: int, width: int = PAGE_WIDTH) -> bytes:
     """PNG of one page (0-based `page`), at most MAX_WIDTH wide. Cached by file path, mtime and size."""
     p = resolve(root, rel)
     k = kind_of(p)
-    if k == "pdf":
+    if k in ("pdf", "photo"):
         pdf, key = p, _key(p)
     elif k in ("office", "sheet"):
         st = _office_state(p)
@@ -732,14 +794,14 @@ def page_png(root: str, rel: str, page: int, width: int = PAGE_WIDTH) -> bytes:
             return f.read_bytes()
         except OSError:
             pass
-    total = _page_count(pdf, key)
+    total = _photo(p)[0] if k == "photo" else _page_count(pdf, key)
     if not 0 <= page < min(total, MAX_PAGES):
         raise ValueError("No such page.")
-    data = _render(pdf, page, width)
+    data = _photo(p, page, width)[1] if k == "photo" else _render(pdf, page, width)
     try:
         _keep_page(f, data)
     except OSError as e:       # the folder was cleared at this moment, or the disk is full: the page is still shown
         swallowed(e, "previews.keep_page")
-    if k == "pdf":
+    if k in ("pdf", "photo"):
         _prune()
     return data

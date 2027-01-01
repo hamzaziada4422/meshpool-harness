@@ -40,6 +40,7 @@ class Rows:
         self.below, self.plans, self.seen = set(), {}, {}  # sheets whose next row goes under the total, and why
         self.next = None                                  # room made for the lines that follow: (sheet, step, XE.Next)
         self.lines, self.places = {}, Places(wb, steps, op_of)          # the rows of each plan; where each cell is now
+        self.at, self.astray = 0, ""                      # the row of the line added last; why that isn't where it was wanted
 
     def _coming(self, step) -> list:
         """The rows that follow `step` on the same sheet."""
@@ -54,8 +55,50 @@ class Rows:
         self.plans.pop(id(ws), None)
         self.seen.pop(id(ws), None)
 
+    def _closes(self, ws, rows: dict, full: list, cols) -> bool:
+        """The filled rows are only what closes the list over them: its totals, tax and the like, and notes with nothing but notes
+        under them. A heading, or a line of the next list, is not."""
+        new, total = self.places.view(ws).new, False
+        for i, r in enumerate(full):
+            if XE._is_total(ws, r, rows[r]):
+                total = True
+            elif len(rows[r]) == 1:                       # a note: from here on there is nothing else
+                return not any(len(rows[n]) > 1 or _figure(*rows[n].values()) for n in full[i:]) and not any(
+                    sum(1 for x in cols if (c := ws._cells.get((n, x))) and not _blank(c.value)) > 1 for n in range(full[-1] + 1, ws.max_row + 1) if n not in new)
+            elif not (total and any(_figure(v) for v in rows[r].values()) and XE._under_total(ws, r, rows[r])):
+                return False
+        return True
+
+    def _elsewhere(self, ws, after: int, key: str = "after") -> str:
+        """Why the line just added is not where the step's `after` (key: or its `row`) wants it, or "". It goes into its list, above the
+        total, whatever `after` says, so that must be a row it stands under anyway, or one that closes the list."""
+        view, at, cols = self.places.view(ws), self.at, range(1, ws.max_column + 1)
+        for a in {after, view.row(after)} if after in view.new else {max(0, after) and view.row(after)}:
+            rows = {r: {x: c.value for x in cols if (c := ws._cells.get((r, x))) and not _blank(c.value)} for r in range(min(a, at) + 1, max(a + 1, at))
+                    if a in view.new or r not in view.new}
+            full = [r for r in rows if rows[r]]
+            if not full or a > at and self._closes(ws, rows, full, cols):
+                return ""
+        row = max(0, after) + 1
+        there = f"in row {row}" if key == "row" else f"under row {after}" if after > 0 else "at the top"
+        return (f"add_row puts a line at the end of its list, above the total, so this one would have gone to row {at} of {ws.title}, not {there}. If the end of the list is right, "
+                f"leave `{key}` out. For a line {there}: insert_rows{{row: {row}}}, then set_range{{start: \"A{row}\"}}"
+                + (f". A total over rows that end at row {after} does not take the new row in by itself: set_cell its formula too, one row lower than now" if after > 1 else ""))
+
     def add(self, wb, ws, step: dict) -> str:
-        """Add one row; returns what was done, "" when the step has no values at all."""
+        """Add one row; returns what was done, "" when the step has no values at all. astray: see _elsewhere."""
+        after, row = step.get("after"), step.get("row")
+        key = "row" if after is None and row and row > 0 else "after"
+        after = row - 1 if key == "row" else after         # the row it should be: under the one before
+        view = self.places.view(ws) if any(ws is w for w in self.held) else self.places.views.get(id(ws))
+        past = bool(after is not None and view and after > len(view.rows))
+        text = self._put(wb, ws, step)
+        self.astray = self._elsewhere(ws, after, key) if text and after is not None and not past else ""       # past everything: the end
+        if text and key == "row" and not self.astray and self.at != row:
+            text += f" (not row {row}: add_row puts a line at the end of its list)"
+        return text
+
+    def _put(self, wb, ws, step: dict) -> str:
         plan = self.plans.get(id(ws))
         if self.next and self.next[0] is step:
             return self._go_on(ws, plan)
@@ -63,6 +106,7 @@ class Rows:
         was = probe.row if probe is not None else 0
         text, at, within = self._add(wb, ws, step)
         if at:
+            self.at = at
             new = self.plans.get(id(ws))
             first = new is not None and plan is None and new.named and not self.places.view(ws).moved()
             down, n = probe.row - was if probe is not None else 0, 1 + (self.next[1].left if self.next else 0)
@@ -90,6 +134,7 @@ class Rows:
         if not values:                                    # a spacer
             self.gap[key] = self.gap.get(key, 0) + 1
             self.on.add(key)
+            self.at = max(XE._values_by_row(ws), default=0) + self.gap[key]
             return f"an empty row left at the end of {ws.title}", 0, False
         moved = plan.moved(k) if plan else None
         if key in self.on or not old or key not in self.below and _new_section(ws, values, coming):
@@ -138,7 +183,7 @@ class Rows:
         key = id(ws)
         k = self.seen[key]
         self.seen[key] = k + 1
-        text, at = room.put(ws, self.lines[key][k])
+        text, self.at = text, at = room.put(ws, self.lines[key][k])
         self.next = (self._after(step), room) if room.left else None
         if plan:
             plan.placed(k, at, True)

@@ -11,11 +11,12 @@
       const sc = document.createElement("div"); sc.className = "scrim dlg-scrim";
       sc.innerHTML = `<div class="dlg wide" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ""}<textarea id="etIn" rows="${rows}" placeholder="${esc(placeholder)}" spellcheck="true" ${max ? `maxlength="${max}"` : ""}>${esc(value)}</textarea><div class="row"><button class="btn" data-a="0">Cancel</button><button class="btn primary" data-a="1">${esc(ok)}</button></div></div>`;
       document.body.appendChild(sc);
-      const inp = $("#etIn", sc);
+      const inp = $("#etIn", sc), was = inp.value; let asking = false;
+      const leave = async () => { if (asking) return; if (inp.value !== was) { asking = true; const go = await askDiscard(); asking = false; if (!go) return inp.focus(); } done(null); };
       const done = v => { sc.remove(); document.removeEventListener("keydown", key, true); res(v); };
-      const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(null); } if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); done(inp.value); } };
+      const key = e => { if (asking) return; if (e.key === "Escape") { e.stopPropagation(); if (!e.repeat) leave(); } if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); done(inp.value); } };
       document.addEventListener("keydown", key, true);
-      sc.addEventListener("mousedown", e => { if (e.target === sc) done(null); });
+      sc.addEventListener("mousedown", e => { if (e.target === sc) { e.preventDefault(); leave(); } });
       $$("[data-a]", sc).forEach(b => b.onclick = () => done(b.dataset.a === "1" ? inp.value : null));
       inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
     });

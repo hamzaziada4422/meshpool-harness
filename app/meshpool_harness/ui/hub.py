@@ -110,7 +110,7 @@ def artifacts(limit: int = 300, listing: list | None = None) -> dict:
 
 
 def _task_row(t: dict, threads: dict, names: dict | None = None) -> dict:
-    last = threads.get(t.get("last_thread") or "")
+    last, going = threads.get(t.get("last_thread") or ""), AS._leased(t, time.time())
     pj = ""
     if t.get("folder"):
         if names is None:
@@ -120,10 +120,11 @@ def _task_row(t: dict, threads: dict, names: dict | None = None) -> dict:
             "enabled": bool(t.get("enabled")), "status": AS.status(t),
             "error": (t.get("last_error") or {}).get("text", ""), "invalid": t.get("invalid", ""),
             "skipped": (t.get("skipped") or {}).get("why", ""), "skip_if_missed_h": t.get("skip_if_missed_h"),
-            "running": AS._leased(t, time.time()),
+            "running": going,
             "schedule": AS.describe(t), "when": t.get("when"), "time": t.get("time"), "day": t.get("day"),
             "minutes": t.get("minutes"), "at": t.get("at"), "only_on_change": bool(t.get("only_on_change")), "next_run": t.get("next_run"),
-            "last_run": t.get("last_run"), "last_thread": t.get("last_thread"), "kind": t.get("kind", "cowork"),
+            "last_run": t.get("last_run"), "kind": t.get("kind", "cowork"),
+            "last_thread": t.get("last_thread") if last or going else None,      # a chat since deleted: a click opens the task
             "project": pj, "folder": t.get("folder", ""), "folder_gone": bool(t.get("folder")) and not Path(t["folder"]).expanduser().is_dir(),
             "unread": bool(last and last.get("unread"))}
 
@@ -238,8 +239,9 @@ def _named(items: list[dict], typed: str) -> list[dict]:
 
 def search(q: str, tab: str = "all") -> dict:
     """Search results as groups. An empty query gives what needs attention, recent items and actions. Chats and files
-    are found by meaning (finder/), with the passage that answers; an incognito chat and its files are never listed. What
-    has the very name that was typed is the first row, whatever it is: Enter opens the first row."""
+    are found by meaning (finder/), with the passage that answers; an incognito chat and its files are never listed, and
+    an archived chat only when nothing else was found. What has the very name that was typed is the first row, whatever
+    it is: Enter opens the first row."""
     typed = " ".join(str(q or "").split())[:400]
     q = typed.lower()
     tab = tab if tab in TABS else "all"
@@ -302,4 +304,10 @@ def search(q: str, tab: str = "all") -> dict:
         add("scheduled", "Scheduled", _named([_item("scheduled", t["id"], t["name"], t["schedule"], unread=t["unread"])
                                               for t in scheduled(every)["tasks"] if q in E.plain(t["name"]) or q in E.plain(t["prompt"])], typed)[:8])
     groups.sort(key=lambda g: not g["items"][0].get("exact"))
-    return {"q": q, "tab": tab, "groups": groups, "now": time.time(), "left": found["left"], "cut": found["cut"] if not groups else []}
+    cut = found["cut"] if not groups else []
+    away = {} if groups else {r["id"]: r for r in every if r.get("archived") and want("code" if is_code_session(r) else "sessions")}
+    if away:                                            # nothing else has it: the archive, which otherwise stays out of the way
+        old = _by_meaning(typed, every, "c", {"c:" + r["id"] for r in every if r["id"] not in away})
+        add("archived", "Archived", [_found_item(away[h["id"]], h) for h in old["c"] if h["id"] in away][:12])
+        found["left"] = max(found["left"], old["left"])
+    return {"q": q, "tab": tab, "groups": groups, "now": time.time(), "left": found["left"], "cut": cut}

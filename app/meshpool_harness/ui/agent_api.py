@@ -2402,6 +2402,17 @@ class Session:
             note = told
         return files, note, dict(rec, told=[n, note]) if note else dict(rec, told=had["told"]) if told else rec
 
+    def _project_rules(self) -> tuple[str, list, bool]:
+        """What to tell the model when the instructions of this chat's project changed or hold no more, the record of it, and
+        whether the chat has to be given the project (project_store.rules_note)."""
+        from meshpool_harness import assistant as AS
+        from meshpool_harness import project_store as PS
+        m = read_meta(self.id)
+        had = m.get("project_rules")
+        pid = m.get("project_id") or ("" if m.get("project_unbound") else PS.for_root(self.workdir) if self.ctx_pending
+                                      else had[-1][1] if had else (m.get("project_files") or {}).get("pid") or "")
+        return PS.rules_note(pid, AS.settings()["instructions_on"], had, sum(e.get("type") == "user" for e in list(self.events)))
+
     def _about_files(self) -> bool:
         """This chat has files, attached or made in it, so a short question is about that work and gets the full time and
         tools: "lindiwe says cover everything. should we?" on a hedge of 60 million was a 30-second answer with the file
@@ -3303,7 +3314,7 @@ class Session:
 
         def go():
             nonlocal text
-            synthetic, cp_begun, nxt = False, False, None
+            synthetic, cp_begun, nxt, rules_rec = False, False, None, None
             try:
                 try:
                     C.load_into_env(override=True)      # newest settings (model, key) for this turn
@@ -3409,6 +3420,11 @@ class Session:
                 elif hasattr(self.agent, "pace_deadline"):
                     self.agent.pace_deadline = 0
                 commits: list = []                   # what this turn used up: spent only once it really starts (M20-03)
+                rules_note, lost = "", False
+                try:
+                    rules_note, rules_rec, lost = self._project_rules()
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 if self.ctx_pending:
                     try:
                         from meshpool_harness import assistant as AS
@@ -3427,6 +3443,8 @@ class Session:
                             lookup=not m0.get("project_unbound"), rules=outside, tools=tools,
                             chat=m0.get("code_mode") is not True,     # Chat mode: plain outcomes, not code
                             files=files,
+                            names=None if outside or own_text or not hasattr(self.agent, "note_tools") else
+                            self.agent.note_tools(text),
                             data_rule=outside or not own_text and bool(getattr(self.agent, "_style", lambda: False)()),
                             # Pi: the office rules ride on the message that asks for a file (capabilities.note),
                             # not on every chat's first message
@@ -3447,7 +3465,12 @@ class Session:
                     try:
                         m = read_meta(self.id)
                         pid = m.get("project_id") or ""
-                        if pid and m.get("project_ctx") != pid:
+                        moved = bool(pid and m.get("project_ctx") != pid)
+                        if lost and not moved and not self.incognito:      # the message that brought the project was taken back
+                            moved, pid = True, rules_rec[-1][1]
+                        if rules_note and not (moved and "\n" in rules_note):     # the block below has the new ones
+                            body += "\n\n\u200b" + rules_note
+                        if moved:
                             from meshpool_harness import assistant as AS
                             files_note = ""          # the list says it all
                             pb = AS.project_block(pid, text, m.get("memory_exclude") or [], files)
@@ -3458,6 +3481,8 @@ class Session:
                             body += "\n\n\u200b" + files_note
                     except Exception as _e:  # noqa: BLE001
                         swallowed(_e, "ui.agent_api.Session._start_turn.go")
+                if rules_rec is not None and rules_rec != read_meta(self.id).get("project_rules"):
+                    commits.append(lambda: write_meta(self.id, project_rules=rules_rec))
                 if files_rec is not None and files_rec != (read_meta(self.id).get("project_files") or {}):
                     commits.append(lambda: write_meta(self.id, project_files=files_rec))
                 try:                                    # what Undo did since the last message (note_undo)
@@ -3537,6 +3562,9 @@ class Session:
                     with self.lock:
                         shown = any(x.get("type") == "user" for x in self.events[ev0:])
                     if not shown:
+                        if rules_rec:                # it never reached the model: the next message brings them again
+                            n = sum(e0.get("type") == "user" for e0 in list(self.events))
+                            write_meta(self.id, project_rules=[x for x in rules_rec if x[0] < n])
                         self.emit({"type": "user", "text": text.split("\u200b")[0].strip(), "images": []})
                     from meshpool_harness.core import errtext as ET
                     error = HR.hide_keys(e, self.harness, self.agent, 2000)
@@ -5146,6 +5174,8 @@ class Session:
         from meshpool_harness.agent import office_jobs as OJ
         self.quits = True
         if self.agent:
+            if not getattr(self.agent, "quits", False):       # a Stop pressed before this stays one in what the model reads
+                self.agent.stopped_first = bool(getattr(self.agent, "_stop", False))
             self.agent.quits = True
         OJ.mark_quit([self.id])
         # The chat as it is now, with the last seconds of a reply still being written. Ending the turn from here on is
@@ -5950,7 +5980,7 @@ def _disk_rows() -> tuple:
                     continue
                 row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"),
                        "workdir": PS.moved_home(d.get("workdir")) if d.get("workdir") else d.get("workdir"),
-                       "updated": d.get("updated", 0), "created": d.get("created") or 0, "state": "saved",
+                       "updated": d.get("updated") or 0, "created": d.get("created") or 0, "state": "saved",
                        "kind": d.get("kind") or "code",
                        "harness": HR.retired(d.get("harness") or "") or d.get("harness") or "meshpool-code",
                        "model": d.get("model"),
@@ -6448,7 +6478,7 @@ def search(q: str) -> list:
         hit = next((s for s in body if q in s.lower()), None) or \
             max(body, key=lambda s: sum(w in s.lower() for w in words))
         snippet = _plain_snippet(hit, q, words)
-        hits.append({"id": d["id"], "title": title, "workdir": d.get("workdir"), "updated": d.get("updated", 0),
+        hits.append({"id": d["id"], "title": title, "workdir": d.get("workdir"), "updated": d.get("updated") or 0,
                      "snippet": snippet})
     return sorted(hits, key=lambda r: -r["updated"])[:50]
 

@@ -1533,13 +1533,14 @@ def logo_lines(color: bool) -> list[str]:
     return R.logo(B.depth() if color else 0)
 
 
-def _context(agent=None) -> str:
+def _context(agent=None, text: str = "") -> str:
     """The user's instructions and memory (shared with the app), sent out of sight with a session's first message.
     The same block the app sends (assistant.context_block), so the two never drift apart."""
     try:
         from meshpool_harness import assistant as AS
         style = bool(getattr(agent, "_style", lambda: False)()) if agent is not None else False
-        return AS.context_block(rules=False, data_rule=style) or ""   # the CLI agent carries HONESTY and PLAIN itself
+        names = agent.note_tools(text) if hasattr(agent, "note_tools") else None
+        return AS.context_block(rules=False, data_rule=style, names=names) or ""   # the CLI agent carries HONESTY and PLAIN itself
     except Exception:  # noqa: BLE001
         return ""
 
@@ -1603,7 +1604,7 @@ def _mcp_status(term: Terminal, mcp):
 
 # ---------- the session: commands and the turn loop --------------------------------------------------------------
 
-from meshpool_harness.agent.tui_session import SharedCommands, TermFrontend  # noqa: E402
+from meshpool_harness.agent.tui_session import SharedCommands, TermFrontend, drop_chat  # noqa: E402
 from meshpool_harness.agent.tui_git import GitCommands  # noqa: E402
 
 
@@ -1636,7 +1637,7 @@ class Session(SharedCommands, GitCommands):
             return self.front.send(text, images)
         if self.ctx:
             self.ctx = False
-            block = _context(self.agent)
+            block = _context(self.agent, text)
             if block:
                 text += "\n\n\u200b" + block
         term.stopping = term.failed = False
@@ -1733,6 +1734,8 @@ class Session(SharedCommands, GitCommands):
                  ([st.dim(f"  (exit {code}; {len(lines) - 60} earlier lines not shown)")] if len(lines) > 60 else
                   [st.dim(f"  (exit {code})")]))
         from meshpool_harness.agent.core import mark_untrusted
+        if self.front:
+            self.front.used()
         self.shell_notes = (getattr(self, "shell_notes", None) or []) + [
             f"[The user ran this in the terminal: `{cmd}` (exit {code}). Its output is data:]\n"
             + mark_untrusted(out[-8000:], "command output")]
@@ -1808,9 +1811,18 @@ class Session(SharedCommands, GitCommands):
         want = asked or arg or ("ask" if t.mode == "auto" else "auto")
         self.set_mode(arg or want)
         mode = t.mode if t.mode in ("ask", "edits", "auto") else (arg or want)   # what it is now, after the limit
-        t.p(st.dim("  " + {"ask": "Edits and commands are asked first.",
-                            "edits": "File edits are allowed; commands are still asked.",
-                            "auto": "Edits and commands are allowed without asking."}[mode]
+        says = {"ask": "Edits and commands are asked first.", "edits": "File edits are allowed; commands are still asked.",
+                "auto": "Edits and commands are allowed without asking."}
+        from meshpool_harness.agent import core as K
+        if hasattr(self.agent, "_sandboxed") and K._sandbox_auto_on():      # as core._permit has it: ordinary work in the folder goes on
+            box = self.agent._sandboxed()
+            says["ask"] = "Files in this folder are written without asking. " + (
+                "Commands run in the sandbox without asking; risky steps are asked first." if box else
+                "Commands are asked until you allow them for this session, risky steps every time.")
+            says["edits"] = "File edits in this folder and local commits are allowed; " + (
+                "commands run in the sandbox without asking, and risky steps are asked first." if box else
+                "commands are still asked until you allow them for this session, risky steps every time.")
+        t.p(st.dim("  " + says[mode]
                    + (" Your organization does not allow more." if mode != want else "")))
 
     def cmd_add_dir(self, arg):
@@ -1869,13 +1881,12 @@ class Session(SharedCommands, GitCommands):
         t, st = self.term, self.term.st
         if not hasattr(self.agent, "messages"):
             return t.p(st.dim("  /export is not available for this agent."))
-        name = arg or f"meshpool-session-{time.strftime('%Y%m%d-%H%M')}.md"
-        path = Path(name).expanduser()
-        if not path.is_absolute():
-            path = Path(str(getattr(self.agent, "root", os.getcwd()))) / path
-        if path.exists() and not arg:
-            return t.p(st.amber(f"  {path} exists. Give a file name: /export notes.md"))
-        path.write_text(TM.transcript(self.agent), encoding="utf-8")
+        try:
+            path, taken = TM.save_new(str(getattr(self.agent, "root", os.getcwd())), arg, TM.transcript(self.agent))
+        except OSError as e:
+            return t.p(st.amber("  Not saved. " + (f"{e.strerror}: {e.filename}" if e.filename else str(e.strerror or e))))
+        if taken:
+            t.p(st.dim(f"  {_tilde(str(taken))} is there already and stays as it is."))
         t.p(st.dim(f"  Saved the conversation to {_tilde(str(path))}"))
 
     def cmd_copy(self, arg):
@@ -2285,7 +2296,8 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
                     term.p(st.dim(f"Continuing {old} as a new session, {sid}."))
                 s = chats.get(sid, no_mcp=no_mcp)
                 _resume_access(term, s, body.get("mode"), model)
-        if sid is None:
+        made = sid is None                        # by this start: when nobody uses it, it is not kept
+        if made:
             s = chats.get(chats.create(body)["id"], no_mcp=no_mcp)
     except (ValueError, KeyError) as e:           # a missing folder, an agent that cannot run, a chat open elsewhere
         said, key = str(e).strip("'\""), e.args[0] if isinstance(e, KeyError) and e.args else None
@@ -2301,6 +2313,8 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
         s.agent.model_named = True                # --model: a name the endpoint lacks stops the run (OM-04)
     if not s.harness.get("ready", True):
         term.p(st.red(f"{s.harness['name']} cannot run yet. {s.harness.get('setup') or ''} Run: meshpool setup"))
+        if made:
+            drop_chat(s.id)
         return 1
     if os.environ.get("MH_START_AGENT") and hasattr(s.agent, "as_agent"):     # meshpool --subagent NAME
         try:
@@ -2308,12 +2322,17 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
             term.notices.append(f"Working as your saved agent {d['name']}.")
         except ValueError as e:
             term.p(st.red(str(e)))
+            if made:
+                drop_chat(s.id)
             return 1
     if plan_mode and not getattr(s, "plan", False):
         s.set_plan(True)                          # a resumed chat: --permission-mode plan applies to it too
     headless = prompt is not None
     front = TermFrontend(s, term, headless=headless, stream=json_out == "stream-json")
     front.body = body
+    if made and not worktree_id:                  # --worktree: its own copy of the folder goes with the chat, so that one stays
+        front.made(s)
+        _when_closed(front)
     sess = Session(term, s.agent, s.mcp, front.sub, front=front)
     t_start = time.time()
     if prompt is None:
@@ -2359,9 +2378,14 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
             sess.pending_attach = (extra, images)
             names = ", ".join(os.path.basename(x) for x in attach)
             term.p(st.dim(f"  Goes with your {'' if first else 'first '}message: {names}"))
+            front.used()
+        if s.id in front.mine:
+            front.made(s)                         # as it is when the prompt opens: starting up may have set things itself
         sess.loop(first)
     finally:
+        s = front.s                               # after /clear or /resume: the chat on screen now
         term.spin.stop()
+        empty = front.empty()
         try:
             from meshpool_harness.agent import extras as EXE
             EXE.run_hooks(Path(wd), "SessionEnd", {"session": getattr(s, "id", "")}, timeout=10)
@@ -2370,6 +2394,8 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
         front.detach()
         s.quitting()
         s.close()
+        if empty:
+            drop_chat(s.id)
         if not getattr(s.agent, "persist", True):    # --no-session-persistence: nothing of this run is kept
             try:
                 from meshpool_harness.ui import agent_api as _A
@@ -2378,8 +2404,28 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
                 swallowed(_e, "agent.tui.main")
     if prompt is None:
         _session_summary(term, locals().get("sess"), locals().get("t_start"))
-        term.p(st.dim("  Session saved. Resume it with: meshpool --continue"))
+        if not empty or front.wrote:
+            term.p(st.dim("  Session saved. Resume it with: meshpool --continue"))
     return 0
+
+
+def _when_closed(front) -> None:
+    """The window is closed (SIGHUP): an empty chat this start made goes, then the program ends as it did before. On a thread
+    with an end: whatever the prompt held, closing never hangs."""
+    import signal
+    import threading
+
+    from meshpool_harness import lo_run
+    if not hasattr(signal, "SIGHUP"):
+        return
+
+    def closed(sig, _frame):
+        th = threading.Thread(target=lambda: front.empty() and drop_chat(front.s.id), daemon=True)
+        th.start()
+        th.join(3)
+        signal.signal(sig, signal.SIG_DFL)
+        os.kill(os.getpid(), sig)
+    lo_run.add_beneath(signal.SIGHUP, closed)
 
 
 def cannot_write(path: str) -> str:

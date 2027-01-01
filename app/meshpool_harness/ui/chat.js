@@ -294,8 +294,8 @@ window.runInsightAction = async function (a, ctx) {
   const p = a.payload || {};
   const kind = {draft_skill: "skill", make_project: "project", new_chat: "rerun", set_default: "route", teach_accept: "teach"}[a.kind] || a.kind;
   if (kind === "schedule") {                     // the form opens prefilled; nothing is saved until Create task
-    const v = await taskDialog({name: p.name || "", prompt: p.prompt || "", when: p.when || "daily", time: p.time || "09:00", day: p.day || "mon", minutes: p.minutes || 60, only_on_change: p.only_on_change !== false, kind: p.kind, folder: p.folder});
-    if (v && await taskSave(v)) { toast("Task created.", 8000, {label: "Open", fn: () => goPage("scheduled")}); }
+    const v = await taskDialog({name: p.name || "", prompt: p.prompt || "", when: p.when || "daily", time: p.time || "09:00", day: p.day || "mon", minutes: p.minutes || 60, only_on_change: p.only_on_change !== false, kind: p.kind, folder: p.folder}, taskSave);
+    if (v) { toast("Task created.", 8000, {label: "Open", fn: () => goPage("scheduled")}); }
     return;
   }
   if (kind === "project") {
@@ -472,12 +472,13 @@ async function again010(text, files, pics) {
 // r.note: files a message of an older chat was sent with and never showed. They go again too, and show from then on.
 const refs010 = sp => sp.files.map((f, k) => ({name: baseName(f), path: f, ref: true, where: sp.wheres[k]}));
 // The pictures of a message by name, each with its place in it. A photo attached as a file (HEIC, TIFF) is also there as
-// the picture made of it for the model: that one goes with its file and is not listed twice.
+// the picture made of it for the model (attach_notes.shown_image: under its own name, or as <stem>.png when it was converted):
+// that one goes with its file and is not listed twice.
 function pics010(names, refs) {
-  const list = (names || []).map((name, at) => ({name, at})), stem = s => s.replace(/\.\w+$/, "");
+  const list = (names || []).map((name, at) => ({name, at}));
   for (const r of refs) {
-    if (!/\.(bmp|tiff?|hei[cf]|avif|ico|jfif|png|jpe?g|gif|webp)$/i.test(r.name)) continue;
-    const i = list.map(p => stem(p.name)).lastIndexOf(stem(r.name));
+    const made = /\.(jfif|png|jpe?g|gif|webp)$/i.test(r.name) ? r.name : /\.(bmp|tiff?|hei[cf]|avif|ico|psd)$/i.test(r.name) ? r.name.replace(/\.\w+$/, ".png") : "";
+    const i = made ? list.map(p => p.name).lastIndexOf(made) : -1;
     if (i >= 0) r.pic = list.splice(i, 1)[0];
   }
   return list;

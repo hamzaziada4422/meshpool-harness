@@ -431,3 +431,46 @@ def test_the_slides_engine_is_offered_only_for_a_company_look(tmp_path, monkeypa
     say(b, "Build an LBO model from this")
     assert "slides" in b._tools_rest["office_task"]["function"]["parameters"]["properties"]["engine"]["enum"]
     assert "slides.md" not in b._lazy.search([], "powerpoint")
+
+
+# ------------------------------------------------------------------------------------------------ after the app was closed
+def _call(tool, **args):
+    return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": tool, "arguments": json.dumps(args)}}]}
+
+
+def _reopened(text, *said):
+    import types
+    ag = types.SimpleNamespace(messages=[{"role": "user", "content": m} if isinstance(m, str) else m for m in said], root="/nonexistent")
+    TS.start(ag, text)
+    return {"recalc_and_read", "check_workbook"} <= ag._tools_for
+
+
+MEMO = ("and a one page memo", _call(O + "make_document", filename="Memo.docx", markdown="x"), {"role": "assistant", "content": "The memo is ready."})
+
+
+@pytest.mark.parametrize("text", ["make capex 4,500 from 2028 on, only the model", "what is net debt if staff cost grows 7%?"])
+@pytest.mark.parametrize("step", [
+    _call(O + "recalc_and_read", path="Model.xlsx"), _call(O + "edit_office_file", path="Model.xlsx", operations=[]),
+    _call(O + "edit_office_file", operations=[{"op": "set_cell", "value": "see Memo.docx"}], path="النموذج \"1\".xlsx"),
+    _call("exec_command", cmd="python - <<'EOF'\nimport openpyxl\nwb = openpyxl.Workbook()\nwb.save(\"Model.xlsx\")\nEOF"),
+    _call("exec_command", cmd="python -c 'out = \"Model.xlsx\"; wb.save(out)'")])
+def test_a_workbook_made_before_the_memo_keeps_its_tools_after_a_restart(text, step):
+    assert _reopened(text, "Build me a 5 year model in excel", step, {"role": "assistant", "content": "Done."}, *MEMO)
+
+
+def test_steps_that_were_shortened_away_count_by_their_note():
+    from meshpool_harness.agent import compaction as CP
+    note = CP.MARK + " ...]\nBuilt Model.xlsx with five years.\nFiles changed: build.py"
+    assert _reopened("make capex 4,500 from 2028 on", note, *MEMO)
+
+
+@pytest.mark.parametrize("step", [
+    _call(O + "read_document", path="Costs.xlsx"), _call("exec_command", cmd="python -c 'import pandas as pd; print(pd.read_excel(\"Costs.xlsx\"))'"),
+    _call("exec_command", cmd="python -c 'd = pd.read_excel(\"Costs.xlsx\"); open(\"costs.txt\", \"w\").write(str(d))'"),
+    _call(O + "edit_office_file", path="Memo.docx", operations=[{"op": "replace_text", "find": "a", "replace": "see Costs.xlsx"}])])
+def test_a_workbook_that_was_only_read_or_named_brings_none(step):
+    assert not _reopened("change the date", "what does Costs.xlsx say?", step, {"role": "assistant", "content": "Costs are 5."}, *MEMO)
+
+
+def test_a_chat_without_files_keeps_its_short_list():
+    assert not _reopened("and in French?", "what is a lease?", {"role": "assistant", "content": "A contract."})

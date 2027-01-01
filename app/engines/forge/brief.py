@@ -81,9 +81,10 @@ def of_brief(files=None, words: str = ""):
 def slide_count(text: str) -> int | None:
     """The slide count a request asks for ("6 slides", "6-page", "slides: 6", "6slides"); the Brief line that
     apply() writes wins over the request's own wording. None when it says none. The engine parses with this too."""
+    from engines.review.asks import counts_files
     brief = re.search(r"\n\nBrief: ([^\n]*)\s*$", text or "")
     for part in ([brief.group(1)] if brief else []) + [text or ""]:
-        found = [m for m in _SLIDES.finditer(part)]
+        found = [m for m in _SLIDES.finditer(part) if not (m.group(1) and counts_files(part, m.start(1), m.end(), int(m.group(1))))]     # not "2 slide decks"
         # a figure tied to "slides" is the deck; "80-page report" is only the source's size, so "pages" count
         # only when no "slides" figure is present
         found.sort(key=lambda m: bool(m.group(1)) and bool(_PAGES_ONLY.search(m.group(0).strip())))

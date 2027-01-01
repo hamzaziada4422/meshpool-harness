@@ -21,7 +21,7 @@ from pathlib import Path
 from meshpool_harness.finder import files as F
 from meshpool_harness.finder import language as L
 
-VERSION = 4                                # a change in what is stored or how words are read: the database starts again
+VERSION = 5                                # a change in what is stored or how words are read: the database starts again
 PASSAGE = 260                              # characters of one passage, about
 MOST = 2000                                # passages of one chat or file, about; a longer one gets longer passages
 BIG_FILE = 400_000                         # bytes: a larger file is read in the background only
@@ -140,6 +140,19 @@ def cut(parts: list[tuple[str, str]]) -> list[tuple[str, str]]:
     return out[-(1 << 19):]                                             # the numbers of a document's rows end at 1 << 20
 
 
+def _words(role: str, text: str) -> str:
+    """A message without the notes meshpool adds. Of its line about attached files the names stay: with the folder in it, the name of the
+    account or "uploads" found every chat that ever had a file."""
+    t = text.split("\n\n\u200b")[0]
+    if role == "user":
+        from meshpool_harness.chat_rewind import STEER
+        from meshpool_harness.ui import message_files as MF
+        t = t.removeprefix(STEER).lstrip() if t.startswith(STEER) else t
+        if "Attached files (in " in t or "The user's own file" in t:
+            t = "\n\n".join(x for x in (MF.without_note(t).strip(), ", ".join(MF.names(t))) if x)
+    return t
+
+
 def _chat_parts(d: dict) -> list[tuple[str, str]]:
     """What the person and the assistant said, in order, without the notes meshpool adds to a message."""
     out = []
@@ -150,10 +163,10 @@ def _chat_parts(d: dict) -> list[tuple[str, str]]:
         if isinstance(c, list):
             c = "\n".join(str(x.get("text") or "") for x in c if isinstance(x, dict))
         if isinstance(c, str) and c.strip() and c != "(no reply)":
-            out.append((m["role"], c.split("\n\n\u200b")[0]))
+            out.append((m["role"], _words(m["role"], c)))
     for e in d.get("events") or []:                                     # chats of other agents keep events, not messages
         if isinstance(e, dict) and e.get("type") in ("user", "assistant") and isinstance(e.get("text"), str):
-            out.append((e["type"], e["text"].split("\n\n\u200b")[0]))
+            out.append((e["type"], _words(e["type"], e["text"])))
     return out
 
 

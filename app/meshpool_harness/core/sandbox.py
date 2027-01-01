@@ -145,7 +145,7 @@ def install_command(os_release: str | None = None) -> str:
     return ""
 
 
-_ASKS = ("meshpool asks once before it runs ordinary commands in your folder without it, then only before risky steps, "
+_ASKS = ("meshpool asks before it runs ordinary commands in your folder without it until you allow them for the chat, then only before risky steps, "
          "such as deleting files, using the internet or installing something. Undo covers the changes.")
 
 
@@ -171,7 +171,9 @@ def unavailable_notice(platform: str | None = None, which=None, os_release: str 
     return why + _ASKS + fix
 
 
-PLAIN_NOTICE = "meshpool will ask before it changes or runs anything on your computer."
+# shown with the first question about a command (core._permit, Ask and Accept edits): files in the folder were never asked about there
+PLAIN_NOTICE = ("meshpool writes files in this folder on its own. It asks before it runs a command until you allow ordinary steps for "
+                "this chat, and always before risky steps, such as deleting your files or installing something.")
 
 
 def unavailable_parts(platform: str | None = None, which=None, os_release: str | None = None) -> tuple:

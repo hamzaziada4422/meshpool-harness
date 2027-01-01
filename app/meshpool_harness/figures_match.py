@@ -226,61 +226,94 @@ def _num(v):
     return None
 
 
-def _keyed(path: Path) -> list[tuple[str, dict, int]]:
-    """(where, {id: [amounts]}, rows) for each table with an id column and an amount column."""
+_MOVES = re.compile(r"paid|balance|due|open|outstanding", re.I)          # as it stood on one day, days overdue too: the same heading in two files proves nothing
+
+
+def _keyed(path: Path) -> list[tuple[str, dict, dict]]:
+    """(where, {id: its rows as {column: amount}}, {column: heading}) for each table with an id column and amount columns."""
     out = []
     try:
         tables = _tables(path)
     except Exception:  # noqa: BLE001 - an unreadable file gives nothing to compare
         return out
     for name, head, rows in tables:
-        head = [re.sub(r"[_.\-]+", " ", str(h or "")) for h in head]     # invoice_id, Invoice.No, amount-usd
+        head = [" ".join(re.sub(r"[\W_]+", " ", str(h or "")).split()).lower() or str(h or "") for h in head]     # invoice_id, Invoice.No, *Amount
         idc = next((j for j, h in enumerate(head) if _ID_HEAD.search(h)), None)
-        amc = next((j for j, h in enumerate(head) if j != idc and _AMT_HEAD.search(h)), None)
-        if idc is None or amc is None:
+        cols = [j for j, h in enumerate(head) if j != idc and _AMT_HEAD.search(h)][:12]
+        if idc is None or not cols:
             continue
         m: dict = {}
-        n = 0
         for r in rows:
-            if idc >= len(r) or amc >= len(r):
-                continue
-            k = str(r[idc] if r[idc] is not None else "").strip()
-            v = _num(r[amc])
-            if not k or v is None or not _ID_VAL.match(k):
-                continue
-            m.setdefault(k, []).append(round(v, 2))
-            n += 1
-        if n >= 2:
-            out.append((f"{path.name}" + (f" ({name})" if path.suffix.lower() != ".csv" else ""), m, n))
+            k = str(r[idc] if idc < len(r) and r[idc] is not None else "").strip()
+            row = {j: round(v, 2) for j in cols if j < len(r) for v in [_num(r[j])] if v is not None}
+            if row and _ID_VAL.match(k):
+                m.setdefault(k, []).append(row)
+        if sum(map(len, m.values())) >= 2:
+            out.append((f"{path.name}" + (f" ({name})" if path.suffix.lower() != ".csv" else ""), m, {j: head[j] for j in cols}))
     return out
+
+
+def _sums(rows: list, col: int) -> set[float]:
+    """What the rows of one id come to in a column, without its sign (a bank writes what was paid out with a minus), and that without
+    its credit notes. Empty when the column has nothing there."""
+    vals = [r[col] for r in rows if col in r]
+    return {round(abs(sum(x)), 2) for x in (vals, [v for v in vals if v > 0]) if x}
 
 
 def reconcile(workbooks: list[Path], sources: list[Path]) -> list[dict]:
     """QA report (MP-04): a workbook that counted an invoice twice, or put an amount on the wrong invoice id, was shown
     as verified. Each workbook table keyed by ids (INV-1001, A-17 ...) is compared with the source table that shares
     the most ids: an id listed more often than the source lists it, or with another amount, is named. [{"doc",
-    "checked", "off": [sentences]}] for each workbook table that matched a source."""
+    "checked", "off": [sentences]}] for each workbook table that matched a source.
+    An amount is only held against one of the same heading, and only when at least half of the ids agree there: a ledger's Net is not what
+    came in at the bank, and a column that differs in most rows is of another day or unit. A figure of the source that stands in any
+    amount column of the row is right."""
     src = [t for s in sources for t in _keyed(s)]
     out = []
     if not src:
         return out
+
+    def same(a: set, b: set) -> bool:
+        return any(x and abs(x - y) <= 0.011 for x in a for y in b)
     for w in workbooks:
-        for where, mine, n in _keyed(w):
+        for where, mine, heads in _keyed(w):
             best = max(src, key=lambda t: len(set(t[1]) & set(mine)))
-            common = set(best[1]) & set(mine)
+            common = sorted(set(best[1]) & set(mine))
             if len(common) < max(2, int(0.5 * len(mine))):
                 continue                                 # not built from this source
-            off = []
-            for k in sorted(mine):
-                have, want = mine[k], best[1].get(k)
-                if want is None:
+            have = {k: {c: _sums(mine[k], c) for c in heads} for k in common}
+            want = {k: {d: _sums(best[1][k], d) for d in best[2]} for k in common}
+            agree = {(c, d): sum(same(have[k][c], want[k][d]) for k in common) for c in heads for d in best[2]}
+            both = {(c, d): {(x, y) for k in common for x in have[k][c] for y in want[k][d]} for c, d in agree if heads[c] == best[2][d] or len(agree) == 1}
+
+            def swapped(k: str, at: tuple) -> bool:      # another id has this one's amount, and this one that id's
+                return any((y, x) in both[at] for x in have[k][at[0]] for y in want[k][at[1]])
+            fits = {at: sum(same(have[k][at[0]], want[k][at[1]]) or swapped(k, at) for k in common) for at in both}
+            pair = next((at for at, n in fits.items() if heads[at[0]] == best[2][at[1]] and not _MOVES.search(heads[at[0]]) and 2 * n >= len(common)), None)
+            if pair and any(n > fits[pair] and heads[c] != best[2][d] for (c, d), n in agree.items()):
+                pair = None                              # "Amount" in both, but the source's is this file's Gross
+            one = next(iter(agree)) if len(agree) == 1 else None
+            off, right = [], 0
+            for k in common:
+                rows, theirs = mine[k], best[1][k]
+                if any(same(have[k][c], want[k][d]) for c, d in ([pair] if pair else agree)):
+                    right += 1
                     continue
-                if len(have) > len(want):
-                    off.append(f"{k} is counted {len(have)} times in {where} but appears {len(want)} "
-                               f"time{'s' if len(want) != 1 else ''} in {best[0]}")
-                elif sorted(have) != sorted(want) and abs(sum(have) - sum(want)) > 0.011:
-                    off.append(f"{k} is {_fmt(sum(have))} in {where} but {_fmt(sum(want))} in {best[0]}")
-            out.append({"doc": where, "source": best[0], "checked": len(common), "off": off})
+                if len(rows) > len(theirs) and any(
+                        [r.get(c) for r in rows].count(v) > [t.get(d) for t in theirs].count(v) for c, d in agree for v in {t[d] for t in theirs if d in t} if v):
+                    off.append(f"{k} is counted {len(rows)} times in {where} but appears {len(theirs)} "
+                               f"time{'s' if len(theirs) != 1 else ''} in {best[0]}")
+                    continue
+                use = pair
+                if use and (any(same(x, want[k][use[1]]) for x in have[k].values()) or any(same(have[k][use[0]], x) for x in want[k].values())):
+                    use = None                           # the figure stands in the row, under another heading
+                elif not use and one and swapped(k, one):
+                    use = one                            # one amount in each file, and two ids have each other's
+                a, b = ([r[c] for r in t if c in r] for t, c in zip((rows, theirs), use)) if use else ([], [])
+                if a and b and abs(sum(a) - sum(b)) > (0.5 if sum(a) % 1 == 0 else 0.011):       # kept in whole units: rounded
+                    off.append(f"{k} is {_fmt(sum(a))} in {where} but {_fmt(sum(b))} in {best[0]}")
+            if off or right:
+                out.append({"doc": where, "source": best[0], "checked": right, "off": off})
     return out
 
 

@@ -21,6 +21,11 @@ _ONES = "one two three four five six seven eight nine ten eleven twelve thirteen
 _WORD = {w: i for i, w in enumerate(_ONES, 1)}
 _NUM = r"(?:\d{1,3}(?:,\d{3})+|\d{1,5}|" + "|".join(sorted(_ONES, key=len, reverse=True)) + r")"
 _LEN = re.compile(rf"(?i)(?<![\w.,$\u20ac\u00a3])(?:(?P<lo>{_NUM})\s*(?:-|\u2013|to|or)\s*)?(?P<n>{_NUM})(?:\s*[- \u2010\u2011]\s*|\s*)(?P<unit>slides?|pages?|words?|\u0634\u0631\u0627\u0626\u062d|\u0634\u0631\u064a\u062d\u0629|\u0635\u0641\u062d\u0627\u062a|\u0635\u0641\u062d\u0629)\b")
+# "One slide deck each", "two Word documents": slide and word say what kind of file the noun behind them is, and the number counts the files
+_FILE = re.compile(r"(?i)^(?:\s+(?!(?:and|or|plus|with|from|on|about|for|in|of|to|into|as|per|by|at|the|an?|this|that|these|our|my|your|his|her|their|its)\b)[\w'&/-]+){0,2}?\s+"
+                   r"(?P<noun>decks?|presentations?|slide ?shows?|shows?|packs?|sets?|docs?|documents?|files?|versions?|cop(?:y|ies)|formats?|templates?|letters?|memos?|reports?|papers?|"
+                   r"briefings?|proposals?|essays?|summar(?:y|ies)|articles?|notes?|statements?|invoices?)\b")
+_SLIDES_OF = ("deck", "presentation", "slide", "show", "pack", "set")
 # Arabic has one word for slides and for customer segments: "3 \u0634\u0631\u0627\u0626\u062d \u0645\u0646 \u0627\u0644\u0639\u0645\u0644\u0627\u0621" are three segments OF the customers
 _SEGMENTS = re.compile(r"\s*\u0645\u0646\s")
 _KIND = {
@@ -72,6 +77,24 @@ def _kind_of(item: str, m: re.Match, unit: str) -> str:
     return max(hits)[1] if hits else ""
 
 
+def counts_files(text: str, start: int, end: int, n: int) -> bool:
+    """text[start:end] is a number and "slide" or "word" in front of a file ("one slide deck", "two Word documents"): the number counts the
+    files, or may just as well. False when it can only be a length: "a 5 slide deck", "10-slide decks", "two 500 word essays"."""
+    said, before = text[start:end].lower(), text[:start]
+    m = _FILE.match(text[end:end + 60])
+    if not m or not said.endswith(("slide", "word")) or said.endswith("slide") != m["noun"].lower().startswith(_SLIDES_OF) or re.search(r"[-\u2010\u2011]", said):
+        return False
+    noun = m["noun"].lower()
+    many = noun.endswith("s")
+    if many and re.search(rf"(?i)(?<![\w.,]){_NUM}\s+$", before):
+        return False                                    # the number in front of this one counts them
+    if said.endswith("slide"):
+        return many and n > 1 or not many and n == 1 and not re.search(r"(?i)\ban?\s+$", before)
+    if n == 1 or noun.startswith(("doc", "file")):
+        return many or n < 20                           # no document is asked for at a length of two words
+    return many and n < 50
+
+
 def read(text: str, source: str = "") -> list[Ask]:
     out: list[Ask] = []
     for item in _ITEM.split(str(text or "")):
@@ -80,7 +103,7 @@ def read(text: str, source: str = "") -> list[Ask]:
             unit, n = _unit(m.group("unit")), _int(m.group("n"))
             before = item[:m.start()]
             # "slide 2 pages"? no: a number that names a place ("page 4 of 10 pages") or a thing that is there already
-            if not n or _NOT_NEW.search(before) and not _MOST.search(before) or re.search(r"(?i)\b(?:slides?|pages?)\s*$", before):
+            if not n or counts_files(item, m.start("n"), m.end(), n) or _NOT_NEW.search(before) and not _MOST.search(before) or re.search(r"(?i)\b(?:slides?|pages?)\s*$", before):
                 continue
             kind = "" if m.group("unit")[:1] == "\u0634" and _SEGMENTS.match(item[m.end():]) else _kind_of(item, m, unit)
             if not kind:

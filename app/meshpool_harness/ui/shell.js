@@ -92,7 +92,7 @@ function shell() {
   document.addEventListener("mousedown", e => {                    // a press beside a sidebar or panel that lies over the chat closes it
     if (e.target.closest(".side, #showSide, #ctx, #pop, .mem-pop, .scrim")) return;
     if ($("#app").classList.contains("sideopen")) return toggleSide();
-    if (!overChat() || !e.target.closest("#app") || e.target.closest(".panel")) return;
+    if (!overChat() || !e.target.closest("#app") || e.target.closest(".panel, .pvp")) return;
     togglePanel(S.panel);
     // The chat was inert, so the press did not find what is under it. What a person sees and presses there still gets it.
     const at = ev => document.elementFromPoint(ev.clientX, ev.clientY)?.closest("textarea, input, button, a[href], summary, [contenteditable=true]"), it = !e.button && at(e);
@@ -165,8 +165,8 @@ function globalKeys(e) {
   if (!isMac && e.target?.closest?.(".xterm")) return;      // Ctrl+K, Ctrl+U, Ctrl+E... belong to the shell in the Terminal tab
   const k = keyOf(e);
   if (k === "n" && !e.shiftKey) { e.preventDefault(); if (overChat()) escClose(); newThread(); }
-  else if (k === "k") { e.preventDefault(); openSearch(); }
-  else if (k === "," || (k === "," && e.shiftKey)) { e.preventDefault(); openSettings(); }
+  else if (k === "k") { e.preventDefault(); leaveSettings(() => openSearch()); }
+  else if (k === "," || (k === "," && e.shiftKey)) { e.preventDefault(); leaveSettings(() => openSettings()); }
   else if (k === "/") { e.preventDefault(); showKeys(); }
   else if (k === "b") { e.preventDefault(); toggleSide(); }
   else if (k === "u" && !e.shiftKey && $("#fileIn") && !$(".scrim")) { e.preventDefault(); $("#fileIn").click(); }
@@ -878,7 +878,8 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
   window.overChat = () => {
     const a = $("#app"), p = $("#panel"); if (!a || !p) return null;
     if (narrow() && a.classList.contains("sideopen")) return $("#side");
-    return S.panelOver !== false && innerWidth <= 980 && !p.hidden && !a.classList.contains("pvopen") && !(beside(p) > 300) ? p : null;
+    if (a.classList.contains("pvopen")) return innerWidth <= 980 && seen($("#pvp")) ? $("#pvp") : null;      // it lies over the whole window there (app.css .pvp)
+    return S.panelOver !== false && innerWidth <= 980 && !p.hidden && !(beside(p) > 300) ? p : null;
   };
   // Beside a chat still in use the panel can lie over the button that opened it: the keyboard goes on in the panel then.
   window.panelHides = () => {
@@ -889,8 +890,8 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
   window.syncOver = back => {
     const el = overChat(), a = document.activeElement, lost = () => { const x = document.activeElement; return !x || x === document.body || !seen(x) || !!x.closest("[inert]"); };
     if (el && el !== was && !was) from = a && a !== document.body && !el.contains(a) ? a : null;
-    for (const k of $("#app")?.children || []) { const off = !!el && k !== el && !(k.id === "side" && innerWidth > 760); if (k.inert !== off) k.inert = off; }
-    if (el && el !== was) { if (!top() && !el.contains(a)) ($("[role=tab][aria-selected=true]", el) || $("button", el))?.focus({preventScroll: true}); }
+    for (const k of $("#app")?.children || []) { const off = !!el && k !== el && !(k.id === "side" && innerWidth > 760 && el.id !== "pvp"); if (k.inert !== off) k.inert = off; }
+    if (el && el !== was) { if (!top() && !el.contains(a)) (el.id === "pvp" ? el : $("[role=tab][aria-selected=true]", el) || $("button", el))?.focus({preventScroll: true}); }
     else if (back || (was && !el)) {
       const to = [was ? from : S.panelFrom, $("#showSide"), $("#panelBtn")];
       setTimeout(() => { if (!top() && lost()) { const t = back && to.find(x => seen(x) && !x.closest("[inert]")); t ? t.focus({preventScroll: true}) : toBox(); } }, 0);
@@ -909,6 +910,7 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
   document.addEventListener("focusin", e => { if (!e.target.closest?.(".scrim, .onb")) lastFocus = e.target; }, true);
   document.addEventListener("keydown", e => {
     if (e.key !== "Tab") return;
+    if (e.target.closest?.(".xterm")) return;         // the shell's own key there (it completes a name); Ctrl+F6 leaves the terminal
     // Tab in a menu closes it and goes on from what opened it; a list with a search box or buttons is left at its ends.
     const mn = $("#ctx, #pop:not(.inline)");
     if (mn?.contains(e.target)) { const f = [...mn.querySelectorAll(FOC)].filter(x => x.offsetParent !== null); if (mn.id === "ctx" || e.target === f[e.shiftKey ? 0 : f.length - 1]) { closeCtx(); closePop(); } else return; }
@@ -917,7 +919,7 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
     if (!f.length) return;
     const first = f[0], last = f[f.length - 1], a = document.activeElement;
     if (!sc.contains(a)) { e.preventDefault(); first.focus(); }
-    else if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); }
+    else if (e.shiftKey && (a === first || a === sc)) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
   }, true);
 })();

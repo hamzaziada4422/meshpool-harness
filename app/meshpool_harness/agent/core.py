@@ -785,6 +785,9 @@ def _lighten(messages: list) -> None:
 
 
 STOPPED_MARK = "(Stopped by the user before this reply was finished.)"
+CLOSED_MARK = "(This reply was cut off when meshpool closed.)"       # nobody stopped it; the words a restored reply ends with too
+CUT_BY_CLOSING = ("[Result lost: the app closed while this command was running, and that ended it. What it had done by then is done, the rest "
+                  "is not: check what is there, and run it again if it is still needed.]")     # outside._NOT_KNOWN knows its first words
 # Full access (mode "auto"): the user left meshpool to run. Hidden after \u200b on each message in that mode, like
 # Claude Code's auto mode: work to the end, no check-ins; questions only when the agent truly cannot decide.
 AUTO_NOTE = ("\n\n\u200b[meshpool] Full access is on: the user wants this done without check-ins. Work on your own "
@@ -4971,6 +4974,28 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self._lazy_hidden = [h["function"]["name"] for h in hidden]
         return shown + ([lz.find_schema(hidden)] if hidden else [])
 
+    @staticmethod
+    def _needs_web(own: str) -> bool:
+        _q = own.strip().endswith("?") and not re.search(                # 0.0.33: a plain question, no code
+            r"\.(?:py|js|ts|go|rs|java|rb|c|cpp|h|json|ya?ml|toml|sh)\b|\b(?:function|class|bug|test|compile|"
+            r"stack ?trace|error|repo|commit|branch)\b", own, re.I)
+        return bool(re.search(_WEB_ASK, own, re.I) or re.search(_WEB_LOOKUP, own, re.I) or _q)
+
+    def note_tools(self, asked: str = "") -> set | None:
+        """The tools the request with this message will list, by their short names: the notes that go with a chat's first message
+        speak only of these. None when it can't be told. Asked of a copy: making the list also settles things for the chat."""
+        try:
+            a, own = copy.copy(self), str(asked or "").split("\u200b")[0]
+            a.web_on = a.web_on or self._needs_web(own)
+            a.browser_on = a.browser_on or bool(re.search(_WEB_ASK, own, re.I))
+            names = [x["function"]["name"] for x in a._tool_schemas()]
+            # by the module that serves them, as in _tool_schemas: view_output is mcp__browser__view_output
+            ours = self.mcp.builtin_tool_names("meshpool_harness.agent.") if hasattr(self.mcp, "builtin_tool_names") else set()
+        except Exception as e:  # noqa: BLE001 - the notes never stop a message
+            swallowed(e, "agent.core.note_tools")
+            return None
+        return {n.rpartition("__")[2] if n in ours or n.replace("-", "_").startswith("mcp__meshpool_") else n for n in names}
+
     def _web_tools(self) -> list:
         """web_research and fetch_url for a Codex-style Code chat: always in Chat mode (the Chat tab in a folder runs
         here, and a question about the news had only the shell: "I don't have another way to search the web in this
@@ -5576,10 +5601,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 self.office_on = True
             if re.search(_WEB_ASK, own, re.I):              # a page, an app's UI, a browser: the browser tools join
                 self.browser_on = True
-            _q = own.strip().endswith("?") and not re.search(                # 0.0.33: a plain question, no code
-                r"\.(?:py|js|ts|go|rs|java|rb|c|cpp|h|json|ya?ml|toml|sh)\b|\b(?:function|class|bug|test|compile|"
-                r"stack ?trace|error|repo|commit|branch)\b", own, re.I)
-            if re.search(_WEB_ASK, own, re.I) or re.search(_WEB_LOOKUP, own, re.I) or _q:
+            if self._needs_web(own):
                 self.web_on = True                          # news, a site, "look it up": web_research and fetch_url join
             if re.search(_CAP_ASK, own, re.I):              # "add a tool for X", "connect Y": the capability tools join
                 self.capability_on = True
@@ -6258,7 +6280,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             and _CRITIC.asks_for_change(getattr(self, "_asked_text", ""))
                             and not self._look_only(g)):
                         # MH_VERIFY_FINISH: source changed and nothing that checks it ran after the last edit (a
-                        # model that says "Done" on code it never ran). No model call; twice per turn at most.
+                        # model that says "Done" on code it never ran). No model call; twice per turn at most, the second
+                        # time only for a change made since, or when the answer to the note is the one before it word for word: the
+                        # note asks for a check or a reason, and after a reason the same note is no answer to it.
                         try:
                             from meshpool_harness.agent import grader as GR
                             changed = GR.files_changed(self.root, g.get("t0", self.created), self.ws.turn_files)
@@ -6266,8 +6290,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                             self.ws.edits, _is_test_cmd, self.root)
                         except Exception:  # noqa: BLE001 - a finish check never breaks a turn
                             why = ""
-                        if why:
-                            g["check_nudged"] = g.get("check_nudged", 0) + 1
+                        at, same = _CRITIC.source_times(changed, self.root) if why else None, content.split()
+                        if why and (at != g.get("check_at") or same == g.get("check_said")):
+                            g["check_nudged"], g["check_at"], g["check_said"] = g.get("check_nudged", 0) + 1, at, same
                             self.messages.append({"role": "user", "content": why})
                             continue
                     if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped
@@ -6477,9 +6502,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             final = PRULE.close(self, g, final)          # no picture was made, or a file left as it was: said below the reply, in one true line (G1)
         except (Interrupted, KeyboardInterrupt):
             n0 = len(self.messages)
-            self._repair()
+            closed = self._closed_on_it()
+            self._repair(*(["Not run: meshpool was closed before this call ran. Run it again if still needed."] if closed else []))
             self._begun.clear()
-            self._mark_stopped(n0)
+            self._mark_stopped(n0, CLOSED_MARK if closed else STOPPED_MARK)
             for cid, nm in list(self._open_calls.items()):       # no card stays "running" after a Stop
                 self._open_calls.pop(cid, None)
                 self.emit({"type": "tool_end", "id": cid, "name": nm, "ok": False, "denied": False,
@@ -9696,7 +9722,13 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             return ""
 
     def fit_notes(self, text: str) -> str:
-        """The notes about attached files, without read_document in a turn that does not offer it (attach_notes.py)."""
+        """The notes about attached files, without read_document or a command in a turn that does not offer them (attach_notes.py)."""
+        from meshpool_harness import attach_notes as AN
+        if AN.BY_COMMAND in text:
+            full = getattr(self, "_tools_full", False)
+            if not any(self._offered_tool(n) for n in ("bash", "shell", "exec_command", "run_code")):
+                text = AN.without_command(text)
+            self._tools_full = full
         if "read_document" not in text:
             return text
         full = getattr(self, "_tools_full", False)              # looking at the list decides nothing about it
@@ -9704,7 +9736,6 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self._tools_full = full
         if offered or any(n.endswith("read_document") for n in getattr(self, "_lazy_hidden", None) or ()):
             return text                                         # (hidden: found through the tool search)
-        from meshpool_harness import attach_notes as AN
         return AN.without_reader(text)
 
     def _mcp_destructive(self, name: str) -> bool:
@@ -11070,6 +11101,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         name == "exec_command" and T.exec_session_id(locals().get("out")) is not None)):
                     cp.window_open()                    # the background process may still change files
         out = clean(str(out))
+        if PR.commands_of(name, args) and self._closed_on_it():     # its own exit code is the one that closing gave it ("-9")
+            code = T.exec_exit_code(out)
+            if "[stopped by the user]" in out or code is not None and (code < 0 or os.name == "nt" and code) or re.match(r"\[exit -\d", out):
+                out = out.replace("[stopped by the user]", "").rstrip() + "\n" + CUT_BY_CLOSING
         if ci_note:
             out += "\n\n" + ci_note
         if name in ("bash", "shell", "exec_command") and not denied and not bad and len(self.ws.commands) > n_cmds0:
@@ -11323,7 +11358,11 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self.messages[-1]["content"] = (self.messages[-1].get("content") or "") + note
         self.emit({"type": "reply_trim", "text": final, "note": note})
 
-    def _mark_stopped(self, n0: int) -> None:
+    def _closed_on_it(self) -> bool:
+        """The turn ends because meshpool closes (ui Session.quitting), not because the person pressed Stop first."""
+        return bool(getattr(self, "quits", False)) and not getattr(self, "stopped_first", False)
+
+    def _mark_stopped(self, n0: int, mark: str = STOPPED_MARK) -> None:
         """OM-06: a turn the user stopped ends in the history with what the reply had said so far and a mark that it
         was stopped, so the next message (also after -c) reads it as a stopped request, not one still to answer.
         n0: the number of messages when Stop came; the streamed text counts only if its call started then."""
@@ -11337,7 +11376,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             self.messages += RO.keep_stopped(self, PRIV.shown_calls(self, sc[1]))
         if last.get("role") in ("user", "tool"):
             self.messages.append({"role": "assistant",
-                                  "content": (cut.rstrip() + "\n\n" if cut.strip() else "") + STOPPED_MARK})
+                                  "content": (cut.rstrip() + "\n\n" if cut.strip() else "") + mark})
 
     def _repair(self, note: str = "Not run: the user stopped the agent."):
         """After an interruption every tool call must still have a result, or the next request is invalid."""
@@ -11351,7 +11390,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                    if (c.get("function") or {}).get("name") == "delegate_task" else None)
                         begun = getattr(self, "_begun", {}).get(c["id"])     # it had started: "not run" may be untrue
                         self.messages.append({"role": "tool", "tool_call_id": c["id"], "content": partial or (
-                            OUT.stopped_note(*begun[:2], self.root, self.mcp) if begun else note)})
+                            (RESUMED_UNKNOWN if self._closed_on_it() else OUT.stopped_note(*begun[:2], self.root, self.mcp)) if begun else note)})
                 break
             if m.get("role") == "user":
                 break

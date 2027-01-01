@@ -70,6 +70,35 @@ _QUIET = ("Starting MCP servers", "No MCP servers enabled")          # status li
 _NO_STREAM = ("text_delta", "token", "delta", "thinking", "model_wait")
 
 
+# -- a chat a start of the terminal made and nobody used: it is not kept
+_PLAIN_FILES = {"live.json", "live.lock", "meta.json", "session.json", "session.json.lock", "session.head.json", "transcript.jsonl",
+                "transcript.jsonl.lock", "transcript.state.json"}
+
+
+def chat_state(s):
+    """All that is kept of a chat, to see later whether anyone changed it (a name, a project, a setting, a goal, a file
+    dropped into it, here or in the app). None when it can't be read: nothing equals that."""
+    from meshpool_harness import chats
+    from meshpool_harness import config as C
+    sid = s.id
+    d = chats.SESSIONS / sid
+    try:
+        saved = json.loads((d / "session.json").read_text(encoding="utf-8")) if (d / "session.json").exists() else {}
+        return ({k: v for k, v in saved.items() if k not in ("updated", "_jgen")}, dict(chats.read_meta(sid)),
+                {p.name for p in d.iterdir() if p.suffix != ".tmp"} - _PLAIN_FILES, (C.runs_dir() / "_uploads" / f"chat-{sid}").exists(),
+                getattr(s.agent, "plan", None))            # /plan is only with the agent until the next save
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def drop_chat(sid: str) -> None:
+    from meshpool_harness.ui import agent_api as A
+    try:
+        A._purge(sid, force=True)
+    except Exception as _e:  # noqa: BLE001 - leaving the terminal never fails over an empty chat
+        swallowed(_e, "agent.tui_session.drop_chat")
+
+
 class TermFrontend:
     """One terminal attached to one Session."""
 
@@ -77,7 +106,24 @@ class TermFrontend:
         self.term, self.headless, self.stream = term, headless, stream
         self.denied: list[dict] = []
         self.s = None
+        self.mine: dict = {}                                     # chats this run made and nobody used yet -> their state then
+        self.wrote = False                                       # something was said or done in one of this run's chats
         self.attach(s)
+
+    def made(self, s):
+        self.mine[s.id] = chat_state(s)
+
+    def used(self):
+        self.wrote = True
+        self.mine.pop(self.s.id, None)
+
+    def empty(self) -> bool:
+        """This run made the chat on screen, and it is as it was made: no message, no command, no attachment, no setting."""
+        was = self.mine.get(self.s.id)
+        if was is None or was != chat_state(self.s):
+            return False
+        from meshpool_harness.ui import agent_api as A
+        return not A._has_user_message(self.s.id)
 
     # -- wiring
     def attach(self, s):
@@ -102,13 +148,16 @@ class TermFrontend:
 
     def rebind(self, new):
         """Move the terminal to another chat (/clear, /resume): the old one is closed (its transcript stays)."""
-        old = self.s
+        old, empty = self.s, self.empty()
+        self.wrote = self.wrote or not empty
         self.detach()
         self.attach(new)
         try:
             old.close()
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "agent.tui_session.TermFrontend.rebind")
+        if empty:
+            drop_chat(old.id)
         self.term.refresh_facts(new.agent)
         if hasattr(self.term, "follow_history"):
             self.term.follow_history()                       # FL-L11: history follows the chat's folder
@@ -187,6 +236,7 @@ class TermFrontend:
 
     def send(self, text: str, images: list | None = None):
         s, term = self.s, self.term
+        self.used()
         term.stopping = term.failed = False
         term.started = True
         self.wait_ready()
@@ -215,6 +265,7 @@ class TermFrontend:
     def run(self, fn):
         """Run a Session action that starts a turn on its own (/grade) and wait for it to end."""
         term = self.term
+        self.used()
         term.stopping = term.failed = False
         term.turn_begin()
         try:
@@ -696,6 +747,7 @@ class SharedCommands:
             text = " ".join(x for x in (before, text.removeprefix("Attached: ") if before else text) if x)
             images = (first or []) + [i for i in images if i not in (first or [])]
         self.pending_attach = (text, images)
+        self.front.used()
         self.term.p(self.term.st.dim(f"  {len(images)} image(s) and {text.count(' @')} file(s) "
                                      "will go with your next message."))
 
@@ -707,6 +759,7 @@ class SharedCommands:
         v = chats.create(dict(self.front.body, task=""))
         new = chats.get(v["id"], no_mcp=bool(self.front.body.get("no_mcp")))
         self.front.rebind(new)
+        self.front.made(new)
         self._rebind()
         t.usage = {"in": 0, "cached": 0, "out": 0, "calls": 0}
         t.ctx_tokens, t.started, t.last_block = 0, False, None
@@ -775,7 +828,18 @@ class SharedCommands:
     def cmd_project(self, arg):
         if arg.startswith("use ") and self._need_shared():          # move this chat into a project
             return self._cli(["chats", "move", self.s.id, arg[4:].strip()])
-        self._cli(["projects"] + (split_args(arg) if arg else ["list"]))
+        argv = split_args(arg) if arg else ["list"]
+        from meshpool_harness import project_store as PS
+        pos = [a for a, before in zip(argv, ["", *argv]) if not a.startswith("--") and before != "--folder"]
+        p = next((p for p in PS.list_projects() if pos[1:] and p["id"] == pos[1]), None)
+        ask = None                                                  # what the page asks about first is asked here too
+        if p and pos[0] == "delete":
+            ask = (f"Delete the project {p.get('name')}?", ["Its instructions, files and memory are removed. Its chats stay, outside any project."], "Delete it")
+        elif p and pos[0] == "memory" and pos[2:3] == ["clear"]:
+            ask = (f"Clear the memory of {p.get('name')}?", ["meshpool forgets everything it learned in this project."], "Clear it")
+        if ask and self.term.choose(ask[0], ask[1], ["Keep it", ask[2]]) != 1:
+            return self.term.p(self.term.st.dim("  Kept."))
+        self._cli(["projects"] + argv)
 
     def cmd_memory(self, arg):
         self._cli(["memory"] + (arg.split(None, 1) if arg else ["list"]))

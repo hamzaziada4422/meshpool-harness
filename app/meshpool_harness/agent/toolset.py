@@ -326,6 +326,31 @@ def before(messages) -> tuple[str, set, set, bool]:
     return "", set(), extra, False
 
 
+_BY_SCRIPT = ("exec_command", "shell", "bash", "bash_many", "run_code", "write_file", "apply_patch")
+
+
+def made(messages) -> set:
+    """The kinds of every office file this chat made or changed, from its tool calls: a workbook and a deck made before the memo are still
+    there after a restart. A file that was only read or spoken of is none. Of steps that were shortened away, the files their note names."""
+    from meshpool_harness.agent import compaction as CP
+    from meshpool_harness.core import permrules as PR
+    out = set()
+    for m in [x for x in messages or [] if isinstance(x, dict)]:
+        if m.get("role") == "user" and _own_words(m).startswith(CP.MARK):
+            out |= {_BY_EXT[x.lower()] for x in _EXT.findall(_own_words(m).split(CP.USER_MARK)[0])}
+        for f in [(c.get("function") or {}) for c in m.get("tool_calls") or [] if isinstance(c, dict)]:
+            n, text = _short(f.get("name", "")), str(f.get("arguments") or "")
+            if n in _KIND_OF_TOOL:
+                out.add(_KIND_OF_TOOL[n])
+            elif n == "edit_office_file":
+                path = re.search(r'"path"\s*:\s*"((?:[^"\\]|\\.)*)"', text)           # not a file that one of its changes names
+                out |= {_BY_EXT[x.lower()] for x in _EXT.findall(path[1] if path else "")}
+            elif n in _BY_SCRIPT and _EXT.search(text) and PR._SAVES.search(text := text.replace('\\"', '"')):
+                said = " ".join(a or b for _, a, _, b in PR._SAVED_AS.findall(text))     # no name in it: wb.save(out), so any it has
+                out |= {_BY_EXT[x.lower()] for x in _EXT.findall(said or text)}
+    return out
+
+
 def _asked_back(messages) -> bool:
     """meshpool's last reply ended with a question to the person."""
     last = next((_own_words(m) for m in reversed(messages or []) if isinstance(m, dict) and m.get("role") == "assistant"
@@ -394,7 +419,7 @@ def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
         want = {n for j in {kind + " edit"} | then for n in JOBS.get(j, ())} | used
     want |= {n for j in jobs for n in JOBS.get(j, ())}
     if kind and not waits:                         # nothing leaves the list of a chat with a file: a shorter list costs more
-        want |= getattr(agent, "_tools_for", None) or set()
+        want |= (getattr(agent, "_tools_for", None) or set()) | {n for k in made(said) for n in JOBS[k + " edit"]}
     if office or deck:                             # the note beside the pack: what else is wanted often stands in a file of theirs
         want.add("make_document")
     if deck and (follows or any(j.startswith("deck") for j in jobs)):

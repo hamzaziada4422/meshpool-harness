@@ -200,6 +200,7 @@ def typed(value, cell, like=None, coming: dict | None = None):
     so does anything after an apostrophe, as in Excel. coming: the cells written with this one, {(row, column): value};
     given when a year over a column is to stay a label."""
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+    was = forget_day(cell)
     if not isinstance(value, str) or value.startswith("="):
         return value, None
     value = ILLEGAL_CHARACTERS_RE.sub("", value)
@@ -221,6 +222,7 @@ def typed(value, cell, like=None, coming: dict | None = None):
     own = cell.number_format if cell.number_format != "General" else (fmt if fmt != "General" else None)
     dated = _is_date_format(fmt) or isinstance(old, (_dt.datetime, _dt.date))
     got = _as_date(t, fmt, dated)
+    _note_day(t, value, cell, like, dated, was, got[0] if got else value)
     if got:
         return got[0], (own if own and _is_date_format(own) else got[1])
     m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", t)
@@ -238,6 +240,104 @@ def typed(value, cell, like=None, coming: dict | None = None):
     if own and not _is_date_format(own):
         return got[0], own
     return got[0], (got[1] if got[1] != "General" else None)
+
+
+# ------------------------------------------------------------------------------------------------ 01/12/2026: which is the day
+def forget_day(cell) -> dict | None:
+    """The cell is written again: what settle() was to decide for it is over, and is returned."""
+    return cell.parent.__dict__.get("_days", {}).pop(id(cell), None) if cell.parent is not None else None
+
+
+def _note_day(t: str, value: str, cell, like, dated: bool, was: dict | None, put) -> None:
+    """Keep that a date like 01/12/2026 was written to this cell: settle() decides for the column, once all of it is there. known: a date
+    that stood there before says how to read it. was: what was kept of this cell. put: what the cell gets for now."""
+    m = _DMY.fullmatch(t)
+    a, b, y = (int(x) for x in m.groups()) if m else (99, 99, 0)
+    if min(a, b) > 12 or cell.parent is None:
+        return
+    held = cell.parent.__dict__.setdefault("_days", {})
+    up = held.get(id(like)) if like is not None else None
+    known = dated and all(e is None or e["known"] for e in (up, was))
+    held[id(cell)] = {"cell": cell, "text": value, "a": a, "b": b, "y": y, "known": known, "put": put, "fmt": was["fmt"] if was else cell.number_format}
+
+
+def _day_first(entries: list):
+    """True or False when a number over 12 says it for all of these dates, None when none has one, "both" when they don't agree."""
+    ways = {e["a"] > 12 for e in entries if max(e["a"], e["b"]) > 12}
+    return "both" if len(ways) > 1 else ways.pop() if ways else None
+
+
+def _column_way(e: dict) -> bool | None:
+    """True when the dates that stood in this column before are shown with the day first, False with the month, None when they don't say."""
+    c = e["cell"]
+    bare = _bare(c.number_format).lower() if e["known"] else ""
+    return None if "d" not in bare or "m" not in bare or bare.startswith("y") else bare.index("d") < bare.index("m")
+
+
+def settle(wb) -> list[str]:
+    """The dates written in this edit, read by their column: 01/12/2026 above 13/12/2026 is the first of December. Read cell by cell, the
+    first twelve days of a month stayed text and the others became dates. Where no date of a column says it, they stay text, and the
+    sentence for that is returned."""
+    said = []
+    for ws in wb.worksheets:
+        cols: dict = {}
+        for e in ws.__dict__.pop("_days", {}).values():
+            c = e["cell"]
+            if ws._cells.get((c.row, c.column)) is c and c.value == e["put"]:             # what was written over it since stays
+                cols.setdefault(c.column, []).append(e)
+        beside, rows = [e for es in cols.values() for e in es], {}
+        for c in [c for c, es in cols.items() if len(es) == 1 and not es[0]["known"]]:     # dates side by side: a row of months
+            rows.setdefault(cols[c][0]["cell"].row, []).append(cols.pop(c)[0])
+        for es in [*(cols[c] for c in sorted(cols)), *(rows[r] for r in sorted(rows))]:
+            es.sort(key=lambda e: (e["cell"].row, e["cell"].column))
+            first, row = _day_first(es), es[0]["cell"].row
+            if first is None and es is rows.get(row):
+                first = _day_first([e for e in beside if e["cell"].row == row])
+                first = None if first == "both" else first
+            if first is None and all(e["a"] == e["b"] for e in es):
+                continue
+            left, turned, by_new = [], [], []
+            for e in es:
+                c = e["cell"]
+                own = _column_way(e)
+                if isinstance(first, bool) and own is (not first) and max(e["a"], e["b"]) <= 12 and e["a"] != e["b"]:
+                    turned.append(c.coordinate)                                          # 05/12 in a dd/mm column stays 5 December beside a new 12/15
+                elif isinstance(first, bool):
+                    day = _day(e["y"], e["b"], e["a"]) if first else _day(e["y"], e["a"], e["b"])
+                    if day:
+                        if e["known"] and day != e["put"]:
+                            by_new.append(c.coordinate)
+                        c.value = day
+                        if not (e["known"] or _is_date_format(e["fmt"])) or not _is_date_format(c.number_format):
+                            c.number_format = "dd/mm/yyyy" if first else "mm/dd/yyyy"
+                        make_room(ws, c)
+                elif not e["known"]:
+                    c.value, c.number_format = e["text"], e["fmt"]
+                    left.append(c.coordinate)
+            if turned:
+                way = "day" if not first else "month"
+                said.append(f"{ws.title}: the dates in {_list(turned)} are read with the {way} first, as the column shows its dates, but another date of "
+                            f"this edit can only have the {'day' if first else 'month'} first. Write them as 2026-12-31 to be sure")
+            if by_new:
+                said.append(f"{ws.title}: the dates in {_list(by_new)} are read with the {'day' if first else 'month'} first, because another date of this "
+                            "edit can only be read so. Write them as 2026-12-31 to be sure")
+            if left:
+                said.append(f"{ws.title}: the dates in {_list(left)} are kept as text, because " + (
+                    "some of them have the day first and others the month" if first else "nothing says which number is the day")
+                    + ". Write them as 2026-12-31 to have dates")
+            for col in dict.fromkeys(e["cell"].column for e in es) if isinstance(first, bool) else ():
+                old: list = []
+                while (c := ws._cells.get((row - len(old) - 1, col))) is not None \
+                        and isinstance(c.value, str) and c.number_format != "@" and _DMY.fullmatch(c.value.strip().translate(_DIGITS)):
+                    old.insert(0, c.coordinate)
+                if not old:
+                    continue
+                said.append(f"{ws.title}: {_list(old)} above hold{'s' if len(old) == 1 else ''} dates as text from before")
+    return said
+
+
+def _list(refs: list) -> str:
+    return ", ".join(refs) if len(refs) < 4 else f"{refs[0]} to {refs[-1]}"
 
 
 def _heading(cell) -> str:

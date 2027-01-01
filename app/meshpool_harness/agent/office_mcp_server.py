@@ -3362,15 +3362,15 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     done.append("; ".join([f"deleted sheet {ws.title!r}"]
                                           + ([f"{n} formula(s) that read it now show #REF!"] if n else []) + said))
                 elif op == "rename_sheet":
-                    name, was = str(o.get("name") or o.get("title") or o.get("new_sheet") or "").strip(), ws.title
-                    if not name or any(name.casefold() == s.casefold() for s in wb.sheetnames if s != was):
+                    name, title = str(o.get("name") or o.get("title") or o.get("new_sheet") or "").strip(), ws.title
+                    if not name or any(name.casefold() == s.casefold() for s in wb.sheetnames if s != title):
                         errors.append(f"rename_sheet needs sheet and a new name (sheets are {wb.sheetnames})")
                         continue
                     if _bad_sheet_name(name):
                         errors.append(f"rename_sheet: {_bad_sheet_name(name)}")
                         continue
                     n = XR.rename_sheet(wb, ws, name)
-                    done.append(f"renamed sheet {was!r} to {ws.title!r}" + (f"; {n} formula(s) follow it" if n else ""))
+                    done.append(f"renamed sheet {title!r} to {ws.title!r}" + (f"; {n} formula(s) follow it" if n else ""))
                 elif op == "set_format":
                     ref = o.get("range") or o.get("cell") or o.get("start")
                     try:
@@ -3412,6 +3412,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                         errors.append(f"add_sensitivity: {e}")
                 elif op == "add_row":
                     said = new_rows.add(wb, ws, o)
+                    if new_rows.astray:                      # the later steps count on its place, so none of them is kept
+                        return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join([*errors, new_rows.astray]), True
                     (done if said else errors).append(said or "add_row needs values: one row's cells")
                 elif op == "add_comment":
                     XE.one_cell(ws, o["cell"])[0].comment = Comment(o.get("text", ""), o.get("author") or "meshpool")
@@ -3420,6 +3422,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
                 if before and len(done) > said_before:
                     done[-1] += before
+            done += XE.settle(wb)
             XE.full_names(wb)
             done += XE.rename_columns(wb, heads)
             for ws in fresh:

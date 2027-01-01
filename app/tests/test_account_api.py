@@ -1,6 +1,7 @@
 """The pages new in the regrouped Settings: profile, capability switches, key spend (never the key), data export."""
 import io
 import json
+import shutil
 import zipfile
 
 import pytest
@@ -17,7 +18,11 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_MCP", str(tmp_path / "mcp.json"))
     C.ensure_home()
     (tmp_path / "mcp.json").write_text(json.dumps({"mcpServers": {"meshpool-web": {"command": "x"}, "browser": {"command": "y", "disabled": True}}}))
-    return tmp_path
+    from meshpool_harness.agent.core import SESSIONS             # one folder for all tests of a run: what a test here puts in goes again
+    before = set(SESSIONS.iterdir()) if SESSIONS.is_dir() else set()
+    yield tmp_path
+    for d in set(SESSIONS.iterdir()) - before if SESSIONS.is_dir() else ():
+        shutil.rmtree(d)
 
 
 def test_profile_goes_into_the_first_message(home):
@@ -70,3 +75,61 @@ def test_export_has_chats_memory_and_projects(home):
     names = z.namelist()
     assert "memory/memory.md" in names and f"projects/{pid}/project.json" in names
     assert SV.data_info()["folder"] == str(C.home())
+
+
+def test_export_has_all_that_was_said_and_the_scheduled_tasks(home):
+    """Found in use 10.2-h6 (b): what was said before a long chat was shortened stands in transcript.jsonl only, and the
+    newest messages in the journal. Neither was in the zip, nor were the scheduled tasks."""
+    import os
+
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.agent.core import SESSIONS
+    d = SESSIONS / "20270101-090000-aaaa"
+    SS.write_snapshot(d, {"id": d.name, "title": "خبز", "messages": [{"role": "user", "content": "summary only"}]})
+    SS.append_journal(d, 1, [{"role": "user", "content": "the newest line"}], {})
+    log = SS.TranscriptLog(d)
+    log.append([{"type": "user", "text": "the first line, أول سطر"}])
+    with open(log.path, "ab") as f:
+        f.write(b'{"type": "assistant", "text": "half a l')                       # a save on its way
+    os.utime(log.path, (0, 0))                                                    # a clock that was wrong: 1970
+    old = SESSIONS / "20260101-090000-old0"
+    old.mkdir()
+    (old / "session.json").write_text("{}")
+    (old / "transcript.json").write_text('{"events": []}')
+    for skip in ("sub-1", "20270101-090001-only-meta"):
+        (SESSIONS / skip).mkdir()
+        (SESSIONS / skip / "meta.json").write_text("{}")
+    AS.add_task("Monday report", "Check returns.csv", "daily", "07:00")
+    z = zipfile.ZipFile(io.BytesIO(SV.export_zip()))
+    names = z.namelist()
+    assert z.testzip() is None and len(names) == len(set(names))
+    assert "the first line, أول سطر" in z.read(f"chats/{d.name}/transcript.jsonl").decode()
+    assert b"the newest line" in z.read(f"chats/{d.name}/session.journal") and f"chats/{d.name}/session.json" in names
+    assert f"chats/{old.name}/transcript.json" in names and not [n for n in names if "sub-1" in n or "only-meta" in n]
+    assert json.loads(z.read("schedules.json"))[0]["name"] == "Monday report"
+
+
+def test_a_message_taken_back_before_it_was_read_is_not_in_the_export(home):
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.agent.core import SESSIONS
+    d = SESSIONS / "20270101-090000-bbbb"
+    SS.write_snapshot(d, {"id": d.name, "title": "T", "messages": []})
+    SS.TranscriptLog(d).append([{"type": "user", "text": "Write the letter"}, {"type": "user", "text": "to Dana, please", "steer": True},
+                                {"type": "user", "text": "make it short", "steer": True}, {"type": "assistant", "text": "Working"},
+                                {"type": "unsteer", "text": "to Dana, please"}, {"type": "assistant", "text": "Done"}])
+    got = zipfile.ZipFile(io.BytesIO(SV.export_zip())).read(f"chats/{d.name}/transcript.jsonl").decode()
+    assert "Dana" not in got and [json.loads(x)["text"] for x in got.splitlines()] == ["Write the letter", "make it short", "Working", "Done"]
+
+
+def test_a_chat_without_a_time_does_not_empty_the_list_of_chats(home):
+    """One saved chat whose record holds no time of its last change: the whole list failed, and with it the page of your data."""
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.agent.core import SESSIONS
+    from meshpool_harness.ui import agent_api as A
+    for name, when in (("20270101-090000-cccc", None), ("20270101-090000-dddd", 5.0)):
+        SS.write_snapshot(SESSIONS / name, {"id": name, "title": name, "messages": [{"role": "user", "content": "marmalade"}], **({"updated": when} if when else {})})
+    A._LIST_CACHE[:] = [0.0, None, ""]
+    assert [r["id"][-4:] for r in A.listing() if r["id"][-4:] in ("cccc", "dddd")] == ["dddd", "cccc"]
+    assert SV.data_info()["folder"] == str(C.home())
+    assert [r["id"][-4:] for r in A.search("marmalade") if r["id"][-4:] in ("cccc", "dddd")] == ["dddd", "cccc"]
+    A._LIST_CACHE[:] = [0.0, None, ""]

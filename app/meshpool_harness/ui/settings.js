@@ -61,6 +61,26 @@ const SET_NAMES = Object.fromEntries(["profile", "appearance", "notify", "sugges
 const SECTIONS = Object.entries(SET_NAMES);
 // found by its name in either language and by the words above
 const setWords = k => (setName(k) + " " + (MP_STRINGS.en["set." + k] || "") + " " + (SET_WORDS[k] || "")).toLowerCase();
+// The labels on each page, read from the code that draws it, so a row added there is found here too. In the page's language and in
+// English; an Arabic word also without its "the". setDraw: renderSection's layers, the oldest first, and the pages only this file knows.
+const setDraw = {layers: [], own: {}}, setLabelled = {};
+const SET_LABEL = /(?:setRow\(|toggleRow\("\w+", |<h[345][^>]*>|class="field"[^>]*><span[^>]*>|<summary[^>]*>|class="switchrow"[^>]*><input.*?> )(?:(?:\$\{)?(?:T\((['"])([\w.]+)\1\)|"([^"]+)")|([^<$`"{}]+))/g;
+function setLabels(k) {
+  if (k in setLabelled) return setLabelled[k];
+  const seen = new Set(), out = [];
+  const read = code => {
+    for (const m of code.matchAll(SET_LABEL)) out.push(...(m[2] ? [T(m[2]), MP_STRINGS.en[m[2]] || ""] : [m[3] || m[4]]));
+    const not = /F\.filter\(x => !(\[[^\]]*\])/.exec(code);                  // settings of the settings file: the ones it names, or all but those
+    if (/esc\([fx]\.label\)/.test(code)) for (const f of S.settings?.fields || []) if (code.includes(`"${f.key}"`) ? !not || !not[1].includes(`"${f.key}"`) : not) out.push(f.label);
+    for (const m of code.matchAll(/\b(\w+)(?:\?\.)?\((?:b[,)]|\$\("#\w+", b\))|\b(\w+HTML)\(/g)) {       // a page, or a part of one, drawn by a function of its own
+      const n = m[1] || m[2], fn = setDraw.own[n] || window[n];
+      if (typeof fn === "function" && !seen.has(n)) { seen.add(n); read(String(fn)); }
+    }
+  };
+  for (const f of [...setDraw.layers].reverse()) { const at = String(f).split(/sec === "(\w+)"/), i = at.findIndex((x, j) => j % 2 && x === k); if (i > 0) { read(at[i + 1]); break; } }
+  const hay = out.join(" ").toLowerCase();
+  return setLabelled[k] = `${hay} ${hay.replace(/[^\p{L}\p{N}]+/gu, " ").replace(/(^| )\u0627\u0644/g, "$1")}`;
+}
 const setMatch = (hay, q) => q.split(/\s+/).filter(Boolean).every(w => (" " + hay).includes(" " + w));
 const setName = k => SET_NAMES[k] || (SECTIONS.find(x => x[0] === k) || [])[1] || k;
 
@@ -71,7 +91,7 @@ function markSettings(sec) {
   const st = $("#subtabs"); if (!st) return;
   const subs = g[2].filter(k => SECTIONS.some(x => x[0] === k));
   st.hidden = subs.length < 2;
-  if (st.dataset.g !== g[0]) { st.dataset.g = g[0]; st.innerHTML = subs.map(k => `<button role="tab" data-sub="${k}">${esc(setName(k))}</button>`).join(""); $$("[data-sub]", st).forEach(b => b.onclick = () => renderSection(b.dataset.sub)); }
+  if (st.dataset.g !== g[0]) { st.dataset.g = g[0]; st.innerHTML = subs.map(k => `<button role="tab" data-sub="${k}">${esc(setName(k))}</button>`).join(""); $$("[data-sub]", st).forEach(b => b.onclick = () => leaveSettings(() => renderSection(b.dataset.sub))); }
   $$("[data-sub]", st).forEach(b => b.setAttribute("aria-selected", b.dataset.sub === sec));
   try { history.replaceState(null, "", "#settings/" + g[0]); } catch (e) { /* file or sandboxed frames */ }
 }
@@ -86,6 +106,15 @@ function byeScrim(sc) {
   setTimeout(() => sc.remove(), 130);
 }
 function closeSettings() { byeScrim($(".scrim:not(.dlg-scrim):not(.srch-scrim)")); try { if (/^#settings/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ } }
+// What is typed into these waits for Save (every other row saves by itself), so leaving it asks first. _was: what was saved last.
+const setTyped = () => { const p = settingsPage(); return p && $$("#paIns, #pfName, #pfAddr, #pfLang", p).find(x => x.value !== (x._was ?? x.defaultValue.replace(/\r\n?/g, "\n"))); };
+let setLeaving = false;
+async function leaveSettings(then = closeSettings) {
+  if (setLeaving) return;
+  const x = setTyped();
+  if (x) { setLeaving = true; const go = await askDiscard(); setLeaving = false; if (!go) return x.focus(); }
+  then();
+}
 // Settings entries whose one home is a page of the app (U-N1): they open that page, never a second copy of it.
 const SET_PAGES = {scheduled: "scheduled"};
 function openSettings(sec = "profile") {
@@ -103,16 +132,18 @@ function openSettings(sec = "profile") {
       <span class="sp"></span><div class="mgrp">${item(SET_ABOUT)}</div>${MP.desktop && !S.settings?.native ? `<button id="quitApp">${ICON.logout}<span>${T('settings.quit_meshpool')}</span></button>` : ""}</nav>
     <div class="mmain"><div class="subtabs" id="subtabs" role="tablist" aria-label="Pages"></div><div class="mbody" id="mbody"></div></div></div>`;
   document.body.appendChild(sc);
-  sc.addEventListener("mousedown", e => { if (e.target === sc) closeSettings(); });
-  $(".mx", sc).onclick = closeSettings;
-  $$(".mnav [data-g]", sc).forEach(b => b.onclick = () => renderSection(b.dataset.hit || b.dataset.first));
+  sc.addEventListener("mousedown", e => { if (e.target === sc) { if (setTyped()) e.preventDefault(); leaveSettings(); } });
+  $(".mx", sc).onclick = () => leaveSettings();
+  $$(".mnav [data-g]", sc).forEach(b => b.onclick = () => leaveSettings(() => renderSection(b.dataset.hit || b.dataset.first)));
   $("#mnavq", sc).oninput = e => {
     const q = e.target.value.trim().toLowerCase();
-    $$(".mnav [data-g]", sc).forEach(b => {
+    const pages = $$(".mnav [data-g]", sc), look = words => pages.map(b => {
       const subs = (SET_GROUPS.find(g => g[0] === b.dataset.g) || [, , []])[2];
-      const hit = q ? (setMatch(b.textContent.toLowerCase(), q) ? subs[0] : subs.find(k => setMatch(setWords(k), q))) : "";
-      b.hidden = !!q && !hit; b.dataset.hit = hit || "";               // a click opens the matching page (Privacy > Permissions)
+      return q ? (setMatch(b.textContent.toLowerCase(), q) ? subs[0] : subs.find(k => setMatch(words(k), q))) : "";
     });
+    let hits = look(setWords);
+    if (q && !hits.some(Boolean)) hits = look(k => setWords(k) + " " + setLabels(k));       // no page goes by that name: a row on one may
+    pages.forEach((b, i) => { b.hidden = !!q && !hits[i]; b.dataset.hit = hits[i] || ""; });               // a click opens the matching page (Privacy > Permissions)
     $$(".mgrp", sc).forEach(g => g.hidden = !$("[data-g]:not([hidden])", g));
     const adv = $("#madv", sc); if (adv && q && !adv.hidden) adv.open = true; };           // a search that finds an Advanced page shows it
   $("#mnavq", sc).addEventListener("input", e => { const nav = $(".mnav", sc); let n = $("#mnavNone", nav); const none = !!e.target.value.trim() && !$(".mnav [data-g]:not([hidden])", sc); if (none && !n) { n = document.createElement("p"); n.id = "mnavNone"; n.className = "muted"; n.style.padding = "8px 12px"; n.textContent = T('settings.no_settings_match'); $(".mgrp", nav).before(n); } else if (!none) n?.remove(); });
@@ -140,7 +171,7 @@ function nameRows(list) {
 const selOpts = (id, opts, cur) => `<select class="sr-sel" id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
 function keysHTML(own) {                      // own: this page has the quick window's row above it
   return `<div class="keys">${[...(!own && S.quick?.can && S.quick.on && !S.quick.taken ? [[quickKeys(S.quick.keys), T("quick.row")]] : []), ["Esc", store("escstop") === "off" ? T("keys.close") : T("keys.stop")], [`${MOD}N`, T("keys.new_chat")], [`${MOD}K`, T("keys.search")], [`${MOD}B`, T("keys.sidebar")], [`${MOD}U`, T("keys.add_files")], [`${MOD}D`, T("speech.hold")], [`${MOD}E`, T("keys.steps")],
-    [`${MOD}⇧D`, T("keys.changes")], [`${MOD}J`, T("keys.terminal")], [`${MOD},`, T("keys.settings")], [`${MOD}/`, T("keys.these")], ["Enter", T("keys.send")], ["Shift+Enter", T("keys.new_line")], ["/", T("keys.commands")], ["$", T("keys.skills")],
+    [`${MOD}⇧D`, T("keys.changes")], [`${MOD}J`, T("keys.terminal")], ["Ctrl+F6", T("keys.leave_terminal")], [`${MOD},`, T("keys.settings")], [`${MOD}/`, T("keys.these")], ["Enter", T("keys.send")], ["Shift+Enter", T("keys.new_line")], ["/", T("keys.commands")], ["$", T("keys.skills")],
     ["P  R  A  D", T("keys.chat_menu")], ["1 – 4", T("keys.model_menu")]].map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join("")}</div>`;
 }
 function appearancePage(b, close) {
@@ -475,7 +506,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     markSettings(sec);
     const b = settingsPage(); if (!b) return;
     const close = `<button class="iconbtn mclose" aria-label="Close settings">${ICON.x}</button>`;
-    const done = () => $(".mclose", b)?.addEventListener("click", closeSettings);
+    const done = () => $(".mclose", b)?.addEventListener("click", () => leaveSettings());
     const res = (id, cls, t) => { const el = $("#" + id); if (el) { el.className = "res " + cls; el.textContent = t; } };
     if (sec === "general") { await providerPage(b, close); b.scrollTop = 0; return; }
     if (sec === "styles") { await stylesPage(b, close); b.scrollTop = 0; return; }
@@ -493,7 +524,9 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         <div style="display:flex;gap:8px"><button class="btn primary" id="pfSave">Save</button></div><div class="res" id="pfRes"></div>`;
       $("#pfSave").onclick = async () => {
         try {
-          await post("/api/profile", {name: $("#pfName").value, address: $("#pfAddr").value, language: $("#pfLang").value});
+          const f = ["#pfName", "#pfAddr", "#pfLang"].map(k => $(k)), [name, address, language] = f.map(x => x.value);
+          await post("/api/profile", {name, address, language});
+          [name, address, language].forEach((v, i) => { f[i]._was = v; });
           if ($("#pfModel").value && $("#pfModel").value !== S.models?.default) { S.models = await post("/api/models/default", {id: $("#pfModel").value}); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); }
           res("pfRes", "ok", T('settings.saved_new_chats_use_it'));
         } catch (e) { res("pfRes", "bad", e.message); }
@@ -582,7 +615,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           ${setRow(T('settings.keep_chat_files_for'), "Chats not used for this long are deleted with their files, once a day. Pinned and open chats stay.", selOpts("dKeep", KEEP_DAYS.map(([v, l]) => [String(v), l]), String(KEEP_DAYS.some(k => k[0] === d.keep_days) ? d.keep_days : 0)))}
           ${setRow(T('settings.undo_history_limit'), "Past this size the oldest saved copies are deleted, and Undo can no longer take back those changes. Open chats keep theirs.", selOpts("dCpMax", CP_LIMITS.map(([v, l]) => [String(v), l]), String(CP_LIMITS.some(k => k[0] === d.checkpoint_max_mb) ? d.checkpoint_max_mb : 0)))}</div>
         <div class="card" style="max-width:560px;margin-top:12px" id="dSpace"><div class="chd"><span class="ci">${ICON.trash}</span><h3>${T('settings.free_up_space')}</h3></div><p class="muted">See what each part takes, then choose what to delete. Nothing is deleted until you confirm.</p><div class="row"><button class="btn" id="dFree">${T('settings.show_what_takes_space')}</button></div></div>
-        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.export}</span><h3>${T('settings.export')}</h3></div><p class="muted">A zip with your chats, memory and project settings. Project files you added are not included.</p><div class="row"><button class="btn" id="dExport">${T('settings.export_my_data')}</button></div></div>
+        <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.export}</span><h3>${T('settings.export')}</h3></div><p class="muted">A zip with your chats, scheduled tasks, memory and project settings. Project files you added are not included.</p><div class="row"><button class="btn" id="dExport">${T('settings.export_my_data')}</button></div></div>
         <div class="card" style="max-width:560px;margin-top:12px"><div class="chd"><span class="ci">${ICON.trash}</span><h3>${T('settings.delete_chats')}</h3></div><p class="muted">Removes every chat and the files made in chats without a folder. Memory, projects and settings stay.</p><div class="row"><button class="btn danger" id="dClear">${T('settings.delete_all_chats')}</button></div></div><div class="res" id="dRes"></div>`;
       $("#dHow").onclick = () => openExternal(ACCOUNT_URL);
       $("#dOpen").onclick = () => openHomeFolder("");
@@ -625,8 +658,10 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       };
       $("#dFree").onclick = space;
       $("#dExport").onclick = async () => {
-        try { const r = await post("/api/data", {action: "export"}); const a = Object.assign(document.createElement("a"), {href: "data:application/zip;base64," + r.data, download: r.name}); document.body.appendChild(a); a.click(); a.remove(); res("dRes", "ok", "Exported. Check your downloads."); }
+        const go = $("#dExport"); go.disabled = true; res("dRes", "", "");
+        try { const r = await post("/api/data", {action: "export"}); saveFile(r.name, Uint8Array.from(atob(r.data), c => c.charCodeAt(0)), "application/zip"); res("dRes", "ok", "Exported. Check your downloads."); }
         catch (e) { res("dRes", "bad", e.message); }
+        go.disabled = false;
       };
       $("#dClear").onclick = async () => {
         if (!await ask({title: "Delete all chats?", text: `All ${d.total ?? d.chats} chats and code sessions are removed from this computer. This can’t be undone. Memory, projects and settings stay.`, ok: "Delete all chats", cancel: "Keep them", danger: true})) return;
@@ -673,4 +708,5 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     done();
     b.scrollTop = 0;
   };
+  setDraw.layers.push(base, renderSection); setDraw.own.libraryPage = libraryPage;
 })();

@@ -362,6 +362,12 @@ function ask({title, text = "", value, ok = "OK", cancel = "Cancel", danger = fa
     const f = input ? $("#dlgIn", sc) : $("[data-a='1']", sc); f.focus(); if (input) f.select();
   });
 }
+// Before text that waits for Save is left. True: it may go. The keyboard is on "Keep writing": whoever types on loses nothing.
+async function askDiscard() {
+  const q = ask({title: T("unsaved.title"), text: T("unsaved.text"), ok: T("unsaved.discard"), cancel: T("unsaved.keep"), danger: true});
+  $$(".dlg-scrim [data-a='0']").pop()?.focus();
+  return await q;
+}
 /* The diagnostics report (diagnostics.py): made on this computer, shown in full, copied only when the person asks.
    Nothing is sent anywhere. */
 async function showDiagnostics() {
@@ -382,6 +388,12 @@ async function showDiagnostics() {
     try { await navigator.clipboard.writeText(text); $("#diagCopy", sc).textContent = "Copied"; } catch (e) { toast("Could not copy. Select the text and copy it instead."); }
   };
   $("#diagCopy", sc).focus();
+}
+// Save a file the page made itself. Not through a data: link: the listener below stops every one of those.
+function saveFile(name, data, type) {
+  const url = URL.createObjectURL(new Blob([data], {type})), a = Object.assign(document.createElement("a"), {href: url, download: name});
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 // A link that is not a web address never opens, whatever put it on the page. The page's Content-Security-Policy
 // refuses such addresses too; this keeps the click from doing anything at all.
@@ -1033,7 +1045,7 @@ const SLASH = [
   }],
   ["/log", "Save the full log of this chat (every step, its time, tokens and cost, each check and why each turn ended) as Markdown", async () => {
     if (!S.cur) return toast("Open a chat first.");
-    try { const r = await post(`/api/agent/${S.cur.id}/run_log`, {}); const a = Object.assign(document.createElement("a"), {href: "data:text/markdown;charset=utf-8," + encodeURIComponent(r.log.text), download: r.log.name}); document.body.appendChild(a); a.click(); a.remove(); toast("Saved the chat log. Check your downloads."); } catch (e) { toast(e.message, 6000); }
+    try { const r = await post(`/api/agent/${S.cur.id}/run_log`, {}); saveFile(r.log.name, r.log.text, "text/markdown"); toast("Saved the chat log. Check your downloads."); } catch (e) { toast(e.message, 6000); }
   }],
   ["/diff", "Show what changed", () => togglePanel("diff", true)],
   ["/files", "Browse the project's files", () => togglePanel("files", true)],
@@ -1205,7 +1217,7 @@ function escClose() {
   if ($("#srch")) return closeSearch(), true;
   const sc = $(".scrim:not(.dlg-scrim)");
   if ($("#onb:not([hidden]), .dlg-scrim")) return true;      // these close with keys of their own
-  if (sc) return byeScrim(sc), true;
+  if (sc) return leaveSettings(() => byeScrim(sc)), true;
   const mp = $(".mem-pop, .routemenu");                      // what a chat remembers, where a memory comes from, the kind of task
   if (mp) return mp.close ? mp.close(true) : mp._close(), true;
   if (narrow() && $("#app").classList.contains("sideopen")) return toggleSide(), true;
@@ -3199,14 +3211,19 @@ function attTarget(f) {
 const nfc = s => String(s ?? "").normalize("NFC");
 const ownAtt = o => !!S.cur?.id && !!o.root && o.path.startsWith(`_uploads/chat-${S.cur.id}/`);
 function noteAtts(ev, cur) { for (const f of splitAtt(ev.text).files) { const o = attTarget(f); if (o.root) (cur.att ||= new Map()).set(nfc(baseName(f)), o); } }
+// A changed copy of an attachment lies beside it ("Ledger (edited).xlsx") and no list names it: it is looked for there last.
 async function openNamed(path, root) {
   const at = root ? null : S.cur?.att?.get(nfc(path)), here = curRoot(), id = S.cur?.id;
-  if (!at || !ownAtt(at)) return openPreview(root || here, path);
-  let s = null; try { s = await api(`/api/fs/stat?root=${encodeURIComponent(here)}&path=${encodeURIComponent(path)}`); } catch (e) { /* not a place the app reads */ }
-  if (S.cur?.id !== id) return;
-  if (s && !s.gone) return openPreview(here, path);
+  const box = root || /[\\/]/.test(path) ? null : [...S.cur?.att?.values() || []].find(ownAtt);
+  if (!(at && ownAtt(at)) && !box) return openPreview(root || here, path);
+  const there = async (r, p) => { try { const s = await api(`/api/fs/stat?root=${encodeURIComponent(r)}&path=${encodeURIComponent(p)}`); return !!s && !s.gone; } catch (e) { return false; } };      // false: also not a place the app reads
+  const open = (r, p) => { if (S.cur?.id === id) openPreview(r, p); };
+  if (await there(here, path)) return open(here, path);
   const made = outputFiles().filter(o => nfc(baseName(o.path)) === nfc(path)).pop();
-  return made ? openPreview(here, made.path) : openPreview(at.root, at.path);
+  if (made) return open(here, made.path);
+  if (at && ownAtt(at)) return open(at.root, at.path);
+  for (const n of new Set([path, nfc(path), path.normalize("NFD")])) { const p = `_uploads/chat-${id}/${n}`; if (await there(box.root, p)) return open(box.root, p); }
+  open(here, path);
 }
 // A message of yours as the chat shows it: the files sent with it as chips (a click opens them), not the line the
 // server adds for the model ("Attached files (in this chat's folder): ..."). What was sent is unchanged.
@@ -3223,6 +3240,7 @@ document.addEventListener("click", e => {
 });
 function userBody(text, pics) {
   const a = splitAtt(text), pastes = [];
+  pics = pics010(pics, refs010(a)).map(p => p.name);      // the picture made of a HEIC photo for the model is not a second attachment
   a.text = a.text.replace(PASTE_RX, (m, name, body) => { pastes.push([name, body]); return ""; }).trim();
   return longText(a.text) + pastes.map(([name, body]) => `<details class="upaste"><summary>${esc(name)}</summary><pre>${esc(body)}</pre></details>`).join("") + (a.files.length ? `<span class="att">${a.files.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "")
     + (pics?.length ? `<span class="att">${ICON.clip} ${pics.map(esc).join(", ")}</span>` : "");
@@ -3691,7 +3709,8 @@ function outputFiles() {
   const seen = new Map(), last = new Map(), rel = relPath;   // last: what the newest reply that touched a file did to it
   for (const t of S.cur?.view?.turns || []) for (const c of t.changed || []) { last.set(rel(c.path), c.status); if (c.status !== "deleted") seen.set(rel(c.path), {path: rel(c.path), turn: t.n}); }
   // the files the server found on disk (its "files" event): no sentence of a tool is read for a name ("nothing to store in X.xlsx" had a card)
-  for (const e of threadLog()) if (e.type === "files") for (const f of e.files || []) if (f.inside && f.new !== false) seen.set(rel(f.path), {path: rel(f.path)});
+  // but one that another chat in this folder wrote meanwhile is not this chat's, as it is no card of the reply (bdTheirs); what this chat did to it before or after still counts
+  for (const e of threadLog()) if (e.type === "files") { const theirs = new Set((e.shared?.theirs || []).map(p => nfc(rel(p)))); for (const f of e.files || []) if (f.inside && f.new !== false && !theirs.has(nfc(rel(f.path)))) seen.set(rel(f.path), {path: rel(f.path)}); }
   return [...seen.values()].filter(o => !pvBuildFile(o.path) && !pvScratch(S.cur, o.path) && !S.cur?.gone?.has(o.path) && last.get(o.path) !== "deleted");   // the user's files, not an engine's build files or one since deleted or renamed
 }
 function fileIcon(p) { return ICON.files; }
@@ -3816,7 +3835,7 @@ async function panelDiff(body) {
 /* The same patch with old and new next to each other: removed lines on the left, added on the right, paired in
    order within each run of changes; unchanged lines on both sides. */
 function splitHTML(p) {
-  const rows = []; let o = 0, n = 0, dels = [], adds = [];
+  const rows = []; let o = 0, n = 0, dels = [], adds = [], long = 0;
   const cell = (num, text, cls) => `<td class="ln">${num ?? ""}</td><td class="tx ${cls}">${text === null ? "" : esc(text) || " "}</td>`;
   const flush = () => {
     for (let i = 0; i < Math.max(dels.length, adds.length); i++) {
@@ -3833,7 +3852,7 @@ function splitHTML(p) {
       rows.push(`<tr class="f" data-file="${esc(f)}"><td colspan="4">${esc(f)}</td></tr>`); continue;
     }
     const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
-    if (h) { flush(); o = +h[1]; n = +h[2]; rows.push(`<tr class="h"><td colspan="4">${esc(l)}</td></tr>`); continue; }
+    if (h) { flush(); long = Math.max(long, String(Math.max(o, n)).length); o = +h[1]; n = +h[2]; rows.push(`<tr class="h"><td colspan="4">${esc(l)}</td></tr>`); continue; }
     if (l.startsWith("-")) { dels.push([o++, l.slice(1)]); continue; }
     if (l.startsWith("+")) { adds.push([n++, l.slice(1)]); continue; }
     flush();
@@ -3841,7 +3860,8 @@ function splitHTML(p) {
     const t = l.slice(1); rows.push(`<tr>${cell(o++, t, "")}${cell(n++, t, "")}</tr>`);
   }
   flush();
-  return `<table class="sbs">${rows.join("")}</table>`;
+  const num = `<col style="width:calc(${Math.max(3, String(Math.max(o, n)).length, long)}ch + 16px)">`;     // the first row goes over all four, so the widths are given here
+  return `<table class="sbs"><colgroup>${num}<col>${num}<col></colgroup>${rows.join("")}</table>`;
 }
 function patchHTML(p) {
   return String(p || "").split("\n").map(l => {
@@ -3905,6 +3925,7 @@ function ptyMake(key, root, owner) {
   // Windows and Linux: Ctrl+Shift+C copies, Ctrl+Shift+V pastes, and Ctrl+C copies when text is selected (else it
   // interrupts, as in any terminal). On a Mac, Cmd+C and Cmd+V do it and Ctrl+C always interrupts.
   term.attachCustomKeyEventHandler(e => {
+    if (e.key === "F6" && e.ctrlKey) { if (e.type === "keydown") { e.preventDefault(); $('#ptabs [data-t="term"]')?.focus(); } return false; }      // Tab is the shell's, so this is the way out
     if (isMac || e.type !== "keydown" || !e.ctrlKey || e.altKey) return true;
     const k = e.key.toLowerCase();
     if (k === "v" && e.shiftKey) return false;                       // the browser pastes into the terminal
@@ -4361,7 +4382,7 @@ async function renderSection(sec) {
   const b = settingsPage(); b.classList.add("loading");
   new MutationObserver((_, o) => { b.classList.remove("loading"); b.scrollTop = 0; o.disconnect(); }).observe(b, {childList: true});
   const close = `<button class="iconbtn mclose" aria-label="Close settings">${ICON.x}</button>`;
-  const done = () => $(".mclose", b)?.addEventListener("click", () => closeSettings());
+  const done = () => $(".mclose", b)?.addEventListener("click", () => leaveSettings());
   await loadSettings();
   const F = S.settings.fields; const get = k => F.find(x => x.key === k) || {};
   if (sec === "models") {
@@ -4396,21 +4417,23 @@ async function renderSection(sec) {
         <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="orgSave">Save</button><button class="btn" id="orgTest">Test connection</button></div><div class="res" id="orgRes"></div></div>` : ""}
       <div style="display:flex;gap:8px;margin-top:12px"><button class="btn primary" id="paSave">Save</button></div><div class="res" id="paRes"></div>
       <p class="lead" style="margin-top:16px">Coming from ChatGPT, Codex or another assistant? <button class="linkbtn" id="paImport">Import your chats and context</button></p>`;
-    $("#paImport").onclick = () => renderSection("import");
+    $("#paImport").onclick = () => leaveSettings(() => renderSection("import"));
     if (a.org_memory) {
       const orgBody = () => ({url: $("#orgUrl").value.trim(), key: $("#orgKey").value, on: $("#orgOn").checked});
       const orgRes = (t, bad) => { $("#orgRes").className = "res " + (bad ? "bad" : "ok"); $("#orgRes").textContent = t; };
       $("#orgSave").onclick = async () => { try { const r = await post("/api/assistant", {action: "org_memory_save", ...orgBody()}); a.org_memory = r.org_memory; $("#orgKey").value = ""; orgRes("Saved."); } catch (e) { orgRes(e.message, true); } };
       $("#orgTest").onclick = async () => { try { const r = await post("/api/assistant", {action: "org_memory_test", url: $("#orgUrl").value.trim(), key: $("#orgKey").value}); orgRes(r.org_test.text, !r.org_test.ok); } catch (e) { orgRes(e.message, true); } };
     }
-    $("#paMemPage").onclick = () => { closeSettings?.(); goPage("memory"); };
+    $("#paMemPage").onclick = () => leaveSettings(() => { closeSettings(); goPage("memory"); });
     $("#paSave").onclick = async () => {
       try {
         // Send only what this person changed on the page, never the whole snapshot it loaded (M19-01).
-        if ($("#paIns").value !== a.instructions) await post("/api/assistant", {action: "instructions", text: $("#paIns").value, base: a.instructions});
+        const ins = $("#paIns"), text = ins.value;
+        if (text !== a.instructions) await post("/api/assistant", {action: "instructions", text, base: a.instructions});
+        a.instructions = ins._was = text;
         const sw = {}; for (const [k, id] of [["memory_on", "paMemOn"], ["instructions_on", "paInsOn"], ["learn_from_edits", "paEdits"]]) if ($("#" + id).checked !== !!a.settings[k]) sw[k] = $("#" + id).checked;
         if (Object.keys(sw).length) await post("/api/assistant", {action: "settings", ...sw});
-        a.instructions = $("#paIns").value; Object.assign(a.settings, sw);
+        Object.assign(a.settings, sw);
         RES("paRes").className = "res ok"; RES("paRes").textContent = "Saved. New chats use it.";
       } catch (e) { RES("paRes").className = "res bad"; RES("paRes").textContent = e.message; }
     };
@@ -5089,14 +5112,17 @@ async function importPanel(box, onDone) {
   loading = false; clearTimeout(slow);
   // Plain labels for what other apps hold ("Notes from Claude Code", "Saved skills"); a hook has no plain name, so it is not listed
   const agents = f.agents.map(a => Object.assign({}, a, {items: a.items.filter(i => i.kind !== "hook")})).filter(a => a.items.length);
-  if (!agents.length) { box.innerHTML = `<span></span>`; onDone?.(null); return; }
+  // What stays behind, a line for each app, above the buttons before and after the import: who had `git push` denied there believed it held here too
+  const left = f.agents.map(a => [a.name, (a.not_taken || []).filter(x => x.names.length)]).filter(([, l]) => l.length)
+    .map(([name, l]) => `<div class="pnote impleft" style="padding:8px 0;overflow-wrap:anywhere"><b>${esc(T("imp.left", {app: name}))}</b> ${l.map(x => esc(T("imp.left_" + x.kind.replace(/\W/g, "_"), {names: ""})) + x.names.slice(0, 20).map(n => `<bdi dir="auto">${esc(n.slice(0, 160))}</bdi>`).join(T("say.list")) + (x.names.length > 20 ? " " + esc(T("imp.left_more", {n: x.names.length - 20})) : "") + ".").join(" ")}${l.some(x => / rules$/.test(x.kind)) ? " " + esc(T("imp.left_rules")) : ""}</div>`).join("");
+  if (!agents.length) { box.innerHTML = left ? `<h3 class="onb-h">Agents on this computer</h3>${left}` : `<span></span>`; onDone?.(null); return; }
   const KIND = {skill: "Saved skill", mcp: "Connected tool", memory: "Saved memory", instructions: "Notes"};
   let curAgent = "";
   const itemName = it => it.kind === "instructions" ? `Notes from ${curAgent}` : it.name;
   const item = it => `<label class="imp ${it.exists ? "have" : ""}"><input type="checkbox" data-key="${esc(it.key)}" ${it.exists ? "disabled" : ""}><span class="tg"><b>${esc(itemName(it))}</b> <span class="badge modified">${KIND[it.kind] || "Item"}</span>${it.exists ? ` <span class="badge">Already here</span>` : ""}${it.kind === "memory" ? "" : `<small>${esc((it.preview || "").slice(0, 140))}</small>`}${(it.stripped || []).length ? `<small>Left out: ${esc(it.stripped.join(", "))}</small>` : ""}${(it.risks || []).length ? `<small class="bad">Check first: ${esc(it.risks.slice(0, 3).join("; "))}</small>` : ""}</span></label>`;
   const sum = a => ["skill", "mcp", "memory", "instructions"].map(k => [k, a.items.filter(i => i.kind === k).length]).filter(([, n]) => n).map(([k, n]) => `${n} ${({skill: "saved skill", mcp: "connected tool", memory: "saved memor", instructions: "set of notes"})[k]}${k === "memory" ? (n === 1 ? "y" : "ies") : n === 1 ? "" : k === "instructions" ? "" : "s"}`).join(", ");
   box.innerHTML = `<h3 class="onb-h">Agents on this computer</h3>
-    ${agents.map(a => (curAgent = a.name, `<details class="impag" open><summary><b>${esc(a.name)}</b> <small class="muted">${esc(sum(a))}</small></summary><div class="impl">${a.items.map(item).join("")}</div></details>`)).join("")}${agents.some(a => a.credentials_not_read.length) ? `<small class="muted">Logins are never read.</small>` : ""}
+    ${agents.map(a => (curAgent = a.name, `<details class="impag" open><summary><b>${esc(a.name)}</b> <small class="muted">${esc(sum(a))}</small></summary><div class="impl">${a.items.map(item).join("")}</div></details>`)).join("")}${agents.some(a => a.credentials_not_read.length) ? `<small class="muted">Logins are never read.</small>` : ""}${left}
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><button class="btn primary" id="impGo">Import selected</button><button class="linkbtn" id="impDry">Preview only</button></div><div class="res" id="impRes"></div>`;
   const keys = () => $$("[data-key]", box).filter(x => x.checked && !x.disabled).map(x => x.dataset.key);
   const say = (t, cls) => { const r = $("#impRes", box); r.className = "res " + (cls || ""); r.textContent = t; };
