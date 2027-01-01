@@ -26,7 +26,7 @@ def test_a_rebuild_replaces_the_chats_own_deck(tmp_path, monkeypatch):
     monkeypatch.setattr(S, "_scope", lambda: "chat-vague")
     first = tmp_path / "Q3 Priorities.pptx"
     first.write_bytes(b"old")
-    monkeypatch.setattr(OJ, "engine_made", lambda p, scope="", limit=200: str(p).endswith("Q3 Priorities.pptx"))
+    monkeypatch.setattr(OJ, "engine_made", lambda p, scope="", **_kw: str(p).endswith("Q3 Priorities.pptx"))
     out = tmp_path / "job"
     out.mkdir()
     (out / "deck.pptx").write_bytes(b"new")
@@ -46,7 +46,7 @@ def test_a_rebuild_replaces_the_chats_own_deck(tmp_path, monkeypatch):
 def test_a_users_own_file_is_still_never_replaced(tmp_path, monkeypatch):
     monkeypatch.setattr(S, "_project", lambda: tmp_path)
     monkeypatch.setattr(S, "_scope", lambda: "chat-vague")
-    monkeypatch.setattr(OJ, "engine_made", lambda p, scope="", limit=200: False)
+    monkeypatch.setattr(OJ, "engine_made", lambda p, scope="", **_kw: False)
     (tmp_path / "Q3 Priorities.pptx").write_bytes(b"user")
     assert S._own_target("Q3 Priorities.pptx", ".pptx") is None
 
