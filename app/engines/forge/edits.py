@@ -248,10 +248,13 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
     wb, keep_rich = XE.open_book(p) if p.is_file() else (Workbook(), None)
     if not p.is_file() and wb.active is not None and wb.active.title == "Sheet":
         wb.active.title = str(sheet)
+    there = p.is_file() and str(sheet) in wb.sheetnames
     new = not p.is_file() or str(sheet) not in wb.sheetnames or not any(
         getattr(c, "value", None) is not None for c in wb[str(sheet)]._cells.values())        # or an empty one
     ws = wb[str(sheet)] if str(sheet) in wb.sheetnames else wb.create_sheet(str(sheet))
-    heads, fitted, notes = XE.table_heads(wb), None if new else XE.widths_now(ws), []
+    heads, fitted, notes = XE.table_heads(wb), None if new else XE.fitted(ws), []
+    if new and there and (ws.column_dimensions or ws.page_setup.orientation or getattr(ws.sheet_properties.pageSetUpPr, "fitToPage", None) is not None or ws.print_area):
+        fitted = {}                                        # empty, but somebody set its page or its columns: they stay
     counts = {"input": 0, "formula": 0, "link": 0, "label": 0}
     coming = {}                                            # what stands beside a year says whether it is a heading
     for c in cells or []:

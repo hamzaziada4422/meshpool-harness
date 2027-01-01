@@ -387,3 +387,34 @@ def test_the_kits_finish_touches_no_sheet_of_a_workbook_opened_from_a_file(tmp_p
     assert all(a[s] == b[s] for s in ("Plan", "Suppliers", "Summary"))
     K.finish(wb["Summary"])
     assert wb["Summary"].page_setup.orientation and not wb["Plan"].page_setup.orientation
+
+
+def test_an_empty_sheet_that_somebody_set_up_keeps_its_page(tmp_path):
+    from engines.forge import edits as E
+    wb = _plan()
+    wb.create_sheet("Notes").page_setup.orientation = "portrait"
+    wb["Notes"].column_dimensions["A"].width = 44
+    wb.create_sheet("Blank")
+    wb.save(tmp_path / "b.xlsx")
+    for s in ("Notes", "Blank"):
+        E.write_cells(str(tmp_path / "b.xlsx"), s, [{"ref": "A1", "value": "Call the roastery"}])
+    wb = openpyxl.load_workbook(tmp_path / "b.xlsx")
+    assert (wb["Notes"].page_setup.orientation, wb["Notes"].column_dimensions["A"].width) == ("portrait", 44)
+    assert wb["Blank"].page_setup.orientation == "landscape"
+
+
+def test_a_line_written_on_a_sheet_of_theirs_moves_no_width(tmp_path):
+    from engines.forge import edits as E
+    from meshpool_harness import xl_edit as XE
+    wb = _plan()
+    for col, w in XE.widths_now(wb["Suppliers"]).items():                                   # as wide as their words need, by their own hand
+        wb["Suppliers"].column_dimensions[col].width = w
+    wb.save(tmp_path / "b.xlsx")
+    line = [{"ref": "A5", "value": "The bakery behind the old customs house"}, {"ref": "D5", "value": "Ask for the early delivery"}]
+    E.write_cells(str(tmp_path / "b.xlsx"), "Suppliers", line)
+    E.write_cells(str(tmp_path / "b.xlsx"), "Ours", [{"ref": "A1", "value": "Supplier"}])
+    E.write_cells(str(tmp_path / "b.xlsx"), "Ours", line)
+    had = {c: d.width for c, d in wb["Suppliers"].column_dimensions.items()}
+    wb = openpyxl.load_workbook(tmp_path / "b.xlsx")
+    assert {c: d.width for c, d in wb["Suppliers"].column_dimensions.items()} == had
+    assert wb["Ours"].column_dimensions["A"].width > 30                                       # a sheet meshpool made grows with its words

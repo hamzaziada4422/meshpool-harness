@@ -1077,8 +1077,15 @@ def widths_now(ws) -> dict:
     return fit_widths(ws)
 
 
+def fitted(ws) -> dict:
+    """widths_now() of a sheet whose page is set as refit() sets that of a new one; {} for any other, whose widths are not meshpool's: a width
+    of 22 that a person chose is the one their words need, too, and the next line written there made the column 41 wide."""
+    page, fit = ws.page_setup, getattr(ws.sheet_properties.pageSetUpPr, "fitToPage", None)
+    return widths_now(ws) if fit and (page.orientation, page.fitToWidth, page.fitToHeight) == ("landscape", 1, 0) else {}
+
+
 def refit(ws, before: dict | None) -> None:
-    """Give a sheet meshpool made widths that fit its words. before: widths_now() from before the write; a column whose
+    """Give a sheet meshpool made widths that fit its words. before: fitted() from before the write; a column whose
     width is not that one was set on purpose and stays. None: a new sheet, every column is fitted."""
     if before is None:                                    # and it prints on pages as wide as it is, not cut in two
         from openpyxl.worksheet.properties import PageSetupProperties
