@@ -60,6 +60,8 @@ def test_the_hit_opens_on_the_page(app, page):  # noqa: F811
     (sessions / "meta.json").write_text(json.dumps({"kind": "cowork", "title": "Oven repair", "archived": True}), encoding="utf-8")
     page.reload()
     page.wait_for_selector("#input")
+    # written behind the app's back: it keeps its list of chats for two seconds
+    page.wait_for_function("() => api('/api/hub/search?q=Fennimore&tab=all').then(r => r.groups.some(g => g.key === 'archived'))", polling=300)
     page.evaluate("() => openSearch()")
     page.fill("#srchIn", "Fennimore")
     page.wait_for_selector("#srchList .sres[data-i]:has-text('Oven repair')")
