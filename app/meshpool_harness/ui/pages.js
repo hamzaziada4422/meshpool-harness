@@ -163,22 +163,45 @@ function taskDialog(t = {}) {
 async function taskSave(v, id) {
   try { await post("/api/assistant", id ? {action: "task_update", id, ...v} : {action: "task_add", ...v}); toast(id ? "Task saved" : "Task created"); return true; } catch (e) { toast(e.message, 5000); return false; }
 }
+// The page follows the tasks while it is open: every 4 s while one runs, every 20 s otherwise. `tkDraw` draws it anew with what was
+// read, `tkSeen` is what it shows. Nothing is read or drawn under a dialog or a menu; the search, its focus and its text stay.
+let tkTimer = 0, tkAsked = 0, tkSeen = "", tkDraw = null;
+const tkOpen = () => S.view === "page" && S.page === "scheduled";
+const tkBusy = () => document.hidden || $(".scrim:not([hidden]), #ctx");
+function tkNext() { clearTimeout(tkTimer); tkTimer = setTimeout(tkLook, tkBusy() || tkSeen.includes('"running":true') ? 4000 : 20000); }
+async function tkLook() {
+  clearTimeout(tkTimer);
+  if (!tkOpen() || !tkDraw) return;
+  if (!tkBusy()) {
+    const n = tkAsked, d = await api("/api/hub/scheduled").catch(() => null);
+    if (!tkOpen() || n !== tkAsked) return;                // left, or drawn anew meanwhile: that one goes on
+    if (d && JSON.stringify(d) !== tkSeen && !tkBusy()) tkDraw(d);
+  }
+  tkNext();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tkLook(); });
 async function pageScheduled() {
   let d;
+  const asked = ++tkAsked;
   try { d = await api("/api/hub/scheduled"); } catch (e) { return shell0(`<header class="gh"><h1>${PAGE_TITLE.scheduled}</h1></header><div class="gempty"><b>Could not load tasks.</b><span>${esc(e.message)}</span></div>`); }
-  if (S.view !== "page" || S.page !== "scheduled") return;
-  const draw = () => {
+  if (!tkOpen() || asked !== tkAsked) return;
+  const body = () => {
     const tab = G.tab.scheduled || "yours", q = (G.q.scheduled || "").toLowerCase();
     const tasks = d.tasks.filter(t => !q || t.name.toLowerCase().includes(q) || t.prompt.toLowerCase().includes(q));
     const card = t => gcard(t.id, `<div class="gt"><b>${esc(t.name)}</b>${t.unread ? `<i class="bdot" aria-label="Unread result"></i>` : ""}<p class="clip2">${esc(t.prompt)}</p><small class="st ${t.enabled ? "on" : ""}">${esc(t.status)} · ${esc(t.schedule)}</small>${t.error ? `<small class="st bad">Could not start: ${esc(t.error)}</small>` : ""}${t.invalid ? `<small class="st bad">${esc(t.invalid)}</small>` : ""}${t.skipped ? `<small>Skipped a run: ${esc(t.skipped)}</small>` : ""}${t.running ? `<small>Running now</small>` : ""}${t.project ? `<span class="gchip" title="${esc(t.project)}">${ICON.stack}<span>${esc(t.project)}</span></span>` : ""}</div><button class="iconbtn more" data-tk="${esc(t.id)}" aria-label="Options for ${esc(t.name)}">${ICON.more}</button>`, "task");
     const tpl = (t, i) => gcard("t" + i, `<div class="gt"><b>${esc(t.name)}</b><p class="clip2">${esc(t.prompt)}</p><small>${esc(WHENS.find(w => w[0] === t.when)?.[1] || "")}${t.time ? " at " + t.time : ""}</small></div>`, "task tpl");
-    const body = tab === "templates" ? `<div class="ggrid c2">${d.templates.map(tpl).join("")}</div>` : tasks.length ? `<div class="ggrid c2">${tasks.map(card).join("")}</div>` : `<div class="gempty"><b>${q ? "No tasks match." : "No scheduled tasks yet."}</b><span>${q ? "Try fewer words." : "Have meshpool do something for you on a schedule: a daily briefing, a weekly recap, a repository check."}</span></div>`;
-    shell0(gHead("scheduled", {tabs: [["yours", "Yours"], ["templates", "Templates"]], tools: `${d.tasks.length ? gBtn("gSearch", "search", "Search", G.find.scheduled) : ""}<button class="btn primary split" id="tkNew">${T("pages.new_task")}<span class="sd">${ICON.chev}</span></button>`}) + (d.problem ? `<div class="gempty"><b>Your scheduled tasks could not be read.</b><span>${esc(d.problem)}</span><button class="btn" id="tkReset">Start fresh</button></div>` : "") + `<div id="gtk">${body}</div>`);
+    return tab === "templates" ? `<div class="ggrid c2">${d.templates.map(tpl).join("")}</div>` : tasks.length ? `<div class="ggrid c2">${tasks.map(card).join("")}</div>` : `<div class="gempty"><b>${q ? "No tasks match." : "No scheduled tasks yet."}</b><span>${q ? "Try fewer words." : "Have meshpool do something for you on a schedule: a daily briefing, a weekly recap, a repository check."}</span></div>`;
+  };
+  const draw = () => {
+    shell0(gHead("scheduled", {tabs: [["yours", "Yours"], ["templates", "Templates"]], tools: `${d.tasks.length ? gBtn("gSearch", "search", "Search", G.find.scheduled) : ""}<button class="btn primary split" id="tkNew">${T("pages.new_task")}<span class="sd">${ICON.chev}</span></button>`}) + (d.problem ? `<div class="gempty"><b>Your scheduled tasks could not be read.</b><span>${esc(d.problem)}</span><button class="btn" id="tkReset">Start fresh</button></div>` : "") + `<div id="gtk">${body()}</div>`);
     $("#tkReset")?.addEventListener("click", async () => { try { await post("/api/assistant", {action: "tasks_reset"}); pageScheduled(); } catch (err) { toast(err.message); } });
     bindHead("scheduled", () => draw());
-    const add = async preset => { const v = await taskDialog(preset); if (v && await taskSave(v)) { await loadAccount(); pageScheduled(); } };
     $("#tkNew").onclick = () => add();
-    if (tab === "yours") closedApp011();
+    if ((G.tab.scheduled || "yours") === "yours") closedApp011();
+    bind();
+  };
+  const add = async preset => { const v = await taskDialog(preset); if (v && await taskSave(v)) { await loadAccount(); pageScheduled(); } };
+  const bind = () => {
     $$(".gcard.tpl").forEach(c => c.onclick = () => add(d.templates[+c.dataset.id.slice(1)]));
     $$(".gcard.task:not(.tpl)").forEach(c => {
       const t = d.tasks.find(x => x.id === c.dataset.id);
@@ -195,7 +218,16 @@ async function pageScheduled() {
       ]);
     });
   };
-  draw();
+  // Only the cards, so the place on the page, the tab and the search stay; the whole page when the first task came or the last went.
+  tkDraw = now => {
+    const grid = $("#gtk > .ggrid, #gtk > .gempty"), whole = !grid || !now.tasks.length !== !d.tasks.length || (now.problem || "") !== (d.problem || "");
+    const f = document.activeElement, id = grid?.contains(f) && f.closest(".gcard")?.dataset.id;
+    d = now; tkSeen = JSON.stringify(d);
+    if (whole) return draw();
+    grid.outerHTML = body(); bind();
+    if (id) $(`#gtk .gcard[data-id="${CSS.escape(id)}"]${f.dataset.tk ? " [data-tk]" : ""}`)?.focus({preventScroll: true});
+  };
+  tkSeen = JSON.stringify(d); draw(); tkNext();
 }
 
 /* ---------- Plugins ---------- */

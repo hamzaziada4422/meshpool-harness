@@ -1,5 +1,6 @@
 """Found in use, 1 January 2027, eighth round, on the page: the question before Undo, the Scheduled tasks page. Stand-ins, no network.
 A8_PICS=folder keeps the pictures; MH_TEST_UI_LANG=ar draws the Arabic page."""
+import copy
 import os
 import re
 import sys
@@ -80,3 +81,48 @@ def test_a_field_of_new_task_that_gets_the_focus_stands_above_the_buttons(page, 
             _picture(page, f"newtask-{size[0]}")
     assert {"tkPrompt", "tkWhen", "tkTime", "tkKind", "tkFolder", "tkSkip", "tkChange"} <= set(seen)
     assert [k for k, free in seen.items() if not free] == [] and page.errors == []
+
+
+def test_the_cards_follow_a_run_that_ends(page):  # noqa: F811
+    """Found in use 3.2-h3: "Running now" stood there until the page was opened again. A dialog, a search and the place on the page stay as they are."""
+    now = [copy.deepcopy(TASKS)]
+    _tasks(page, now)
+    running = "() => document.querySelector('#gtk').innerText.includes('Running now')"
+    assert page.evaluate(running)
+    page.click("#gSearch")
+    page.fill("#gq", "rot")
+    page.wait_for_function("() => document.querySelectorAll('.gcard.task').length === 1")
+    page.evaluate("() => { $('#gq').setSelectionRange(1, 1); window.was = $('#gq'); }")
+    now[0]["tasks"][1].update(running=False, unread=True, error="")
+    page.wait_for_selector(".gcard.task .bdot", state="attached", timeout=12000)
+    assert not page.evaluate(running) and page.evaluate("() => document.activeElement === window.was && $('#gq').value === 'rot' && $('#gq').selectionStart === 1")
+    now[0]["tasks"][1].update(running=True)
+    page.evaluate("() => { tkLook(); }")
+    page.wait_for_function(running)
+    page.click("#tkNew")                                     # under a dialog nothing is drawn; once it is closed the card says it
+    page.wait_for_selector(".dlg #tkName")
+    now[0]["tasks"][1].update(running=False)
+    page.evaluate("() => tkLook()")
+    page.wait_for_timeout(300)
+    assert page.evaluate(running) and page.query_selector(".dlg #tkName")
+    page.click(".dlg [data-a='0']")
+    page.wait_for_function("() => !document.querySelector('#gtk').innerText.includes('Running now')", timeout=12000)
+    page.focus(".gcard.task")
+    now[0]["tasks"][1].update(status="Paused", enabled=False)
+    page.evaluate("() => tkLook()")
+    page.wait_for_function("() => document.querySelector('#gtk').innerText.includes('Paused')")
+    assert page.evaluate("() => document.activeElement.dataset.id") == "b"
+    now[0]["tasks"] = []                                     # the last one went, in another window: the page for none
+    page.evaluate("() => tkLook()")
+    page.wait_for_function("() => !document.querySelector('.gcard.task') && !document.querySelector('#gSearch')")
+    assert page.errors == []
+
+
+def test_the_page_of_the_tasks_asks_no_more_once_it_is_left(page):  # noqa: F811
+    asked = []
+    now = [TASKS]
+    _tasks(page, now)
+    page.on("request", lambda r: asked.append(r.url) if "hub/scheduled" in r.url else None)
+    page.evaluate("() => { goPage('projects'); }")
+    page.wait_for_timeout(5000)
+    assert asked == [] and page.evaluate("S.page") == "projects" and page.errors == []
