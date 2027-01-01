@@ -290,6 +290,7 @@ def _fmt(v: float) -> str:
 
 # ---- a PDF exported before its document's last change ------------------------------------------------------------------
 _FIGURE = re.compile(r"\d[\d.,'’]*")
+_GROUPED = re.compile(r"(?<![\d.,])\d{1,3}(?: \d{3})+(?!\d)")
 _WELL = re.compile(r"(\d{1,3}(?:,\d{3})*|\d+)(\.\d+)?")
 
 
@@ -312,45 +313,56 @@ def _shown(v: float, pdf: list[str]) -> bool:
     return any((d or abs(v) >= 10 or v == int(v)) and abs(abs(v) - x) <= 0.5001 * 10 ** -d for x, d in near)
 
 
-def _sheet_lost(src: Path, pdf: str) -> tuple[list[tuple[str, str]], bool]:
-    """([(figure, where)] of the printed sheets that the PDF lacks, whether all could be compared). A sheet whose words are
-    not in the PDF was not printed."""
+class _Pdf:
+    """The figures in a PDF's text, each to be found as often as it stands there."""
+
+    def __init__(self, text: str):
+        self.seen, self.letters = _figures(text), re.sub(r"[\W\d_]+", "", _flat(text)).casefold()
+        self.have = Counter(map(_bare, self.seen))
+        self.there, bits = set(self.have), re.findall(r"\d+", _flat(text))
+        # 1 284 560, 555-0199, and 37,037,034 broken in a narrow cell: one figure in up to six pieces
+        self.pieces = {"".join(bits[i:i + n]) for i in range(len(bits)) for n in range(2, 7)}
+
+    def has(self, *ways: str) -> bool:
+        """Whether a figure is there, written in one of these ways (2.5 goes to 2 or to 3)."""
+        cut = [w for w in ways if len(w) >= 4 and w not in self.there and w in self.pieces]
+        if len(set(ways)) > 1 or cut:
+            return bool(cut) or any(w in self.there for w in ways)
+        self.have[ways[0]] -= 1
+        return self.have[ways[0]] >= 0
+
+
+def _sheets_same(src: Path, pdf: _Pdf) -> bool:
+    """Whether every figure of the printed sheets is in the PDF. A sheet whose words are not in the PDF was not printed."""
     from openpyxl import load_workbook
     from openpyxl.utils.cell import range_boundaries
 
     from meshpool_harness.ui.previews import _number
-    wb, made = load_workbook(src, data_only=True), load_workbook(src)
-    seen, letters = _figures(pdf), re.sub(r"[\W\d_]+", "", _flat(pdf)).casefold()
-    have, out, sure, printed = Counter(map(_bare, seen)), [], True, 0
-    sheets = [ws for ws in wb.worksheets if ws.sheet_state == "visible"]
-    for ws in sheets:
+    wb, made, printed = load_workbook(src, data_only=True), load_workbook(src), False
+    for ws in (ws for ws in wb.worksheets if ws.sheet_state == "visible"):
         shut = {c for d in ws.column_dimensions.values() if d.hidden for c in range(d.min or 0, (d.max or 0) + 1)}
         areas = [range_boundaries(a.rpartition("!")[2].replace("$", "")) for a in str(ws.print_area or "").split(",") if a]
         cells = [c for r in ws.iter_rows() for c in r if c.column not in shut and not ws.row_dimensions[c.row].hidden
                  and (not areas or any(a[0] <= c.column <= a[2] and a[1] <= c.row <= a[3] for a in areas))]
         words = {w for c in cells if isinstance(c.value, str) and (w := re.sub(r"[\W\d_]+", "", _flat(c.value)).casefold())}
-        nums = [c for c in cells if isinstance(c.value, (int, float)) and not isinstance(c.value, bool)]
-        sure = sure and not any(c.value is None and made[ws.title][c.coordinate].data_type == "f" for c in cells)     # never worked out
-        if not nums or 2 * sum(w in letters for w in words) < len(words):
+        nums = [c for c in cells if isinstance(c.value, (int, float)) and not isinstance(c.value, bool)
+                and (c.value or ws.sheet_view.showZeros is not False)]
+        if any(c.value is None and made[ws.title][c.coordinate].data_type == "f" for c in cells):      # never worked out
+            return False
+        if not nums or 2 * sum(w in pdf.letters for w in words) < len(words):
             continue
-        printed, lost = printed + 1, []
-        for c in sorted(nums, key=lambda c: c.number_format == "General"):
-            forms = [Counter(map(_bare, _figures(_number(c.value * k, c.number_format)))) for k in (1, 1 + 1e-9, 1 - 1e-9)]   # a half goes either way
-            hit = next((x for x in forms if all(have[y] >= n for y, n in x.items())), None)
-            have.subtract(hit or {})
-            if hit is None and not (re.search(r"General|[eE?/]", str(c.number_format)) and _shown(c.value, seen)):
-                text = _number(c.value, c.number_format)
-                lost.append((text, f"{text} ({ws.title}!{c.coordinate})"))
-        if len(sheets) > 1 and 2 * len(lost) > len(nums):
-            sure = False                                 # another sheet with the same words may be the printed one
-        else:
-            out += lost
-    return out, sure and printed > 0
+        printed = True
+        for c in nums:
+            ways = [[_bare(x) for x in _figures(_number(c.value * k, c.number_format))] for k in (1, 1 + 1e-9, 1 - 1e-9)]      # a half goes either way
+            if not all(pdf.has(*w) for w in zip(*ways)) \
+                    and not (re.search(r"General|[eE?/]", str(c.number_format)) and _shown(c.value, pdf.seen)):
+                return False
+    return printed
 
 
 def _paper_text(src: Path) -> tuple[str, list[float]]:
     """(the words on the printed pages of a document or deck, the values of its charts). Not hidden text, the second copy of
-    a text box, a page number or a contents list, which are worked out again when the file is printed."""
+    a text box, a field (a date, a page number) or a contents list, which are worked out again when the file is printed."""
     if src.suffix.lower() == ".docx":
         import docx
         roots, charts = [docx.Document(str(src)).element.body], []
@@ -360,44 +372,42 @@ def _paper_text(src: Path) -> tuple[str, list[float]]:
         roots, charts = [s._element for s in slides], [
             float(v) for s in slides for rel in s.part.rels.values() if rel.reltype.endswith("/chart")
             for plot in rel.target_part.chart.plots for x in shown_series(plot) for v in x.values if isinstance(v, (int, float))]
-    own = ".//*[local-name()='t'][not(ancestor::*[local-name()='Fallback' or local-name()='fld'] or ../*/*[local-name()='vanish'] or " \
-          "ancestor::*/*[local-name()='pPr']/*[local-name()='pStyle'][starts-with(@*, 'TOC')])]"
-    return "\n".join("".join(t.text or "" for t in p.xpath(own) if next(t.iterancestors(p.tag)) is p) for r in roots for p in r.iter("{*}p")), charts
+    own = ".//*[local-name()='t'][not(ancestor::*[local-name()='Fallback' or local-name()='fld' or local-name()='fldSimple'] or " \
+          "../*/*[local-name()='vanish'] or ancestor::*/*[local-name()='pPr']/*[local-name()='pStyle'][starts-with(@*, 'TOC')])]"
+    field, deep = set(), 0
+    for e in (e for r in roots for e in r.iter("{*}fldChar", "{*}t")):           # a field of Word is a begin mark, its text and an end mark
+        kind = next((v for k, v in e.attrib.items() if k.endswith("}fldCharType")), "")
+        deep = max(0, deep + {"begin": 1, "end": -1}.get(kind, 0))
+        if deep:
+            field.add(e)
+    return "\n".join("".join(t.text or "" for t in p.xpath(own) if t not in field and next(t.iterancestors(p.tag)) is p)
+                     for r in roots for p in r.iter("{*}p")), charts
 
 
-def _lost(src: Path, pdf_path: Path) -> tuple[list[str], bool]:
-    """(the figures of `src` that its PDF lacks, whether all its words and figures could be compared and are there)."""
+def _same(src: Path, pdf_path: Path) -> bool:
+    """Whether all words and figures of `src` could be compared with its PDF and are in it."""
     from meshpool_harness import pdfium_lock as PL
     if src.suffix.lower() in (".md", ".html") or src.stat().st_size > 5_000_000:       # what these print is not worked out here
-        return [], False
+        return False
     with PL.document(pdf_path) as d:                     # pdfium: pypdf turns the digits of an Arabic page round
-        pdf = "\n".join(d[i].get_textpage().get_text_range() for i in range(len(d))) if len(d) <= 200 else ""
+        said = "\n".join(d[i].get_textpage().get_text_range() for i in range(len(d))) if len(d) <= 200 else ""
+    pdf = _Pdf(said)
     if src.suffix.lower() in (".xlsx", ".xlsm"):
-        lost, sure = _sheet_lost(src, pdf)
-    else:
-        text, charts = _paper_text(src)
-        # a word is there by its letters in any order (an Arabic page gives lam alef the other way round), or run together
-        words = lambda t: Counter("".join(sorted(w)) for w in re.findall(r"[^\W\d_]+", _flat(t).casefold()))  # noqa: E731
-        run = lambda t: re.sub(r"[\W\d_]+", "", _flat(t)).casefold()  # noqa: E731
-        less, mine, theirs = words(text) - words(pdf), run(text), run(pdf)
-        gone = {w for w in re.findall(r"[^\W\d_]+", _flat(text).casefold()) if "".join(sorted(w)) in less and mine.count(w) > theirs.count(w)}
-        if 2 * len(gone) > len(words(text)):
-            return [], False                             # another paper of that name
-        have, lost = Counter(map(_bare, _figures(pdf))), []
-        for x in _figures(text):
-            have[_bare(x)] -= 1
-            lost += [(x, x)] if have[_bare(x)] < 0 else []
-        sure = not gone and all(_shown(v, _figures(pdf)) for v in charts)
-    # the PDF's text may hide a figure: a column too narrow for it (###), two figures run together, an Arabic line turned round
-    odd, there = [_bare(x) for x in _figures(pdf) if not _WELL.fullmatch(x)], set(map(_bare, _figures(pdf)))
-    kept = [say for x, say in lost if "##" not in pdf and not any(_bare(x) in o for o in odd) and (_bare(x)[::-1] not in there - {_bare(x)})]
-    return kept, sure and not lost
+        return _sheets_same(src, pdf)
+    text, charts = _paper_text(src)
+    # a word is there by its letters in any order (an Arabic page gives lam alef the other way round), or run together
+    words = lambda t: re.findall(r"[^\W\d_]+", _flat(t).casefold())  # noqa: E731
+    sort = lambda t: Counter("".join(sorted(w)) for w in words(t))  # noqa: E731
+    less, run = sort(text) - sort(said), "".join(words(text))
+    return not any("".join(sorted(w)) in less and run.count(w) > pdf.letters.count(w) for w in words(text)) \
+        and all(pdf.has(_bare(x)) for x in _figures(_GROUPED.sub(lambda m: m[0].replace(" ", ""), _flat(text)))) \
+        and all(_shown(v, pdf.seen) for v in charts)
 
 
 def stale_pdfs(files: list[Path]) -> list[dict]:
-    """A PDF next to a document, deck or workbook of the same name that was saved after the PDF was made and has a figure
-    the PDF lacks (QA report: stale PDFs passed as checked). Nothing when the PDF has them all: saving again changes no
-    figure. What can't be compared is said as just that, with "maybe". [{"doc", "off": [sentence]}]."""
+    """A PDF next to a document, deck or workbook of the same name that was saved after the PDF was made (QA report: stale
+    PDFs passed as checked). Nothing when the PDF has every figure: saving again changes none. Else only that is said, and
+    no figure is named: a PDF may be of one sheet, and its text may write a figure another way. [{"doc", "off": [sentence]}]."""
     out = []
     for f in files:
         if f.suffix.lower() != ".pdf" or not f.is_file():
@@ -407,13 +417,10 @@ def stale_pdfs(files: list[Path]) -> list[dict]:
             try:
                 if not src.is_file() or src.stat().st_mtime <= f.stat().st_mtime + 2:
                     continue
-                lost, sure = _lost(src, f)
+                same = _same(src, f)
             except Exception:  # noqa: BLE001 - a file that can't be read can't be compared
-                lost, sure = [], False
-            if lost:
-                out.append({"doc": f.name, "off": [f"{f.name} was made before {src.name} was last saved and does not show " + ", ".join(lost[:4])
-                                                   + (f" and {len(lost) - 4} more" if len(lost) > 4 else "") + ": make the PDF again"]})
-            elif not sure:
+                same = False
+            if not same:
                 out.append({"doc": f.name, "maybe": True, "off": [f"{src.name} was saved after {f.name} was made. If its figures changed, make the PDF again."]})
             break
     return out

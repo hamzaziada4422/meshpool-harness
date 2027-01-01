@@ -305,20 +305,54 @@ def test_a_pdf_with_every_figure_of_a_workbook_saved_again_is_not_out_of_date(tm
     assert _stale(tmp_path) == []
 
 
-def test_a_figure_changed_after_the_pdf_was_made_is_named(tmp_path):
+ASK = ["x.xlsx was saved after x.pdf was made. If its figures changed, make the PDF again."]
+
+
+def test_a_figure_changed_after_the_pdf_was_made_is_asked_about(tmp_path):
     _printed(tmp_path / "x.pdf", *PLAN)
     _plan(tmp_path / "x.xlsx", north=1300)
-    assert _stale(tmp_path) == ["x.pdf was made before x.xlsx was last saved and does not show 1,300.00 (Plan!B2), 1,380.00 (Plan!B4): make the PDF again"]
+    assert _stale(tmp_path) == ASK
+
+
+H, RENT, WAGES = ["", "Jan", "Feb", "Mar"], ["Rent", 1200, 1210, 1220], ["Wages", 5300, 5310, 5320]
+
+
+@pytest.mark.parametrize("sheets,fmt,lines,want", [
+    # one sheet of two with the same words was printed: which one can't be known, and no figure is called missing
+    ({"Base": [H, RENT, ["Power", 410, 420, 430]], "Downside": [H, RENT, ["Power", 455, 466, 477]]}, "#,##0",
+     ["Jan Feb Mar", "Rent 1,200 1,210 1,220", "Power 455 466 477"], ASK),
+    ({"Summary": [["", "Total"], ["Rent", 3630], ["Wages", 15930]], "Detail": [[*H, "Total"], [*RENT, 3630], [*WAGES, 15930]]}, "#,##0",
+     ["Jan Feb Mar Total", "Rent 1,200 1,210 1,220 3,630", "Wages 5,300 5,310 5,320 15,930"], ASK),
+    ({"Plan": [H, ["Rent", 1200000, 1210, 532]]}, '[>=1000000]0.0,,"M";[>=1000]0.0,"K";0', ["Jan Feb Mar", "Rent 1.2M 1.2K 532"], ASK),
+    # the same figures, written as the format says
+    ({"Plan": [H, ["Rent", 1234.5, 2.5, 1.5], ["Wages", -0.4, 2.5, 3.5]]}, "#,##0", ["Jan Feb Mar", "Rent 1,235 3 2", "Wages 0 3 4"], []),
+    ({"Plan": [["Name", "Tel"], ["Ann", 5550199], ["Bob", 5550142]]}, "000\\-0000", ["Name Tel", "Ann 555-0199", "Bob 555-0142"], []),
+    ({"Plan": [["", "Jan", "Feb"], ["Rent", 1200, 0], ["Wages", 0, 5310]]}, "#,##0", ["Jan Feb", "Rent 1,200", "Wages 5,310"], []),      # zeros not shown
+], ids=["scenarios", "summary first", "conditions", "halves", "phone", "no zeros"])
+def test_a_right_workbook_saved_again_never_has_a_figure_called_missing(tmp_path, sheets, fmt, lines, want):
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.remove(wb.active)
+    for name, rows in sheets.items():
+        ws = wb.create_sheet(name)
+        ws.sheet_view.showZeros = not any(0 in r for r in rows)
+        for r in rows:
+            ws.append(r)
+        for c in (c for r in ws.iter_rows() for c in r if isinstance(c.value, (int, float))):
+            c.number_format = fmt
+    _printed(tmp_path / "x.pdf", *lines)
+    wb.save(tmp_path / "x.xlsx")
+    assert _stale(tmp_path) == want
 
 
 @pytest.mark.parametrize("lines", [(), ("USD 2026 Share", "North ### 12.5%", "South 80.00 -7.1%", "Total ### 33.3%"), ("Minutes of the board",)])
 def test_a_pdf_that_cannot_be_compared_is_said_as_that(tmp_path, lines):
     _printed(tmp_path / "x.pdf", *lines)
     _plan(tmp_path / "x.xlsx")
-    assert _stale(tmp_path) == ["x.xlsx was saved after x.pdf was made. If its figures changed, make the PDF again."]
+    assert _stale(tmp_path) == ASK
 
 
-@pytest.mark.parametrize("amount,want", [("2,462.75", ""), ("2,642.75", "x.pdf was made before x.docx was last saved and does not show 2,642.75: make the PDF again")])
+@pytest.mark.parametrize("amount,want", [("2,462.75", ""), ("2,642.75", "x.docx was saved after x.pdf was made. If its figures changed, make the PDF again.")])
 def test_a_document_saved_again_is_held_against_its_pdf(tmp_path, amount, want):
     import docx
     d = docx.Document()
@@ -326,3 +360,22 @@ def test_a_document_saved_again_is_held_against_its_pdf(tmp_path, amount, want):
     _printed(tmp_path / "x.pdf", "Total billed: $2,462.75, due on 14", "March 2027. The counter-", "proposal stands.", "Page 1 of 1")
     d.save(tmp_path / "x.docx")
     assert "; ".join(_stale(tmp_path)) == want
+
+
+@pytest.mark.parametrize("amount", ["1\u202f284\u202f560 €", "1 284 560 €", "37,037,034"])
+def test_a_figure_in_groups_and_a_date_field_are_read_as_the_page_shows_them(tmp_path, amount):
+    import docx
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    d = docx.Document()
+    d.add_paragraph(f"Montant total {amount}")
+    p = d.add_paragraph("Printed on ")
+    for kind in ("begin", "separate", "", "end"):
+        r = p.add_run("" if kind else "14 November 2026")
+        if kind:
+            mark = OxmlElement("w:fldChar")
+            mark.set(qn("w:fldCharType"), kind)
+            r._r.append(mark)
+    _printed(tmp_path / "x.pdf", "Montant total", *(["1284560 €"] if "284" in amount else ["37,037,", "034"]), "Printed on 1 January 2027")
+    d.save(tmp_path / "x.docx")
+    assert _stale(tmp_path) == []
