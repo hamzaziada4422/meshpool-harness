@@ -209,6 +209,11 @@ jobs:
           install; rc=$?; let_go
           [ $rc = 2 ] || say "exit code $rc, not 2"
           kept "leftover open"
+          echo "== an update was cut off after it moved app aside, and a file in node is open"
+          mark; mv "$I/app" "$I/app.old"; hold "$I/node/mine.txt"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          kept "cut off"
           echo "== nothing is open any more"
           install; rc=$?
           [ $rc = 0 ] || say "exit code $rc, not 0"
