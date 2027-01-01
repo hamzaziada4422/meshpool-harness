@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -926,3 +927,28 @@ def test_a_hidden_sheet_is_credited_last_and_named_as_hidden(home, state):
     assert line.endswith("6 figures traced.") and [r["place"].split("!")[0] for r in g["rows"]] == ["Summary"] * 4 + ["Draft v1"] * 2, g["rows"]
     assert g["rows"][-1]["place"] == "Draft v1!C4 (hidden sheet)"
     assert len(g["lines"]) == 2 and all("fin.xlsx, Draft v1!" in x and "(hidden sheet)" in x for x in g["lines"])
+
+
+def test_a_note_of_an_older_script_or_another_chat_counts_for_nothing(home, monkeypatch):
+    """A figure nobody had was believed for a note left in the temp folder long before, which also had its files read."""
+    from meshpool_harness import deck_trace as DT
+    work, mine, other = home / "work", home / "meshpool-scratch-mine", home / "meshpool-scratch-other"
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(home))
+    mod, deck = DT.lib(), work / "Year.pptx"
+
+    def note(folder, contents):
+        f = Path(mod._claims_file(deck, str(folder)))
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"deck": str(deck), **contents, "given": [], "claims": [{"name": "staff", "text": "412 staff", "how": "counted by hand", "file": None, "cell": None, "value": 412}]}), encoding="utf-8")
+    _hand(deck, words="The firm has 412 staff")
+    now = mod._contents_of(deck)
+    note(mine, {})                                              # as every version before this one wrote it
+    assert not DT._claims_of(mod, deck)
+    note(mine, {"contents": "another deck of this name"})
+    assert not DT._claims_of(mod, deck)
+    note(other, {"contents": now})
+    assert DT._claims_of(mod, deck)["claims"] and not DT._claims_of(mod, deck, str(mine))
+    note(mine, {"contents": now})
+    assert DT._claims_of(mod, deck, str(mine))["claims"][0]["text"] == "412 staff"
+    _hand(deck, words="The firm has 413 staff")                 # written again, by another way, after the script
+    assert not DT._claims_of(mod, deck, str(mine))

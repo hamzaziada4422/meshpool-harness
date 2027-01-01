@@ -661,8 +661,8 @@ class Gate:
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None,
                  told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None, read=None,
-                 said: str = "", heard=(), turn=None, stopped=None):
-        self.said, self.heard, self.turn, self.stopped = said, heard, turn, stopped     # for the trace of a deck's figures (deck_trace.look)
+                 said: str = "", heard=(), turn=None, stopped=None, temp: str = ""):
+        self.said, self.heard, self.turn, self.stopped, self.temp = said, heard, turn, stopped, temp     # for the trace of a deck's figures (deck_trace.look)
         self.printed = printed or {}       # the figures the app read from the pictures of this chat (photo_figures.seen)
         self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
         self.sent = sent                   # the files the person sent in this chat
@@ -711,7 +711,8 @@ class Gate:
         """Every figure of the decks, looked up in the files of the chat."""
         from meshpool_harness import deck_trace
         deck_trace.look(report, self.root, self.since, sent=self.sent, words=self.said or self.words or _words(self.scope, self.request),
-                        heard=self.heard, scope=self.scope, was=self.was, there=self.before or (), kept=self.session_dir, turn=self.turn, stopped=self.stopped)
+                        heard=self.heard, scope=self.scope, was=self.was, there=self.before or (), kept=self.session_dir, turn=self.turn, stopped=self.stopped,
+                        temp=self.temp)
         return report
 
     def hold(self, must: list, asked: str) -> None:

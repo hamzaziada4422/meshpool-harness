@@ -412,6 +412,16 @@ def _claims_file(path, temp=None):
     return os.path.join(folder, "meshpool-figures", hashlib.sha256(os.path.normcase(os.path.realpath(str(path))).encode("utf-8", "replace")).hexdigest() + ".json")
 
 
+def _contents_of(path):
+    """A mark of what the slides of a saved deck say: their words and the numbers of their charts, whatever else of the file is changed later. "" for none."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            return hashlib.sha256(repr([(n, re.findall(rb"<\w+:(?:t|v|pt)(?: [^>]*)?>([^<]+)<", z.read(n))) for n in sorted(z.namelist()) if re.match(r"ppt/(?:slides|charts)/[^/]+\.xml$", n)]).encode()).hexdigest()
+    except (OSError, zipfile.BadZipFile):
+        return ""
+
+
 PROOFS = ("numbers", "bars", "line", "bridge", "table", "compare", "timeline", "steps", "picture", "text")
 _NO_SPACE = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff]")
 
@@ -533,7 +543,7 @@ class Deck:
                 return os.path.abspath(next((m for m in self.material if not os.path.isfile(file) and re.split(r"[\\/]", m)[-1] == file), file))
             to = _claims_file(path)
             os.makedirs(os.path.dirname(to), mode=0o700, exist_ok=True)
-            word = {"deck": os.path.realpath(str(path)), "given": [os.path.abspath(m) for m in self.material],
+            word = {"deck": os.path.realpath(str(path)), "contents": _contents_of(path), "given": [os.path.abspath(m) for m in self.material],
                     "claims": [{**c, "file": whole(c["file"]) if c["file"] else None} for c in self._claims()]}
             with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=os.path.dirname(to), suffix=".new", delete=False) as f:
                 spare = f.name

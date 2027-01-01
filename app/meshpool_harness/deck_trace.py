@@ -242,15 +242,16 @@ def _skip_name(name: str) -> bool:
 
 
 def _claims_of(mod, deck: Path, temp: str = "") -> dict:
-    """What the script that made the deck left for this check: its files, sums and cells. In the temp folder of whoever ran it: the
-    app's own, or the private one of the chat's commands (core/tools.py _scratch). Claims are looked at again, never believed."""
-    places = [Path(t) for t in (temp, tempfile.gettempdir()) if t]
+    """What the script that made the deck left for this check: its files, sums and cells. In the private temp folder of the chat's commands
+    (temp, core/tools.py _scratch); where that isn't known, in any of them. Only when it was written for what the deck says now: a note
+    from an older script, perhaps of another chat, had its own files read. Claims are looked at again, never believed."""
+    places = [Path(temp)] if temp else [Path(tempfile.gettempdir())]
     try:
-        places += [d for d in Path(tempfile.gettempdir()).glob("meshpool-scratch-*") if d.is_dir()]
+        places += [d for d in places[0].glob("meshpool-scratch-*") if d.is_dir()] if not temp else []
     except OSError:
         pass
-    best: tuple = (0.0, None)
-    for d in dict.fromkeys(places):
+    now = mod._contents_of(deck)
+    for d in places:
         f = Path(mod._claims_file(deck, str(d)))
         try:
             st = f.stat()
@@ -258,16 +259,14 @@ def _claims_of(mod, deck: Path, temp: str = "") -> dict:
             continue
         if hasattr(os, "getuid") and st.st_uid != os.getuid():  # somebody else's file on a shared computer
             continue
-        if st.st_mtime > best[0]:
-            best = (st.st_mtime, f)
-    try:
-        data = json.loads(best[1].read_text(encoding="utf-8")) if best[1] else {}
-    except (OSError, ValueError):
-        data = {}
-    if not isinstance(data, dict):
-        return {}
-    return {"given": [str(x) for x in data.get("given") or [] if isinstance(x, str)],
-            "claims": [c for c in data.get("claims") or [] if isinstance(c, dict) and isinstance(c.get("text"), str)]}
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and now and data.get("contents") == now:
+            return {"given": [str(x) for x in data.get("given") or [] if isinstance(x, str)],
+                    "claims": [c for c in data.get("claims") or [] if isinstance(c, dict) and isinstance(c.get("text"), str)]}
+    return {}
 
 
 def _lying(root: Path, beside: Path, unread: list) -> list[Path]:

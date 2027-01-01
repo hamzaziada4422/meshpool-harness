@@ -6626,6 +6626,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                   was=getattr(getattr(self, "checkpoint", None), "was", None),
                                                   turn=DT.turn_began(self.checkpoint) if getattr(self, "checkpoint", None) else None,
                                                   stopped=lambda: self._stop,
+                                                  temp=str(getattr(getattr(self, "ws", None), "_scratch_dir", "") or getattr(self, "dir", "") or ""),          # no command ran in this chat: no note is its own
                                                   read=lambda system, user, room: self._aux_complete(      # the slides against each other
                                                       system, user, getattr(self, "_turn_usage", None) or {"in": 0, "cached": 0, "out": 0, "calls": 0},
                                                       max_tokens=room, source="slides", limit=READ_SECONDS),
