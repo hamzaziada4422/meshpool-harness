@@ -523,20 +523,20 @@ ALL = (1055, 475, 580, 1055)
 DUE = (300, 425, 0, 425), (250, 50, 0, 50), (505, 0, 580, 580)
 
 
-def sheet(heads, *cols, k=1):
-    names = ("Total assets", "Total liabilities", "Total equity", "Total liabilities and equity")
+def sheet(heads, *cols, k=1, both="Total liabilities and equity"):
+    names = ("Total assets", "Total liabilities", "Total equity", both)
     return book(Balance=rows(1, *([heads] if isinstance(heads[0], str) else heads), *[(n, *(c[i] and c[i] * k for c in cols)) for i, n in enumerate(names)]))
 
 
-@pytest.mark.parametrize("k", [1, 1000])
+@pytest.mark.parametrize("k, both", [(1, "Total liabilities and equity"), (1000, "Total liabilities and equity"), (1, "Total equity and liabilities")])
 @pytest.mark.parametrize("heads, cols", [
     (("EUR thousand", "31 December", "Of which in dollars"), (ALL, (350, 200, 0, 200))), (("EUR thousand", 2026, "Due within a year"), (ALL, (445, 385, 0, 385))), (("EUR thousand", 2026, "Members' share"), (ALL, (520, 400, 90, 490))),
     (("EUR thousand", "31.12.2026", "Of which in yen (m)"), (ALL, (47900, 21300, 0, 21300))), (((None, "Total", None, "Pledged"), ("EUR thousand", 2026, 2025, 2026, 2025)), (ALL, (1000, 450, 550, 1000), (350, 0, 0, 0), (330, 0, 0, 0))),
     (("EUR thousand", 2027, 2028, 2029, "Total"), (*DUE, ALL)), (("EUR thousand", 2027, 2028, 2029), DUE), (("Thousand", "EUR", "USD", "Total"), ((750, 350, 450, 800), (305, 125, 130, 255), ALL)),
     (("EUR thousand", "Exposure in dollars"), ((350, 200, 0, 200),)), (("USD", "Opening", "Closing"), ((610, 250, 360, 610), (635, 262, 373, 635)))],
     ids=["in dollars", "within a year", "a share", "in yen", "pledged, two years", "by year due", "by year due, no total", "by currency", "in dollars alone", "opening and closing"])
-def test_a_column_that_shows_a_part_of_the_balance_sheet_need_not_balance(heads, cols, k, tmp_path):
-    sheet(heads, *cols, k=k).save(tmp_path / "b.xlsx")
+def test_a_column_that_shows_a_part_of_the_balance_sheet_need_not_balance(heads, cols, k, both, tmp_path):
+    sheet(heads, *cols, k=k, both=both).save(tmp_path / "b.xlsx")
     assert office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"] == []
 
 
@@ -548,6 +548,16 @@ def test_a_typed_balance_sheet_that_is_off_is_still_told(heads, cols, tmp_path):
     sheet(heads, *cols).save(tmp_path / "b.xlsx")
     said = [x["message"] for x in office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"]]
     assert len(said) == 1 and "1,055" in said[0] and "1,035" in said[0], said
+
+
+@pytest.mark.parametrize("both", ["Total equity and liabilities", "TOTAL EQUITY & LIABILITIES (EUR)"])
+def test_a_typed_balance_sheet_that_ends_in_equity_and_liabilities_is_checked_too(both, tmp_path):
+    """Assets of 350 against 330 passed without a word, because the last line names the equity first (1 Jan 2027)."""
+    lines = [("EUR", 2026, 2027), ("Cash", 100, 140), ("Stock", 200, 210), ("Total assets", 300, 350), ("Equity", 180, 200)]
+    for end, off in ((350, 0), (330, 1)):
+        book(Plan=rows(1, *lines, ("Loan", 120, end - 200), (both, 300, end))).save(tmp_path / "b.xlsx")
+        said = [x["message"] for x in office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"]]
+        assert len(said) == off and all("total assets are 350" in x and "330" in x for x in said), said
 
 
 @pytest.mark.parametrize("wb", [sheet(("EUR", "Amount", "Page"), ALL, (3, 4, 5, 6)), sheet(("USD", "USD", "Note"), ALL, (12, 14, 15, 16)), sheet(("Contents", "Page"), (112, 114, 115, 116))], ids=["pages", "notes", "high page numbers"])
