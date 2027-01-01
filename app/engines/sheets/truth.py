@@ -579,12 +579,19 @@ def _period_over(ws, get, row: int, c: int):
     return None
 
 
+def _last_place(ws, get, c: int, last: int) -> float:
+    """One unit of the last place in which the figures of a column are given, down to the last total: 1 where all are whole, 0.1 for 18.9. Each side may be
+    rounded by itself, so a difference of one unit shows nothing."""
+    v = [get(f"{get_column_letter(c)}{r}") for r in range(1, last + 1) if "%" not in str(ws.cell(r, c).number_format)]
+    return 10.0 ** -max((len(f"{abs(x):.6f}".rstrip("0").partition(".")[2]) for x in v if _num(x)), default=0)
+
+
 def off_balance(ws, get, rows: dict[str, int], within) -> tuple[list, list, int]:
     """[(column, assets, liabilities plus equity)] where a balance sheet doesn't balance and the figures leave no other reading, the same where
     they may have one, which is a question ("Closing", "Members' share"), and how many columns were looked at. `get`: the value of a cell.
     A column may show a part of the balance sheet, which need not balance: what is in dollars, due within a year or pledged. So a column is called off when it
     has equity and is the only one, or stands under a period and isn't a part of a column that balances (the total beside the years in which the items fall due). Parts
-    that balance only together, one currency or year each, are not called off either."""
+    that balance only together, one currency or year each, are not called off either. Liabilities may be shown as a negative, above net assets."""
     seen: dict[int, tuple] = {}
     used = [r for k, r in rows.items() if k == "assets" or (k == "liab_equity") == ("liab_equity" in rows)]
     for c in range(2, _mc(ws) + 1):
@@ -593,13 +600,15 @@ def off_balance(ws, get, rows: dict[str, int], within) -> tuple[list, list, int]
         split = [v.get("liabilities"), v.get("equity")]
         if "liab_equity" not in rows:
             both = sum(split) if all(map(_num, split)) else None
+            if both is not None and _num(v["assets"]) and split[0] < 0 <= min(v["assets"], split[1]):
+                both = min(both, split[1] - split[0], key=lambda x: abs(v["assets"] - x))
         if not _num(v["assets"]) or not _num(both) or len({_time_over(ws, r, c) for r in used}) > 1:      # two balance sheets, one below the other
             continue
         if not _amounts(ws, rows["assets"], c) and not (all(map(_num, split)) and both >= 100 and split[0] > 0 and abs(sum(split) - both) <= 1e-7 * both):
             continue                                        # numbers of pages or notes don't add up, and below 100 they might by chance
         whole = 0 not in split and split[0] != both         # a balance sheet without equity is a part of one
         seen[c] = (v["assets"], both, [abs(x) if _num(x) else 0 for x in v.values()], _period_over(ws, get, rows["assets"], c), whole)
-    off = [c for c, (a, both, *_) in seen.items() if abs(a - both) > within(a)]
+    off = [c for c, (a, both, *_) in seen.items() if abs(a - both) > within(a) and abs(a - both) > _last_place(ws, get, c, max(used)) * (1 + 1e-6) + 1e-12 * abs(a)]
     if len(off) > 1 and abs(sum(seen[c][0] - seen[c][1] for c in off)) <= within(max(seen[c][0] for c in off)):
         return [], [], len(seen)
     out, asked = [], []

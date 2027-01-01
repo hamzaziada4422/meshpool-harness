@@ -523,20 +523,20 @@ ALL = (1055, 475, 580, 1055)
 DUE = (300, 425, 0, 425), (250, 50, 0, 50), (505, 0, 580, 580)
 
 
-def sheet(heads, *cols, k=1):
-    names = ("Total assets", "Total liabilities", "Total equity", "Total liabilities and equity")
+def sheet(heads, *cols, k=1, both="Total liabilities and equity"):
+    names = ("Total assets", "Total liabilities", "Total equity", both)
     return book(Balance=rows(1, *([heads] if isinstance(heads[0], str) else heads), *[(n, *(c[i] and c[i] * k for c in cols)) for i, n in enumerate(names)]))
 
 
-@pytest.mark.parametrize("k", [1, 1000])
+@pytest.mark.parametrize("k, both", [(1, "Total liabilities and equity"), (1000, "Total liabilities and equity"), (1, "Total equity and liabilities")])
 @pytest.mark.parametrize("heads, cols", [
     (("EUR thousand", "31 December", "Of which in dollars"), (ALL, (350, 200, 0, 200))), (("EUR thousand", 2026, "Due within a year"), (ALL, (445, 385, 0, 385))), (("EUR thousand", 2026, "Members' share"), (ALL, (520, 400, 90, 490))),
     (("EUR thousand", "31.12.2026", "Of which in yen (m)"), (ALL, (47900, 21300, 0, 21300))), (((None, "Total", None, "Pledged"), ("EUR thousand", 2026, 2025, 2026, 2025)), (ALL, (1000, 450, 550, 1000), (350, 0, 0, 0), (330, 0, 0, 0))),
     (("EUR thousand", 2027, 2028, 2029, "Total"), (*DUE, ALL)), (("EUR thousand", 2027, 2028, 2029), DUE), (("Thousand", "EUR", "USD", "Total"), ((750, 350, 450, 800), (305, 125, 130, 255), ALL)),
     (("EUR thousand", "Exposure in dollars"), ((350, 200, 0, 200),)), (("USD", "Opening", "Closing"), ((610, 250, 360, 610), (635, 262, 373, 635)))],
     ids=["in dollars", "within a year", "a share", "in yen", "pledged, two years", "by year due", "by year due, no total", "by currency", "in dollars alone", "opening and closing"])
-def test_a_column_that_shows_a_part_of_the_balance_sheet_need_not_balance(heads, cols, k, tmp_path):
-    sheet(heads, *cols, k=k).save(tmp_path / "b.xlsx")
+def test_a_column_that_shows_a_part_of_the_balance_sheet_need_not_balance(heads, cols, k, both, tmp_path):
+    sheet(heads, *cols, k=k, both=both).save(tmp_path / "b.xlsx")
     assert office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"] == []
 
 
@@ -548,6 +548,49 @@ def test_a_typed_balance_sheet_that_is_off_is_still_told(heads, cols, tmp_path):
     sheet(heads, *cols).save(tmp_path / "b.xlsx")
     said = [x["message"] for x in office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"]]
     assert len(said) == 1 and "1,055" in said[0] and "1,035" in said[0], said
+
+
+@pytest.mark.parametrize("both", ["Total equity and liabilities", "TOTAL EQUITY & LIABILITIES (EUR)", "Total shareholders' equity and liabilities"])
+def test_a_typed_balance_sheet_that_ends_in_equity_and_liabilities_is_checked_too(both, tmp_path):
+    """Assets of 350 against 330 passed without a word, because the last line names the equity first (1 Jan 2027)."""
+    lines = [("EUR", 2026, 2027), ("Cash", 100, 140), ("Stock", 200, 210), ("Total assets", 300, 350), ("Equity", 180, 200)]
+    for end, off in ((350, 0), (330, 1)):
+        book(Plan=rows(1, *lines, ("Loan", 120, end - 200), (both, 300, end))).save(tmp_path / "b.xlsx")
+        said = [x["message"] for x in office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"]]
+        assert len(said) == off and all("total assets are 350" in x and "330" in x for x in said), said
+
+
+def sides(tmp_path, *lines):
+    """What is said about the two sides of a balance sheet, as a fault or a question."""
+    from meshpool_harness import xl_values
+    book(Plan=rows(1, *lines)).save(tmp_path / "b.xlsx")
+    xl_values.fill(tmp_path / "b.xlsx")
+    got = office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")
+    return [x["message"] for x in [*got["fails"], *got["tell"]] if "balance" in x["message"] or "plus equity" in x["message"]]
+
+
+@pytest.mark.parametrize("last", ["Total equity and liabilities", "Total liabilities and equity", None], ids=["equity first", "liabilities first", "no last line"])
+@pytest.mark.parametrize("assets, equity, debts, told", [
+    ((1512, 378), 1000, 891, 0), ((15.1, 3.8), 10.0, 8.8, 0), ((1512, 378), 1000, 888, 1), ((15.1, 3.8), 10.0, 8.7, 1), ((1512.25, 377.75), 1000.5, 890.5, 1), ((1512.25, 377.75), 1000.5, 889.51, 0), ((0.3, 0.3), 0.3, 0.2, 0),
+    ((1.5e9, 3.9e8), 1e9, 890000001, 0)],
+    ids=["one thousand", "a tenth of a million", "two thousand", "two tenths", "one, with cents", "one cent", "a tenth of little", "one of billions"])
+def test_a_balance_sheet_apart_by_one_unit_of_its_last_place_is_rounded(assets, equity, debts, told, last, tmp_path):
+    """Total assets 1,890 and the other side 1,891, in thousands: each side is rounded by itself, and it was sent to be repaired (1 Jan 2027)."""
+    both = [(last, 90, round(equity + debts, 4))] if last else []
+    said = sides(tmp_path, ("EUR", 2025, 2026), ("Property", 60, assets[0]), ("Cash", 30, assets[1]), ("Total assets", 90, round(sum(assets), 4)), ("Total equity", 50, equity), ("Total liabilities", 40, debts), *both)
+    assert bool(said) == bool(told), said
+
+
+@pytest.mark.parametrize("formulas", [False, True], ids=["typed", "formulas"])
+def test_liabilities_shown_as_a_negative_balance_against_equity(formulas, tmp_path):
+    """Assets 60,000, liabilities -25,000, net assets and equity 35,000: "liabilities plus equity are 10,000" was said of it (1 Jan 2027)."""
+    def sheet_of(reserves, debt=-20000):
+        f = lambda formula, v: formula if formulas else v  # noqa: E731
+        return (("GBP", 2026), ("Fixed", 50000), ("Current", 10000), ("Total assets", f("=B2+B3", 60000)), ("Loan", debt), ("Payables", -5000), ("Total liabilities", f("=B5+B6", debt - 5000)),
+                ("Net assets", f("=B4+B7", 55000 + debt)), ("Capital", 1000), ("Reserves", reserves), ("Total equity", f("=B9+B10", 1000 + reserves)))
+    assert sides(tmp_path, *sheet_of(34000)) == []
+    said = sides(tmp_path, *sheet_of(32000))
+    assert any("total assets are 60,000 and liabilities plus equity are 58,000" in x for x in said), said
 
 
 @pytest.mark.parametrize("wb", [sheet(("EUR", "Amount", "Page"), ALL, (3, 4, 5, 6)), sheet(("USD", "USD", "Note"), ALL, (12, 14, 15, 16)), sheet(("Contents", "Page"), (112, 114, 115, 116))], ids=["pages", "notes", "high page numbers"])
@@ -569,7 +612,9 @@ def asked(tmp_path, wb):
 
 
 def totals(tmp_path, *lines):
-    return asked(tmp_path, book(Plan=rows(1, *lines)))
+    wb = book(Plan=rows(1, *lines))
+    wb["Plan"].freeze_panes = "B2" if len(lines) > 30 else None
+    return asked(tmp_path, wb)
 
 
 NORTH, SOUTH, TOTAL = ("North", 100, 110, 120), ("South", 80, 85, 90), ("Total", 180, 195, 210)
@@ -637,6 +682,78 @@ def test_the_question_has_its_figures_in_every_language(lang, total, more, sides
     assert total in said("a.xlsx", book(Costs=rows(1, ("Item", "EUR"), ("Rent", 1000.25), ("Wages", 200.25), ("Total", 1234.56))))
     assert more in said("b.xlsx", book(Plan=rows(1, ("USD", 2026, 2027), NORTH[:3], SOUTH[:3], ("Total", 190, 205))))
     assert sides in said("c.xlsx", sheet(("USD", "Opening", "Closing"), (610, 250, 360, 610), (655, 262, 373, 635)))
+
+
+def ledger(seed, parts=40, lines=6, total="Total", then=(), carried=None, blank=False, month=0, columns=2, sided=False):
+    """A right ledger: a typed total behind the lines of every week or customer, and what stands at its end."""
+    import random
+    some, out, al, since = random.Random(seed), [("Day", *[f"Till {i + 1}" for i in range(columns)])], [0] * columns, [0] * columns
+    add = lambda a, b: [x + (y or 0) for x, y in zip(a, b)]  # noqa: E731
+    for w in range(1, parts + 1):
+        acc = [0] * columns
+        if carried and w > 1:
+            out.append((carried, *al))
+            acc = al
+        for d in range(lines):
+            v = [some.randint(200, 1900) for _ in range(columns)]
+            if sided:
+                v = [x if i == some.randrange(columns) else None for i, x in enumerate(v)]
+            acc, al, since = add(acc, v), add(al, v), add(since, v)
+            out.append((f"Day {d + 1}, week {w}", *v))
+            if blank and d == 2:
+                out.append(("Rain all day",))
+        out.append((total.format(w), *acc))
+        if month and w % month == 0:
+            out.append((total, *since))
+            since = [0] * columns
+        if blank:
+            out.append(())
+    return [*out, *[(name, *al) for name in then]]
+
+
+@pytest.mark.parametrize("seed", range(4))
+@pytest.mark.parametrize("how", [
+    {}, {"then": ["Grand total"]}, {"then": ["Total"]}, {"blank": True, "then": ["Grand total"]}, {"month": 4, "then": ["Grand total"]}, {"carried": "Brought forward"}, {"sided": True, "then": ["Total"]}, {"lines": 1, "then": ["Grand total"]},
+    {"total": "المجموع", "then": ["الإجمالي"]}, {"total": "Summe KW {}", "then": ["Total"]}, {"total": "Total week {}", "then": ["Total"]}],
+    ids=["weeks", "and all", "and all by the same name", "notes and blank lines", "months", "carried on", "debit and credit", "one line each", "Arabic", "German", "numbered"])
+def test_a_right_ledger_with_a_total_for_every_week_is_not_asked_about(how, seed, tmp_path):
+    """"The lines above it add up to 202,714" was asked about a week of 5,533: the lines of all weeks (1 Jan 2027)."""
+    assert totals(tmp_path, *ledger(seed, **how)) == []
+
+
+@pytest.mark.parametrize("how", [{}, {"then": ["Grand total"]}, {"blank": True}, {"carried": "Brought forward"}, {"month": 4}, {"parts": 400}], ids=["weeks", "and all", "notes and blank lines", "carried on", "months", "2,801 rows"])
+def test_a_wrong_week_in_a_ledger_is_held_against_its_own_lines(how, tmp_path):
+    lines = ledger(7, **how)
+    r = [i for i, x in enumerate(lines) if x and x[0] == "Total"][20]
+    was = lines[r][1]
+    lines[r] = ("Total", was + 5000, *lines[r][2:])
+    said = totals(tmp_path, *lines)
+    assert len(said) == 1 and said[0].startswith(f"Plan!B{r + 1}, 'Total': it says {was + 5000:,}, and the lines above it add up to {was:,}, a difference of 5,000."), said
+
+
+def test_a_ledger_of_twice_the_length_takes_twice_the_time(monkeypatch):
+    """365 rows took 26 seconds at the end of a turn, 729 more than 60 (1 Jan 2027). Counted in calls, not seconds. Past a bound nothing is said, and nothing guessed."""
+    import sys
+
+    from engines.sheets import typed_totals
+
+    def work(parts, off=0):
+        lines, calls = ledger(3, parts=parts, then=["Grand total"]), 0
+        wb = book(Plan=rows(1, *[(x[0], x[1] + off, *x[2:]) if off and i % 21 == 7 else x for i, x in enumerate(lines)]))
+
+        def count(frame, event, arg):
+            nonlocal calls
+            calls += event in ("call", "c_call")
+        sys.setprofile(count)
+        try:
+            got = typed_totals.unexplained(wb)
+        finally:
+            sys.setprofile(None)
+        return calls, got
+    assert work(80)[0] < 2.5 * work(40)[0] and work(80, 5000)[0] < 2.5 * work(40, 5000)[0]
+    assert work(40, 5000)[1]
+    monkeypatch.setattr(typed_totals, "MOST_READ", 0)
+    assert work(40, 5000)[1] == {}
 
 
 def test_a_sheet_gets_one_question_about_its_typed_totals(tmp_path):
