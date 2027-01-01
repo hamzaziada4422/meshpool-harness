@@ -147,6 +147,7 @@ class Editor:
 
     def run(self, operations: list, gone: dict | None = None) -> None:
         """gone: {a place in `operations`: the steps that were turned away right before it}"""
+        from meshpool_harness.xl_places import moves_rows
         off: set = set()                                   # the tables whose rows are not as the next steps count them; None: it can't be told which
 
         def table(o: dict):
@@ -160,7 +161,7 @@ class Editor:
             return ALIASES.get(op.lower(), op)
 
         def moves(op: str) -> bool:
-            return op in ("add_row", "delete_rows") or not hasattr(self, f"_op_{op}") and bool({"row", "rows"} & set(op.lower().split("_")))
+            return op in ("add_row", "delete_rows") or not hasattr(self, f"_op_{op}") and moves_rows(op)
         for i, o in enumerate(operations):
             off.update(table(x) for x in (gone or {}).get(i, ()) if moves(name(x)))
             op, self.coming = name(o), [x for x in operations[i + 1:] if name(x) == "add_row"]

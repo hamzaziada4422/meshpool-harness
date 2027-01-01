@@ -3227,7 +3227,6 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             heads, fresh = XE.table_heads(wb), []        # fresh: sheets made here, whose columns fit what is written
             op_of = lambda s: _XLSX_ALIASES.get(str(s.get("op")), s.get("op"))       # noqa: E731
             operations, off = counted_right(wb, operations, gone, op_of, XLSX_OPS)
-            errors += off
             new_rows = Rows(wb, operations, op_of)
             places, photos = new_rows.places, Beside(wb)
             for o in operations:
@@ -3434,6 +3433,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
                 if before and len(done) > said_before:
                     done[-1] += before
+            errors += off                                # behind the step that is their reason
             done += XE.settle(wb)
             XE.full_names(wb)
             done += XE.rename_columns(wb, heads) + XR.not_taken_in(wb) + XR.formulas_left_out(wb) + photos.others()

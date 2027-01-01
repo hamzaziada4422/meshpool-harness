@@ -22,6 +22,14 @@ def _number(v) -> int:
         return 0
 
 
+_MOVES = re.compile(r"(?:add|append|insert|delete|remove|drop|move|copy|duplicate)_(?:[a-z]+_)*rows?(?:_(?:at|above|below|before|after|to|from)(?:_.*)?)?", re.I)
+
+
+def moves_rows(op) -> bool:
+    """A step nobody knows that by its name puts rows in or takes them out: add_rows, remove_empty_rows. Not format_row, hide_rows or header_row."""
+    return bool(_MOVES.fullmatch(str(op or "").strip()))
+
+
 class _Counted:
     """The sheets whose rows are not as the next steps count them, because a step that puts rows in or takes them out was turned away."""
 
@@ -32,7 +40,7 @@ class _Counted:
         self.out: dict = {}                                # how many rows steps took out of it
 
     def moves(self, op) -> bool:
-        return op in ("add_row", "insert_rows", "delete_rows") or op not in self.ops and bool({"row", "rows"} & set(str(op).split("_")))
+        return op in ("add_row", "insert_rows", "delete_rows") or op not in self.ops and moves_rows(op)
 
     @staticmethod
     def row(o: dict):
@@ -49,14 +57,17 @@ class _Counted:
     def missed(self, o: dict, op) -> None:
         from difflib import get_close_matches
         at, on = self.row(o), [self.sheet(o.get("sheet"))]
-        if on == [None]:                                   # no sheet of that name: the only one, one with nearly this name, or the one a step without a name is about
-            low = {n.casefold(): w for n, w in self.names.items()}
-            on = list(low.values()) if len(low) == 1 else ["", *(low[n] for n in get_close_matches(str(o["sheet"]).casefold(), low, 9, .6))]
+        said = o.get("after") if at is None else at
+        if on == [None]:                                   # no sheet of that name: the only one, one with nearly this name (not 2024 for 2025), or the one a step without a name is about
+            low, asked = {n.casefold(): w for n, w in self.names.items()}, str(o["sheet"]).casefold()
+            on = list(low.values()) if len(low) == 1 else ["", *(low[n] for n in get_close_matches(asked, low, 9, .8) if re.sub(r"\D", "", n) == re.sub(r"\D", "", asked))]
         for w in on:
             first = _number(at) if at is not None else _number(o["after"]) and _number(o["after"]) + 1 if o.get("after") is not None else 0
             if op == "add_row" and at is None and o.get("after") is None and hasattr(w, "_cells"):      # it would have gone in above the first total
                 rows = XE._values_by_row(w)
                 first = next((r for r in sorted(rows) if XE._is_total(w, r, rows[r])), max(rows, default=0) + 1) - self.out.get(id(w), 0)
+            elif isinstance(said, str) and said.strip() and not first and hasattr(w, "_cells"):      # row "Lamp": the line called so, and nothing above it, was meant
+                first = next((r for r, row in sorted(XE._values_by_row(w).items()) if said.strip().casefold() in [str(v).strip().casefold() for v in row.values()]), 0) - self.out.get(id(w), 0)
             key = w if w == "" else id(w)
             self.off[key] = min(max(1, first), self.off.get(key, 1 << 30))
 
