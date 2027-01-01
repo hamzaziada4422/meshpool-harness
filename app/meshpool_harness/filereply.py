@@ -1101,6 +1101,9 @@ def spelled(groups: list) -> list[str]:
 _LATE = {True: (", because it is a large workbook and the time for it ran out", " لأن الملف كبير وانتهى الوقت المخصص لذلك", ", car le classeur est grand et le temps prévu est écoulé"),
          False: (", because the time for it ran out", " لأن الوقت المخصص لذلك انتهى", ", car le temps prévu est écoulé")}
 _REST_OK = (" No fault was found in the rest.", " ولم يُعثر على خطأ في بقية ما فُحص.", " Aucune erreur n'a été trouvée dans le reste.")
+# after a check that was cut: no word on a rest that nobody looked at to the end, only what was looked at
+_LOOKED_AT = (" What was looked at: whether it opens, its totals and its error values.", " ما فُحص هو: هل يُفتح الملف، ومجاميعه، وقيم الخطأ فيه.",
+              " Ce qui a été regardé : s'il s'ouvre, ses totaux et ses valeurs d'erreur.")
 
 
 def _in_part(unchecked: str) -> str:
@@ -1136,7 +1139,7 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
         for k in dict.fromkeys(k for k in kinds if k):
             if k == "calc" and re.search(r"(?i)\bnot (?:be )?recalculat|n['’]t (?:be )?recalculat|تعذّ?ر[^.\n]{0,20}حساب|pas pu (?:être )?recalcul", said):
                 continue
-            ok = "" if fails or any(x.get("level") != "question" for x in f.get("points") or []) else _REST_OK[i]
+            ok = "" if k == "late all" or fails or any(x.get("level") != "question" for x in f.get("points") or []) else (_LOOKED_AT if k == "late" else _REST_OK)[i]
             line = _SAY[k][i].format(f=name, at="; ".join(dict.fromkeys(where.get(k, []))), ok=ok, why=_LATE[bool(f.get("large"))][i])
             if line not in said:
                 out.append(line)

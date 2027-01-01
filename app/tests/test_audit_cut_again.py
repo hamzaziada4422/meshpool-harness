@@ -110,3 +110,13 @@ def test_the_answer_and_its_line_say_the_same_of_a_check_that_was_cut(size, larg
         assert CK.footer("", CK.summary("in-part"))[0] == "Checked · all good"
     finally:
         CK.end("in-part")
+
+
+def test_after_a_cut_the_answer_says_only_what_was_looked_at():
+    """"No fault was found in the rest" stood right above the line that named three #DIV/0!."""
+    from meshpool_harness.filereply import problems
+    for what, looked in ((OF.LATE, True), (OF.OVER, False)):
+        for lang, rest, at in (("en", "No fault", "What was looked at: whether it opens, its totals and its error values."), ("ar", "ولم يُعثر", "ما فُحص هو"), ("fr", "Aucune erreur", "Ce qui a été regardé")):
+            said = problems({"files": [{"file": "plan.xlsx", "unchecked": [what], "fails": [], "points": []}]}, lang)
+            assert rest not in said and (at in said) is looked, said
+    assert "No fault was found in the rest." in problems({"files": [{"file": "plan.xlsx", "unchecked": [OF.LARGE], "fails": [], "points": []}]})      # that look was made to its end
