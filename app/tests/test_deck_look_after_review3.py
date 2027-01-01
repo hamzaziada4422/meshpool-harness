@@ -2,7 +2,7 @@
 import pytest
 from pptx.oxml.ns import qn
 
-from deck_look import charts, named, opened, save
+from deck_look import bar_hues, charts, named, opened, save
 import deck as D
 from deck import MAIN, Deck
 
@@ -54,8 +54,8 @@ def test_the_last_bar_of_a_marked_group_has_the_accent(tmp_path):
     """Of three years the oldest had it, and on a dark ground the newest was nearly white."""
     slide, _ = _made(tmp_path, lambda p, box: p.bars(box, ["Leeds", "Hull", "York"], {"2024": [4, 5, 2], "2025": [4.1, 5, 2.2], "2026": [3.2, 5.6, 2.4]}, title="Sales, EUR m", mark=["Leeds"]))
     chart = charts(slide)[0]
-    hues = [s.points[0].format.fill.fore_color for s in chart.plots[0].series]
-    assert hues[-1].theme_color == MAIN and len({(h.theme_color, round(h.brightness, 2)) for h in hues}) == 3
+    hues = [bar_hues(s)[0] for s in chart.plots[0].series]
+    assert hues[-1][0] == MAIN and len(set(hues)) == 3
 
 
 def test_a_bridge_with_arabic_names_in_an_english_deck_has_no_plus_behind_its_figure(tmp_path):

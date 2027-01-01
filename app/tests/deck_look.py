@@ -304,3 +304,9 @@ def outlined(ser, j=None):
 
 def opened(path):
     return Presentation(str(path))
+
+
+def bar_hues(series):
+    """The colour each bar of a series is seen in, (theme colour, brightness): its own, or else that of its series, which the legend shows."""
+    own = {int(p.find(qn("c:idx")).get("val")) for p in series._element.iterfind(qn("c:dPt"))}
+    return [(c.theme_color, round(c.brightness, 2)) for j in range(len(series.values)) for c in [(series.points[j] if j in own else series).format.fill.fore_color]]

@@ -5,7 +5,7 @@ import re
 import pytest
 from pptx.oxml.ns import qn
 
-from deck_look import D, charts, contrast, faint, items, named, opened, plain, save, saying, tables
+from deck_look import D, bar_hues, charts, contrast, faint, items, named, opened, plain, save, saying, tables
 
 Deck = D.Deck
 YEARS = ["2022", "2023", "2024", "2025"]
@@ -136,9 +136,9 @@ def test_the_number_of_one_part_stands_at_that_part_and_its_series_alone_is_loud
     ch, = charts(slide)
     dots = named(slide, "Mark")
     assert faults == [] and [d.text for d in dots] == ["1", "2"]
-    loud = {s.name: {c.get("val") for q in s._element.findall(qn("c:dPt")) for c in q.iter(qn("a:schemeClr"))} for s in ch.plots[0].series}
-    assert loud == {"Rent": {"accent1"}, "Pay": set(), "Fuel": set()}                              # the two marked parts have the accent, and all others step back to grey
-    assert not {s.format.fill.fore_color.theme_color for s in ch.plots[0].series} & {D.MAIN, D.DARK}
+    loud = {s.name: [hue in (D.MAIN, D.DARK) for hue, _ in bar_hues(s)] for s in ch.plots[0].series}
+    assert loud == {"Rent": [False, False, True, True], "Pay": [False] * 4, "Fuel": [False] * 4}                # the two marked parts have the accent, and all others step back to grey
+    assert {bar_hues(s)[j] for s in ch.plots[0].series for j in (2, 3) if s.name == "Rent"} == {(D.MAIN, 0)}
     frame, = named(slide, "Chart")
     if stacked:                                              # Rent is the lowest part of its column
         assert all(d.my > frame.y + 0.5 * frame.h for d in dots)
