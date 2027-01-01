@@ -831,6 +831,11 @@ def _ver_meets(inst: str, op: str, want: str) -> bool:
     return True
 
 
+# Packages imported under another name. One that is not installed yet cannot be asked for it.
+_IMPORTED_AS = {"pillow": "pil", "pyyaml": "yaml", "opencv_python_headless": "cv2", "pymupdf": "fitz", "pywinpty": "winpty",
+                "beautifulsoup4": "bs4"}
+
+
 def _req_exempt(info: dict, stage: Path, packages: bool | str | Path) -> str:
     """The package name if this failure is caused by a missing or old package named in the release's requirements,
     else "". Never exempts meshpool_harness, engines, or syntax errors."""
@@ -853,7 +858,8 @@ def _req_exempt(info: dict, stage: Path, packages: bool | str | Path) -> str:
     import importlib.metadata as meta
     by_key = {}
     for dist, specs in reqs:
-        for key in (_norm_pkg(dist), dist.split(".", 1)[0].lower(), _norm_pkg(dist).removeprefix("python_")):
+        norm = _norm_pkg(dist)
+        for key in (norm, dist.split(".", 1)[0].lower(), norm.removeprefix("python_"), _IMPORTED_AS.get(norm)):
             if key:
                 by_key.setdefault(key, (dist, specs))
     hit = by_key.get(_norm_pkg(blame))

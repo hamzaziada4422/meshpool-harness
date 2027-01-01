@@ -62,7 +62,7 @@ class _Resp:
 def _setup_mac(monkeypatch, tmp_path, tag="v0.2.0", newest=None):
     apps = tmp_path / "Applications"
     old = apps / "Meshpool.app"
-    (old / "Contents").mkdir(parents=True)
+    old.mkdir(parents=True)
     (old / "v").write_text("old", encoding="utf-8")
     payload = b"dmg bytes"
     sha = hashlib.sha256(payload).hexdigest()
@@ -79,7 +79,7 @@ def _setup_mac(monkeypatch, tmp_path, tag="v0.2.0", newest=None):
     def stage_mac(dmg, v, b, work):
         root = apps / f".Meshpool-update-{v['tag'].lstrip('v')}"
         staged = root / "Meshpool.app"
-        (staged / "Contents").mkdir(parents=True, exist_ok=True)
+        staged.mkdir(parents=True, exist_ok=True)
         (staged / "v").write_text("new", encoding="utf-8")
         return {"staged": str(staged), "stage_root": str(root), "needs_admin": False, "bundle": str(b)}
 
@@ -338,7 +338,7 @@ def test_desktop_server_writes_start_sign_and_cleans_previous_bundle(monkeypatch
     apps = tmp_path / "Applications"
     bundle = apps / "Meshpool.app"
     bak = apps / "Meshpool.app.previous"
-    (bundle / "Contents").mkdir(parents=True)
+    bundle.mkdir(parents=True)
     bak.mkdir(parents=True)
     monkeypatch.setattr(AU, "mac_bundle", lambda: bundle)
 

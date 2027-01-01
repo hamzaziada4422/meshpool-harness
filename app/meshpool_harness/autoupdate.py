@@ -27,6 +27,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -156,12 +157,12 @@ def cleanup_previous() -> bool:
     if _helper_active():
         return False
     b = mac_bundle()
-    if b is None or not (b / "Contents").is_dir():        # any folder may be called x.app: what is beside it is not ours
+    if b is None:
         return False
     if _RUNS_FROM and _folder_id(b) != _RUNS_FROM:
         return False                                      # another app is in this one's place: .previous is this copy
     bak = b.with_name(b.name + ".previous")
-    if not bak.exists():
+    if not bak.exists() or _RUNS_FROM and _folder_id(bak) == _RUNS_FROM:       # looked at last: install.sh may change them
         return False
     shutil.rmtree(bak, ignore_errors=True)
     return not bak.exists()
@@ -610,7 +611,9 @@ def _run(cmd: list, timeout: int = 900) -> subprocess.CompletedProcess:
 
 
 def mac_bundle() -> Path | None:
-    """The Meshpool.app this copy runs from (the folder ending in .app above the app code)."""
+    """The Meshpool.app this copy runs from (the folder ending in .app above the app code), on a Mac."""
+    if sys.platform != "darwin":                          # any folder may have such a name
+        return None
     for p in U.APP.parents:
         if p.suffix == ".app":
             return p

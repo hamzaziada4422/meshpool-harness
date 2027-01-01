@@ -339,3 +339,15 @@ def test_a_package_that_is_there_and_new_enough_excuses_nothing(tmp_path, line, 
     req.write_text(line + "\n", encoding="utf-8")
     info = {"kind": "ModuleNotFoundError", "blame": "pytest"}
     assert bool(U._req_exempt(info, tmp_path, req)) is excused
+
+
+@pytest.mark.parametrize("line, part, excused", [("Pillow>=9999", "PIL", True), ("PyYAML>=9999", "yaml", True),
+                                                 ("opencv-python-headless>=9999", "cv2", True), ("Pillow>=9999", "yaml", False)])
+def test_a_package_that_is_imported_under_another_name_is_known(monkeypatch, tmp_path, line, part, excused):
+    """Pillow is imported as PIL. Before it is installed the computer cannot tell which package brings PIL."""
+    import importlib.metadata as meta
+    monkeypatch.setattr(meta, "packages_distributions", dict)
+    req = tmp_path / "requirements-cli.txt"
+    req.write_text(line + "\n", encoding="utf-8")
+    info = {"kind": "ModuleNotFoundError", "blame": part}
+    assert bool(U._req_exempt(info, tmp_path, req)) is excused

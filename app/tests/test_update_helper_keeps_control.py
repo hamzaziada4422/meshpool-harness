@@ -394,21 +394,38 @@ def test_a_copy_that_was_moved_aside_does_not_remove_itself(monkeypatch, tmp_pat
     monkeypatch.setattr(AU, "mac_bundle", lambda: bundle)
     monkeypatch.setattr(AU, "_RUNS_FROM", AU._folder_id(bundle))
     bundle.rename(bak)
-    (tmp_path / "Meshpool.app" / "Contents").mkdir(parents=True)         # the newer one
+    (tmp_path / "Meshpool.app").mkdir()                                  # the newer one
     assert AU.cleanup_previous() is False and bak.is_dir()
     monkeypatch.setattr(AU, "_RUNS_FROM", AU._folder_id(bundle))         # the newer one starts: now it may go
     assert AU.cleanup_previous() is True and not bak.exists()
 
 
-def test_only_a_mac_app_is_removed_as_the_old_copy(monkeypatch, tmp_path):
-    """On Linux the app's folder may lie in a folder whose name ends in .app, with something else beside it."""
-    bundle, other = tmp_path / "work.app", tmp_path / "work.app.previous"
+def test_only_a_mac_has_an_app_to_look_after(monkeypatch, tmp_path):
+    """On Linux the app may lie in a folder whose name ends in .app: what is beside it is not an old copy."""
+    monkeypatch.setattr(U, "APP", tmp_path / "work.app" / "meshpool" / "app")
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert AU.mac_bundle() is None
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert AU.mac_bundle() == tmp_path / "work.app"
+
+
+def test_the_old_copy_is_kept_when_it_is_the_running_app(monkeypatch, tmp_path):
+    """install.sh may change the two just as the clean-up begins: the folder to remove is looked at last."""
+    bundle, bak = tmp_path / "Meshpool.app", tmp_path / "Meshpool.app.previous"
     bundle.mkdir()
-    other.mkdir()
-    (other / "notes.txt").write_text("mine", encoding="utf-8")
-    monkeypatch.setattr(AU, "mac_bundle", lambda: bundle)
-    monkeypatch.setattr(AU, "_RUNS_FROM", AU._folder_id(bundle))
-    assert AU.cleanup_previous() is False and (other / "notes.txt").is_file()
+    runs, look = AU._folder_id(bundle), AU._folder_id
+
+    def swap_after_the_look(p):
+        got = look(p)
+        if p == bundle and not bak.exists():
+            bundle.rename(bak)
+            bundle.mkdir()
+        return got
+    monkeypatch.setattr(U, "APP", bundle / "Contents" / "Resources" / "app")
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(AU, "_RUNS_FROM", runs)
+    monkeypatch.setattr(AU, "_folder_id", swap_after_the_look)
+    assert AU.cleanup_previous() is False and bak.is_dir()
 
 
 def test_a_download_that_is_already_here_needs_no_room_for_a_second_one(monkeypatch, tmp_path):

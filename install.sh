@@ -167,6 +167,7 @@ app_mac() {
     mkdir -p "$DEST"
     say "  ${DIM}No admin rights for /Applications, installing to ~/Applications instead.${OFF}"
   fi
+  [ -w "$DEST" ] || die "You may not write to $DEST, so nothing was installed. Change that in Finder with Get Info, then run this again."
   # A new install is meshpool.app. One that is there already keeps its name and place (Meshpool.app): the terminal
   # command and scheduled tasks point into it, and on a case-sensitive disk a new name would leave them behind.
   APP="$(ls -1 "$DEST" 2>/dev/null | grep -ix 'meshpool.app' | head -1)"

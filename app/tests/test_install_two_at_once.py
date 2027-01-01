@@ -54,6 +54,20 @@ def test_the_app_that_was_there_is_kept_and_the_way_back_works(tmp_path, shell):
 
 
 @needs_sh
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root may write everywhere")
+def test_a_folder_that_cannot_be_written_is_not_called_another_install(tmp_path):
+    env, apps, _ = _setup_mac_env(tmp_path, ditto_body=COPY)
+    app = _make_existing_app(apps, "Meshpool.app")
+    apps.chmod(0o555)
+    try:
+        code, out = _run(env)
+    finally:
+        apps.chmod(0o755)
+    assert code != 0 and "Another install" not in out and "may not write" in out, out
+    assert _version(app) == "old-version"
+
+
+@needs_sh
 def test_the_app_removes_the_kept_copy_once_it_has_started(tmp_path, monkeypatch):
     from meshpool_harness import autoupdate as AU
     env, apps, _ = _setup_mac_env(tmp_path, ditto_body=COPY)

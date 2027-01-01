@@ -283,7 +283,9 @@ def test_the_updater_takes_meshpool_app_from_the_image_and_keeps_the_installed_n
     apps = tmp_path / "Applications"
     cur = _bundle(apps / installed, "0.0.22")
     monkeypatch.setattr(U, "APP", cur / "Contents" / "Resources" / "app")
-    assert AU.mac_bundle() == cur
+    with monkeypatch.context() as mac:
+        mac.setattr(sys, "platform", "darwin")
+        assert AU.mac_bundle() == cur
     image = tmp_path / "image"
 
     def run(cmd, timeout=900):
