@@ -67,12 +67,14 @@ def memory_forget(text: str) -> str:
 def schedule_task(prompt: str, when: str, name: str = "", time: str = "09:00", day: str = "mon", at: str = "",
                   minutes: int = 60, folder: str = "", mode: str = "", only_on_change: bool = False,
                   cron: str = "") -> str:
-    if not mode:                                     # a task made in a Code chat runs in Code mode
+    if not mode:                                     # a task runs as a chat of the tab it was asked in
         mode = "code" if os.environ.get("MH_CHAT_KIND") == "code" else "cowork"
         try:
             from meshpool_harness.ui.agent_api import read_meta
-            if _chat() and read_meta(_chat()).get("kind") == "code":
-                mode = "code"
+            from meshpool_harness.ui.hub import is_code_session
+            m = read_meta(_chat()) if _chat() else {}
+            if m.get("kind") == "code":              # one of the Chat tab that has a folder is of that kind too: it stays there
+                mode = "code" if is_code_session(m) else "cowork"
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "agent.assistant_mcp_server.schedule_task")
     t = A.add_task(name, prompt, when, time, day, at, minutes, folder or _project(),
