@@ -90,6 +90,22 @@ def left_alone(cut: list | None) -> str:
 
 
 def _slide_put(pp, a: int, b: int, new: str) -> None:
+    from lxml.etree import tostring
+    looks, pos = [], 0
+    for r in pp.runs:
+        t = r.text[max(0, a - pos):max(0, b - pos)]
+        pos += len(r.text)
+        if t:
+            look = b"" if r._r.rPr is None else tostring(r._r.rPr)
+            looks.append((look, b"hlinkClick" in look, t))
+    parts = [(0, b - a, new)]
+    if len(looks) > 1 and new and "**" not in new:
+        parts = WT.pieces("".join(x[2] for x in looks), new, [x[:2] for x in looks for _ in x[2]])
+    for i, j, text in reversed(parts):
+        _slide_write(pp, a + i, a + j, text)
+
+
+def _slide_write(pp, a: int, b: int, new: str) -> None:
     pos, first = 0, True
     for r in list(pp.runs):
         t = r.text

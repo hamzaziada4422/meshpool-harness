@@ -293,7 +293,75 @@ def drop_run(r) -> None:
         box.getparent().remove(box)
 
 
+# a word or a whole figure (9:00, 12.5, 4/5/2027, O'Brien, with the marks over its letters), a blank, or one sign
+_PIECE = re.compile(r"\s|(?:[\w\u0300-\u036f\u0640\u064b-\u065f\u0670\u200b-\u200f]|(?<=\w)[.,:/'\u2019\u066b\u066c\-\u2010-\u2013](?=\w))+|.", re.S)
+
+
+def pieces(old: str, new: str, looks: list) -> list[tuple[int, int, str]]:
+    """What to write where, so that `old` reads `new` and the words both have keep their own look: a letter sent "again with
+    another date" lost its bold date, or went bold from end to end. looks: of each character of `old`, (its look, whether it
+    is in a link). Whole words only. New words take the look of those they stand for, most of them; words put in between
+    take that of the word they lean on."""
+    from difflib import SequenceMatcher
+    a, b, n = _PIECE.findall(old), _PIECE.findall(new), 0
+    if not any(t[0].isalnum() for t in {*a} & {*b}):
+        return [(0, len(old), new)]                        # no word in common: in the look of its first letter
+    while n < min(len(a), len(b)) and a[n] == b[n]:
+        n += 1
+    e = 0
+    while e < min(len(a), len(b)) - n and a[-1 - e] == b[-1 - e]:
+        e += 1
+    x, y = a[n:len(a) - e], b[n:len(b) - e]
+    def kind(t):
+        return t if not t[0].isalnum() else any(ch.isdigit() for ch in t)
+    ops = [("replace", 0, len(x), 0, len(y))]
+    if list(map(kind, x)) == list(map(kind, y)):           # Monday 4 May, 9:00 to Friday 8 June, 10:00: word for word
+        ops = [("replace", i, i + 1, i, i + 1) for i in range(len(x)) if x[i] != y[i]]
+    elif max(len(x), len(y)) < 1000:
+        m = SequenceMatcher(None, x, y, autojunk=False)
+        same = a[:n] + a[len(a) - e:] + [t for k in m.get_matching_blocks() for t in x[k.a:k.a + k.size]]
+        if 2 * sum(not t.isspace() for t in same) > max(sum(not t.isspace() for t in z) for z in (a, b)):       # the same sentence, changed
+            ops = [o for o in m.get_opcodes() if o[0] != "equal"]
+    at, out = [0], []                                      # where each piece begins; the changes
+    for t in a:
+        at.append(at[-1] + len(t))
+    for _, i, j, k, m in ops:
+        i, j, text = at[n + i], at[n + j], "".join(y[k:m])
+        if i < j and text:
+            of = [look for look, _ in looks[i:j]]
+            first = i + of.index(max(dict.fromkeys(of), key=of.count))
+            out += [(i, first, "")] * (first > i) + [(first, j, text)]
+        elif i < j:                                        # "**Monday 4 May** from" without " 4 May": the plain blank stays, not the bold one
+            back = i > 0 and old[i - 1] == old[j - 1] and old[j - 1].isspace() and looks[i - 1] == looks[j - 2] != looks[j - 1]
+            out.append((i - back, j - back, ""))
+        elif text:                                         # put in between: " morning" leans on what is before it, "all of " on what follows
+            back = i == len(old) or i > 0 and (text[0].isspace() or not text[-1].isspace())
+            if 0 < i < len(old) and looks[i - back][1] and not looks[i - (not back)][1]:
+                back = not back                            # not into a link
+            out.append((i - 1, i, old[i - 1] + text) if back else (i, i + 1, text + old[i]))
+    return out
+
+
 def put(p, a: int, b: int, new: str) -> None:
+    """Write `new` over the characters [a, b). What stays the same keeps its look (pieces); the rest is written in the look of
+    what was there. **Bold** in it is made bold, and then all of it is in the look of the first character."""
+    from docx.oxml.ns import qn
+    from lxml.etree import tostring
+    looks, pos = [], 0
+    for r in runs(p):
+        t = run_text(r)
+        if t and pos < b and pos + len(t) > a:
+            rpr, link = r.find(qn("w:rPr")), next(r.iterancestors(qn("w:hyperlink")), None)
+            looks.append(((b"" if rpr is None else tostring(rpr), link), link is not None, t[max(0, a - pos):b - pos]))
+        pos += len(t)
+    parts = [(0, b - a, new)]
+    if len(looks) > 1 and new and "**" not in new:
+        parts = pieces("".join(x[2] for x in looks), new, [x[:2] for x in looks for _ in x[2]])
+    for i, j, text in reversed(parts):
+        _write(p, a + i, a + j, text)
+
+
+def _write(p, a: int, b: int, new: str) -> None:
     """Write `new` over the characters [a, b), in the look of the first of them. **Bold** in it is made bold."""
     from meshpool_harness import mdblocks as M
     pos = 0
