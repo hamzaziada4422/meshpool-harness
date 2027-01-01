@@ -292,3 +292,45 @@ def test_a_file_saved_in_excel_since_gets_a_new_copy_and_rows_of_the_original_ar
     S.read_document(str(f))
     assert not S.edit_office_file(str(f), cell("B5", 2000))[1]
     assert copies(shared) == {"Budget 2027 (edited).xlsx": (6100, 1900), "Budget 2027 (edited) (2).xlsx": (6100, 2000)}
+
+
+# ---- the terminal and an outside agent ---------------------------------------------------------------------------------------
+def test_a_message_to_an_outside_agent_waits_for_no_servers_of_meshpool(shared, monkeypatch):
+    import io
+    import time
+
+    from meshpool_harness import chats
+    from meshpool_harness.agent import core
+    from meshpool_harness.agent import tui as T
+    from meshpool_harness.ui import agent_api as A
+    for holder in (core, A, chats):
+        monkeypatch.setattr(holder, "SESSIONS", shared.parent / "home" / "runs" / "sessions")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "sk-test-key-123456")
+    monkeypatch.setenv("MH_MCP_START_S", "-3")                        # the wait ends after 2 seconds here, after 65 in use
+    buddy = {"id": "buddy", "name": "Buddy", "type": "acp", "mode": "code", "command": sys.executable, "available": True, "ready": True}
+    real, started = A.HR.get, []
+    monkeypatch.setattr(A.HR, "get", lambda hid, *a, **k: dict(buddy) if hid == "buddy" else real(hid, *a, **k))
+
+    def servers(self):
+        time.sleep(0.5)
+        started.append(self.harness["type"])
+    monkeypatch.setattr(A.Session, "_start_mcp_servers", servers)
+    s = A.Session(str(shared), harness="buddy")
+    front = T.TermFrontend(s, T.Terminal(print_mode=False, out=io.StringIO(), interactive=False))
+
+    def waited() -> float:
+        t = time.monotonic()
+        front.wait_ready()
+        return time.monotonic() - t
+    try:
+        assert s.harness["type"] == "acp" and waited() < 0.3
+        s.switch_harness(A.HR.own_for("code"))
+        assert waited() < 1.9 and len(started) == 1                  # meshpool's own agent waits until its servers are there
+        s.switch_harness("buddy")
+        assert waited() < 0.3
+        s.switch_harness(A.HR.own_for("code"))
+        waited()
+        assert len(started) == 2
+    finally:
+        s.close()
+        A.LIVE.clear()

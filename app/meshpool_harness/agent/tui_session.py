@@ -158,9 +158,10 @@ class TermFrontend:
 
     # -- turns
     def wait_ready(self):
-        """The first message waits for the MCP servers (with a spinner while they start)."""
+        """The first message waits for the MCP servers (with a spinner while they start). An outside agent (Codex, Pi, one
+        of your own) starts its servers itself and never says so here: each message to one waited 65 seconds."""
         s = self.s
-        if s._mcp_ready.is_set():
+        if s._mcp_ready.is_set() or s.harness.get("type") in ("acp", "pi"):
             return
         if not self.headless:
             self.term.spin.start("Starting MCP servers")
