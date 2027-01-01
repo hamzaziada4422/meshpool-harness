@@ -657,7 +657,8 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
         still = max(still, 1)
     # the look itself could not be made (the pages could not be drawn, the browser did not start, the page froze):
     # nothing was checked, and the footer says so instead of "all good" (LibreOffice failing on a Mac, 0.0.23)
-    skipped = 1 if not at and _LOOK_NOT_RUN.search(look) else 0
+    no_look = not at and bool(_LOOK_NOT_RUN.search(look))
+    skipped = 1 if no_look else 0
     m = re.search(r"\b(?:One thing to look at|Things to look at):\s*(.+?)(?:\.\s|\.$|$)", cline, re.S)
     if m:
         still += len([x for x in m.group(1).split("; ") if x.strip()]) if m.group(0).startswith("Things") else 1
@@ -671,7 +672,7 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
         point = _brief(named[0]) if still == 1 and len(named) == 1 else ""
         bits.append(f"{still} to look at" + (f": {point}" if point else ""))
     if skipped:
-        ran = bool(re.match(r"Checked\b", cline)) or bool(look and not skipped)
+        ran = bool(re.match(r"Checked\b", cline)) or bool(look and not no_look)
         if not ran and not bits:                       # nothing was checked at all: never "Checked ..."
             return "Not checked", full
         bits.append(f"{skipped} not checked")
