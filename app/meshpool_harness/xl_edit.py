@@ -824,6 +824,7 @@ def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=(), 
     from meshpool_harness.xl_below import sums_table
     from meshpool_harness.xl_ends import leave_out
     from meshpool_harness.xl_latest import show_latest
+    from meshpool_harness.xl_whole import CLOSED
     figure = any(isinstance(v, (int, float)) and not isinstance(v, bool) or isinstance(v, str) and not R._is_formula(v) and reads_as_figure(v) for v in values)
     own_total = sums_table(ws, tab, area, values) if tab else is_total_line(ws, values) or any(
         R._is_formula(v) and any(r2 and r2 > r1 >= area.first and c1 == c2 == get_column_letter(area.c0 + j)
@@ -873,7 +874,7 @@ def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=(), 
     shown = show_latest(ws, latest, at)
     if area.over and not tab and figure and not _counts(ws, area.over, at):
         missed.append(f"the total in row {area.over} does not count it (if it should, put it in a row inserted above that total)")
-    if not tab and figure and not missed:
+    if not tab and figure and not [m for m in missed if not m.endswith(CLOSED)]:
         missed += leave_out(ws, filled, area, at, 1 + more if shift else 0)
     missed += [f"{k} ({v}) still shows the earlier line, not the new one" for k, v in first if not any(m.startswith(f"{k} ") for m in missed)]
     return ("; ".join([f"row {at}{text}"] + said + missed + shown), at,

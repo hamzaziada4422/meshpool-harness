@@ -70,6 +70,9 @@ def _labels(ws, first: int, last: int, span) -> dict:
     return out
 
 
+CLOSED = "the new line too: that is wrong where they are about a closed period, such as one year"
+
+
 def in_one_block(ws, first: int, last: int, span, values, coming) -> int:
     """How many of the lines to come go into the same block as the new line `values`, where the last line reads only its own block."""
     starts = {a.first for c in span for a in _areas(_text(ws, last, c), ws.title)[1] if a is not None and a.last == last and a.first > first}
@@ -125,8 +128,13 @@ class Inside:
                 same.setdefault((a.first, a.cols), {}).setdefault(r, set()).add(i)
 
     def said(self, last: int, new: int) -> list[str]:
-        """The cells that were left because nobody can tell, a column at a time."""
+        """The cells that were left because nobody can tell, a column at a time, and the columns whose lines take the new one in."""
         out, by = [], {}
+        longer = sorted({c for r, c in self.whole if r <= last})
+        if longer:
+            at = {c: [r for r, k in self.whole if k == c and r <= last] for c in longer}
+            out.append(", ".join(f"{L}{min(at[c])}:{L}{max(at[c])}" for c in longer[:4] if (L := R.name_of("col", c)))
+                       + (f" and {len(longer) - 4} more columns" if len(longer) > 4 else "") + f" now read {CLOSED}")
         for r, c in sorted(self.open, key=lambda k: (k[1], k[0])):
             runs = by.setdefault(c, [])
             if runs and runs[-1][1] == r - 1:

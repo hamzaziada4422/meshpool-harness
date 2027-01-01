@@ -135,3 +135,12 @@ def test_one_formula_alone_is_left_and_named_with_its_old_range(line, formula, t
     msg, _, f, _ = edit({"op": "add_row", "sheet": "M", "values": ["Apr 26", 7]})
     assert f["M", f"C{line}"] == formula and f"C{line} ({formula}) still ends on row 4" in words(msg), msg
     assert not total or f["M", "B6"] == "=SUM(B2:B5)"
+
+
+@pytest.mark.parametrize("formula, told", [("=B{r}/SUM($B$2:$B${e})", True), ("=RANK(B{r},$B$2:$B${e})", True), ("=SUM($B$2:B{r})", False), ("=B{r}*2", False)])
+def test_the_reply_asks_whether_the_range_was_about_a_closed_period(formula, told):
+    """A share of 2026 in each line took January 2027 in, and the reply only showed the new range."""
+    shops(formula)
+    msg, _, _, _ = edit({"op": "add_row", "sheet": "M", "values": ["Aswan", 1000]}, {"op": "add_row", "sheet": "M", "values": ["Minya", 900]})
+    assert ("C2:C5 now read the new line too: that is wrong where they are about a closed period, such as one year" in words(msg)) == told, msg
+    assert told or "closed period" not in words(msg)
