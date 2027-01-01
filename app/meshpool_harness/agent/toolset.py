@@ -368,9 +368,10 @@ def _papers(root, asked: str, least: int = 2) -> bool:
 # my bank" point at none.
 _THIS = re.compile(r"\b(?:this|my|our) (?:\w+ )?$|(?<!\w)(?:هذا|هذه|هال) ?(?:ال)?$", re.I)
 _THESE = re.compile(r"\b(?:the|these|those|my|our|all|both) (?:\w+ )?$", re.I)
+_EACH = re.compile(r"\b(?:each|every|which) (?:\w+ )?$", re.I)
 _MODEL = re.compile(r"\bmodel\b|(?:نموذج|موديل)(?!\w)", re.I)
 _PAPERS = re.compile(r"\b(?:files|pdfs|docs)\b", re.I)
-_AR_PAPERS = re.compile(r"(?<!\w)[وفبك]?(?:ال|لل)(?:عقود|ملفات|مستندات|وثائق|تقارير|اتفاقيات|فواتير|ايجارات)(?!\w)")
+_AR_PAPERS = re.compile(r"(?<!\w)[وفبك]?(?:ال|لل)(?:عقود|عقدين|ملفات|ملفين|مستندات|وثائق|تقارير|اتفاقيات|فواتير|ايجارات)(?!\w)")
 
 
 def _pointed(t: str, rxs: list, how, many: bool = False) -> bool:
@@ -391,7 +392,7 @@ def _about(root, asked: str) -> set:
                 out.add("study")
         except (OSError, TypeError):
             pass
-    if (_AR_PAPERS.search(t) or _pointed(t, [_PAPERS, *_RX["document"]], _THESE, many=True)) and _papers(root, asked):
+    if (_AR_PAPERS.search(t) or _pointed(t, [_PAPERS, *_RX["document"]], _THESE, many=True) or _pointed(t, [_PAPERS, *_RX["document"]], _EACH)) and _papers(root, asked):
         out.add("grid")
     return out
 

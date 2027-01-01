@@ -233,7 +233,7 @@ def test_the_lookup_knows_what_people_call_a_case_and_a_source(tmp_path, words, 
     ("Compare the leases", {"document_grid", "document_tables"}), ("Extract the tables from the reports", {"document_tables"}), ("ما مدة الإخطار في العقود؟", {"document_grid"}),
     ("Give me a low and a high case for this model", {"excel_cases"}), ("How low can the price go before we lose money in model.xlsx?", {"excel_cases"}),
     ("Where does the 410 in budget.xlsx come from?", {"excel_trace"}),
-    ("What is the margin in our budget?", {"excel_trace"}), ("Which of my files mention a penalty?", {"document_grid"}), ("Do all the contracts have a break clause?", {"document_grid"})])
+    ("What is the margin in our budget?", {"excel_trace"}), ("Which of my files mention a penalty?", {"document_grid"}), ("What notice period does each contract have?", {"document_grid"}), ("Which contract ends first?", {"document_grid"}), ("قارن بين العقدين", {"document_grid"}), ("Do all the contracts have a break clause?", {"document_grid"})])
 def test_a_plain_question_about_files_that_are_there_has_the_tools_that_answer_it(tmp_path, text, tools):
     """Review of 1 Jan 2027: none of these messages listed the tool that was made for it."""
     (full := tmp_path / "full").mkdir()

@@ -309,6 +309,16 @@ def test_cells_written_with_write_cells_stay_too(tmp_path, monkeypatch, capsys):
     assert load_workbook(tmp_path / "Plan.xlsx")["Plan"]["F31"].value == "HELLO" and _rent(tmp_path / "Plan (2).xlsx") == 1300
 
 
+def test_an_edited_copy_keeps_its_change_too(tmp_path, monkeypatch, capsys):
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.chdir(tmp_path)
+    _book().save(tmp_path / "Plan.xlsx")
+    said, bad = S.edit_office_file(str(tmp_path / "Plan.xlsx"), [{"op": "set_cell", "sheet": "Plan", "cell": "F31", "value": "agreed"}], output="Final.xlsx")
+    assert not bad, said
+    _book(1300).save(tmp_path / "Final.xlsx")
+    assert load_workbook(tmp_path / "Final.xlsx")["Plan"]["F31"].value == "agreed" and (tmp_path / "Final (2).xlsx").exists() and "Final.xlsx was changed" in capsys.readouterr().out
+
+
 def test_a_title_with_the_words_of_the_mark_is_no_mark(tmp_path, monkeypatch):
     from openpyxl import Workbook
 

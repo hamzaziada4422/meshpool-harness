@@ -3758,9 +3758,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             if original is not None and p.read_bytes() != original:
                 from meshpool_harness.xl_refs import Refused
                 raise Refused("another program saved the file while this change was made, so nothing was written over it. Do the same once more")
-            if ext in (".xlsx", ".xlsm"):
-                _worked_on(part)
             shutil.copymode(p, part)                         # in place: the file keeps its permissions
+        if ext in (".xlsx", ".xlsm"):
+            _worked_on(part)
         mine = [part.read_bytes()] if ext in (".xlsx", ".xlsm") else []
         os.replace(part, out)
         if changes_ and out == p:
