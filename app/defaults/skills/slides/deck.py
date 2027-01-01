@@ -3895,7 +3895,7 @@ def _prose(text, comma=0, heads=(), lead=(), near=()):
     over = frozenset().union(*(h.words for h in (*heads, *lead)))
     spans = []
     for m in _SENTENCE.finditer(s):
-        if m.group().strip(" ") or not _SHORTENED.search(s[at:m.start()]):
+        if m.group().strip(" ") or not _SHORTENED.search(s[max(at, m.start() - 12):m.start()]):
             spans.append((at, m.start()))
             at = m.end()
     pieces = []

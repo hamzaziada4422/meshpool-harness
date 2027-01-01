@@ -752,7 +752,7 @@ def test_a_part_that_was_not_read_is_said_and_proves_nothing(home):
     assert len(facts) >= 2000 and sure and not why
 
 
-@pytest.mark.parametrize("letters", ["1234567890", " ", ",", "a", "1 ", "1,", "1 234 ", "(", "$"])
+@pytest.mark.parametrize("letters", ["1234567890", " ", ",", "a", "1 ", "1,", "1 234 ", "(", "$", "a. "])
 def test_no_reader_takes_time_by_the_square_of_a_cells_length(letters):
     from meshpool_harness import deck_trace as DT
     mod, text = DT.lib(), "x" + letters * (200_000 // len(letters)) + "1"
