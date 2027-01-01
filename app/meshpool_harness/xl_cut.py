@@ -189,7 +189,6 @@ def _aside(sheet: Sheet) -> tuple[str, str]:
 def _cut(sheet: Sheet, need: dict, beside: set, areas: _Areas, live: bool, results: bool) -> str:
     """The sheet with the needed cells alone. need: formulas that stay formulas; the others are what they show. live: every formula stays one, for a data table,
     which works a formula out again and again with other figures. results: the formulas keep the result they have, too."""
-    from meshpool_harness import xl_cells as XC
     p, (few, large) = sheet.p, areas.of(sheet.title)
     f_rx = re.compile(rf"\s*<{re.escape(p)}f(?:\s[^<>]*)?(?:/>|>([^<]*)</{re.escape(p)}f>)\s*")
     whole = any(r0 <= 1 and c0 <= 1 and r1 >= 1048576 and c1 >= _WIDE for r0, c0, r1, c1 in large)
@@ -240,7 +239,7 @@ def _cut(sheet: Sheet, need: dict, beside: set, areas: _Areas, live: bool, resul
             else:
                 cells.append(x[0])
         if cells:
-            out.append(f"<{p}row{m[1] or ''}{'' if said else f' r=' + chr(34) + str(r) + chr(34)}>{''.join(cells)}</{p}row>")
+            out.append(f"<{p}row{m[1] or ''}{'' if said else ' r=' + chr(34) + str(r) + chr(34)}>{''.join(cells)}</{p}row>")
     return before + "".join(out) + after
 
 
@@ -281,13 +280,14 @@ def _only(xml: str, keep) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ the results
-def work_out(path, before: bytes | None = None, notes: list | None = None, timeout: float = TIMEOUT, base: bytes | None = None, steps=None) -> tuple[set, str]:
+def work_out(path, before: bytes | None = None, notes: list | None = None, timeout: float = TIMEOUT, base: bytes | None = None, steps=None, mine: list | None = None) -> tuple[set, str]:
     """({(sheet, "B2")} of the cells of the workbook at `path` that still have no result, why). before: the workbook as it was; base: the same with everything at the
-    place it has now, empty when that isn't known; steps: what moved (xl_replay.Steps). `notes` gets the sentence about results that LibreOffice doesn't know how to work out and that kept their value."""
+    place it has now, empty when that isn't known; steps: what moved (xl_replay.Steps). mine: [the file as the change left it]; the results that are put in go into it, too. `notes` gets the sentence about results that LibreOffice doesn't know how to work out and that kept their value."""
     from meshpool_harness import fsio, office_runtime
     from meshpool_harness import xl_values as XV
     path = Path(path)
-    k = PK.Package(held := path.read_bytes())
+    held = mine[0] if mine else path.read_bytes()      # a later save of somebody else is seen when the results are written
+    k = PK.Package(held)
     sheets, need, beside = {}, {}, {}
     for s in k.sheets():
         if s["kind"] == "worksheet":
@@ -325,10 +325,12 @@ def work_out(path, before: bytes | None = None, notes: list | None = None, timeo
         new = k.bytes()
         if XV._open_elsewhere(path) or path.read_bytes() != held:    # somebody saved it while the results were worked out: theirs stays
             XV.known(path, "")
-            if notes is not None and path.read_bytes() != held:
+            if notes is not None and not mine and path.read_bytes() != held:
                 notes.append(f"Another program saved {path.name} right after this change was made, and that version was left as it is: look in it whether the change is still there.")
             return wanted, "another program has saved or opened the file since"
         fsio.atomic_write_bytes(path, new)
+        if mine:
+            mine[0] = new
     why = why or (left and "LibreOffice gave no result for them") or ""
     XV.known(path, why if left else "")
     return left, why

@@ -1718,7 +1718,7 @@ def rests_on(wb, changed: dict, names: set, other: bool = False, alone: bool = F
 
 
 # ------------------------------------------------------------------------------------------------ after the save
-def work_out(out, got: Carried, before: bytes, notes: list) -> tuple[set, str]:
+def work_out(out, got: Carried, before: bytes, notes: list, mine: list | None = None) -> tuple[set, str]:
     """The results that were taken out, worked out again, and those of formulas that never had one, as a script leaves them: ({(sheet, "B2")} still missing, why)."""
     from meshpool_harness import xl_cut
-    return xl_cut.work_out(out, before, notes, base=got.base, steps=got.steps)
+    return xl_cut.work_out(out, before, notes, base=got.base, steps=got.steps, mine=mine)

@@ -2464,6 +2464,20 @@ class _More:
             text = re.sub(rf"(?<![A-Z0-9$:])(\$?{R.name_of('col', n[3])}\$?{n[2]}(?![0-9:(])(?:\s*\*\s*[\d.]+)?\s*/\s*){was}(?![\d.^%])", lambda m, now=now: m[1] + str(now), text)
         return text
 
+    def left_out(self) -> None:
+        """The year to date as the first quarter and the quarter to date: when that quarter is full and the next month comes, no part of it holds the month."""
+        for k, (cell, _) in self.stays.items():
+            ln = next((g for g in self.group if cell.parent is g.ws and (cell.column if g.axis == "col" else cell.row) > g.last.pos), None)
+            x = self.b.cells.get(self._key(cell)) if ln is not None else None
+            for y in self.b.readers(x.key) if x is not None else ():
+                line, pos = (y.r, y.c) if ln.axis == "col" else (y.c, y.r)
+                head = _raw(getattr(ln.cell(ln.heads[0], pos), "value", None))
+                if y.sheet != ln.title or line not in ln.kinds or pos <= ln.last.pos or id(self.wb[y.sheet]._cells[y.r, y.c]) in {**self.reads, **self.ranges} or not isinstance(head, str):
+                    continue
+                if S.spans_named(head) and not _names_it([head], ln, ln.last) and not S.named(head):
+                    own = _raw(getattr(ln.cell(ln.heads[0], cell.column if ln.axis == "col" else cell.row), "value", None))
+                    raise Refused(f"{head!r} on {ln.title} adds up {own!r}, which is complete, so {ln.shown(ln.last)} would be in neither of them. Add a total for the quarter that begins first, and let {head!r} read it")
+
     def counted_off(self) -> bool:
         """=6-SUM(C7:H7) over ones and noughts: the periods that aren't flagged, out of as many as there are now."""
         done = False
@@ -2502,18 +2516,21 @@ class _More:
             if not year and not (isinstance(v, _dt.date) and v.year * 12 + v.month == was.end):
                 continue
             to = v + (now.end - was.end) // 12 if year else P.date_on(v, now.end - was.end)
-            readers = self.b.readers(x.key)
-            if not readers:
+            readers, shows = self.b.readers(x.key), v.strftime("%Y-%m-%d") if isinstance(v, _dt.date) else v
+            goes = to.strftime("%Y-%m-%d") if isinstance(to, _dt.date) else to
+            if not readers:                           # a year that stands over results as a word does
+                if any(k[0] == x.sheet and k[2] == x.c and abs(k[1] - x.r) <= 3 and not self.home(self.b.cells[k], self.group) for k in onward):
+                    self.told.append(f"{self.say(cell, self.label(cell))} still says {shows}, and nothing reads it: set it to {goes} if it stands for the end")
                 continue
             own = {y.key for y in self.b.after([x.key])}
             inside = [y for y in readers if self.home(y, self.group)]
             meets = [y for k in own & onward for y in [self.b.cells[k]] for got in [{w.key for w in self.b.reads(y)}] if got & ((own | {x.key}) - onward) and got & (onward - own)]
-            (first if meets and not inside else []).append((cell, v, to))
+            (first if meets and not inside else []).append((cell, shows, goes, to))
             if not (meets and not inside):
-                self.told.append(f"{self.say(cell, self.label(cell))} still says {_plainly(v, cell)}, so what it picks hasn't changed: set it to {_plainly(to, cell)} if it should be the new last period")
-        for cell, v, to in first:
+                self.told.append(f"{self.say(cell, self.label(cell))} still says {shows}, so what it picks hasn't changed: set it to {goes} if it should be the new last period")
+        for cell, shows, goes, to in first:
             cell.value, done = to, True
-            self.told.append(f"{self.say(cell, self.label(cell))} said {_plainly(v, cell)}, the old end, and says {_plainly(to, cell)} now, because results bring it together with figures of the new end")
+            self.told.append(f"{self.say(cell, self.label(cell))} said {shows}, the old end, and says {goes} now, because results bring it together with figures of the new end")
         return done
 
     def zeros(self) -> None:
@@ -3266,6 +3283,7 @@ def roll(wb, step: dict) -> list[str]:
     if run.counted_off():
         run.refresh()
         run.look(keys, step)
+    run.left_out()
     run.follow()
     if run.exits(list(before.values())[0], main.last):
         run.refresh()
@@ -3275,7 +3293,7 @@ def roll(wb, step: dict) -> list[str]:
     rolled = {ln.title: ln.shown(ln.last) for ln in run.group if any(id(ln.cell(ln.heads[0], c.pos)) in run.twin for c in ln.cols)}
     for t, was in titles.items() if rolled else ():
         if t not in rolled:
-            run.told.append(f"{t} still ends with {was}: it gets its next period when {main.title} has all of it")
+            run.told.append(f"{t} still ends with {was}, so {main.shown(main.last)} isn't in it")
     run.zeros()
     said = run.tell(rolled, out if rolled else [])
     if period:

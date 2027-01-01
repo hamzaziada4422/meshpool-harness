@@ -15,7 +15,7 @@ _CUR = rf"US\$|E£|[$€£¥₹₪₺]|(?:{_CODES})|ج\.م\.?|ر\.س\.?|د\.إ\.
 _NUM = r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+"
 _AMOUNT = re.compile(rf"(?P<open>\()?\s*(?P<s1>[-−+])?\s*(?P<cur>{_CUR})?\s*(?P<s2>[-−])?\s*(?P<num>{_NUM})\s*"
                      rf"(?P<tail>%|{_CUR})?\s*(?P<close>\))?")
-_EURO = re.compile(rf"\s*(?P<s>[-−])?\s*(?P<c1>€)?\s*(?P<n>\d{{1,3}}(?:\.\d{{3}})+,\d{{1,2}})\s*(?P<c2>€)?\s*")
+_EURO = re.compile(r"\s*(?P<s>[-−])?\s*(?P<c1>€)?\s*(?P<n>\d{1,3}(?:\.\d{3})+,\d{1,2})\s*(?P<c2>€)?\s*")
 _ISO = re.compile(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?)?")
 _DMY = re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})")
 _MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}

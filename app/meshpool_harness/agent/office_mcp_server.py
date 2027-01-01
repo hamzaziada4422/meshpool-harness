@@ -2795,12 +2795,12 @@ def _carry_into(original: bytes, wb, part, same_kind: bool = True, settled: bool
     return xl_carry.save(original, wb, part, settled=settled)
 
 
-def _work_out(out: Path, carried, original: bytes, notes: list) -> None:
+def _work_out(out: Path, carried, original: bytes, notes: list, mine: list | None = None) -> None:
     """The results that rest on the change are worked out again. Those that can't be are left out and worked out when the file is opened: `notes` gets the sentence."""
     from meshpool_harness import xl_carry
     from meshpool_harness import xl_cells as XC
     try:
-        left, why = xl_carry.work_out(out, carried, original, notes)
+        left, why = xl_carry.work_out(out, carried, original, notes, mine)
     except Exception as e:  # noqa: BLE001 - the turn's end fills them; the edit itself stands
         swallowed(e, "office.work_out")
         return
@@ -2809,6 +2809,13 @@ def _work_out(out: Path, carried, original: bytes, notes: list) -> None:
         where = f" ({XC.cells_text(left)})" if n <= 200 else ""
         notes.append(f"{n:,} formula result{'' if n == 1 else 's'} in {out.name}{where} {'is' if n == 1 else 'are'} left out, because {why}: "
                      f"Excel works {'it' if n == 1 else 'them'} out when the file is opened.")
+
+
+def _as_shown(cell) -> str:
+    """8% for 0.08 in a cell of percentages, the start of a text or a formula, otherwise the figure."""
+    from meshpool_harness import xl_habits as XH
+    v = cell.value
+    return f"{XH.shown(XH._tidy(v * 100))}%" if XH._num(v) and XH.percent(cell.number_format) else str(v)[:60] if not XH._num(v) else XH.shown(v)
 
 
 def _open_in(p: Path) -> tuple[str, str]:
@@ -3251,6 +3258,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     if any(n.kind == "left" for n in notes):
                         errors += XH.sentences(notes)
                         continue
+                    if old is not None and type(old) is type(cell.value) and old == cell.value:
+                        done += [f"{ws.title}!{o['cell']} holds {_as_shown(cell)} already, so nothing changed there", *XH.sentences(notes)]
+                        continue
                     v = cell.value                           # "75%" is .75 now, "2026-03-05" a date
                     key_ = _AL.key_at(p, ws.title, asked if before else str(o["cell"])) if old != v else None
                     if key_:                                 # a key assumption of a built DCF: its basis goes with it
@@ -3519,6 +3529,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 from meshpool_harness.xl_refs import Refused
                 raise Refused("another program saved the file while this change was made, so nothing was written over it. Do the same once more")
             shutil.copymode(p, part)                         # in place: the file keeps its permissions
+        mine = [part.read_bytes()] if ext in (".xlsx", ".xlsm") else []
         os.replace(part, out)
         if changes_ and out == p:
             from engines.sheets import assumption_log as _AL2
@@ -3538,13 +3549,15 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         # openpyxl saves formulas without their results: read back mid-turn, every formula looked blank (live Apple
         # DCF run, Dec 2026: the model read "Value per share [=dcf_per_share]" with no value and kept editing)
         try:
-            _work_out(out, carried, original, kept)
+            _work_out(out, carried, original, kept, mine)
         except Exception as _e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
             swallowed(_e, "edit_office_file.fill")
         # that was a recalculation: every error cell and broken formula. A large workbook isn't opened twice more for it
         scan = xl_light.scan(out, wb)
         scan = _workbook_scan(out) if scan is None else scan
         moved = _what_moved(original, out, carried, wb, operations)
+    if mine and out.exists() and out.read_bytes() != mine[0]:    # looked at last, just before the answer: until then a save of another program goes over the change
+        return f"Another program saved {out.name} right after this change was made, and that version was left as it is: look in it whether the change is still there, and make it once more if it isn't.", True
     what = ", ".join(lost)
     if busy:
         msg = (f"Did not change {busy_name}: it is open in {busy} (its lock file {lock} is next to it). Saved a copy "

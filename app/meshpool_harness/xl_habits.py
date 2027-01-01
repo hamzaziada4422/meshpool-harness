@@ -273,7 +273,7 @@ def _rate(ws, cell, v, like, fmt: str) -> tuple:
         if abs(v) >= 1:
             return got, Note("read", where, f"holds {shown(_tidy(got * 100))}%", f"since {'the cell shows' if percent(cell.number_format) else 'its row shows'} percentages (given: {shown(v)})")
         seen = [abs(x) for x in others if _num(x) and x]
-        if v and seen and abs(v) > 20 * max(seen) and abs(v) / 100 < 3 * max(seen):
+        if v and seen and abs(v) > 3 * max(seen) and abs(v) / 100 < 3 * max(seen):
             return v, Note("look", where, f"holds {shown(_tidy(v * 100))}%", f"if {shown(v)}% was meant, write \"{shown(v)}%\"")
         return v, None
     if fmt == "General" or "%" not in fmt and not _dated(fmt):
@@ -373,15 +373,15 @@ def _unit_of(ws, cell, like) -> tuple | None:
     own = W.format_unit(cell.number_format if cell.number_format != "General" or like is None else like.number_format)
     if own[0] and own[0][1] > 1:
         return (*own[0], cell.number_format)
-    plain = None
+    plain, row = None, {v for k in range(1, 12) for c in (cell.column - k, cell.column + k) if c > 0 for v in [_val(ws, cell.row, c)] if isinstance(v, str)}
     first = next((c for c in range(1, cell.column) if isinstance(_val(ws, cell.row, c), str)), 1)
     over = [v for r in range(cell.row - 1, max(0, cell.row - 200), -1) for c in dict.fromkeys((cell.column, first)) for v in [_val(ws, r, c)]]
     top = [_val(ws, r, c) for r in range(1, 7) for c in range(1, 13)]
     for t in [*_names_of(ws, cell), *over, *top]:
         u = _says(t.translate(_ALEF)) if isinstance(t, str) and not _formula(t) and len(t) < 200 else None
         if u and u[1] > 1:
-            return (*u, " ".join(t.split())[:60])
-        plain = plain or (u and (*u, " ".join(t.split())[:60]))
+            return plain if plain and plain[3] and plain[0] and u[0] not in (None, "", plain[0]) else (*u, " ".join(t.split())[:60])      # a salary in EGP on a sheet in USD k
+        plain = plain or (u and (*u, " ".join(t.split())[:60], t in row))
     return plain or None
 
 
@@ -494,7 +494,7 @@ def left_as_text(ws, cells: list) -> list:
 
 
 # ------------------------------------------------------------------------------------------------ headings
-def _heading(ws, cell, value):
+def _heading(ws, cell, value, like=None):
     """The period written the way the headings beside it, over it or in its own cell are written. None when there is nothing to change."""
     from engines.sheets import words as W
     from meshpool_harness import xl_periods as P
@@ -507,6 +507,9 @@ def _heading(ws, cell, value):
         beside = [old] if isinstance(old, (str, _dt.date)) and not _formula(old) else []
     else:
         beside = next((two for d in ((0, -1), (0, 1), (-1, 0)) if (two := _two_periods(ws, cell, d, P))), [])
+    if _DAY.search(_plain(value)) or isinstance(value, str) and P._months_in(value) and len(re.findall(r"\d+", value)) >= 2:
+        up = next((v for v in (*beside[:1], getattr(like, "value", None), _val(ws, cell.row - 1, cell.column) if cell.row > 1 else None) if v is not None), None) if old is None else old
+        return _day_as(ws, cell, _plain(value), up) if isinstance(up, str) else None                        # a day is a day and never stands for its month
     a = P.read(beside[0]) if beside else None
     if a is None or a.kind != "cal" or not a.year or a.span != b.span:
         return None
@@ -518,6 +521,43 @@ def _heading(ws, cell, value):
         return None                                                 # it says itself how it wants to be written
     new = beside[0] if a.end == b.end else P.text_on(beside[0], a, b, [v for v in beside if isinstance(v, str)])
     return new if new is not None and new != value else None
+
+
+_DAY = re.compile(r"(\d{1,4})([/.\-])(\d{1,2})\2(\d{1,4})")
+
+
+def _day_as(ws, cell, text: str, like: str):
+    """The date a text gives, 31/12/2026, written as the dates of its column are, 2026-12-31. None when one of the two can't be told."""
+    def order(t, others=()):
+        """Which number is the year, the month, the day: "ymd", "dmy", "mdy"; "" when 05/03 can be both."""
+        for m in (_DAY.fullmatch(x) for x in (t, *others)):
+            if m and len(m[1]) == 4:
+                return "ymd"
+            if m and (int(m[1]) > 12) != (int(m[3]) > 12):
+                return "dmy" if int(m[1]) > 12 else "mdy"
+        return ""
+    a, b = _DAY.fullmatch(text), _DAY.fullmatch(_plain(like))
+    if a is None or b is None:
+        return None
+    column = [t for x in _column(ws, cell) for t in [_plain(x)] if _DAY.fullmatch(t)]
+    to = order(_plain(like), column)
+    frm = order(text) or to
+    if not frm or not to or len(a[4 if frm != "ymd" else 1]) != 4:
+        return None
+    got = dict(zip(frm, (a[1], a[3], a[4]), strict=True))
+    wide = dict(zip(to, (b[1], b[3], b[4]), strict=True))
+    try:
+        day = _dt.date(int(got["y"]), int(got["m"]), int(got["d"]))
+    except ValueError:
+        return None
+    full = all(len(m[k]) == 2 for t in column for m in [_DAY.fullmatch(t)] for k in (3, 4 if to == "ymd" else 1))
+    part = {"y": str(day.year)[-len(wide["y"]):], "m": f"{day.month:02d}" if full else str(day.month), "d": f"{day.day:02d}" if full else str(day.day)}
+    return b[2].join(part[k] for k in to)
+
+
+def _column(ws, cell) -> list:
+    """The texts of the cells over and under a cell, and of itself."""
+    return [v for r in range(max(1, cell.row - 200), cell.row + 200) for v in [_val(ws, r, cell.column)] if isinstance(v, str)]
 
 
 def _two_periods(ws, cell, d: tuple, P) -> list:
@@ -665,10 +705,15 @@ def _signs(ws, cell, v, old) -> Note | None:
     return None
 
 
-def _size(ws, cell, v) -> Note | None:
+def _size(ws, cell, v, old=None) -> Note | None:
     """A figure of quite another size than all others of its row: thousands typed as units."""
     if not _num(v) or not v or percent(cell.number_format):
         return None
+    near, unit = [abs(x) for x in (old, *(x.value for x in _line(ws, cell.row, cell.column))) if _num(x) and x], None
+    if near and not _fits(v, near, 300) and abs(v) > max(near):
+        unit = _unit_of(ws, cell, None)
+    if unit and unit[1] > 1 and _fits(v / unit[1], near) and max(near) < 30 * min(near):           # 1,500,000 into a row of 1,200 in USD k
+        return Note("look", f"{ws.title}!{cell.coordinate}", f"is {shown(v)}", f"and the figures there are in \"{unit[2]}\": check the unit, for the full amount would be {shown(_tidy(v / unit[1]))} there. It was written as given")
     row = [x for x in _line(ws, cell.row, cell.column) if _num(x.value) and x.value and not percent(x.number_format)]
     sizes = [abs(x.value) for x in row]
     if len(sizes) < 2 or max(sizes) > 30 * min(sizes) or min(sizes) / 300 < abs(v) < 300 * max(sizes) or not _by_row(ws, cell, row):
@@ -711,9 +756,9 @@ def read(ws, cell, value, like=None, same: bool = False) -> tuple:
     if _formula(value):
         new = separators(value) if isinstance(value, str) else value
         return new, None, [] if new == value else [Note("read", f"{ws.title}!{cell.coordinate}", f"holds {new}", "as a workbook is stored with commas between arguments")]
-    head = _heading(ws, cell, value)
+    head = _heading(ws, cell, value, like)
     if head is not None:
-        return head, None, [Note("read", f"{ws.title}!{cell.coordinate}", f"says {head if isinstance(head, str) else head.strftime('%Y-%m-%d')}", "the way the headings beside it are written")]
+        return head, None, [] if head == value else [Note("read", f"{ws.title}!{cell.coordinate}", f"says {head if isinstance(head, str) else head.strftime('%Y-%m-%d')}", "the way the headings beside it are written" if _DAY.fullmatch(str(head)) is None else "the way the dates of its column are written")]
     fmt = cell.number_format or "General"
     if fmt == "General" and cell.value is None and like is not None and (same or not percent(like.number_format)):
         fmt = like.number_format or "General"
@@ -724,6 +769,11 @@ def read(ws, cell, value, like=None, same: bool = False) -> tuple:
         value, code = XE.typed(value, cell, like)
     elif isinstance(value, str):
         if figure and not XE._is_code(cell.value):
+            point = re.fullmatch(r"(\D*\d{1,3})\.(\d{3})(\D*)", _plain(value))
+            n, near = XE._as_number(re.sub(r"[^\d.]", "", _plain(value)), "", True) if point else None, _near(ws, cell)
+            if n and not percent(fmt) and not _fits(n[0], near) and _fits(n[0] * 1000, near, 10):       # 1.500 among figures like 1,200: the point parts the thousands
+                got = read(ws, cell, point[1] + point[2] + point[3], like, same)
+                return got[0], got[1], [*got[2], Note("read", f"{ws.title}!{cell.coordinate}", f"holds {shown(got[0])}", f"its point read as the one between thousands, by the figures beside it (given: {value.strip()})")][-1:]
             got = _amount(ws, cell, value, like) or _money(ws, cell, value, like)
             if got:
                 return got[0], None, [got[1]]
@@ -811,6 +861,6 @@ def put(ws, cell, value) -> list:
         recolour(ws, cell, was, now)
     if not any(n.kind == "read" for n in notes) or _num(v):
         new = any(n.kind == "read" for n in notes)
-        notes += [n._replace(why=n.why.removesuffix(". It was written as given")) if new else n for n in (_signs(ws, cell, v, old), _size(ws, cell, v)) if n][:1]
+        notes += [n._replace(why=n.why.removesuffix(". It was written as given")) if new else n for n in (_signs(ws, cell, v, old), _size(ws, cell, v, old)) if n][:1]
     XE.make_room(ws, cell)
     return notes

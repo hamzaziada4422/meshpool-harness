@@ -273,6 +273,7 @@ class _Find:
         self.trees: dict = {}
         self.names = _names(wb)
         self.apart: set = set()                       # results of all of them that stand under the named one
+        self.common: set = set()                      # typed cells over the named one that pick among all of them: no part of it
 
     # ---------------------------------------------------------------- reading
     def shown(self, ws, key):
@@ -354,6 +355,8 @@ class _Find:
         for p in self.places:
             if p.ws.title.casefold() != t:
                 continue
+            if self.common and box[:2] == box[2:] and id(p.ws._cells.get(box[:2])) in self.common:
+                return "o", None
             l1, l2, p1, p2 = p.ends(box)
             if p2 < p.lo or p1 > p.hi:
                 continue
@@ -784,8 +787,9 @@ class _Find:
                 continue
             aims |= {id(self.lines[ws.title, p.axis].by.get(k, {}).get(p.lane, (None,))[0]) for p in self.places if p.ws is ws for k in [c.row if p.axis == "row" else c.column] if not p.a <= k <= p.b}
             node = self.tree(text)
+            read: dict = {}                                                          # a sum over twenty sheets has 380 pairs of 20 operands
             for a, b in _beside(node):
-                sure.update(self._named_like(a, b, ws.title, c.row))
+                sure.update(self._named_like(a, b, ws.title, c.row, read))
             for call in _calls(node):
                 if call.name in RANGED:
                     for _, _, k, (stands, p), ref in self.scan(str(call), ws.title, c.row):
@@ -838,9 +842,12 @@ class _Find:
     def _built(g: _Lines, line: int) -> list:
         return sorted((p, "f" if R._is_formula(_raw(c.value)) else "t" if isinstance(v, str) else "n") for p, (c, v) in g.by.get(line, {}).items())
 
-    def _named_like(self, a: Node, b: Node, host: str, row: int) -> dict:
+    def _named_like(self, a: Node, b: Node, host: str, row: int, read: dict) -> dict:
         """b stands beside a in a sum or a choice, and a reads the named one: {name: as written} of what b reads in the same place of another one."""
-        mine, its = self.scan(str(a), host, row), self.scan(str(b), host, row)
+        for n in (a, b):
+            if id(n) not in read:
+                read[id(n)] = self.scan(str(n), host, row)
+        mine, its = read[id(a)], read[id(b)]
         if not any(k[0] == "x" for *_, k, _ in mine) or any(k[0] in ("x", "xs") for *_, k, _ in its):
             return {}
         out = {}
@@ -1094,7 +1101,9 @@ class _Put(_Find):
         self.empty, self.words, self.copied, self.typed_in = [], [], [], []
         self.numbers: dict = {}                       # {(sheet, row, column): the numbers a switch cell picks the others and the named one by}
         self.last, self.summed, self.keyed = False, set(), set()       # last: it goes in behind all others of its kind, because their order counts
+        self._shared_switch()
         self.case = self._is_case()
+        self._closed_sums()
         for p in self.places:
             self._of_all(p)
         for p in [*self.places, *self.new_sheets]:
@@ -1127,6 +1136,54 @@ class _Put(_Find):
                 p.free = free
             if not free:
                 self._cut(ps, ps[0].at)
+
+    def _shared_switch(self) -> None:
+        """The cell that picks the case can stand over the first case: where no other one has anything and a formula reads it beside the others, it is everybody's."""
+        alone = {}
+        for p in self.places if any(p.sibs for p in self.places) else ():
+            g = self.lines[p.ws.title, p.axis]
+            blocks = {p.a: p.size, **{s: p.sizes[s] for s in p.sibs}}
+            for a, n in blocks.items() if p.sibs else ():
+                for k in range(a, a + n):
+                    for pos, (c, _) in g.by.get(k, {}).items():
+                        if p.lo <= pos <= p.hi and isinstance(c.value, (int, float)) and not any(pos in g.by.get(s + k - a, {}) for s in blocks if s != a and k - a < blocks[s]):
+                            alone[p.ws.title.casefold(), c.row, c.column] = id(c)
+        for ws, c, text in self.formulas() if alone else ():
+            if self.stands(ws.title, (c.row, c.column) * 2)[0] != "o":
+                continue
+            node = self.tree(text)
+            picks = [k for n in _calls(node) if n.name in ("CHOOSE", "SWITCH", "INDEX", "OFFSET") for k in (n.kids[:1] if n.name in ("CHOOSE", "SWITCH") else n.kids[1:])]
+            if len({str(v) if k == "s" else k for *_, (k, v), _ in self.scan(text, ws.title, c.row) if k != "o"}) > 1:
+                picks += [k for ks in _keys(node) for k in ks if k is not None]
+            self.common |= {alone[at] for k in picks for n in _walk(k) for at in [self._one_cell(n, ws.title) if n.kind == "leaf" else None] if at in alone}
+        self.apart |= self.common
+
+    def _closed_sums(self) -> None:
+        """'Tea and Coffee' adds up these two: a sum that is named after every line it holds stays as it is."""
+        self.closed: set = set()
+        kin = [re.compile(r"(?<!\w)" + r"\s+".join(map(re.escape, k.split())) + r"(?!\w)", re.I) for k in self.kin]
+        named = [(t, r, c, v) for t, by in self.cells.items() for (r, c), (_, v) in by.items() if isinstance(v, str) and len(v) < 120 and self.rx.search(v) and any(k.search(v) for k in kin)]
+        rows, cols = {(t, r) for t, r, _, _ in named}, {(t, c) for t, _, c, _ in named}
+        for ws, c, text in self.formulas() if named else ():
+            over = []
+            for axis, line, pos, on in (("row", c.row, c.column, rows), ("col", c.column, c.row, cols)):
+                if (ws.title, line) in on:
+                    g = self.lines[ws.title, axis]
+                    over.append(next((g.text(line, k) for k in range(pos - 1, 0, -1) if g.text(line, k)), ""))
+            if not any(self.rx.search(t) for t in over):
+                continue
+            x, others, ranged = False, set(), False
+            for *_, (k, who), ref in self.scan(text, ws.title, c.row):
+                x, ranged = x or k in ("x", "xs"), ranged or k == "xs"
+                if k == "s":
+                    others |= {norm(w) for w in who}
+                elif k == "xs" and isinstance(ref, Ref):
+                    l1, l2, *_ = who.ends(_box(ref))
+                    others |= {norm(w) for s, w in who.sibs.items() if l1 <= s <= l2}
+            says = lambda w, t: re.search(rf"(?<!\w){re.escape(w)}(?!\w)", norm(t))                       # noqa: E731
+            if x and others and any(self.rx.search(t) and all(says(w, t) for w in others) for t in over):
+                self.closed.add(id(c))
+                self.last = self.last or ranged                                      # a line put in between would be in its range
 
     def _hollow(self, p) -> None:
         """Cells the named one should have a typed figure in and has none yet, as the others do or since formulas read them: the new one waits for it, too."""
@@ -1179,9 +1236,9 @@ class _Put(_Find):
             got = self.scan(text, ws.title, c.row)
             if not any(k in ("x", "xs") for *_, (k, _), _ in got) and "OFFSET" not in text.upper():
                 continue
-            node = self.tree(text)
+            node, read = self.tree(text), {}
             for n in _walk(node) if node is not None else ():
-                pairs = [(a, b) for a, b in _pairs(n) if self._pair(a, b, ws.title, c.row)]
+                pairs = [(a, b) for a, b in _pairs(n) if self._pair(a, b, ws.title, c.row, read)]
                 if n.kind == "add" or n.kind == "call" and n.name in ("SUM", "SUBTOTAL", "SUMPRODUCT", "SUMIF", "SUMIFS"):
                     picked = picked or any(_flags(a, b) for a, b in pairs)
                     pairs = [(a, b) for a, b in pairs if not _flags(a, b)]
@@ -1222,8 +1279,10 @@ class _Put(_Find):
         ref = Ref(m, host)
         for p in self.places:
             l1, l2, p1, p2 = p.ends(_box(ref))
-            if p.sibs and p.ws.title.casefold() == ref.sheet.casefold() and l1 == l2 and p.lo <= p1 and p2 <= p.hi and 0 <= min([*p.sibs, p.a]) - l1 <= 1:
-                return sw, host
+            if p.sibs and p.ws.title.casefold() == ref.sheet.casefold() and l1 == l2 and p.lo <= p1 and p2 <= p.hi and 0 <= min([*p.sibs, *p.run, p.a]) - l1 <= 1:
+                at = next(a for a in n.kids[1:3] if sw in list(_walk(a)))
+                less = re.fullmatch(re.escape(str(sw).strip()) + r"(?:-(\d+))?", re.sub(r"\s", "", str(at).strip("() ")))
+                return sw, host, p, l1, int(less[1] or 0) if less else None
         return None
 
     def _holds(self, p: Place, sqref) -> bool:
@@ -1244,10 +1303,12 @@ class _Put(_Find):
         x = self.cells.get(title, {}).get(got[1][:2])
         return x is not None and not R._is_formula(_raw(x[0].value)) and not any(p.ws.title == title and l1 in (*p.run, *p.sibs) and p.lo <= p1 <= p.hi for p in self.places for l1, _, p1, _ in [p.ends(got[1])])
 
-    def _pair(self, a: Node, b: Node, host: str, row: int) -> bool:
-        """a reads the named one alone, b another of its kind."""
-        x, s, xs = self.reads(a, host, row)
-        y, t, ys = self.reads(b, host, row)
+    def _pair(self, a: Node, b: Node, host: str, row: int, read: dict) -> bool:
+        """a reads the named one alone, b another of its kind. read: what the operands of this formula read, as far as it is known."""
+        for n in (a, b):
+            if id(n) not in read:
+                read[id(n)] = self.reads(n, host, row)
+        (x, s, xs), (y, t, ys) = read[id(a)], read[id(b)]
         return x and not s and not xs and bool(t) and not y
 
     def _adds(self, text: str, host: str, row: int) -> None:
@@ -1598,6 +1659,9 @@ class _Put(_Find):
             return not p.sibs and p.size == 1 and l1 == l2 == p.a and p1 == p2 and wide > 0
 
         def fn(text, host, cell, sqref):
+            if cell is not None and sqref is None and id(cell) in self.closed:
+                return text
+
             def sub(m):
                 if m.group("skip") or m.group("cols") or not (m.group("r2") or m.group("w1")) or not R._same(R._sheet_of(m) or host or "", title):
                     return m[0]
@@ -1641,7 +1705,7 @@ class _Put(_Find):
             R._set_colours(ws, rules)
         from openpyxl.worksheet.cell_range import MultiCellRange
         for dv in ws.data_validations.dataValidation:
-            if longer(dv.sqref) != str(dv.sqref):
+            if longer(dv.sqref) != str(dv.sqref) and not any(id(ws._cells.get((m.min_row, m.min_col))) in self.common for m in dv.sqref.ranges):
                 dv.sqref = MultiCellRange(longer(dv.sqref))
         if ws.auto_filter.ref and " " not in longer(ws.auto_filter.ref):
             ws.auto_filter.ref = longer(ws.auto_filter.ref)
@@ -1885,7 +1949,7 @@ class _Terms(_Put):
     """Every formula that reads the named one beside the others of its kind reads the new one, too."""
 
     def terms(self) -> None:
-        self.read_by, self.raised, self.against, left = [], [], [], []
+        self.read_by, self.raised, self.against, self.kept, left = [], [], [], [], []
         for ws, c, text in list(self.formulas()):
             if id(c) in self.new_cells or ws in self.new_sheets or ws in self.new_sheets.values():
                 continue
@@ -1893,6 +1957,9 @@ class _Terms(_Put):
                 continue
             x, s, xs = self.reads(text, ws.title, c.row)
             if not x and not xs and not self.rx.search(text):
+                continue
+            if id(c) in self.closed:
+                self.kept.append(c)
                 continue
             self.host, self.row, self.at_cell = ws.title, c.row, c
             node = self.tree(text)
@@ -2088,22 +2155,74 @@ class _Terms(_Put):
         terms = [b for *_, b in _terms(node)] if node.kind == "add" else node.kids if node.kind == "call" and node.name == "SUM" else []
         return len(terms) if terms and all(self._is(b) in ("x", "s") for b in terms) else 0
 
-    def _still_shared(self) -> list:
-        """Formulas that divide a total the new one is part of by the typed number of those there were."""
-        out, n = [], len(self.kin) + 1
+    def _still_shared(self) -> dict:
+        """{formula: the cell of the divisor, or None when it is typed in the formula} where a total the new one is part of is divided by as many as there were."""
+        out, n = {}, len(self.kin) + 1
         sums = {(c.parent.title.casefold(), c.row, c.column) for c in self.read_by}
-        for ws, c, text in self.formulas() if n > 1 else ():
+        for ws, c, text in self.formulas() if n > 1 and sums else ():
+            if "/" not in text:
+                continue
             node = self.tree(text)
             for m in _walk(node) if node is not None else ():
                 if m.kind != "op" or m.name != "3":
                     continue
                 for a, op, b in zip(m.parts[::2], m.parts[1::2], m.parts[2::2]):
-                    r = R._REFS.fullmatch(str(a).strip())
-                    if op.strip() == "/" and b.name == "num" and float(str(b)) == n and r is not None and not r.group("skip") and not r.group("r2"):
-                        ref = Ref(r, ws.title)
-                        if (ref.sheet.casefold(), *_box(ref)[:2]) in sums:
-                            out.append(c)
-        return list(dict.fromkeys(out))
+                    at = self._one_cell(a, ws.title)
+                    whole = at in sums or id(c) in {id(x) for x in self.read_by} and at is None and any(k == "xs" for *_, (k, _), _ in self.scan(str(a), ws.title, c.row))
+                    if op.strip() != "/" or not whole:
+                        continue
+                    if b.name == "num":
+                        if at is not None and float(str(b)) == n:
+                            out[c] = None
+                    elif (to := self._one_cell(b, ws.title)) is not None:
+                        home = next((w for w in self.wb.worksheets if w.title.casefold() == to[0]), None)
+                        cell = home._cells.get(to[1:]) if home is not None else None
+                        v = getattr(cell, "value", None)
+                        if isinstance(v, (int, float)) and not isinstance(v, bool) and v == n and not self._ours(cell):
+                            out[c] = cell
+        return out
+
+    def _one_cell(self, node, host: str):
+        """(sheet, row, column) when the operand is one cell."""
+        m = R._REFS.fullmatch(str(node).strip().strip("()"))
+        if m is None or m.group("skip") or not m.group("r1"):
+            return None
+        ref = Ref(m, host)
+        box = _box(ref)
+        return (ref.sheet.casefold(), *box[:2]) if box[:2] == box[2:] else None
+
+    def limits(self) -> None:
+        """=IF(AND(B1>=1,B1<=3),"OK","Bad case") takes the number of the new one, too. A check that lists the numbers in another way is named."""
+        self.checks: list = []
+        for ws, c, text in list(self.formulas()) if self.numbers else ():
+            if self._ours(c):
+                continue
+            tree_ = self.tree(text)
+            if tree_ is None:
+                continue
+            new, old = "=" + str(self._limit(tree_, ws.title)), "=" + str(tree_)
+            if new != old and not isinstance(c.value, ArrayFormula):
+                c.value = new
+                self.checks.append((c, True))
+            elif id(c) not in {id(x) for x in self.read_by} and not any(k in ("x", "s", "xs") for *_, (k, _), _ in self.scan(text, ws.title, c.row)):
+                at = {self.numbers[k] for n in _walk(tree_) for k in [self._one_cell(n, ws.title) if n.kind == "leaf" else None] if k in self.numbers}
+                said = {int(float(x)) for n in _walk(tree_) if n.kind == "leaf" and n.name in ("num", "list") for x in re.findall(r"(?<![\w.])\d+(?![\w.])", str(n))}
+                capped = any(n.name in ("MIN", "MEDIAN") for n in _calls(tree_))
+                if any(n - 1 in said and n not in said and (n - 2 in said or capped) for n in at):
+                    self.checks.append((c, False))
+
+    def _limit(self, node: Node, host: str) -> Node:
+        if node.kind == "op" and node.name == "0" and len(node.kids) == 2:
+            a, b = node.kids
+            sign = str(node.parts[1]).strip()
+            for i, (sw, num) in enumerate(((a, b), (b, a))):
+                n = self.numbers.get(self._one_cell(sw, host) or "")
+                if n and num.kind == "leaf" and num.name == "num":
+                    sign_ = {"<": ">", ">": "<", "<=": ">=", ">=": "<="}.get(sign, sign) if i else sign
+                    if (sign_, float(str(num))) in (("<=", n - 1), (">", n - 1), ("<", n), (">=", n)):
+                        k = Node("leaf", [re.sub(r"\d[\d.]*", lambda m: str(int(float(m[0])) + 1), str(num), count=1)], "num")
+                        return Node(node.kind, [k, node.parts[1], b] if i else [a, node.parts[1], k], node.name)
+        return Node(node.kind, [self._limit(p, host) if isinstance(p, Node) else p for p in node.parts], node.name) if node.kids else node
 
     def _weighed(self, body: Node, says=()) -> None:
         """B3*1.1 beside B2*1.05: the number is the named one's own, and the new term has it, too."""
@@ -2256,8 +2375,9 @@ class _Terms(_Put):
                             for kid in call.kids[1:]:
                                 if kid.kind == "leaf" and self._switch_now(kid, ws.title):
                                     self._number(kid, l2 - l1 + 1)
-        for switch, self.host in self.stepped:
-            self._number(switch, len(self.kin) + 2)
+        for switch, self.host, p, first, less in self.stepped:
+            self._number(switch, len(self.kin) + 2 if less is None else p.new - first + less)
+        self.limits()
         self.offered: list = []
         for ws in self.wb.worksheets:
             for dv in ws.data_validations.dataValidation:
@@ -2550,8 +2670,23 @@ class _Like(_Terms):
             out.append(f"{self.names_of(cells)} read{'s' if len(cells) == 1 else ''} {self.kin.get(t, t)}, and {self.name} does so in the same place: change that if it should read {self.like} instead")
         if self.raised:
             out.append(f"a typed number of {len(self.kin) + 1} is {len(self.kin) + 2} now, with one more in the sum it divides: {self.names_of(self.raised)}")
-        if shared := self._still_shared():
-            out.append(f"{self.names_of(shared)} divide{'s' if len(shared) == 1 else ''} a total that {self.name} is part of by a typed {len(self.kin) + 1}: make it {len(self.kin) + 2} if that is how many there are")
+        shared = self._still_shared()
+        n = len(self.kin) + 1
+        if plain := [c for c, by in shared.items() if by is None]:
+            out.append(f"{self.names_of(plain)} divide{'s' if len(plain) == 1 else ''} a total that {self.name} is part of by a typed {n}: make it {n + 1} if that is how many there are")
+        for by in dict.fromkeys(x for x in shared.values() if x is not None):
+            its = [c for c, x in shared.items() if x is by]
+            out.append(f"{self.names_of(its)} divide{'s' if len(its) == 1 else ''} a total that {self.name} is part of by the typed {n} in {self.names_of([by])}: make that {n + 1} if it is how many there are")
+        if self.kept:
+            out.append(f"{self.names_of(self.kept)} {'is' if len(self.kept) == 1 else 'are'} named after the lines added up there, so {self.name} is not part of {'it' if len(self.kept) == 1 else 'them'}")
+        if more := [c for c, done in self.checks if done]:
+            out.append(f"{self.names_of(more)} let{'s' if len(more) == 1 else ''} the switch go up to the new number now")
+        if named := [c for c, done in self.checks if not done]:
+            out.append(f"{self.names_of(named)} check{'s' if len(named) == 1 else ''} the switch against typed numbers and {'does' if len(named) == 1 else 'do'} not know the new one: add it there")
+        for c in self.read_by:
+            was, now = self.before.get(id(c)), self.now.get(id(c))
+            if isinstance(was, (int, float)) and isinstance(now, (int, float)) and abs(was - 1) < 1e-9 and abs(now - 1) > 1e-9 and not self.case and "SUM" in str(_raw(c.value)).upper():
+                out.append(f"the shares in {self.names_of([c])} added up to 100% before and give {_plainly(round(now * 100, 6))}% now, so change one of them")
         if self.against:
             out.append(f"{self.name} is not part of {self.names_of(self.against)}, which take{'s' if len(self.against) == 1 else ''} {self.like} together with other figures: add it there if it belongs in")
         if self.alone and not self.read_by and not self.kin:
