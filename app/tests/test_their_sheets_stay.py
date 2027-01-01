@@ -368,3 +368,22 @@ def test_an_outside_agents_turn_leaves_their_words_and_their_page(tmp_path, monk
     got, back = _sheets(p), openpyxl.load_workbook(p)
     assert [x for x in was if was[x] != got[x]] == ["Summary"] and back["Summary"]["C4"].value == "=Plan!$C$4"
     assert back["Suppliers"]["F9"].value == "Plan!$C$3"
+
+
+def test_the_kits_finish_touches_no_sheet_of_a_workbook_opened_from_a_file(tmp_path, capsys):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "defaults" / "skills" / "excel-model"))
+    try:
+        import sheet as K
+    finally:
+        sys.path.pop(0)
+    wb = _add(_open(plain()))
+    _bytes(wb)                                                                          # openpyxl writes the first save a little differently
+    was = _bytes(wb)
+    K.finish(wb)
+    (tmp_path / "a.xlsx").write_bytes(was)
+    wb.save(tmp_path / "b.xlsx")
+    assert "finish(ws)" in capsys.readouterr().out
+    a, b = _sheets(tmp_path / "a.xlsx"), _sheets(tmp_path / "b.xlsx")
+    assert all(a[s] == b[s] for s in ("Plan", "Suppliers", "Summary"))
+    K.finish(wb["Summary"])
+    assert wb["Summary"].page_setup.orientation and not wb["Plan"].page_setup.orientation
