@@ -243,7 +243,6 @@ def detail(pid: str) -> dict:
 
 
 def update(pid: str, **kw) -> dict:
-    was = to = ""
     with _LOCK:
         d = _exists(pid)
         m = _meta_rw(d)
@@ -255,11 +254,7 @@ def update(pid: str, **kw) -> dict:
         if kw.get("description") is not None:
             m["description"] = str(kw["description"]).strip()[:DESC_MAX]
         if "link" in kw:                                  # {} or None unlinks
-            was = (m.get("link") or {}).get("path") or m.pop("link_was", "")
             m["link"] = _clean_link(kw["link"])
-            to = (m["link"] or {}).get("path", "")
-            if was and not to:                            # the folder linked next may be this one in its new place
-                m["link_was"] = was
         if kw.get("instructions") is not None:
             _write(d / "instructions.md", str(kw["instructions"]).strip()[:INSTR_MAX] + "\n")
         if kw.get("no_internet") is not None:             # "No internet in this project": new chats start with it off
@@ -269,10 +264,7 @@ def update(pid: str, **kw) -> dict:
         else:
             m["updated"] = time.time()
         _save_meta(d, m)
-    if was and to and was != to and not Path(was).is_dir():
-        from meshpool_harness.ui import agent_api as A
-        A.move_chats(pid, was, to)
-    return detail(pid)
+        return detail(pid)
 
 
 def unlink_folder(path: str) -> list[dict]:
