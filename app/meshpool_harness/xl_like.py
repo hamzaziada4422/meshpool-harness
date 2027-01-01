@@ -1958,7 +1958,7 @@ class _Terms(_Put):
     """Every formula that reads the named one beside the others of its kind reads the new one, too."""
 
     def terms(self) -> None:
-        self.read_by, self.raised, self.against, self.kept, left = [], [], [], [], []
+        self.read_by, self.raised, self.against, self.kept, self.short, left = [], [], [], [], [], []
         for ws, c, text in list(self.formulas()):
             if id(c) in self.new_cells or ws in self.new_sheets or ws in self.new_sheets.values():
                 continue
@@ -1984,13 +1984,18 @@ class _Terms(_Put):
                     c.value = new
                 self.read_by.append(c)
             elif xs:
-                self.read_by.append(c)
+                (self.short if self._stops_before(text, ws.title, c.row) else self.read_by).append(c)
             elif x and not self._new_line(ws, c) and not self._of_another(ws, c):
                 if s:
                     self._same_sum(node)
                 self._only_way(ws, c, text, s)
                 (self.against if s or self._reads_more(ws, text, c.row) else left).append(c)
         self.alone = left
+
+    def _stops_before(self, text: str, host: str, row: int) -> bool:
+        """Its ranges hold some of the kind and end before the new one: =SUM(B2:B3) of a list that goes on to B5."""
+        own = [ref for *_, (k, _), ref in self.scan(text, host, row) if k == "xs"]
+        return bool(own) and all(isinstance(ref, Ref) and any(R._same(ref.sheet, p.ws.title) and p.ends(_box(ref))[1] < p.new for p in self.places) for ref in own)
 
     def _reads_more(self, ws, text: str, row: int) -> bool:
         """It sets the named one against other figures in a sum or a difference: Sales less Costs."""
@@ -2668,6 +2673,9 @@ class _Like(_Terms):
         out = [f"added {self.name}, built like {self.like}: " + "; ".join(where)]
         if self.read_by:
             out.append(f"{self.name} is now part of {self.names_of(self.read_by)}")
+        if self.short:
+            one = len(self.short) == 1
+            out.append(f"{self.names_of(self.short)} read{'s' if one else ''} only a part of that list, and {self.name} is not in it: make the range longer if it belongs there")
         if self.offered:
             out.append("it can be picked in the drop-down of " + ", ".join(dict.fromkeys(self.offered)) + (f", as number {max(self.numbers.values())}" if self.numbers else ""))
         elif self.numbers:
@@ -2712,7 +2720,7 @@ class _Like(_Terms):
                 out.append(f"the shares in {self.names_of([c])} added up to 100% before and give {_plainly(round(now * 100, 6))}% now, so change one of them")
         if self.against:
             out.append(f"{self.name} is not part of {self.names_of(self.against)}, which take{'s' if len(self.against) == 1 else ''} {self.like} together with other figures: add it there if it belongs in")
-        if self.alone and not self.read_by and not self.kin:
+        if self.alone and not self.read_by and not self.short and not self.kin:
             out.append(f"nothing reads {self.name} yet, and the workbook still goes by {self.like}")
         if self.alone:
             out.append(f"left as they are, since they read {self.like} alone: {self.names_of(self.alone)}")

@@ -3223,12 +3223,13 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             from meshpool_harness import xl_habits as XH
             from meshpool_harness import xl_light
             from meshpool_harness import xl_refs as XR
+            from meshpool_harness import xl_shares
             from meshpool_harness.xl_order import Rows
             light = None if whole else xl_light.plan(original, operations, lambda s: _XLSX_ALIASES.get(s.get("op"), s.get("op")))
             wb, keep_rich = XE.open_book(p, light)       # bold words inside a cell stay bold
             heads, fresh = XE.table_heads(wb), []        # fresh: sheets made here, whose columns fit what is written
             new_rows = Rows(wb, operations, lambda s: _XLSX_ALIASES.get(s.get("op"), s.get("op")))
-            places, locked = new_rows.places, []
+            places, locked, shares = new_rows.places, [], None          # shares: the sums with a typed number behind them, before a line goes in
             for o in operations:
                 op, ws = _XLSX_ALIASES.get(o.get("op"), o.get("op")), None
                 bad = _xlsx_refs(o)          # "Inputs!B28" as the cell: its sheet taken out, the rest checked
@@ -3243,12 +3244,16 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 ws = wb[o["sheet"]] if o.get("sheet") else wb.active
                 asked, said_before = str(o.get("cell") or ""), len(done)
                 o, before = places.now(ws, o, op)            # its cells, where the rows added before it have put them
+                if shares is None and op in xl_shares.STEPS:
+                    shares = xl_shares.Shares(wb)
                 if op == "set_cell":
                     v = o.get("value", o.get("formula"))
                     if isinstance(v, str) and o.get("formula") is not None and not v.startswith("="):
                         v = "=" + v
                     cell, where = XE.one_cell(ws, o["cell"])      # a merged cell is one cell, whichever part is named
                     o["cell"], old = cell.coordinate, cell.value
+                    if shares:
+                        shares.was.pop(id(cell), None)           # written by these steps, so it is meant as it is
                     if _is_formula(old) and not _is_formula(v) and not o.get("replace_formula"):
                         errors.append(f"{ws.title}!{o['cell']} holds the formula {old} and was not overwritten with a "
                                       "typed value: that would freeze the model. Put a formula there, or pass "
@@ -3381,6 +3386,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                                            f"deleted {which} on {ws.title}"] + ([f"{moved} formula(s) re-pointed"] if moved else []) + said))
                 elif op == "roll_forward":
                     from meshpool_harness import xl_roll
+                    done += shares.settle(" ".join(done)) if shares else []        # it looks after the numbers of periods itself
+                    shares = None
                     done += XE.rename_columns(wb, heads)
                     XE.full_names(wb)
                     done += xl_roll.roll(wb, o)
@@ -3481,6 +3488,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 if len(done) > said_before and ws in wb.worksheets and ws.protection.sheet and ws not in locked:
                     locked.append(ws)
                     done.append(f"{ws.title} is a protected sheet: it was changed all the same and stays protected")
+            done += shares.settle(" ".join(done)) if shares else []
             XE.full_names(wb)
             done += XE.rename_columns(wb, heads)
             for ws in fresh:
