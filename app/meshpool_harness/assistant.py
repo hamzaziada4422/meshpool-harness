@@ -254,9 +254,22 @@ def _MS():
     return MS
 
 
-def memory() -> str:
-    """Saved facts for every chat: the active, everywhere-scope facts, one "- fact" line each (Memory v3 store)."""
-    return _MS().text("everywhere")
+def memory(root: str = "") -> str:
+    """Saved facts for every chat: the active, everywhere-scope facts, one "- fact" line each (Memory v3 store). With a
+    chat's folder, what is remembered for that chat's own project stands under them."""
+    here = _MS().lines(project_scope(root)) if root else []
+    return "\n\n".join(x for x in (_MS().text("everywhere"), "Only in this project:\n" + "\n".join("- " + n for n in here) if here else "") if x)
+
+
+def project_scope(root: str) -> str:
+    """Where the notes of a chat working in `root` are kept: its project's memory, else the folder's own notes."""
+    try:
+        from meshpool_harness import project_store as PS
+        pid = PS.for_root(root)
+    except Exception as _e:  # noqa: BLE001 - as in remember_project: the folder's own notes then
+        swallowed(_e, "assistant.project_scope")
+        pid = ""
+    return f"project:{pid}" if pid else _folder_scope(root)
 
 
 def set_memory(text: str, base: str | None = None):
@@ -280,7 +293,7 @@ def remember(fact: str, kind: str = "stated", source: dict | None = None, scope:
 def saved_beside(said: str, fact: str, root: str = "") -> str:
     """What the memory tools answer after a save: `said`, and the saved lines nearest to the new one. "He pays everything
     now, correct that" left the old line beside the new one, and every later chat got both as facts. Nothing is removed here."""
-    near = _MS().nearest(fact, ("everywhere",)) if said.startswith("Saved") else []
+    near = _MS().nearest(fact, {"everywhere", project_scope(root)} if root else {"everywhere"}) if said.startswith("Saved") else []
     if not near:
         return said
     return (said + " Already saved, and closest to it:\n" + "\n".join("- " + f["text"] for f in near) + "\nIf the new line "
@@ -291,24 +304,31 @@ def _norm_fact(line: str) -> str:
     return re.sub(r"\s+", " ", line).strip().lstrip("-•* ").strip().rstrip(".").strip().lower()
 
 
-def forget(text: str) -> str:
-    """Archive the memory lines that say exactly this; if none does, the one line that matches it best. They stay
-    on the memory page, in Archived, so nothing is lost for good."""
+def to_forget(text: str, root: str = "") -> list[dict]:
+    """The saved lines forget() would take: those that say exactly this, else the one that matches it best, among the
+    lines for every chat and those of the project of the chat in `root`. Never another project's."""
     key = _norm_fact(text or "")
-    if not key:
+    scopes = {"everywhere", project_scope(root)} if root else {"everywhere"}
+    facts = [(f, _norm_fact(f["text"])) for f in _MS().load() if f["scope"] in scopes and f["status"] == "active"] if key else []
+    drop = [f for f, n in facts if n == key]
+    if not drop:
+        near = [(difflib.SequenceMatcher(None, key, n).ratio(), f["id"], f) for f, n in facts if key in n]
+        if not near:
+            near = [(r, f["id"], f) for r, f in ((difflib.SequenceMatcher(None, key, n).ratio(), f)
+                                                   for f, n in facts) if r >= 0.6]
+        if near:
+            drop = [max(near, key=lambda t: (t[0], t[1]))[2]]
+    return drop
+
+
+def forget(text: str, root: str = "") -> str:
+    """Archive the memory lines that say this (to_forget). They stay on the memory page, in Archived, so nothing is
+    lost for good."""
+    if not _norm_fact(text or ""):
         raise ValueError("Say what to forget.")
     MS = _MS()
     with MS._lock():
-        rows = [f for f in MS.load() if f["scope"] == "everywhere" and f["status"] == "active"]
-        facts = [(f, _norm_fact(f["text"])) for f in rows]
-        drop = [f for f, n in facts if n == key]
-        if not drop:
-            near = [(difflib.SequenceMatcher(None, key, n).ratio(), f["id"], f) for f, n in facts if key in n]
-            if not near:
-                near = [(r, f["id"], f) for r, f in ((difflib.SequenceMatcher(None, key, n).ratio(), f)
-                                                       for f, n in facts) if r >= 0.6]
-            if near:
-                drop = [max(near, key=lambda t: (t[0], t[1]))[2]]
+        drop = to_forget(text, root)
         if not drop:
             return "Nothing in memory matched that."
         for f in drop:

@@ -52,11 +52,11 @@ def project_note(note: str, folder: str = "") -> str:
 
 
 def memory_view() -> str:
-    return A.memory() or "Memory is empty."
+    return A.memory(_project()) or "Memory is empty."
 
 
 def memory_forget(text: str) -> str:
-    return A.forget(text)
+    return A.forget(text, _project())
 
 
 def schedule_task(prompt: str, when: str, name: str = "", time: str = "09:00", day: str = "mon", at: str = "",

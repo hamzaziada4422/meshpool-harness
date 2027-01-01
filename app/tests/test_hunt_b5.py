@@ -191,3 +191,39 @@ def test_a_fact_about_something_else_is_only_saved(monkeypatch):
     AS.remember("The user's company is a letting agency in Leeds")
     assert _tool(monkeypatch, "memory_save", fact="Flat 27 pays everything on 15 January 2027") == "Saved to memory."
     assert _tool(monkeypatch, "memory_save", fact="Flat 27 pays everything on 15 January 2027") == "Already in memory."
+
+
+def test_what_was_remembered_for_a_project_is_seen_and_forgotten_in_its_chats(monkeypatch):
+    from meshpool_harness import assistant as AS
+    from meshpool_harness import project_store as PS
+    block, other = PS.create("Block C")["id"], PS.create("Block D")["id"]
+    mine, theirs = PS.new_scratch(block), PS.new_scratch(other)
+    line = "The surveyor is Ms Lisle, 0555 0199"
+    AS.remember("The user manages flats in Leeds")
+    _tool(monkeypatch, "project_note", mine, note=line)
+    assert line in _tool(monkeypatch, "memory_view", mine) and "flats in Leeds" in _tool(monkeypatch, "memory_view", mine)
+    assert "Lisle" not in _tool(monkeypatch, "memory_view", theirs) + _tool(monkeypatch, "memory_view")
+    assert _tool(monkeypatch, "memory_forget", theirs, text=line) == "Nothing in memory matched that." and "Lisle" in PS.memory(block)
+    near = _tool(monkeypatch, "project_note", mine, note="The surveyor is Mr Boyd, 0555 0142")
+    assert f"- {line}" in near
+    assert line in _tool(monkeypatch, "memory_forget", mine, text=line) and "Lisle" not in PS.memory(block) and "Boyd" in PS.memory(block)
+
+
+def test_a_note_for_a_folder_without_a_project_is_seen_and_forgotten_there(tmp_path, monkeypatch):
+    (tmp_path / "repo").mkdir()
+    _tool(monkeypatch, "project_note", tmp_path / "repo", note="Run the tests with make test")
+    assert "make test" in _tool(monkeypatch, "memory_view", tmp_path / "repo")
+    assert "Removed 1" in _tool(monkeypatch, "memory_forget", tmp_path / "repo", text="Run the tests with make test")
+    assert _tool(monkeypatch, "memory_view", tmp_path / "repo") == "Memory is empty."
+
+
+@pytest.mark.parametrize("asked", ["The surveyor is Ms Lisle, 0555 0199", "surveyor is ms lisle"])
+def test_the_card_before_forgetting_shows_the_sentence_that_goes(monkeypatch, asked):
+    from meshpool_harness import project_store as PS
+    from meshpool_harness.agent import core
+    root, cards = PS.new_scratch(PS.create("Block C")["id"]), []
+    _tool(monkeypatch, "project_note", root, note="The surveyor is Ms Lisle, 0555 0199")
+    a = core.Agent(root, mode="ask", emit=lambda e: None,
+                   approve=lambda kind, title, detail, *x, **k: cards.append((title, detail)) or ("no", ""))
+    a._permit("mcp__meshpool-assistant__memory_forget", {"text": asked})
+    assert cards == [("Forget a saved memory?", "The surveyor is Ms Lisle, 0555 0199")]
