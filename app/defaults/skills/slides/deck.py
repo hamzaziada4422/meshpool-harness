@@ -5837,7 +5837,6 @@ class _Known:
             named[f.file] = named[f.file] & over if f.file in named else over
         self.everywhere = frozenset.intersection(*map(frozenset, named.values())) if named else frozenset()          # what stands over every figure of every source
         self.lines, self.sheets, self.rows, self.raws, self.of_row, self.of_quote, self.items = {}, {}, None, None, None, None, ()
-        self.found = ()
         self.claims = ()                                         # what d.figures() has
 
     def namesake(self, f):
@@ -6381,7 +6380,7 @@ def _only_the_same_figure(out, known):
     money are each read from a label on the slide and from a label of one cell or sentence of the source, and nothing is left over on either side.
     Where that is open, where two sources disagree and where the script has said how the figure came about it is "not traced", with the line of
     the source beside it. Apart from that only the writer's own sum that gives something else is told, and one point off a rule that a source states."""
-    homes, changed, known.found = _homes(out), _changed_places(out), out
+    homes, changed = _homes(out), _changed_places(out)
     for t in out:
         x, f = t.item, t.fact if t.state == "differs" else t.doubt
         if t.state == "traced" or t.state == "untraced" and (f is None or not t.why.startswith(_ELSE_SAID)):
@@ -6771,10 +6770,8 @@ def _is_the_same_figure(x, f, known, homes, changed=False):
     if _but_its_month(ours, f) - name - f.more - _as_written(_named_as(f)) - (frozenset() if in_table else _NEUTRAL):
         return None                                              # "Energy cost was" is "Energy cost", and "Invoices outstanding" is not "Invoices"
     slip = changed or _is_a_slip(x, f)
-    if in_table and title and over != page.title and title - spoken - _MERE_LIST and not (changed and not _of_a_case(over, spoken) and not _names_another(over, spoken)):
-        return None                                              # "Nordic segment" over a table
-    if not changed and _may_be_of_a_part(x, f, known, spoken, name | f.more | _as_written(_named_as(f)) | known.everywhere):
-        return None                                              # "A strong December" over "net sales, 2025"
+    if in_table and title and over != page.title and title - spoken - _MERE_LIST and not at_home and not (changed and not _of_a_case(over, spoken) and not _names_another(over, spoken)):
+        return None                                              # "Nordic segment" over a table of which no other figure is in this source
     for text in (over if in_table else "", _FIGURE_IN.sub(" ", page.title) if x.where != "the title" else ""):
         if _of_a_case(text, spoken | known.deck_says) or _names_another(text, spoken | known.deck_says):
             return None                                          # a plan, a rival or a company that the source has no word of
@@ -6825,43 +6822,6 @@ def _is_the_same_figure(x, f, known, homes, changed=False):
             return None
         return newest
     return f if len({g.value for g in same_name if g.period == f.period and g.unit == f.unit}) < 2 and _differs(x, f, known, pairs) else None
-
-
-def _may_be_of_a_part(x, f, known, spoken, own):
-    """Whether the title of the slide, the other lines of a figure's own text or the heading above its row may say that it is of one place, one time or
-    one group, where the source has the whole: "A strong December", "Lyon alone", "Per employee". No list of such words can be complete, so every word counts
-    that the source does not have. A line is only a statement about its figures when most of the others under it are the source's own, and two thirds of its words are
-    too, or the figure is the source's with two digits in each other's place: "Private label earns more than national brands". own: the names that the figure of the source has itself."""
-    page = known.pages[x.slide]
-    months = {i for m, i in _MONTH_NO.items() if _stem(m) in spoken}
-    own |= {_stem(m) for m, i in _MONTH_NO.items() if i in months}             # "June" is the column "Jun"
-    if x.more - _words_in(_level(f"{_over_and_corner(x, page)}\n{_over_of(x)}\n{page.title}")) - own - _MERE_LIST:          # each of these two is looked at by itself
-        return True
-    beside, slip = _beside_its_own(x, f, known.found), _is_a_slip(x, f)
-    if x.where == "the title":
-        lines = page.says
-    else:
-        text = next((t for t in page.texts if not _in_a_table(x) and x.said and x.said in " ".join(t.split())), "")
-        lines = [page.title, *(one for one in text.split("\n") if x.said not in " ".join(one.split()))]
-    for line in lines:
-        plain = _FIGURE_IN.sub(" ", line)                        # its amounts are no words of it
-        content = (_words_in(_level(plain)) & _as_written(plain)) - _FILL - _MOVES - _MERE_LIST          # "Revenue rose" names nothing but revenue
-        new = content - spoken - own
-        named = {_stem(w) for w in re.findall(r"(?<=\s)[A-ZÀ-Þ][\w'’-]+", plain)} | {_stem(m) for m in _MONTH_NO}
-        if new and (new & named or not beside or not slip and len(content) < 3 * len(new)):
-            return True
-        if len(f.period) < 5 and any(not re.fullmatch(r"\d{4}(?:-\d{4})?", p[2]) for p in _periods_in(_level(line))):
-            return True                                          # "Q4 was a record" over a figure of the year
-    return False
-
-
-def _beside_its_own(x, f, out):
-    """Whether at least half of the other figures of a table or a chart, or of the text of a slide, were found in the table or the file of this one."""
-    place = lambda y: (y.slide, y.group.rpartition("/")[0] if _in_a_table(y) else "")
-    source = lambda g: _sheet_of(g) if g.col >= 0 else g.file
-    beside = [t for t in out if t.item is not x and place(t.item) == place(x)]
-    same = [t for t in beside if t.state == "traced" and t.by == "source" and t.fact and source(t.fact) == source(f)]
-    return bool(same) and 2 * len(same) >= len(beside)
 
 
 _ROW_BY_ROW = re.compile(rf"(?i)(?<!\w)(?:by|nach|par|حسب)\s+(?!{_NOT_NOW.pattern[4:]})[^\W\d_]+(?=\s*(?:$|[,;:(]|and\b|in\b))")          # "Sales by shop": what the rows are, and nothing about their figures

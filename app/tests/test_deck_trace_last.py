@@ -65,7 +65,7 @@ def test_a_reason_on_the_slide_hides_no_difference(here, words):
 
 
 def test_a_title_that_says_why(here):
-    _doubt(_look(BOOK, [TABLE], "Without the depot EBIT rose in 2025"))          # the figure may be the one without the depot
+    _told(_look(BOOK, [TABLE], "Without the depot EBIT rose in 2025"))
     _doubt(_look(BOOK, [TABLE], "EBIT before the cost of the depot"))          # another measure than the source has: not the same figure for sure
 
 
