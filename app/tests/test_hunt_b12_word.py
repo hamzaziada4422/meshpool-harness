@@ -69,3 +69,33 @@ def test_a_place_that_is_not_followed_is_said_and_no_figure_goes_into_a_wrong_ro
     want = [r[:] for r in [HEAD, *LINES, *CLOSE]]
     want[5][2] = "1,200"
     assert rows == want and "give `row`" in said and "set_table_cell: not run" in said
+
+
+@pytest.mark.parametrize("rows, step, want, hint", [
+    ([HEAD, *LINES, CLOSE[0], ["Total", "", "7,400"]], _add("VAT 14%", "", "1,036"), 5, False),          # VAT is no item: between the two
+    ([HEAD, *LINES, CLOSE[0], *CLOSE[2:]], _add("Discount 5%", "", "-370"), 6, True),
+    ([["الصنف", "الكمية", "الإجمالي"], ["صينية", "10", "6200"], ["المجموع", "", "6200"], ["الإجمالي المستحق", "", "6200"]], _add("خصم ٥٪", "", "-310"), 4, False),
+    ([HEAD, *LINES, ["Total", "", "7,400"], ["Balance due", "", "7,400"]], _add("Paid", "", "-400"), 5, False),
+    ([["Cost", "People", "Amount"], ["Analyst", "2", "100"], ["Total staff", "", "100"], ["Travel", "", "50"], ["Software", "", "20"], ["Total", "", "170"]],
+     _add("Hotel", "", "30"), 6, True),
+    ([HEAD, *LINES, *CLOSE], _add("Candle", "", ""), 4, False),                                          # a name alone, to be filled in
+])
+def test_a_row_that_is_no_item_goes_above_the_last_total(tmp_path, rows, step, want, hint):
+    said, names, _ = _quote(tmp_path, rows, step)
+    assert names.index(step["values"][0]) == want - 1 and ("delete it and add it with `row`" in said) == hint
+
+
+def test_an_item_and_what_closes_the_quote_in_one_call(tmp_path):
+    names = _quote(tmp_path, [HEAD, *LINES, CLOSE[0], CLOSE[3]], _add(), _add(*CLOSE[1]), _add(*CLOSE[2]))[1]
+    assert names == ["Item", "Tray", "Box", "Candle", "Subtotal", "Discount 5%", "VAT 14%", "Total due"]
+
+
+@pytest.mark.parametrize("steps, want", [
+    ([_add("a", after=2), _add("b", after=2), _add("c", after=2)], ["Tray", "a", "b", "c", "Box"]),
+    ([_add("a", after=3), _add("b", after=3)], ["Tray", "Box", "a", "b"]),
+    ([_add("a", after=2), _add("b", after=3)], ["Tray", "a", "b", "Box"]),                              # counted with the first in it
+    ([_add("a", after=2), {"op": "delete_rows", "table": 1, "row": 3}, _add("b", after=2)], ["Tray", "b", "Box"]),
+    ([_add("a", position="end")], ["Tray", "Box", "a"]), ([_add("a", row=6)], ["Tray", "Box", "a"]), ([_add("a", after=9), _add("b", after=10)], ["Tray", "Box", "a", "b"]),
+])
+def test_lines_after_the_same_row_keep_their_order_and_past_the_end_is_the_end(tmp_path, steps, want):
+    assert _quote(tmp_path, [HEAD, *LINES], *steps)[1][1:] == want

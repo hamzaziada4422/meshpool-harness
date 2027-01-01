@@ -123,6 +123,7 @@ class Editor:
         self.doc, self.paragraphs, self.picture, self.DS = doc, lambda: paragraphs(doc), picture, docstyle
         self.done: list[str] = []
         self.errors: list[str] = []
+        self.after: dict = {}                              # (table, place): the row that `after` named, the last one added under it
 
     def run(self, operations: list) -> None:
         off: set = set()                                   # the tables whose rows are not as the next steps count them
@@ -815,10 +816,14 @@ class Editor:
         if any(len(v) > width for v in many):
             raise NotDone(f"table {k} has {width} columns ({self._cells(t.rows[0])}), but {max(map(len, many))} values were given")
         by = (o.get("author") or "meshpool") if _flag(o, "tracked") else ""
-        said, at = [], self._new_place(o, [words(tr) for tr in rows], k)
+        said, at = [], self._new_place(o, [words(tr) for tr in rows], k, _closing([_spread(tr, words(tr)) for tr in rows])[0] < len(rows))
+        place, over = (k, at) if at and o.get("row") is None else None, rows[at - 2] if at else None
+        was = self.after.get(place)
+        if was and was[0] is over and was[1] in rows:      # a second line `after` the same row: under the first, in the order of the steps
+            at = rows.index(was[1]) + 2
         for vals in many:
             live = [tr for tr in rows if tr.find(f"{_tag('trPr')}/{_tag('del')}") is None]
-            first, sure = _closing([_spread(tr, words(tr)) for tr in live])
+            first, sure = _closing([_spread(tr, words(tr)) for tr in live], [str("" if v is None else v).strip() for v in vals])
             shut = live[first:]                            # the total and what else closes the table
             data = [tr for tr in live[:first] if tr is not rows[0]]
             vals = [*vals, *[""] * (width - len(vals))]
@@ -852,23 +857,25 @@ class Editor:
             i = at - 1 if at else rows.index(shut[0]) if shut else len(rows)
             rows[i].addprevious(new) if i < len(rows) else rows[-1].addnext(new)
             rows.insert(i, new)
+            if place:
+                self.after[place] = (over, new)
 
             def name(tr):
                 return repr(next((x for x in words(tr) if x), "")[:30])
-            over = name(next((tr for tr in reversed(rows[:i]) if any(words(tr))), rows[0]))
+            above = name(next((tr for tr in reversed(rows[:i]) if any(words(tr))), rows[0]))
             text = f"added row {i + 1} {'to' if at or shut else 'at the end of'} table {k}"
             if shut and not at:
-                text += (f" under {over}, above its last row ({name(shut[0])})" if len(shut) == 1 else
-                         f" under {over}, above the {len(shut)} rows that close it ({', '.join(map(name, shut))})")
+                text += (f" under {above}, above its last row ({name(shut[0])})" if len(shut) == 1 else
+                         f" under {above}, above the {len(shut)} rows that close it ({', '.join(map(name, shut))})")
                 text += ", whose figures were not changed: work them out again and set them"
             if not sure and not at:
-                text += f". It stands under {over}: if it belongs further up, delete it and add it with `row`"
+                text += f". It stands under {above}: if it belongs further up, delete it and add it with `row`"
             said.append(text)
             at = at and at + 1
         return "; ".join(dict.fromkeys(said))
 
-    def _new_place(self, o: dict, rows: list, k: int) -> int:
-        """The number a new row is to get, 0 when the step doesn't say. Any other word for a place is turned away: left out
+    def _new_place(self, o: dict, rows: list, k: int, closed: bool) -> int:
+        """The number a new row is to get, 0 when the step doesn't say, or asks for the end of a table that no total closes. Any other word for a place is turned away: left out
         without a word, it put the row elsewhere, and the steps after it wrote into the wrong rows."""
         at, after = o.get("row"), o.get("after", o.get("after_row"))
         if at is None and after is not None and str(after).strip().isdigit():
@@ -876,6 +883,10 @@ class Editor:
         other = next((x for x in ("after", "after_row", "before", "position", "index", "find", "anchor") if o.get(x) is not None), "")
         if at is None and not other:
             return 0
+        if not closed and at is None and str(o[other]).strip().lower() == "end":
+            return 0
+        if not closed and isinstance(at, int) and at > len(rows):
+            return len(rows) + 1
         if not isinstance(at, int) or not 2 <= at <= len(rows) + 1:
             raise NotDone((f"`{other}` is not read here: " if at is None else "") + f"give `row`, the number the new row gets: 2 to {len(rows) + 1} in "
                           f"table {k}, as row 1 is {' | '.join(x[:24] for x in rows[0])!r}. Without it the row goes under the last line, above the totals")
@@ -1161,9 +1172,10 @@ def _spread(tr, words: list) -> list[str]:
     return out
 
 
-def _closing(rows: list[list[str]]) -> tuple[int, bool]:
+def _closing(rows: list[list[str]], new: list[str] = ()) -> tuple[int, bool]:
     """(the first of the rows that close a table, len(rows) when none does; False: there may be more of them above it).
-    Subtotal, discount, VAT, total due: they begin at a total and have nothing where the lines over them have a quantity."""
+    Subtotal, discount, VAT, total due: they begin at a total and have nothing where the lines over them have a quantity.
+    new: the row that is to go above them. One that has no quantity either (VAT, a discount) is no item: only the last row closes it."""
     def total(i):
         return bool(_TOTAL.match(next((x for x in rows[i] if x), "")))
 
@@ -1174,7 +1186,7 @@ def _closing(rows: list[list[str]]) -> tuple[int, bool]:
         """Of each row: has it nothing in a column that most lines over row i fill?"""
         lines = [rows[j] for j in range(1, i) if full(j) > 1 and not total(j)]
         cols = [c for c in range(max(map(len, rows))) if 2 * sum(any(x[c:c + 1]) for x in lines) > len(lines)]
-        return [any(not any(x[c:c + 1]) for c in cols) for x in rows]
+        return [any(not any(x[c:c + 1]) for c in cols) for x in [*rows, new]]
     last = len(rows) - 1
     tops = [i for i in range(2, last) if total(i)] if last > 0 and full(last) else []
     for i in tops:
@@ -1182,7 +1194,7 @@ def _closing(rows: list[list[str]]) -> tuple[int, bool]:
         if (total(last) or short[last]) and all(
                 full(j) and (short[j] or total(j) and not short[last]) and (full(j) > 1 or total(j) or total(j + 1) or full(j + 1) == 1)
                 for j in range(i, last)):                  # one cell alone over a line is the heading of more lines
-            return i, True
+            return (last, i == last - 1) if sum(map(bool, new)) > 1 and short[-1] else (i, True)
     if last < 1 or not total(last):
         return last + 1, not tops
     short = shorter(last)
