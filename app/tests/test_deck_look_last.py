@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from deck_look import SIDES, IDS, charts, named, opened, plain, real_series, save, shapes
+from deck_look import SIDES, IDS, charts, named, opened, plain, real_series, save, shapes, tables
 import deck as D
 from deck import Deck
 
@@ -112,6 +112,24 @@ def test_nothing_in_a_stack_is_ever_a_line(tmp_path, look, name, across):
     chart = charts(slide)[0]
     assert [plain(s.name) for s in chart.plots[0].series] == [name, "Turnover rent"] and not named(slide, "Limit")
     assert across or dict(real_series(chart))["Total"] == [120, 160]
+
+
+# ------------------------------------------------------------------------------------------------ a marked row
+@pytest.mark.parametrize("rtl", [False, True])
+def test_a_marked_row_breaks_no_heading_into_one_line_more(tmp_path, rtl):
+    """The tint took 0.08 inches beside the last column of an older script, its heading broke over three lines and the page held too much."""
+    heads = ["Year", "Ortho- paedics", "Eye care", "General surgery", "ENT", "Cardiology (days)", "All patients", "Within 18 weeks, %", "Patients treated", "Still waiting", "Waiting over 52 weeks"]
+    rows = [heads, *[[f"20{i}/{i + 1}", "13.1", "9.0", "9.8", "8.9", "56", "10.2", "91.0", "41,200", "9,800", "1,240"] for i in range(16, 27)]]
+    high = []
+    for mark in ([], [7]):
+        d = Deck(rtl=rtl)
+        p = d.page("Waits are down since the count was changed in 2021", source="Waiting times 2016 to 2025")
+        top, low = p.body.rows(8, 1)
+        p.text(low, "**Old and new**: from the coloured row on, the wait counts from the consultant's decision; above it, from the family doctor's letter. **2025/26**: nine months.")
+        p.table(top, rows, title="Typical (median) wait of patients treated in the year, in weeks unless stated", widths=[1.9, 1.2, .9, 1.1, .8, 1.2, 1.1, 1.2, 1.2, 1.1, 1.2], mark=mark)
+        assert save(d, tmp_path / "m.pptx")[0] == []
+        high.append(tables(opened(tmp_path / "m.pptx").slides[0])[0].rows[0].height)
+    assert high[0] == high[1]
 
 
 # ------------------------------------------------------------------------------------------------ names that have no room

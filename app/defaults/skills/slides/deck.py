@@ -3086,6 +3086,11 @@ class Page:
         def heights(step):
             s, cw = sizes[step], cols[step]
             return [max(_lines(r[c], s, cw[c] - gap[c] - end * (c == nc - 1), i in strong) for c in range(nc)) * _high(s) + s * (0.011 if i else 0.005) for i, r in enumerate(rows)]
+        if given and end:                                                           # widths of the script hold its words: where the room beside the tint breaks one more line, the tint ends at the words
+            tall = [sum(heights(step)) for step in range(3)]
+            end = gap[0] = 0.0
+            if all(sum(heights(step)) > x - 0.01 for step, x in enumerate(tall)):
+                end = gap[0] = 0.08
         gf = self.slide.shapes.add_table(len(rows), nc, Inches(box.x), Inches(box.y + top(0)), Inches(box.w), Inches(sum(heights(0))))
         gf.name, t = _GRID_TURNED if self.deck.rtl else "Table", gf.table
         across = nc                                                                 # with the column of the numbers
