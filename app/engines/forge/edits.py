@@ -278,6 +278,8 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
             if code:
                 cell.number_format = code
             value, shown = XE.typed(value, cell, XE.above(ws, cell), coming=None if code or c.get("role") else coming)
+        else:
+            XE.forget_day(cell)
         role = _role(value, c.get("role"))
         if role in ("formula", "link") and not (isinstance(value, str) and value.startswith("=")):
             raise ValueError(f"{ref}: a {role} cell needs a formula starting with '=', not a typed result")

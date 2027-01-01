@@ -209,6 +209,61 @@ def test_dates_side_by_side_are_read_together(sheet):
     assert [c.value.day for c in load_workbook("b.xlsx")["S"][1]] == [1, 8, 15]
 
 
+def _row(n=1):
+    import datetime as dt
+
+    from openpyxl import load_workbook
+    return [c.value.date().isoformat() if isinstance(c.value, dt.datetime) else c.value for c in load_workbook("b.xlsx")["S"][n]]
+
+
+def test_a_heading_row_of_months_is_one_list(sheet):
+    months = [f"01/{m:02d}/2026" for m in range(1, 13)]
+    said, _ = sheet([{"op": "set_range", "start": "A1", "values": [["Item", *months]]}])
+    assert _row() == ["Item", *months]                                                     # 01/01 too
+    assert said.count("kept as text") == 1 and "S: the dates in B1 to M1 are kept as text, because nothing says" in said
+    sheet([{"op": "set_range", "start": "A1", "values": [["Item", "01/01/2026", "31/01/2026", "01/02/2026"]]}])
+    assert _row()[:4] == ["Item", "2026-01-01", "2026-01-31", "2026-02-01"]
+
+
+def test_a_date_alone_in_its_column_is_read_with_its_row(sheet):
+    sheet([{"op": "set_range", "start": "A1", "values": [["Start", "End"], ["13/11/2026", None], ["14/12/2026", "03/12/2026"]]}])
+    assert _row(3) == ["2026-12-14", "2026-12-03"]
+
+
+@pytest.mark.parametrize("by_cell", [False, True])
+@pytest.mark.parametrize("first, then, want", [
+    (["13/12/2026", "14/12/2026"], ["2026-12-20"], ["2026-12-20", "2026-12-14"]),
+    (["14/12/2026", "13/12/2026"], ["2027-01-14", "2027-01-13"], ["2027-01-14", "2027-01-13"]),
+    (["01/12/2026", "03/12/2026"], ["2026-12-01", "2026-12-03"], ["2026-12-01", "2026-12-03"]),
+    (["13/12/2026", "14/12/2026"], ["20 December 2026"], ["2026-12-20", "2026-12-14"]),
+    (["13/12/2026", "14/12/2026"], ["2026-12-13"], ["2026-12-13", "2026-12-14"]),
+    (["01/12/2026", "14/12/2026"], ["open"], ["open", "2026-12-14"]),
+    (["13/12/2026", "14/12/2026"], ["20/12/2026"], ["2026-12-20", "2026-12-14"]),
+    (["13/12/2026", "14/12/2026"], ["=A3-1"], ["=A3-1", "2026-12-14"]),
+])
+def test_what_is_written_last_to_a_date_cell_stays(sheet, first, then, want, by_cell):
+    more = [{"op": "set_cell", "cell": f"A{i}", "value": v} for i, v in enumerate(then, 2)] if by_cell else _down(*then, at="A2")
+    assert sheet([*_down("Date", *first), *more])[1] == ["Date", *want]
+
+
+@pytest.mark.parametrize("more, want", [
+    ([{"op": "clear_cell", "cell": "A2"}], ["Date", None, "2026-12-13"]),
+    ([{"op": "insert_rows", "row": 2}, {"op": "set_cell", "cell": "A2", "value": "2026-11-30"}], ["Date", "2026-11-30", "2026-12-01", "2026-12-13"]),
+])
+def test_a_date_cell_cleared_or_moved_after_it_was_written(sheet, more, want):
+    assert sheet([*_down("Date", "01/12/2026", "13/12/2026"), *more])[1] == want
+
+
+@pytest.mark.parametrize("how", [{"role": "label"}, {"format": "@"}])
+def test_a_date_written_again_as_text_stays_text(tmp_path, how):
+    from engines.forge.edits import write_cells
+    from openpyxl import Workbook, load_workbook
+    wb = Workbook()
+    wb.save(tmp_path / "b.xlsx")
+    write_cells(str(tmp_path / "b.xlsx"), "Sheet", [{"ref": "A1", "value": "01/12/2026"}, {"ref": "A2", "value": "13/12/2026"}, {"ref": "A1", "value": "01/12/2026", **how}])
+    assert [c.value if isinstance(c.value, str) else c.value.day for c in load_workbook(tmp_path / "b.xlsx")["Sheet"]["A"]] == ["01/12/2026", 13]
+
+
 # ---- the sheet kit: a column of dates has no sum ------------------------------------------------------------------------------------
 def _kit():
     import importlib.util
