@@ -8,8 +8,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-NOTE = re.compile(r"\s*\bAttached files \(in [^)\n]*\): ?([^\n]*)")
-_OWN = re.compile(r"\s*The user's own files? (?:is|are) at: [^\n]*do not search for it\.")      # chats saved before 0.0.52
+# (?<!\s)\s+ and not \s*: a message with 100,000 empty lines is still read in one pass
+NOTE = re.compile(r"(?:(?<!\s)\s+)?\bAttached files \(in [^)\n]*\): ?([^\n]*)")
+_OWN = re.compile(r"(?:(?<!\s)\s+)?The user's own files? (?:is|are) at: [^\n]*do not search for it\.")      # chats saved before 0.0.52
 _SHOWN = re.compile(r"\[The user attached an image: '(.*?)'(?: \([^)]*\))?\. It is (?:shown to you with this message and "
                     r"saved at: (.+?)\]|saved at: (.+?)\. It is not shown)")
 

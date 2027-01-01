@@ -1,4 +1,6 @@
 """Found in use, 1 January 2027, ninth round: the line about attached files in the search of earlier chats. Invented texts, no network."""
+import time
+
 import pytest
 
 from meshpool_harness import session_store as SS
@@ -20,6 +22,15 @@ AT = "\n\nAttached files (in /home/quillfeather/uploads-zone): {}"
 def test_a_message_keeps_its_words_and_the_names_of_its_files(said, kept):
     assert I._chat_parts({"messages": [{"role": "user", "content": said}]}) == [("user", kept)]
     assert I._chat_parts({"events": [{"type": "user", "text": said}]}) == [("user", kept)]               # an outside agent's chat
+
+
+@pytest.mark.parametrize("run", [" ", "\n", "\t \n"])
+def test_a_long_run_of_blanks_costs_nothing(run):
+    """20,000 blanks in a message took 13 seconds each time the chat was indexed."""
+    t, blanks = time.perf_counter(), run * (60_000 // len(run))
+    assert I._chat_parts({"messages": [{"role": "user", "content": "a" + blanks + "b" + blanks + AT.format("lease.pdf")}]}) == [
+        ("user", "a" + blanks + "b\n\nlease.pdf")]
+    assert time.perf_counter() - t < 2
 
 
 def test_what_the_assistant_wrote_stays_whole():
