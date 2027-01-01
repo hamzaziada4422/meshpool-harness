@@ -99,3 +99,32 @@ def test_an_item_and_what_closes_the_quote_in_one_call(tmp_path):
 ])
 def test_lines_after_the_same_row_keep_their_order_and_past_the_end_is_the_end(tmp_path, steps, want):
     assert _quote(tmp_path, [HEAD, *LINES], *steps)[1][1:] == want
+
+
+COSTS = [["Cost", "Days", "EUR"], ["Ana", "2", "100"], ["Bo", "3", "150"]]
+
+
+@pytest.mark.parametrize("close", [
+    [["Total staff", "", "250"], ["Hall", "", "50"], ["Insurance", "", "20"], ["Total", "", "320"]],
+    [["Subtotal", "", "250"], ["Breakfast", "", "50"], ["Parking", "", "20"], ["Total", "", "320"]],
+    [["Total staff", "", "250"], ["Delivery", "", "50"], ["Tax advisor", "", "20"], ["Total", "", "320"]],
+    [["Total staff", "", "250"], ["Hall", "", ""], ["Insurance", "", ""], ["Total", "", ""]],                # not priced yet
+    [["إجمالي الموظفين", "", "250"], ["القاعة", "", "50"], ["التأمين", "", "20"], ["الإجمالي", "", "320"]],
+    [["Total staff", "", "250"], ["Hall", "", "50"], ["Insurance", "", "20"]],                                # no total of it all
+])
+def test_an_item_does_not_go_into_the_group_before_the_last(tmp_path, close):
+    said, names, _ = _quote(tmp_path, [*COSTS, *close], _add("Tent", "2", "80"))
+    assert names.index("Tent") == 6 and "rows that close it" not in said and "delete it and add it with `row`" in said
+
+
+@pytest.mark.parametrize("close", [
+    [["Subtotal", "", "250"], ["VAT", "", "35"], ["Net payable", "", "285"]],                                  # the sum of those over it
+    [["Total HT", "", "250"], ["TVA 20%", "", "50"], ["Net à payer", "", "300"]],
+    [["Subtotal", "", "250"], ["Loyalty discount", "", "-20"], ["Service charge 12%", "", "28"], ["Total", "", "258"]],
+    [["Total", "", "250"], ["Paid", "", "-50"], ["Balance due", "", "200"]],
+    [["Total", "", "250"], ["Amount in words", "Two hundred and fifty", ""]],
+    [["Subtotal", "", "250"], ["VAT", "", "35"], ["Total due", "", "285"], ["Prices hold for 30 days", "", ""]],
+])
+def test_rows_known_to_close_a_table_stay_under_a_new_item(tmp_path, close):
+    said, names, _ = _quote(tmp_path, [*COSTS, *close], _add("Tent", "2", "80"))
+    assert names.index("Tent") == 3 and f"the {len(close)} rows that close it" in said

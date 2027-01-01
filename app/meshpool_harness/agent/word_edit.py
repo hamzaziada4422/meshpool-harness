@@ -887,7 +887,7 @@ class Editor:
                          f" under {above}, above the {len(shut)} rows that close it ({', '.join(map(name, shut))})")
                 text += ", whose figures were not changed: work them out again and set them"
             if not sure and not at:
-                text += f". It stands under {above}: if it belongs further up, delete it and add it with `row`"
+                text += f". It stands under {above}: if it belongs elsewhere, delete it and add it with `row`"
             said.append(text)
             at = at and at + 1
         return "; ".join(dict.fromkeys(said))
@@ -1191,11 +1191,18 @@ def _spread(tr, words: list) -> list[str]:
 
 
 def _closing(rows: list[list[str]], new: list[str] = ()) -> tuple[int, bool]:
-    """(the first of the rows that close a table, len(rows) when none does; False: there may be more of them above it).
-    Subtotal, discount, VAT, total due: they begin at a total and have nothing where the lines over them have a quantity.
+    """(the first of the rows that close a table, len(rows) when none does; False: the new row may belong elsewhere).
+    Subtotal, discount, VAT, total due: they begin at a total, have nothing where the lines over them have a quantity, and each
+    is known by its name, by a rate in it or as the sum of those over it: "Hall" under "Total staff" is a line of the next group.
     new: the row that is to go above them. One that has no quantity either (VAT, a discount) is no item: only the last row closes it."""
+    from engines.review import doc_words as DW
+    from meshpool_harness import xl_below as XB, xl_edit as XE
+
+    def label(i):
+        return next((x for x in rows[i] if x), "")
+
     def total(i):
-        return bool(_TOTAL.match(next((x for x in rows[i] if x), "")))
+        return bool(_TOTAL.match(label(i)))
 
     def full(i):
         return sum(map(bool, rows[i]))
@@ -1205,14 +1212,34 @@ def _closing(rows: list[list[str]], new: list[str] = ()) -> tuple[int, bool]:
         lines = [rows[j] for j in range(1, i) if full(j) > 1 and not total(j)]
         cols = [c for c in range(max(map(len, rows))) if 2 * sum(any(x[c:c + 1]) for x in lines) > len(lines)]
         return [any(not any(x[c:c + 1]) for c in cols) for x in [*rows, new]]
+
+    def figure(i):
+        return next((n[0] for x in reversed(rows[i]) if (n := XE._as_number(x.translate(XE._DIGITS), "", True))), None)
+
+    def closes(i):
+        x = label(i)
+        return total(i) or "%" in x or "٪" in x or bool(XE._TOTAL.fullmatch(x) or XB._ONLY.fullmatch(x) or DW._LESS.match(x))
+
+    def ends(i):
+        """Nothing is added up under this row: the total, the balance; not a subtotal, "Total staff" or VAT."""
+        x = label(i)
+        return bool(XE._TOTAL.fullmatch(x) and not DW._SUB.match(x) or XB._ONLY.fullmatch(x) and not XB._CHARGE.search(x))
+
+    def adds_up(i):
+        over = [figure(j) for j in range(i, last + 1)]
+        return last > i + 1 and None not in over and abs(sum(over[:-1]) - over[-1]) < 0.02
     last = len(rows) - 1
     tops = [i for i in range(2, last) if total(i)] if last > 0 and full(last) else []
+    end = last
+    while end > 2 and figure(end) is None:                 # the amount in words, terms, a signature
+        end -= 1
+    end = end if ends(end) else last
     for i in tops:
         short = shorter(i)
         if (total(last) or short[last]) and all(
                 full(j) and (short[j] or total(j) and not short[last]) and (full(j) > 1 or total(j) or total(j + 1) or full(j + 1) == 1)
-                for j in range(i, last)):                  # one cell alone over a line is the heading of more lines
-            return (last, i == last - 1) if sum(map(bool, new)) > 1 and short[-1] else (i, True)
+                for j in range(i, last)) and all(map(closes, range(i, end))) and (closes(end) or adds_up(i)):  # one cell alone over a line is the heading of more lines
+            return (last, i == last - 1) if sum(map(bool, new)) > 1 and short[-1] else (i, bool(XE._TOTAL.fullmatch(label(i))))
     if last < 1 or not total(last):
         return last + 1, not tops
     short = shorter(last)
