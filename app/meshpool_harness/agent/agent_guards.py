@@ -165,12 +165,21 @@ class GuardsMixin:
         return ""
 
     def _folder_away(self) -> bool:
-        """The files that stood in the folder when the turn began are all gone, and no step of the turn deleted one: the drive
-        or the network share it is on went away (1 Jan 2027: the model was told to make the person's budget again)."""
+        """The folder is gone or empty, files stood in it when the turn began, and no step of the turn deleted one: the drive or the
+        network share it is on went away (1 Jan 2027: the model was told to make the person's budget again). Anything that stands
+        there now, a file the person renamed or one the turn made, says that the drive is there."""
         before, cp = getattr(self, "_tidy_before", None), getattr(self, "checkpoint", None)
         try:
-            return bool(before) and cp is not None and not any(os.path.lexists(os.path.join(self.root, f)) for f in before) \
-                and bool(cp.turns()) and not cp.turns()[-1].get("done") and "gone" not in cp.turn_left().values()
+            if not before or cp is None:
+                return False
+            try:
+                if os.listdir(self.root):
+                    return False
+            except PermissionError:
+                return False
+            except OSError:                             # no such folder, or a share that doesn't answer
+                pass
+            return bool(cp.turns()) and not cp.turns()[-1].get("done") and "gone" not in cp.turn_left().values()
         except Exception as e:  # noqa: BLE001 - not known: the checks run as before
             swallowed(e, "agent.core._folder_away")
             return False

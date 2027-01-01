@@ -318,7 +318,8 @@ def test_the_page_says_nothing_of_a_missing_file_under_a_plan(tmp_path):
     assert _page_turn(root, tmp_path, True, PLAN) == []
 
 
-@pytest.mark.parametrize("how, away", [("drive", True), ("deleted as asked", False), ("moved as asked", False), ("empty at the start", False),
+@pytest.mark.parametrize("how, away", [("drive", True), ("drive, its empty folder stays", True), ("renamed by the person", False),
+                                       ("one gone, one made", False), ("deleted as asked", False), ("moved as asked", False), ("empty at the start", False),
                                        ("no record", False), ("still there", False)])
 def test_nothing_is_made_again_when_the_folders_drive_went_away(chat, how, away):
     f = chat.root / "Budget 2027.xlsx"
@@ -334,8 +335,15 @@ def test_nothing_is_made_again_when_the_folders_drive_went_away(chat, how, away)
     elif how in ("deleted as asked", "moved as asked"):
         with cp.tool("bash", {"command": "rm *.xlsx"}):
             f.rename(chat.root.parent / "b.xlsx") if "moved" in how else f.unlink()
+    elif how == "drive":
+        chat.root.rename(chat.root.parent / "unplugged")
+    elif how == "renamed by the person":
+        f.rename(chat.root / "Budget 2028.xlsx")
     elif how != "still there":
         f.unlink()
+    if how == "one gone, one made":
+        with cp.tool("bash", {"command": "python make.py"}):
+            _offer(chat.root / "Report.docx", 38)
     if how == "no record":
         chat.a.checkpoint = None
     chat.a.messages = [{"role": "user", "content": "raise the van"}, {"role": "assistant", "content": "I saved Budget 2027.xlsx."}]
@@ -345,6 +353,22 @@ def test_nothing_is_made_again_when_the_folders_drive_went_away(chat, how, away)
         assert not back and "connect it again" in said and len(chat.a.messages) == 2
     else:
         assert "connect it again" not in said
+
+
+def test_a_deck_of_the_turn_is_checked_when_the_person_renames_the_only_other_file(chat):
+    f = chat.root / "Notes.docx"
+    f.write_text("x")
+    chat.a._begin_turn_state()
+    _begin(chat)
+    t0 = time.time()
+    with chat.a.checkpoint.tool("bash", {"command": "python make.py"}):
+        _off_slide(chat.root / "Plan.pptx")
+    f.rename(chat.root / "Notes old.docx")
+    chat.a._office_direct = lambda: True
+    chat.a._asked_text = "make the plan deck"
+    chat.a.messages = [{"role": "user", "content": "make the plan deck"}]
+    back, _ = chat.a._finish_faults({"t0": t0, "msg0": 0}, "Saved Plan.pptx.", {}, False)
+    assert back and "past the edge of the slide" in chat.a.messages[-1]["content"]
 
 
 def test_the_page_offers_to_make_nothing_when_the_drive_went_away(tmp_path):
