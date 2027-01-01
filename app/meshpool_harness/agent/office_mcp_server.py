@@ -3511,7 +3511,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         msg = f"{'Changed' if out == p else 'Saved a copy as'} {out}. "
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
             msg += "Undo in meshpool takes this change back; no backup copy is needed. "
-    msg += "; ".join(done)
+    msg += (";\n" if sum(map(len, done)) > 400 and len(done) > 2 else "; ").join(done)       # a long answer is read line by line
     if ext in (".xlsx", ".xlsm") and broken:
         msg += (f"\nBroken formula after this edit: {', '.join(broken[:8])}"
                 + (f" and {len(broken) - 8} more" if len(broken) > 8 else "")

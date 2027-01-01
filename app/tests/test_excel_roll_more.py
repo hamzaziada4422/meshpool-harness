@@ -562,11 +562,13 @@ def test_a_power_that_isnt_a_count_of_the_periods_stays(tmp_path, n, heads, f):
     assert formulas(p)["S", "B1"].partition("^")[2] == f.partition("^")[2] and L(n + 2) + "2" in formulas(p)["S", "B1"]
 
 
-def test_a_value_that_mixes_the_old_end_with_the_new_one_is_named(tmp_path):
+def test_a_result_named_after_the_old_end_goes_along_with_what_it_meets(tmp_path):
+    """Until now B1 stayed on 2027 and was named in the reply, with a value of one year's cash flow and another year's factor beside it."""
     s = [("Cash flow 2027", "=M!D2"), ("Factor at the end", "=1/1.08^COUNT(M!B2:D2)"), ("Closing debt", "=M!D3"), ("Value", "=B1*B2/0.06"), ("Equity", "=B4-B3")]
     p = saved(tmp_path, small(s))
     msg = edit(p, ROLL)
-    part = msg.partition("rest on the new end and on the period before it at once")[2].partition("\n")[0].partition(";")[0]
-    assert names_cell(part, "S", "B4") and not names_cell(part, "S", "B5")                                    # where they first meet, not all that follows
+    f = formulas(p)
+    assert f["S", "B1"] == "=M!E2" and f["S", "A1"] == "Cash flow 2028" and f["S", "B3"] == "=M!E3" and "'Cash flow 2027' is 'Cash flow 2028' now" in msg
     p = saved(tmp_path, small([("Cash flow 2027", "=M!D2"), ("Closing debt", "=M!D3"), ("Twice", "=B1*2"), ("Net", "=-B2")]))
-    assert "at once" not in edit(p, ROLL)                                                                    # each stands for itself
+    msg = edit(p, ROLL)
+    assert "went along" not in msg and formulas(p)["S", "B1"] == "=M!D2"                                     # each stands for itself
