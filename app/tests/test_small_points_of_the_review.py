@@ -46,3 +46,33 @@ def test_a_line_that_is_printed_twice_is_asked_about(tmp_path):
     got = N.compare(str(tmp_path / "m.xlsx"), P.report("AR.pdf", (2025, 2024), pl, None))
     said = " ".join(got["notes"])
     assert said.count("Other income (") >= 2 and "Which are the same?" in said and not any(x["line"] == "Other income" for x in got["fill"]), said
+
+
+# ------------------------------------------------------------------------------------------------ the second look, 1 Jan 2027
+@pytest.mark.parametrize("quote, question, answer, right", [
+    ("صافي الدين ٧٫٤ مليون جنيه", "صافي الدين", "٧٫٤ مليون جنيه", True), ("صافي الدين ٧٫٤ مليون جنيه", "صافي الدين", "٧٫٤ جنيه", False), ("صافي الدين ٧٫٤ مليون جنيه", "صافي الدين", "٤ مليون جنيه", False),
+    ("صافي الدين 7.4 مليون جنيه", "صافي الدين", "7,400,000 جنيه", True), ("Deposit EGP 125 thousand", "Deposit in EGP thousand", "125", True), ("Deposit EGP 125 thousand", "Deposit", "125", False),
+    ("Deposit EGP 125 thousand", "Deposit in EGP million", "125", False), ("Rent EGP 12,000 for 36 months", "Term", "36 months", True), ("Sales of 3 crore", "Sales", "3 crore", True), ("Net debt EUR 7.4m", "Net debt", "EUR 7.4m", True)])
+def test_an_answer_keeps_the_scale_in_arabic_and_in_that_of_the_question(quote, question, answer, right):
+    from engines.research import grid as GR
+    said = GR._against(answer, quote, question)
+    assert (said is None) == right, said
+
+
+@pytest.mark.parametrize("title, unit", [
+    ("Umsatz nach Land, in Tausend EUR", ("EUR", 1e3)), ("Umsatz nach Land, in Mio. EUR", ("EUR", 1e6)), ("Umsatz nach Land, in Mrd. EUR", ("EUR", 1e9)), ("Revenue by country, in thousands of EUR", ("EUR", 1e3)),
+    ("Revenue by country, EUR thousand", ("EUR", 1e3)), ("Revenue by country (EUR m)", ("EUR", 1e6)), ("Revenue by country, in EUR", ("EUR", 1.0)), ("Revenue by country (EGP '000)", ("EGP", 1e3)), ("Umsatz (in Tausend EUR)", ("EUR", 1e3))])
+def test_a_table_has_the_scale_of_its_title(title, unit):
+    from pathlib import Path
+
+    from engines.research import tables as T
+    t = T._told(T.Table(Path("a.pdf"), "", [["Country", "2025"], ["Egypt", "12"], ["Oman", "9"]], 1), [title])
+    assert W.money_unit(t.unit) == unit, t.unit
+
+
+def test_a_page_whose_reading_failed_is_not_counted_as_read():
+    from meshpool_harness import scanread as SR
+    good, bad = SR.PageData(index=0, kind="pl"), SR.PageData(index=1, kind="pl")
+    bad.error = "The model call failed"
+    assert SR._how_it_went([bad], 0) == ["1 scanned page could not be read."]
+    assert SR._how_it_went([good, bad], 2) == ["1 scanned page could not be read.", "meshpool read 1 scanned page and checked the numbers; 2 numbers are unsure and shown with both readings."]

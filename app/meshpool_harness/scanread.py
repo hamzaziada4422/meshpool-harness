@@ -1716,11 +1716,20 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
                 doc.pages[info.index] = p
     settle_document({**doc.pages, **{f"{k}R": v for k, v in doc.halves.items()}})
     n_unsure = sum(1 for _ in doc.unsure())
-    if doc.pages:
-        done = len(doc.pages)
-        doc.notes.append(f"meshpool read {done} scanned page{'s' if done != 1 else ''} and checked the numbers"
-                         + (f"; {n_unsure} number{'s are' if n_unsure != 1 else ' is'} unsure and shown with both readings." if n_unsure else "."))
+    doc.notes += _how_it_went(list(doc.pages.values()), n_unsure)
     return doc
+
+
+def _how_it_went(pages: list, n_unsure: int) -> list[str]:
+    """The note on the scanned pages of a document: those whose reading failed are not counted as read."""
+    done = sum(bool(p.rows or not p.error) for p in pages)
+    lost, out = len(pages) - done, []
+    if lost:
+        out.append(f"{lost} scanned page{'s' if lost != 1 else ''} could not be read.")
+    if done:
+        out.append(f"meshpool read {done} scanned page{'s' if done != 1 else ''} and checked the numbers"
+                   + (f"; {n_unsure} number{'s are' if n_unsure != 1 else ' is'} unsure and shown with both readings." if n_unsure else "."))
+    return out
 
 
 def read_image_file(path: str | Path, index: int = 0) -> PageData:

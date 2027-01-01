@@ -22,7 +22,7 @@ import os
 import re
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from hashlib import sha1
 from pathlib import Path
@@ -155,11 +155,21 @@ _SCALES = {k.translate(_FOLD): v for k, v in W._SCALE.items() if not re.search(r
 _SIZED = re.compile(rf"(?:(?<![a-z])({W._CODE})\s?)?(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s?({'|'.join(sorted(map(re.escape, _SCALES), key=len, reverse=True))})(?![\w'])")
 
 
+def _scaled(text: str) -> list:
+    """The numbers of a text, each with the scale written behind it in any of its languages: 7.4 مليون is 7,400,000 and no 7.4."""
+    out = parse_numbers(text, keep_years=True)
+    for m in _SIZED.finditer(text.lower().translate(_FOLD)):
+        v, k = float(m[2].replace(",", "")), _SCALES[m[3]]
+        if k > 1 and (len(m[3]) > 2 or m[1]) and (at := next((i for i, n in enumerate(out) if n.scale == 1 and not n.unit and n.value == v), None)) is not None:
+            out[at] = replace(out[at], value=v * k, raw=m[0].strip(), scale=k)
+    return out
+
+
 def _numbers(text: str) -> list:
     """Every number a text gives, in digits or in words, a year, the parts of a date and a loss in brackets among them."""
     from engines.review.asked_for import _dates
     text = re.sub(r"(?<=[^\W\d_])(?=\d)", " ", digits(text))                       # EGP12,000
-    out = parse_numbers(text, keep_years=True)
+    out = _scaled(text)
     more = [-n.value for m in re.finditer(r"\(([^()]*)\)", text) for n in parse_numbers(m[1], keep_years=True)] + [v for v, _ in _spelled(text)]
     for m in re.finditer(r"(?<![\d.])(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d\d)(?![\d.]*\d)", text):
         more += [int(m[1]), int(m[3]), *([int(m[4])] if len(m[4]) == 4 else [1900 + int(m[4]), 2000 + int(m[4])])]
@@ -202,7 +212,7 @@ def _against(answer: str, quote: str, question: str = "") -> str | None:
     if len(points) > 1 and [int(m[1]) for m in points] == list(range(1, len(points) + 1)):               # 1) ... 2) ... counts the points
         for m in reversed(points):
             answer = answer[:m.start()] + answer[m.end():]
-    for n in parse_numbers(re.sub(r"(?<=[^\W\d_])(?=\d)", " ", digits(answer)), keep_years=True):
+    for n in _scaled(re.sub(r"(?<=[^\W\d_])(?=\d)", " ", digits(answer))):
         if not _shows(n, there):
             bare = next((s for s in there if s.scale == 1 and not s.unit and abs(s.value * n.scale - n.value) <= 1e-9 * abs(n.value)), None) if n.scale > 1 else None
             if bare and _heading_scale(quote) == n.scale:
@@ -210,6 +220,8 @@ def _against(answer: str, quote: str, question: str = "") -> str | None:
             if bare:
                 return f'{n.raw}: the words quoted say {bare.raw}, without the scale. Quote the heading that gives it as well, joined with " ... "'
             if whole := next((s for s in there if n.scale == 1 and s.scale > 1 and abs(s.value / s.scale - n.value) <= 1e-9 * abs(n.value)), None):
+                if (asked := W.money_unit(question)) and asked[1] == whole.scale:      # "Deposit in EGP thousand": 125 is the answer to 125 thousand
+                    continue
                 return f"{n.raw} leaves out the scale: the words quoted say {whole.raw}"
             return f'{n.raw} is not in the words quoted (every figure as the file writes it; words from two places are joined with " ... ")'
         if _no_scale(n, answer, quote, question, there):
@@ -402,7 +414,7 @@ class Kept:
 
     def _at(self, sources: list[str], question: str) -> Path:
         texts = [(self.corpus.sources[s].sha, self.corpus.sources[s].unread) for s in sources]
-        return self.folder / (sha1(repr((2, texts, question)).encode("utf-8")).hexdigest() + ".json")
+        return self.folder / (sha1(repr((3, texts, question)).encode("utf-8")).hexdigest() + ".json")
 
     def get(self, sources: list[str], question: str) -> Cell | None:
         from meshpool_harness import fsio

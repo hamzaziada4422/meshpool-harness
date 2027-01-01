@@ -604,6 +604,9 @@ def _told(t: Table, above: list[str]) -> Table:
         near = re.search(rf"(?:{_MONEY.pattern})(?!\s?\d)\s?{_SCALE}?(?!\w)", text) or _IN_WORDS.search(text)
         if said or near:
             t.unit = (said or [near[0]])[0].strip()
+            own, whole = W.money_unit(t.unit), W.money_unit(text)
+            if own and own[1] == 1 and not detect_units(t.unit)[1] and whole and whole[1] != 1 and whole[0] in ("", own[0]):        # "in Tausend EUR", "in thousands of EUR": the scale stands before the money
+                t.unit = f"{t.unit} {({1e3: 'thousand', 1e6: 'million', 1e9: 'billion'}.get(whole[1]) or f'x {whole[1]:,.0f}')}"
             return t
     for text in reversed(above):                                 # a line that is nothing but the unit: "Dollars in thousands"
         if len(text.split()) <= 5 and not re.search(r"\d", text) and (u := W.money_unit(text)) and (u[1] != 1 or detect_units(text)[1]):
