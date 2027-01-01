@@ -178,10 +178,14 @@ def build(root, request: str = "", budget: int | None = None, seen=None, code: b
     # looped patch -> check (4.8 edits, 9.3 checks), where Codex read for ~19 turns, edited once and checked once.
     large = len(files) > MAX_LIST or sum(_size(p) for p in files) > 4 * budget
     env = [x for x in (_python(), _git(root)) if x] if code else []
-    out = ["<workspace>", "The files in this folder now, with the full text of the ones shown below. Do not list or open "
-           "those again." if not code else
-           "meshpool read the project for you before your first turn: its files, the git state and the full text of "
-           "the files below. They are current; do not list or cat them again.",
+    if code:
+        head = "meshpool read the project for you before your first turn: its files" + (
+            ", the git state and the full text of the files below. They are current; do not list them, or cat the ones shown, again." if shown else
+            " and the git state. They are current; do not list them again. No file's text is shown here.")
+    else:                                             # a folder of PDFs: "do not open those again" kept the model from the papers
+        head = "The files in this folder now" + (", with the full text of the ones shown below. Do not list them or open those shown in full again. "
+                                                 "Open any other one you need." if shown else ".")
+    out = ["<workspace>", head,
            "Files:\n" + "\n".join(listing)]
     if env:
         out.append("Environment: " + "\n".join(env))

@@ -37,6 +37,20 @@ def test_preload_off_switch_and_empty(tmp_path):
     assert preload.build(tmp_path, "x") == ""
 
 
+def test_the_first_lines_say_only_what_the_block_shows(tmp_path):
+    """A folder of PDFs (1 January 2027): "with the full text of the ones shown below. Do not list or open those again", and no text below."""
+    def first(code):
+        return preload.build(tmp_path, "what does the lease say?", code=code).split("\n\n")[1]
+    (tmp_path / "lease.pdf").write_bytes(b"%PDF-1.4\n\0\1")
+    (tmp_path / "long.txt").write_text("word " * 4000)                  # listed, too long to show
+    assert first(False) == "The files in this folder now."
+    assert "full text" not in first(True) and "cat" not in first(True) and "do not list them again" in first(True)
+    (tmp_path / "notes.txt").write_text("the rent is 900\n")
+    for code in (False, True):
+        assert "full text" in first(code) and "shown" in first(code) and "again" in first(code)
+    assert "open those again" not in first(False) and "Open any other one you need." in first(False)
+
+
 def test_scratch_folder_is_writable(tmp_path):
     from meshpool_harness.core.tools import ToolError, Workspace
     proj = tmp_path / "proj"
