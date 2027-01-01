@@ -282,30 +282,6 @@ def named(messages: list, last: int = 400) -> list[Path]:
     return list(out)[:60]
 
 
-def drafts(messages: list) -> dict:
-    """{path: the sheets that a step since the person's last message made}, for each workbook that one of those steps saves under its whole path:
-    wb.create_sheet("Summary"), then wb.save("/tmp/work/Plan.xlsx"). Only what stands there in so many words."""
-    said, out = [], {}
-    for m in messages or []:
-        if isinstance(m, dict) and m.get("role") == "user" and not str(m.get("content") or "").lstrip().startswith("[meshpool]"):
-            said = []
-        for c in (m.get("tool_calls") or []) if isinstance(m, dict) else []:
-            try:
-                args = json.loads(str(((c or {}).get("function") or {}).get("arguments") or "{}"))
-            except ValueError:                             # cut off: nothing is known of that step
-                continue
-            said += [v for v in args.values() if isinstance(v, str)] if isinstance(args, dict) else []
-    text = "\n".join(said)
-    new = {x[1] for x in re.finditer(r"""(?:create_sheet|add_worksheet)\(\s*(?:title\s*=\s*|name\s*=\s*)?["']([^"'\n]+)["']""", text)}
-    new |= {x[1] for x in re.finditer(r"""\.to_excel\([^()\n]*?sheet_name\s*=\s*["']([^"'\n]+)["']""", text)}
-    for a, b in _NAMED.findall(text):
-        p = rf"""["']{re.escape(a or b)}["']"""
-        ways = [p, *(rf"{x[1]}\b" for x in re.finditer(rf"(\w+)\s*=\s*(?:Path\()?{p}", text))]
-        if re.search(rf"(?:\.save|ExcelWriter)\(\s*(?:{'|'.join(ways)})", text):
-            out[os.path.realpath(os.path.expanduser(a or b))] = frozenset(new)
-    return out
-
-
 def _within(day: dt.datetime | None, start: dt.datetime, end: dt.datetime) -> bool:
     """Whether that is the time, taken for UTC, as it should be, or for the local time that datetime.now() gives."""
     if day is None or start <= day <= end:
@@ -350,13 +326,13 @@ def _walk(folder: Path, end: float, kinds: tuple = BOOKS, most: int = 20_000):
             return
 
 
-def _files(cp, turn: dict, path: Path, start: dt.datetime, end: float, sent, named, folders, drafts=None) -> list:
+def _files(cp, turn: dict, path: Path, start: dt.datetime, end: float, sent, named, folders) -> list:
     """What the files of the chat held before the turn, the likeliest first: those sent last, those with a name like this one, the newest."""
     from meshpool_harness import checkpoints as CP
     pre, mine, runs = cp._pre_post(turn, live=True)[0], _left(cp), _Runs(cp, turn)
     root = os.path.realpath(cp.root) + os.sep
     seen = {os.path.realpath(Path(cp.root) / r) for r in [*pre, *(cp.turn_written() or [])]} | {os.path.realpath(path)}
-    stem, out, mixed = path.stem.casefold(), [], {}
+    stem, out = path.stem.casefold(), []
 
     def like(name: str) -> bool:
         other = Path(name).stem.casefold()
@@ -377,13 +353,8 @@ def _files(cp, turn: dict, path: Path, start: dt.datetime, end: float, sent, nam
         own = mine.get(hashlib.sha1(p.read_bytes()).hexdigest(), frozenset()) if mine else frozenset()
         if not own and len(given) <= i < len(given) + len(named) and not real.startswith(root) and runs.earlier(h := _head_of(p)):
             own = frozenset(h.sheets)                                                      # a draft of an earlier turn
-        if not own and i >= len(given) and not real.startswith(root) and at >= start.timestamp() and real in (drafts or {}) and (h := _head_of(p)):
-            mixed[p] = h, frozenset(n for n in h.sheets if n in drafts[real] and not any(re.fullmatch(re.escape(n) + r"\d+", x) for x in h.sheets))  # Summary1: theirs had the name
         out.append(((0, -i, 0) if i < len(given) else (1, not like(p.name), -at), _File(p, p.name, own)))
-    out = [f for _, f in sorted(out, key=lambda x: x[0])]
-    days = {h.created for f in out if f.src not in mixed and f.src is not None and (h := _head_of(f.src))} if mixed else set()
-    # a draft made from a file of theirs that is here: what the steps made in it is the turn's
-    return [f._replace(own=mixed[f.src][1]) if f.src in mixed and mixed[f.src][0].created in days else f for f in out]
+    return [f for _, f in sorted(out, key=lambda x: x[0])]
 
 
 _HEADS: dict = {}
@@ -474,27 +445,26 @@ def of_agent(agent) -> dict:
     said = getattr(agent, "messages", None) or []
     folders = list(getattr(getattr(agent, "ws", None), "extra_roots", None) or [])
     try:
-        return {"sent": attached(said), "named": named(said), "folders": folders, "drafts": drafts(said)}
+        return {"sent": attached(said), "named": named(said), "folders": folders}
     except Exception as e:  # noqa: BLE001 - a message in another form never stops a turn
         swallowed(e, "xl_origin.of_agent")
         return {"folders": folders}
 
 
-def made(cp, path, sent=(), named=(), folders=(), drafts=None, seconds: float = SECONDS) -> Made:
+def made(cp, path, sent=(), named=(), folders=(), seconds: float = SECONDS) -> Made:
     """The sheets of `path`, a file the chat's open turn wrote, that meshpool made. None of them when it can't be told.
-    sent: the files of the person. named: those the steps name. folders: the ones the person added to the chat.
-    drafts: what the steps of this turn saved outside the folder, and the sheets they made."""
+    sent: the files of the person. named: those the steps name. folders: the ones the person added to the chat."""
     try:
         path = Path(path)
         turn = cp._open_turn() if cp is not None else None
         if turn is None or path.suffix.lower() not in BOOKS:
             return NOTHING
         st = path.stat()
-        key = (str(cp.root), turn["n"], str(path), st.st_size, st.st_mtime_ns, *(tuple(map(str, x or ())) for x in (sent, named, folders)), str(drafts))
+        key = (str(cp.root), turn["n"], str(path), st.st_size, st.st_mtime_ns, *(tuple(map(str, x or ())) for x in (sent, named, folders)))
         if key not in _MADE:
             while len(_MADE) >= 50:
                 _MADE.pop(next(iter(_MADE)))
-            _MADE[key] = _made(cp, turn, path, sent or (), named or (), folders or (), time.monotonic() + seconds, drafts or {})
+            _MADE[key] = _made(cp, turn, path, sent or (), named or (), folders or (), time.monotonic() + seconds)
         return _MADE[key]
     except Exception as e:  # noqa: BLE001 - then every sheet counts as the person's
         swallowed(e, "xl_origin.made")
@@ -519,7 +489,7 @@ def whose(cp, path, **chat) -> tuple[list, list, list]:
         return [], [], []
 
 
-def words_before(cp, path, sent=(), named=(), folders=(), drafts=None, seconds: float = SECONDS) -> set | None:
+def words_before(cp, path, sent=(), named=(), folders=(), seconds: float = SECONDS) -> set | None:
     """The words with a "!" in them that stood in `path` before the turn, or, when it is new, in any workbook of the chat. None: there was no
     time to read them all, so any may be the person's."""
     from meshpool_harness import xl_keep
@@ -554,13 +524,13 @@ def _start(turn: dict) -> dt.datetime:
     return dt.datetime.fromtimestamp(float(turn["time"]) - 2, dt.timezone.utc)           # a file keeps whole seconds
 
 
-def _made(cp, turn: dict, path: Path, sent, named, folders, end: float, drafts: dict) -> Made:
+def _made(cp, turn: dict, path: Path, sent, named, folders, end: float) -> Made:
     from meshpool_harness import checkpoints as CP, xl_keep
     start, was, head, runs = _start(turn), xl_keep.before_turn(cp, path), _head(path), _Runs(cp, turn)
     if was is None and not xl_keep.made_this_turn(cp, path):
         return NOTHING                                                                     # it was there, and no copy of it is kept
     try:
-        files = _files(cp, turn, path, start, end, sent, named, folders, drafts)
+        files = _files(cp, turn, path, start, end, sent, named, folders)
         # an old .xls or .ods isn't read here: LibreOffice makes an .xlsx of it, and openpyxl writes the day of today into that. The colours can be
         # those that the old one had, but the font never says of itself what a new one says
         old_kind = head.kind != "blank" and any(Path(p).suffix.lower() in OTHER_BOOKS for p in (
