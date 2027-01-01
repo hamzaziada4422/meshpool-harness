@@ -490,10 +490,10 @@ def _exists_somewhere(name: str, root: Path, known: set, since: float = 0.0, ear
             return True
     except OSError:
         pass
-    home = Path.home()
+    home, own = Path.home(), Path(name.replace("\\", "/")).name      # its own letters: capitals count on Linux
     for d in (home / "Downloads", home / "Desktop"):
         try:
-            if (d / base).is_file() and (not since or base in earlier or fresh(d / base, since)):
+            if any((d / b).is_file() and (not since or base in earlier or fresh(d / b, since)) for b in {own, base}):
                 return True
         except OSError:
             pass
@@ -573,6 +573,9 @@ def _reported_gone(name: str, what: str, asked: str) -> bool:
                               and not _asked_name(name, str(asked or "").lower()))
 
 
+_MARK = re.compile(r"^[*_\"'\[`(\u2013\u2014]+|^[^\s\u2013\u2014]*[\u2013\u2014](?=\w)")     # also "list\u2014Price list.xlsx"
+
+
 def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=(),
                    past=(), given=(), calls: str = "", turn=None) -> list[str]:
     """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files; `asked`: the
@@ -598,8 +601,9 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
             looked.add(shown.lower())
             if "there" in done and _reported_gone(shown, what, asked):
                 continue
-            if not (any(_exists_somewhere(c, root, known, since, earlier) for c in (nm, *longer))
-                    or _theirs((nm, *longer, shown), given, calls, since)):
+            # "(Price list 2026.xlsx)", "*Price list 2026.xlsx*": the mark before the first word is the sentence's, not the name's
+            names = list(dict.fromkeys((nm, *longer, *(_MARK.sub("", c) for c in longer), shown)))
+            if not (any(_exists_somewhere(c, root, known, since, earlier) for c in names) or _theirs(names, given, calls, since)):
                 out.append(shown)
         out = _without_drafts(out, reply, made, asked)
         then = [r for r in past if Path(str(r.get("abs") or "")).is_file()]
