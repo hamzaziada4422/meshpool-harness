@@ -20,6 +20,10 @@ _BEFORE_TAX = re.compile(r"\b(?:net|netto|gross|sum|summe|zwischensumme|somme|so
 _TAKEN_OFF = re.compile(r"\b(?:discount|less|minus|deduct\w*|refund|deposit|paid|credit)\b|خصم", re.I)
 _PART = re.compile(r"\s*(?:-\s*)?(?:of which|thereof|davon|dont|منها)\b", re.I)
 _NO_SUM = re.compile(r"\b(?:avg|average|mean|median|rate|unit|each|per|age|year|score|rank|no|number|id|share|ratio|margin)\b|%|متوسط|سعر الوحدة", re.I)
+_SPAN = re.compile(r"(?:(?:no\.?|number|nr\.?) (?:of )?|working |عدد )?(?:(days?|tage?|jours?|(?:ال)?(?:أيام|ايام|يوم))|(weeks?|wochen?|semaines?|kw|(?:ال)?(?:أسبوع|اسبوع|أسابيع))|"
+                   r"(months?|monate?|mois|(?:ال)?(?:شهر|أشهر|اشهر|شهور))|(?:quarters?|years?|periods?))", re.I)
+_PLACE = re.compile(r"(?:no\.? |number |رقم )?(?:shop|store|branch|outlet|site|(?:gl )?account|acct|code|cost cent(?:er|re)|filiale?|konto|kostenstelle|magasin|compte|(?:ال)?(?:فرع|حساب))"
+                    r"(?:e?s)?(?:[ -]?(?:no|nr|number|nummer|code|id))?\.?", re.I)
 _DASH = re.compile(r"[\W_]*|n/?a", re.I)
 MOST_CELLS, MOST_COLUMNS = 120_000, 60
 MOST_READ = 2_000_000                 # figures read on a sheet to explain its totals; the totals after that are passed over, never guessed at
@@ -145,6 +149,22 @@ def unexplained(wb) -> dict[str, list]:
     return out
 
 
+def _labels(row: dict, name: str) -> int:
+    """Whether a line in whole numbers only says what each column is: 2 by its name and its figures (Months 12 12 12), 1 by its name alone (Store 101 102 105:
+    a shop may also sell for 101), else 0."""
+    cells, name = [c for c in row.values() if _num(c)], name.strip(" :#")
+    if not cells or any(c.value != int(c.value) or "," in str(c.number_format) for c in cells):
+        return 0
+    if _num(next(iter(row.values()))):
+        return 2 * (_counts(cells) == 2)
+    if m := _SPAN.fullmatch(name):
+        days, weeks, months = m.groups()
+        usual = days and {*range(28, 32), *range(89, 93), *range(181, 185), *range(360, 367)} or weeks and {4, 5, 13, 26, 52, 53} or months and range(1, 13) or ()
+        v = [c.value for c in cells]
+        return 1 + (all(x in usual for x in v) or len(v) > 2 and max(v) < 54 and len({b - a for a, b in zip(v, v[1:])} | {0}) == 2)      # weeks 10, 20, 30
+    return int(len(cells) > 1 and _PLACE.fullmatch(name) is not None)
+
+
 class _Lines:
     """The figures of a column from the top down, with the sums of them that are kept and not added up again for each total."""
 
@@ -246,7 +266,11 @@ def _off(x: _Lines, rows: dict, c: int, row: dict, total: float, kind: str, j: i
     if n - (under if j < 0 else s) < (1 if many > 1 else 2):                       # one line may be a rate or a deposit, but not in a ledger with totals all along
         return None
     may_head = k == x.breaks[-1] < n and _counts(list(rows[x.rows[k]].values())) > 0
-    starts = [b for b in dict.fromkeys((k, k + may_head, s, j, *x.breaks[:2], *x.breaks[-3:])) if max(j, 0) <= b < n]
+    sure = lead = k                                                               # the lines at the top that only say what each column is, for sure and perhaps
+    while k == x.breaks[-1] and lead < min(k + 3, n - 1) and (what := 2 if lead in x.heads else _labels(rows[x.rows[lead]], x.names[lead])):
+        sure += what == 2 and sure == lead
+        lead += 1
+    starts = [b for b in dict.fromkeys((*range(k, lead + 1), k + may_head, s, j, *x.breaks[:2], *x.breaks[-3:])) if max(j, 0) <= b < n]
     parts = [(x.names[b:], x.v[b:]) for b in starts]
     for names, v in parts:
         left[0] -= 10 * len(v)
@@ -268,7 +292,8 @@ def _off(x: _Lines, rows: dict, c: int, row: dict, total: float, kind: str, j: i
             return None
     if carried:
         return x.run
-    return min((a for a in (_plain(x, under), _plain(x, s) if j >= 0 or x.over is None else None) if a is not None), key=lambda a: abs(a - total), default=None)
+    told = [sure, *([s] if s != k and (j >= 0 or x.over is None) else [])]
+    return min((a for b in told if (a := _plain(x, b)) is not None), key=lambda a: abs(a - total), default=None)
 
 
 def _plain(x: _Lines, b: int) -> float | None:

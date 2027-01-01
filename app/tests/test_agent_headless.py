@@ -31,7 +31,9 @@ def test_agent_engine_runs_and_stays_in_workdir(tmp_path, monkeypatch):
     assert r["ok"] and r["answer"] == "Wrote hello.txt." and r["error"] is None
     assert (tmp_path / "hello.txt").read_text() == "hi\n"
     assert r["usage"]["model_calls"] == 2 and r["turns"] == 2
-    assert not (tmp_path / ".run").exists() and not (tmp_path / "elsewhere").exists()  # sessions stay out of the project
+    assert not (tmp_path / ".run").exists()                       # sessions stay out of the project, and none is kept at all:
+    kept = [p for p in (tmp_path / "elsewhere").rglob("*") if p.is_file() and p.suffix != ".lock"]
+    assert [p.name for p in kept] == ["windows.json"] and json.loads(kept[0].read_text()) == {}   # who works in the folder now: nobody any more
 
 
 def test_agent_engine_error_comes_back_not_raised(tmp_path, monkeypatch):
