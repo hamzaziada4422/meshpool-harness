@@ -283,7 +283,12 @@ def of_agent(agent) -> dict:
     """What made() needs to know of the chat of meshpool's own agent."""
     from meshpool_harness.agent.honesty import attached
     said = getattr(agent, "messages", None) or []
-    return {"sent": attached(said), "named": named(said), "folders": list(getattr(getattr(agent, "ws", None), "extra_roots", None) or [])}
+    folders = list(getattr(getattr(agent, "ws", None), "extra_roots", None) or [])
+    try:
+        return {"sent": attached(said), "named": named(said), "folders": folders}
+    except Exception as e:  # noqa: BLE001 - a message in another form never stops a turn
+        swallowed(e, "xl_origin.of_agent")
+        return {"folders": folders}
 
 
 def made(cp, path, sent=(), named=(), folders=()) -> Made:
