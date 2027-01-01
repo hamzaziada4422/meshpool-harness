@@ -578,6 +578,7 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 .dlg .row{display:flex;justify-content:flex-end;gap:8px;align-items:center}
 /* a window taller than the screen scrolls; its buttons stay at the bottom edge, always in reach */
 .dlg>.row:last-child{position:sticky;bottom:-20px;margin-bottom:-20px;padding-bottom:20px;background:var(--surface)}
+.dlg:has(>.row:last-child){scroll-padding-bottom:76px}   /* a field that gets the focus stands above them */
 .dlg .switchrow{margin:0 0 16px}.dlg .switchrow input{flex:none;margin:0}
 .dlg.fb{width:min(520px,92vw)}
 .fbpath{font:var(--fs-s) var(--mono);color:var(--ink-2);background:var(--fill);border-radius:var(--r-s);padding:8px 12px;margin:8px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
