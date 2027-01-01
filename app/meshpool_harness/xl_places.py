@@ -122,6 +122,9 @@ class _View:
         self.given = None                                 # rows of a list's sheet that steps wrote before the first new line, if not in `old`
         self.new = set()                                  # the lines this edit added, where they are now
         self.within = set()                               # those of them that went into the list, above its total
+        self.loose = set()                                # those of them that went in above a row that an earlier step wrote
+        self.named: set = set()                           # the rows of `given` as those steps named them
+        self.down = 0                                     # how far what comes after the end of the view is moved
         self.rows = list(range(1, max(self.old, default=0) + 1))
         self.next = 0                                     # the view's row for the next new line; 0: right after the last
         self.wrote = 0                                    # the last row that a step wrote after the first new line
@@ -130,22 +133,41 @@ class _View:
         return any(r != v for v, r in enumerate(self.rows, 1))
 
     def row(self, v: int) -> int:
-        r = self.rows[v - 1] if v <= len(self.rows) else v
-        return v if v in self.new and r not in self.old and r not in self.new else r      # an empty row, taken by a new line
+        r = self.rows[v - 1] if v <= len(self.rows) else v + self.down
+        return v if not self.down and v in self.new and r not in self.old and r not in self.new else r      # an empty row, taken by a new line
 
     def upto(self, v: int) -> None:
-        self.rows += range(len(self.rows) + 1, v + 1)
+        self.rows += range(len(self.rows) + 1 + self.down, v + 1 + self.down)
 
     def shift(self, at: int, n: int) -> None:
         """Rows went in before row `at` (n > 0), or -n rows from it went out."""
         def to(r):
             return r if r < at else r + n if r >= at - min(n, 0) else None
         self.rows = [to(r) or at for r in self.rows]
-        self.old, self.new, self.within, self.first, given = ({x for r in s if (x := to(r))} for s in (self.old, self.new, self.within, self.first, self.given or ()))
+        self.old, self.new, self.within, self.loose, self.first, given = (
+            {x for r in s if (x := to(r))} for s in (self.old, self.new, self.within, self.loose, self.first, self.given or ()))
         self.given = self.given and given
+        self.down = self.down and max(0, self.down + n)
 
     def as_given(self) -> None:
-        self.rows, self.next = list(range(1, max(self.old | self.new | {0}) + 1)), 0
+        self.rows, self.next, self.down = list(range(1, max(self.old | self.new | {0}) + 1)), 0, 0
+
+    def under(self) -> None:
+        """A step would write over the new line, or over what a step wrote under the list before it: it is not about these, and the rows
+        after them are still after them."""
+        k = next((i for i, r in enumerate(self.rows) if r in self.loose), 0)
+        if k and not any(r in self.old for r in self.rows[k:]):
+            self.down = max(0, max(self.new) - k, min(self.given) - min(self.named) if self.named else self.rows[k - 1] - k)
+            self.rows, self.next, self.old, self.given, self.named = self.rows[:k], 0, self.old | (self.given or set()), set(), set()
+
+    def over(self, v: int, holds) -> bool:
+        """Row v, as a step counts it, is the new line or one that a step wrote under the list, and that isn't meant."""
+        r = self.row(v)
+        return r in self.loose and r != v and holds(r) or self.pushed() and (
+            v in self.named or r in self.given and holds(r) or min(self.named) < v < min(self.given) and (r not in self.new or holds(r)))
+
+    def pushed(self) -> bool:
+        return bool(self.named) and min(self.given or [0]) > min(self.named)
 
 
 class Places:
@@ -166,6 +188,7 @@ class Places:
         wrote = set(XE._values_by_row(ws)) - view.old - view.new
         if view.given is None:
             view.given = wrote if self.first.get(id(ws)) else set()
+            view.named = set(view.given)
         for r in wrote - view.given:
             view.upto(r)
             view.old.add(r)
@@ -187,6 +210,8 @@ class Places:
         if shifted:
             view.shift(at, shifted)
         view.new.add(at)
+        if any(r > at for r in (view.old - view.first) | (view.given or set())):
+            view.loose.add(at)
         if within:
             view.within.add(at)
         if free:
@@ -204,7 +229,7 @@ class Places:
     def insert(self, ws, row: int, n: int) -> int:
         """The row above which n rows asked for above `row` go."""
         view = self.view(ws)
-        at = view.row(row)
+        at, view.named = view.row(row), set()
         view.upto(row - 1)
         view.shift(at, n)
         view.rows[row - 1:row - 1] = range(at, at + n)
@@ -215,6 +240,7 @@ class Places:
         """(first row, how many) of each run of rows that goes, the lowest on the sheet first. An empty row that a new
         line has taken is gone already: the line stays."""
         view = self.view(ws)
+        view.named = set()
         end = min(row + n, len(view.rows) + 1)
         later = set(view.rows[end - 1:]) & view.new
         inside = sorted({r for v in range(row, end) if (r := view.row(v)) not in later})
@@ -244,9 +270,11 @@ class Places:
                 self.settled.add(id(w))
                 if self._counted(w, view, self.steps[i:]):
                     view.as_given()
-        if op == "add_row" or not any(v.moved() for v in self.views.values()):
+        if op == "add_row" or not any(v.moved() or v.pushed() for v in self.views.values()):
             return step, ""
         o, view, was = dict(step), self.view(ws), []
+        if op in ("set_cell", "set_range") and any(view.over(r, lambda at: self._holds(ws, at, c)) for r, c, _, _ in self._writes(o, op, view)):
+            view.under()                                  # "Note 2" in the row after "Note 1", with a line added between the two
         for k in ("value", "formula"):
             if isinstance(o.get(k), str) and (k == "formula" or o[k].startswith("=")):
                 o[k] = self.formula(o[k], ws)
@@ -346,10 +374,11 @@ class Places:
             if here and op in ("add_row", "insert_rows"):
                 break
             for r, c, v, wipe in self._writes(s, op, view) if here else ():
-                if view.row(r) == r:
+                if view.row(r) == r or r in view.named:
                     continue
                 over, given = self._holds(ws, view.row(r), c), self._holds(ws, r, c)
                 mine, that = over and view.row(r) in view.new, given and r in view.new
+                given = given and r not in view.old - view.first      # what this edit wrote itself before the new line is no total of the list
                 fits = wipe or not R._is_formula(getattr(ws._cells.get((r, c)), "value", None)) or R._is_formula(v) or bool(s.get("replace_formula"))
                 yes, no = yes or bool(mine and given and not that and fits), no or bool(that and not mine)
             vals = [s.get("value"), s.get("formula"), *(v for row in s.get("values") or [] for v in (row if isinstance(row, list) else [row]))]

@@ -82,3 +82,51 @@ def test_word_table(tmp_path, refused):
     d = docx.Document(tmp_path / "Offer.docx")
     assert [[c.text for c in r.cells] for r in d.tables[0].rows][3:] == [["Lamp", "1", "10"], ["Total", "", "26"]] and said.count(WHY) == 2
     assert "A note" in [p.text for p in d.paragraphs]
+
+
+BOX = [["Item", "Amount"], ["Mug", 2], ["Box", 3]]
+ENDS = [[], [["Total", "=SUM(B2:B3)"]], [[None, None], ["Total", "=SUM(B2:B3)"]]]
+TRAY = {"op": "add_row", "values": ["Tray", 1]}
+
+
+def _range(start, *rows):
+    return {"op": "set_range", "start": start, "values": [list(r) for r in rows]}
+
+
+def _as_cell(ref, text):
+    return _cell(ref, text)
+
+
+def _as_range(ref, text):
+    return _range(ref, [text])
+
+
+def _notes(got):
+    return [r[0] for r in got["Stock"] if str(r[0]).startswith("Note")]
+
+
+@pytest.mark.parametrize("end", ENDS)
+@pytest.mark.parametrize("put", [_as_cell, _as_range])
+def test_a_note_under_a_note_when_a_row_was_added_in_between(tmp_path, end, put):
+    rows = [*BOX, *end]
+    n = len(rows) + 2
+    first = {"op": "add_row", "values": ["Cup", 1]}
+    for i, (steps, notes, new) in enumerate([
+        ([put(f"A{n}", "Note 1"), TRAY, put(f"A{n + 1}", "Note 2")], 2, ["Tray"]),
+        ([first, put(f"A{n}", "Note 1"), TRAY, put(f"A{n + 1}", "Note 2")], 2, ["Cup", "Tray"]),
+        ([put(f"A{n}", "Note 1"), first, TRAY, put(f"A{n + 1}", "Note 2"), put(f"A{n + 2}", "Note 3")], 3, ["Cup", "Tray"]),
+        ([put(f"A{n}", "Note 1"), TRAY, put(f"A{n}", "Note 1 again")], 0, ["Tray"])]):                       # the same cell named again
+        (tmp_path / str(i)).mkdir()
+        said, got = _edit(tmp_path / str(i), *steps, rows=rows)
+        assert _notes(got) == ([f"Note {n + 1}" for n in range(notes)] or ["Note 1 again"]), said
+        assert [r[0] for r in got["Stock"]][3:3 + len(new)] == new and [r[0] for r in got["Stock"]].count("Total") == (1 if end else 0)
+
+
+def test_gross_goes_under_the_vat_when_a_row_was_added_in_between(tmp_path):
+    said, got = _edit(tmp_path, _range("A5", ["VAT", "=B4*0.1"]), TRAY, _range("A6", ["Gross", "=B4+B5"]), rows=[*BOX, *ENDS[1]])
+    assert got["Stock"][3:] == [["Tray", 1], ["Total", "=SUM(B2:B4)"], ["VAT", "=B5*0.1"], ["Gross", "=B5+B6"]] and "from A6, row 7 now" in said
+
+
+def test_a_cell_of_the_new_line_that_is_still_empty_is_written_there(tmp_path):
+    got = _edit(tmp_path, _cell("A6", "Note 1"), TRAY, _cell("C7", "new"), rows=[*BOX, *ENDS[1]])[1]
+    assert got["Stock"][3] == ["Tray", 1, "new"] and _notes(got) == ["Note 1"]
