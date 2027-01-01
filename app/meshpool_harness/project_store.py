@@ -557,8 +557,8 @@ def knowledge_path(pid: str, name: str) -> Path:
     return p
 
 
-def _scores(task: str, passages: list[str]) -> list[float]:
-    """How much of the question each passage has. Words of every script, by their stems (finder/language.py); a word that
+def _scores(task: str, passages: list[str]) -> list[tuple[float, int]]:
+    """How much of the question each passage has: (weight, number of its words). Words of every script, by their stems (finder/language.py); a word that
     few passages have says more than one that stands in all of them."""
     from meshpool_harness.finder import language as L
     asked = list(dict.fromkeys(frozenset(L.forms(w)) for w in L.words(task or "", asked=True) if not L.small(w)))
@@ -573,7 +573,7 @@ def _scores(task: str, passages: list[str]) -> list[float]:
             has |= met[t]
         found.append(has)
     n = [sum(k in has for has in found) for k in range(len(asked))]
-    return [sum(math.log((len(passages) + 1) / n[k]) for k in sorted(has)) for has in found]
+    return [(sum(math.log((len(passages) + 1) / n[k]) for k in sorted(has)), len(has)) for has in found]
 
 
 def knowledge_context(pid: str, task: str = "", at: dict | None = None) -> str:
@@ -593,7 +593,7 @@ def knowledge_context(pid: str, task: str = "", at: dict | None = None) -> str:
         lines.append(f"- {n}" + (f" ({at[n]})" if n in at else "") + (f": {e['head']}" if e.get("head") else " (no text could be read from it)"))
     small = {n for n in names if 0 < idx[n].get("chars", 0) <= CTX_WHOLE}
     pool = [(n, i, c) for n in names for i, c in enumerate(["\n\n".join(idx[n].get("chunks") or [])] if n in small else idx[n].get("chunks") or [])]
-    score = _scores(task, [c for _, _, c in pool])
+    score, words = zip(*_scores(task, [c for _, _, c in pool])) if pool else ((), ())
     big = [k for k, x in enumerate(pool) if x[0] not in small]
     hits = [k for k in big if score[k] > 0]
     whole = sorted((k for k in range(len(pool)) if pool[k][0] in small), key=lambda k: (-score[k], k))
@@ -603,8 +603,11 @@ def knowledge_context(pid: str, task: str = "", at: dict | None = None) -> str:
         nonlocal left
         used[k] = pool[k][2][:room]
         left -= len(used[k])
-    for k in whole:                                        # small files whole, at most half of the room while a larger one has an answer too
-        if left > 0 and (not hits or CTX_FILES - left + len(pool[k][2]) <= CTX_FILES // 2):
+    # small files whole. While a larger one has an answer too, its best passage keeps its room, and small files with less than
+    # half as many words of the question as that one take half of the room at most
+    most, best = max((words[k] for k in hits), default=0), max((score[k], len(pool[k][2])) for k in hits)[1] if hits else 0
+    for k in whole:
+        if left > 0 and (not hits or CTX_FILES - left + len(pool[k][2]) <= (CTX_FILES - best if 2 * words[k] >= most else CTX_FILES // 2)):
             take(k, left)
     hits = hits or big[:2]
     had: dict[str, int] = {}
@@ -616,6 +619,8 @@ def knowledge_context(pid: str, task: str = "", at: dict | None = None) -> str:
     for k in whole:
         if left > 0 and k not in used:
             take(k, left)
+    if out := [pool[k][0] for k in sorted(whole) if k not in used]:
+        lines.append("There was no room here for the text of: " + ", ".join(out))
     body = [f"[{pool[k][0]}" + ("" if pool[k][0] in small else f", passage {pool[k][1] + 1}") + f"]\n{used[k]}"
             for k in sorted(used, key=lambda k: (pool[k][0] not in small, k))]
     return "\n".join(lines) + ("\n\n" + "\n\n".join(body) if body else "")

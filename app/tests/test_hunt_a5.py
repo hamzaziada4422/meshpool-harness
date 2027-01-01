@@ -171,6 +171,21 @@ def test_a_file_that_has_the_whole_answer_keeps_its_passages(office):
     assert got.count("[Lease.txt, passage") >= 3
 
 
+@pytest.mark.parametrize("asked", ["which roof quote is cheapest: Ann, Bob or Carl?", "compare the three quotes for the roof"])
+def test_short_files_that_answer_as_well_as_a_long_one_all_go_along(office, asked):
+    pid = office.project()
+    for who, price in (("Ann", "11,111"), ("Bob", "22,222"), ("Carl", "33,333")):
+        PS.knowledge_add(pid, f"Quote {who}.txt", (f"{who} offers to repair the roof. " + "We bring our own ladder. " * 52 + f"Price {price}.").encode())
+    lease = "\n\n".join(f"{i}. The tenant keeps the roof free of leaves and pays the quote of the office. " + "Plain words here. " * 50 for i in range(30))
+    PS.knowledge_add(pid, "Zlease.txt", lease.encode())
+    got = PS.knowledge_context(pid, asked)
+    assert all(x in got for x in ("11,111", "22,222", "33,333", "[Zlease.txt, passage")) and "no room" not in got
+    for who in ("Dina", "Emil"):                                                     # more than fit: the ones left out are named
+        PS.knowledge_add(pid, f"Quote {who}.txt", (f"{who} offers to repair the roof. " + "We bring our own ladder. " * 52).encode())
+    got = PS.knowledge_context(pid, asked)
+    assert all((f"[Quote {w}.txt]" in got) != (f"{w}.txt" in got.split("no room here for the text of: ")[1].split("\n")[0]) for w in ("Ann", "Bob", "Carl", "Dina", "Emil"))
+
+
 # ---------- a project's file that was replaced or added later ------------------------------------------------------------------------------
 def _copy(s, linked, name) -> Path:
     return (s.attachments_dir() if linked else Path(s.workdir)) / "knowledge" / name
