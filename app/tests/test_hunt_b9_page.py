@@ -67,3 +67,21 @@ def test_the_import_list_is_short_about_many_rules_and_silent_about_none(page, c
     assert _left(page) == [] and page.query_selector("#impT h3") is None
     (claude / "CLAUDE.md").write_text("Use tabs.")
     assert _left(page) == [] and page.query_selector("#impT #impGo") and page.errors == []
+
+
+# ---------- Files and outputs in a folder that two chats share --------------------------------------------------------
+def test_files_and_outputs_leave_out_what_another_chat_wrote(page):  # noqa: F811
+    """Found in use 3.2-h16: this chat answered a question, another changed the workbook meanwhile, and the panel listed it here."""
+    _fake_chat(page)
+    def outs(turns, *events):
+        return page.evaluate("""([turns, events]) => { S.cur.view = {...S.cur.view, turns}; S.cur.log = events; return outputFiles().map(o => o.path); }""", [turns, list(events)])
+    def files(*paths, theirs=None):
+        return {"type": "files", "files": [{"path": p, "inside": True, "new": True} for p in paths], **({} if theirs is None else {"shared": {"theirs": theirs, "ours": [], "unsure": []}})}
+    book, cafe = "Invoices by supplier.xlsx", "عروض/Café.xlsx"
+    assert outs([], files(book, theirs=[book])) == []
+    assert outs([], files(book, "Memo.docx", theirs=[book])) == ["Memo.docx"]
+    assert outs([], files(cafe, theirs=[unicodedata.normalize("NFD", cafe)])) == []
+    assert outs([], files(book, theirs=[]), files(book, theirs=[book])) == [book]                            # made here, changed there later
+    assert outs([], files(book, theirs=[book]), files(book, theirs=[])) == [book]                            # and the other way round
+    assert outs([{"n": 1, "changed": [{"path": book, "status": "modified"}]}], files(book, theirs=[book])) == [book]     # both did
+    assert outs([], files(book)) == [book] and page.errors == []                                             # a chat of an older version
