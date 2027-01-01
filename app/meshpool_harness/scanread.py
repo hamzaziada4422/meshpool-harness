@@ -909,6 +909,28 @@ def show_num(s: str) -> str:
     return N.digits(s or "").replace("،", ",").replace("−", "-").strip()
 
 
+def _read_once(p: PageData) -> tuple[int, int]:
+    """(numbers that one reading gave and no total on the page proves, all numbers). A line that is the sum of the lines
+    above it is a total whatever it is called; without a name for a total it has to be large and add up exactly, and a
+    small one (3 = 1 + 2) has to be called one."""
+    st = stmt_of(p)
+    proved: set = set()
+    for i, r in enumerate(st.rows):
+        for c, v in enumerate(r.vals):
+            js = SC.foot_members(st.rows, i, c, tight=True) if v else None
+            off = abs(sum(st.rows[j].vals[c] or 0 for j in js) - v) if js and len(js) >= 2 else None
+            if off is not None and (off < 0.01) + (abs(v) >= 1000) + (SC.row_kind(r) == "total") >= 2:
+                proved |= {(j, c) for j in (*js, i)}
+    nums = [(i, c, cell) for i, r in enumerate(p.rows) for c, cell in enumerate(r.cells) if cell.reads and st.rows[i].vals[c]]
+    return sum(1 for i, c, cell in nums if cell.status == "single" and (i, c) not in proved), len(nums)
+
+
+def _once_line(once: int, total: int) -> str:
+    if not once:
+        return ""
+    return "read once, nothing on the page proves the numbers" if once == total else f"{once} of {total} numbers read once, nothing on the page proves them"
+
+
 def summarize(p: PageData) -> str:
     n_unsure = sum(1 for _ in p.unsure_cells())
     total = sum(1 for r in p.rows for c in r.cells if c.reads)
@@ -919,8 +941,11 @@ def summarize(p: PageData) -> str:
         how.append("read by local text reading only")
     if any("again" in h for h in p.how):
         how.append("looked at again")
+    once = _once_line(*_read_once(p))
     if n_unsure:
-        tail = f"{n_unsure} number{'s' if n_unsure != 1 else ''} unsure: shown with both readings" if n_unsure else ""
+        tail = f"{n_unsure} number{'s' if n_unsure != 1 else ''} unsure: shown with both readings" + (f"; {once}" if once else "")
+    elif once:
+        tail = once
     else:
         fails = [f for f in p.findings]
         tail = "all numbers check" if total and not fails else ("the numbers could not be checked" if not total else "all numbers read; see notes below")
@@ -1737,8 +1762,10 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
     n_unsure = sum(1 for _ in doc.unsure())
     if doc.pages:
         done = len(doc.pages)
-        doc.notes.append(f"meshpool read {done} scanned page{'s' if done != 1 else ''} and checked the numbers"
-                         + (f"; {n_unsure} number{'s are' if n_unsure != 1 else ' is'} unsure and shown with both readings." if n_unsure else "."))
+        once, total = (sum(x) for x in zip(*(_read_once(p) for p in doc.all_pages())))
+        doc.notes.append(f"meshpool read {done} scanned page{'s' if done != 1 else ''}" + (" and checked the numbers" if once < total or not total else "")
+                         + (f"; {n_unsure} number{'s are' if n_unsure != 1 else ' is'} unsure and shown with both readings" if n_unsure else "")
+                         + (f"; {_once_line(once, total)}." if once else "."))
     return doc
 
 
