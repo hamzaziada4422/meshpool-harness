@@ -2042,6 +2042,7 @@
   "keys.steps": "إظهار الخطوات أو طيّها",
   "keys.changes": "لوحة التغييرات",
   "keys.terminal": "الطرفية",
+  "keys.leave_terminal": "الخروج من الطرفية",
   "keys.settings": "الإعدادات",
   "keys.these": "هذه الاختصارات",
   "keys.send": "إرسال",

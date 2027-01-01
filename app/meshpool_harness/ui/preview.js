@@ -203,6 +203,7 @@ function closePreview(quiet) {
     if (PVX.open) return;             // a preview opened again before this close was drawn: it stays
     const el = $("#pvp"); if (el) { el.hidden = true; $("#pvStage").innerHTML = ""; $("#pvThumbs").innerHTML = ""; }
     $("#app")?.classList.remove("pvopen");
+    window.syncOver?.();              // the chat takes the keyboard again, before it goes back to what opened this
     if (typeof fitPanel === "function") fitPanel();
   };
   if (typeof flipLayout === "function") flipLayout(hide);       // a glide back, not a snap

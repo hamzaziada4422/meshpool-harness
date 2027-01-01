@@ -140,7 +140,7 @@ function nameRows(list) {
 const selOpts = (id, opts, cur) => `<select class="sr-sel" id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
 function keysHTML(own) {                      // own: this page has the quick window's row above it
   return `<div class="keys">${[...(!own && S.quick?.can && S.quick.on && !S.quick.taken ? [[quickKeys(S.quick.keys), T("quick.row")]] : []), ["Esc", store("escstop") === "off" ? T("keys.close") : T("keys.stop")], [`${MOD}N`, T("keys.new_chat")], [`${MOD}K`, T("keys.search")], [`${MOD}B`, T("keys.sidebar")], [`${MOD}U`, T("keys.add_files")], [`${MOD}D`, T("speech.hold")], [`${MOD}E`, T("keys.steps")],
-    [`${MOD}⇧D`, T("keys.changes")], [`${MOD}J`, T("keys.terminal")], [`${MOD},`, T("keys.settings")], [`${MOD}/`, T("keys.these")], ["Enter", T("keys.send")], ["Shift+Enter", T("keys.new_line")], ["/", T("keys.commands")], ["$", T("keys.skills")],
+    [`${MOD}⇧D`, T("keys.changes")], [`${MOD}J`, T("keys.terminal")], ["Ctrl+F6", T("keys.leave_terminal")], [`${MOD},`, T("keys.settings")], [`${MOD}/`, T("keys.these")], ["Enter", T("keys.send")], ["Shift+Enter", T("keys.new_line")], ["/", T("keys.commands")], ["$", T("keys.skills")],
     ["P  R  A  D", T("keys.chat_menu")], ["1 – 4", T("keys.model_menu")]].map(([k, d]) => `<kbd>${esc(k)}</kbd><span>${esc(d)}</span>`).join("")}</div>`;
 }
 function appearancePage(b, close) {

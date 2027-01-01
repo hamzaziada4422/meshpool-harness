@@ -2024,6 +2024,7 @@
   "keys.steps": "Show or fold steps",
   "keys.changes": "Changes panel",
   "keys.terminal": "Terminal",
+  "keys.leave_terminal": "Leave the terminal",
   "keys.settings": "Settings",
   "keys.these": "These shortcuts",
   "keys.send": "Send",

@@ -3905,6 +3905,7 @@ function ptyMake(key, root, owner) {
   // Windows and Linux: Ctrl+Shift+C copies, Ctrl+Shift+V pastes, and Ctrl+C copies when text is selected (else it
   // interrupts, as in any terminal). On a Mac, Cmd+C and Cmd+V do it and Ctrl+C always interrupts.
   term.attachCustomKeyEventHandler(e => {
+    if (e.key === "F6" && e.ctrlKey) { if (e.type === "keydown") { e.preventDefault(); $('#ptabs [data-t="term"]')?.focus(); } return false; }      // Tab is the shell's, so this is the way out
     if (isMac || e.type !== "keydown" || !e.ctrlKey || e.altKey) return true;
     const k = e.key.toLowerCase();
     if (k === "v" && e.shiftKey) return false;                       // the browser pastes into the terminal
