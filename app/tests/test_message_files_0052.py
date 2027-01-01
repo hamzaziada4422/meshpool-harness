@@ -100,7 +100,7 @@ def _rewind(s, pos, monkeypatch):
     s.emit = said.append
     monkeypatch.setattr(s, "_hold_turn", lambda *a: 1, raising=False)
     monkeypatch.setattr(s, "_end_turn", lambda *a, **k: None, raising=False)
-    monkeypatch.setattr(CR, "_cut", lambda *a: None)
+    monkeypatch.setattr(CR, "_cut", lambda *a: [])
     return s.rewind(pos), said
 
 
