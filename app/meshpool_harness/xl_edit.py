@@ -1077,28 +1077,7 @@ def widths_now(ws) -> dict:
     return fit_widths(ws)
 
 
-def _own_page(ws) -> bool:
-    page, fit = ws.page_setup, getattr(ws.sheet_properties.pageSetUpPr, "fitToPage", None)
-    return bool(fit) and (page.orientation, page.fitToWidth, page.fitToHeight) == ("landscape", 1, 0)
-
-
-def fitted(ws) -> dict:
-    """widths_now() of a sheet whose page is set as refit() sets that of a new one; {} for any other, whose widths are not meshpool's: a width
-    of 22 that a person chose is the one their words need, too, and the next line written there made the column 41 wide."""
-    return widths_now(ws) if _own_page(ws) else {}
-
-
 # ------------------------------------------------------------------------------------------------ the look of a written cell
-def coloured(ws) -> bool:
-    """write_cells made this sheet: it has the page refit() sets, and its figures have meshpool's colours. Many people print landscape and one
-    page wide, too, so the page alone doesn't say it."""
-    from engines.sheets.builder import CALC_FONT, INPUT_FONT, LINK_FONT
-    ours = {(f.name, f.color.rgb) for f in (CALC_FONT, INPUT_FONT, LINK_FONT)}
-    cells = [c for c in ws._cells.values() if getattr(c, "value", None) is not None]
-    figures = [c for c in cells if _kind(c.value) in ("number", "formula")]
-    return _own_page(ws) and (any((c.font.name, getattr(c.font.color, "rgb", None)) in ours for c in figures) if figures else not any(c.has_style for c in cells))
-
-
 def _kind(v) -> str:
     v = getattr(v, "text", v)                             # the formula of an array
     if isinstance(v, str):
@@ -1219,7 +1198,7 @@ def like_neighbour(ws, cell, shown: str = "", percent: bool = False) -> None:
 
 
 def refit(ws, before: dict | None) -> None:
-    """Give a sheet meshpool made widths that fit its words. before: fitted() from before the write; a column whose
+    """Give a sheet meshpool made widths that fit its words. before: widths_now() from before the write, {} for a sheet of the person; a column whose
     width is not that one was set on purpose and stays. None: a new sheet, every column is fitted."""
     if before is None:                                    # and it prints on pages as wide as it is, not cut in two
         from openpyxl.worksheet.properties import PageSetupProperties

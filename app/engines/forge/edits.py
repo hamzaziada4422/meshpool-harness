@@ -235,11 +235,12 @@ def _role(value, role: str | None) -> str:
     return "label"
 
 
-def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
+def write_cells(xlsx: str, sheet: str, cells: list, ours=()) -> dict:
     """Write cells [{"ref": "B4", "value": 1200 | "=B3*1.1" | "text", "role"?: input|formula|link|label,
     "format"?: usd|pct|num|x|int|... or an Excel format}] on a sheet (made when missing; the workbook too). A typed
     number is an input (blue on light yellow), a formula black, a formula that reads another sheet a link (green):
-    the sheets engine's colours, which the X10 rule checks. That is for sheets made here. On any other a cell keeps its
+    the sheets engine's colours, which the X10 rule checks. That is for a sheet this call makes and for those in `ours`, which meshpool is
+    known to have made (xl_origin.whose): how a sheet looks doesn't say whose it is. On any other a cell keeps its
     font, fill, borders, alignment and number format (but for a "format" given), an empty one without a look takes that
     of its neighbour (XE.like_neighbour), and "kept" is in the answer. A formula is written as a formula, never its result."""
     from openpyxl import Workbook
@@ -254,11 +255,8 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
     new = not p.is_file() or str(sheet) not in wb.sheetnames or not any(
         getattr(c, "value", None) is not None for c in wb[str(sheet)]._cells.values())        # or an empty one
     ws = wb[str(sheet)] if str(sheet) in wb.sheetnames else wb.create_sheet(str(sheet))
-    heads, fitted, notes = XE.table_heads(wb), None if new else XE.fitted(ws), []
-    styled = new and there and any(c.has_style for c in ws._cells.values())
-    if new and there and (styled or ws.column_dimensions or ws.page_setup.orientation or getattr(ws.sheet_properties.pageSetUpPr, "fitToPage", None) is not None or ws.print_area):
-        fitted = {}                                        # empty, but somebody set its page, columns or cells: they stay
-    theirs = there and (fitted == {} if new else not XE.coloured(ws))
+    theirs = there and str(sheet) not in ours
+    heads, fitted, notes = XE.table_heads(wb), {} if theirs else None if new else XE.widths_now(ws), []
     odd = []                                               # figures that the sheet shows as another number
     counts = {"input": 0, "formula": 0, "link": 0, "label": 0}
     coming = {}                                            # what stands beside a year says whether it is a heading

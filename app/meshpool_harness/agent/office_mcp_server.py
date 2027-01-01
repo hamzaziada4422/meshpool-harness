@@ -4360,6 +4360,8 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool):
     kept: list = []
     if carried is not None:
         _work_out(out, carried, original, kept)
+    if isinstance(res, dict):
+        res["file"] = str(out)
     head = (f"Did not change {p.name} in place: {why}. Saved a copy as {out}; the original is unchanged."
             if out != p else f"Changed {out}. Undo in meshpool takes this change back.")
     return "\n".join([head, *(f"{x} Tell the user that in one sentence; there is nothing to fix." for x in kept)]), res
@@ -4486,9 +4488,14 @@ def write_cells(path: str, sheet: str, cells: list):
     if _bad_sheet_name(str(sheet)):
         return f"write_cells: {_bad_sheet_name(str(sheet))}. Nothing was changed.", True
     E = _edits()
-    head, res = _edit_in_place(path, (".xlsx", ".xlsm"), lambda f: E.write_cells(f, sheet, cells), create=True)
+    from meshpool_harness import xl_origin
+    from meshpool_harness.agent.mcp_stdio import private_args
+    ours = {*(private_args().get("_ours") or ()), *xl_origin.wrote(_resolve(path))}
+    head, res = _edit_in_place(path, (".xlsx", ".xlsm"), lambda f: E.write_cells(f, sheet, cells, ours), create=True)
     if res is True:
         return head, True
+    if mine := ours | ({res["sheet"]} if not res.get("kept") else set()):
+        xl_origin.wrote(res["file"], mine)
     what = ("in the look the sheet has" if res.get("kept") else f"{res['input']} input (blue on yellow), {res['formula']} formula (black), "
             f"{res['link']} link (green), {res['label']} label")
     return (f"{head}\n{res['written']} cell(s) on {res['sheet']}: {what}. Formulas are "
@@ -4808,7 +4815,7 @@ HELPERS = {
                   ["deck", "slide", "rows"]),
     "write_cells": (write_cells, "Write cells into an .xlsx, formula first: cells [{ref, value: number | \"=formula\" "
                     "| text, role?: input|formula|link|label, format?: usd|pct|num|x|int or an Excel format}]. "
-                    "On a new sheet inputs are blue on yellow, formulas black, links green; any other keeps its look.",
+                    "On a sheet you make inputs are blue on yellow, formulas black, links green; any other keeps its look.",
                     {"path": S, "sheet": S, "cells": {"type": "array", "items": {"type": "object"}}},
                     ["path", "sheet", "cells"]),
     "recalc_values": (recalc_values, "Recalculate an .xlsx with LibreOffice and read back the computed values of "

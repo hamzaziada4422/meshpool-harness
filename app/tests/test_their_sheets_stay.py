@@ -587,9 +587,10 @@ def test_an_empty_sheet_that_somebody_set_up_keeps_its_page(tmp_path):
     wb.save(tmp_path / "b.xlsx")
     for s in ("Notes", "Blank"):
         E.write_cells(str(tmp_path / "b.xlsx"), s, [{"ref": "A1", "value": "Call the roastery"}])
+    E.write_cells(str(tmp_path / "b.xlsx"), "New", [{"ref": "A1", "value": "Call the roastery"}])
     wb = openpyxl.load_workbook(tmp_path / "b.xlsx")
     assert (wb["Notes"].page_setup.orientation, wb["Notes"].column_dimensions["A"].width) == ("portrait", 44)
-    assert wb["Blank"].page_setup.orientation == "landscape"
+    assert wb["Blank"].page_setup.orientation is None and wb["New"].page_setup.orientation == "landscape"       # an empty sheet may be theirs, too
 
 
 def test_a_line_written_on_a_sheet_of_theirs_moves_no_width(tmp_path):
@@ -602,7 +603,7 @@ def test_a_line_written_on_a_sheet_of_theirs_moves_no_width(tmp_path):
     line = [{"ref": "A5", "value": "The bakery behind the old customs house"}, {"ref": "D5", "value": "Ask for the early delivery"}]
     E.write_cells(str(tmp_path / "b.xlsx"), "Suppliers", line)
     E.write_cells(str(tmp_path / "b.xlsx"), "Ours", [{"ref": "A1", "value": "Supplier"}])
-    E.write_cells(str(tmp_path / "b.xlsx"), "Ours", line)
+    E.write_cells(str(tmp_path / "b.xlsx"), "Ours", line, ["Ours"])
     had = {c: d.width for c, d in wb["Suppliers"].column_dimensions.items()}
     wb = openpyxl.load_workbook(tmp_path / "b.xlsx")
     assert {c: d.width for c, d in wb["Suppliers"].column_dimensions.items()} == had
@@ -739,12 +740,41 @@ def test_a_sheet_meshpool_made_keeps_its_colours_and_the_answer_says_which_it_wa
     from meshpool_harness.agent import office_mcp_server as O
     p = _prices(tmp_path)
     monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
-    E.write_cells(str(p), "Ours", [{"ref": "A1", "value": "Rent"}, {"ref": "B1", "value": 5}])
-    said, _, now = _write(p, "Ours", B2=6, B3="=B1+B2")
-    assert "kept" not in said and now["B2"].fill.fgColor.rgb.endswith("FFF7D6") and now["B2"].font.color.rgb.endswith("0000FF")
+    O.write_cells(str(p), "Ours", [{"ref": "A1", "value": "Rent"}, {"ref": "B1", "value": 5}])
+    said, _ = O.write_cells(str(p), "Ours", [{"ref": "B2", "value": 6}, {"ref": "B3", "value": "=B1+B2"}])
+    now = openpyxl.load_workbook(p)["Ours"]
+    assert "blue" in said and now["B2"].fill.fgColor.rgb.endswith("FFF7D6") and now["B2"].font.color.rgb.endswith("0000FF")
     for sheet, words in (("Prices", "in the look the sheet has"), ("Ours", "1 input (blue on yellow)")):
         out, failed = O.write_cells(str(p), sheet, [{"ref": "B3", "value": 7}])
         assert not failed and words in out and ("blue" in out) == (sheet == "Ours"), out
+
+
+def test_whose_a_sheet_is_comes_from_the_chat_not_from_its_look(tmp_path, monkeypatch):
+    """A sheet of the person in Calibri, blue and landscape was taken for meshpool's and coloured; a plain one of the turn lost its colours."""
+    from meshpool_harness.agent import mcp_stdio as M, office_mcp_server as O
+    c = Chat(tmp_path, monkeypatch)
+    wb = openpyxl.load_workbook(_prices(tmp_path, landscape=True))
+    for row in wb["Prices"].iter_rows():
+        for x in row:
+            x.font, x.fill = Font(name="Calibri", color="0000FF"), PatternFill()
+    wb.save(c.root / "b.xlsx")
+    monkeypatch.setattr(O._CALL, "project", str(c.root), raising=False)
+    c.cp.begin_turn("x")
+    with c.cp.tool("bash", {"command": "python step.py"}):
+        wb = openpyxl.load_workbook(c.root / "b.xlsx")
+        for r in (["Line", "Takings"], ["Coffee", 5], ["Cakes", 6]):
+            (wb["Ours"] if "Ours" in wb.sheetnames else wb.create_sheet("Ours")).append(r)
+        wb.save(c.root / "b.xlsx")
+    for sheet, kept in (("Prices", True), ("Ours", False)):
+        priv = c.agent._whose_sheets("mcp__meshpool-office__write_cells", "b.xlsx")
+        assert priv == {"_ours": ["Ours"]}
+        monkeypatch.setattr(M._CALL, "private", priv, raising=False)
+        with c.cp.tool("mcp__meshpool-office__write_cells", {"path": "b.xlsx"}):
+            out, failed = O.write_cells(str(c.root / "b.xlsx"), sheet, [{"ref": "B4", "value": 7}])
+        assert not failed and ("in the look the sheet has" in out) is kept
+    now = openpyxl.load_workbook(c.root / "b.xlsx")
+    assert now["Ours"]["B4"].fill.fgColor.rgb.endswith("FFF7D6") and not now["Prices"]["B4"].fill.fill_type
+    assert c.agent._whose_sheets("x__view_output", "b.xlsx") == {"_made": [], "_theirs": ["Prices"], "_unknown": []}
 
 
 @pytest.mark.parametrize("theirs,unknown", [(["Plan", "Suppliers"], []), ([], ["Plan"]), (["Plan"], ["Notes"]), ([], [])])
