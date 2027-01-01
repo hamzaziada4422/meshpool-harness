@@ -1808,9 +1808,18 @@ class Session(SharedCommands, GitCommands):
         want = asked or arg or ("ask" if t.mode == "auto" else "auto")
         self.set_mode(arg or want)
         mode = t.mode if t.mode in ("ask", "edits", "auto") else (arg or want)   # what it is now, after the limit
-        t.p(st.dim("  " + {"ask": "Edits and commands are asked first.",
-                            "edits": "File edits are allowed; commands are still asked.",
-                            "auto": "Edits and commands are allowed without asking."}[mode]
+        says = {"ask": "Edits and commands are asked first.", "edits": "File edits are allowed; commands are still asked.",
+                "auto": "Edits and commands are allowed without asking."}
+        from meshpool_harness.agent import core as K
+        if hasattr(self.agent, "_sandboxed") and K._sandbox_auto_on():      # as core._permit has it: ordinary work in the folder goes on
+            box = self.agent._sandboxed()
+            says["ask"] = "Files in this folder are written without asking. " + (
+                "Commands run in the sandbox without asking; risky steps are asked first." if box else
+                "Commands are asked the first time, risky steps every time.")
+            says["edits"] = "File edits in this folder and local commits are allowed; " + (
+                "commands run in the sandbox without asking, and risky steps are asked first." if box else
+                "commands are still asked the first time, risky steps every time.")
+        t.p(st.dim("  " + says[mode]
                    + (" Your organization does not allow more." if mode != want else "")))
 
     def cmd_add_dir(self, arg):
