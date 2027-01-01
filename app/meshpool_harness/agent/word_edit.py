@@ -933,8 +933,11 @@ class Editor:
             rows.insert(i, new)
             if place:
                 self.after[place] = (over, new)
-            if closes and not at:
+            under = self.closed.get(k) in rows[:i]
+            if closes and (under or not at):
                 self.closed[k] = new
+            elif under:                                    # a line under it: what comes next closes the lines down to here
+                del self.closed[k]
 
             def name(tr):
                 return repr(next((x for x in words(tr) if x), "")[:30])
@@ -1316,7 +1319,7 @@ def _closing(rows: list[list[str]], added: list[list[str]] = (), under: int = 0)
             closes(n) if gap else wide < 3 and bool(XB._ONLY.fullmatch(label(n)) or DW._LESS.match(label(n))))
         mine = known or gap or wide < 3 and closes(n)
         sums = [figure(i) for i in (end, *range(n, len(every)))]
-        then = any(full(i) > 1 and (XE._TOTAL.fullmatch(label(i)) and not DW._SUB.match(label(i)) or None not in sums[:i - n + 2] and i > n
+        then = any(full(i) > 1 and (XE._TOTAL.fullmatch(label(i)) and not DW._SUB.match(label(i)) or known and None not in sums[:i - n + 2] and i > n
                                     and abs(sum(sums[:i - n + 1]) - sums[i - n + 1]) < 0.02) for i in range(n + 1, len(every)))
         if mine and under:
             return under, True, True

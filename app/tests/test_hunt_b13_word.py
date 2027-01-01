@@ -63,3 +63,31 @@ def test_a_row_to_come_that_is_no_row_of_this_table_does_not_count(tmp_path):
     O.edit_office_file(path=str(tmp_path / "Quote.docx"), in_place=True, operations=[{"op": "add_row", "table": 1, "values": VAT}, *(
         {"op": "add_row", **more} for more in ({"table": 2, "values": GRAND}, {"table": 9, "values": GRAND}, {"table": 1, "values": [*GRAND, "x"]}, {"table": 1}))])
     assert [r.cells[0].text for r in docx.Document(tmp_path / "Quote.docx").tables[0].rows][1:] == ["Tray", "Box", "VAT", "Total"]
+
+
+@pytest.mark.parametrize("one", [False, True])
+@pytest.mark.parametrize("rows, new", [
+    *((_two(QUOTE), [[x, "5"], ["Chair", "100"], ["Total", "7,505"]]) for x in ("Tax", "Delivery", "Discount", "Shipping", "Deposit")),
+    (QUOTE, [["Setup", "", "5"], ["Chair", "1", "100"], ["Total", "", "7,505"]]), (QUOTE, [["Delivery", "-", "5"], ["Chair", "1", "100"], ["Total", "-", "7,505"]])])
+def test_a_total_goes_under_the_items_added_before_it(tmp_path, rows, new, one):
+    assert _names(tmp_path, rows, new, one)[0] == [r[0] for r in [*rows[1:], *new]]
+
+
+@pytest.mark.parametrize("one", [False, True])
+@pytest.mark.parametrize("figures", [("500", "1,500"), ("1,000", "2,000")])
+def test_items_without_a_quantity_whose_figures_happen_to_add_up(tmp_path, figures, one):
+    rows = [QUOTE[0], ["Hall", "1", "400"], ["Band", "1", "600"], ["Total", "", "1,000"]]
+    got = _names(tmp_path, rows, [["Photos", "", figures[0]], ["Flowers", "", figures[1]]], one)[0]
+    assert got == ["Hall", "Band", "Photos", "Flowers", "Total"]
+
+
+def test_a_row_with_its_number_between_rows_that_close_the_table(tmp_path):
+    d = docx.Document()
+    t = d.add_table(rows=0, cols=3)
+    for r in QUOTE:
+        for c, v in zip(t.add_row().cells, r):
+            c.text = v
+    d.save(tmp_path / "Quote.docx")
+    O.edit_office_file(path=str(tmp_path / "Quote.docx"), in_place=True, operations=[
+        {"op": "add_row", "table": 1, "values": SUB}, {"op": "add_row", "table": 1, "row": 5, "values": VAT}, {"op": "add_row", "table": 1, "values": DUE}])
+    assert [r.cells[0].text for r in docx.Document(tmp_path / "Quote.docx").tables[0].rows][1:] == ["Tray", "Box", "Subtotal", "VAT", "Total due"]
