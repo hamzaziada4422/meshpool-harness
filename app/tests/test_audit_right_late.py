@@ -569,7 +569,9 @@ def asked(tmp_path, wb):
 
 
 def totals(tmp_path, *lines):
-    return asked(tmp_path, book(Plan=rows(1, *lines)))
+    wb = book(Plan=rows(1, *lines))
+    wb["Plan"].freeze_panes = "B2" if len(lines) > 30 else None
+    return asked(tmp_path, wb)
 
 
 NORTH, SOUTH, TOTAL = ("North", 100, 110, 120), ("South", 80, 85, 90), ("Total", 180, 195, 210)
@@ -637,6 +639,78 @@ def test_the_question_has_its_figures_in_every_language(lang, total, more, sides
     assert total in said("a.xlsx", book(Costs=rows(1, ("Item", "EUR"), ("Rent", 1000.25), ("Wages", 200.25), ("Total", 1234.56))))
     assert more in said("b.xlsx", book(Plan=rows(1, ("USD", 2026, 2027), NORTH[:3], SOUTH[:3], ("Total", 190, 205))))
     assert sides in said("c.xlsx", sheet(("USD", "Opening", "Closing"), (610, 250, 360, 610), (655, 262, 373, 635)))
+
+
+def ledger(seed, parts=40, lines=6, total="Total", then=(), carried=None, blank=False, month=0, columns=2, sided=False):
+    """A right ledger: a typed total behind the lines of every week or customer, and what stands at its end."""
+    import random
+    some, out, al, since = random.Random(seed), [("Day", *[f"Till {i + 1}" for i in range(columns)])], [0] * columns, [0] * columns
+    add = lambda a, b: [x + (y or 0) for x, y in zip(a, b)]  # noqa: E731
+    for w in range(1, parts + 1):
+        acc = [0] * columns
+        if carried and w > 1:
+            out.append((carried, *al))
+            acc = al
+        for d in range(lines):
+            v = [some.randint(200, 1900) for _ in range(columns)]
+            if sided:
+                v = [x if i == some.randrange(columns) else None for i, x in enumerate(v)]
+            acc, al, since = add(acc, v), add(al, v), add(since, v)
+            out.append((f"Day {d + 1}, week {w}", *v))
+            if blank and d == 2:
+                out.append(("Rain all day",))
+        out.append((total.format(w), *acc))
+        if month and w % month == 0:
+            out.append((total, *since))
+            since = [0] * columns
+        if blank:
+            out.append(())
+    return [*out, *[(name, *al) for name in then]]
+
+
+@pytest.mark.parametrize("seed", range(4))
+@pytest.mark.parametrize("how", [
+    {}, {"then": ["Grand total"]}, {"then": ["Total"]}, {"blank": True, "then": ["Grand total"]}, {"month": 4, "then": ["Grand total"]}, {"carried": "Brought forward"}, {"sided": True, "then": ["Total"]}, {"lines": 1, "then": ["Grand total"]},
+    {"total": "المجموع", "then": ["الإجمالي"]}, {"total": "Summe KW {}", "then": ["Total"]}, {"total": "Total week {}", "then": ["Total"]}],
+    ids=["weeks", "and all", "and all by the same name", "notes and blank lines", "months", "carried on", "debit and credit", "one line each", "Arabic", "German", "numbered"])
+def test_a_right_ledger_with_a_total_for_every_week_is_not_asked_about(how, seed, tmp_path):
+    """"The lines above it add up to 202,714" was asked about a week of 5,533: the lines of all weeks (1 Jan 2027)."""
+    assert totals(tmp_path, *ledger(seed, **how)) == []
+
+
+@pytest.mark.parametrize("how", [{}, {"then": ["Grand total"]}, {"blank": True}, {"carried": "Brought forward"}, {"month": 4}, {"parts": 400}], ids=["weeks", "and all", "notes and blank lines", "carried on", "months", "2,801 rows"])
+def test_a_wrong_week_in_a_ledger_is_held_against_its_own_lines(how, tmp_path):
+    lines = ledger(7, **how)
+    r = [i for i, x in enumerate(lines) if x and x[0] == "Total"][20]
+    was = lines[r][1]
+    lines[r] = ("Total", was + 5000, *lines[r][2:])
+    said = totals(tmp_path, *lines)
+    assert len(said) == 1 and said[0].startswith(f"Plan!B{r + 1}, 'Total': it says {was + 5000:,}, and the lines above it add up to {was:,}, a difference of 5,000."), said
+
+
+def test_a_ledger_of_twice_the_length_takes_twice_the_time(monkeypatch):
+    """365 rows took 26 seconds at the end of a turn, 729 more than 60 (1 Jan 2027). Counted in calls, not seconds. Past a bound nothing is said, and nothing guessed."""
+    import sys
+
+    from engines.sheets import typed_totals
+
+    def work(parts, off=0):
+        lines, calls = ledger(3, parts=parts, then=["Grand total"]), 0
+        wb = book(Plan=rows(1, *[(x[0], x[1] + off, *x[2:]) if off and i % 21 == 7 else x for i, x in enumerate(lines)]))
+
+        def count(frame, event, arg):
+            nonlocal calls
+            calls += event in ("call", "c_call")
+        sys.setprofile(count)
+        try:
+            got = typed_totals.unexplained(wb)
+        finally:
+            sys.setprofile(None)
+        return calls, got
+    assert work(80)[0] < 2.5 * work(40)[0] and work(80, 5000)[0] < 2.5 * work(40, 5000)[0]
+    assert work(40, 5000)[1]
+    monkeypatch.setattr(typed_totals, "MOST_READ", 0)
+    assert work(40, 5000)[1] == {}
 
 
 def test_a_sheet_gets_one_question_about_its_typed_totals(tmp_path):
