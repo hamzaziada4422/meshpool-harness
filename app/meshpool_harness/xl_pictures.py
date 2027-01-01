@@ -67,6 +67,9 @@ class Beside:
         out = []
         for ws, before, images in self.was:
             now, rows = XE._values_by_row(ws), []
+            top, first = (min(x, default=0) for x in (before, now))
+            if top < first and all(self._row(i) == top for i, _ in images) and {*filter(text, before[top].values())} & {*now[first].values()}:
+                continue                                   # the title went out from under the logo and is the first line still
             old, new = ({} for _ in range(2))             # column -> text -> its rows
             for to, by_row in ((old, before), (new, now)):
                 for r, cells in by_row.items():

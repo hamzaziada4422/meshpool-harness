@@ -78,6 +78,7 @@ def test_photos_that_are_still_right_are_not(tmp_path, steps):
     ([["Invoice 12", "Date: 2 May"], ["Mug", 5]], ("A1",), False, [_range("A1", ["Invoice 13", "Date: 3 May"])]),                    # and one on an invoice
     ([["Photo", "Employee", "Shift"], [None, "Ali", "Morning"], [None, "Mona", "Night"]], ("A2", "A3"), False, [_range("C2", ["Night"], ["Morning"])]),
     ([["Photo", "Status", "Item"], [None, "new", "Mug"], [None, "sold", "Tray"]], ("A2", "A3"), False, [_range("B2", ["sold"], ["hold"])]),
+    (TITLED, ("A1", "C1"), False, [{"op": "set_cell", "cell": "A2", "value": "Price list 2026"}, {"op": "set_cell", "cell": "A1", "value": None}]),      # the title put under the logos
     (LIST, (), True, [_range("B2", *reversed(LINES))]), (LIST, ("A3",), False, [_range("B4", LINES[3], LINES[2])])])
 def test_a_logo_a_chart_and_rows_without_a_picture(tmp_path, rows, photos, chart, steps):
     assert "picture" not in _said(_book(tmp_path, rows, photos, chart), *steps)
