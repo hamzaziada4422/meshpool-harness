@@ -229,6 +229,11 @@ def _num(v):
 _MOVES = re.compile(r"paid|balance|due|open|outstanding", re.I)          # as it stood on one day, days overdue too: the same heading in two files proves nothing
 
 
+class _Row(dict):
+    """The amounts of a row, {column: amount}. whole: all its cells, as text."""
+    whole = ()
+
+
 def _keyed(path: Path) -> list[tuple[str, dict, dict]]:
     """(where, {id: its rows as {column: amount}}, {column: heading}) for each table with an id column and amount columns."""
     out = []
@@ -245,7 +250,8 @@ def _keyed(path: Path) -> list[tuple[str, dict, dict]]:
         m: dict = {}
         for r in rows:
             k = str(r[idc] if idc < len(r) and r[idc] is not None else "").strip()
-            row = {j: round(v, 2) for j in cols if j < len(r) for v in [_num(r[j])] if v is not None}
+            row = _Row({j: round(v, 2) for j in cols if j < len(r) for v in [_num(r[j])] if v is not None})
+            row.whole = tuple(str("" if x is None else x).strip() for x in r)
             if row and _ID_VAL.match(k):
                 m.setdefault(k, []).append(row)
         if sum(map(len, m.values())) >= 2:
@@ -294,12 +300,16 @@ def reconcile(workbooks: list[Path], sources: list[Path]) -> list[dict]:
                 pair = None                              # "Amount" in both, but the source's is this file's Gross
             one = next(iter(agree)) if len(agree) == 1 else None
             off, right = [], 0
+            # the invoice's own total on each of its lines, which are not the same line: then two equal lines are no double count either
+            each = any(len({r.whole for r in mine[k]}) > 1 and len({r.get(c) for r in mine[k]}) == 1 and same({mine[k][0].get(c) or 0}, want[k][d])
+                       for k in common for c, d in agree)
+            twice = {k for k in common if len({r.whole for r in mine[k]}) < len(mine[k])} if not each else set()      # a row there again, cell for cell
             for k in common:
                 rows, theirs = mine[k], best[1][k]
                 if any(same(have[k][c], want[k][d]) for c, d in ([pair] if pair else agree)):
                     right += 1
                     continue
-                if len(rows) > len(theirs) and any(
+                if len(rows) > len(theirs) and k in twice and any(
                         [r.get(c) for r in rows].count(v) > [t.get(d) for t in theirs].count(v) for c, d in agree for v in {t[d] for t in theirs if d in t} if v):
                     off.append(f"{k} is counted {len(rows)} times in {where} but appears {len(theirs)} "
                                f"time{'s' if len(theirs) != 1 else ''} in {best[0]}")
@@ -310,6 +320,11 @@ def reconcile(workbooks: list[Path], sources: list[Path]) -> list[dict]:
                 elif not use and one and swapped(k, one):
                     use = one                            # one amount in each file, and two ids have each other's
                 a, b = ([r[c] for r in t if c in r] for t, c in zip((rows, theirs), use)) if use else ([], [])
+                if each and len(set(a)) == 1:
+                    a = a[:1]
+                # listed more than once in the source: a copy or an older amount may have been left out, and nobody can tell from here
+                if len(b) > 1 and (same({sum(a)}, set(b)) or set(a) == set(b) and len(a) < len(b)):
+                    continue
                 if a and b and abs(sum(a) - sum(b)) > (0.5 if sum(a) % 1 == 0 else 0.011):       # kept in whole units: rounded
                     off.append(f"{k} is {_fmt(sum(a))} in {where} but {_fmt(sum(b))} in {best[0]}")
             if off or right:
