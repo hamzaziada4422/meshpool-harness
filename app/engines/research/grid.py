@@ -18,7 +18,6 @@ words before a colon are a column's name), and a column that begins with "=" is 
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import unicodedata

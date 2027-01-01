@@ -24,7 +24,6 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
-from meshpool_harness.core.swallowed import swallowed
 from openpyxl.utils import get_column_letter, range_boundaries
 from meshpool_harness.core import reply as RP
 

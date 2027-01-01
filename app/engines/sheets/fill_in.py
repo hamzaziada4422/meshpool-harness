@@ -412,7 +412,7 @@ def _beside_them(t: Template, given: dict, sources: dict) -> tuple:
         at = _source_cell(t.b, k) if k and y is None else y.key if y is not None and _open(t.b, y.key) else None
         if at is None:
             said[str(key)] = words
-        elif y is not None and at not in put and (rest := [z for c, z in t.b.by_sheet[k[0]][k[1]].items() if z.c == c and z.num and z.f is None and z.key not in moved and _old_source(t.b, z.key) is y]):
+        elif y is not None and at not in put and any(z.c == c and z.num and z.f is None and z.key not in moved and _old_source(t.b, z.key) is y for c, z in t.b.by_sheet[k[0]][k[1]].items()):
             put[at] = f"{' '.join(y.v.split())}; {letters(k[2])}{k[1]}: {words}"  # it still holds for the other figures of the row
         else:
             put[at] = "; ".join(dict.fromkeys([*str(put[at]).split("; "), str(words)])) if at in put else str(words)

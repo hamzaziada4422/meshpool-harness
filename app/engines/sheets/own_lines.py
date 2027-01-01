@@ -19,7 +19,6 @@ from urllib.parse import quote
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, PatternFill
-from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.properties import PageSetupProperties
 
 from engines.sheets import builder as B, fill_in as F, scanned as SN, statement_checks as SC, words as W
