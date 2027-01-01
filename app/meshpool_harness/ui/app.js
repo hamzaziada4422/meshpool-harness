@@ -1150,8 +1150,9 @@ function menuFromInput() {
   const before = v.slice(0, pos);
   const slash = /^\/(\w*)$/.exec(before);
   const skill = /(^|\s)\$([\w-]*)$/.exec(before);
-  const at = /(^|\s)@([\w./-]*)$/.exec(before);
+  const at = /(^|\s)@([\p{L}\p{M}\p{N}_./-]*)$/u.exec(before);
   if (at && !slash && !skill) return mentionPop(inp, v, pos, at[2]);
+  MENTION_Q = null;                     // a search still on its way has nothing to list any more
   if (slash) {
     const q = slash[1].toLowerCase();
     const items = byUse(slashShown().filter(s => s[0].slice(1).startsWith(q)).map(s => ({label: s[0], desc: s[1], fn: () => { used(s[0]); if (ARG_CMDS.has(s[0])) { inp.value = s[0] + " "; inp.focus(); inp.dispatchEvent(new Event("input")); return; } inp.value = ""; s[2](); }})));
@@ -3198,8 +3199,20 @@ function userText(mu) {
 // A message can carry two such lines (files used where they are, and files kept with the chat): all of them go.
 const ATT_LINE = /\n*Attached files \((in [^)\n]*)\): ([^\n]*)/g;
 const OWN_LINE = /\n*The user's own files? (?:is|are) at: [^\n]*do not search for it\./g;      // for the agent; chats saved before 0.0.52 show it
-function splitAtt(text) {
+// The text of the files named with @, which the server writes after the words for the model (extras.expand_mentions): the last such block
+// with a name that stands after an @ in the words before it. What a person typed or pasted that only looks like one stays.
+const AT_FILE = /(?:^|\n\n)\[@([^\n]+?)\](?=\n| binary file, | text in an encoding | folder contents: |$)( folder)?/g;
+function splitAt(text) {
   text = String(text ?? "");
+  const begin = "\n\n<attached_files>\n";
+  if (text.trimEnd().endsWith("\n</attached_files>")) for (let i = text.lastIndexOf(begin); i > 0; i = text.lastIndexOf(begin, i - 1)) {
+    const words = text.slice(0, i), named = [...text.slice(i + begin.length).matchAll(AT_FILE)].filter(m => ["@", '@"', "@'", "@“", "@«"].some(q => words.includes(q + m[1])));
+    if (named.length) return {text: words, at: [...new Set(named.filter(m => !m[2]).map(m => m[1]))]};      // a folder is not a file to open
+  }
+  return {text, at: []};
+}
+function splitAtt(text) {
+  text = splitAt(text).text;
   const files = [], wheres = [];
   const rest = text.replace(ATT_LINE, (m, where, list) => {
     for (const f of list.split(", ").map(x => x.trim()).filter(Boolean)) { files.push(f); wheres.push(where); }
@@ -3251,10 +3264,10 @@ document.addEventListener("click", e => {
   const on = b.previousElementSibling.classList.toggle("open"); b.setAttribute("aria-expanded", String(on)); b.textContent = T(on ? "chat.show_less" : "chat.show_all");
 });
 function userBody(text, pics) {
-  const a = splitAtt(text), pastes = [];
+  const a = splitAtt(text), pastes = [], shown = [...a.files, ...splitAt(text).at];
   pics = pics010(pics, refs010(a)).map(p => p.name);      // the picture made of a HEIC photo for the model is not a second attachment
   a.text = a.text.replace(PASTE_RX, (m, name, body) => { pastes.push([name, body]); return ""; }).trim();
-  return longText(a.text) + pastes.map(([name, body]) => `<details class="upaste"><summary>${esc(name)}</summary><pre>${esc(body)}</pre></details>`).join("") + (a.files.length ? `<span class="att">${a.files.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "")
+  return longText(a.text) + pastes.map(([name, body]) => `<details class="upaste"><summary>${esc(name)}</summary><pre>${esc(body)}</pre></details>`).join("") + (shown.length ? `<span class="att">${shown.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "")
     + (pics?.length ? `<span class="att">${ICON.clip} ${pics.map(esc).join(", ")}</span>` : "");
 }
 // opts.back: Undo or Rewind put the message back. The box is focused with the caret at the end, so Enter sends it again
