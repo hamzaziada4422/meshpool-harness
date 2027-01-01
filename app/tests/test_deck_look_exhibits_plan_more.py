@@ -67,7 +67,7 @@ def test_a_plan_over_new_year_takes_the_year_that_is_named(tmp_path):
     _spans(slide, "Move the stock", "Nov", "Jan")
     bank, hull = _diamonds(slide)
     across = _grid(slide)[0]
-    assert abs(bank.mx - across["Dec"][1]) < 0.05 and abs(hull.mx - across["Feb"][1]) < 0.05
+    assert abs(bank.mx - sum(across["Dec"]) / 2) < 0.05 and abs(hull.mx - sum(across["Feb"]) / 2) < 0.05      # a month with no day: its middle
 
 
 @pytest.mark.parametrize("dates,said", [([("Nov", "Jan"), ("Jan", "Feb"), ("Mar", "Mar")], "over new year"),
