@@ -289,14 +289,15 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
     _engines()
     p, looked = Path(root) / rel, {} if looked is None else looked
     if p.suffix.lower() not in (".xlsx", ".xlsm"):
-        return _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked)
+        return _bare(_check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked))
     state = _state(p)
     if rel not in looked or looked[rel][0] != state:
         from meshpool_harness.checks import stage
         stage(f"Checking {p.name}")                         # the chat's working line: the file is there to open meanwhile
         began, spent = time.monotonic(), looked.get("seconds", 0.0)
         out = _in_time(lambda out: _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked, out), _blank(p, rel, light), max(CHECK_SECONDS - spent, AGAIN_SECONDS))
-        took = time.monotonic() - began
+        _proved_before(p, rel, out, looked)
+        out, took = _bare(out), time.monotonic() - began
         looked["seconds"] = spent + took
         if (clock := end_time.NOW.get()) is not None:
             clock.spent(took)
@@ -333,8 +334,45 @@ def _in_time(check, out: dict, seconds: float) -> dict:
 def _levels(out: dict) -> dict:
     out.pop("results", None)
     out["unchecked"] = list(dict.fromkeys(out["unchecked"]))
-    out["fails"], out["tell"] = ([{**{k: v for k, v in x.items() if k != "cells"}, "level": level(x)} for x in out[q]] for q in ("fails", "tell"))
+    out["fails"], out["tell"] = ([{**x, "level": level(x)} for x in out[q]] for q in ("fails", "tell"))
     return out
+
+
+def _bare(out: dict) -> dict:
+    """What a look found, without what only the looks of the same turn need."""
+    for q in ("fails", "tell"):
+        out[q] = [{k: v for k, v in x.items() if k != "cells"} for x in out[q]]
+    return out
+
+
+def _proved_before(p: Path, rel: str, out: dict, looked: dict) -> None:
+    """The faults an earlier look of this turn proved stay told when this look ran out of time and nothing they rest on has changed since: a slip the first
+    look had sent back was followed by "No fault was found in the rest", because the second look was cut (1 Jan 2027)."""
+    from engines.sheets.still import standing
+    proved = looked.setdefault("proved", {})
+    was, had = proved.get(rel) or (b"", [])
+    if had and {LATE, OVER} & set(out["unchecked"]):
+        clock = end_time.NOW.get()
+        known = {(x["rule"], x.get("where") or x["message"]) for q in ("fails", "tell") for x in out[q]}
+        had = [(q, x) for q, x in had if (x["rule"], x.get("where") or x["message"]) not in known]
+        try:
+            kept, moved = end_time.apart(lambda: standing(was, p, [(_cells_of(x), bool((x.get("fix") or {}).get("formula"))) for _, x in had]), min(AGAIN_SECONDS, max(clock.left(), 1.0) if clock else AGAIN_SECONDS),
+                                         clock.over if clock else lambda: False)[1] or ([], True)
+        except Exception as e:  # noqa: BLE001 - what can't be compared is not claimed; the answer says what was not tested
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "office_finish.proved_before")
+            kept, moved = [], True
+        for q, x in (had[i] for i in kept):             # another figure may have changed: what the repair does to the results is then not known
+            out[q].append({k: v for k, v in x.items() if not moved or k not in ("effect", "effect_why", "pct", "weight", "amount")})
+    faults = [(q, dict(x)) for q in ("fails", "tell") for x in out[q] if x["level"] == "fault" and _cells_of(x)]
+    proved[rel] = (p.read_bytes() if faults else b"", faults)
+
+
+def _cells_of(x: dict) -> list:
+    """The cells a finding is about, with their sheet; of one that only says them, those its words name."""
+    from meshpool_harness.filereply import _cells_in
+    at = [x["where"]] if x.get("where") else []
+    return list(dict.fromkeys([*at, *(x.get("cells") or ([] if at else [f"{s}!{c}" for s, c, _ in _cells_in(x["message"]) if s]))]))
 
 
 def _huge(p: Path, out: dict) -> None:
