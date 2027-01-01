@@ -287,7 +287,7 @@ def work_out(path, before: bytes | None = None, notes: list | None = None, timeo
     from meshpool_harness import fsio, office_runtime
     from meshpool_harness import xl_values as XV
     path = Path(path)
-    k = PK.Package(path.read_bytes())
+    k = PK.Package(held := path.read_bytes())
     sheets, need, beside = {}, {}, {}
     for s in k.sheets():
         if s["kind"] == "worksheet":
@@ -322,7 +322,13 @@ def work_out(path, before: bytes | None = None, notes: list | None = None, timeo
     if left:
         _on_opening(k)
     if k.changed():
-        fsio.atomic_write_bytes(path, k.bytes())
+        new = k.bytes()
+        if XV._open_elsewhere(path) or path.read_bytes() != held:    # somebody saved it while the results were worked out: theirs stays
+            XV.known(path, "")
+            if notes is not None and path.read_bytes() != held:
+                notes.append(f"Another program saved {path.name} right after this change was made, and that version was left as it is: look in it whether the change is still there.")
+            return wanted, "another program has saved or opened the file since"
+        fsio.atomic_write_bytes(path, new)
     why = why or (left and "LibreOffice gave no result for them") or ""
     XV.known(path, why if left else "")
     return left, why
@@ -388,10 +394,23 @@ def _calculate(path: Path, k: PK.Package, sheets: dict, need: dict, beside: dict
             lost |= more                                            # what rests on a result nobody here knows isn't known either
         for (t, ref), v in vals.items():
             got[t][_at(ref)] = v
+        _as_excel_says(by, need, got)
         unknown = list(dict.fromkeys(fn for t, at in sorted(first) for fn in _strange(need[t][at].text)))
         return {t: {at: v for at, v in cells.items() if (t, at) not in lost and v is not None} for t, cells in got.items()}, unknown
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _as_excel_says(by: dict, need: dict, got: dict) -> None:
+    """A formula that lost what it read shows #REF! in Excel, and so does what reads it. LibreOffice shows #NAME? or #VALUE! where the sheet's name still stands before #REF!."""
+    other = ("#NAME?", "#VALUE!")
+    wrong = {(t, at) for t, cells in got.items() for at, v in cells.items() if v in other and (t, at) in by}
+    todo = {(t, at) for t, cells in got.items() for at, v in cells.items() if (t, at) in by and (v == "#REF!" or (t, at) in wrong and "#REF!" in re.sub(r'"[^"]*"', "", need[t][at].text))}
+    while todo:
+        for t, at in todo:
+            got[t][at] = "#REF!"
+        wrong -= todo
+        todo = {x for x in wrong if any((t.casefold(), r0 <= at[0] <= r1, c0 <= at[1] <= c1) == (s, True, True) for t, at in todo for s, r0, c0, r1, c1 in by[x][0])}
 
 
 _ASKED: dict = {}                                                   # a column of formulas asks the same question a hundred thousand times

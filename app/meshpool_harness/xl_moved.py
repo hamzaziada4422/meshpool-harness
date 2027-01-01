@@ -410,7 +410,7 @@ def asked(operations: list, titles: list, active: str) -> list:
             sheet = sheet.strip().strip("'").replace("''", "'")
         got = next(iter(XR.refs(ref.replace("$", "").strip().upper())), None)
         if got is None or sheet not in titles:
-            out.append((sheet, None))
+            out.append((sheet, False if o.get("op") in ("add_like", "roll_forward") else None))           # False: a step that puts in cells of its own
             continue
         _, c1, r1, c2, r2, _ = got
         r1, c1, r2, c2 = r1, XR._number(c1), r2 or r1, XR._number(c2 or c1)
@@ -543,8 +543,12 @@ def _still(e: _Edit, b: Book, m: Machine, main: list, moved: set, was: dict, now
     from engines.sheets.effect import _dropdowns
     lists = _dropdowns(b)
 
+    added = any(area is False for _, area in e.steps)
+
     def acts(k) -> bool:                       # another figure, or another choice of a list; another word for a line is no reason for a result to move
         x, y = was.get(k), now(k)
+        if added and x is None:                # one more of a kind, and a period more: nothing that stood there has changed
+            return False
         return not alike(x, y) and (k in lists or not isinstance(x, str) and not isinstance(y, str) and not (x is None and k not in e.was and k not in b.cells))
     source = {k for k in e.changed if acts(k)}
     if not source or not main:

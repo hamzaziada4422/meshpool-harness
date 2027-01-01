@@ -2748,6 +2748,8 @@ def _xlsx_lost_parts(p: Path) -> list[str]:
                     add("threaded comments")
                 elif low.startswith("xl/charts/chartex"):
                     add("charts of Excel 2016 or later")
+                elif low.startswith("xl/charts/chart") and low.endswith(".xml") and b"datalabelsRange" in z.read(name):
+                    add("chart labels taken from cells")
                 elif low == "xl/connections.xml":
                     add("data connections")
                 elif low.startswith("xl/revisions/"):
@@ -2929,6 +2931,8 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
                 _stops(op, at, why)
                 bad.append(f"{at} not run: {why}")
                 continue
+            if why := _not_read(_XLSX_ALIASES.get(op, op), o):
+                bad.append(f"{at}: {why}")
         good.append(o)
     return good, bad
 
@@ -2957,6 +2961,8 @@ def _step_misses(op: str, o: dict) -> str:
         ref = str(at).split(":")[0].rsplit("!", 1)[-1].strip()
         if not _ONE_CELL.fullmatch(ref) and not (isinstance(at, str) and _xlsx_refs({"start": at})):
             return f"`start` must be the first cell, like B2, but it was {ref[:40]!r}"
+    if op in _XLSX_MOVES and op != "roll_forward" and any(o.get(k) == 0 for k in ("count", "amount")):
+        return "`count` is 0, so there is nothing to do: give 1 or more"
     if op in ("delete_rows", "insert_rows"):
         try:
             nums = [int(o.get(k) or 0) for k in ("row", "start", "idx", "count", "amount")]
@@ -2964,6 +2970,12 @@ def _step_misses(op: str, o: dict) -> str:
             return "`row` must be a whole number"
         if min(nums) < 0 or max(nums) > 1048576:
             return "`row` and `count` are 1 or more, up to 1048576"
+        if op == "insert_rows" and o.get("position") is not None:
+            if (where := str(o.pop("position")).strip().casefold()) not in ("above", "before", "below", "after"):
+                return "`position` is above or below"
+            k = next((k for k in ("row", "start", "idx") if o.get(k)), None)
+            if k and where in ("below", "after"):
+                o[k] = int(o[k]) + 1
     if op in ("insert_columns", "delete_columns"):                      # C, 3 or C:D: one letter and a count from here on
         from meshpool_harness import xl_refs as XR
         try:
@@ -2972,8 +2984,16 @@ def _step_misses(op: str, o: dict) -> str:
             return str(e)
         if sheet and o.get("sheet") and str(o["sheet"]) != sheet:
             return f"it names the sheet {sheet!r}, but `sheet` is {o['sheet']!r}: give one"
+        spread = any(":" in str(o.get(k) or "") for k in ("column", "col", "columns", "range"))
         for k in ("col", "columns", "cell", "range", "start", "idx", "amount"):
             o.pop(k, None)
+        if op == "insert_columns" and o.get("position") is not None:
+            if (where := str(o.pop("position")).strip().casefold()) not in ("left", "before", "right", "after"):
+                return "`position` is before or after"
+            if where in ("right", "after"):                            # after C; after C:D as many, behind D
+                first += n if spread else 1
+                if first > 16384:
+                    return "nothing can go behind the last column of a sheet"
         o.update(column=XR.name_of("col", first), count=n, **({"sheet": sheet} if sheet else {}))
     if op == "roll_forward":
         n = next((o.pop(k) for k in ("count", "amount") if o.get(k) is not None), None)
@@ -3097,7 +3117,10 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     was."""
     from meshpool_harness.xl_refs import Refused
     with _edit_lock(path):
-        again = deepcopy(operations)                          # the steps note in themselves where their cells went
+        try:
+            again = deepcopy(operations)                      # the steps note in themselves where their cells went
+        except RecursionError:
+            return f"Did not change {_resolve(path).name}: the values of a step are lists within lists, too deep to read. Give one list for each row.", True
         try:
             try:
                 return _edit_office_file(path, operations, output, in_place)
@@ -3107,6 +3130,20 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         except Refused as e:                                 # a step that moves cells: all of them or none
             return (f"Did not change {_resolve(path).name}: {e}."
                     + (" None of the steps was done, because those after it name cells by where it puts them." if len(operations) > 1 else "")), True
+
+
+_ASIDE = frozenset("op sheet source reason basis note".split())       # fields of any step that say why, not what
+_TAKES = {"insert_rows": "row start idx count amount position", "delete_rows": "row start idx count amount", "insert_columns": "column count position", "delete_columns": "column count",
+          "roll_forward": "periods to actual actuals", "add_like": "like name inputs"}
+
+
+def _not_read(op: str, o: dict) -> str:
+    """The fields of a step that moves cells which it has no use for, in words, or ""."""
+    more = [k for k in o if k not in _ASIDE and k not in _TAKES[op].split()] if op in _TAKES else []
+    if not more:
+        return ""
+    hint = " Write what stands in the new cells with set_range" if op.startswith("insert_") and o.get("count") != 0 and set(more) & {"values", "value", "header", "name", "title", "formula"} else ""
+    return f"{op} does not read {', '.join(f'`{k}`' for k in more[:6])}, so that part was not done.{hint}".removesuffix(".")
 
 
 class _OpenWhole(Exception):
@@ -3321,7 +3358,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                                          f"everything. If the column under it is meant, give its letter: {head.column_letter}")
                     done += XE.rename_columns(wb, heads)          # headings and [@Qty] written before this step are whole first
                     XE.full_names(wb)
+                    apart = XR.in_step(wb, ws, at)
                     moved, said = XR.shift_cols(wb, ws, at, n if new else -n)
+                    if apart:
+                        said = [*said, f"from there on, a period stands in another column on {ws.title} than on {', '.join(apart)}"]
                     if new:
                         XR.look_like_before(ws, "col", at, n)
                     heads = XE.table_heads(wb)
@@ -3409,6 +3449,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                         errors.append("set_column_width needs column (a letter, e.g. B) and width (1 to 255)")
                         continue
                     ws.column_dimensions[col].width = width
+                    ws.column_dimensions[col].reindex()      # 13 is a width, too
                     done.append(f"set column {col} to width {width:g} on {ws.title}")
                 elif op == "add_sensitivity":
                     names_ = set(wb.sheetnames)
@@ -3448,6 +3489,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 if lost and out.resolve() == p.resolve():    # never rewrite the user's own file without those parts
                     out, kept_original = _free(p.with_name(f"{p.stem} (edited){ext}")), True
                     part = _part_of(out)
+                elif out == p:
+                    done.append(f"the file was written anew as a whole, because {carried.why}: its cells, looks and plain charts are kept, but not every setting of a chart")
                 wb.save(str(part))
         elif ext == ".pdf":
             from meshpool_harness.agent import pdf_form
@@ -3472,6 +3515,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             part.unlink(missing_ok=True)
             return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(errors), True
         if out == p:
+            if original is not None and p.read_bytes() != original:
+                from meshpool_harness.xl_refs import Refused
+                raise Refused("another program saved the file while this change was made, so nothing was written over it. Do the same once more")
             shutil.copymode(p, part)                         # in place: the file keeps its permissions
         os.replace(part, out)
         if changes_ and out == p:

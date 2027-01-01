@@ -15,6 +15,7 @@ print area and row heights all stayed where the rows used to be. Every place tha
 from __future__ import annotations
 
 import copy
+import datetime as dt
 import re
 from functools import lru_cache
 from typing import NamedTuple
@@ -519,6 +520,35 @@ def shift(wb, ws, axis: str, at: int, n: int) -> tuple[int, list[str]]:
     return changed, said + counts.said() + (_drop_broken(wb, dead) if n < 0 else [])
 
 
+def _period_columns(ws, wb) -> dict:
+    """{period: column} of the first row of headings on a sheet that names three periods or more; a heading that links to another cell is that one."""
+    from meshpool_harness import xl_periods as P
+    rows: dict = {}
+    for (r, c), x in ws._cells.items():
+        v, hops = x.value, 0                                        # an array or a what-if table is no heading
+        while isinstance(v, str) and hops < 5 and (m := re.fullmatch(r"=\+?(?:('(?:[^']|'')+'|[^\W\d][\w.]*)!)?\$?([A-Z]{1,3})\$?(\d+)", v)):
+            home = (m[1] or "").strip("'").replace("''", "'") or ws.title
+            at = wb[home]._cells.get((int(m[3]), _number(m[2]))) if home in wb.sheetnames and hasattr(wb[home], "_cells") else None
+            v, hops = at.value if at is not None else None, hops + 1
+        if isinstance(v, (str, int, dt.date)) and not isinstance(v, bool) and not _is_formula(v) and (not isinstance(v, int) or 1900 < v < 2200) and (got := P.read(v)) is not None:
+            rows.setdefault(r, {}).setdefault(got, c)
+    return next((rows[r] for r in sorted(rows) if len(rows[r]) > 2), {})
+
+
+def in_step(wb, ws, at: int) -> list[str]:
+    """The other sheets whose periods stand in the same columns as those of `ws`, from column `at` on: they won't any more when columns go in or out there."""
+    own = _period_columns(ws, wb)
+    if not own or max(own.values()) < at:
+        return []
+    out = []
+    for w in wb.worksheets:
+        them = _period_columns(w, wb) if w is not ws else {}
+        both = [p for p in them if p in own]
+        if len(both) > 2 and all(them[p] == own[p] for p in both) and max(them[p] for p in both) >= at:
+            out.append(w.title)
+    return out[:4]
+
+
 def _arrays(ws):
     """(cell, its array formula or data table, the range that holds it) of the sheet."""
     from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
@@ -627,10 +657,17 @@ def _move_merges(ws, rows: Map) -> None:
 
 
 # ------------------------------------------------------------------ heights, widths, hidden and folded ones
+def never_set(d) -> bool:
+    """Nobody gave this column a width: openpyxl makes an entry of 13 for a column somebody only asks about. One that is stated, 13 too, has its place."""
+    return d.min is None and d.width == 13 and not (d.hidden or d.outlineLevel or d.collapsed or d.bestFit or d.has_style)
+
+
 def _columns(ws) -> list:
     """[(first, last, dimension)] of the columns that have a width or a look of their own."""
     out = []
     for d in ws.column_dimensions.values():
+        if never_set(d):
+            continue
         d.reindex()
         out.append((d.min, d.max, d))
     return sorted(out, key=lambda x: x[0])
