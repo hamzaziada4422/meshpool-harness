@@ -371,6 +371,16 @@ def _year_cells(cand: dict, nums_col: dict, nums_row: dict, text: dict) -> set:
     return out
 
 
+def _rounded(v, places: int, scale: int = 0) -> str:
+    """v x 10^scale with this many decimals and digit groups, rounded as Excel does: a half goes away from zero, on the 15 digits Excel
+    keeps. Python rounds the binary value, and a half to the even digit: 92.5% stood as 92% here and as 93% in Excel."""
+    from decimal import ROUND_HALF_UP, Context, Decimal
+    if not abs(v) < 1e15:                                 # no decimals are left at this size; inf and nan
+        return f"{v * 10 ** scale:,.{places}f}"
+    d = Decimal(f"{abs(v):.15g}").scaleb(scale).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP, Context(prec=places + 40))
+    return f"{d.copy_sign(Decimal(1 if v >= 0 else -1)):,f}"
+
+
 def _plain(v, year: bool = False) -> str:
     """A number in General format, as the preview shows it: 12,582 and 0.2516 (Excel's General has no separators, but a
     row of unseparated figures is hard to read for a person). year=True keeps 1900 to 2100 without a separator; only
@@ -382,7 +392,7 @@ def _plain(v, year: bool = False) -> str:
     if year and (isinstance(v, int) or v == int(v) if abs(v) < 1e15 else False) and 1900 <= abs(v) <= 2100:
         return _cell(v)                                   # a year, as the column or row around it says
     if abs(v) >= 1000 and abs(v) < 1e15:
-        t = f"{v:,.2f}"
+        t = _rounded(v, 2)
         return t.rstrip("0").rstrip(".") if "." in t else t
     return _cell(v)
 
@@ -442,14 +452,13 @@ def _number(v, fmt) -> str:
         return sign + pre + _cell(v) + post
     if not num:
         return pre + post if pre or post else _cell(v if not sign else -v)
-    if "%" in pre + post:
-        v = v * 100
     body = num.rstrip(",")
-    v = v / (1000 ** (len(num) - len(body)))             # trailing commas scale by thousands
+    scale = 2 * ("%" in pre + post) - 3 * (len(num) - len(body))             # trailing commas scale by thousands
     whole, _, frac = body.partition(".")
     need = frac.count("0")
     places = sum(frac.count(c) for c in "0#?")
-    text = f"{v:,.{places}f}" if "," in whole else f"{v:.{places}f}"
+    text = _rounded(v, places, scale)
+    text = text if "," in whole else text.replace(",", "")
     if places > need:                                    # optional decimals (#, ?) drop trailing zeros
         a, _, b = text.partition(".")
         b = b[:need] + b[need:].rstrip("0")

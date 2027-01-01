@@ -131,3 +131,22 @@ def test_a_right_title_over_percentages_is_left_alone(tmp_path, title, names, se
 def test_a_wrong_title_over_parts_of_a_whole_or_amounts_is_still_told(tmp_path, names, series, more, said):
     got = _deck(tmp_path, "Retail is most of the business", names, series, **more)
     assert len(got) == 1 and said in got[0]
+
+
+# ---- a half is rounded as in Excel -----------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("v,fmt,excel", [
+    (.925, "0%", "93%"), (.575, "0%", "58%"), (62.5, "0", "63"), (1234.5, "#,##0", "1,235"), (2.675, "#,##0.00", "2.68"), (1.005, "0.00", "1.01"),
+    (.0625, "0.0%", "6.3%"), (-.925, "0%", "-93%"), (-2.5, "0;(0)", "(3)"), (-.5, "0", "-1"), (.285, "0%", "29%"), (2.255, "0.0#", "2.26"),
+    (2500, "#,##0,", "3"), (1250000, '#,##0.0,,"m"', "1.3m"), (2.4999999999999996, "0", "3"), (1234.125, "General", "1,234.13"),
+    # no halves: as before
+    (.924, "0%", "92%"), (.1 + .2, "0.0", "0.3"), (.285, "0.0%", "28.5%"), (-.4, "0", "0"), (2.25, "0.0#", "2.25"), (.5, "#.##", ".5"), (7, "00000", "00007"),
+    (1e-20, "0.00", "0.00"), (1.5e15, "#,##0", "1,500,000,000,000,000"), (-1e300, "0", f"{-1e300:.0f}"), (float("inf"), "0", "inf"), (2499, "0,", "2"),
+])
+def test_a_half_is_rounded_as_excel_rounds_it(v, fmt, excel):
+    from meshpool_harness.ui.previews import _number
+    assert _number(v, fmt) == excel
+
+
+def test_the_model_reads_the_percent_the_sheet_shows(tmp_path):
+    from meshpool_harness.xl_notes import shown
+    assert shown(.925, "0%") == ("percent", "93%")
