@@ -902,6 +902,7 @@ def _count_in(wb, ws, area, at: int, span, more: int = 0, end: int = 0, coming=(
     still leaves it out, the cells that show the latest value of a column, those left on its first: (name, formula))."""
     last, cols, body = area.last, (area.c0, area.c1), set(range(area.first, area.last + 1))
     from meshpool_harness.xl_latest import single_refs, words_at
+    from meshpool_harness.xl_offers import grow
     from meshpool_harness.xl_whole import Inside
     starts, totals = _starts(ws, area, span), {}
     groups, under = set(starts), {}
@@ -928,7 +929,9 @@ def _count_in(wb, ws, area, at: int, span, more: int = 0, end: int = 0, coming=(
             if longer != v:
                 ws._cells[(r, c)].value = longer
                 grown += 1
-    said = [f"{ref} ({text[:60]}) does not include it" for ref, text in left[:3]] + inside.said(last, at + more)
+    filled = {c: [getattr(ws._cells.get((at, c)), "value", None), *(w[c - area.c0] if c - area.c0 < len(w) else None for w in coming[:more])] for c in span}
+    offers = grow(wb, ws, last, starts, {c: next((i for i, v in enumerate(vs) if v in (None, "")), more + 1) for c, vs in filled.items()})
+    said = offers + [f"{ref} ({text[:60]}) does not include it" for ref, text in left[:3]] + inside.said(last, at + more)
     if totals and area.tail:
         said += _left_out(ws, at, min(totals), [c for c in span if (min(totals), c) not in latest + stay])
     said += [_NOT_COUNTED.format(ws._cells[k].coordinate, ws._cells[k].value) for k in stay if getattr(ws._cells.get((at, k[1])), "value", None) not in (None, "")]

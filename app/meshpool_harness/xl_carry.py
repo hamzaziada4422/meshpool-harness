@@ -1438,6 +1438,13 @@ def _grown(k: PK.Package, a, wb, ed) -> list[str]:
     drop-down of a newer Excel over the same cells follows them. Taken over only where the lines it would take in were really filled."""
     if not ed.changed:
         return []
+    from meshpool_harness import xl_offers
+    offers: list = []
+    for s in k.sheets() if getattr(wb, "_mh_longer", None) else ():
+        if s["kind"] == "worksheet" and ":dataValidation" in (xml := k.text(s["part"])):
+            xml, more = xl_offers.newer(wb, s["name"], xml)
+            offers += more
+            k.write(s["part"], xml)
     seen: dict = {}                                                 # (sheet, axis): {(first, last): {(first now, last now)}}
 
     def spans(text, host):
@@ -1464,7 +1471,7 @@ def _grown(k: PK.Package, a, wb, ed) -> list[str]:
         for f, g in zip(x, y, strict=False):
             learn(str(f.sqref), str(g.sqref), ws.title)
     if not seen:
-        return []
+        return offers
 
     def longer(text, host):
         def sub(m):
@@ -1486,7 +1493,7 @@ def _grown(k: PK.Package, a, wb, ed) -> list[str]:
             return (m["sheet"] or "") + out
         return XR._REFS.sub(sub, text)
     RP.widen(k, [(s["name"], s["part"]) for s in k.sheets() if s["kind"] == "worksheet"], longer, _unread_charts(k))
-    said = []                                                       # a box that shows the last period still does
+    said = offers                                                   # a box that shows the last period still does
     ends = {(s, axis, hi) for (s, axis), them in seen.items() for _, hi in them}
     for s in k.sheets():
         for part in {k.one(s["part"], "drawing")} - {""} if s["part"] in k else ():

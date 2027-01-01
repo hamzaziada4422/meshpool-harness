@@ -3232,7 +3232,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             from engines.sheets import assumption_log as _AL
             from meshpool_harness import xl_edit as XE
             from meshpool_harness import xl_habits as XH
-            from meshpool_harness import xl_light
+            from meshpool_harness import xl_light, xl_offers
             from meshpool_harness import xl_refs as XR
             from meshpool_harness import xl_shares
             from meshpool_harness.xl_order import Rows
@@ -3372,6 +3372,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     asked, at = at, places.insert(ws, at, n)
                     before = f" (row {asked} before the new rows)" if at != asked else ""
                     moved, said = XR.shift_rows(wb, ws, at, n)
+                    xl_offers.inserted(wb, ws, at, n)
                     new_rows.rows_moved(ws)
                     XR.look_like_before(ws, "row", at, n)
                     done.append("; ".join([f"inserted {n} empty row(s) above row {at} on {ws.title}"]
@@ -3490,6 +3491,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 if len(done) > said_before and ws in wb.worksheets and ws.protection.sheet and ws not in locked:
                     locked.append(ws)
                     done.append(f"{ws.title} is a protected sheet: it was changed all the same and stays protected")
+            done += xl_offers.settle(wb)
             done += shares.settle(" ".join(done)) if shares else []
             XE.full_names(wb)
             done += XE.rename_columns(wb, heads)
