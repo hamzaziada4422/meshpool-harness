@@ -33,7 +33,7 @@ description: Change, review, compare or restyle an existing Excel workbook or fi
 
 - **Vague** ("make it work", "fix it"): `excel_audit`, repair proven faults, ask about the rest. Restructure nothing. Two readings, two figures: ask once.
 - **It would break the model or rests on a wrong reading** (typing over a total, a period already there, "growth is in B7" when that is the margin): say what you see, with its cell, and offer what they mean.
-- **Several changes in one message**: one call, in their order. After a row goes in or out, name cells where they are then. Report each, and any not done.
-- **"Undo the third one"**: write back what the reply says stood there, formula and all.
+- **Several changes in one message**: one call, in their order. Row or column in or out: then name cells where they are now. Report each, and any not done.
+- **"Undo the third one"**: write back what the reply says stood there, formula and all; leave the others.
 
-Tell the user if the reply says a copy was made, or a pivot table or results wait for Excel.
+Tell the user if a copy was made, or a pivot table or results wait for Excel.

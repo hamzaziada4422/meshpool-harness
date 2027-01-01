@@ -543,12 +543,12 @@ def slide_layouts(message: str, kind: str = "all", show_references: bool | None 
 
 S = {"type": "string"}
 TOOLS = {
-    "check_deck": (check_deck, "Check a .pptx against the deck rules (opens without repair, native charts, text fit, density, action titles, sourced "
-                               "numbers, alt text). `data_files` and `request` also check the charts against the data.",
+    "check_deck": (check_deck, "Check a .pptx against the deck rules (no repair prompt, native charts, text fit, density, titles, "
+                               "sources, alt text). `data_files` and `request` also check the charts against the data.",
                    {"path": S, "slide_count": {"type": "integer"}, "data_files": {"type": "array", "items": S},
                     "request": S}, ["path"]),
-    "check_workbook": (check_workbook, "Recalculate an .xlsx and check it against the financial-model rules (opens without repair, no hardcodes or "
-                                       "plugs, no errors or circular references, consistent formulas, checks sheet).", {"path": S}, ["path"]),
+    "check_workbook": (check_workbook, "Recalculate an .xlsx and check it for a repair prompt, hardcodes, plugs, errors, circles, uneven "
+                                       "formulas and a checks sheet.", {"path": S}, ["path"]),
     "check_document": (check_document, "Check that a .docx, .pptx or .xlsx opens in Office without a repair prompt.", {"path": S}, ["path"]),
     "measure_office_file": (measure_office_file, "Measure how a reference .pptx, .xlsx or .pdf is built (masters, theme, fonts, grid, charts, density; "
                                                  "formulas vs constants).",

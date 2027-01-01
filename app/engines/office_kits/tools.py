@@ -761,15 +761,14 @@ I = {"type": "integer"}
 N = {"type": "number"}
 B = {"type": "boolean"}
 TOOLS = {
-    "deck_profile": (deck_profile, "Profile a .pptx template or structure deck: every slide's shapes with ids, boxes, font sizes and text capacity, in "
-                                   "a JSON file.",
+    "deck_profile": (deck_profile, "Every slide's shapes of a .pptx template, with ids, boxes, font sizes and text capacity, in a JSON file.",
                      {"path": S, "output": S}, ["path"]),
     "deck_idmap": (deck_idmap, "A PNG of one slide with every text, chart and table box labelled by shape id.",
                    {"path": S, "slide": I, "output": S}, ["path", "slide"]),
     "deck_structure": (deck_structure, "Keep, reorder and repeat the slides of a deck or template before filling. `order`: source slide numbers, "
                                        "1,2,5,5,11 (repeat to duplicate, leave out to drop). Makes a new file.", {"path": S, "order": S, "output": S}, ["path", "order"]),
-    "deck_fill": (deck_fill, "Write text, tables and chart data into shapes of a template deck by shape id, from a JSON spec; makes a new file. In the "
-                             "app, a deck this chat made (with make_deck or this tool) is updated in place, unless `output` names another file.",
+    "deck_fill": (deck_fill, "Write text, tables and chart data into shapes of a template deck by shape id, from a JSON spec; makes a new file, the template is never changed. In the "
+                             "app, a deck this chat made is updated in place, unless `output` names another file.",
                   {"path": S, "spec": S, "output": S}, ["path", "spec"]),
     "deck_check": (deck_check, "Check a filled deck: text fit, sample text left over, theme/masters/layouts unchanged, overlaps, numbers, OOXML "
                                "validity. `template`: the file it was filled from; `baseline`: the unfilled structure deck (default: the template).",
@@ -779,17 +778,16 @@ TOOLS = {
                     {"text": S, "category": S, "scope": S, "limit": I, "kb": S}, []),
     "deck_place": (deck_place, "Place a library component (.pptx) in a box on a slide (inches); makes a new file.", {"path": S, "component": S, "slide": I, "x": N, "y": N, "w": N, "h": N,
                                  "output": S, "center": B}, ["path", "component", "slide", "x", "y", "w", "h"]),
-    "house_template": (house_template, "No template supplied: make one from the bundled neutral template, keeping its `slides` (1,4,7), recoloured to "
+    "house_template": (house_template, "No template supplied: make one from the neutral one here, keeping its `slides` (1,4,7), recoloured to "
                                        "`rehue` (hex), with `logo`.",
                        {"slides": S, "output": S, "rehue": S, "logo": S, "logo_part": S, "palette": S, "source": S},
                        ["slides", "output"]),
     "excel_map": (excel_map, "Understand a workbook before changing or checking it: what it is, where the answer is, the inputs ranked by how far a "
-                             "tenth more moves it, problems, outputs, switches, sheets and the flows between them.", {"path": S}, ["path"]),
+                             "tenth more moves it, problems, outputs, switches, sheets and flows.", {"path": S}, ["path"]),
     "excel_trace": (excel_trace, "Trace a cell to the typed inputs it is built from (with `down`: to what it feeds): label, period, value and formula "
                                  "at each step, and what could not be followed.",
                     {"path": S, "cell": S, "down": B, "depth": I}, ["path", "cell"]),
-    "excel_whatif": (excel_whatif, "Change inputs (Inputs!B3=8%, Inputs!B4=2026-07-01) in a copy, recalculate, and report the main results before and "
-                                   "after, new errors, checks that now fail. `watch` names cells to follow.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,
+    "excel_whatif": (excel_whatif, "Change inputs (Inputs!B3=8%, Inputs!B4=2026-07-01) in a copy: the main results before and after, new errors, checks that now fail. `watch` names cells to follow.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,
                                                      "output": S}, ["path", "sets"]),
     "excel_cases": (excel_cases, "A result in a low and a high case, what moves it most, and what each input must be for it to reach `limit`, on a "
                                  "sheet of a copy. `cases`: [{input: \"Inputs!B2\", low: 9, high: 12, reason}].",
@@ -810,5 +808,4 @@ TOOLS = {
 
 from engines.office_kits.route import office_find  # noqa: E402  (route reads TOOLS lazily)
 
-TOOLS["office_find"] = (office_find, "Start here for deck and workbook work: describe the task in a few words and get the tools in order, the skill, "
-                                     "the checks that must pass and the mistakes to avoid.", {"query": S, "limit": I}, ["query"])
+TOOLS["office_find"] = (office_find, "Start here for deck and workbook work: describe the task, get the tools in order, the skill, the checks to pass, the mistakes to avoid.", {"query": S, "limit": I}, ["query"])

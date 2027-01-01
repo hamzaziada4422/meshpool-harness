@@ -45,7 +45,7 @@ No line without a figure. List the page titles and read them alone: they tell th
 Only when a result rests on assumptions. A list, a tracker or a small table needs none.
 
 1. `recalc_and_read`, then `excel_audit`; repair each fault, repeat.
-2. `excel_cases` for the main results: a low and a high value with a reason for each input that could miss. A cost the base already bears is not taken off again. `limit` is where the answer turns: 0, a price, a cover of 1.0x. It feeds the reply: `output` ".meshpool/kits/cases.xlsx", out of sight. Cases stand in the workbook only if they ask for them or decide by them: a few inputs that matter, a switch or a small table by formula.
+2. `excel_cases` for the main results: a low and a high value with a reason for each input that could miss. A cost the base already bears is not taken off again. `limit` is where the answer turns: 0, a price, a cover of 1.0x. It feeds the reply: `output` ".meshpool/kits/cases.xlsx". Cases stand in the workbook only if they ask for them or decide by them: a few inputs that matter, a switch or a small table by formula.
 
 ## The reply
 
@@ -56,4 +56,4 @@ In the reply, and on a page that recommends:
 3. One sentence: the low and high, what it depends on most and where it turns, and the figure of a harsher basis in the file.
 4. Each conflict, gap or trap in their material in one sentence with its effect. The open question that moves the answer most: what it becomes the other way, then ask.
 
-Then, half a sentence each, even if it moves nothing: what you converted, joined, read from a picture, left out, counted once or replaced by a newer version, and which rule goes with which line. Last, how the files were built.
+Half a sentence each, even if it moves nothing: what you converted, joined, read from a picture, left out, counted once or replaced by a newer version, and which rule goes with which line. How the files were built: only if asked or needed.

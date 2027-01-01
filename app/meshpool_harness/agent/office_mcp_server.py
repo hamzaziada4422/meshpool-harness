@@ -4966,7 +4966,7 @@ TOOLS = {
     "revise_slides": (revise_slides, "Build slides of a .pptx again from their words, in meshpool's look; the others stay. For a deck make_deck made, "
                                      "or when the user asks for a new look (redesign, McKinsey style, icons): then every slide, no question first. It "
                                      "loses the look of the user's own deck: new words, figures, rows or a chart there are edit_office_file or "
-                                     "python-pptx. 5-10 min.",
+                                     "python-pptx. `slides`: their numbers, optional. 5-10 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx. An open brief returns questions (BRIEF NEEDED): ask the user, or take the recommendations with "
@@ -4986,7 +4986,7 @@ TOOLS = {
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, Pages, Keynote, Numbers, Parquet, SQLite, email, HTML or "
                                      "image file as text (OCR for scans), list an archive, or transcribe an audio or video file (timed, with speakers)."
-                                     " `pages`: 1-3,7; `range`: 'Sheet'!A17:F24, values and formulas.",
+                                     " `pages`: 1-3,7; `range`: 'Sheet'!A17:F24, values and formulas. `path`, in all tools: in the folder or absolute.",
                       {"path": S, "sheet": S, "pages": S, "range": S, "language": S, "ocr": S}, ["path"]),
     "document_grid": (document_grid, "Ask many documents (or folders) the same questions: a row per file, a column per question, every answer checked, "
                                      "with its page and words. `save_as`: an .xlsx. `answers`: only when the result asks.",
@@ -5004,7 +5004,7 @@ TOOLS = {
                      {"company": S, "website": S}, ["company"]),
     "fetch_financials": (fetch_financials, "A company's audited statements in an .xlsx: every printed line, totals as formulas, balance checks (Egypt, "
                                            "the Gulf, US filers from the SEC). Run first for a DCF or model. A report the user has (scanned or PDF, "
-                                           "English or Arabic): give its `path`; unclear numbers are flagged. `into`: the user's own workbook to fill.",
+                                           "English or Arabic): give its `path`; unclear numbers are flagged, never guessed; `pages` optional. `into`: the user's own workbook, filled in a copy; `map`: their line to the printed one.",
                          {"company": S, "ticker": S, "country": S, "filename": S, "path": S, "pages": S, "into": S, "map": {"type": "object"}}, []),
     "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with source and date, and what "
                                      "was not found. Not before make_deck: it researches itself.",
@@ -5019,9 +5019,9 @@ TOOLS = {
     "make_pdf": (make_pdf, "Save a new text in Markdown as a PDF, never one from a file that is there already. A ```chart block with JSON {\"type\": "
                            "bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
-    "convert_document": (convert_document, "Convert a document (docx, pptx, xlsx, md to pdf; pdf to docx). `to`: the extension.",
+    "convert_document": (convert_document, "Convert a document (docx, pptx, xlsx, md to pdf; pdf to docx). `to`: the extension; `output`: its name.",
                          {"path": S, "to": S, "output": S}, ["path", "to"]),
-    "find_icon": (find_icon, "Find icons by meaning; returns set:name and the SVG path. list_sets=true lists the sets.",
+    "find_icon": (find_icon, "Find open-licence icons by meaning; returns set:name and the SVG path. list_sets=true lists the sets.",
                   {"query": S, "set": S, "style": {"type": "string", "enum": ["outline", "filled", "duotone"]},
                    "limit": {"type": "integer"}, "list_sets": {"type": "boolean"}}, []),
     "office_job_status": (office_job_status, "Result of an office job that was still running; of a stopped one, its draft.",
