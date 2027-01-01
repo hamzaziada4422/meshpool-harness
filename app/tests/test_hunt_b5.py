@@ -115,24 +115,49 @@ NORTH, SOUTH, TOTAL = ["North", 100, 110, 120], ["South", 80, 85, 90], ["Total",
     [["USD", 2026, 2026, 2027], NORTH, SOUTH, TOTAL],                                           # two halves of one year
     [["Month", 1, 2, 3], NORTH, SOUTH, TOTAL],
     [["Item", "Amount"], ["Rent", 2026], ["Food", 300], ["Total", 2326]],
+    [["USD", 2026, 2027, 2028], ["Months", 12, 12, 12], NORTH, SOUTH, TOTAL],                   # a second row that is no line
+    [["USD", 2026, 2027, 2028], ["Days", 365, 365, 366], NORTH, SOUTH, TOTAL],
+    [["USD", 2026, 2027, 2028], [None, 1, 2, 3], NORTH, SOUTH, TOTAL],
+    [["USD", "FY26", "FY27", "FY28"], ["Days", 365, 365, 366], ["Shops", 4, 4, 5], NORTH, SOUTH, TOTAL],
+    [["USD", 2026, 2028, 2027], NORTH, SOUTH, TOTAL],
+    [["Store", 101, 102, 105], NORTH, SOUTH, TOTAL],
+    [["Account", 4000, 4100, 4200], NORTH, SOUTH, TOTAL],
+    [["Week", 10, 20, 30], NORTH, SOUTH, TOTAL],
+    [["USD", "Leeds", "York", "Bath"], ["Store", 101, 102, 105], NORTH, SOUTH, TOTAL],
+    [["Days", "FY26"], ["Open", 365], ["North", 100], ["Total", 100]],                          # one line under it
 ])
 def test_a_right_total_under_a_heading_in_numbers_is_not_called_wrong(tmp_path, rows):
     assert _totals(tmp_path, *rows) == []
 
 
-def test_a_wrong_total_under_years_is_told_without_the_year_in_the_sum(tmp_path):
-    said = _totals(tmp_path, ["USD", 2026, 2027, 2028], NORTH, SOUTH, ["Total", 180, 205, 210])
+def test_a_wrong_total_under_years_is_not_told_with_the_years_in_the_sum(tmp_path):
+    assert _totals(tmp_path, ["USD", 2026, 2027, 2028], NORTH, SOUTH, ["Total", 180, 205, 210]) == []       # which rows are lines is not certain
+    said = _totals(tmp_path, ["USD", "2026", "2027", "2028"], NORTH, SOUTH, ["Total", 180, 205, 210])       # here it is
     assert len(said) == 1 and "Plan!C4 is 205" in said[0] and "add up to 195." in said[0]
 
 
 @pytest.mark.parametrize("rows,fmt,adds", [
-    ([["Item", "Amount"], ["Rent", 2026], ["Food", 300], ["Gas", 100], ["Total", 400]], "", "2,426"),     # the first line left out
+    ([["Item", "Amount"], ["Rent", 2026], ["Food", 300], ["Gas", 100], ["Total", 400]], "#,##0", "2,426"),     # the first line left out
     ([["Item", "May", "June"], ["Rent", 2010, 1990], ["Food", 300, 310], ["Total", 2310, 2500]], "", "2,300"),
     ([["Rent", 2010, 2011], ["Food", 300, 310], ["Gas", 10, 10], ["Total", 2320, 2500]], "#,##0", "2,331"),      # no heading, but written as amounts
 ])
 def test_amounts_near_two_thousand_are_not_taken_for_years(tmp_path, rows, fmt, adds):
     said = _totals(tmp_path, *rows, fmt=fmt)
     assert len(said) == 1 and f"add up to {adds}." in said[0]
+
+
+@pytest.mark.parametrize("total,wrong", [("180", False), ("205", True)])
+def test_a_second_heading_row_in_a_word_table_is_no_line(tmp_path, total, wrong):
+    import docx
+
+    from engines.review import asked_for as AF
+    d = docx.Document()
+    rows = [("USD", "FY26"), ("Months", "12"), ("North", "100"), ("South", "80"), ("Total", total)]
+    t = d.add_table(rows=len(rows), cols=2)
+    for r, x in zip(t.rows, rows):
+        r.cells[0].text, r.cells[1].text = x
+    d.save(tmp_path / "plan.docx")
+    assert bool(AF.table_totals(tmp_path / "plan.docx")) is wrong
 
 
 # ---- what was said and remembered before --------------------------------------------------------------------------------------
