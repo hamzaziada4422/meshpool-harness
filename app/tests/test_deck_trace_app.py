@@ -720,3 +720,66 @@ def test_the_traced_figures_are_those_of_the_record_and_of_this_very_file(home):
     assert got and "8.8" not in got and "7.6" in got, got         # the source has 8.94
     _hand(deck, BAD, words="Revenue was 99.9 in 2025")
     assert DT.traced_figures(deck) == []
+
+
+# ------------------------------------------------------------------------------- what the cross review of 1 January found
+def _orders(work, n, broken=True):
+    """An export of orders; in the 21st row somebody typed an inch mark that opens a quotation nobody closes."""
+    rows = [f"{10000 + i},{1 + i % 28:02}/{1 + i % 12:02}/2025,{chr(34) + 'steel pipe 12 inch' if broken and i == 20 else f'pipe {10 + i % 80} cm'},{i * 1.37 % 900:.2f}" for i in range(n)]
+    return _csv(work, "Order,Date,Item,Amount\n" + "\n".join(rows), "orders.csv")
+
+
+@pytest.mark.parametrize("sent", [("accounts.csv",), ("accounts.csv", "orders.csv")])
+def test_a_quotation_mark_that_nobody_closed_holds_up_nothing(home, sent):
+    """0.17 MB took 101 seconds, in one pattern that no Stop and no limit could reach."""
+    work = home / "work"
+    _csv(work)
+    _orders(work, 5000)
+    _hand(work / "Year.pptx", words="The coast took 37% of all loads")
+    began = time.process_time()
+    _, told, line = _turn(work, f"cq{len(sent)}", sent=sent)
+    assert time.process_time() - began < 12 and "8 of 9 figures traced." in line, line
+    assert ("orders.csv could only be read in part" in line or "orders.csv could not be read" in line) == (len(sent) > 1), line
+
+
+def test_a_part_that_was_not_read_is_said_and_proves_nothing(home):
+    from meshpool_harness import deck_trace as DT
+    work = home / "work"
+    mod = DT.lib()
+    facts, why, sure = mod._facts(mod._Source("orders.csv", str(_orders(work, 2000)), None, True, "file"))
+    assert len(facts) >= 20 and not sure and "was not read" in why and "quotation mark" in why, (len(facts), why)
+    facts, why, sure = mod._facts(mod._Source("orders.csv", str(_orders(work, 2000, broken=False)), None, True, "file"))
+    assert len(facts) >= 2000 and sure and not why
+
+
+@pytest.mark.parametrize("letters", ["1234567890", " ", ",", "a", "1 ", "1,", "1 234 ", "(", "$"])
+def test_no_reader_takes_time_by_the_square_of_a_cells_length(letters):
+    from meshpool_harness import deck_trace as DT
+    mod, text = DT.lib(), "x" + letters * (200_000 // len(letters)) + "1"
+    began = time.process_time()
+    for read in (mod._cell_of, lambda t: mod._cell_of(t[:32_000]), mod._heading, mod._amounts_in, lambda t: mod._csv_facts(f'Call,Notes\nA,"{t}"\n', False), lambda t: mod._prose(t[:60_000])):
+        read(text)
+    assert time.process_time() - began < 12
+
+
+def test_stop_and_the_limit_hold_inside_one_long_line(home, monkeypatch):
+    """Both were only asked between two rows or lines."""
+    from meshpool_harness import deck_trace as DT
+    from meshpool_harness.agent.core import Interrupted
+    work = home / "work"
+    _csv(work)
+    _csv(work, "revenue rose by EUR 3.4m in 2025, " * 60_000, "export.txt")          # 2 MB without a line break: some 20 seconds
+    _hand(work / "Year.pptx", words="The coast took 37% of all loads")
+    monkeypatch.setattr(DT, "LYING_S", 1.0)
+    began = time.monotonic()
+    _, told, _ = _turn(work, "cl1")
+    assert time.monotonic() - began < 15 and "it takes too long to read" in told
+    DT._DONE.clear()
+    began = time.monotonic()
+    with pytest.raises(Interrupted):
+        _turn(work, "cl2", sent=("accounts.csv", "export.txt"), stopped=lambda: time.monotonic() - began > 2)
+    assert time.monotonic() - began < 6
+    for t in threading.enumerate():                              # and the work itself ends, soon after
+        if t.name == "deck-trace":
+            t.join(3)
+            assert not t.is_alive()

@@ -146,7 +146,7 @@ def _keep_what_was_read(mod) -> None:
             _go_on()
             return fn(*a, **k)
         return then
-    for name in ("_let_go", "_fact", "_level"):                  # a row of a workbook, a figure, a line: what a reader does again and again
+    for name in ("_let_go", "_fact", "_level", "_sentence", "_pdf_lines", "_judged"):          # a row of a workbook, a figure, a line, 800 letters of a long one, a page, a figure of the deck
         if getattr(mod, name, None) is not None:
             setattr(mod, name, asked_first(getattr(mod, name)))
 

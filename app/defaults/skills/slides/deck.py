@@ -21,6 +21,7 @@ import math
 import os
 import re
 import tempfile
+import threading
 import unicodedata
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
@@ -3520,7 +3521,7 @@ def _named(token, table):
 def _hard_spaces(s, comma):
     """1 234 is one number where the text writes numbers that way, or where a currency or a scale stands beside it."""
     def one(m):
-        beside = re.match(r"\s?(?:" + _CUR_ANY + "|" + _SCALE_ANY + _SCALE_END + "|%)", s[m.end():]) or re.search(_CUR_ANY + r"\s?$", s[:m.start()])
+        beside = re.match(r"\s?(?:" + _CUR_ANY + "|" + _SCALE_ANY + _SCALE_END + "|%)", s[m.end():m.end() + 40]) or re.search(_CUR_ANY + r"\s?$", s[max(0, m.start() - 20):m.start()])
         return m.group().replace(" ", "\u00a0") if comma or beside else m.group()
     return _BIG_SPACE.sub(one, s) if " " in s else s
 
@@ -3547,6 +3548,8 @@ def _amounts_in(s, comma=0):
     out, last_cur = [], ""
     s = _hard_spaces(s, comma)
     for m in _FIGURE_IN.finditer(s):
+        if len(m["num"]) > 40:
+            continue                                             # a key or a dump of digits
         c1, c3 = _currency(m["c1"]), _currency(m["c3"])
         if c1 and c3 and c1 != c3 and last_cur == c1:             # 100 EUR 109 USD: the first one's EUR stands before the second number too
             c1 = ""
@@ -3734,7 +3737,7 @@ class _Heading:
 
 
 def _heading(text):
-    text = " ".join(_plain(str(text)).split()) if text else ""
+    text = " ".join(_plain(str(text)[:1000]).split()) if text else ""          # what is longer is no heading
     got = _KIND_CACHE.get(text)
     if got is None and "_" in text:                               # revenue_eur_m, as a database names its columns
         got = _heading(" ".join(w.upper() if w.upper() in _CUR_CODES.split("|") else w for w in text.replace("_", " ").split()))
@@ -3905,7 +3908,7 @@ def _prose(text, comma=0, heads=(), lead=(), near=()):
         a += len(re.match(r"\s*(?:(?:[-*•–]|\(?\d{1,2}[.)])\s+)?", s[a:b])[0])
         if re.search(r"\d", s[a:b]):
             got = _sentence(whole[a:b], s[a:b], comma, heads, lead, near, over)
-            if out and len(got) == 1 and s[:a].rstrip().endswith(";") and got[0].period and not got[0].words - _FILL and got[0].unit == out[-1].unit and _curs_agree(got[0].cur, out[-1].cur):
+            if out and len(got) == 1 and s[max(0, a - 20):a].rstrip().endswith(";") and got[0].period and not got[0].words - _FILL and got[0].unit == out[-1].unit and _curs_agree(got[0].cur, out[-1].cur):
                 got[0].words, got[0].more = out[-1].words - _MOVES or out[-1].words, got[0].more | out[-1].more          # "2025 revenue: EUR 247.7m; 2024: EUR 231.0m"
             if out and got and _IT_IS.match(s[a:b]) and got[0].words <= over | _FILL and got[0].unit == out[-1].unit and _curs_agree(got[0].cur, out[-1].cur):          # "leverage below 3.0x; we stand at 2.4x"
                 got[0].words = _of_what(out[-1]) or got[0].words
@@ -4183,6 +4186,8 @@ _SINCE = re.compile(r"(?i)\s*(?:founded|established|since|opened|opening|built|l
 _ASIDE = re.compile(r"(?i)\s*(?:source|comments?|notes?|remarks?|owner|status|description|link|url|المصدر|ملاحظات?|remarque|bemerkung)\s*")
 
 
+_CELL_MAX = 32_767                                               # letters in one cell of Excel: what is longer is no cell, but the rest of a file after a quote that nobody closed
+_PASSED = threading.local()                                      # .long: this thread met such a cell, and _facts() says so
 _ONLY_DIGITS = re.compile(r"-?(?:0|[1-9]\d{0,8})(?:\.(\d{1,2}|\d{4,9}))?")          # not 1.234, which is 1234 to some
 
 
@@ -4191,15 +4196,20 @@ def _cell_of(text, comma=0, exact=False):
     if exact and (m := _ONLY_DIGITS.fullmatch(text)):            # most cells of a large export, a hundred times faster than reading them as words
         v = float(text)
         return _Cell("n", text.replace("-", "\u2212"), v, 10.0 ** -len(m[1] or ""), period=text if len(text) == 4 and 1900 <= v <= 2100 else "")
+    if len(str(text)) > _CELL_MAX:
+        _PASSED.long = True
+        return None
     text = _plain(str(text)).strip()
     if text.lower() in _NOTHING:
         return None
     s = _level(text)
+    if len(s) > 300:                                             # a note, and no figure with its unit
+        return _Cell("t", text)
     if not re.search(r"\d", s):
         h = _heading(text)
         return _Cell("u", text, unit=h.unit, cur=h.cur, scale=h.scale) if h.only == "u" else _Cell("t", text)
     s = s.strip().rstrip("*†").strip()
-    minus = bool(re.fullmatch(r"\(.*\)|[^-()]*\d[^-()]*-", s))    # (1,250) in accounts, 1,250- in an export
+    minus = s[:1] == "(" and s[-1:] == ")" or s[-1:] == "-" and not re.search(r"[-()]", s[:-1])          # (1,250) in accounts, 1,250- in an export
     s = re.sub(r"^\+\s?", "", s.strip("()").rstrip("-") if minus else s)
     got = _amounts_in(s, comma)
     if len(got) == 1 and not s[:got[0].start].strip(" ~<>≈≤≥") and not s[got[0].end:].strip():
@@ -5540,6 +5550,7 @@ def _facts(source, need=None):
     """([_Fact], why the source cannot be used in full or "", whether it may say that a figure differs from it). Never raises for a bad file:
     one that is damaged, locked, empty or too large gives a reason, and nothing of a file cut short is used."""
     from pathlib import Path
+    _PASSED.long = False
     try:
         if source.text is not None and not source.path:
             got, at = [], 0
@@ -5559,6 +5570,8 @@ def _facts(source, need=None):
         return [], "can't be opened: it is locked or open in another program", False
     except Exception as e:                                       # a file no reader expected: named, never a silent gap
         return [], f"can't be read ({type(e).__name__})", False
+    if _PASSED.long:
+        why, sure = why or f"has a cell of more than {_CELL_MAX:,} letters, which was not read: perhaps a quotation mark that is never closed", False
     for x in facts:
         x.file = source.name
     return facts, why, sure and source.accuse and source.kind not in ("chat", "web", "ocr")
