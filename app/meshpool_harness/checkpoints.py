@@ -891,8 +891,9 @@ class Checkpoints:
                     rows.append((t, *self._pre_post(t, live=turns == 1)))
                 except (OSError, ValueError):          # the record is damaged: of this turn and the older ones nothing is said
                     break
-            for i, (_t, _pre, post) in enumerate(rows):
-                for path in [p for p in post if p not in seen and Path(p).suffix.lower() in DL._ZIPPED | {".pdf"}][:50]:
+            for i, (by, _pre, post) in enumerate(rows):
+                for path in [p for p in post if p not in seen and Path(p).suffix.lower() in DL._ZIPPED | {".pdf"}
+                             and not any(x.startswith(("~$", ".")) for x in p.split("/"))][:50]:       # Excel's own "~$Plan.xlsx" is none
                     seen.add(path)
                     f = self.root / path
                     if not f.is_file() or DL.check_file(f)["ok"] or not _same(self._value_of(path, rules, store=False), post[path]):
@@ -902,7 +903,8 @@ class Checkpoints:
                         if kept or any(c["path"] == path and c.get("ambiguous") for c in t.get("changed") or []):
                             break                      # Undo leaves a file that may be another chat's
                         kept = _stored(pre.get(path)) and opens(pre[path], path)
-                    out.append((path, kept))
+                    if kept or by.get("stopped") or by.get("incomplete"):
+                        out.append((path, kept))
         return out
 
     def _has(self, sha: str) -> bool:
@@ -1198,11 +1200,14 @@ class Checkpoints:
             self._save_cache(True)
             return dict(t)
 
-    def end_turn(self):
+    def end_turn(self, stopped: bool = False):
+        """stopped: Stop ended it, maybe in the middle of a save (torn)."""
         with self._lk:
             t = self._open_turn()
             if t is None:
                 return
+            if stopped:
+                t["stopped"] = True
             if self.mode == "scan":
                 w = self._win
                 if w is None:

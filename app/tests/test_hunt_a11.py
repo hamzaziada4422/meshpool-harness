@@ -116,6 +116,31 @@ def test_a_file_the_person_changed_since_is_not_called_damaged_by_the_chat(offic
     assert "damaged" not in got and '"Jobs.xlsx" was saved or changed outside this chat' in got
 
 
+LFS = b"version https://git-lfs.github.com/spec/v1\noid sha256:4d7a\nsize 12345\n"
+
+
+@pytest.mark.parametrize("name, holds", [
+    ("~$Plan.xlsx", b"\x05Ann  "), ("~$Report.docx", b"\x05Ann  "), ("._Report.docx", b"\0\x05\x16\x07"),      # of the program that has it open
+    ("deck.pptx", LFS), ("spec.pdf", LFS), ("Report.docx", b""), ("bad.xlsx", b"a,b\n1,2"), ("old.docx", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 3000)])
+def test_a_file_that_no_stop_cut_off_and_that_never_opened_is_not_called_damaged(office, name, holds):  # noqa: F811
+    s = office.chat(office.project())
+    _by(office, lambda: (office.folder / name).write_bytes(holds), stop=False)
+    office.say(s, "get the newest state")
+    assert "damaged" not in office.say(s, "what is a lease?")
+    if name[0] in "~.":
+        _by(office, lambda: (office.folder / name).write_bytes(holds + b"2"))
+        office.say(s, "again")                                                  # not after a Stop either
+        assert "damaged" not in office.say(s, "what is a lease?")
+
+
+def test_a_good_file_that_a_finished_turn_broke_is_told(office):  # noqa: F811
+    s, f = office.chat(office.project()), office.folder / "Jobs.xlsx"
+    _book(f)
+    _by(office, lambda: _half(f), stop=False)
+    office.say(s, "add a column")
+    assert "Undo under the reply that damaged it" in office.say(s, "thanks")
+
+
 def test_a_second_broken_save_still_leads_to_the_good_version(office):  # noqa: F811
     s, f = office.chat(office.project()), office.folder / "Jobs.xlsx"
     _book(f)

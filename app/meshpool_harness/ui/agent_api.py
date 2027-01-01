@@ -3927,7 +3927,10 @@ class Session:
         if not self.cp:
             return
         try:
-            self.cp.end_turn()
+            with self.lock:
+                last = next((i for i in range(len(self.events) - 1, -1, -1) if self.events[i].get("type") == "user"), 0)
+                stopped = any(e.get("type") == "interrupted" for e in self.events[last:])
+            self.cp.end_turn(stopped)
             write_meta(self.id, turn_seq=self.cp.seq)
             from meshpool_harness.ui import workbench as W
             turns = self.cp.turns()
