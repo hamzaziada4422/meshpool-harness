@@ -56,7 +56,8 @@ def read_text(path: Path, cap: int = 60000) -> str:
 
 
 def deliverables(files) -> list[Path]:
-    return [Path(f) for f in files or [] if str(f).lower().endswith(DELIVERABLE_EXT)
+    from meshpool_harness.end_time import others
+    return [Path(f) for f in others(files or []) if str(f).lower().endswith(DELIVERABLE_EXT)
             and not re.search(r"\.(recompute|provenance|brief)\.json$", str(f)) and not OFFICE_PART_RX.search(str(f).replace("\\", "/"))]
 
 

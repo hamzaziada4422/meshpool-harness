@@ -720,6 +720,21 @@ def kept(key, make):
     return known[key]
 
 
+_A_CELL = re.compile(rb"<(?:\w+:)?c[ >/]")
+
+
+def _count(z, part) -> int:
+    """In pieces: the whole of a large sheet at once holds up every other thread, and a signal to end the process with them."""
+    n, end = 0, b""
+    with z.open(part) as src:
+        while piece := src.read(1 << 20):
+            text = end + piece
+            cut = text.rfind(b"<")                                 # a tag that goes on in the next piece is counted there
+            end = text[cut:] if cut >= 0 else b""
+            n += len(_A_CELL.findall(text, 0, max(cut, 0)))
+    return n + len(_A_CELL.findall(end))
+
+
 def cells_in(path) -> int:
     """The filled cells of a workbook, counted in the file itself: opening one of millions takes a minute and gigabytes. 0 for one that is far from MAX_CELLS."""
     import zipfile
@@ -728,7 +743,7 @@ def cells_in(path) -> int:
             parts = [i for i in z.infolist() if i.filename.startswith("xl/worksheets/") and i.filename.endswith(".xml")]
             if sum(i.file_size for i in parts) < 12 * MAX_CELLS:       # <c r="A1"/> is the shortest there is
                 return 0
-            return sum(len(re.findall(rb"<(?:\w+:)?c[ >/]", z.read(i))) for i in parts)
+            return kept(("cells", str(path), sum(i.CRC for i in parts)), lambda: sum(_count(z, i) for i in parts))
     except (OSError, zipfile.BadZipFile):
         return 0                                                   # said by whoever opens it
 

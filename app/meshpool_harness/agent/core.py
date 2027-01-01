@@ -2858,7 +2858,7 @@ def _recent_office(root, since: float, ext: str, cap: int = 20000) -> list:
             dirs[:] = [x for x in dirs if x not in _WALK_SKIP and not x.startswith(".")]
             for f in files:
                 seen += 1
-                if f.startswith("~$") or not f.lower().endswith((".pptx", ".xlsx", ".docx")):
+                if f.startswith("~$") or not f.lower().endswith((".pptx", ".xlsx", ".xlsm", ".docx")):
                     continue
                 fp = Path(d) / f
                 try:
@@ -2870,7 +2870,14 @@ def _recent_office(root, since: float, ext: str, cap: int = 20000) -> list:
                 break
         cache.clear()
         cache[key] = (time.time(), found)
-    return [f for f in cache[key][1] if f.suffix.lower() == ext]
+    from meshpool_harness.end_time import others
+    return others(f for f in cache[key][1] if f.suffix.lower() == ext)       # a very large workbook is read by the end check alone
+
+
+def _changed_workbooks(root, since: float) -> list:
+    """The workbooks changed since then, the very large ones with them."""
+    _recent_office(root, since, ".xlsx")
+    return [f for f in _recent_office.__dict__["cache"][str(root), since][1] if f.suffix.lower() in (".xlsx", ".xlsm")]
 
 
 IMG_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
@@ -3444,6 +3451,7 @@ def _check_figures(root, since: float, cp=None, messages=None) -> list:
     try:
         from meshpool_harness import figures_match as FM
         from meshpool_harness.agent import honesty as HON
+        from meshpool_harness.end_time import others
         rootp = Path(root)
         wrote = cp.turn_written() if cp is not None else None
         if wrote is not None:
@@ -3452,7 +3460,7 @@ def _check_figures(root, since: float, cp=None, messages=None) -> list:
             files = [Path(f) for f in _recent_office(root, since, ".xlsx")]
             files += [Path(f) for f in _recent_office(root, since, ".docx")] + \
                 [Path(f) for f in _recent_office(root, since, ".pptx")]
-        files = [f for f in dict.fromkeys(files) if f.is_file() and not f.name.startswith("~$")]
+        files = [f for f in dict.fromkeys(others(files)) if f.is_file() and not f.name.startswith("~$")]
         books = [f for f in files if f.suffix.lower() in (".xlsx", ".xlsm")][:4]
         docs = [f for f in files if f.suffix.lower() in FM.DOC_EXT][:8]
         if not docs and not books:
@@ -3471,7 +3479,7 @@ def _check_figures(root, since: float, cp=None, messages=None) -> list:
         given = [f for f in sorted(rootp.iterdir()) if books and docs and f.is_file() and str(f) not in mine
                  and f.suffix.lower() in (*FM.DOC_EXT, ".eml") and f.stat().st_size < 20_000_000]
         given = [*HON.attached(messages), *given] if books and docs else []     # the files sent with a message, then the folder's
-        return FM.record(books, docs, sources[:10], given[:24])
+        return FM.record(books, docs, others(sources[:10]), others(given[:24]))
     except Exception as _swx:  # noqa: BLE001
         swallowed(_swx, "agent.core._check_figures")
         return []
@@ -3487,11 +3495,16 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
     n = 0
     try:
         from meshpool_harness import xl_keep, xl_values
+        from meshpool_harness.end_time import once_only
         files = _recent_office(root, since, ".xlsx")
         wrote = cp.turn_written() if cp is not None else None
         if wrote is not None:                        # only what this turn wrote: never a workbook it only read
             mine = {str((Path(cp.root) / r).resolve()) for r in wrote}
             files = [f for f in files if str(Path(f).resolve()) in mine]
+        for f in [f for f in _changed_workbooks(root, since) if once_only(f)][:6]:
+            if xl_values.some_without_result(f):
+                from meshpool_harness import checks as _CK
+                _CK.not_checked("workbook_values", "the formula results (they were not calculated)", "the workbook is too large for meshpool to calculate", f.name)
         for f in files[:6]:
             if f.name.startswith("~$"):
                 continue
@@ -5690,6 +5703,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             pass
         self._turn_no = getattr(self, "_turn_no", 0) + 1
         self._office_left = []                        # what the finish step knows is still wrong in this turn's files
+        self._end_clock = None                        # the time from the last answer to the file (end_time)
         self._tamper_flags = []                       # ways round a check seen this turn (the receipt reports them)
         self._turn_started = time.time()
         cx = self._codex()
@@ -6020,9 +6034,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         if rep:
                             self.messages.append({"role": "user", "content": "[meshpool] " + rep})
                             continue
+                    self._at_last_answer(g)
                     if os.environ.get("MH_CACHE_FORMULAS", "1") != "0":     # any route that wrote a workbook; a no-op when none needs it
                         kept: list = []
-                        _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None), kept)
+                        self._end_step(lambda: _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None), kept), first=True)  # noqa: B023 - run at once
                         for text in kept:
                             self.emit({"type": "status", "text": text})
                     unread = list(getattr(self, "_turn_unread", None) or [])
@@ -6197,7 +6212,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     if again and not self._held_back(g, "", n0, "substance"):
                         self._keep_draft(g, final)
                         continue
-                    final = self._claims_gate(g, final)       # claim-blind figure check, claim-to-trace, user-figure conflicts
+                    final = self._end_step(lambda: self._claims_gate(g, final), final)  # noqa: B023 - run at once
+                                                              # claim-blind figure check, claim-to-trace, user-figure conflicts
                     self._cap_signal(final, "reply")          # "I don't have a tool for that": offered next step
                     if not PRULE.line(self, g, final) and not WRULE.line(self, g, final):        # with a line below it the reply stays word for word (G1)
                         final = self._without_trailing_promise(final)
@@ -6603,6 +6619,28 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         from engines.forge.units import latest_first
         return latest_first([str(t).split("\u200b")[0] for t in getattr(self, "_user_said", None) or []])
 
+    def _clock(self, begin: bool = True):
+        """The time this turn has from its last answer to the file (end_time.Clock)."""
+        from meshpool_harness import end_time as ET
+        if getattr(self, "_end_clock", None) is None:
+            self._end_clock = ET.Clock(lambda: bool(getattr(self, "_stop", False)))
+            if begin and (t0 := getattr(self, "_turn_started", None)):      # a turn that ends without an answer: a stop, an error, a limit
+                self._end_clock.begin(_changed_workbooks(self.root, t0))
+        return self._end_clock
+
+    def _at_last_answer(self, g: dict) -> None:
+        from meshpool_harness import end_time as ET
+        ET.NOW.set(self._clock(False))
+        _recent_office.__dict__.pop("cache", None)             # the walk of a moment ago may be older than the file
+        self._end_clock.begin(_changed_workbooks(self.root, g.get("t0", 0)))
+
+    def _end_step(self, fn, default=None, first: bool = False):
+        """One check after the last answer, within the time the turn has for them; a Stop ends the turn here."""
+        out = self._clock().step(fn, default, first)
+        if self._end_clock.on:
+            self._check_stop()
+        return out
+
     def _office_finish_gate(self, g: dict, final: str, tools_off: bool = False) -> tuple[bool, str]:
         """office_finish: every .pptx/.xlsx/.docx written or changed in this turn checked with meshpool's validators.
         (True, final) after sending fix instructions back (once; the reader of the file is in the look); else (False, final),
@@ -6944,6 +6982,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         try:
             from engines.sheets import scanned as SN
             from meshpool_harness.agent import grader as GR
+            from meshpool_harness.end_time import once_only
             seen = set()
             t0 = float(getattr(self, "_tidy_t0", 0.0) or 0.0)
             if not t0:
@@ -6953,10 +6992,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 if ".meshpool" in Path(str(f)).parts:
                     continue
                 p = Path(f) if os.path.isabs(str(f)) else Path(self.root) / f
-                if p.suffix.lower() not in (".xlsx", ".xlsm") or not p.exists() or p.name in seen:
+                if p.suffix.lower() not in (".xlsx", ".xlsm") or not p.exists() or p.name in seen or once_only(p):
                     continue
                 seen.add(p.name)
-                head, pts = SN.cover_status(str(p))
+                head, pts = self._clock().step(lambda: SN.cover_status(str(p)), ("", []))  # noqa: B023 - run at once
                 if not head.startswith(("Not ready to send", "Draft")):
                     continue
                 lines = [f"**{p.name} is not ready to send.** " + (head.split(":", 1)[1].strip().capitalize() + "."
@@ -7355,9 +7394,15 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 key = (f, st.st_mtime_ns, st.st_size)
                 if key not in cache:
                     from engines.forge.integrity import final_gate
+                    from meshpool_harness import end_time as ET
                     from meshpool_harness.agent.honesty import attached
-                    cache[key] = final_gate(f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None,
-                                            attached(getattr(self, "messages", None) or []))
+                    if ET.once_only(f):                     # the end check has read it, and says in the reply what it couldn't look at
+                        cache[key] = {"file": os.path.basename(f), "status": "not_run", "why": "it is too large to be checked whole"}
+                    else:
+                        cache[key] = Agent._clock(self).step(lambda: final_gate(  # noqa: B023 - run at once
+                            f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None,  # noqa: B023
+                            attached(getattr(self, "messages", None) or [])),
+                            {"file": os.path.basename(f), "status": "not_run", "why": "the time for its check ran out"})
                 results.append(cache[key])
             except Exception as e:  # noqa: BLE001 - the gate never stops the receipt
                 swallowed(e, "agent.final_gate")

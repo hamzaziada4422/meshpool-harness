@@ -81,13 +81,15 @@ def _others(root, cp, wrote: set) -> list:
         out += [Path(at) / f for f in files if f.lower().endswith(EXT) and not f.startswith(("~$", "."))]
         if len(out) > 60:
             break
-    return [p for p in sorted(out) if str(p.resolve()) not in wrote and cp.was(p) == b""]
+    from meshpool_harness.end_time import others
+    return [p for p in others(sorted(out)) if str(p.resolve()) not in wrote and cp.was(p) == b""]
 
 
 def find(root, cp) -> list:
     """{"file", "shows", "new", "in"} for each file left behind. Nothing where the chat's own record of its files is off."""
     from meshpool_harness.xl_keep import before_turn
-    written = [Path(root) / r for r in (cp.turn_written() if cp is not None else None) or [] if str(r).lower().endswith(EXT)]
+    from meshpool_harness.end_time import others
+    written = others(Path(root) / r for r in (cp.turn_written() if cp is not None else None) or [] if str(r).lower().endswith(EXT))
     pairs = []
     with tempfile.TemporaryDirectory(prefix="mh-before-") as tmp:
         for i, p in enumerate(written[:8]):
