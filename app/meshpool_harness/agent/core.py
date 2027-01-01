@@ -5429,12 +5429,13 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         else:
             self._plan, self._plan_next = bool(v), None
 
-    def _take_inbox(self) -> bool:
-        with self._inbox_lock:
-            items, self._inbox = self._inbox, []
-        if items:
+    def _take_inbox(self, items: list | None = None) -> bool:
+        """What was added goes into the history. items: what was added before meshpool closed (ui/waiting.give), not the inbox."""
+        if given := items is None:
+            with self._inbox_lock:
+                items, self._inbox = self._inbox, []
+        if items and given:
             self._added_n = getattr(self, "_added_n", 0) + len(items)     # more was asked for (agent/after_build.py)
-            self.emit({"type": "steer_read", "n": len(items)})
         for text, images in items:
             if self.pace_deadline and PACE.classify(text, bool(images)) != "quick":
                 self.pace_deadline = 0.0             # a real task joined a quick turn: the quick budget ends
@@ -5450,6 +5451,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 self.messages.append({"role": "user", "content": parts})
             else:
                 self.messages.append({"role": "user", "content": body})
+        if items or not given:
+            self.save()                              # on disk before the chat says it was read: closed in between, it is neither lost nor sent twice
+            self.emit({"type": "steer_read", "n": len(items)})
         return bool(items)
 
     def reset(self):

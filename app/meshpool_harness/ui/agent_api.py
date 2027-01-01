@@ -965,6 +965,7 @@ class Session:
     listeners = ()             # front ends that watch the events (the terminal): callables taking the stored event
     _saved_mtime = 0.0
     _ck_run, _ck_n, _ck_stop = "", 0, None
+    _opened_n = 0              # a chat opened again: how many events it had, until its next turn starts
     _turn_id = 0               # the token of the current turn (see _claim_turn / _end_turn)
     _stop_req = False          # Stop was pressed for the current turn
     _interrupting = None       # the token of the turn a "send now" message is stopping
@@ -1087,10 +1088,10 @@ class Session:
             if tr and tr.get("events"):
                 with self.lock:
                     self.events = [dict(e, i=i) for i, e in enumerate(tr["events"])]
+                self._opened_n = len(self.events)        # what was added before that and not read goes along (ui/waiting.unread)
                 if tr.get("running"):
-                    last = next((e.get("text") for e in reversed(tr["events"]) if e.get("type") == "user"), "")
                     kept = self._restore_partial()
-                    self.emit({"type": "interrupted", "restarted": True, "resend": last,
+                    self.emit({"type": "interrupted", "restarted": True, "resend": WAIT.behind(tr["events"], self.attachments_dir()),
                                "text": "meshpool closed while this was running, so it stopped. "
                                        + ("The reply so far is above. " if kept else "")
                                        + "Press Continue to pick it up, or send your message again."})
@@ -1512,7 +1513,7 @@ class Session:
             self._turn_open = True                   # a turn is running until its turn_end arrives
         elif ev.get("type") == "turn_end":
             self._turn_open = False
-        if ev.get("type") in ("user", "turn_end", "interrupted", "error", "approval"):
+        if ev.get("type") in ("user", "turn_end", "interrupted", "error", "approval", "steer_read", "unsteer"):
             self._persist()                          # moments a restart must not lose: write now
         elif ev.get("type") in _KEEP or ev.get("type") == "text_delta":   # a streaming reply: kept as partial.txt
             self._persist_soon()
@@ -2378,10 +2379,15 @@ class Session:
                     self.emit({"type": "queued", "n": len(waits), "text": MF.unhidden(waits[-1][0]) if waits else "",
                                **({"after_stop": True} if place == "after" else {})})
                     return self._taken(MF.unhidden(text), images)
-        if hasattr(self.agent, "take_back"):
-            images = []
-            return self._taken(self.agent.take_back(images), images)
-        return {"text": None}
+        if not hasattr(self.agent, "take_back"):
+            return {"text": None}
+        images = []
+        text = self.agent.take_back(images)
+        if text is None and (left := WAIT.unread(self)):     # added before meshpool closed, and still not read
+            text = str(self.events[left[-1]].get("text") or "")
+            images = MF.kept_pictures(self, self.events[left[-1]])
+            self.emit({"type": "unsteer", "text": text})
+        return self._taken(text, images)
 
     @staticmethod
     def _taken(text: str | None, images: list | None) -> dict:
@@ -3344,6 +3350,7 @@ class Session:
                     self.agent.plan = self.plan
                     if changed and hasattr(self.agent, "apply_mode"):
                         self.agent.apply_mode()      # an agent with its own modes (Codex): the mode the turn runs in
+                WAIT.give(self, text)                    # what was added before meshpool closed and never read
                 idx = len(self.agent.messages) if self.harness["type"] not in ("acp", "pi") else None
                 files, files_note, files_rec = {}, "", None
                 try:                                     # before the checkpoint: these copies are no change of the turn

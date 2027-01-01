@@ -1,10 +1,13 @@
 """Found in use, 1 January 2027, eleventh round. Stand-ins, no network, no model."""
+import shutil
 import sys
 from pathlib import Path
 
 import pytest
 
+from meshpool_harness import chat_rewind as CR
 from meshpool_harness.agent import core
+from meshpool_harness.ui import agent_api as A
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_hunt_a5 import office  # noqa: E402,F401
@@ -118,3 +121,109 @@ def test_a_second_broken_save_still_leads_to_the_good_version(office):  # noqa: 
         office.say(s, "add a column")
     assert not [b for b in _last_files(s)["broken"] if b.get("kept")]                # Undo of this reply brings back the first half
     assert "Undo under the reply that damaged it" in office.say(s, "thanks")
+
+
+# ---- a message added while it worked, and meshpool closed before it was read ----------------------------------------------------------------
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+ASK = "write a one page memo in word about the year for the board"
+
+
+def _closed(office, s, *added, quits=False, after=None):  # noqa: F811
+    """meshpool is closed in the model's last call of a turn; the messages of `added` came one in each call. The chat, opened again."""
+    at, keep, left = A.SESSIONS / s.id, A.SESSIONS.parent / "as it was", list(added)
+
+    def call(agent):
+        if left:
+            x = left.pop(0)
+            s.send(x) if isinstance(x, str) else s.send(**x)
+        if not left and not keep.exists():
+            if after:
+                after(s)
+            if quits:
+                s.quitting()
+                s.stop()
+                raise core.Interrupted()
+            shutil.copytree(at, keep)                                          # what a kill at this moment leaves on the disk
+    office.act = call
+    office.say(s, ASK)
+    office.act = lambda agent: None
+    s.close()
+    A.LIVE.pop(s.id, None)
+    if keep.exists():
+        shutil.rmtree(at)
+        keep.rename(at)
+    return A.Session(resume_id=s.id, no_mcp=True)
+
+
+def _asked(office, s, text):  # noqa: F811
+    """The person's messages in the next request, as one text each."""
+    got = []
+    office.act = lambda agent: got.append([CR._text(m["content"]) for m in agent.messages if m["role"] == "user"])
+    office.say(s, text)
+    office.act = lambda agent: None
+    return got[0]
+
+
+@pytest.mark.parametrize("quits", [False, True])
+def test_an_added_message_nobody_read_goes_along_once(office, quits):  # noqa: F811
+    s = _closed(office, office.chat(office.project()), "and mention that the terrace was closed", quits=quits)
+    got = _asked(office, s, A.RESUME_NEXT)
+    assert got[-1] == A.RESUME_NEXT and [x for x in got if "terrace" in x] == ["[Added by the user while you were working] and mention that the terrace was closed"]
+    assert got.index(next(x for x in got if "terrace" in x)) < len(got) - 1
+    assert s.take_back() == {"text": None}
+    assert sum("terrace" in x for x in _asked(office, s, "thanks")) == 1
+
+
+def test_only_what_was_not_read_goes_along(office):  # noqa: F811
+    s = _closed(office, office.chat(office.project()), "yes", "yes", "sort them")                    # two were read, one came in the last call
+    got = [x for x in _asked(office, s, "go on") if x.startswith("[Added")]
+    assert [x.split("] ")[1] for x in got] == ["yes", "yes", "sort them"]
+
+
+def test_an_unread_message_waits_through_a_second_close_and_can_be_taken_back(office):  # noqa: F811
+    s = _closed(office, office.chat(office.project()), "one", "two", "three")
+    s.close()
+    s = A.Session(resume_id=s.id, no_mcp=True)
+    assert s.take_back()["text"] == "three" and s.take_back() == {"text": None}                        # the others were read
+    s.close()
+    s = A.Session(resume_id=s.id, no_mcp=True)
+    assert not any("three" in x for x in _asked(office, s, A.RESUME_NEXT))
+
+
+def test_taken_back_before_closing_it_does_not_come_back(office):  # noqa: F811
+    s = _closed(office, office.chat(office.project()), "never mind the terrace", after=lambda s: s.take_back())
+    assert not any("terrace" in x for x in _asked(office, s, A.RESUME_NEXT))
+
+
+def test_sent_again_with_the_request_it_is_there_once(office):  # noqa: F811
+    s = _closed(office, office.chat(office.project()), "and sort them by cost")
+    back = next(e["resend"] for e in s.events if e["type"] == "interrupted")
+    assert back == ASK + "\n\nand sort them by cost"
+    got = _asked(office, s, back + "\n\nand who was the most expensive?")
+    assert sum("sort them by cost" in x for x in got) == 1
+
+
+def test_an_added_picture_goes_along_as_a_picture(office):  # noqa: F811
+    s = _closed(office, office.chat(office.project()), {"text": "like this", "images": [{"name": "roof.png", "mime": "image/png", "data": PNG}]})
+    back = next(e["resend"] for e in s.events if e["type"] == "interrupted")
+    assert back.startswith(ASK + "\n\nlike this\n\nAttached files (in meshpool's attachments for this chat): ") and back.endswith("roof.png")
+    office.say(s, A.RESUME_NEXT)
+    m = next(m for m in s.agent.messages if CR._is_steer(m))
+    assert [p["type"] for p in m["content"]] == ["text", "image_url"] and "like this" in m["content"][0]["text"] and "roof.png" in m["content"][0]["text"]
+
+
+def test_an_edited_request_leaves_what_was_added_to_it_behind(office):  # noqa: F811
+    s = _closed(office, office.chat(office.project()), "and sort them by cost")
+    s.rewind(next(e["i"] for e in s.events if e["type"] == "user"))
+    assert not any("sort them" in x for x in _asked(office, s, "another thing"))
+
+
+def test_what_is_put_back_is_the_request_with_what_was_added(office):  # noqa: F811
+    s = _closed(office, office.chat(office.project()), "one", "two", after=lambda s: s.take_back())
+    resend = lambda s: [e["resend"] for e in s.events if e["type"] == "interrupted"][-1]  # noqa: E731
+    assert resend(s) == ASK + "\n\none"
+    (A.SESSIONS.parent / "as it was").exists() and shutil.rmtree(A.SESSIONS.parent / "as it was")
+    s.events.append({"type": "user", "text": A.RESUME_NEXT, "i": len(s.events), "mi": 9})              # Continue was closed on too
+    s._persist(running=True)
+    s.close()
+    assert resend(A.Session(resume_id=s.id, no_mcp=True)) == ASK + "\n\none"

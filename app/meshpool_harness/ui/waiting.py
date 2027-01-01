@@ -4,11 +4,15 @@ A message sent to a new chat waits for its tools to start (up to 45 s), and one 
 the current turn to end. Until then it lived in memory only: meshpool closed or killed in that time lost it, and a new
 chat came back empty. <chat>/waiting.json lists them; the next start puts them back in the chat, with a line that says
 they were not run. Each message has an id, which its "user" event carries too ("wid"): what the chat's saved events
-name is in the chat already. A message leaves the file only once that event is saved."""
+name is in the chat already. A message leaves the file only once that event is saved.
+
+A message added to a running turn is shown in the chat at once, and the agent reads it before its next step. Closed in between, it
+stood there and no request ever held it (1 Jan 2027): unread() finds it, and give() hands it over with the next message."""
 from __future__ import annotations
 
 import json
 import uuid
+from collections import Counter
 from pathlib import Path
 
 from meshpool_harness import fsio
@@ -28,6 +32,78 @@ def rows(folder: Path) -> list[dict]:
 def read(folder: Path) -> list[str]:
     """The texts that wait, a picture without a text by its name."""
     return [str(r.get("text") or ", ".join(i["name"] for i in r.get("images") or [])) for r in rows(folder)]
+
+
+def unread(sess) -> list[int]:
+    """The places (in sess.events) of the messages added to the turn that meshpool closed on, which the agent had not read. Only for a
+    chat opened again, until its next turn starts, and for meshpool's own agents: Pi doesn't say what it has read."""
+    from meshpool_harness import chat_rewind as CR
+    n = getattr(sess, "_opened_n", 0)
+    if not n or not hasattr(sess.agent, "_take_inbox"):
+        return []
+    with sess.lock:
+        evs = list(sess.events)
+    start = max((i for i, e in enumerate(evs[:n]) if e.get("type") == "user" and not e.get("steer")), default=0)
+    mi = evs[start].get("mi") if start < len(evs) else None
+    if not isinstance(mi, int) or not any(e.get("restarted") for e in evs[start:] if e.get("type") == "interrupted"):
+        return []                                    # another program's turn, or one that came to its end
+    added, read = [], 0
+    for i, e in enumerate(evs[start + 1:], start + 1):
+        if e.get("type") == "user" and e.get("steer") and i < n:
+            added.append(i)
+        elif e.get("type") == "steer_read":
+            read = len(added)
+        elif e.get("type") == "unsteer" and len(added) > read:
+            added.pop()
+    if len(added) == read:
+        return []
+    msgs = sess.agent.messages                       # closing may still have put it into the history
+    told = Counter(CR._text(m.get("content"))[len(CR.STEER):].strip() for m in msgs[mi if mi < len(msgs) else 0:] if CR._is_steer(m))
+    out = []
+    for k, i in enumerate(added):
+        t = str(evs[i].get("text") or "").strip()
+        told[t] -= 1
+        if told[t] < 0 and k >= read:
+            out.append(i)
+    return out
+
+
+def behind(events, box: Path) -> str:
+    """The request that the last turn worked on, with what was added to it: for the message box. "Continue" and the app's own next steps
+    are passed over. box: the chat's attachments, where its pictures are."""
+    from meshpool_harness.ui.agent_api import _carries_on
+    added, taken, last = [], 0, ""
+    for e in reversed(events):
+        t = str(e.get("text") or "").strip()
+        if e.get("type") == "user" and (pics := [str(box / n) for n in e.get("images") or [] if f"/{n}" not in t and (box / n).is_file()]):
+            t = f"{t}\n\nAttached files (in meshpool's attachments for this chat): {', '.join(pics)}".strip()
+        if e.get("type") == "unsteer":
+            taken += 1
+        elif e.get("type") == "user" and t and not e.get("own"):
+            last = last or t
+            if e.get("steer") and taken:
+                taken -= 1
+            elif e.get("steer") or not _carries_on(t):
+                added.append(t)
+                if not e.get("steer"):
+                    return "\n\n".join(reversed(added))
+    return last
+
+
+def give(sess, text: str) -> None:
+    """Before the next message's turn: what the agent had not read goes into its history, in front of that message. Not what was put
+    back in the message box and is in the message itself."""
+    from meshpool_harness.ui import message_files as MF
+    todo, sess._opened_n = unread(sess), 0
+    items = []
+    for ev in [sess.events[i] for i in todo]:
+        said, shown = MF.without_note(ev.get("text")).strip(), set(MF.names(ev.get("text")))
+        if f"\n{said}\n" in f"\n{MF.without_note(text)}\n" and shown <= set(MF.names(text)):
+            continue
+        pics = MF.kept_pictures(sess, ev)
+        items.append((sess._body(sess._save_images(str(ev.get("text") or ""), pics), pics or None), pics))
+    if todo:
+        sess.agent._take_inbox(items)
 
 
 class Box:

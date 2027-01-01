@@ -99,6 +99,13 @@ def unseen_note(session, pos: int) -> str:
     return "".join("\n\n" + x for x in lines)
 
 
+def kept_pictures(session, ev: dict) -> list[dict]:
+    """The pictures of a message the agent never got, from the files kept with the chat: {"name", "mime", "data"}."""
+    roots = [Path(r).resolve() for r in (session.attachments_dir(), session.workdir) if r]
+    at = {Path(p).stem: Path(session.workdir or ".", p) for p in paths(ev.get("text") or "")}         # photo.heic went as photo.png
+    return [im for n in map(str, ev.get("images") or []) if (im := _image(roots[0] / n, n, roots) or Path(n).stem in at and _image(at[Path(n).stem], n, roots))]
+
+
 def pictures(session, pos: int) -> list[dict]:
     """The pictures the message at events[pos] was sent with, in the order it shows them: {"name", "mime", "data"}, or
     {"name", "gone": True} for one the chat no longer has. The file kept with the chat comes first (the full picture),
