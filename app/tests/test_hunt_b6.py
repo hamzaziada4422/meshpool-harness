@@ -176,6 +176,21 @@ def test_a_script_of_the_chat_itself_costs_nothing(shared):
     cp.end_turn()
 
 
+def test_a_damaged_file_is_told_by_its_bytes(shared):
+    from meshpool_harness import seen_files as SF
+    f = budget(shared)
+    raw = bytearray(f.read_bytes())
+    at = raw.index(b"xl/worksheets/sheet1.xml") + 40
+    raw[at:at + 60] = b"\xff" * 60
+    f.write_bytes(raw)
+    (shared / "b.docx").write_bytes(b"no zip")
+    for p in (f, shared / "b.docx"):
+        SF.note("ines", p)
+        assert not SF.changed("ines", p) and SF.as_noted("ines")
+        p.write_bytes(p.read_bytes() + b"x")
+        assert SF.changed("ines", p)
+
+
 def test_a_restarted_server_still_knows_and_the_note_goes_with_the_chat(shared):
     from meshpool_harness import config as C
     from meshpool_harness import seen_files as SF

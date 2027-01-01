@@ -55,8 +55,8 @@ def _says(path: str, _mtime: int, _size: int) -> str:
                 for x in parts:
                     h.update(b"\n" + (x if isinstance(x, bytes) else x.encode("utf-8", "replace")))
                 return h.hexdigest()
-        except (zipfile.BadZipFile, KeyError, AttributeError):
-            pass                                                         # damaged or unusual: its bytes
+        except Exception:  # noqa: BLE001 - damaged, locked or unusual: its bytes. An edit or a command never fails on this
+            return hashlib.sha1(Path(path).read_bytes()).hexdigest()
     return hashlib.sha1(Path(path).read_bytes()).hexdigest()
 
 
