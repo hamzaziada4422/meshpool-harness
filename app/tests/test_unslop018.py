@@ -459,7 +459,7 @@ def test_one_tab_style_and_no_focus_ring_until_the_keyboard():
 
 # Colours that carry meaning, not decoration: GitHub's merged purple on a PR state tag, and the editor's search
 # matches (amber, as in every editor).
-SEMANTIC_EXTRA = {"#6B3FA0", "#C4A8F0", "#EFE7FB", "#2C2340", "rgba(232,163,61,.35)", "rgba(232,163,61,.75)"}
+SEMANTIC_EXTRA = {"#6B3FA0", "#C4A8F0", "#EFE7FB", "#2C2340", "#e8a33d"}
 
 
 def _hue(c) -> tuple[float, float]:
