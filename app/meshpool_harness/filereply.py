@@ -650,7 +650,7 @@ _BY_RULE = {"X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6":
             **dict.fromkeys(("opens", "zip", "xml_syntax", "schema", "content_type", "broken_relationship", "duplicate_shape_id",
                              "slide_ids", "table_grid", "office_value"), "opens")}
 _AGAINST = {"length": "length", "name": "name", "date": "date", "weekday": "date", "amount": "amount", "language": "language", "section": "part",
-          "stops": "part", "placeholder": "blank", "table": "total"}
+          "stops": "part", "placeholder": "blank", "field": "blank", "table": "total"}
 
 
 def _kind(rule: str, message: str) -> str:

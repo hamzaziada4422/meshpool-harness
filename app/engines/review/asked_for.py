@@ -512,17 +512,27 @@ def merge_fields(src) -> tuple[list[str], list[str]]:
     return filled, standing
 
 
-def half_filled(path, request: str, was: bytes | None = None) -> list[dict]:
+def half_filled(path, request: str, was: bytes | None = None, sent=()) -> list[dict]:
     """A letter some of whose merge fields were filled in and some not. The file says so itself: a template in which all still stand
-    is left alone. was: what the person's own file held before; it counts only when more fields are filled in now."""
-    req = _own_words(request)
-    if Path(path).suffix.lower() != ".docx" or _TEMPLATE.search(_TO_FILL.sub(" ", req)):
+    is left alone. was: what the person's own file held before; it counts only when more fields are filled in now. A new file that
+    was made from a letter with the same fields open (one of `sent`, or an older one beside it) is left alone too. That a field
+    stands open may be what the person wants, so this is told to them and never sent back (office_finish.ONLY_TOLD)."""
+    req, p = _own_words(request), Path(path)
+    if p.suffix.lower() != ".docx" or _TEMPLATE.search(_TO_FILL.sub(" ", req)):
         return []
     filled, standing = merge_fields(str(path))
-    if not filled or not standing or was and len(filled) <= len(merge_fields(io.BytesIO(was))[0]):
+    if not filled or not standing:
         return []
-    return [_fail("placeholder", f"Merge fields still stand unfilled beside others that are filled in: {_some([f"'{x[:40]}'" for x in standing])}. Write "
-                  "the real words where you have them. Leave the others as they are and say in your answer which are still to be filled in.", len(standing))]
+    older = [] if was else [q for q in [*map(Path, sent or ()), *list(p.parent.glob("*.docx"))[:40]] if q.suffix.lower() == ".docx" and
+                            q.is_file() and q.resolve() != p.resolve() and q.stat().st_mtime <= p.stat().st_mtime and not q.name.startswith(("~$", "."))]
+    for old in [io.BytesIO(was)] if was else older:
+        try:
+            had, open_ = merge_fields(old if was else str(old))
+        except Exception:  # noqa: BLE001, S112 - a file that can't be read is not what this one was made from
+            continue
+        if len(filled) <= len(had) and (was or set(standing) <= set(open_)):
+            return []
+    return [_fail("field", f"Merge fields still stand unfilled beside others that are filled in: {_some([f"'{x[:40]}'" for x in standing])}.", len(standing))]
 
 
 # ---- totals -----------------------------------------------------------------------------------------------------------
@@ -718,7 +728,7 @@ def check(path, request: str) -> list[dict]:
         return out + [f for f in _unfinished(req, paras, []) if f["rule"] == "asked:placeholder"] + _book_totals(path)
     out += _how_much(req, text) + _language(req, paras, path) + _unfinished(req, paras, tables)
     if ext == ".docx":
-        out += _parts(req, text, _headings(path)) + _wide(path) + half_filled(path, request)
+        out += _parts(req, text, _headings(path)) + _wide(path)
     return out
 
 

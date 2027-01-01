@@ -55,7 +55,7 @@ def changed(root, since: float, limit: int = 12, not_ours=None) -> list[str]:
     return [r for r in got if not (not_ours and not_ours(Path(root) / r))][:limit]
 
 
-ONLY_TOLD = ("P42", "P43")        # two slides that do not agree may speak of two shops, or show what their words do not say: the person is told, the deck does not go back
+ONLY_TOLD = ("P42", "P43", "asked:field")        # a merge field may be left open on purpose; two slides that do not agree may speak of two shops, or show what their words do not say: the person is told, the deck does not go back
 ASSUMPTION_RULE = "dcf:assumption_unexplained"
 
 
@@ -151,12 +151,12 @@ def _light(p: Path, ext: str, out: dict) -> None:
                 out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
 
 
-def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
+def _asked_for(p: Path, request: str, light: bool, out: dict, sent=()) -> None:
     """A new file against the request that led to it (engines/review/asked_for.py). A new letter or list is not held to
     the standards of a report (light), but its totals still add up."""
     from engines.review import asked_for
     try:
-        found = asked_for.check(str(p), request)
+        found = asked_for.check(str(p), request) + asked_for.half_filled(str(p), request, sent=sent)
     except Exception:  # noqa: BLE001 - a file that does not open: said by the check before this one
         if out["fails"]:
             return
@@ -320,7 +320,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                 if g.get("unchecked"):
                     out["unchecked"].append("the MD's document checks could not read the file")
         if new and request:
-            _asked_for(p, request, light, out)
+            _asked_for(p, request, light, out, sent)
         elif ext == ".docx" and was and not out["fails"]:             # a letter filled in where it stood
             old = was(p)
             if old is not None:
@@ -421,7 +421,7 @@ def _words(scope: str, request: str) -> str:
 # panes, a checks tab), and a sound one-page budget was sent back for each of them. None: every check of the rule.
 _PROVED_X = {"X0": None, "X3": ("bs_imbalance",), "X4": ("tieout_nonzero",), "X5": None, "X6": ("circular_reference",),
              "X7": ("recompute_mismatch",), "X12": ("master_flag_wrong", "checks_failing", "check_refs_empty")}
-_GUESSED = ("sheets:hardcoded_number", "sheets:limit_missed", "sheets:check_refs_own_sheet", "sheets:missing_sheets", "sheets:no_formulas", "asked:section", "md:source_missing", "logic:not_moved",
+_GUESSED = ("sheets:hardcoded_number", "sheets:limit_missed", "sheets:check_refs_own_sheet", "sheets:missing_sheets", "sheets:no_formulas", "asked:section", "asked:field", "md:source_missing", "logic:not_moved",
             ASSUMPTION_RULE)
 _PROVED_DCF = ("dcf:units", "dcf:sanity", "dcf:errors")
 

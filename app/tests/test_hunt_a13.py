@@ -43,9 +43,39 @@ ASK = "fill this in for mrs farouk, daughter layla farouk"
 @pytest.mark.parametrize("ask", [ASK, "Fill in this letter for mrs farouk", "fill in the form for mrs farouk"])
 def test_a_merge_field_left_open_beside_filled_ones_is_named(tmp_path, ask, simple):
     from engines.review import asked_for as A
-    got = A.check(_letter(tmp_path / "l.docx", simple=simple), ask)
-    assert [x["rule"] for x in got] == ["asked:placeholder"] and got[0]["n"] == 2
+    got = A.half_filled(_letter(tmp_path / "l.docx", simple=simple), ask)
+    assert [x["rule"] for x in got] == ["asked:field"] and got[0]["n"] == 2
     assert "'«Time»' and '«First_Name»'" in got[0]["message"] and "Farouk" not in got[0]["message"]
+
+
+def _turn(tmp_path, ask, before, sent=None):
+    """The report of a turn that made new.docx, half filled, with letter.docx in the folder or sent from elsewhere."""
+    import os
+    import time
+    from meshpool_harness import office_finish as OF
+    old = (sent or tmp_path) / "letter.docx"
+    _letter(old, **before)
+    os.utime(old, (1e9, 1e9))
+    _letter(tmp_path / "new.docx")
+    return OF.review(tmp_path, time.time() - 5, render=False, request=ask, before={"letter.docx"}, sent=[old] if sent else (), was=lambda p: None)
+
+
+@pytest.mark.parametrize("ask", [ASK, "fill this in for mrs farouk, leave the time open, i write it by hand", "put mrs farouk in and leave the merge fields"])
+def test_a_field_left_open_is_told_to_the_person_and_not_sent_back(tmp_path, ask):
+    """Whether it was left open on purpose can't be read from the file."""
+    from meshpool_harness import office_finish as OF
+    got = _turn(tmp_path, ask, {"parent": "«Parent»"})
+    assert OF.fixable(got) == [] and OF.fix_message(got) == ""
+    assert OF.answer_note(got) == "Some text in new.docx still has to be filled in." and "new.docx" in OF.answer_note(got, "ar")
+
+
+@pytest.mark.parametrize("elsewhere", [False, True])
+@pytest.mark.parametrize("ask", ["change the date of the meeting to 5 May and save it as a new letter", "i need a copy of this letter with a bigger heading",
+                                 "translate this letter into friendlier words, save as new.docx"])
+def test_a_copy_of_a_letter_that_had_the_same_fields_open_is_left_alone(tmp_path, tmp_path_factory, ask, elsewhere):
+    from meshpool_harness import office_finish as OF
+    got = _turn(tmp_path, ask, {}, tmp_path_factory.mktemp("sent") if elsewhere else None)
+    assert [x for f in got["files"] for x in f["fails"] + f["opinions"]] == [] and OF.answer_note(got) == ""
 
 
 STEERS = ('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> IF </w:instrText></w:r>' + _field("Sex", "«Sex»")
@@ -62,7 +92,7 @@ STEERS = ('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> IF </
 ])
 def test_a_letter_that_is_filled_or_meant_to_stay_open_is_left_alone(tmp_path, ask, fields):
     from engines.review import asked_for as A
-    assert A.check(_letter(tmp_path / "l.docx", **fields), ask) == []
+    assert A.half_filled(_letter(tmp_path / "l.docx", **fields), ask) == []
 
 
 @pytest.mark.parametrize("was,told", [
@@ -75,7 +105,7 @@ def test_the_persons_own_letter_filled_in_where_it_stands(tmp_path, was, told):
     if was is not None:
         _letter(old, **was)
     got = OF.check_file(tmp_path, "letter.docx", light=True, request=ASK, there=True, was=lambda p: old.getvalue() if was is not None else None)
-    assert not got["error"] and [x["rule"] for x in got["fails"]] == (["asked:placeholder"] if told else [])
+    assert not got["error"] and [x["rule"] for x in got["fails"]] == (["asked:field"] if told else [])
 
 
 # ---- a share word over bars of percentages ------------------------------------------------------------------------------------------------
