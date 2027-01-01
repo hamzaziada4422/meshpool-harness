@@ -203,6 +203,20 @@ def test_a_column_that_has_dates_says_how_to_read_the_next(sheet, fmt, first):
     assert got[-1] == first and "kept as text" not in said
 
 
+@pytest.mark.parametrize("by_row", [True, False])
+@pytest.mark.parametrize("fmt, want, why", [
+    ("dd/mm/yyyy", ["2026-12-05", "2026-12-06", "2026-12-15"], "S: the dates in A3, A4 are read with the day first, as the column shows its dates"),
+    ("yyyy-mm-dd", ["2026-05-12", "2026-06-12", "2026-12-15"], "S: the dates in A3, A4 are read with the month first, because another date"),
+    ("mm/dd/yyyy", ["2026-05-12", "2026-06-12", "2026-12-15"], ""),
+])
+def test_a_new_date_that_speaks_against_the_column_is_said(sheet, fmt, want, why, by_row):
+    """12/15/2026 turned 05/12 in a dd/mm column into 12 May, without a word."""
+    import datetime as dt
+    new = ("05/12/2026", "06/12/2026", "12/15/2026")
+    said, got = sheet([{"op": "add_row", "values": [v]} for v in new] if by_row else _down(*new, at="A3"), [["Date"], [dt.datetime(2026, 11, 30)]], fmt)
+    assert got[2:] == want and why in said and ("first" in said) == bool(why), said
+
+
 def test_dates_side_by_side_are_read_together(sheet):
     from openpyxl import load_workbook
     sheet([{"op": "set_range", "start": "A1", "values": [["01/12/2026", "08/12/2026", "15/12/2026"]]}])
