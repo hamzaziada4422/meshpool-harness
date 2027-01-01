@@ -734,22 +734,35 @@ class ACPAgent:
                     raise ACPError(why) from None
             raise
 
-    def _install_failed(self, cmd: str) -> str:
-        """An agent installed on first use (npx, uvx) whose download failed: what to tell the user, else ""."""
-        from meshpool_harness.agent import mcp as M
+    def _log_tail(self, wait: float) -> tuple[Path, str]:
+        """The agent's log file and the end of what this start wrote there. `wait`: seconds for its last lines to arrive."""
         th = getattr(self, "_err_thread", None)
         if th is not None:
-            th.join(3)                         # the runner's last lines reach the log after it exits
+            th.join(wait)                      # the runner's last lines reach the log after it exits
+        p = C.runs_dir() / "harness-logs" / f"{self.manifest.get('id', 'acp')}.log"
         try:
-            p = C.runs_dir() / "harness-logs" / f"{self.manifest.get('id', 'acp')}.log"
             with open(p, "rb") as f:
                 f.seek(0, 2)
                 end = f.tell()
                 start = getattr(self, "_log_from", 0)
                 f.seek(max(start if start <= end else 0, end - 16000))
-                tail = f.read().decode("utf-8", "replace")
+                return p, f.read().decode("utf-8", "replace")
         except OSError:
-            return ""
+            return p, ""
+
+    def _ended(self, how: str) -> str:
+        """The sentence for an agent that is gone: its own last words when they are short, and where its log is. "Buddy exited. See
+        runs/harness-logs/buddy.log" left "quota used up for this month" in a file the person had to find."""
+        from meshpool_harness.harnesses import hide_keys
+        p, tail = self._log_tail(1)
+        last = next((x for x in reversed([_ANSI.sub("", x).strip() for x in tail.splitlines()]) if x), "")
+        last = hide_keys(last, self.manifest, self) if len(last) <= 200 else ""
+        return f"{self.manifest.get('name', 'The harness')} {how}{': ' + last.rstrip('.') if last else ''}. Its log is {p}"
+
+    def _install_failed(self, cmd: str) -> str:
+        """An agent installed on first use (npx, uvx) whose download failed: what to tell the user, else ""."""
+        from meshpool_harness.agent import mcp as M
+        tail = self._log_tail(3)[1]
         if not M.download_failed({"command": cmd}, tail):
             return ""
         name = self.manifest.get("name", "This agent")
@@ -825,7 +838,7 @@ class ACPAgent:
                 self._p.stdin.write((json.dumps(obj) + "\n").encode("utf-8"))
                 self._p.stdin.flush()
         except (BrokenPipeError, OSError, ValueError, AttributeError):
-            raise ACPError(f"{self.manifest.get('name', 'The harness')} stopped. Its log is in runs/harness-logs.")
+            raise ACPError(self._ended("stopped"))
 
     def _request(self, method: str, params: dict, timeout: float | None = None) -> dict:
         with self._cv:
@@ -836,8 +849,7 @@ class ACPAgent:
         with self._cv:
             while rid not in self._pending:
                 if not self._alive:
-                    raise ACPError(f"{self.manifest.get('name', 'The harness')} exited. "
-                                   f"See runs/harness-logs/{self.manifest.get('id', 'acp')}.log")
+                    raise ACPError(self._ended("exited"))
                 if end and time.time() > end:
                     raise ACPError(f"No reply to {method} within {int(timeout)} s.")
                 if method == "session/prompt" and not getattr(self, "_serving", 0) and self._idle_s() and \
@@ -1722,9 +1734,9 @@ class ACPAgent:
             if stop == "cancelled" or self._stop:
                 self._emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})
             elif stop in ("max_tokens", "max_turn_requests"):
-                self._emit({"type": "status", "text": f"The harness stopped early ({stop.replace('_', ' ')})."})
+                self._emit({"type": "status", "text": f"{self.manifest.get('name', 'The harness')} stopped early ({stop.replace('_', ' ')})."})
             elif stop == "refusal":
-                self._emit({"type": "error", "text": "The harness refused this request."})
+                self._emit({"type": "error", "text": f"{self.manifest.get('name', 'The harness')} refused this request."})
         except ACPStopped:
             self._flush_text()
             self._emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})

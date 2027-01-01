@@ -94,3 +94,18 @@ def test_the_agents_own_spelling_of_the_model_is_not_shown(buddy, now, shown):
     assert a.current_model() == shown
     a.model, a.model_now = "default", "opus"                             # the agent's account picks: the picker shows Default
     assert a.current_model() == "default"
+
+
+def test_an_agent_that_ends_says_its_last_words_and_where_its_log_is(buddy, monkeypatch):
+    from meshpool_harness import config as C
+    secret = "sk-test-not-real-0123456789abcdef"
+    monkeypatch.setenv("BUDDY_KEY", secret)
+    events = []
+    buddy("ends", events=events).send("hello there")
+    said = " ".join(e["text"] for e in events if e["type"] == "error")
+    log = C.runs_dir() / "harness-logs" / "buddy.log"
+    assert "Error: quota used up for this month" in said and str(log) in said and log.is_file() and secret not in said, said
+    events.clear()
+    buddy("babbles", events=events).send("hello there")                                    # a long line stays in the log
+    said = " ".join(e["text"] for e in events if e["type"] == "error")
+    assert "Buddy exited. Its log is " in said and "xxx" not in said, said
