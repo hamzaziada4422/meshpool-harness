@@ -187,6 +187,12 @@ def _step_of(end: dict, evs) -> tuple[int, dict]:
     return next((x for x in reversed(starts) if end.get("id") and x[1].get("id") == end["id"]), starts[-1] if starts else (at, {}))
 
 
+def _only_looked(end: dict, evs) -> bool:
+    """A step of view_output: "Pictures saved: Form-p01.png" are the pages it drew for the model to look at, in a folder for
+    temporary files. They counted as files of the reply: "Download all" stood under one file, and its zip held them."""
+    return str(end.get("name") or _step_of(end, evs)[1].get("name") or "").endswith("view_output")
+
+
 def paths_in_events(evs, root) -> list[str]:
     """Paths a turn's tool events say they wrote (write_file/edit starts, "Saved X" outputs), as given. Order kept."""
     out: list[str] = []
@@ -196,7 +202,7 @@ def paths_in_events(evs, root) -> list[str]:
             s = str(e.get("summary") or "").strip()
             if s:
                 out.append(s)
-        elif t == "tool_end" and e.get("ok") and e.get("output"):
+        elif t == "tool_end" and e.get("ok") and e.get("output") and not _only_looked(e, evs):
             out += [_best(m.group(1).strip(), Path(root)) for m in _written(e["output"])
                     if not _prose(m.group(1))]
     return list(dict.fromkeys(out))
@@ -212,7 +218,7 @@ def _written_names(evs) -> dict[str, int]:
     for i, e in enumerate(evs):
         if e.get("type") == "tool_start" and e.get("name") in ("write_file", "edit", "write", "append_file"):
             out[_base(e.get("summary") or "")] = i
-        elif e.get("type") == "tool_end" and e.get("ok") and e.get("output"):
+        elif e.get("type") == "tool_end" and e.get("ok") and e.get("output") and not _only_looked(e, evs):
             for m in _written(e["output"]):
                 name = _base(m.group(1)).split(" ")[-1]
                 if _WROTE.search(m.group(0)[:len(m.group(0)) - len(name)]):

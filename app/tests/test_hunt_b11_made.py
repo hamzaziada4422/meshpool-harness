@@ -33,3 +33,21 @@ def test_a_file_that_was_lost_is_still_told(tmp_path):
     assert _told(tmp_path, first=rm) == list(LETTERS)                                           # the folder was emptied before they were made
     assert _told(tmp_path, *rm, reply="I made Flu letter A.pdf and the rest.") == [LETTERS[0]]  # the answer promises it
     assert _told(tmp_path, *rm, reply='The letters are "Flu letter A" and "Flu_letter_B".') == list(LETTERS)
+
+
+@pytest.mark.parametrize("tool", ["mcp__browser__view_output", "view_output", "mcp__meshpool_browser__view_output"])
+def test_the_pages_view_output_drew_are_no_files_of_the_reply(tmp_path, tool):
+    views, chat = tmp_path / "views", tmp_path / "chat"
+    views.mkdir()
+    chat.mkdir()
+    shots = [views / "Form-2fe5b3-p01.png", views / "site-2fe5b3-p01.png"]
+    for p in [*shots, chat / "chart.png"]:
+        p.write_bytes(b"\x89PNG....")
+    looked = [*_step(tool, "Form.pdf", f"Form.pdf: 1 page in all.\nPictures saved: {shots[0]}\n[page 1 of 1] Saved as Old form.pdf", 1),
+              *_step(tool, "index.html", f"index.html: one page.\nPictures saved: {shots[1]}", 2)]
+    assert DL.paths_in_events(looked, chat) == [] and DL._written_names(looked) == {}
+    for e in looked:                                             # an agent whose end of a step has no name
+        e.pop("name") if e["type"] == "tool_end" else None
+    assert DL.paths_in_events(looked, chat) == []
+    drawn = _step("exec_command", "python chart.py", "Pictures saved: chart.png", 3)            # the model's own script
+    assert DL.paths_in_events([*looked, *drawn], chat) == ["chart.png"]
