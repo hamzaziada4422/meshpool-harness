@@ -2260,12 +2260,33 @@ def reordered(pdf, order: list, out: Path) -> Path:
     return out
 
 
+def _links_off(d, taken: list) -> list:
+    """Take the links to other pages off the pages that are taken out of a PDF: a link brings the whole page it leads to. [(page, note, page it leads to, how)]"""
+    from pypdf.generic import IndirectObject, NameObject
+    pages, out = {p.indirect_reference.idnum: i for i, p in enumerate(d.pages)}, []
+    for at in taken:
+        for k, note in enumerate(d.pages[at]["/Annots"] if "/Annots" in d.pages[at] else []):
+            note = note.get_object()
+            to = note["/Dest"] if "/Dest" in note else note["/A"].get("/D") if "/A" in note else None
+            to = to.get_object() if to is not None else None
+            if isinstance(to, list) and to and isinstance(to[0], IndirectObject) and to[0].idnum in pages:
+                out.append((at, k, pages[to[0].idnum], to[1:]))
+                for key in ("/Dest", "/A"):
+                    note.pop(NameObject(key), None)
+    return out
+
+
 def write_pdf(pdf, new_deck, got: Added, out, plan: list | None = None, go_on=lambda: None) -> bool:
     """The person's PDF with the new pages in it; False when its pages are not the deck's any more. new_deck: the whole new deck
     as a PDF, a page for each slide. Of a page whose number went up only the number is written again; where the PDF's font can't do
-    that, and where the person changed the slide, the page is taken from the deck."""
+    that, and where the person changed the slide, the page is taken from the deck, with no more than it uses itself: LibreOffice gives
+    all pages one list, and with it every picture of the deck came along each time."""
+    import io
+
     from pypdf import PdfReader, PdfWriter
-    from pypdf.generic import NameObject
+    from pypdf.generic import ArrayObject, NameObject
+
+    from meshpool_harness import pdf_used
     plan = plan or got.plan
     d = PdfReader(str(new_deck))
     todo = {page: got.numbers[at] for at, (kind, page) in enumerate(plan) if kind == "number" and at in got.numbers}
@@ -2278,20 +2299,26 @@ def write_pdf(pdf, new_deck, got: Added, out, plan: list | None = None, go_on=la
         if [p for k, p in plan if k != "new"] != list(range(len(r.pages))) or len(d.pages) != len(plan):
             return False
         w = PdfWriter(clone_from=r)
+        pdf_used.own_lists([d.pages[at] for at, (kind, page) in enumerate(plan) if kind != "old" and page not in done])
+        links = _links_off(d, [at for at, (kind, _) in enumerate(plan) if kind == "new"])
         for at, (kind, page) in enumerate(plan):
             go_on()
             if kind == "new":
                 w.insert_page(d.pages[at], at)
             elif kind != "old" and page not in done:      # the page itself stays, so bookmarks and links to it still work
-                to, new = w.pages[at], d.pages[at].clone(w, force_duplicate=True)
+                to, new = w.pages[at], d.pages[at]
                 for key in ("/Contents", "/Resources", "/MediaBox"):
-                    to[NameObject(key)] = new.raw_get(key) if key in new else new.mediabox
+                    to[NameObject(key)] = (new.raw_get(key) if key in new else new.mediabox).clone(w)
                 for key in ("/CropBox", "/TrimBox", "/BleedBox", "/ArtBox", "/Rotate", "/StructParents", "/Thumb"):
                     to.pop(NameObject(key), None)
+        for at, k, to, how in links:                      # they lead to the page in this file
+            w.pages[at]["/Annots"][k].get_object()[NameObject("/Dest")] = ArrayObject([w.pages[to].indirect_reference, *how])
         for key in ("/PageLabels", "/Perms"):             # labels by page would be one off; a seal on the old file isn't one on this
             w._root_object.pop(NameObject(key), None)
-        with open(out, "wb") as fh:
-            w.write(fh)
+        whole = io.BytesIO()
+        w.write(whole)
+        with open(out, "wb") as fh:                      # once more, with only what can be reached: what the redrawn pages showed before goes
+            PdfWriter(clone_from=PdfReader(whole)).write(fh)
         got.redrawn = [at + 1 for at, (k, page) in enumerate(plan) if k not in ("new", "old") and page not in done and at + 1 not in got.places]
         return True
     finally:
