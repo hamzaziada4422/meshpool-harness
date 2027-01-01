@@ -472,6 +472,21 @@ class Editor:
         return (f"replace_text {find[:30]!r}: {n} place(s)" + self._stays + left_alone(cut) + (f" (what stood beside the text was kept: {_count(kept)})" if kept else "") +
                 (f" ({more} more with other quote marks, dashes or spaces were left as they are)" if more > 0 else ""))
 
+    @staticmethod
+    def _shown_links(ps) -> list:
+        """[a link, what it shows, where it goes] of the paragraphs"""
+        rid = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+        return [(h, "".join(map(WT.run_text, h.iter(_tag("r")))), p.part.rels[h.get(rid)].target_ref)
+                for p in ps for h in p._p.iter(_tag("hyperlink")) if h.get(rid) in p.part.rels]
+
+    def _links_stay(self, was: list) -> None:
+        """A tracked change is a proposal, so a link goes on to where it went; said when that is wrong once the change is accepted."""
+        for h, old, goes in was:
+            now = "".join(map(WT.run_text, h.iter(_tag("r"))))
+            if WT.link_for(old, now, goes) != goes:
+                self.links.append(f"the link of {now[:60]!r} still goes to {goes}, also once the change is accepted: it has to be right if the "
+                                  "change is turned down. Tell the user; the same step without tracking sets the link too")
+
     def _tracked(self, o: dict, op: str) -> str:
         find, author = self._find(o), o.get("author") or "meshpool"
         new = str(o.get("replace", o.get("text", "")) or "").replace("\r\n", "\n")
@@ -479,7 +494,7 @@ class Editor:
         head, *rest = new.split("\n") if op == "tracked_insert_after" else [new]
         rest = "\n".join(rest).strip("\n")
         head = head if head.strip() or not rest.strip() else ""
-        at = None
+        at, links = None, self._shown_links(ps)
         if op == "tracked_insert_after" and rest:
             at = self._anchor({"find": find})
         elif op == "tracked_insert_after" and find:
@@ -504,6 +519,7 @@ class Editor:
             for p in ps:
                 if not WT.text_of(p._p).strip() and next(p._p.iter(_tag("del")), None) is not None and not WT.holds(p._p):
                     _mark_para(p._p, "w:del", author)      # accepting it leaves no empty line
+        self._links_stay(links)
         reads = (f". {_reads(mine)}" if mine else "") + self.first if op == "tracked_insert_after" else ""
         return f"{op} {find[:30]!r}: tracked change in {n} place(s){left_alone(cut)}{reads}"
 
@@ -786,6 +802,7 @@ class Editor:
             if first is None:
                 look = self._cell_look(p, model)
             words = [q for q in ps if not any(q.iter(*_tags("drawing", "pict", "object")))]
+            links = self._shown_links([Paragraph(q, self.doc._body) for q in ps])
             last = (words or ps)[-1]                       # a cell's last paragraph cannot go, so the new text stands there
             for q in ps:
                 if q in words:
@@ -802,6 +819,7 @@ class Editor:
                 old = old.getparent() if old is not None and old.getparent().tag == _tag("ins") else old
                 last.append(new) if old is None else old.addnext(new)
                 self._from_right([last])
+            self._links_stay(links)
             return
         if had:
             WT.put(p, 0, len(had), lines[0], self.doc.part if p.getroottree().getroot() is self.doc.element else None, self.links)
