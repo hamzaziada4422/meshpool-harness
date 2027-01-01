@@ -3163,7 +3163,8 @@ class _More:
                 elif not any(self._same_line(y, self.cells[j]) for j in less):
                     return f"{turns}, because it would read {self.say(y)}, which it didn't before"
             for i in less:
-                if not any(self._same_line(self.cells[i], self._cell_of(j, now)) for j in more) or not self.home(now, self.group) and (k not in follows or k not in self.reads and a.keys() & z.keys()):
+                if not any(self._same_line(self.cells[i], self._cell_of(j, now)) for j in more) or not self.home(now, self.group) and (
+                        k not in follows and not self._by_name(now) or k in follows and k not in self.reads and a.keys() & z.keys()):
                     return f"{turns}, because it would no longer read {self.say(self.cells[i])}"
             ahead = {i for i in new for y in [self._cell_of(i, now)] if self._is_new(y)}
             if ahead and (k in moved or now.link is not None or _PLAIN_SUM.fullmatch(_bare(now.f))) and (closed := self._closed(now, ahead)):        # not =SUMIF(years,2026,sales)
@@ -3176,7 +3177,10 @@ class _More:
 
     def _in_doubt(self, x) -> bool:
         """It reads something that couldn't be worked out, or a name or a table whose cells aren't known here."""
-        return any(y.key in self.unknown for y in self.b.reads(x)) or "[" in x.f or any(str(k).casefold() in x.f.casefold() for w in (self.wb, *self.wb.worksheets) for k in w.defined_names)
+        return any(y.key in self.unknown for y in self.b.reads(x)) or self._by_name(x)
+
+    def _by_name(self, x) -> bool:
+        return "[" in x.f or any(str(k).casefold() in x.f.casefold() for w in (self.wb, *self.wb.worksheets) for k in w.defined_names)
 
     def _cell_of(self, i: int, x):
         return self.cells.get(i) or next(c for y in self.b.reads(x) for c in [self.wb[y.sheet]._cells[y.r, y.c]] if id(c) == i)

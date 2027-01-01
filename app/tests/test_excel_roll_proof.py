@@ -136,3 +136,23 @@ def test_a_line_and_then_the_roll_in_one_call():
     book(M=[["", 2026, 2027, 2028], ["Shops", 1, 2, 3], ["Online", 4, 5, 6], ["Total", "=SUM(B2:B3)", "=SUM(C2:C3)", "=SUM(D2:D3)"], ["A line", "=SUM(B2:B3)/2", "=SUM(C2:C3)/2", "=SUM(D2:D3)/2"]])
     msg, bad, f, _ = edit({"op": "add_row", "sheet": "M", "values": ["Trade", 7, 8, 9]}, ROLL)
     assert not bad and f["M", "E6"] == "=SUM(E2:E4)/2" and "M!D6 divide by a typed 2" in msg and "make it 3 if it counts them, and in what the roll copies from it" in msg, msg
+
+
+def test_what_cannot_be_worked_out_is_looked_at_once():
+    """A chain of 400 that starts at an unknown function: each one asked the whole chain again, and 50,000 of them took six minutes."""
+    from meshpool_harness import xl_eval
+    wb = openpyxl.Workbook()
+    wb.active["A1"] = '=WEBSERVICE("x")'
+    for r in range(2, 401):
+        wb.active[f"A{r}"] = f"=A{r - 1}+1"
+    calc, seen, real = xl_eval.Calc(wb, wb, fresh=True), [], xl_eval.Calc.run
+
+    def run(self, text, sheet):
+        seen.append(text)
+        return real(self, text, sheet)
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(xl_eval.Calc, "run", run)
+        for r in range(400, 0, -1):
+            with pytest.raises(xl_eval.Unsupported):
+                xl_eval.deep(lambda r=r: calc.cell("Sheet", f"A{r}"))
+    assert len(seen) == 400

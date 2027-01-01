@@ -291,6 +291,8 @@ class Calc:
             raise XlError("#REF!")
         key = (sheet, addr)
         if key in self.memo:
+            if isinstance(self.memo[key], Unsupported):            # found before: everything that reads it would look again, all the way down
+                raise self.memo[key].with_traceback(None)
             return self.memo[key]
         raw = self.over[key] if key in self.over else self.wf[sheet][addr].value
         raw = getattr(raw, "text", raw)
@@ -307,6 +309,9 @@ class Calc:
                     val = self.run(raw[1:], sheet)
                 except XlError as e:
                     val = e
+                except Unsupported as e:
+                    self.memo[key] = e
+                    raise
                 finally:
                     self.stack.discard(key)
                     self.at.pop()
