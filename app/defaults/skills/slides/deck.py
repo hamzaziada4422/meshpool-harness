@@ -6552,7 +6552,7 @@ def _told_otherwise(x, f, known, page):
         return then
     if len(x.period) == 4 and len(f.period) > 4 and _sense(f.words, 0)[0] & _FLOWS:
         return f"for {f.period} alone"
-    if re.fullmatch(f.period + r"-\d\d", x.period) and _sense(f.words, 0)[0] & _FLOWS:
+    if re.fullmatch(f.period + r"(?:-\d\d| Q\d)", x.period) and _sense(f.words, 0)[0] & _FLOWS:
         return f"for the whole of {f.period}"
     if _in_a_table(x):
         spoken = _spoken_of(f, known) | known.everywhere | known.told
