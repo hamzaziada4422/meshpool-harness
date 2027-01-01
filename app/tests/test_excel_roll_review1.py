@@ -133,8 +133,8 @@ def test_other_typed_numbers_are_not_mentioned(tmp_path, f):
 
 
 def test_the_reply_says_over_how_many_periods_a_range_goes_now(tmp_path):
-    p = saved(tmp_path, small([("Four-year sales", "=SUM(M!B2:E2)")], 4))
-    assert "over 5 periods instead of 4: S!B1 (Four-year sales)" in edit(p, ROLL)
+    p = saved(tmp_path, small([("Sales, all years", "=SUM(M!B2:E2)")], 4))
+    assert "over 5 periods instead of 4: S!B1 (Sales, all years)" in edit(p, ROLL)
 
 
 # ---------------------------------------------------------------- rows

@@ -32,6 +32,7 @@ class When(NamedTuple):
 
 
 _HALF = re.compile(r"[hs]([12])(?:\d\d)?|([12])[hs](?:\d\d)?")
+_HALF_26 = re.compile(r"\s*[HhSs]Y?([12])[\s'\u2019-]{1,2}(\d\d)[AEFBPaefbp]?\s*")
 _DAY = re.compile(r"(\d{1,4})([/.\-])(\d{1,2})\2(\d{1,4})")
 
 
@@ -82,7 +83,8 @@ def read(v) -> When | None:
             v = int(v)
     if isinstance(v, (_dt.date, _dt.datetime)):
         return When("cal", 1, v.year * 12 + v.month)
-    return when(W.period(v), str(v))
+    m = _HALF_26.fullmatch(v) if isinstance(v, str) else None
+    return when(W.period(v), str(v)) if m is None else When("cal", 6, (2000 + int(m[2])) * 12 + 6 * int(m[1]))
 
 
 def named_in(text: str) -> list[When]:
