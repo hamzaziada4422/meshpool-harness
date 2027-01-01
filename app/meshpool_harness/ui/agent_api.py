@@ -5146,6 +5146,8 @@ class Session:
         from meshpool_harness.agent import office_jobs as OJ
         self.quits = True
         if self.agent:
+            if not getattr(self.agent, "quits", False):       # a Stop pressed before this stays one in what the model reads
+                self.agent.stopped_first = bool(getattr(self.agent, "_stop", False))
             self.agent.quits = True
         OJ.mark_quit([self.id])
         # The chat as it is now, with the last seconds of a reply still being written. Ending the turn from here on is
