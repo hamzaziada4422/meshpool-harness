@@ -1,0 +1,155 @@
+"""Routine effort with recorded tool results and fake model replies."""
+import json
+from pathlib import Path
+
+import pytest
+
+from meshpool_harness.agent import compaction
+from meshpool_harness.core import client, modelcaps as MC, tools
+from test_step_effort import ASK, BASE, MODEL, agent  # noqa: F401
+
+WRITE = {"path": "note.txt", "content": "x" * 3000}
+DONE = {"choices": [{"message": {"role": "assistant", "content": "Done."}, "finish_reason": "stop"}]}
+TURN = {"in": 0, "out": 0, "cached": 0, "calls": 0}
+
+
+def call(name, args, result=None, *, cid="write"):
+    step = [client.tool_call(name, args, cid)]
+    if result is not None:
+        step.append({"role": "tool", "tool_call_id": cid, "content": result})
+    return step
+
+
+def capture(monkeypatch, agent, reject=None):
+    sent = []
+
+    def post(base, key, body, stream):
+        sent.append((base, body.get("reasoning_effort")))
+        if len(sent) == 1 and reject:
+            reject()
+        return DONE, False
+
+    monkeypatch.setattr(agent, "_post", post)
+    return sent
+
+
+@pytest.mark.parametrize("error", [
+    'HTTP 422: {"detail":[{"type":"literal_error","loc":["body","reasoning_effort"],"msg":"Input should be high or max"}]}',
+    "HTTP 400: For reasoning_effort use 'high' instead of 'low'.",
+])
+def test_automatic_rejection_retries_before_other_rules(monkeypatch, agent, error):
+    def reject():
+        raise RuntimeError(error)
+
+    agent.messages = [ASK, *call("write_file", WRITE, "wrote note.txt (3000 chars)")]
+    sent = capture(monkeypatch, agent, reject)
+    agent._chat_call(TURN.copy())
+    agent._chat_call(TURN.copy())
+    assert sent == [(BASE, "low"), (BASE, None), (BASE, None)]
+    assert not MC.resolve(BASE, "other-model").step_effort_refused
+    assert not MC.resolve("https://other.meshpool.ai/v1", MODEL).step_effort_refused
+    assert not MC.resolve(BASE.removesuffix("/v1") + "/v2", MODEL).step_effort_refused
+    agent.effort = "high"
+    agent._chat_call(TURN.copy())
+    assert sent[-1] == (BASE, "max")
+
+
+def test_retry_checks_the_address_receiving_it(monkeypatch, agent):
+    other = "https://api.deepseek.com/v1"
+    monkeypatch.setenv("MESHPOOL_BASE_URL", other)
+    agent.messages = [ASK, *call("write_file", WRITE, "wrote note.txt (3000 chars)")]
+
+    def reject():
+        monkeypatch.setenv("MESHPOOL_BASE_URL", BASE)
+        raise RuntimeError("HTTP 400: Unsupported parameter: 'tool_choice'.")
+
+    sent = capture(monkeypatch, agent, reject)
+    agent._chat_call(TURN.copy())
+    assert sent == [(other, None), (other, None)]
+
+
+@pytest.mark.parametrize("steps", [
+    call("grep", {"pattern": "x" * 3000}, "no matches"),
+    call("write_file", WRITE, "ERROR: Permission denied") + call("bash", {"command": "true"}, "[exit 0]", cid="check"),
+    call("write_file", WRITE, "wrote note.txt (3000 chars)") + call("write_file", {"path": "other.txt", "content": "short"},
+                                                                  "wrote other.txt (5 chars)", cid="second"),
+])
+def test_last_write_must_be_large_and_successful(monkeypatch, agent, steps):
+    agent.messages = [ASK, *steps]
+    sent = capture(monkeypatch, agent)
+    agent._chat_call(TURN.copy())
+    assert sent == [(BASE, None)]
+
+
+@pytest.mark.parametrize("name, args, result", [
+    ("mcp__test__check", {}, '{"ok":false,"error":"Permission denied"}'),
+    ("bash", {"command": "true"}, None),
+    ("exec_command", {"cmd": "print output", "max_output_tokens": 50}, tools.exec_result("x" * 4000, 0, 0.1, 50)),
+    ("mcp__test__screen", {}, "[image attached]"),
+    ("mcp__test__check", {}, '{"ok":true}'),
+    ("bash", {"command": "true"}, "[exit 0]\n\n[meshpool] chart.png is saved in the user's folder and shown to the user in this chat, as a picture."),
+    ("bash", {"command": "true"}, "[exit 0]\n[check after this edit: fix before moving on]\nnote.yaml:4: not closed"),
+])
+def test_uncertain_receipt_keeps_default(monkeypatch, agent, name, args, result):
+    monkeypatch.setenv("MH_VISION", "0")
+    agent.messages = [ASK, *call("write_file", WRITE, "wrote note.txt (3000 chars)"),
+                      *call(name, args, result, cid="check")]
+    sent = capture(monkeypatch, agent)
+    agent._chat_call(TURN.copy())
+    assert sent == [(BASE, None)]
+
+
+def test_another_format_or_a_field_that_was_refused_before_keeps_the_default(monkeypatch, agent):
+    agent.messages = [ASK, *call("write_file", WRITE, "wrote note.txt (3000 chars)")]
+    sent = capture(monkeypatch, agent)
+    monkeypatch.setenv("MH_API_WIRE", "anthropic")
+    agent._chat_call(TURN.copy())
+    monkeypatch.delenv("MH_API_WIRE")
+    agent._chat_call(TURN.copy())
+    MC.learn(BASE, MODEL, refused=["reasoning_effort"])
+    agent._chat_call(TURN.copy())
+    assert sent == [(BASE, None), (BASE, "low"), (BASE, None)]
+
+
+def test_large_edit_with_short_check_uses_low(monkeypatch, agent):
+    agent.messages = [ASK, *call("edit", {"path": "note.txt", "old": "y", "new": "x" * 2000}, "edited note.txt"),
+                      *call("bash", {"command": "true"}, "[exit 0]", cid="check")]
+    sent = capture(monkeypatch, agent)
+    agent._chat_call(TURN.copy())
+    assert sent == [(BASE, "low")]
+
+
+def test_a_summary_is_asked_for_the_same_way_with_the_switch_on_and_off(monkeypatch, agent):
+    from meshpool_harness import profiles
+    monkeypatch.setattr(profiles, "for_model", lambda *_: {"family": "deepseek"})
+    sent = []
+    summaries = client.LiveClient("compact")
+    monkeypatch.setattr(summaries.ledger, "chat", lambda **request: sent.append(json.dumps(request, sort_keys=True)) or DONE)
+    for switch in ("0", "1"):
+        monkeypatch.setenv("MH_STEP_EFFORT", switch)
+        assert compaction.summarize(agent.messages, ASK["content"], summaries, MODEL) == "Done."
+    assert len(sent) == 2 and sent[0] == sent[1]
+
+
+def test_a_large_write_that_does_not_parse_keeps_the_default(monkeypatch, agent):
+    path = Path(agent.ws.root) / "broken.py"
+    args = {"path": str(path), "content": "def f(:\n" + "# line\n" * 400}
+    receipt = agent.ws.write_file(args["path"], args["content"])
+    assert receipt.startswith("wrote ") and "does not parse" in receipt
+    agent.messages = [ASK, *call("write_file", args, receipt)]
+    sent = capture(monkeypatch, agent)
+    agent._chat_call(TURN.copy())
+    assert sent == [(BASE, None)]
+
+
+@pytest.mark.parametrize("error, dropped, kept", [
+    ("HTTP 402: insufficient credits", False, False), ("HTTP 429: too many requests", False, False),
+    ("HTTP 401: Invalid API key", False, False), ("HTTP 400: the request is over the context window", True, False),
+    ("HTTP 400: Temperature is too low.", True, False), ("HTTP 400: 'low' is not a valid value", True, True),
+    ("HTTP 422: messages[2].reasoning_content: Field required", True, False),
+    ("HTTP 400: reasoning_effort is not supported", True, True)])
+def test_only_an_answer_about_the_level_is_remembered(error, dropped, kept):
+    base, body = "https://llm.example.test/v1", {"reasoning_effort": MC.StepEffort("low")}
+    assert MC.drop_step_effort(body, error, base, "m-" + str(abs(hash(error)))) is dropped
+    assert ("reasoning_effort" not in body) is dropped
+    assert bool(MC.resolve(base, "m-" + str(abs(hash(error))), {}).step_effort_refused) is kept
