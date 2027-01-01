@@ -1221,11 +1221,19 @@ def reader(ps: list, texts: list, group: list, x=None) -> tuple[dict, bool, int,
                                                                        and h[0].end - h[0].at.span == col[0].end for k, act in do.items()):
             del do[i]
             moved = {id(ln_of[k]) for k, act in do.items() if act == "on"}
-    counts = _count_powers("".join(p if isinstance(p, str) else "A1" for p in ps))
+    counts, by_hand = _count_powers("".join(p if isinstance(p, str) else "A1" for p in ps)), set()
+    for i, ln in ln_of.items() if moved else ():      # B14+B15+C14+C15+...: each period of two lines by hand, and another reference of the formula goes on
+        at = listed.get((id(ln), str(ps[i].ends("row" if ln.axis == "col" else "col"))), ()) if len(ps[i].ends(ln.axis)) == 1 else ()
+        if len(at) >= 3 and i not in in_chain and i not in do and id(ln) in moved and any(ln.is_last(p) for p in at):
+            by_hand.add(i)
+    if by_hand:
+        ln = ln_of[min(by_hand)]
+        asks.append(f"takes the periods up to {ln.shown(ln.last)} one by one in one place and goes on to the new end in another, so the new period is missing there: add it by hand")
+        stays = False
     for i, ln in ln_of.items():                       # =D7/C7-1 is still the last one against the one before it
         along = ps[i].ends(ln.axis)
         a, z = along[0][1], along[-1][1]
-        if i in do or id(ln) not in moved or i in in_chain or ln.on(z) is None:
+        if i in do or id(ln) not in moved or i in in_chain or ln.on(z) is None or i in by_hand:
             continue
         power = "^" in "".join(ps[::2]) or len(ln.of(ln.hit(z)[0].key)) > 2
         o = "row" if ln.axis == "col" else "col"
@@ -3166,6 +3174,10 @@ class _More:
                 if not any(self._same_line(self.cells[i], self._cell_of(j, now)) for j in more) or not self.home(now, self.group) and (
                         k not in follows and not self._by_name(now) or k in follows and k not in self.reads and a.keys() & z.keys()):
                     return f"{turns}, because it would no longer read {self.say(self.cells[i])}"
+            for i in less if not self.home(now, self.group) else ():         # E14+F14 that read F14 twice
+                mine = [sum(self._same_line(self.cells[i], self.cells.get(j) or self._cell_of(j, now)) for j in js) for js in (a, z, a.keys() & z.keys())]
+                if mine[2] and mine[1] < mine[0]:
+                    return f"{turns}, because it would no longer read {self.say(self.cells[i])}, and another one of its line in its place twice"
             ahead = {i for i in new for y in [self._cell_of(i, now)] if self._is_new(y)}
             if ahead and (k in moved or now.link is not None or _PLAIN_SUM.fullmatch(_bare(now.f))) and (closed := self._closed(now, ahead)):        # not =SUMIF(years,2026,sales)
                 return f"{turns}, and {closed}"

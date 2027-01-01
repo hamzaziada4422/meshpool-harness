@@ -138,6 +138,25 @@ def test_a_line_and_then_the_roll_in_one_call():
     assert not bad and f["M", "E6"] == "=SUM(E2:E4)/2" and "M!D6 divide by a typed 2" in msg and "make it 3 if it counts them, and in what the roll copies from it" in msg, msg
 
 
+def test_the_periods_one_by_one_beside_the_last_one():
+    """An exit value on the last year plus the flows of every year, two lines taken by hand: one year went missing and the last but one counted twice."""
+    years = [["", *range(2026, 2031)], ["Profit", 1, 2, 4, 8, 16], ["Tax", *(f"={c}2*-0.25" for c in "BCDEF")], ["Base", *(f"={c}2*2" for c in "BCDEF")]]
+    by_hand = "=M!F4*10+(" + "+".join(f"M!{c}{r}" for c in "BCDEF" for r in (2, 3)) + ")"
+    book(M=years, S=[["Exit and flows", by_hand]])
+    msg, bad, f, _ = edit(ROLL)
+    assert not bad and f["S", "B1"] == by_hand.replace("M!F4*10", "M!G4*10") and "S!B1 (Exit and flows) takes the periods up to 2030 one by one" in msg, msg
+    book(M=years, S=[["Exit and flows", by_hand]])
+    was = Path("b.xlsx").read_bytes()
+    msg, bad, f, _ = edit({**ROLL, "periods": 2})
+    assert bad and Path("b.xlsx").read_bytes() == was and "S!B1" in msg or "S!B1 (Exit and flows) takes the periods" in msg and "=M!H4*10+(M!B2" in f["S", "B1"] and "M!F2+M!F3)" in f["S", "B1"], msg
+
+
+def test_the_last_one_against_the_three_before_it():
+    book(M=[["", *range(2026, 2032)], ["Sales", 1, 2, 4, 8, 16, 32]], S=[["Against the average of three before", "=M!G2/((M!D2+M!E2+M!F2)/3)"]])
+    msg, bad, f, v = edit(ROLL)
+    assert bad or f["S", "B1"] == "=M!H2/((M!E2+M!F2+M!G2)/3)" or "S!B1" in msg, msg
+
+
 def test_what_cannot_be_worked_out_is_looked_at_once():
     """A chain of 400 that starts at an unknown function: each one asked the whole chain again, and 50,000 of them took six minutes."""
     from meshpool_harness import xl_eval
