@@ -20,3 +20,11 @@ def test_no_look_at_all_still_reads_not_checked():
     assert CK.footer("Checked: could not draw a.pptx and b.docx: LibreOffice is not installed.")[0] == "Not checked"
     assert CK.footer("Checked as a florist: fixed 2 things: the form and the contrast. Still open: no date picker.")[0] \
         == "Checked · fixed 2 things · 1 to look at: no date picker"
+
+
+def test_a_look_that_was_made_counts_beside_a_check_that_could_not_run():
+    """One check of two didn't run: "Not checked" stood there although the pages had been looked at."""
+    look = "Checked: looked at report.docx; no problems found."
+    assert CK.footer(look, {"line": "", "not_checked": ["the formulas"]})[0] == "Checked · 1 not checked"
+    assert CK.footer("Checked: could not draw the pages.", {"line": "", "not_checked": ["the formulas"]})[0] == "Not checked"
+    assert CK.footer("", {"line": "Not checked: the formulas.", "not_checked": ["the formulas"]})[0] == "Not checked"
