@@ -3997,17 +3997,45 @@ def office_in_place(args: dict, root=None) -> bool:
         return False
 
 
-def office_card(name: str, args: dict, root=None) -> tuple[str, list]:
+def _made_in_chat(p: Path, chat: str) -> bool:
+    """A copy outside the project that this chat made: edit_office_file changes it itself (its server's own _made_here, asked for this chat)."""
+    from meshpool_harness.agent import office_mcp_server as O
+    had = getattr(O._CALL, "chat", None)
+    O._CALL.chat = chat or had
+    try:
+        return O._made_here(p)
+    finally:
+        O._CALL.chat = had
+
+
+def _where_it_goes(args: dict, full: Path, root, chat: str) -> str:
+    """The last line of the card of edit_office_file: which file is written, and whether Undo takes it back."""
+    itself, stem, ext = office_in_place(args, root), full.stem, full.suffix
+    out = os.path.basename(str(args.get("output") or "").replace("\\", "/").rstrip("/"))
+    if not itself and not out and args.get("in_place") is None and _made_in_chat(full, chat):
+        if not PR.office_lock(full):
+            return "It changes the copy this chat made. Undo does not take this back."
+        itself = True                                        # open in Excel: a copy of the copy, by the same name as below
+    if itself and PR.office_lock(full):                      # never written over: see _office_write_risk
+        return f"It saves a copy, {stem} (edited){ext}; {full.name} stays as it is."
+    if itself:
+        return "It changes the file itself. " + ("Undo does not take this back." if root and PR.undo_covers(full, root) else "Undo can put it back.")
+    if out and PR.office_lock(full.parent / out if root is None else Path(root) / os.path.expanduser(str(args["output"]))):
+        return f"It saves a copy, {os.path.splitext(out)[0]} (copy){ext}; {out} stays as it is."
+    return f"It saves the result as {out}; {full.name} stays as it is." if out else f"It saves a copy, {stem} (edited){ext}; {full.name} stays as it is."
+
+
+def office_card(name: str, args: dict, root=None, chat: str = "") -> tuple[str, list]:
     """(title without the question mark, plain lines) for an office tool call, for its approval card and its step
     row. Never raises: the arguments come from the model unchecked."""
     try:
-        return _office_card(name, args or {}, Path(root) if root else None)
+        return _office_card(name, args or {}, Path(root) if root else None, chat)
     except Exception:  # noqa: BLE001
         tool = name.split("__", 2)[-1].replace("_", " ")
         return f"Use the office tool {tool}", []
 
 
-def _office_card(name: str, args: dict, root) -> tuple[str, list]:
+def _office_card(name: str, args: dict, root, chat: str = "") -> tuple[str, list]:
     tool = name.replace("-", "_").split("__", 2)[-1]
 
     def full(p):
@@ -4023,11 +4051,7 @@ def _office_card(name: str, args: dict, root) -> tuple[str, list]:
     if tool == "edit_office_file":
         p, ops = args.get("path"), [o for o in (args.get("operations") or []) if isinstance(o, dict)]
         fname, ext = base(p), os.path.splitext(str(p or ""))[1].lower()
-        in_place = office_in_place(args, root)
-        where = ("It changes the file itself. Undo can put it back." if in_place else
-                 f"It saves the result as {base(args.get('output'))}; {fname} stays as it is."
-                 if args.get("output") else
-                 f"It saves a copy, {os.path.splitext(fname)[0]} (edited){ext}; {fname} stays as it is.")
+        where = _where_it_goes(args, full(p), root, chat)
         if ext in (".xlsx", ".xlsm"):
             parts, lines = _xlsx_changes(full(p), ops)
             only_fix = len(parts) == 1 and re.match(r"^fix \d+ .* formulas?$", parts[0])
@@ -4106,9 +4130,9 @@ def _office_card(name: str, args: dict, root) -> tuple[str, list]:
             + (f" on {target}" if target else "")), []
 
 
-def office_detail(name: str, args: dict, root=None) -> str:
+def office_detail(name: str, args: dict, root=None, chat: str = "") -> str:
     """The approval card's text for an office tool: the plain lines, then the exact call under "Details"."""
-    title, lines = office_card(name, args, root)
+    title, lines = office_card(name, args, root, chat)
     call = json.dumps({k: v for k, v in (args or {}).items() if not str(k).startswith("_")}, indent=1,
                       ensure_ascii=False)
     return "\n".join(lines) + DETAILS_MARK + (call if len(call) <= 6000 else call[:6000] + "\n...")
@@ -9990,14 +10014,14 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             wd = f"cd {args['workdir']} && " if name in ("shell", "exec_command") and args.get("workdir") else ""
             kind, title, detail = "bash", "Run this destructive command?", wd + "\n".join(shown)
         elif risky and office_w:
-            kind, title, detail = "mcp", risky, office_detail(name, args, self.root)
+            kind, title, detail = "mcp", risky, office_detail(name, args, self.root, self.id)
         elif sends and (args.get("fact") or args.get("note")):     # a memory: its words, not a call
             kind, title, detail = "read", risky, str(args.get("fact") or args.get("note"))[:3000]
         elif risky:
             kind, title, detail = "read", risky, json.dumps(args, indent=1, ensure_ascii=False)[:3000]
         elif office_w and not args.get("markdown"):
             kind, title, detail = "mcp", orisk or office_card(name, args, self.root)[0] + "?", \
-                office_detail(name, args, self.root)
+                office_detail(name, args, self.root, self.id)
             if destr:
                 title = "The app marks this as one that deletes or overwrites data. " + title
         elif name == "bash":

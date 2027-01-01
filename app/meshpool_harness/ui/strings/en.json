@@ -782,6 +782,8 @@
  "ap.l_new": "A new file in this folder. No file you have is changed.",
  "ap.l_new_named": "A new file, {file}. {source} stays as it is.",
  "ap.l_itself": "It changes the file itself. Undo can put it back.",
+ "ap.l_itself_kept": "It changes the file itself. Undo does not take this back.",
+ "ap.l_own_copy": "It changes the copy this chat made. Undo does not take this back.",
  "ap.l_result": "It saves the result as {copy}; {file} stays as it is.",
  "ap.l_copy": "It saves a copy, {copy}; {file} stays as it is.",
  "ap.l_into": "It saves them into {file}; Undo puts the earlier version back.",
