@@ -36,7 +36,7 @@ from .verify import CITE_RE, citations_in
 from meshpool_harness.core import reply as RP
 from meshpool_harness import numnorm as N
 from meshpool_harness.numnorm import digits
-from meshpool_harness.xl_functions import not_only_figures
+from meshpool_harness.xl_functions import not_only_figures, prefixed
 
 NOT_FOUND = "Not found in the documents"
 FAILED, UNREAD = "Not answered", "Not found in the part that could be read"
@@ -154,13 +154,16 @@ def _spelled(text: str) -> list[tuple[int, str]]:
 _SCALES = {k.translate(_FOLD): v for k, v in W._SCALE.items() if not re.search(r"\d", k)}
 _SIZED = re.compile(rf"(?:(?<![a-z])({W._CODE})\s?)?(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s?({'|'.join(sorted(map(re.escape, _SCALES), key=len, reverse=True))})(?![\w'])")
 
+_CUR_NEXT = re.compile(rf"\s?(?:{W._CODE})(?![a-z])")            # 12 M EUR
+
 
 def _scaled(text: str) -> list:
     """The numbers of a text, each with the scale written behind it in any of its languages: 7.4 مليون is 7,400,000 and no 7.4."""
+    text = re.sub(r"(?<![\d.,])(\d+),(\d\d?)(?![\d.,]*\d)", r"\1.\2", text)        # 48,2 Mio.
     out = parse_numbers(text, keep_years=True)
     for m in _SIZED.finditer(text.lower().translate(_FOLD)):
         v, k = float(m[2].replace(",", "")), _SCALES[m[3]]
-        if k > 1 and (len(m[3]) > 2 or m[1]) and (at := next((i for i, n in enumerate(out) if n.scale == 1 and not n.unit and n.value == v), None)) is not None:
+        if k > 1 and (len(m[3]) > 2 or m[1] or _CUR_NEXT.match(text.lower(), m.end())) and (at := next((i for i, n in enumerate(out) if n.scale == 1 and not n.unit and n.value == v), None)) is not None:
             out[at] = replace(out[at], value=v * k, raw=m[0].strip(), scale=k)
     return out
 
@@ -175,7 +178,7 @@ def _numbers(text: str) -> list:
         more += [int(m[1]), int(m[3]), *([int(m[4])] if len(m[4]) == 4 else [1900 + int(m[4]), 2000 + int(m[4])])]
     more += [x for d in _dates(text) for x in d[:3] if x]
     more += [float(re.sub(r"\D", "", m[0])) for m in re.finditer(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)", text)]                           # 1 250
-    sized = [(float(m[2].replace(",", "")), _SCALES[m[3]], m[0].strip()) for m in _SIZED.finditer(text.lower().translate(_FOLD)) if len(m[3]) > 2 or m[1]]       # EGP 5m, 3 crore
+    sized = [(float(m[2].replace(",", "")), _SCALES[m[3]], m[0].strip()) for m in _SIZED.finditer(text.lower().translate(_FOLD)) if len(m[3]) > 2 or m[1] or _CUR_NEXT.match(text.lower(), m.end())]       # EGP 5m, 3 crore
     return out + [Number(v, f"{v:g}", "", 0, 1.0) for v in more] + [Number(v * k, raw, "", 0, k) for v, k, raw in sized]
 
 
@@ -185,22 +188,42 @@ def _shows(n, there: list) -> bool:
                abs(n.value - s.value) <= max(1e-9 * abs(s.value), 0.5 * 10 ** -n.decimals * n.scale if n.scale > 1 else 0) for s in there)
 
 
-def _heading_scale(quote: str) -> float:
-    """The scale a heading states for the figures under it ("In millions of pounds"), and not the one of a single figure ("5 million people")."""
+def _heading_scale(quote: str, sure: bool = False) -> float:
+    """The scale a heading states for the figures under it ("In millions of pounds"), and not the one of a single figure ("5 million people"). sure: only
+    one that is stated for amounts of money, and not the thousand of a price "per thousand units"."""
+    from engines.sheets.statement_checks import detect_units
     rest = _SIZED.sub(" ", digits(quote).lower().translate(_FOLD))
     rest = re.sub(r"(?<!['\u2018\u2019`\d.,])\d[\d.,]*", " ", rest)            # the 000 of "EGP 12,000" is none of "EGP '000"
-    return W.stated_scale(rest)
+    said = W.stated_scale(rest)
+    if sure or said != 1:
+        return said
+    said = W.money_unit(rest)
+    return said[1] if said and said[1] != 1 else detect_units(rest)[0]
 
 
-def _no_scale(n, answer: str, quote: str, question: str, there: list) -> bool:
-    """An amount of money as the figure stands in the words quoted, which give its scale apart from it ("in EGP thousand"), and the answer is silent on it.
-    The bare figure is right where the question asks in that scale."""
-    asked, named = W.money_unit(question), W.money_unit(answer)
-    money = named or asked and not n.unit and len(parse_numbers(digits(answer), keep_years=True)) == 1
-    if n.scale != 1 or not money or any(s.scale > 1 and same_number(n, s) for s in there):
+def _in_its_label(answer: str, quote: str, question: str) -> bool:
+    """Whether the label of the very figure gives its scale: "Deposit (EGP thousand) | 125". That is proof, and a heading over many lines is none."""
+    if not _in_which_scale(answer, quote, question):
         return False
-    scale = _heading_scale(quote)
-    return scale > 1 and not (asked and asked[1] == scale and not named)
+    raw = re.escape(re.sub(r"[^\d.,]", "", digits(_scaled(digits(answer))[0].raw)).strip(".,"))
+    at = re.search(rf"(?<![\d.,]){raw}(?![\d.,]*\d)", digits(quote))
+    label = re.split(r"\.\.\.|[.;\n]\s", digits(quote)[:at.start()])[-1].rstrip(" |):\t$€£") if at else ""
+    return W.stated_scale(" ".join(label.split()[-3:])) != 1
+
+
+_A_PER = re.compile(r"/|(?<![^\W\d_])(?:per|each|every|je|pro|par|لكل|كل)(?![^\W\d_])", re.I)
+
+
+def _in_which_scale(answer: str, quote: str, question: str) -> str:
+    """The question about an amount of money without a scale, where the words it quotes state one apart from it ("in EGP thousand"). It may stand in that
+    scale, and it may be a figure a share, which such a heading leaves out: nothing in the words tells, so the answer is taken and asked about."""
+    asked, named, got = W.money_unit(question), W.money_unit(answer), _scaled(digits(answer))
+    if len(got) != 1 or got[0].scale != 1 or got[0].unit in ("%", "x", "bps") or not (named or asked) or asked and asked[1] != 1 or _A_PER.search(f"{question} {answer} {quote}"):
+        return ""
+    there, alike = _numbers(quote), lambda s: abs(abs(s.value) - abs(got[0].value)) <= 1e-9 * abs(s.value)
+    if W.stated_scale(answer) != 1 or any(s.scale > 1 and same_number(got[0], s) for s in there) or not any(s.scale == 1 and alike(s) for s in there) or W.stated_scale(question) != 1 or (scale := _heading_scale(quote, True)) == 1:
+        return ""
+    return f"{got[0].raw} is taken as it stands, and the words quoted give amounts in {({1e3: 'thousands', 1e6: 'millions', 1e9: 'billions'}).get(scale, f'units of {scale:,.0f}')}. Is this one in them too?"
 
 
 def _against(answer: str, quote: str, question: str = "") -> str | None:
@@ -212,6 +235,8 @@ def _against(answer: str, quote: str, question: str = "") -> str | None:
             answer = answer[:m.start()] + answer[m.end():]
     for n in _scaled(re.sub(r"(?<=[^\W\d_])(?=\d)", " ", digits(answer))):
         if not _shows(n, there):
+            if n.scale == 1 and (k := _heading_scale(quote, True)) > 1 and any(s.scale == 1 and not s.unit and abs(s.value * k - n.value) <= 1e-9 * abs(n.value) for s in there):
+                continue                                         # 125 under "USD 000s" written out as 125,000
             bare = next((s for s in there if s.scale == 1 and not s.unit and abs(s.value * n.scale - n.value) <= 1e-9 * abs(n.value)), None) if n.scale > 1 else None
             if bare and _heading_scale(quote) == n.scale:
                 continue
@@ -222,8 +247,8 @@ def _against(answer: str, quote: str, question: str = "") -> str | None:
                     continue
                 return f"{n.raw} leaves out the scale: the words quoted say {whole.raw}"
             return f'{n.raw} is not in the words quoted (every figure as the file writes it; words from two places are joined with " ... ")'
-        if _no_scale(n, answer, quote, question, there):
-            return f"{n.raw} leaves out the scale: the words quoted give their amounts in thousands, millions or more. Write it behind the figure, as in EGP 125 thousand"
+    if _in_its_label(answer, quote, question):
+        return "the label of this figure gives its scale. Write it behind the figure, as in EGP 125 thousand"
     said = {w: v for v, w in _spelled(answer) if w}
     for word, v in said.items():                                 # "three months" beside "6 months"
         here = {float(m[1].replace(",", "")) for m in re.finditer(rf"(\d[\d,]*(?:\.\d+)?)\s+{re.escape(word)}(?!\w)", _flat(quote))} | {x for x, w in _spelled(quote) if w == word}
@@ -558,8 +583,17 @@ def _day(answer: str):
     return None
 
 
+_BIG = {1e3: "thousand", 1e6: "million", 1e9: "billion"}
+
+
+def _scale_open(g: Grid) -> dict[tuple[int, int], str]:
+    return {at: why for at, x in sorted(g.cells.items()) if x.state == "found" and (why := _in_which_scale(x.answer, x.quote, g.questions[at[1]].split("\n")[0]))}
+
+
 def _read(g: Grid, corpus: Corpus) -> dict[tuple[int, int], tuple]:
-    """{(row, column): (value, format, unit, is it a date)} of the answers that are one figure or one date, each figure read as its file writes them."""
+    """{(row, column): (value, format, unit, is it a date)} of the answers that are one figure or one date, each figure read as its file writes them. One whose scale is
+    asked about is none yet: nothing is worked out from it."""
+    left = _scale_open(g)
     ways: dict[str, str] = {}
 
     def way(x: Cell) -> str:
@@ -567,13 +601,21 @@ def _read(g: Grid, corpus: Corpus) -> dict[tuple[int, int], tuple]:
         if p and p.source_id not in ways:
             ways[p.source_id] = marks([q.text for q in corpus.passages.values() if q.source_id == p.source_id])
         return ways[p.source_id] if p else ""
-    return {at: (*f, date) for at, x in g.cells.items() if x.state == "found"
+
+    def unit(f: tuple, x: Cell, j: int) -> tuple:
+        """EGP 125 to a question that asks in EGP thousand, from words that give it in thousands, is EGP 125 thousand."""
+        asked, own = W.money_unit(g.questions[j].split("\n")[0]), W.money_unit(f[2])
+        if not asked or asked[1] not in _BIG or own != (asked[0], 1.0) or _heading_scale(x.quote, True) != asked[1] and not any(s.scale == asked[1] for s in _numbers(x.quote)):
+            return f
+        return *f[:2], f"{f[2]} {_BIG[asked[1]]}"
+    return {at: (*unit(f, x, at[1]), date) for at, x in g.cells.items() if x.state == "found" and at not in left
             for date, f in [(False, _figure(x.answer, way(x) if re.search(r"\d[.,]\d", x.answer) else "us")), (True, _day(x.answer))] if f}
 
 
 def _doubts(g: Grid, read: dict) -> dict[tuple[int, int], str]:
-    """The answers whose point can mark thousands or decimals, each with the question."""
-    return {at: f"{m[0]} can be {m[0].replace('.', '')} or {m[0].rstrip('0')}: nothing else in the file shows how it writes thousands" for at, x in sorted(g.cells.items())
+    """The answers that are taken and asked about, each with the question: a point that can mark thousands or decimals, an amount that may stand in the
+    scale of a heading."""
+    return _scale_open(g) | {at: f"{m[0]} can be {m[0].replace('.', '')} or {m[0].rstrip('0')}: nothing else in the file shows how it writes thousands" for at, x in sorted(g.cells.items())
             if x.state == "found" and at not in read and _figure(x.answer, "us") and (m := re.search(r"\d+\.\d{3}", digits(x.answer)))}
 
 
@@ -638,6 +680,8 @@ def _add(a: _Unit | None, b: _Unit | None, sign: str = "+") -> _Unit | None:
     if a is None or b is None:
         return a or b
     if "date" in (a.kind, b.kind):
+        if a.kind == b.kind and sign == "<":                       # the later of two dates is a date
+            return a
         if a.kind == b.kind and sign != "+":
             return _Unit((("day", 1),), 1.0, "", "days")
         other = b if a.kind == "date" else a
@@ -744,8 +788,6 @@ def _result_unit(formula: str, units: dict[str, _Unit]) -> _Unit | None:
         t = t.upper()
         if t in ("TODAY", "NOW", "DATE", "EDATE", "EOMONTH", "WORKDAY", "DATEVALUE"):
             return _Unit(kind="date", name=t)
-        if t in ("DAYS", "DAYS360", "NETWORKDAYS"):
-            return _Unit((("day", 1),), 1.0, "", "days")
         if t in ("ABS", "ROUND", "ROUNDUP", "ROUNDDOWN", "TRUNC", "INT", "CEILING", "FLOOR"):
             return args[0] if args else None
         if t in ("SUM", "MIN", "MAX", "AVERAGE", "MEDIAN", "IF", "IFERROR"):
@@ -789,7 +831,8 @@ def _formula(text: str, cells: dict[str, tuple[str, _Unit]]) -> tuple[str, _Unit
         ref, u = cells[_flat(m[1])]
         by = u.scale / units[_flat(m[1])].scale
         return ref if by == 1 else f"({ref}*{by:.0f})" if by > 1 else f"({ref}/{1 / by:.0f})"
-    return "=" + re.sub(r"\[([^\[\]]+)\]", cell, text.strip()), got
+    made = "=" + re.sub(r"\[([^\[\]]+)\]", cell, text.strip())
+    return prefixed(made) or made, got
 
 
 def _format(expr: str, unit: _Unit | None, used: list[tuple[str, _Unit]]) -> str:
@@ -798,6 +841,8 @@ def _format(expr: str, unit: _Unit | None, used: list[tuple[str, _Unit]]) -> str
         return len(re.search(r"\.(0+)", f)[1]) if re.search(r"\.(0+)", f) else 0
     if unit and unit.kind == "date":
         return "d mmm yyyy"
+    if re.fullmatch(r"\s*=?\s*(?:YEAR|MONTH|DAY|WEEKNUM)\([^()]*(?:\([^()]*\))?[^()]*\)\s*", expr, re.I):       # 2028 and no 2,028
+        return "0"
     if unit and unit.kind == "%":
         n = max([decimals(f) for f, u in used if u.kind == "%"] or [1])
         n = max(n, 2) if "/" in expr and any(u.kind == "%" for _, u in used) or sum(u.kind == "%" for _, u in used) > 1 and "*" in expr else n

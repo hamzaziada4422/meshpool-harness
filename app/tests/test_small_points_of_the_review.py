@@ -81,14 +81,51 @@ def test_a_page_whose_reading_failed_is_not_counted_as_read():
 @pytest.mark.parametrize("quote, question, answer, right", [
     ("The price of the boxes is EGP 500 per thousand units", "Price", "EGP 500 per thousand units", True), ("The price is USD 12 per million tokens", "Price", "USD 12 per million tokens", True),
     ("USD 4.50 per thousand impressions", "Price", "USD 4.50", True), ("USD 9 per million BTU", "Price of gas", "USD 9 per million BTU", True), ("EGP 90 per 1,000 views", "Price", "EGP 90 per 1,000 views", True),
-    ("EGP 500 for each thousand units", "Price", "EGP 500 for each thousand units", True), ("The premium is EGP 4 per EGP thousand insured", "Premium", "EGP 4", True), ("EGP 20 a day for the thousand islands tour", "Price", "EGP 20 a day", True),
-    ("All amounts in EGP thousand ... Rent 1,250", "Rent", "EGP 1,250", False), ("In millions of pounds ... Revenue £ 12", "Revenue", "£12", False), ("Dollars in thousands ... Rent $1,250", "Rent", "$1,250", False),
-    ("EGP '000 ... Rent 1,250", "Rent", "EGP 1,250", False), ("بالآلاف ... الإيجار 1,250 جنيه", "الإيجار", "1,250 جنيه", False), ("In Tausend EUR ... Miete 1,250", "Miete", "EUR 1,250", False)])
-def test_only_a_scale_that_is_stated_for_the_amounts_refuses_an_answer(quote, question, answer, right):
+    ("EGP 500 for each thousand units", "Price", "EGP 500 for each thousand units", True), ("The premium is EGP 4 per EGP thousand insured", "Premium", "EGP 4", True), ("EGP 20 a day for the thousand islands tour", "Price", "EGP 20 a day", True)])
+def test_a_price_per_thousand_is_taken(quote, question, answer, right):
     """A right price per thousand was refused, and the refusal asked for one a thousand times too large."""
     from engines.research import grid as GR
-    said = GR._against(answer, quote, question)
-    assert (said is None) == right, said
+    assert GR._against(answer, quote, question) is None and right and not GR._in_which_scale(answer, quote, question)
+
+
+@pytest.mark.parametrize("quote, question, answer", [
+    ("All amounts in EGP thousand ... Rent 1,250", "Rent", "EGP 1,250"), ("In millions of pounds ... Revenue £ 12", "Revenue", "£12"), ("Dollars in thousands ... Rent $1,250", "Rent", "$1,250"), ("EGP '000 ... Rent 1,250", "Rent", "EGP 1,250"),
+    ("بالآلاف ... الإيجار 1,250 جنيه", "الإيجار", "1,250 جنيه"), ("In Tausend EUR ... Miete 1,250", "Miete", "EUR 1,250"), ("In EUR million. Basic earnings a share EUR 1.25", "Earnings a share", "EUR 1.25")])
+def test_an_amount_under_a_heading_with_a_scale_is_taken_and_asked_about(quote, question, answer):
+    """It may stand in that scale or be a figure a share: the words don't tell, so it is no fault."""
+    from engines.research import grid as GR
+    assert GR._against(answer, quote, question) is None and "Is this one in them too?" in GR._in_which_scale(answer, quote, question)
+
+
+@pytest.mark.parametrize("quote, question, answer", [
+    ("In EUR million, except per share amounts. Basic earnings per share EUR 1.25", "EPS", "EUR 1.25"), ("In EUR thousand ... EUR 18 per sqm", "Rent", "EUR 18 per sqm"), ("Revenue was $48.2 million in 2025 (2024: $45.1 million)", "Revenue", "$48.2 million (2024: $45.1 million)"),
+    ("Revenue was EUR 48.2 million in 2025", "Revenue", "EUR 48.2 million in 2025"), ("Revenue was EUR 48.2 million, 7% up", "Revenue", "EUR 48.2 million, 7% up"), ("EGP 125 thousand, due on 31 March 2027", "Deposit", "EGP 125 thousand, due on 31 March 2027"),
+    ("SOFR + 2.5%, USD 30 million", "Loan", "SOFR + 2.5%, USD 30 million"), ("in Mio. EUR ... Umsatz 48,2 Mio. EUR", "Umsatz", "48,2 Mio. EUR"), ("Die Kaution beträgt 125 TEUR.", "Kaution", "125 TEUR"), ("en millions d'euros ... 48,2 millions d'euros", "CA", "48,2 millions d'euros"),
+    ("بالألف جنيه ... التأمين 125", "التأمين بالألف جنيه", "125"), ("$m ... Revenue 48.2", "Revenue ($m)", "$48.2"), ("Option A EUR 10. Option B EUR 30", "Option B", "EUR 30"), ("Invoice total EUR 7,500. K. Meyer", "Total", "EUR 7,500"),
+    ("Deposit (USD '000) 125", "Deposit", "USD 125,000"), ("Revenue 12 M EUR", "Revenue", "12 million EUR"), ("بلغت الإيرادات 125 مليون جنيه في 2025", "الإيرادات", "125 مليون جنيه في 2025")])
+def test_right_answers_beside_a_scale_raise_nothing(quote, question, answer):
+    """A fresh pair of eyes, 1 Jan 2027: 62 of 164 right answers were refused by the repair before this one."""
+    from engines.research import grid as GR
+    assert GR._against(answer, quote, question) is None and not GR._in_which_scale(answer, quote, question)
+
+
+@pytest.mark.parametrize("quote, question, answer", [("Umsatz 48,2 Mio. EUR", "Umsatz", "48,2 EUR"), ("Deposit EGP 125 thousand", "Deposit", "EGP 125"), ("Revenue EUR 48.2 million", "Revenue", "EUR 45.1 million"), ("EUR 12 thousand", "Fee", "EUR 12 million")])
+def test_wrong_answers_beside_a_scale_are_still_refused(quote, question, answer):
+    from engines.research import grid as GR
+    assert GR._against(answer, quote, question)
+
+
+@pytest.mark.parametrize("formula, value, fmt", [
+    ("=MAX(EDATE([Start],12),[End])", "2028-01-31", "yyyy"), ("=IF([End]>EDATE([Start],12),EDATE([Start],12),[End])", "2028-01-01", "yyyy"), ("=MIN(EOMONTH([Start],3),[End])", "2027-04-30", "yyyy"), ("=MAX([Start],[End])", "2028-01-31", "yyyy"),
+    ("=NETWORKDAYS([Start],[End])-[Holidays]", 270, "0"), ("=DAYS([End],[Start])", 395, "0"), ("=[End]-[Start]", 395, "0"), ("=YEAR([End])", 2028, "0")])
+def test_formulas_with_dates_give_dates_and_days(formula, value, fmt, tmp_path):
+    from openpyxl import load_workbook
+    said = {"Start": "1 January 2027", "End": "31 January 2028", "Holidays": "12"}
+    D.word(tmp_path / "A.docx", " ".join(f"The {k} is {v}." for k, v in said.items()) + " Clause 2 is about the stairs and of nothing else at all.")
+    text, bad = D.office("document_grid", tmp_path, model=None, files=["A.docx"], questions=[*said, f"Result: {formula}"], answers=[{"file": "A.docx", "question": k, "answer": v, "quote": f"The {k} is {v}"} for k, v in said.items()], save_as="o.xlsx")
+    assert not bad and "Not worked out" not in text, text
+    c = load_workbook(tmp_path / "o.xlsx", data_only=True)["Grid"]["E2"]
+    assert (str(c.value)[:10] if isinstance(value, str) else c.value) == value and (fmt != "yyyy") == ("yyyy" not in c.number_format), (c.value, c.number_format)
 
 
 def test_days_until_a_date_are_days(tmp_path):

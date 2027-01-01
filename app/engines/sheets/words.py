@@ -210,6 +210,15 @@ def kind(text) -> str:
     return _kind(t)
 
 
+_FILLERS = frozenset(norm("for of the year period total de du l exercice des jahres السنة العام").split())
+
+
+def plainly(text) -> bool:
+    """Whether a label is the name of its measure and nothing more: "EBIT", "Net profit for the year", and not "Adjusted EBIT"."""
+    n, k = f" {norm(_bare(str(text), 0)).strip()} ", kind(text)
+    return any(set(n.replace(f" {p.strip()} ", " ", 1).split()) <= _FILLERS for kind_, ps in _KINDS if kind_ == k for p in ps if f" {p.strip()} " in n)
+
+
 def _head(t: str) -> str:
     """A label up to what it is worked out from: ':', '=', 'less', 'net of'."""
     low = f"{t.lower()} "
@@ -543,7 +552,7 @@ def stated_scale(text) -> float:
     thousand units" states none."""
     t = re.sub(r"(?<![a-z])t(?=(?:eur|chf)(?![a-z])|€)", "tausend ", str(text).translate(_DIGITS).lower()).replace("us$", "$")
     for m in _UNIT.finditer(t):
-        if (s := m.group("s1") or m.group("s2")) and not _EACH.search(t[:m.start()]):
+        if (s := m.group("s1") or m.group("s2")) and (len(s) > 1 or t[m.end():m.end() + 1] == ")" or re.search(r"[(]\s*(?:in\s*)?$|\bin\s*$", t[:m.start()])) and not _EACH.search(t[:m.start()]):
             return _SCALE[s]
     if m := re.search(r"\(\s*(?:[^\W\d_]+\s+)?['\u2019]?(000s?)\s*\)|(?<!\d)['\u2019](000s?)(?!\d)", t):
         return 1e3
