@@ -3422,6 +3422,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
                 if before and len(done) > said_before:
                     done[-1] += before
+            done += XE.settle(wb)
             XE.full_names(wb)
             done += XE.rename_columns(wb, heads)
             for ws in fresh:

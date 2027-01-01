@@ -168,3 +168,87 @@ def test_an_old_figure_in_the_pdf_of_a_letter_is_told_as_soon(made):
 ])
 def test_two_files_of_one_script_with_the_same_figures_raise_nothing(made, lines, after, gap, fmt):
     assert made(lines, after, gap, fmt) == []
+
+
+# ---- a month of dates: the column says which number is the day ---------------------------------------------------------------------
+@pytest.fixture()
+def sheet(tmp_path, monkeypatch):
+    """(operations, rows there before, their date format) -> (what the tool says, the first column: dates as ISO, text as it is)."""
+    import datetime as dt
+
+    from openpyxl import Workbook, load_workbook
+    from meshpool_harness.agent import office_mcp_server as M
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.chdir(tmp_path)
+    f = tmp_path / "b.xlsx"
+
+    def go(ops, before=(), fmt="dd/mm/yyyy"):
+        if not f.exists() or before:
+            wb = Workbook()
+            wb.active.title = "S"
+            for r in before:
+                wb.active.append(r)
+            for c in wb.active["A"]:
+                if isinstance(c.value, dt.datetime):
+                    c.number_format = fmt
+            wb.save(f)
+        said = str(M.edit_office_file("b.xlsx", [{"sheet": "S", **o} for o in ops])[0])
+        return said, [c.value.date().isoformat() if isinstance(c.value, dt.datetime) else c.value for c in load_workbook(f)["S"]["A"]]
+    return go
+
+
+def _down(*values, at="A1"):
+    return [{"op": "set_range", "start": at, "values": [[v] for v in values]}]
+
+
+DEC = ["Date", "01/12/2026", "11/12/2026", "12/12/2026", "13/12/2026", "31/12/2026"]
+AS_DATES = ["Date", "2026-12-01", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-31"]
+
+
+@pytest.mark.parametrize("values, want", [
+    (DEC, AS_DATES),
+    ([DEC[0], *DEC[:0:-1]], [AS_DATES[0], *AS_DATES[:0:-1]]),
+    (["Date", "01/12/2026", "12/31/2026", "02/03/2026"], ["Date", "2026-01-12", "2026-12-31", "2026-02-03"]),       # the month first
+    (["Datum", "01.12.2026", "24.12.2026"], ["Datum", "2026-12-01", "2026-12-24"]),
+    (["التاريخ", "٠١/١٢/٢٠٢٦", "١٣/١٢/٢٠٢٦"], ["التاريخ", "2026-12-01", "2026-12-13"]),
+    (["Date", "01/12/2026", None, "Total", "13/12/2026", "05/12/2026"], ["Date", "2026-12-01", None, "Total", "2026-12-13", "2026-12-05"]),
+    (["Code", "B-17", "3/4/2026", "'13/4/2026"], ["Code", "B-17", "3/4/2026", "13/4/2026"]),
+    (["Date", "12/12/2026"], ["Date", "2026-12-12"]),
+])
+def test_a_column_of_dates_is_read_as_one(sheet, values, want):
+    assert sheet(_down(*values))[1] == want
+
+
+@pytest.mark.parametrize("values, why", [
+    (["Date", "01/12/2026", "12/12/2026", "02/12/2026"], "nothing says which number is the day"),
+    (["Date", "01/12/2026", "13/12/2026", "12/14/2026"], "some of them have the day first and others the month"),
+])
+def test_dates_that_could_be_read_two_ways_stay_text_and_that_is_said(sheet, values, why):
+    said, got = sheet(_down(*values))
+    assert got == values and f"S: the dates in A2, A3, A4 are kept as text, because {why}" in said
+
+
+def test_dates_written_in_several_steps(sheet):
+    one = [{"op": "add_row", "values": [v, 1]} for v in DEC]
+    assert sheet(one)[1] == AS_DATES
+    said, got = sheet(_down("05/01/2027", at="A7"))                                       # below real dates: as they are
+    assert got[-1] == "2027-01-05" and "kept as text" not in said
+
+
+def test_dates_left_as_text_by_an_earlier_step_are_named(sheet):
+    assert "kept as text" in sheet(_down(*DEC[:3]))[0]
+    said, got = sheet(_down("13/12/2026", "02/12/2026", at="A4"))
+    assert got == [*DEC[:3], "2026-12-13", "2026-12-02"] and "S: A2, A3 above hold dates as text from before" in said
+
+
+@pytest.mark.parametrize("fmt, first", [("dd/mm/yyyy", "2026-12-05"), ("mm/dd/yyyy", "2026-05-12")])
+def test_a_column_that_has_dates_says_how_to_read_the_next(sheet, fmt, first):
+    import datetime as dt
+    said, got = sheet([{"op": "add_row", "values": ["05/12/2026", 2]}], [["Date", "Amount"], [dt.datetime(2026, 11, 30), 1]], fmt)
+    assert got[-1] == first and "kept as text" not in said
+
+
+def test_dates_side_by_side_are_read_together(sheet):
+    from openpyxl import load_workbook
+    sheet([{"op": "set_range", "start": "A1", "values": [["01/12/2026", "08/12/2026", "15/12/2026"]]}])
+    assert [c.value.day for c in load_workbook("b.xlsx")["S"][1]] == [1, 8, 15]

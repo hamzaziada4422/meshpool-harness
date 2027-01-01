@@ -292,6 +292,7 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
             cell.number_format = code or shown
         XE.make_room(ws, cell)
         counts[role] += 1
+    notes += XE.settle(wb)
     XE.full_names(wb)
     notes += XE.rename_columns(wb, heads)
     XE.refit(ws, fitted)
