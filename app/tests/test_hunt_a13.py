@@ -147,6 +147,13 @@ def test_a_half_is_rounded_as_excel_rounds_it(v, fmt, excel):
     assert _number(v, fmt) == excel
 
 
+@pytest.mark.parametrize("v,fmt,excel", [(92.5, '0"%"', "93%"), (67, "0\\%", "67%"), (67, '#,##0.0" %"', "67.0 %"),
+                                         (.67, "0%", "67%"), (.67, "0.0 %", "67.0 %"), (.67, '0%" of 5B"', "67% of 5B")])
+def test_a_percent_sign_that_is_only_text_multiplies_nothing(v, fmt, excel):
+    from meshpool_harness.ui.previews import _number
+    assert _number(v, fmt) == excel
+
+
 def test_the_model_reads_the_percent_the_sheet_shows(tmp_path):
     from meshpool_harness.xl_notes import shown
     assert shown(.925, "0%") == ("percent", "93%")

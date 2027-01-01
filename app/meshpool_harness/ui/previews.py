@@ -413,7 +413,7 @@ def _number(v, fmt) -> str:
         sec = secs[0]
         if v < 0:
             sign, v = "-", -v
-    pre, num, post, i, gen = "", "", "", 0, False
+    pre, num, post, i, gen, hundred = "", "", "", 0, False, False
     while i < len(sec):                                  # literal text before and after one run of digit placeholders
         ch = sec[i]
         if sec[i:i + 7].lower() == "general" and not num and not gen:
@@ -444,6 +444,7 @@ def _number(v, fmt) -> str:
             return _cell(v if not sign else -v)
         else:
             lit, i = ch, i + 1
+            hundred = hundred or ch == "%"               # 0% is times a hundred; 0"%" and 0\% only show the sign
         if num or gen:
             post += lit
         else:
@@ -453,7 +454,7 @@ def _number(v, fmt) -> str:
     if not num:
         return pre + post if pre or post else _cell(v if not sign else -v)
     body = num.rstrip(",")
-    scale = 2 * ("%" in pre + post) - 3 * (len(num) - len(body))             # trailing commas scale by thousands
+    scale = 2 * hundred - 3 * (len(num) - len(body))                   # trailing commas scale by thousands
     whole, _, frac = body.partition(".")
     need = frac.count("0")
     places = sum(frac.count(c) for c in "0#?")
