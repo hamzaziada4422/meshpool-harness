@@ -224,7 +224,7 @@ def test_an_arabic_slide_reads_from_the_right(shared):  # noqa: F811
     s = steps(deck(shared, "خطة ٢٠٢٧"), {**ADD, "title": "المخاطر", "body": ["ارتفاع مصاريف النقل ٢٢٪", "٢٢٪", "EBITDA 2027", "Freight costs are up by 22%."]})[-1]
     title, body = s.placeholders
     assert told(title) == [("المخاطر", True, None)]                 # the layout centres it, and so it stays
-    assert told(body) == [("ارتفاع مصاريف النقل ٢٢٪", True, "r"), ("٢٢٪", True, "r"), ("EBITDA 2027", True, "r"),
+    assert told(body) == [("ارتفاع مصاريف النقل ٢٢٪", True, "r"), ("٢٢٪", True, "r"), ("EBITDA 2027", False, "r"),
                           ("Freight costs are up by 22%.", False, None)]
     s = steps(deck(shared, "خطة ٢٠٢٧", name="b.pptx"), {"op": "add_slide", "layout": "Blank", "title": "المخاطر", "body": ["ارتفاع"]},
               {"op": "add_slide", "layout": "Title Slide", "title": "الختام", "body": "شكرا"}, {"op": "add_slide", "layout": "Section Header", "title": "الختام"})
@@ -238,7 +238,19 @@ def test_an_arabic_slide_reads_from_the_right(shared):  # noqa: F811
     ("خطة ٢٠٢٧", "2027", ["22%"], True), ("Plan 2027", "2027", ["22%"], False), ("Plan 2027", "المخاطر", ["22%"], True)])
 def test_english_slides_stay_and_figures_go_with_the_rest(shared, there, title, body, right):  # noqa: F811
     s = steps(deck(shared, there), {**ADD, "title": title, "body": body})[-1]
-    assert [x[1] for p in s.placeholders for x in told(p)] == [right] * (1 + len(body))
+    assert [x[2] == "r" for x in told(s.placeholders[1])] == [right] * len(body)
+    assert [x[1] for p in s.placeholders for x in told(p)] == [title == "المخاطر"] + [False] * len(body)
+
+
+SIGNED = ["-5%", "AA+", "100+", "-1.4", "\u22125%", "+966 50 123", "A-", "-5% صافي الربح", "تصنيف الشركة AA+", "التصنيف (AA+)", "تصنيف AA+ من الوكالة"]
+WORDS = ["نمو الأرباح 22%", "نمو بنسبة -5% هذا العام", "إطلاق Wi-Fi في الفروع", "10-12 شهرا", "النمو 5% - الربع الأول", "حلول ال-AI للشركات", "أكثر من 100+"]
+
+
+def test_a_sign_stays_on_its_side_of_the_figure(shared):  # noqa: F811
+    """Found by the review, drawn and looked at: "-5%" and "AA+" became "5%-" and "+AA" in a line marked to read from the right."""
+    s = steps(deck(shared, "خطة ٢٠٢٧"), {**ADD, "title": "AA+", "body": ["صافي الربح هذا العام", *SIGNED, *WORDS]})[-1]
+    assert told(s.placeholders[0]) == [("AA+", False, None)]                    # the layout centres it
+    assert told(s.placeholders[1]) == [("صافي الربح هذا العام", True, "r"), *((t, False, "r") for t in SIGNED), *((t, True, "r") for t in WORDS)]
 
 
 def test_arabic_words_in_the_copy_of_an_english_slide(shared):  # noqa: F811

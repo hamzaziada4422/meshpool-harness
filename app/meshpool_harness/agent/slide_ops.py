@@ -175,15 +175,24 @@ def _held(shape, p, name: str) -> str | None:
     return None if st is None else st.get(name)
 
 
+# Read from the right, a sign at the start of a line or behind Latin letters is drawn on the other side ("5%-", "+AA"). Arabic words with
+# one keep their direction. Behind a figure ("... 100+") it is the other way round: in their own direction it would stand far from it.
+_SIGNED = re.compile(r"^[(\[]*[-+\u2212\u2013\u00b1]+[0-9A-Za-z.,]|[A-Za-z][-+\u2212*#]+(?![-+*#0-9A-Za-z\u0600-\u06ff])")
+
+
 def _from_right(shape, rest: bool = False) -> None:
     """New Arabic or Hebrew words read from the right, and stand there unless they are centred: a slide added to an Arabic
-    deck had its bullets at the left and the percent sign before the first word. rest: so are the other words of the slide, and a line of figures or a name ("EBITDA 2027")
-    goes with them; an English sentence does not."""
+    deck had its bullets at the left and the percent sign before the first word. rest: so are the other words of the slide, and a line
+    of figures or a name ("EBITDA 2027", "-5%") stands at the right with them, in its own direction; an English sentence does not."""
     for p in shape.text_frame._txBody.findall(qn("a:p")):
         t = _plain(p)
-        rtl = RTL.is_rtl(t) or rest and (len(t.split()) <= 3 or not any(ch.isalpha() for ch in t))
-        if t and rtl and _held(shape, p, "rtl") != "1":
-            _direction(p, True, "", _held(shape, p, "algn") in ("ctr", "just", "dist"))
+        if not t or not (RTL.is_rtl(t) or rest and (len(t.split()) <= 3 or not any(ch.isalpha() for ch in t))) or _held(shape, p, "rtl") == "1":
+            continue
+        centred = _held(shape, p, "algn") in ("ctr", "just", "dist")
+        if RTL.has_rtl(t) and not _SIGNED.search(t):
+            _direction(p, True, "", centred)
+        elif not centred:
+            p.get_or_add_pPr().set("algn", "r")
 
 
 def _new_words(shape, lines: list) -> None:
