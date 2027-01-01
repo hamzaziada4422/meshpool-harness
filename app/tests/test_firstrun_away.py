@@ -180,6 +180,65 @@ def test_a_first_line_with_only_the_time_and_date_of_the_run_is_no_change(monkey
     assert not _told(monkeypatch, first, second)
 
 
+_REPORT = """## Supplier folder check, {0}
+
+I looked at every file in the folder "Supplier invoices 2026" and compared it with the list from the last run.
+
+- Invoices in the folder: 54
+- Overdue: 3 (Berrow Foods, Aldgate Linen and Marsh Dairy)
+- Total still to pay: EUR 18,420.50
+- New files since the last run: none
+
+| Supplier | Open | State |
+|---|---|---|
+| Berrow Foods | 3,700 | reminded |
+| Aldgate Linen | 1,100 | not reminded |
+
+Nothing has changed. The three overdue invoices are the same ones as before, and no reminder letter has come in for any of them."""
+_SAME = _REPORT.format("30 December 2026")
+_BERICHT = """# Lieferantenordner, {0}
+
+Ich habe alle Dateien im Ordner mit der Liste vom letzten Lauf verglichen und dabei keine neue Rechnung gefunden.
+
+- Rechnungen im Ordner: 54
+- Davon offen: 18.420,50 EUR
+
+Es hat sich nichts geändert, die drei offenen Rechnungen sind dieselben wie beim letzten Mal, und es kam auch keine Mahnung dazu."""
+_AR = """## فحص مجلد الموردين، {0}
+
+راجعت كل الملفات في مجلد فواتير الموردين وقارنتها بالقائمة من المرة السابقة ولم أجد أي فاتورة جديدة في المجلد هذه المرة.
+
+- عدد الفواتير: ٥٤
+- المبلغ المتبقي: ١٨٤٢٠ جنيه
+
+لم يتغير شيء منذ آخر فحص، والفواتير الثلاث المتأخرة هي نفسها، ولم يصل أي خطاب تذكير بخصوص أي منها."""
+
+
+@pytest.mark.parametrize("first, second", [
+    (_SAME, _REPORT.format("31 December 2026")), (_SAME, _REPORT.format("31 December 2026, 17:43")),
+    (_SAME, _REPORT.format("Thursday, 31 December 2026")), (_BERICHT.format("30. Dezember 2026"), _BERICHT.format("31. Dezember 2026")),
+    (_AR.format("الأربعاء ٣٠ ديسمبر ٢٠٢٦"), _AR.format("الخميس ٣١ ديسمبر ٢٠٢٦")),
+    (_SAME, _SAME.replace("are the same ones as before", "are still the same as before")),                    # other words
+    (_SAME, _SAME.replace("\n- ", "\n* ").replace("54", "**54**")), (_SAME, _SAME.replace("| Berrow Foods |", "|  Berrow Foods  |")),
+    (_SAME, _SAME.replace("- Invoices in the folder: 54\n", "").replace("\n- New", "\n- Invoices in the folder: 54\n- New")),       # rows in another order
+])
+def test_the_same_result_said_a_little_differently_is_no_change(monkeypatch, first, second):
+    """A nine-line report was told every day because its heading had the date, or because one word was another."""
+    assert not _told(monkeypatch, first, second)
+
+
+@pytest.mark.parametrize("was, now", [
+    ("18,420.50", "18,920.50"), ("54", "55"), ("Marsh Dairy", "Marsh Linen"), ("| 3,700 |", "| -3,700 |"), ("18,420.50", "(18,420.50)"),
+    ("| not reminded |", "| reminded |"), ("| 1,100 | not reminded |", "| | not reminded 1,100 |"),
+    ("| Berrow Foods | 3,700 | reminded |\n", ""), ("any of them.", "any of them. The last payment came in on 31 December 2026."),
+    ("Supplier folder check", "Supplier folder check for Cairo"), ("- New files since the last run: none", "- [ ] ask Berrow"),
+])
+def test_one_figure_name_date_or_row_in_a_long_report_is_a_change(monkeypatch, was, now):
+    assert was in _SAME
+    assert _told(monkeypatch, _SAME, _SAME.replace(was, now))
+    assert _told(monkeypatch, _SAME.replace(was, now), _SAME)
+
+
 def test_looking_twice_gives_the_same_answer(monkeypatch):
     assert not _told(monkeypatch, "54 invoices, none overdue.", "54 invoices, none overdue.", twice=True)
     assert _told(monkeypatch, "54 invoices, none overdue.", "54 invoices, one overdue.", twice=True)
