@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -677,6 +678,54 @@ def test_a_whole_turn_that_reads_its_workbook_back(tmp_path, monkeypatch, look):
     told = c.typed("Takings.xlsx", *steps)
     assert (told["_made"], told["_unknown"]) == (["Sheet", "Summary"], [])
     _tidied(c.root / "Takings.xlsx", "Summary")
+
+
+_DRAFT = "wb = load_workbook(SRC)" + ADD
+_AGAIN = "wb = load_workbook('{0}')\nwb.create_sheet('Costs').append(['Rent of the terrace and of the boat house', 400])\nwb.save('{0}')"
+
+
+@pytest.mark.parametrize("book", [plain, libreoffice, chosen_page])
+@pytest.mark.parametrize("steps", [[_DRAFT + "wb.save('{0}')"], [_DRAFT + "out = '{0}'\nwb.save(out)"], [_DRAFT + "wb.save('{0}')\nwb.save('Plan.xlsx')"], [_DRAFT + "wb.save('{0}')", _AGAIN],
+                                   ["shutil.copyfile(SRC, '{0}')\nwith pd.ExcelWriter('{0}', engine='openpyxl', mode='a') as w:\n    pd.DataFrame({'Line': ['Coffee'], 'Takings': [1266]}).to_excel(w, sheet_name='Summary')"]],
+                         ids=["saved", "by a name", "both in one go", "opened again", "pandas"])
+def test_a_draft_saved_outside_the_folder_and_copied_in(tmp_path, monkeypatch, steps, book):
+    """The draft keeps the day of the person's file. What the steps made in it is the turn's all the same, and nothing else is."""
+    c = Chat(tmp_path, monkeypatch)
+    src = c.sent("Plan.xlsx", book())
+    draft = tmp_path / "work" / "Plan.xlsx"
+    draft.parent.mkdir()
+    head = f"SRC = {str(src)!r}\nimport shutil\nimport pandas as pd\nfrom openpyxl import load_workbook\nfrom openpyxl.chart import BarChart, Reference\nfrom openpyxl.styles import Font\n"
+    steps = [head + x.replace("{0}", str(draft)) for x in steps]
+    told = c.typed("Plan.xlsx", *steps, f"import shutil\nshutil.copyfile('{draft}', 'Plan.xlsx')")
+    assert (told["_made"], told["_theirs"]) == (["Summary", "Costs"] if len(steps) > 1 else ["Summary"], ["Plan", "Suppliers"])
+    _same_but(draft, c.root / "Plan.xlsx", {"Summary", "Costs", "the workbook"})
+    assert not openpyxl.load_workbook(draft)["Summary"].page_setup.orientation and openpyxl.load_workbook(c.root / "Plan.xlsx")["Summary"].page_setup.orientation
+
+
+@pytest.mark.parametrize("step", ["wb = load_workbook('{0}')\nwb.create_sheet('Summary')\nwb.save('{1}')", "wb = load_workbook('{1}')\nwb.create_sheet('Summary')\nwb.save('{1}')",
+                                  "wb = load_workbook('{0}')\nprint(wb['Summary'])\nwb.save('{1}')"], ids=["another path", "the name was taken", "not made by a step"])
+def test_a_sheet_of_theirs_outside_the_folder_is_no_draft(tmp_path, step):
+    """Their workbook has a Summary too, and they saved it a moment ago."""
+    hers, t = tmp_path / "hers" / "Plan.xlsx", Turn(tmp_path, Plan=plain())
+    hers.parent.mkdir()
+    wb = _add(_open(plain()))
+    if "{0}" not in step:
+        wb.create_sheet("Summary").append(["Coffee", 1])
+    wb.save(hers)
+    chat = [{"role": "user", "content": "Add a summary"}, {"role": "assistant", "tool_calls": [{"function": {"name": "bash", "arguments": json.dumps(
+        {"command": step.replace("{0}", str(hers)).replace("{1}", str(tmp_path / "x" / "Plan.xlsx" if "{0}" in step else hers))})}}]}]
+    p = t.save("Plan v2.xlsx", wb)
+    assert "Summary" in XO.whose(t.cp, p, named=XO.named(chat), drafts=XO.drafts(chat))[1]
+
+
+def test_a_draft_from_a_file_that_nobody_here_knows_stays_as_it_is(tmp_path):
+    """Their workbook may have had a Summary, which the step would have made only where there was none."""
+    t, draft = Turn(tmp_path), tmp_path / "work" / "Plan.xlsx"
+    draft.parent.mkdir()
+    chat = [{"role": "assistant", "tool_calls": [{"function": {"name": "bash", "arguments": json.dumps({"command": f"wb.create_sheet('Summary')\nwb.save('{draft}')"})}}]}]
+    p = t.save("Plan.xlsx", _add(_open(plain())))
+    shutil.copy(p, draft)
+    assert XO.whose(t.cp, p, named=XO.named(chat), drafts=XO.drafts(chat))[0] == []
 
 
 def test_a_workbook_that_got_another_name_since_is_still_known(tmp_path):
