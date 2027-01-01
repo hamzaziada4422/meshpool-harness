@@ -14,6 +14,7 @@ a memo, a report or a model are doc_md's and the workbook check's; this module a
 from __future__ import annotations
 
 import datetime as dt
+import io
 import re
 from pathlib import Path
 
@@ -467,6 +468,63 @@ def _unfinished(req: str, paras: list[str], tables: list[list[list[str]]]) -> li
     return out
 
 
+_MERGE = re.compile(r'\s*MERGEFIELD\s+(?:"([^"]+)"|(\S+))', re.I)
+_TO_FILL = re.compile(r"\bfill(?:ed)? in\b|\bform\b", re.I)
+
+
+def merge_fields(src) -> tuple[list[str], list[str]]:
+    """(filled, standing): the mail-merge fields in the text and the tables of a Word file. Standing: the place still shows the field's
+    own name as Word writes it («Time»); filled: other words. An empty one is neither, nor is one that only steers another field."""
+    from docx import Document
+    from docx.oxml.ns import qn
+    filled, standing, stack = [], [], []
+
+    def put(code: str, shown: str) -> None:
+        m, shown = _MERGE.match(code), shown.strip()
+        if not m or not shown:
+            return
+        def plain(t): return "".join(c for c in t if c.isalnum()).casefold()
+        bare = shown[0].isalnum() or shown[-1].isalnum()
+        if plain(m[1] or m[2]) in [plain(x) for x in re.findall(r"«([^»]+)»", shown) + ([] if bare else [shown])]:
+            standing.append(shown)
+        elif bare:                                     # another name in the brackets: the place of a field that was renamed, or a title
+            filled.append(shown)
+    for e in Document(src).element.body.iter(qn("w:fldSimple"), qn("w:fldChar"), qn("w:instrText"), qn("w:t")):
+        if e.tag == qn("w:t") and not stack or any(a.tag.endswith("}Fallback") for a in e.iterancestors()):     # a text box stands in the file twice
+            continue
+        kind = e.get(qn("w:fldCharType"))
+        if e.tag == qn("w:fldSimple"):
+            put(e.get(qn("w:instr")) or "", "".join(t.text or "" for t in e.iter(qn("w:t"))))
+        elif kind == "begin":
+            stack.append(["", "", False])
+        elif kind == "separate" and stack:
+            stack[-1][2] = True
+        elif kind == "end" and stack:
+            code, shown, _ = stack.pop()
+            if all(x[2] for x in stack):
+                put(code, shown)
+                if stack:
+                    stack[-1][1] += shown
+        elif stack and e.tag == qn("w:instrText"):
+            stack[-1][0] += e.text or ""
+        elif stack and stack[-1][2] and e.tag == qn("w:t"):
+            stack[-1][1] += e.text or ""
+    return filled, standing
+
+
+def half_filled(path, request: str, was: bytes | None = None) -> list[dict]:
+    """A letter some of whose merge fields were filled in and some not. The file says so itself: a template in which all still stand
+    is left alone. was: what the person's own file held before; it counts only when more fields are filled in now."""
+    req = _own_words(request)
+    if Path(path).suffix.lower() != ".docx" or _TEMPLATE.search(_TO_FILL.sub(" ", req)):
+        return []
+    filled, standing = merge_fields(str(path))
+    if not filled or not standing or was and len(filled) <= len(merge_fields(io.BytesIO(was))[0]):
+        return []
+    return [_fail("placeholder", f"Merge fields still stand unfilled beside others that are filled in: {_some([f"'{x[:40]}'" for x in standing])}. Write "
+                  "the real words where you have them. Leave the others as they are and say in your answer which are still to be filled in.", len(standing))]
+
+
 # ---- totals -----------------------------------------------------------------------------------------------------------
 _TOTAL_ROW = re.compile(r"\s*(?:(?:grand )?total\s*(?:due|cost|costs|amount)?\s*:?|المجموع|الإجمالي|الاجمالي)\s*(?:\([^)]*\))?\s*", re.I)
 _PART_SUM = re.compile(r"\b(?:sub-? ?total|total|net|gross)\b|المجموع|الإجمالي|الاجمالي|الصافي", re.I)
@@ -660,7 +718,7 @@ def check(path, request: str) -> list[dict]:
         return out + [f for f in _unfinished(req, paras, []) if f["rule"] == "asked:placeholder"] + _book_totals(path)
     out += _how_much(req, text) + _language(req, paras, path) + _unfinished(req, paras, tables)
     if ext == ".docx":
-        out += _parts(req, text, _headings(path)) + _wide(path)
+        out += _parts(req, text, _headings(path)) + _wide(path) + half_filled(path, request)
     return out
 
 

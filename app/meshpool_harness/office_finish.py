@@ -321,6 +321,11 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                     out["unchecked"].append("the MD's document checks could not read the file")
         if new and request:
             _asked_for(p, request, light, out)
+        elif ext == ".docx" and was and not out["fails"]:             # a letter filled in where it stood
+            old = was(p)
+            if old is not None:
+                from engines.review.asked_for import half_filled
+                out["fails"] += [_fail(x["rule"], x["message"], n=x["n"]) for x in half_filled(p, request, old)]
     except Exception as e:  # noqa: BLE001 - a gate never breaks the turn; a check that could not run is said
         from meshpool_harness.agent.core import Interrupted
         if isinstance(e, Interrupted):
