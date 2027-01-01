@@ -271,7 +271,8 @@ def _rate(ws, cell, v, like, fmt: str) -> tuple:
     if percent(fmt):
         got = _as_rate(v, others)
         if abs(v) >= 1:
-            return got, Note("read", where, f"holds {shown(_tidy(got * 100))}%", f"since {'the cell shows' if percent(cell.number_format) else 'its row shows'} percentages (given: {shown(v)})")
+            return got, Note("read", where, f"holds {shown(_tidy(got * 100))}%", f"since {'the cell shows' if percent(cell.number_format) else 'its row shows'} percentages (given: {shown(v)})"
+                             + (f". If {shown(v) if got == v else shown(_tidy(v * 100))}% was meant, write it with the %" if abs(v) < 2 else ""))
         seen = [abs(x) for x in others if _num(x) and x]
         if v and seen and abs(v) > 3 * max(seen) and abs(v) / 100 < 3 * max(seen):
             return v, Note("look", where, f"holds {shown(_tidy(v * 100))}%", f"if {shown(v)}% was meant, write \"{shown(v)}%\"")

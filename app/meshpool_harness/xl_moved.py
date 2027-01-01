@@ -495,7 +495,7 @@ def _results(e: _Edit, b: Book, shown: set = frozenset()) -> list[str]:
     if others:
         ends = [] if told else sorted((b.cells[k] for k in others if not b.is_read(k)), key=lambda x: e._order(x.key))[:3]
         out += [f"Moved with it: {'; '.join(_line(b, x, was[x.key], now(x.key)).strip() for x in ends)}"] if ends else []
-        per = Counter(sorted((k[0] for k in others - {x.key for x in ends}), key=list(b.sheets).index))
+        per = Counter(sorted((k[0] for k in others - {x.key for x in ends} if now(k) is not None), key=list(b.sheets).index))
         out += [f"Other figures that moved: {', '.join(f'{n:,} on {s}' for s, n in per.most_common(5))}{f' and {len(per) - 5} more sheets' if len(per) > 5 else ''}"] if per else []
     for (t, ref), ks in grids.items():
         both = [k for k in ks if was.get(k) is not None and now(k) is not None]
@@ -531,6 +531,8 @@ def _line(b: Book, x: Cell, old, new, there: bool = True) -> str:
     text = f"  {_named(b, x)}: "
     if not there:
         return text + f"{figure(_dated(new, x.fmt, epoch), x.fmt)}{f' {unit}' if unit else ''} (new)"
+    if unit and (new is None or figure(new, x.fmt) == figure(None, x.fmt)):
+        unit = ""
     text += f"{figure(_dated(old, x.fmt, epoch), x.fmt)} -> {figure(_dated(new, x.fmt, epoch), x.fmt)}{f' {unit}' if unit else ''}"
     if not number(old) or not number(new):
         return text

@@ -195,7 +195,16 @@ class _Looks:
         font, fill, border, fmt, prot, align, pivot, quote, xf = t
         code = wb._number_formats[fmt - BUILTIN_FORMATS_MAX_SIZE] if fmt >= BUILTIN_FORMATS_MAX_SIZE else builtin_format_code(fmt)
         return (_tree(wb._fonts[font].to_tree("font")), _tree(wb._fills[fill].to_tree()), _tree(wb._borders[border].to_tree("border")), code or "General",
-                _tree(wb._alignments[align].to_tree("alignment")), _tree(wb._protections[prot].to_tree("protection")), wb._named_styles.names[xf] if xf < len(wb._named_styles) else xf, bool(pivot), bool(quote))
+                _set_apart(_tree(wb._alignments[align].to_tree("alignment"))), _set_apart(_tree(wb._protections[prot].to_tree("protection"))), wb._named_styles.names[xf] if xf < len(wb._named_styles) else xf, bool(pivot), bool(quote))
+
+
+_DEFAULTS = {("horizontal", "general"), ("vertical", "bottom"), ("locked", "1"), ("locked", "true"),
+             *((k, v) for k in ("textRotation", "wrapText", "shrinkToFit", "indent", "relativeIndent", "justifyLastLine", "readingOrder", "hidden") for v in ("0", "0.0", "false"))}
+
+
+def _set_apart(tree: tuple) -> tuple:
+    """Where the text stands or whether the cell is locked, without what is so anyway: LibreOffice spells the defaults out, and that is the same look."""
+    return tree[0], tuple((k, v) for k, v in tree[1] if (k, str(v).lower()) not in _DEFAULTS), *tree[2:]
 
 
 def _content(c, epoch):
@@ -753,8 +762,7 @@ class _Styles:
             fmt = max([163, *formats]) + 1
             self._add("numFmts", ("numFmt", (("numFmtId", str(fmt)), ("formatCode", code)), "", ()))
         base = self._base(name)
-        plain = (("alignment", (), "", ()), _tree(type(a._protections[0])().to_tree("protection")))
-        inside = tuple(x for x, none in zip((align, prot), plain, strict=True) if x != none and x[1])
+        inside = tuple(x for x in (align, prot) if x[1])
         attrs = [("numFmtId", fmt), ("fontId", ids[0]), ("fillId", ids[1]), ("borderId", ids[2]), ("xfId", base)]
         attrs += [(n, 1) for n, on in (("quotePrefix", quote), ("pivotButton", pivot), ("applyNumberFormat", fmt), ("applyFont", ids[0]), ("applyFill", ids[1]), ("applyBorder", ids[2]),
                                        ("applyAlignment", any(x[0] == "alignment" for x in inside)), ("applyProtection", any(x[0] == "protection" for x in inside))) if on]

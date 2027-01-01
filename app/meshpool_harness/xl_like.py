@@ -282,11 +282,20 @@ class _Find:
 
     def label(self, cell) -> str:
         x = self.b.cells.get(self.was.get(id(cell)))
+        if x is not None and (own := self._single(cell)):
+            return own
         if x is None:
             t, r, c = self.was.get(id(cell), ("", 0, 0))
             g = self.lines.get((t, "row"))
             return next((g.text(r, k).strip()[:60] for k in range(c - 1, 0, -1) if g.text(r, k)), "") if g is not None else ""
         return self.b.name(x)[:60]
+
+    def _single(self, cell) -> str:
+        """The name of a figure that stands alone beside it, under a table whose headings aren't its own."""
+        t, r, c = self.was.get(id(cell), ("", 0, 0))
+        g = self.lines.get((t, "row"))
+        row = {k: v for k, v in g.by.get(r, {}).items() if k != c - 1} if g is not None else {}
+        return g.text(r, c - 1).strip()[:60] if list(row) == [c] else ""
 
     def say(self, cells) -> str:
         """Inputs!B4 (Growth), Model!B4:D4."""
@@ -1308,7 +1317,7 @@ class _Put(_Find):
         for n in (a, b):
             if id(n) not in read:
                 read[id(n)] = self.reads(n, host, row)
-        (x, s, xs), (y, t, ys) = read[id(a)], read[id(b)]
+        (x, s, xs), (y, t, _) = read[id(a)], read[id(b)]
         return x and not s and not xs and bool(t) and not y
 
     def _adds(self, text: str, host: str, row: int) -> None:
@@ -2575,7 +2584,7 @@ class _Like(_Terms):
         at = {(c.parent.title, c.row, c.column): c for c in cells}
         def tall(c):                                                                 # noqa: E306 - one under the other, each on a line of its own name: the column's name says it
             near = [at.get((c.parent.title, c.row + d, c.column)) for d in (-1, 1)]
-            return any(x is not None and called(x, False) != called(c, False) for x in near) and bool(self.over(self.new_cells.get(id(c)) or c))
+            return any(x is not None and called(x, False) != called(c, False) for x in near) and bool(self.over(self.new_cells.get(id(c)) or c)) and not self._single(self.new_cells.get(id(c)) or c)
         ps = _spans([(c, called(c, tall(c))) for c in cells])
         return ", ".join(ps[:14]) + (f" and {len(ps) - 14} more" if len(ps) > 14 else "")
 
@@ -2607,7 +2616,7 @@ class _Like(_Terms):
                 continue
             v = now[i]
             if is_error(v) and not is_error(was):
-                raise Refused(f"{cell.parent.title}!{cell.coordinate}{self._called(cell)} would show {v}" + ("" if filled else f" until the figures of {self.name} are there. Give them in `inputs`, "
+                raise Refused(f"{cell.parent.title}!{cell.coordinate}{self._called(cell)} would show {v}{self._for_want_of(cell)}" + ("" if filled else f" until the figures of {self.name} are there. Give them in `inputs`, "
                               f"each with the cell where {self.like} has that figure"))
             if not filled and not self.same(was, v) and not self._ours(cell):
                 self.off.append((cell, was, v))
@@ -2624,6 +2633,20 @@ class _Like(_Terms):
                 cell = self.first[i]
                 raise Refused(f"the check {cell.parent.title}!{cell.coordinate}{self._called(cell)} would fail" + (" with the figures given" if filled else ""))
         self.blind = blind
+
+    def _for_want_of(self, cell, deep: int = 0) -> str:
+        """The empty cells a formula reads, itself or through the new one's, which is why it can't be worked out."""
+        text, out = _raw(cell.value), []
+        for *_, ref in self.scan(text, cell.parent.title, cell.row) if R._is_formula(text) else ():
+            home = next((w for w in self.wb.worksheets if isinstance(ref, Ref) and w.title.casefold() == ref.sheet.casefold()), None)
+            at = _box(ref) if home is not None else (0, 0, 1, 1)
+            if at[:2] == at[2:] and getattr(home._cells.get(at[:2]), "value", None) in (None, ""):
+                out.append(f"{home.title}!{R.name_of('col', at[1])}{at[0]}")
+            elif deep < 4:
+                for c in [self.first[i] for i in self.new_cells if is_error(self.now.get(i))]:
+                    if c is not cell and c.parent is home and at[0] <= c.row <= at[2] and at[1] <= c.column <= at[3] and (why := self._for_want_of(c, deep + 1)):
+                        return f"{why}, where {self.like} has a figure of its own"
+        return f", because {', '.join(dict.fromkeys(out))} {'is' if len(set(out)) == 1 else 'are'} empty" if out else ""
 
     def new_lines(self) -> list:
         """The new one's cells that are worked out."""
@@ -2745,5 +2768,5 @@ def add(wb, step: dict) -> list[str]:
     if figures:
         run.check(main, held, True)
         if first:
-            run.told.append("a result counts or averages the lines or needs every figure, so what was there before could only be compared with the new figures in")
+            run.told.append("averages and counts changed because there is one more line")
     return run.said(main)

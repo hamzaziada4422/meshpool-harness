@@ -3500,7 +3500,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     out, kept_original = _free(p.with_name(f"{p.stem} (edited){ext}")), True
                     part = _part_of(out)
                 elif out == p:
-                    done.append(f"the file was written anew as a whole, because {carried.why}: its cells, looks and plain charts are kept, but not every setting of a chart")
+                    done.append(f"the file was written anew as a whole, because {carried.why}: its cells, looks and plain charts are kept, but not every setting of a chart and not the properties somebody gave the file")
                 wb.save(str(part))
         elif ext == ".pdf":
             from meshpool_harness.agent import pdf_form

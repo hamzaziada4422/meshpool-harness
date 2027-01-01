@@ -1224,7 +1224,11 @@ class Roll:
     def label(self, cell) -> str:
         """The name of a cell's row (or column), as the book read it."""
         x = self.b.cells.get((cell.parent.title, cell.row, cell.column))
-        return self.b.name(x)[:60] if x is not None else ""
+        name = self.b.name(x)[:60] if x is not None else ""
+        if name and not re.search(r"[^\W\d_]", name):                                # a figure kept as text, "11.900,00", is nobody's name
+            row = self.b.by_sheet[x.sheet].get(x.r, {})
+            name = next((y.v.strip()[:60] for _, y in sorted(row.items()) if y.c < x.c and isinstance(y.v, str) and re.search(r"[^\W\d_]", y.v)), name)
+        return name
 
     def say(self, cell, name: str = "") -> str:
         return f"{cell.parent.title}!{cell.coordinate}" + (f" ({name})" if name else "")
@@ -1514,7 +1518,7 @@ class Roll:
             text = _raw(cell.value)
             new = text_of(act_on(pieces(text, cell.parent.title), do, active)) if do else text
             if n and "end" in do.values() or "add" in do.values():
-                new = self._counted(new, n)
+                new = self._counted(new, n, self.say(cell, name))
             if new != text:
                 _put(cell, new)
             if n and not tied and ("end" in do.values() or "add" in do.values()):
@@ -1769,11 +1773,11 @@ class Roll:
                     _put(c, text_of(ps))
                     self.ranges[id(c)] = (c, self.label(c))
 
-    def _counted(self, text: str, n: int) -> str:
+    def _counted(self, text: str, n: int, where: str) -> str:
         """=SUM(B7:D7)/3 divides by the number of periods it adds up."""
         new = re.sub(rf"(?<=\))(\s*/\s*){n}(?![\d.])", rf"\g<1>{n + 1}", text)
         if new != text:
-            self.told.append(f"a sum over the periods was divided by {n}, typed, and is divided by {n + 1} now")
+            self.told.append(f"{where} divided a sum over the periods by {n}, typed, and divides it by {n + 1} now")
         return new
 
     def _names(self, named: list, active: list) -> None:
@@ -1866,6 +1870,14 @@ class Roll:
         for m in list(ws.merged_cells.ranges):
             lo, hi, x = (m.min_col, m.max_col, m.min_row) if ln.axis == "col" else (m.min_row, m.max_row, m.min_col)
             if hi != old or lo == hi or x > max(ln.kinds):
+                continue
+            if len(ln.offs) > 1 and lo >= old - ln.offs[-1] + ln.offs[0]:
+                for c in ln.plan.values():            # May over its own actual, budget and variance: the new period gets a heading of its own, as wide
+                    a, z = lo - old + ln.offs[-1] + c.pos, c.pos + ln.offs[-1]
+                    box = (m.min_row, a, m.max_row, z) if ln.axis == "col" else (a, m.min_col, z, m.max_col)
+                    inside = [ws._cells.get((i, j)) for i in range(box[0], box[2] + 1) for j in range(box[1], box[3] + 1)]
+                    if all(getattr(y, "value", None) is None and type(y).__name__ != "MergedCell" for y in inside[1:]):
+                        ws.merge_cells(start_row=box[0], start_column=box[1], end_row=box[2], end_column=box[3])
                 continue
             head = P.read(getattr(ws._cells.get((m.min_row, m.min_col)), "value", None))
             if head is not None and x < min(ln.heads) and any(c.at.end > head.end for c in ln.plan.values()):
@@ -3325,6 +3337,9 @@ def roll(wb, step: dict) -> list[str]:
         run.look(keys, step)
         main = max(run.group, key=lambda ln: len(ln.cols), default=main)
         if not run.group or max(ln.end for ln in run.group) != end:
+            if any(len(ln.offs) > 1 or ln.twins > 1 for ln in (main, *run.group)):
+                raise Refused(f"{main.title} has several columns for each period, such as actual, budget and variance, and a new period can't be told from what stands behind the last one. "
+                              "Put in the new columns with insert_columns and fill them from the period before")
             raise Refused(f"the headings of {main.title} don't read as one timeline any more with the new period in it, so nothing was changed")
         if run.rooted(gaps) | run.powers(n):
             run.refresh()
