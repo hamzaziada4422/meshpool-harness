@@ -187,3 +187,16 @@ def test_an_address_in_a_table_cell_takes_its_link_along(tmp_path):
     told, _ = O.edit_office_file(str(tmp_path / "a.docx"), [{"op": "set_table_cell", "table": 1, "row": 2, "column": 2, "text": "mona@nile.example"}], in_place=True)
     p = docx.Document(tmp_path / "a.docx").tables[0].rows[1].cells[1].paragraphs[0]
     assert [(h.text, h.address) for h in p.hyperlinks] == [("mona@nile.example", "mailto:mona@nile.example")] and "goes to mailto:mona@nile.example now" in told
+
+
+def test_a_slide_link_that_leads_nowhere_stops_no_edit(tmp_path):
+    s = Presentation()
+    p = s.slides.add_slide(s.slide_layouts[6]).shapes.add_textbox(0, 0, 5000000, 900000).text_frame.paragraphs[0]
+    for x in ALI[:2]:
+        p.add_run().text = x
+    p.runs[1].hyperlink.address = ALI[2]
+    p.runs[1]._r.rPr.hlinkClick.set(qn("r:id"), "rId99")
+    s.save(tmp_path / "a.pptx")
+    step = {"op": "replace_text", "find": ALI[0] + ALI[1], "replace": "Write to mona@nile.example"}
+    told, bad = O.edit_office_file(str(tmp_path / "a.pptx"), [step], in_place=True)
+    assert not bad and "1 place(s)" in told, told

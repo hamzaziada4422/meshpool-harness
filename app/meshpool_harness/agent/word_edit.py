@@ -94,7 +94,7 @@ def _slide_put(pp, a: int, b: int, new: str, links: list | None = None) -> None:
     looks, pos, shown = [], 0, []                          # shown: [where a link goes, what it shows, its runs]
     for r in pp.runs if getattr(pp, "part", None) is not None else ():
         rid = getattr(getattr(r._r.rPr, "hlinkClick", None), "rId", None)
-        goes = r.hyperlink.address if rid else None
+        goes = r.hyperlink.address if rid and rid in pp.part.rels else None
         if goes and shown and shown[-1][0] == goes:
             shown[-1][2].append(r)
         else:
