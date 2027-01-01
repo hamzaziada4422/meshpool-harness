@@ -90,7 +90,7 @@ def points(path, rules: list | None = None, seconds: float | None = None, errors
     `errors` is filled with the error values, for a gate whose own rules tell too much of them: "told" (the findings), "unknown" (functions that this LibreOffice
     doesn't have, though the file is right) and "bare" (one lacks its prefix)."""
     seen = shake.examine(str(path), seconds=seconds)
-    if not seen.formulas or seen.wb is None:
+    if seen.wb is None:
         return seen.found, seen.note, []
     out: dict = {"file": Path(path).name, "not_checked": [], "follows": []}
     one = _Audit(Path(path), seen, out, rules)
@@ -160,8 +160,8 @@ class _Audit:
 
     def look(self) -> None:
         self.values()
-        if self.b is not None:
-            for part in (self.errors, self.rules, self.plugs, self.whole_shares, self.proved, self.follow):
+        if self.b is not None or not self.seen.formulas:
+            for part in (self.errors, self.rules, self.plugs, self.cells_as_text, self.whole_shares, self.proved, self.follow) if self.b is not None else (self.cells_as_text,):
                 n = list(self.found)
                 try:
                     part()
@@ -228,7 +228,7 @@ class _Audit:
     # ---- findings of the audit itself
     def say(self, rule: str, kind: str, cells: list, said: str, why: str, should: str, level: str = "fault", hit: list = (), unknown: str = "") -> None:
         """A finding in the form of logic.say. `hit`: the main results that show nothing usable because of it."""
-        x = self.b.cells.get(cells[0]) if cells and isinstance(cells[0], tuple) else None
+        x = self.b.cells.get(cells[0]) if self.b is not None and cells and isinstance(cells[0], tuple) else None
         cells = list(dict.fromkeys(cells))
         names = [self._at(k) for k in cells]
         where = names[0] if names else ""
@@ -502,6 +502,15 @@ class _Audit:
             out[x.key] = shake.is_gap(b, x) and bool(x.sheet in judged or shake.meant_nil(b, x) or W._has(b.name(x), _EVEN) or any(abs(y.v) <= 0.011 for y in line))
         return out
 
+    def cells_as_text(self) -> None:
+        """A column of Valuation!$B$4 as text under a heading that doesn't say whether the cells are listed or their figures belong there."""
+        unsure: dict = {}
+        XC.text_refs(self.seen.wb, unsure)
+        for sh, at in unsure.items():
+            first = self.seen.wb[sh].cell(*at[0]).value
+            self.say("text_reference", "reference that stands as text", [(sh, r, c) for r, c in at], f"{'it holds' if len(at) == 1 else f'it and {len(at) - 1} more hold'} the name of a cell as text, '{first}'", "The reader sees those words and no figure",
+                     "Is it a list of cells, or do the figures belong there?", "question", unknown="a question, so nothing was changed")
+
     def plugs(self) -> None:
         if self.none:
             return
@@ -629,7 +638,7 @@ def _only_asks(f: dict) -> None:
     f.update(fix=None, effect=None, effect_why="")
 
 
-_PARTS = {"errors": "error values", "rules": "circles, balances and checks", "plugs": "lines typed to make a total fit", "whole_shares": "percentages behind an error", "proved": "what makes a check fail", "follow": "what follows from what"}
+_PARTS = {"errors": "error values", "rules": "circles, balances and checks", "plugs": "lines typed to make a total fit", "cells_as_text": "references that stand as text", "whole_shares": "percentages behind an error", "proved": "what makes a check fail", "follow": "what follows from what"}
 
 
 _ROOM = W._phrases("headroom|cushion|surplus|above|below|over|under|margin|spare|left|marge|excedent|فائض|هامش")

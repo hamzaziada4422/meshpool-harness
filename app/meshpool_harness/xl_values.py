@@ -409,7 +409,7 @@ _TYPE = re.compile(r'\st="([^"]*)"')
 
 
 def _shared_strings(z: zipfile.ZipFile) -> list[str]:
-    from xml.sax.saxutils import unescape
+    from html import unescape                      # openpyxl writes Arabic as &#1575;
     try:
         xml = z.read("xl/sharedStrings.xml").decode("utf-8", "replace")
     except KeyError:
@@ -418,7 +418,7 @@ def _shared_strings(z: zipfile.ZipFile) -> list[str]:
 
 
 def _cell_text(attrs: str, inner: str | None, shared: list[str]):
-    from xml.sax.saxutils import unescape
+    from html import unescape                      # openpyxl writes Arabic as &#1575;
     t = _TYPE.search(attrs or "")
     kind = t.group(1) if t else ""
     if inner is None or "<f" in inner:

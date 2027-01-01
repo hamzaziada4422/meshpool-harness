@@ -555,6 +555,15 @@ def _amounts(ws, row: int, c: int) -> bool:
     return any(W.period(v) or isinstance(v, str) and W.money_unit(v) for v in above)
 
 
+def _adds_up(vals, sheet: str, rows: dict, L: str) -> bool:
+    """Liabilities and equity are their total in this column, so its figures are amounts whatever its heading says ("Opening", "Closing"). Three numbers of
+    pages or notes don't add up, and below 100 they might by chance."""
+    if not {"liabilities", "equity", "liab_equity"} <= rows.keys():
+        return False
+    a, c, both = (vals.get(sheet, f"{L}{rows[k]}") for k in ("liabilities", "equity", "liab_equity"))
+    return all(_num(x) for x in (a, c, both)) and both >= 100 and a > 0 and abs(a + c - both) <= 1e-7 * both
+
+
 def _reads_rows(formula, rows) -> bool:
     """A formula that reads one of these rows of its own sheet (a reference without a sheet name)."""
     f = str(formula or "")
@@ -580,8 +589,11 @@ def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
         rows = _bs_rows(ws, B)
         if "assets" not in rows or not ({"liab_equity"} <= rows.keys() or {"liabilities", "equity"} <= rows.keys()):
             continue
-        for c in _period_cols(ws, rows["assets"]):
+        cols = _period_cols(ws, rows["assets"])
+        for c in range(2, _mc(ws) + 1):
             L = get_column_letter(c)
+            if c not in cols and not _adds_up(vals, ws.title, rows, L):
+                continue
             a = vals.get(ws.title, f"{L}{rows['assets']}")
             if "liab_equity" in rows:
                 le = vals.get(ws.title, f"{L}{rows['liab_equity']}")

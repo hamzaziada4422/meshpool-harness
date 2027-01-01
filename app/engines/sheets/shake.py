@@ -678,10 +678,8 @@ def is_gap(b: Book, x: Cell) -> bool:
 
 
 def meant_nil(b: Book, x: Cell) -> bool:
-    """The table is one of checks by the heading over the names of its rows, or a formula tests the cell itself, and nothing beside it, against 0 or a tolerance."""
-    if any(c < x.c and (h := b.header(x.sheet, x.r, c)) is not None and W._has(h.text, W.CHECK) for c, _ in b._line(x.sheet, x.r)[0]):
-        return True
-
+    """A formula tests the cell itself, and nothing beside it, against 0 or a tolerance. The words over the names of the rows say nothing: a check line on top
+    ("Check: cash against the bank") was taken for the heading of every result under it (1 Jan 2027: cash less loan was told as a check that fails)."""
     def reads(tree) -> list:
         return [m[1] == x.sheet and m[2] <= x.r <= m[4] and m[3] <= x.c <= m[5] for m in walk(tree) if m[0] == "r"]
     for y in b.readers(x.key):
