@@ -1381,6 +1381,22 @@ def record(model: str, raw_usage: dict | None, *, base: str = "", source: str | 
     return rec
 
 
+def failed_why(e: BaseException) -> str:
+    """What the usage list keeps about a failed request: its status and the service's own error code. Never the words of
+    the error: a service can repeat the request in them, with a part of the chat or the key."""
+    said = str(e)
+    m = re.search(r"\bHTTP (\d{1,3})\b", said[:40])
+    body = getattr(e, "body", None)
+    if body is None and "{" in said:                     # the agent's own requests: the reply stands in the text
+        with contextlib.suppress(ValueError):            # a long one is cut off there: the status alone
+            body = json.JSONDecoder().raw_decode(said, said.index("{"))[0]
+    err = body.get("error") if isinstance(body, dict) else None
+    code = (err.get("code") or err.get("type")) if isinstance(err, dict) else None
+    if not (isinstance(code, str) and re.fullmatch(r"[A-Za-z][A-Za-z_.]{1,39}", code)):
+        code = ""
+    return " ".join(x for x in (f"HTTP {m[1]}" if m else type(e).__name__, code) if x)
+
+
 def record_failed(model: str, *, base: str = "", source: str | None = None, task=None,
                   reservation: Reservation | None = None, why: str = "") -> dict:
     """Account a request that went out and got no usable reply (a timeout, a 429, a 5xx, a dropped stream). Whether the

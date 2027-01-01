@@ -247,6 +247,22 @@ def test_er07_key_echoed_in_an_error_body_is_hidden(env, srv, monkeypatch):
     assert "bad header" in text
 
 
+@pytest.mark.parametrize("code, error, kept", [
+    (400, {"message": "%s", "code": "invalid_value"}, "HTTP 400 invalid_value"),
+    (400, {"message": "%s", "type": "invalid_request_error", "code": None}, "HTTP 400 invalid_request_error"),
+    (422, {"message": "%s", "code": "%s"}, "HTTP 422"),
+])
+def test_the_usage_list_keeps_no_words_of_a_refusal(env, srv, monkeypatch, code, error, kept):
+    """A service can repeat the request in its error. The first 120 characters of it stood in the usage files."""
+    from meshpool_harness.core import usage as U
+    echo = f"pay Sara {KEY}"
+    s = srv(body(code, json.dumps({"error": {k: v and v.replace("%s", echo) for k, v in error.items()}})))
+    turn(env, s.base, monkeypatch)
+    U.flush()
+    rows = [r for r in U.read_records() if r.get("failed")]
+    assert rows and {r["why"] for r in rows} == {kept}
+
+
 # ---------- ER-08: a proxy that wants a sign-in ------------------------------------------------------------------
 
 def test_er08_proxy_sign_in_is_named(env, srv, monkeypatch):
