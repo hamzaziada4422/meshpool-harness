@@ -708,6 +708,22 @@ def test_a_version_that_ended_the_entry_before_it_was_put_back_is_known_too(monk
     assert len(launched) == 1 and AU.begin_apply()["ok"] and len(launched) == 2
 
 
+def test_a_result_that_comes_after_the_same_version_was_downloaded_again_counts_too(monkeypatch, tmp_path):
+    """The old app is back and has the version ready again before the helper wrote that it did not start."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    with monkeypatch.context() as m:
+        m.setattr(AU.MH, "__version__", "0.2.0")
+        _started_again()
+    _started_again()
+    AU.tick()
+    assert AU._ST["state"] == "ready" and not AU._ST["install_failures"]
+    (AU.udir() / "result.json").write_text(json.dumps({"ok": False, "message": "the old one was put back", "rolled_back": True,
+                                                       "sha256": state["sha"]}), encoding="utf-8")
+    AU.on_quit()
+    assert len(launched) == 1 and AU.begin_apply()["ok"] and len(launched) == 2
+
+
 def test_a_press_on_the_button_during_a_check_keeps_the_files(monkeypatch, tmp_path):
     _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
     AU._note(put_back={state["sha"]: "the old one was put back"})
@@ -824,6 +840,27 @@ def test_an_older_check_does_not_remove_a_newer_update(monkeypatch, tmp_path):
         return {"Meshpool.dmg": state["sha"]}
     monkeypatch.setattr(U, "_sums", sums)
     AU.tick()
+    assert AU._ST["state"] == "ready" and AU._ST["tag"] == "v0.3.0" and Path(AU._ST["staged"]).exists()
+
+
+def test_a_slower_check_keeps_the_newer_update_of_a_faster_one(monkeypatch, tmp_path):
+    """It had just removed the files of the version that waited when another check had the next version ready."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    AU._note(put_back={state["sha"]: "the old one was put back"})
+    state["payload"] = b"replacement dmg bytes"
+    state["sha"] = hashlib.sha256(state["payload"]).hexdigest()
+    real, offer = AU._failed_may_wait, []
+
+    def another_check(v, manual):
+        if not offer:
+            offer.append(v["tag"])
+            state["tags"], state["newest"] = ["v0.2.0", "v0.3.0"], "v0.3.0"
+            AU.tick()
+            assert AU._ST["state"] == "ready" and AU._ST["tag"] == "v0.3.0"
+        return real(v, manual)
+    monkeypatch.setattr(AU, "_failed_may_wait", another_check)
+    AU.tick()
+    assert offer == ["v0.2.0"]
     assert AU._ST["state"] == "ready" and AU._ST["tag"] == "v0.3.0" and Path(AU._ST["staged"]).exists()
 
 

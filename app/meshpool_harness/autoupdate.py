@@ -1019,8 +1019,8 @@ if [ "$REOPEN" != 1 ]; then
   # Nobody waits for a window now, so the app is not opened. All the same it has to start in its place.
   rm -rf "$STAGE"
   rc=0; starts || rc=$?
-  # somebody opened the new app meanwhile: it is not taken away while it runs, or once it ran and removed the old copy
-  if [ "$rc" = 1 ] && {{ [ ! -d "$BAK" ] || [ -n "$(pgrep -f "$OLD_PAT" 2>/dev/null || true)" ]; }}; then rc=3; fi
+  # somebody opened the new app meanwhile (not a program that only names it, such as a virus scanner): it is not taken away while it runs, or once it ran and removed the old copy
+  if [ "$rc" = 1 ] && {{ [ ! -d "$BAK" ] || [ -n "$(pgrep -f "^$OLD_PAT" 2>/dev/null || true)" ]; }}; then rc=3; fi
   if [ "$rc" = 1 ]; then
     say "new app does not start; rolling back to the old one"
     if rollback_files; then
@@ -1211,7 +1211,8 @@ def pipeline(v: dict, download: bool = True, manual: bool = False) -> None:
         if st.get("state") == "installing":
             return
         if st.get("state") == "ready":
-            if st.get("tag") == tag and _intact(st):
+            newer = not manual and U._key(st.get("tag") or "") > U._key(tag)      # another check was faster
+            if (st.get("tag") == tag or newer) and _intact(st):
                 return
             _drop(st)                                   # superseded, or its files are gone
         _pipeline(v, download, manual, ctx)
@@ -1602,7 +1603,7 @@ def on_quit() -> None:
         s = _ready()
         if not s or not settings()["install_on_quit"]:
             return
-        if int(s.get("install_failures") or 0) or s.get("manual"):
+        if int(s.get("install_failures") or 0) or s.get("manual") or _did_not_start(s.get("sha256")):
             return
         if not _intact(s):
             _drop(s)

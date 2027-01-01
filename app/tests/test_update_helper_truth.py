@@ -370,9 +370,22 @@ def test_the_check_at_quit_uses_a_data_folder_of_its_own(monkeypatch, tmp_path):
     assert not Path(home).parent.exists()                             # and nothing of it stays
 
 
+def _running(tmp_path, before):
+    """pgrep -f, with one program running: before, and then the path of the app's program."""
+    line = shlex.quote(f"{before}{tmp_path}/Applications/Meshpool.app/Contents/MacOS/Meshpool")
+    return f'for p; do :; done; printf "%s\\n" {line} | grep -qE -- "$p" && echo 4242'
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
+def test_a_program_that_only_names_the_app_does_not_keep_one_that_does_not_start(monkeypatch, tmp_path):
+    r, apps, old, res, _, _ = _quit(monkeypatch, tmp_path, "exit 1", pgrep_body=_running(tmp_path, "/usr/bin/scan "))
+    assert r.returncode == 6 and res["rolled_back"] is True
+    assert (old / "v").read_text(encoding="utf-8") == "old"
+
+
 @pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
 def test_a_new_app_that_somebody_opened_meanwhile_is_not_taken_away(monkeypatch, tmp_path):
-    r, apps, old, res, _, _ = _quit(monkeypatch, tmp_path, "exit 1", pgrep_body="echo 4242")
+    r, apps, old, res, _, _ = _quit(monkeypatch, tmp_path, "exit 1", pgrep_body=_running(tmp_path, ""))
     assert r.returncode == 0 and res["ok"] is True
     assert (old / "v").read_text(encoding="utf-8") == "new"
     assert (apps / "Meshpool.app.previous" / "v").read_text(encoding="utf-8") == "old"
