@@ -13,7 +13,7 @@ from meshpool_harness.xl_counts import Counts
 from meshpool_harness.xl_like import Node, _walk, tree
 
 STEPS = frozenset(("add_row", "insert_rows", "insert_columns", "add_like"))
-_MAY = re.compile(r"[/*]\s*\(?\s*\d|\d\s*%?\s*\*")
+_MAY = re.compile(r"[/*]\s*\(?\s*\.?\d|(?<![\w$.])(?:\d+\.?\d*|\.\d+)\s*%?\s*\*")                # the 2 of B2*C2 is no number of its own
 # a formula that takes lines together and does nothing else with them: =(SUM(#)+#)/4, =AVERAGE(#,#), =ROUND(SUM(#),1)
 _ADDS = re.compile(r"=-?(?:[+(,;)\s#]|(?:SUM|AVERAGE|MAX|MIN|MEDIAN|COUNTA?|ROUND)(?=\()|SUBTOTAL\(\s*\d+(?=\s*[,;])|[/*]\s*[\d.]+%?|/\s*(?=COUNT)|(?<=[,;])\s*\d+(?=\s*\)))+", re.I)
 _UNITS = frozenset((7, 12, 24, 52, 60, 100, 360, 365, 366))                    # months, weeks, days: they don't count lines by themselves
@@ -24,9 +24,17 @@ class Shares:
     def __init__(self, wb):
         self.wb, self.was = wb, {}
         self.had = {id(c): (c, getattr(c.value, "text", c.value)) for ws in wb.worksheets for c in ws._cells.values() if getattr(c, "value", None) is not None}
+        self._as_it_stands()
         for ws, c, text in _formulas(wb):
             if (got := self._read(ws, c, text)) is not None:
                 self.was[id(c)] = (c, _shape(text), got, [[self._lines(x[2], axis) for axis in (0, 1)] for x in got])
+
+    def _as_it_stands(self) -> None:
+        """The sheets, names and tables, read once for all formulas and again after the steps: in 100,000 of them that is half a minute."""
+        self.sheets = {}
+        for ws in self.wb.worksheets:
+            self.sheets.setdefault(ws.title.casefold(), ws)
+        self.counts = Counts(self.wb, self.wb.worksheets[0], R.Map("row", 1, 1)) if self.sheets else None
 
     # ------------------------------------------------------------------ what stands there
     def _read(self, ws, c, text: str) -> list | None:
@@ -60,7 +68,7 @@ class Shares:
             areas = [a for t in k.kids for a in self._sum(t, ws, c)[0] or [self._area(str(t), ws, c)] if a]
             return (areas, False) if any(a[1] != a[3] or a[2] != a[4] for a in areas) else ([], False)
         if k.kind == "leaf" and not deep and (at := self._area(str(k), ws, c)) is not None and at[1:3] == at[3:]:
-            home = next((w for w in self.wb.worksheets if R._same(w.title, at[0])), None)
+            home = self.sheets.get(str(at[0]).casefold())
             cell = home._cells.get(at[1:3]) if home is not None else None
             text = _text(cell)
             node = tree(text) if text else None
@@ -70,7 +78,7 @@ class Shares:
 
     def _area(self, text: str, ws, c):
         """(sheet, first row, first column, last row, last column)"""
-        a = Counts(self.wb, ws, R.Map("row", 1, 1))._area(text, ws.title, c) if text.strip() else None
+        a = self.counts._area(text, ws.title, c) if text.strip() else None
         return (a[0], a[1], a[3], a[2], a[4]) if a else None
 
     def _lines(self, areas: list, axis: int) -> tuple:
@@ -78,7 +86,7 @@ class Shares:
         long, full = 0, set()
         light = getattr(getattr(self.wb, "_light", None), "extra", None) or {}
         for sheet, r0, c0, r1, c1 in areas:
-            ws = next((w for w in self.wb.worksheets if R._same(w.title, sheet)), None)
+            ws = self.sheets.get(str(sheet).casefold())
             long += (c1 - c0 if axis else r1 - r0) + 1
             if ws is None or ws.title in light:
                 full = None
@@ -95,6 +103,7 @@ class Shares:
     def settle(self, told: str = "") -> list[str]:
         """Names every typed number whose sum has more lines now. told: the reply so far, which may name a cell already."""
         asked, out = {}, []
+        self._as_it_stands()
         for ws, c, text in _formulas(self.wb):
             old = self.was.get(id(c))
             if old is None or old[0] is not c or _shape(text) != old[1]:

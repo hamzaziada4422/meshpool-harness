@@ -45,6 +45,7 @@ def test_two_lines_and_a_word_for_an_average(steps, label):
     ("Half of it", "=SUM(M!B2:B3)/2", TWO, "S!B1 divides by a typed 2"),
     ("Average", "=SUM(M!B2:B4)/2", LIST, "S!B1 divides by a typed 2, and its sum has one more line now. It had 3, so that wasn't their number"),
     ("Average growth", "=SUM(M!B2:B3)*0.5", TWO, "S!B1 multiplies by a typed 0.5"), ("Growth", "=50%*SUM(M!B2:B4)", LIST, "S!B1 multiplies by a typed 50%"),
+    ("Average growth", "=SUM(M!B2:B3)*.5", TWO, "S!B1 multiplies by a typed .5"), ("Average growth", "=.5*SUM(M!B2:B3)", TWO, "S!B1 multiplies by a typed .5"),
 ])
 def test_what_cannot_be_told_stays_and_is_named(steps, label, formula, rows, hear):
     said, f, _ = put(label, formula, steps, rows)
@@ -136,3 +137,14 @@ def test_what_has_nothing_missing_is_not_named(steps):
 def test_a_part_of_a_list_is_not_named():
     said, _, _ = put("Online and export", "=M!B3+M!B4", [{"op": "insert_rows", "sheet": "M", "row": 5}, {"op": "set_range", "sheet": "M", "start": "A5", "values": [["Wholesale", 60]]}], FOUR)
     assert "S!B1" not in said, said
+
+
+def test_a_long_list_reads_the_sheets_names_and_tables_once_and_not_for_each_formula(monkeypatch):
+    """1 million cells, 100,000 formulas: a new column took 50 seconds, and 30 of them went into this."""
+    from meshpool_harness import xl_shares as X
+    made, read = [], []
+    monkeypatch.setattr(X, "Counts", lambda *a, _was=X.Counts: made.append(1) or _was(*a))
+    monkeypatch.setattr(X, "tree", lambda t, _was=X.tree: read.append(t) or _was(t))
+    rows = [["Item", "Units", "Price", "Each", "Half"], *([f"Item {r}", 2, 3, f"=(B{r}*C{r}-1)*$C$2", f"=SUM(B{r}:C{r})/2"] for r in range(2, 60))]
+    said, _, _ = put("All", "=SUM(M!D2:D59)", [{"op": "insert_rows", "sheet": "M", "row": 70}], rows)
+    assert len(made) <= 2 and not [t for t in read if "$C$2" in t] and any("/2" in t for t in read), (len(made), said)
