@@ -239,7 +239,9 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
     """Write cells [{"ref": "B4", "value": 1200 | "=B3*1.1" | "text", "role"?: input|formula|link|label,
     "format"?: usd|pct|num|x|int|... or an Excel format}] on a sheet (made when missing; the workbook too). A typed
     number is an input (blue on light yellow), a formula black, a formula that reads another sheet a link (green):
-    the sheets engine's colours, which the X10 rule checks. A formula is written as a formula, never its result."""
+    the sheets engine's colours, which the X10 rule checks. That is for sheets made here. On any other a cell keeps its
+    font, fill, borders, alignment and number format (but for a "format" given), an empty one without a look takes that
+    of its neighbour (XE.like_neighbour), and "kept" is in the answer. A formula is written as a formula, never its result."""
     from openpyxl import Workbook
     from openpyxl.utils.cell import coordinate_to_tuple
     from engines.sheets.builder import CALC_FONT, INPUT_FILL, INPUT_FONT, LINK_FONT, fmt_code
@@ -253,8 +255,10 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
         getattr(c, "value", None) is not None for c in wb[str(sheet)]._cells.values())        # or an empty one
     ws = wb[str(sheet)] if str(sheet) in wb.sheetnames else wb.create_sheet(str(sheet))
     heads, fitted, notes = XE.table_heads(wb), None if new else XE.fitted(ws), []
-    if new and there and (ws.column_dimensions or ws.page_setup.orientation or getattr(ws.sheet_properties.pageSetUpPr, "fitToPage", None) is not None or ws.print_area):
-        fitted = {}                                        # empty, but somebody set its page or its columns: they stay
+    styled = new and there and any(c.has_style for c in ws._cells.values())
+    if new and there and (styled or ws.column_dimensions or ws.page_setup.orientation or getattr(ws.sheet_properties.pageSetUpPr, "fitToPage", None) is not None or ws.print_area):
+        fitted = {}                                        # empty, but somebody set its page, columns or cells: they stay
+    theirs = there and (fitted == {} if new else not XE.coloured(ws))
     counts = {"input": 0, "formula": 0, "link": 0, "label": 0}
     coming = {}                                            # what stands beside a year says whether it is a heading
     for c in cells or []:
@@ -273,6 +277,7 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
             continue
         notes += [ref + note] if note else []
         code = fmt_code(c["format"]) if c.get("format") else None
+        bare = theirs and cell.value is None and not cell.has_style
         shown = None                                       # "$1,240.50" as text would be left out of a total
         if str(c.get("role") or "").lower() != "label" and code != "@":
             if code:
@@ -282,7 +287,15 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
         if role in ("formula", "link") and not (isinstance(value, str) and value.startswith("=")):
             raise ValueError(f"{ref}: a {role} cell needs a formula starting with '=', not a typed result")
         cell.value = value
-        if role == "input":
+        if theirs:
+            if bare:
+                cell.number_format = "General"
+                XE.like_neighbour(ws, cell)
+                if shown and not code and isinstance(value, (int, float)) and "%" in shown and "%" not in str(c.get("value")) and abs(value) > 1:
+                    shown = None                           # 12 under 10% is not 1200%
+            elif isinstance(value, (int, float)) and not code and (("%" in cell.number_format and abs(value) >= 2) or XE._is_date_format(cell.number_format)):
+                notes.append(f"{ref} shows {value} as a {'percent' if '%' in cell.number_format else 'date'}: that is the cell's own format")
+        elif role == "input":
             cell.font, cell.fill = INPUT_FONT, INPUT_FILL
         elif role == "formula":
             cell.font = CALC_FONT
@@ -299,7 +312,7 @@ def write_cells(xlsx: str, sheet: str, cells: list) -> dict:
         keep_rich()
     p.parent.mkdir(parents=True, exist_ok=True)
     wb.save(str(p))
-    return {"sheet": ws.title, "written": sum(counts.values()), **counts, **({"notes": notes} if notes else {})}
+    return {"sheet": ws.title, "written": sum(counts.values()), **counts, **({"kept": True} if theirs else {}), **({"notes": notes} if notes else {})}
 
 
 def recalc_and_read(xlsx: str, refs: list) -> dict:

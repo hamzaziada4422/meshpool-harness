@@ -4489,8 +4489,9 @@ def write_cells(path: str, sheet: str, cells: list):
     head, res = _edit_in_place(path, (".xlsx", ".xlsm"), lambda f: E.write_cells(f, sheet, cells), create=True)
     if res is True:
         return head, True
-    return (f"{head}\n{res['written']} cell(s) on {res['sheet']}: {res['input']} input (blue on yellow), "
-            f"{res['formula']} formula (black), {res['link']} link (green), {res['label']} label. Formulas are "
+    what = ("in the look the sheet has" if res.get("kept") else f"{res['input']} input (blue on yellow), {res['formula']} formula (black), "
+            f"{res['link']} link (green), {res['label']} label")
+    return (f"{head}\n{res['written']} cell(s) on {res['sheet']}: {what}. Formulas are "
             "stored as formulas: call recalc_values for their results."
             + "".join(f"\n{n}." for n in res.get("notes") or [])), False
 
@@ -4807,7 +4808,7 @@ HELPERS = {
                   ["deck", "slide", "rows"]),
     "write_cells": (write_cells, "Write cells into an .xlsx, formula first: cells [{ref, value: number | \"=formula\" "
                     "| text, role?: input|formula|link|label, format?: usd|pct|num|x|int or an Excel format}]. "
-                    "Inputs blue on yellow, formulas black, links to other sheets green.",
+                    "On a new sheet inputs are blue on yellow, formulas black, links green; any other keeps its look.",
                     {"path": S, "sheet": S, "cells": {"type": "array", "items": {"type": "object"}}},
                     ["path", "sheet", "cells"]),
     "recalc_values": (recalc_values, "Recalculate an .xlsx with LibreOffice and read back the computed values of "

@@ -1077,11 +1077,80 @@ def widths_now(ws) -> dict:
     return fit_widths(ws)
 
 
+def _own_page(ws) -> bool:
+    page, fit = ws.page_setup, getattr(ws.sheet_properties.pageSetUpPr, "fitToPage", None)
+    return bool(fit) and (page.orientation, page.fitToWidth, page.fitToHeight) == ("landscape", 1, 0)
+
+
 def fitted(ws) -> dict:
     """widths_now() of a sheet whose page is set as refit() sets that of a new one; {} for any other, whose widths are not meshpool's: a width
     of 22 that a person chose is the one their words need, too, and the next line written there made the column 41 wide."""
-    page, fit = ws.page_setup, getattr(ws.sheet_properties.pageSetUpPr, "fitToPage", None)
-    return widths_now(ws) if fit and (page.orientation, page.fitToWidth, page.fitToHeight) == ("landscape", 1, 0) else {}
+    return widths_now(ws) if _own_page(ws) else {}
+
+
+# ------------------------------------------------------------------------------------------------ the look of a written cell
+def coloured(ws) -> bool:
+    """write_cells made this sheet: it has the page refit() sets, and its figures have meshpool's colours. Many people print landscape and one
+    page wide, too, so the page alone doesn't say it."""
+    from engines.sheets.builder import CALC_FONT, INPUT_FONT, LINK_FONT
+    ours = {(f.name, f.color.rgb) for f in (CALC_FONT, INPUT_FONT, LINK_FONT)}
+    cells = [c for c in ws._cells.values() if getattr(c, "value", None) is not None]
+    figures = [c for c in cells if _kind(c.value) in ("number", "formula")]
+    return _own_page(ws) and (any((c.font.name, getattr(c.font.color, "rgb", None)) in ours for c in figures) if figures else not any(c.has_style for c in cells))
+
+
+def _kind(v) -> str:
+    v = getattr(v, "text", v)                             # the formula of an array
+    if isinstance(v, str):
+        return "formula" if v.startswith("=") else "text"
+    return "yes or no" if isinstance(v, bool) else "number" if isinstance(v, (int, float)) else "day"
+
+
+def _shows(v, fmt: str, beside) -> bool:
+    """A number format taken from another cell shows this value as what it is. beside: the cell, when the format comes from the same row, where the
+    next column of a list is another thing."""
+    from meshpool_harness import xl_habits as H
+    kind, bare = _kind(v), _bare(fmt)
+    if kind in ("text", "yes or no") or fmt == "General":
+        return True
+    if kind == "day" or _is_date_format(fmt):
+        return _is_date_format(fmt) and (kind == "day" or kind == "formula" and beside is None)
+    if fmt == "@" or "%" in bare and kind == "number" and abs(v) > 1:
+        return False
+    if beside is None or H._model(beside.parent, beside):
+        return True
+    places = re.search(r"\.([0#?]+)", bare.split(";")[0])
+    return not re.search(r"%|,(?![#0?])|[\"xX]", fmt) and (kind == "formula" or round(v, len(places[1]) if places else 0) == v)
+
+
+def like_neighbour(ws, cell) -> None:
+    """An empty cell nobody gave a look takes that of the cell above or below with a value of the same kind, else of one in its row, else that of
+    its row or column, if they have one."""
+    from copy import copy
+    from openpyxl.utils import get_column_letter
+    from meshpool_harness import xl_refs as R
+    r, c, kind = cell.row, cell.column, _kind(cell.value)
+    at = lambda y, x: ws._cells.get((y, x)) if y > 0 and x > 0 and getattr(ws._cells.get((y, x)), "value", None) is not None else None  # noqa: E731
+
+    def heading(x):                                       # the first of its column, above the cell: a line of the list doesn't look like it
+        return x.row < r and _kind(x.value) == "text" and (x.font.b or x.fill.fill_type) and at(x.row - 1, c) is None
+
+    def total(y):
+        return _is_total(ws, y, {x: v.value for x in range(1, c + 60) if (v := at(y, x)) is not None})
+    src = next((x for x in (at(r - 1, c), at(r + 1, c)) if x is not None and _kind(x.value) == kind and not heading(x) and (not total(x.row) or total(r))), None)
+    beside = None
+    if src is None:
+        src, beside = next((x for k in range(1, 4) for x in (at(r, c - k), at(r, c + k)) if x is not None and _kind(x.value) == kind), None), cell
+    if src is None:
+        for dim in (ws.row_dimensions[r] if r in ws.row_dimensions else None, ws.column_dimensions[get_column_letter(c)] if get_column_letter(c) in ws.column_dimensions else None):
+            if dim is not None and dim.has_style:
+                cell._style = copy(dim._style)
+                break
+        return
+    fits = _shows(cell.value, src.number_format, beside)
+    R.copy_style(src, cell)
+    if not fits:
+        cell.number_format = "General"
 
 
 def refit(ws, before: dict | None) -> None:

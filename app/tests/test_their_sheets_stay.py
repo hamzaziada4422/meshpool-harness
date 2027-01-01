@@ -17,7 +17,7 @@ from pathlib import Path
 import openpyxl
 import pytest
 from openpyxl.chart import BarChart, Reference
-from openpyxl.styles import Font
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -458,3 +458,91 @@ def test_a_line_written_on_a_sheet_of_theirs_moves_no_width(tmp_path):
     wb = openpyxl.load_workbook(tmp_path / "b.xlsx")
     assert {c: d.width for c, d in wb["Suppliers"].column_dimensions.items()} == had
     assert wb["Ours"].column_dimensions["A"].width > 30                                       # a sheet meshpool made grows with its words
+
+
+# ------------------------------------------------------------------------------------------------ the look of a cell written on a sheet
+def _look(c) -> tuple:
+    return (c.font.name, c.font.sz, c.font.b, getattr(c.font.color, "rgb", None), c.fill.fill_type and c.fill.fgColor.rgb, c.border.top.style, c.alignment.horizontal, c.number_format)
+
+
+def _prices(tmp_path, landscape=False) -> Path:
+    """A price list in Georgia 9, purple on green."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Prices"
+    for r in (["Item", "Price", "Share", "Since", "Pieces"], ["Coffee", 100, .1, OLD, 12], ["Cakes", 200, .2, OLD, 7]):
+        ws.append(r)
+    for row in ws.iter_rows():
+        for c in row:
+            c.font = Font(name="Georgia", size=9, color="7030A0", bold=c.row == 1)
+            c.fill, c.border = PatternFill("solid", fgColor="E2EFDA" if c.row > 1 else "D9D9D9"), Border(top=Side("thin"))
+            c.alignment = Alignment(horizontal="left" if c.column == 1 else "right")
+            c.number_format = {2: "£#,##0", 3: "0%", 4: "d mmm yyyy"}.get(c.column, "General") if c.row > 1 else "General"
+    if landscape:
+        ws.page_setup.orientation, ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = "landscape", 1, 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+    wb.save(tmp_path / "prices.xlsx")
+    return tmp_path / "prices.xlsx"
+
+
+def _write(p: Path, sheet="Prices", **cells):
+    from engines.forge import edits as E
+    was = openpyxl.load_workbook(p)[sheet]
+    said = E.write_cells(str(p), sheet, [{"ref": r, "value": v} for r, v in cells.items()])
+    return said, was, openpyxl.load_workbook(p)[sheet]
+
+
+@pytest.mark.parametrize("landscape", [False, True])
+def test_a_cell_written_on_a_sheet_of_theirs_keeps_its_look(tmp_path, landscape):
+    """It turned Calibri, blue on light yellow, beside cells in Georgia 9. Landscape and one page wide is a page that people choose, too."""
+    said, was, now = _write(_prices(tmp_path, landscape), B2=110, B3="=B2*2", A3="Cakes and pies", C2=.15)
+    assert said["kept"] and all(_look(now[c]) == _look(was[c]) for c in ("A3", "B2", "B3", "C2", "B1")) and now["B2"].value == 110
+
+
+def test_an_empty_cell_takes_the_look_of_its_neighbour(tmp_path):
+    _, was, now = _write(_prices(tmp_path), A4="Pies", B4=300, C4=.3, D4="2026-05-04", E4=9)
+    assert all(_look(now[f"{c}4"]) == _look(was[f"{c}3"]) for c in "ABCDE")
+
+
+def test_an_empty_cell_with_no_neighbour_of_its_kind_stays_plain(tmp_path):
+    _, _, now = _write(_prices(tmp_path), H20=5, A20="Checked by", J1="=SUM(B2:B3)")
+    plain_look = _look(openpyxl.Workbook().active["A1"])
+    assert all(_look(now[c])[1:] == plain_look[1:] and not now[c].fill.fill_type for c in ("H20", "A20", "J1"))
+
+
+def test_a_line_under_the_heading_or_over_the_total_looks_like_neither(tmp_path):
+    p = tmp_path / "b.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Prices"
+    ws["A1"], ws["A4"], ws["B4"] = "Item", "Total", "=SUM(B2:B3)"
+    for c in ("A1", "A4", "B4"):
+        ws[c].font = Font(bold=True)
+    wb.save(p)
+    _, _, now = _write(p, A2="Coffee", A3="Cakes", B3="=2*4")
+    assert not any(now[c].font.b for c in ("A2", "A3", "B3"))
+
+
+def test_a_typed_figure_takes_no_format_that_shows_it_wrongly(tmp_path):
+    said, _, now = _write(_prices(tmp_path), C4=12, D4=45, F2=40, F3=2.5)
+    assert [now[c].number_format for c in ("C4", "D4", "F2", "F3")] == ["General"] * 4          # not 1200%, not 14 Feb 1900
+    assert all(now[c].font.name == "Georgia" for c in ("C4", "F2"))
+    got = _write(_prices(tmp_path), C4="12")[2]["C4"]
+    assert (got.value, got.number_format) == (12, "General")
+    got = _write(_prices(tmp_path), C4="12%")[2]["C4"]
+    assert (got.value, got.number_format) == (.12, "0%")
+    said, _, now = _write(_prices(tmp_path), C2=12)
+    assert now["C2"].number_format == "0%" and "C2 shows 12 as a percent" in said["notes"][0]     # the person's own cell: kept, and said
+
+
+def test_a_sheet_meshpool_made_keeps_its_colours_and_the_answer_says_which_it_was(tmp_path, monkeypatch):
+    from engines.forge import edits as E
+    from meshpool_harness.agent import office_mcp_server as O
+    p = _prices(tmp_path)
+    monkeypatch.setattr(O._CALL, "project", str(tmp_path), raising=False)
+    E.write_cells(str(p), "Ours", [{"ref": "A1", "value": "Rent"}, {"ref": "B1", "value": 5}])
+    said, _, now = _write(p, "Ours", B2=6, B3="=B1+B2")
+    assert "kept" not in said and now["B2"].fill.fgColor.rgb.endswith("FFF7D6") and now["B2"].font.color.rgb.endswith("0000FF")
+    for sheet, words in (("Prices", "in the look the sheet has"), ("Ours", "1 input (blue on yellow)")):
+        out, failed = O.write_cells(str(p), sheet, [{"ref": "B3", "value": 7}])
+        assert not failed and words in out and ("blue" in out) == (sheet == "Ours"), out
