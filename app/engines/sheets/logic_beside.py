@@ -8,7 +8,7 @@ import re
 from collections import Counter
 
 from engines.sheets import words as W
-from engines.sheets.graph import Cell, _far, is_check, terms, walk
+from engines.sheets.graph import Cell, _far, _neat, is_check, terms, walk
 from engines.sheets.logic_parts import _COLOUR, address, copied, unsigned
 
 _NEAR = 5                                                          # how far along a row or a column a neighbour is looked for
@@ -64,15 +64,20 @@ class Beside:
             others = [b.cells.get((m[1], m[2], m[3] + z.c - x.c)) for z in row]
             if here is None or not here.num or not here.v or not all(z is not None and z.num and z.v for z in others):
                 continue
-            self.say("adds_more", x, f"{x.f[:70]} {'adds' if sign > 0 else 'takes off'} {b.called(here)} in {here.at}, {self.show(here.v, here)}", f"{y.at} and the others of the row don't, though there is a figure for them too",
-                     f"Write {fix[:80]}, or say why it is counted here alone", level="question", fix=fix, kind="formula unlike the rest of its row")
+            self.say("adds_more", x, f"{_neat(x.f)} {'adds' if sign > 0 else 'takes off'} {b.called(here)} in {here.at}, {self.show(here.v, here)}", f"{y.at} and the others of the row don't, though there is a figure for them too",
+                     f"Write {fix}, or say why it is counted here alone", level="question", fix=fix, kind="formula unlike the rest of its row")
 
     def _beside(self, x: Cell) -> None:
         if x.f is None and not x.num:
             return
-        got = [g for down in (True, False) if (g := self._peers(x, down))]
-        if not got or x.tree is not None and any(g["like"] for g in got):
-            return                                                 # it is worked out like the cells beside it in one direction: a total has its own row
+        got = []
+        for down in (True, False):
+            if g := self._peers(x, down):
+                if x.tree is not None and g["like"]:
+                    return                                         # it is worked out like the cells beside it in one direction: a total has its own row
+                got.append(g)
+        if not got:
+            return
         ideas = []
         for g in got:
             fix = copied(x, g["peers"][0])
@@ -91,8 +96,8 @@ class Beside:
         sure = not said and same and both
         names = " and ".join(p.at for p in g["peers"][:2])
         kind = "typed over a formula" if x.tree is None else "formula unlike the rest of its row" if not g["down"] else "formula unlike the lines beside it"
-        self.say("odd_row", x, f"{x.f[:70]} is not worked out like {names} beside it" if x.tree is not None else f"{self.show(x.v, x)} is typed, and {names} beside it {'is' if n == 1 else 'are'} worked out",
-                 f"{y.at} is {y.f[:60]}", f"Write {fix[:80]}" + ("" if sure else ", or say why this one differs"), level="fault" if sure else "question", fix=fix, kind=kind)
+        self.say("odd_row", x, f"{_neat(x.f)} is not worked out like {names} beside it" if x.tree is not None else f"{self.show(x.v, x)} is typed, and {names} beside it {'is' if n == 1 else 'are'} worked out",
+                 f"{y.at} is {_neat(y.f)}", f"Write {fix}" + ("" if sure else ", or say why this one differs"), level="fault" if sure else "question", fix=fix, kind=kind)
 
     # ---------------------------------------------------------------------------------------------- a share above one
     def shares_too_large(self) -> None:
@@ -297,7 +302,7 @@ class Beside:
                 continue                                           # its row shows the line in several periods, each under a heading of its own
             head = b.header(*x.key)
             sure = not month and not (head is not None and (W.lagged(head.text) or W.years(head.text) or W.actual(head.text) or W.budget(head.text))) and [w for w in W.norm(label).split() if not W.years(w)] == W.norm(ln.label).split()      # "Net income 2027" is the line and the year, and nothing else
-            self.say("wrong_link", x, f"{x.f[:60]} takes {t.heads[i].text} ({b.called(z)}, {z.where})", f"Its name says {_MONTH[month - 1] if month else want}, which stands in {right.where}",
+            self.say("wrong_link", x, f"{_neat(x.f)} takes {t.heads[i].text} ({b.called(z)}, {z.where})", f"Its name says {_MONTH[month - 1] if month else want}, which stands in {right.where}",
                      f"Link it to {right.where}" if sure else "Say which of the two is meant", level="fault" if sure else "question", fix=f"={address(right, x.sheet)}" if sure else None)
 
     def same_slip_in_a_run(self) -> None:
@@ -322,8 +327,8 @@ class Beside:
                     if typed and (any(self._noted(x) for x in odd) or not y.refs or any(z.key in {w.key for w in xs} for z in b.reads(y)) or len({t.heads[i].text[-1:] for i, x in ln.cells.items() if x in odd} | {"A"}) == 1):
                         continue                                   # 2024A: what happened is typed; quarters between the sums of their years are too
                     x = odd[0]
-                    said = f"{', '.join(z.at for z in odd)} are typed" if typed else f"{x.f[:60]}, and the same up to {odd[-1].at}, is not worked out like the periods on both sides"
-                    self.say("typed" if typed else "odd_one", x, said, f"{y.at} is {y.f[:60]}, and so is {xs[run[-1] + 1].at}", "Use that formula in these periods too, or say why they differ", level="question", fix=copied(x, y, None))
+                    said = f"{', '.join(z.at for z in odd)} are typed" if typed else f"{_neat(x.f)}, and the same up to {odd[-1].at}, is not worked out like the periods on both sides"
+                    self.say("typed" if typed else "odd_one", x, said, f"{y.at} is {_neat(y.f)}, and so is {xs[run[-1] + 1].at}", "Use that formula in these periods too, or say why they differ", level="question", fix=copied(x, y, None))
                     break
 
     @staticmethod

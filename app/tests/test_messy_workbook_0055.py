@@ -118,7 +118,9 @@ def test_one_figure_is_changed_and_nothing_else(proj, tmp_path, how):
     gate = Gate(proj, 0, request="change 2026 v2 sales to 45,200", before={p.name}, sent=[sent])
     ask = gate.step(done)
     assert "P&L k!B9" in ask and "Leave it as it is in the file" in ask and "could not be worked out" not in ask, ask
-    assert gate.step(done) == "" and "900 of the total comes from there. Is that meant?" in gate.note and p.read_bytes() == mine, gate.note
+    assert gate.step(done) == "" and gate.note == "" and p.read_bytes() == mine, gate.note
+    (under,) = gate.asks[0]["lines"]                                        # in the line of checks under the answer
+    assert "and it may be meant" in under and "900 of the total comes from there." in under, under
     said = f"{done} EBITDA for 2024 (P&L k!B9) takes in the hidden row 5, old channel (dont use), 900. Is that meant?"
     assert Gate(proj, 0, request="change 2026 v2 sales to 45,200", before={p.name}, sent=[sent]).step(said) == ""
 

@@ -17,7 +17,7 @@ from openpyxl.utils import column_index_from_string
 from openpyxl.utils.datetime import to_excel
 
 from engines.sheets import words as W
-from engines.sheets.graph import Cell, _far, is_check, letters, terms, walk
+from engines.sheets.graph import Cell, _far, _neat, is_check, letters, terms, walk
 from engines.sheets.logic_parts import _sheet, copied, swapped
 
 
@@ -91,11 +91,11 @@ class More:
         took = next((fn for fn, a in self._spans(x) if fn in _FIGURE and any((a[2] <= y.r <= a[4]) and (a[3] <= y.c <= a[5]) and a[1] == y.sheet for y in out)), None)
         if took:
             seen = f"{len(out)} figure{'s' if len(out) > 1 else ''} nobody sees {'are' if len(out) > 1 else 'is'} in {_FIGURE[took]}, {_exact(out[0].v, out[0])}{' among them' if len(out) > 1 else ''}"
-            self.say("hidden_sum", x, f"{x.f[:60]} takes in {which}{there}", seen + ("." + rest if rest else ""), f"Show the {what}{'s' if len(lines) > 1 else ''}, or leave {'them' if len(lines) > 1 else 'it'} out of the range")
+            self.say("hidden_sum", x, f"{_neat(x.f)} takes in {which}{there}", seen + ("." + rest if rest else ""), f"Show the {what}{'s' if len(lines) > 1 else ''}, or leave {'them' if len(lines) > 1 else 'it'} out of the range")
             return
         why = f"{_exact(amount, x)} of the total comes from there" + (f": what shows adds up to {_exact(x.v - amount, x)}, not to {_exact(x.v, x)}" if x.num and x.tree[:2] == ("f", "SUM") and len(x.tree[2]) == 1 else "")
         n = len(self.out)
-        self.say("hidden_sum", x, f"{x.f[:60]} takes in {which}{there}", why + ("." + rest if rest else ""), f"Show the {what}{'s, or say in the label that they are' if len(lines) > 1 else ', or say in the label that it is'} in the total")
+        self.say("hidden_sum", x, f"{_neat(x.f)} takes in {which}{there}", why + ("." + rest if rest else ""), f"Show the {what}{'s, or say in the label that they are' if len(lines) > 1 else ', or say in the label that it is'} in the total")
         for f in self.out[n:]:
             f.update(amount=amount, stake=f"{_exact(amount, x)} of the total comes from there")      # what hangs on it is known without a repair
 
@@ -235,15 +235,15 @@ class More:
             odd = self._breaks(ring) if len(ring) > 1 else None
             if odd:
                 y, z, put = odd
-                self.say("circular", y, f"Circular reference, {y.f[:60]} closes the circle{more}: {shown}", f"{z.at} is {z.f[:60]}, like the rest of the line, and makes none", f"Write {put[:80]}", level="fault", fix=put)
+                self.say("circular", y, f"Circular reference, {_neat(y.f)} closes the circle{more}: {shown}", f"{z.at} is {_neat(z.f)}, like the rest of the line, and makes none", f"Write {put[:80]}", level="fault", fix=put)
                 self._ring(rings)
                 continue
             if on:
                 why = "Iterative calculation is switched on, so Excel shows a figure without a warning, and nothing in the file says that the circle is meant"
             else:
                 why = "Excel can't work it out and shows a warning or 0"
-            self.say("circular", x, f"Circular reference, the formula refers back to itself{more}: {shown}" if len(way) > 1 else f"Circular reference, {x.f[:60]} refers back to itself{more}", why,
-                     f"Write {fix[:80]}" if fix else "Say in the file that it is meant, or work one of the figures out from the opening balance" if on else "Work one of the figures out from the opening balance or the period before",
+            self.say("circular", x, f"Circular reference, the formula refers back to itself{more}: {shown}" if len(way) > 1 else f"Circular reference, {_neat(x.f)} refers back to itself{more}", why,
+                     f"Write {fix}" if fix else "Say in the file that it is meant, or work one of the figures out from the opening balance" if on else "Work one of the figures out from the opening balance or the period before",
                      level="question" if on else None, fix=fix)
             self._ring(rings)
 
@@ -404,7 +404,7 @@ class More:
             if named and column and blank > max(1, column // 4):
                 continue                                           # a form to be filled in
             what = f"{_sheet(n[1])}!{letters(n[3])}{n[2]}" + (f":{letters(n[5])}{n[4]}" if n[7] else "")
-            self.say("output_unfed", x, f"{x.f[:60]} takes {what}, which is empty", "Nothing in the model feeds this result, so it shows 0", "Link it to the figure it is named after", level="question")
+            self.say("output_unfed", x, f"{_neat(x.f)} takes {what}, which is empty", "Nothing in the model feeds this result, so it shows 0", "Link it to the figure it is named after", level="question")
 
     def _stands_alone(self, sh: str, r: int, c: int) -> bool:
         """A figure with a name to its left, in no table of periods or cases."""

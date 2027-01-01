@@ -116,6 +116,26 @@ def newer(formula) -> list[str]:
     return list(dict.fromkeys(bare(n) for n in called if bare(n) and (_PREFIX.match(n) or TRIED.get(bare(n), (2007,))[0] > 2007)))
 
 
+def prefix(name) -> str:
+    """What stands before the function's name in the file: "_xlfn." for XLOOKUP, "_xlfn._xlws." for FILTER, "" for one that needs nothing or isn't known here.
+    Without it Excel shows #NAME?, though the formula looks right."""
+    n = bare(name)
+    m = re.search(rf"((?:_xlfn\.|_xlws\.)+){re.escape(n)}\(", TRIED[n][1]) if n in TRIED else None
+    return m[1] if m else ""
+
+
+def prefixed(formula: str) -> str:
+    """The formula with the prefix before each newer function that lacks it. "" for LET and LAMBDA: the names inside them need one of their own."""
+    from openpyxl.formula import Tokenizer
+    got = Tokenizer(formula)
+    for t in got.items:
+        if t.type == "FUNC" and t.subtype == "OPEN" and prefix(t.value[:-1]) and not _PREFIX.match(t.value):
+            if bare(t.value[:-1]) in ("LET", "LAMBDA"):
+                return ""
+            t.value = prefix(t.value[:-1]) + t.value
+    return got.render()
+
+
 def since(name) -> int | None:
     """The first Excel (its year) that has the function; None when this file doesn't know."""
     return TRIED[bare(name)][0] if bare(name) in TRIED else None

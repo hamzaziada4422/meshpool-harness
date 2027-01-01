@@ -9,7 +9,7 @@ import re
 from collections import defaultdict
 
 from engines.sheets import words as W
-from engines.sheets.graph import Cell, Table, walk
+from engines.sheets.graph import Cell, Table, _neat, walk
 from engines.sheets.logic_parts import address
 
 
@@ -58,7 +58,7 @@ class Meaning:
 
     def _basis_hit(self, x: Cell, n: int, how: str, why: str, want: str) -> None:
         more = f", in all {n} periods" if n > 1 else ""
-        self.say("average_basis", x, f"{x.f[:60]} charges interest on {_BASES[how]}{more}", why, f"Charge it on {_BASES[want]}, or correct the words")
+        self.say("average_basis", x, f"{_neat(x.f)} charges interest on {_BASES[how]}{more}", why, f"Charge it on {_BASES[want]}, or correct the words")
 
     def _basis(self, t: Table, x: Cell) -> str:
         """"average", "opening" or "closing": the balance that a formula charges its rate on; "" when that can't be told."""
@@ -154,7 +154,7 @@ class Meaning:
                 continue
             if {f[1], want} == {"MIN", "MAX"} and W._has(text, _COVERS):      # the smallest team that covers every shift is the highest need of them
                 continue
-            self.say("label_says", x, f"{x.f[:60]} takes the {_TOOK[f[1]]} of the {'column' if f[2][0][2] != f[2][0][4] else 'row'}", f"Its name says the {_TOOK[want]}", "Say which of the two is meant", level="question")
+            self.say("label_says", x, f"{_neat(x.f)} takes the {_TOOK[f[1]]} of the {'column' if f[2][0][2] != f[2][0][4] else 'row'}", f"Its name says the {_TOOK[want]}", "Say which of the two is meant", level="question")
         for x in b.formulas:                                       # "Median" that links the cell named "Mean"
             y = b.cells.get(x.link[1:4]) if x.link else None
             says, has = ({fn for fn, words in _TAKES.items() if W._has(self._full_name(z), words)} if z is not None else set() for z in (x, y))
@@ -163,7 +163,7 @@ class Meaning:
             if says == {"AVERAGE"} and has == {"MEDIAN"}:
                 continue
             near = [z for d in (1, -1, 2, -2, 3, -3) for z in (b.cells.get((y.sheet, y.r + d, y.c)), b.cells.get((y.sheet, y.r, y.c + d))) if z is not None and z.num and W._has(self._full_name(z), _TAKES[min(says)])]
-            self.say("label_says", x, f"{x.f[:60]} is {b.called(y)}", f"Its name says the {_TOOK[min(says)]}", f"Take it from {near[0].at}" if near else "Take the figure that the name says, or correct the name", level="question",
+            self.say("label_says", x, f"{_neat(x.f)} is {b.called(y)}", f"Its name says the {_TOOK[min(says)]}", f"Take it from {near[0].at}" if near else "Take the figure that the name says, or correct the name", level="question",
                      fix=f"={address(near[0], x.sheet)}" if near else None)
 
 

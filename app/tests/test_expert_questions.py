@@ -12,6 +12,7 @@ import audit_books as A
 from engines.forge.common import find_soffice
 from meshpool_harness import dcf_net as NET
 from meshpool_harness import office_finish as OF
+from meshpool_harness.filereply import spelled
 
 pytestmark = pytest.mark.skipif(not find_soffice(), reason="LibreOffice not installed")
 BLUE = Font(color="FF0000FF")
@@ -33,7 +34,9 @@ def _turn(root, save, request="Build me a valuation model of the company in Exce
     sent = []
     while len(sent) < 6 and (msg := g.step(reply)):
         sent.append(msg)
-    return sent, g.note
+    under = spelled(g.asks)                       # a question stands in the line of checks under the answer, and in no word of the app's own in it (31 Dec 2026)
+    assert not [x for x in under if x in g.note], g.note
+    return sent, "\n\n".join([g.note] * bool(g.note) + under)
 
 
 def _sourced(gaps=("Growth", "Margin", "Tax rate")):
@@ -179,7 +182,8 @@ def test_the_question_is_asked_once_and_again_only_when_another_figure_joins(tmp
         g = OF.Gate(tmp_path / "w", since, session_dir=tmp_path / "s", request="Build me a valuation model of the company in Excel")
         while g.step("The model is in model.xlsx."):
             pass
-        return g.note
+        assert g.note == ""
+        return "\n".join(spelled(g.asks))
     assert "3 typed figures" in turn(("Growth", "Margin", "Tax rate"), 1)
     assert turn(("Growth", "Margin", "Tax rate"), 2) == "" == turn(("Growth",), 3)
     assert "no source" in turn(("Growth", "Discount rate"), 4)

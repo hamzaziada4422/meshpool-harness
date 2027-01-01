@@ -4,6 +4,7 @@ import random
 import re
 import time
 import zipfile
+from datetime import date, timedelta
 
 import pytest
 from openpyxl import Workbook, load_workbook
@@ -100,10 +101,15 @@ def _blocks(n):
     return _sheets(Costs=rows)
 
 
-@pytest.mark.parametrize("layout", [_running, _links, _ledger, _loan, _wide, _blocks], ids=lambda f: f.__name__[1:])
+def _prices(n):
+    """A price for every day and its average over the last 14: one long line of dates, and a range in every row."""
+    return _sheets(Prices=[["Date", "Close, USD", "Average, 14 days, USD"], *[[date(2010, 1, 1) + timedelta(r), 50 + r * 7919 % 97 / 10, f"=AVERAGE(B{r - 13}:B{r})" if r > 14 else None] for r in range(2, n + 2)]])
+
+
+@pytest.mark.parametrize("layout", [_running, _links, _ledger, _loan, _wide, _blocks, _prices], ids=lambda f: f.__name__[1:])
 def test_a_formula_costs_the_same_in_a_longer_list(layout, tmp_path):
     """Eight times the rows. Before, a formula cost 13 times as much there in the wide rows, 8 in the links, 6 in the running total and 2.6 in the small
-    tables; the ledger and the loan are guards."""
+    tables; the ledger and the loan are guards. With prices by day one part of it cost 50 of the 74 seconds of 72,794 formulas (31 Dec 2026)."""
     cost = {}
     for n in (700, 5600):
         p = tmp_path / f"{n}.xlsx"
@@ -116,6 +122,18 @@ def test_a_formula_costs_the_same_in_a_longer_list(layout, tmp_path):
             best = min(best or 1e9, time.process_time() - t)
         cost[n] = best / len(b.formulas)
     assert cost[5600] < 2.5 * cost[700], f"{1e6 * cost[700]:.0f} microseconds a formula in 700 rows, {1e6 * cost[5600]:.0f} in 5,600"
+
+
+def test_a_cell_that_is_like_those_above_and_below_it_is_not_held_against_its_row(tmp_path, monkeypatch):
+    """Half the time of the logic went into it in a table of prices with averages: 7 of 13 seconds at 4,700 formulas (31 Dec 2026)."""
+    rows = [["Day", "Close", "Change", "Gain", "Loss"], *[[r, 50 + r % 7, f"=B{r}-B{r - 1}" if r > 2 else None, f"=MAX(C{r},0)", f"=MAX(-C{r},0)"] for r in range(2, 302)]]
+    p = tmp_path / "m.xlsx"
+    _sheets(Prices=rows).save(p)
+    asked, real = [], logic.Logic._lines_alike
+    monkeypatch.setattr(logic.Logic, "_lines_alike", lambda self, x, *a: asked.append(x.where) or real(self, x, *a))
+    assert logic.findings(load_workbook(p), A.recalculated(p)) == []
+    asked = [w for w in asked if w.partition("!")[2][0] in "CDE"]
+    assert len(asked) < 100, len(asked)
 
 
 def test_a_fault_in_a_long_list_is_found_at_its_cell(tmp_path):

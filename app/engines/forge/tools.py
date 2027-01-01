@@ -161,11 +161,16 @@ def rounds_note(p, tool: str = "") -> str:
 
 
 def check_workbook(path: str, sent=()) -> tuple[str, bool]:
+    from engines.sheets.graph import too_many_cells
+
     from .own_layout import leave_out
     from .validate_xlsx import report_text, validate
     p = Path(path)
     if not p.exists():
         return f"File not found: {path}", True
+    if too_many_cells(p):
+        from engines.sheets import audit
+        return audit.words(audit.report(p)), False
     res = validate(str(p), recompute=_sidecar(p, "recompute"))
     broken = list(res.get("failures") or [])
     _untrusted_note(res, "X7", "recompute", p)
@@ -188,7 +193,7 @@ def _with_logic(p: Path, text: str, broken: list | None = None, sent=()) -> tupl
     (engines/sheets/audit.points). Judge of round 2, 31 Dec 2026: "Nothing to put right" stood here over two proved faults. broken: what the workbook
     rules found in this very file. sent: the files the person sent; what stands wrong in theirs already is theirs, told apart and never sent to be mended."""
     try:
-        from engines.sheets import audit
+        from engines.sheets import audit, shake
         found, untested, _ = audit.points(str(p), broken)
         faults = [dict(f) for f in found if f.get("level", "fault") == "fault" and f["where"] not in text]
         theirs, known = _of_the_person(p, faults, sent) if faults else ([], True)
@@ -197,6 +202,9 @@ def _with_logic(p: Path, text: str, broken: list | None = None, sent=()) -> tupl
         swallowed(e, "forge.tools.with_logic")
         return text + "\nThe logic of the formulas was not looked at here; excel_audit does that.", ""
     if not faults:
+        if "too many cells" in untested or shake.SHORT in untested:
+            rest = "No fault found in the rest." if text.strip() == "Nothing to put right." else text
+            return f"Checked in part: {untested}. {rest}", ""
         return text + (f"\nNot tested: {untested}." if untested else ""), ""
     from meshpool_harness.office_finish import _line
     out, more = [], ""

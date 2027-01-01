@@ -674,7 +674,12 @@ class Terminal:
         elif t == "checks_line":
             self._flush_text()
             tx = str(ev.get("text", ""))
-            self.p(st.dim("  " + (tx if tx.startswith(("Checked", "Not checked")) else "Checked: " + tx)))
+            asks = ev.get("confirm") or []             # opened by /checks; with -p there is nobody to type it, so it is open
+            self.p(st.dim("  " + (tx if tx.startswith(("Checked", "Not checked")) else "Checked: " + tx) + (" (/checks shows it)" if asks and not self.print_mode else "")))
+            if asks and self.print_mode:
+                from meshpool_harness.filereply import spelled
+                for x in spelled(asks):
+                    self.p(st.dim("    " + x))
         elif t == "deck_preview":                  # phase 2: the slides a turn made, as one short line
             self._flush_text()
             n, imgs = int(ev.get("slides") or 0), list(ev.get("images") or [])
