@@ -62,7 +62,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 29
+READER_VERSION = 30
 
 
 def _cache_dir() -> Path:
@@ -316,6 +316,8 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
         out = fn(p, **kw)
     except _Other as e:
         return _read_as(p, str(e), max_chars, sheet, pages, lang, ocr)
+    except Pages as e:
+        return str(e)
     except ImportError as e:
         swallowed(e, "docread._read")
         return MORE.no_reader(p)
@@ -327,7 +329,13 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             return MORE.not_allowed(p)
         if (ext == ".xls" and MORE.xls_locked(p)) or "encrypted" in str(e).lower():
             return MORE.with_password(p)
-        out = _pdf_plain(p, pages) if fn is _pdf else ""
+        try:
+            out = _pdf_plain(p, pages) if fn is _pdf else ""
+        except Pages as e2:
+            return str(e2)
+        if not out and fn is _pdf and MORE._pdf_trouble(p) is None:      # a fault of ours: "damaged" sent the person for a new copy of a sound file
+            return (f"meshpool's reader could not read {p.name}. The file itself opens: this is a limit of the reader, not a damaged file. Do not tell "
+                    "the user the file is broken; look at its pages with view_output instead.")
         # the reader's limit, not a broken file (Daniel, 0.0.18: "could not parse it"); XML that ends in the middle is one,
         # and every parser's error for it is a SyntaxError
         if not out and ext in OOXML and _opens(p) and not isinstance(e, SyntaxError):
@@ -349,7 +357,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     if ext in (".pdf", ".docx", ".pptx"):
         try:                                       # charts drawn as pictures have no text: say where they are (Daniel,
             from meshpool_harness import docfigures as DF    # 0.0.18: "The report has no barriers chart")
-            fig = DF.note(p, DF.in_pages(DF.figures(p), pages if ext != ".docx" else None))
+            fig = DF.note(p, DF.in_pages(DF.figures(p), pages if ext != ".docx" else None, p))
             if fig:
                 out += "\n\n" + fig
         except Exception as _e:  # noqa: BLE001 - the note is extra; the text stands without it
@@ -385,17 +393,44 @@ def _opens(p: Path) -> bool:
 
 # ---------- PDF ---------------------------------------------------------------------------------------------------
 
-def _page_set(spec: str | None, n: int) -> list[int]:
-    if not spec:
+class Pages(ValueError):
+    """The pages a read asked for can't be told from its words, or aren't there: said as it is, the file is sound."""
+
+
+_PAGE = r"(?:(?:pages?|pp?|pg|slides?)\.?\s*)?"
+_PAGES = re.compile(rf"(?i){_PAGE}(\d{{1,9}}|last)?\s*(?:(-|to)\s*(?:{_PAGE}(\d{{1,9}}|last))?)?")
+
+
+def _page_set(spec: str | None, n: int, unit: str = "page", what: str = "PDF") -> list[int]:
+    """"3-7,12", "121–122", "p. 121", "pages 121 to 122", "121;122", "last" -> the pages from 0; all when none is named."""
+    asked = re.sub("[\u2010-\u2015\u2212]", "-", str(spec or "")).strip()
+    if not asked:
         return list(range(n))
-    out = []
-    for part in str(spec).replace(" ", "").split(","):
-        if "-" in part:
-            a, b = part.split("-", 1)
-            out += range(max(1, int(a or 1)) - 1, min(n, int(b or n)))
-        elif part:
-            out.append(int(part) - 1)
-    return [i for i in out if 0 <= i < n]
+    has, out = f"{n} {unit}{'s' if n != 1 else ''}", []
+    for part in filter(None, map(str.strip, re.split("[,;\u060c\u061b]", asked))):
+        m = _PAGES.fullmatch(part)
+        if not m or not (m[1] or m[3]):
+            out = []
+            break
+        a, b = (n if x.lower() == "last" else int(x) if x else None for x in (m[1] or "", m[3] or ""))
+        a, b = 1 if a is None else a, (n if b is None else b) if m[2] else a
+        a, b = min(a, b), max(a, b)
+        if not 1 <= a <= n:
+            raise Pages(f"There is no {unit} {a}, it has {has}.")
+        out += range(a - 1, min(n, b))
+    if not out:
+        raise Pages(f"The {unit}s are written like 3-7,12; this {what} has {has}.")
+    return list(dict.fromkeys(out))
+
+
+def page_count(p: Path) -> int:
+    """How many pages a PDF has, or slides a deck."""
+    if b"%PDF-" in MORE.head_of(p, 1024):
+        from meshpool_harness import pdfium_lock as PL
+        with PL.document(p) as doc:
+            return len(doc)
+    from pptx import Presentation
+    return len(Presentation(_main(p)).slides)
 
 
 class _Scan:
@@ -554,6 +589,8 @@ def _pdf_plain(p: Path, pages: str | None) -> str:
                     texts.append((i, pdf_arabic.page_text(page) or t if pdf_arabic.ARABIC.search(t) else t))
                 finally:
                     page.close()
+    except Pages:
+        raise
     except Exception as e:  # noqa: BLE001 - nobody here opens it
         swallowed(e, "docread._pdf_plain")
         return ""
@@ -1015,7 +1052,7 @@ def _pptx(p: Path, ocr_mode: str = "auto", pages: str | None = None) -> str:
     from pptx import Presentation
     prs = Presentation(_main(p))
     n_sl = len(prs.slides)
-    want = set(_page_set(pages, n_sl)) if pages else None
+    want = set(_page_set(pages, n_sl, "slide", "presentation")) if pages else None
     out = [f"# {p.name}\n{n_sl} slides" + (f" (showing slides {pages})" if want is not None else "")]
     blobs = []
     for i, s in enumerate(prs.slides, 1):

@@ -298,3 +298,58 @@ def test_a_workbook_whose_picture_is_damaged_is_read_and_not_called_damaged(tmp_
     BF._save(p, {"S": [["Item", "EGP"], ["Rent", 5400]]}, lambda wb: wb["S"].add_image(Image(str(tmp_path / "logo.png")), "D2"))
     p.write_bytes(_turned(p.read_bytes(), "xl/media/image1.png", 0.5))
     assert MORE.for_person(p) == [] and "| Rent | 5400 |" in docread.extract(p)
+
+
+# ---------------------------------------------------------------- the pages that are asked for
+@pytest.mark.parametrize("asked, got", [("5", [5]), ("3-4,7", [3, 4, 7]), ("3–4", [3, 4]), ("p. 5", [5]), ("pages 3 to 5", [3, 4, 5]), ("pp. 3 — 4; page 7", [3, 4, 7]), ("3;5", [3, 5]),
+                                        ("last", [9]), ("7-last", [7, 8, 9]), ("8-", [8, 9]), ("-2", [1, 2]), ("4-3", [3, 4]), ("8-40", [8, 9]), ("٣", [3])])
+def test_pages_are_asked_for_as_people_write_them(tmp_path, asked, got):
+    """"121–122" and "p. 121" made a sound PDF "damaged or only a part of it is here"."""
+    BF.contract(tmp_path / "a.pdf", 9)
+    assert [int(x) for x in re.findall(r"(?m)^## Page (\d+)", docread.extract(tmp_path / "a.pdf", pages=asked))] == got
+
+
+@pytest.mark.parametrize("asked, said", [("400", "There is no page 400, it has 9 pages."), ("3,12", "There is no page 12, it has 9 pages."), ("0", "There is no page 0, it has 9 pages."),
+                                         ("the annex", "The pages are written like 3-7,12; this PDF has 9 pages."), ("1.5", "The pages are written like 3-7,12; this PDF has 9 pages."),
+                                         ("-", "The pages are written like 3-7,12; this PDF has 9 pages.")])
+def test_pages_that_cannot_be_told_or_are_not_there_are_said(tmp_path, monkeypatch, asked, said):
+    from meshpool_harness import pdfium_lock as PL
+    p = tmp_path / "a.pdf"
+    BF.contract(p, 9)
+    assert docread.extract(p, pages=asked) == said
+
+    def no(*a, **k):
+        raise RuntimeError("the other reader")
+    monkeypatch.setattr(PL, "reader", no)                                 # the second way of reading it says the same
+    monkeypatch.setenv("MH_DOC_CACHE", "0")
+    assert docread.extract(p, pages=asked) == said
+
+
+def test_the_pictures_that_go_along_are_those_of_the_same_pages(tmp_path):
+    from meshpool_harness import docfigures
+    BF.contract(tmp_path / "a.pdf", 9)
+    assert [docfigures._page_set(x, tmp_path / "a.pdf") for x in ("p. 5", "3–4", "last", "the annex", "400", "", None)] == [{5}, {3, 4}, {9}, set(), {400}, None, None]
+
+
+def test_slides_are_asked_for_in_the_same_ways(tmp_path):
+    from pptx import Presentation
+    prs = Presentation()
+    for i in range(3):
+        prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = f"Title {'abc'[i]}"
+    prs.save(str(tmp_path / "a.pptx"))
+    out = docread.extract(tmp_path / "a.pptx", pages="slides 2 to 3")
+    assert "Title b" in out and "Title c" in out and "Title a" not in out
+    assert docread.extract(tmp_path / "a.pptx", pages="7") == "There is no slide 7, it has 3 slides."
+    assert docread.extract(tmp_path / "a.pptx", pages="all of it") == "The slides are written like 3-7,12; this presentation has 3 slides."
+
+
+def test_a_fault_of_the_reader_does_not_make_a_sound_pdf_damaged(tmp_path, monkeypatch):
+    BF.scan(tmp_path / "s.pdf")
+
+    def no(*a, **k):
+        raise ValueError("invalid literal for int() with base 10: 'x'")
+    monkeypatch.setattr(docread, "_pdf_read", no)
+    out = docread.extract(tmp_path / "s.pdf")
+    assert "The file itself opens" in out and "damaged or only" not in out and "invalid literal" not in out
+    (tmp_path / "cut.pdf").write_bytes((tmp_path / "s.pdf").read_bytes()[:900])
+    assert "it is damaged or only a part of it is here" in docread.extract(tmp_path / "cut.pdf")

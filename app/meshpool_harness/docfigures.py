@@ -152,27 +152,22 @@ def figures(path) -> list[dict]:
     return [dict(f) for f in figs]
 
 
-def in_pages(figs: list, pages: str | None) -> list:
+def in_pages(figs: list, pages: str | None, path=None) -> list:
     """The figures on the pages a read asked for ("1-3,7"); all when it named none."""
-    want = _page_set(pages)
+    want = _page_set(pages, path)
     return figs if want is None else [f for f in figs if f.get("page") is None or f["page"] in want]
 
 
-def _page_set(pages) -> set[int] | None:
-    """The pages a read asked for; None when it named none, or in words nobody can count."""
-    if not pages:
+def _page_set(pages, path=None) -> set[int] | None:
+    """The pages a read asked for, told as the reader tells them; None when it named none, and no page when the reader could not tell."""
+    if not str(pages or "").strip():
         return None
-    want: set[int] = set()
-    for part in str(pages).replace(" ", "").split(","):
-        try:
-            if "-" in part:
-                a, b = part.split("-", 1)
-                want.update(range(int(a or 1), int(b or 100000) + 1))
-            elif part:
-                want.add(int(part))
-        except ValueError:
-            return None
-    return want
+    from meshpool_harness import docread
+    try:
+        return {i + 1 for i in docread._page_set(pages, docread.page_count(Path(path)) if path and "last" in str(pages).lower() else 100_000)}
+    except Exception as e:  # noqa: BLE001 - nothing was read, so nothing is shown with it
+        docread.swallowed(e, "docfigures._page_set")
+        return set()
 
 
 def _where(f: dict) -> str:
@@ -575,8 +570,8 @@ def for_read(path, pages=None, skip=(), slots: int = 4, listed: bool = True) -> 
             return []
         if _real(p) == ".docx":                       # its pages are known once it is laid out
             return [im for im in page_images(p, figures(p), cap=slots + len(skip)) if im["page"] not in skip][:slots]
-        return page_images(p, [f for f in in_pages(figures(p), pages) if f["page"] not in skip], cap=slots)
-    got = deck_pictures(p, slots=slots, only=_page_set(pages), skip=skip, seconds=2 * DRAW_S, office=120)
+        return page_images(p, [f for f in in_pages(figures(p), pages, p) if f["page"] not in skip], cap=slots)
+    got = deck_pictures(p, slots=slots, only=_page_set(pages, p), skip=skip, seconds=2 * DRAW_S, office=120)
     if got.images and len(got.pages) + len(set(skip)) < got.total:
         got.images[0]["label"] = f"[{len(got.pages)} of {got.total} pages shown now: {_span(got.pages)}]\n" + got.images[0]["label"]
     return got.images
