@@ -680,20 +680,23 @@ def picture(path, data=None) -> tuple:
     from PIL import Image, ImageOps
     with Image.open(data or path) as im:
         kind, dpi = (im.format or "").upper().replace("MPO", "JPEG"), im.info.get("dpi")
-        shown = im
+        taken, broken = kind in ("PNG", "JPEG", "GIF", "BMP", "TIFF"), (SyntaxError, ValueError, OSError, struct.error)
         try:
             turned = im.getexif().get(274) in range(2, 9)
-            shown = ImageOps.exif_transpose(im) if turned else im
-        except (SyntaxError, ValueError, OSError, struct.error):    # a broken mark: as it lies, and saved without it
-            turned = True
-        if turned or data is None and kind not in ("PNG", "JPEG", "GIF", "BMP", "TIFF"):
-            keep = {"dpi": dpi} if dpi else {}
-            out, im = io.BytesIO(), shown
-            if kind == "JPEG":
-                im.save(out, "JPEG", quality=92, icc_profile=im.info.get("icc_profile"), **keep)
-            else:
-                (im if im.mode in ("1", "L", "P", "RGB") else im.convert("RGBA")).save(out, "PNG", **keep)
-            data = out
+        except broken:                                     # a broken mark: as it lies, and saved without it
+            turned = None
+        if turned or turned is None or data is None and not taken:
+            try:
+                shown = ImageOps.exif_transpose(im) if turned else im
+                keep, out = {"dpi": dpi} if dpi else {}, io.BytesIO()
+                if kind == "JPEG":
+                    shown.save(out, "JPEG", quality=92, icc_profile=shown.info.get("icc_profile"), **keep)
+                else:
+                    (shown if shown.mode in ("1", "L", "P", "RGB") else shown.convert("RGBA")).save(out, "PNG", **keep)
+                data, im = out, shown
+            except broken:                                 # its last bytes are missing: viewers still show it, so it goes in as it is
+                if data is None and not taken:
+                    raise
         w, h = im.size
     if data is not None:
         data.seek(0)

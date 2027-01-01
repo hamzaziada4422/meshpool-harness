@@ -210,6 +210,23 @@ def test_a_photo_with_a_broken_mark_is_still_added(shared):  # noqa: F811
     assert not bad and len(pictures(next(shared.glob("*.docx")))) == 1, said
 
 
+@pytest.mark.parametrize("cut", [60, 3000])
+def test_a_photo_whose_end_is_missing_goes_in_as_it_is(shared, cut):  # noqa: F811
+    """Found by the review: a copy broken off near its end can't be turned, and was left out of the Word file and the deck."""
+    ex = Image.Exif()
+    ex[274] = 6
+    Image.effect_noise((400, 300), 90).convert("RGB").save(shared / "a.jpg", exif=ex)
+    was = (shared / "a.jpg").read_bytes()[:-cut]
+    (shared / "a.jpg").write_bytes(was)
+    said, bad = S.make_document("![Gate](a.jpg)", "site.docx")
+    assert not bad and "left out" not in said, said
+    Presentation().save(shared / "Board.pptx")
+    said, bad = S.edit_office_file(str(shared / "Board.pptx"), [{"op": "add_slide", "title": "Site"}, {"op": "add_picture", "slide": 1, "image": "a.jpg"}])
+    assert not bad and "not run" not in said, said
+    got = pictures(next(shared.glob("*.docx"))) + [(p.image.blob, (p.width, p.height)) for p in Presentation(shared / "Board.pptx").slides[0].shapes if p.shape_type == 13]
+    assert [b for b, _s in got] == [was] * 2 and all(abs(w / h - 400 / 300) < 0.02 for _b, (w, h) in got)
+
+
 def test_an_upright_photo_in_a_pdf(shared):  # noqa: F811
     import pypdfium2
     photo(shared / "a.jpg", 6, (60, 80))
