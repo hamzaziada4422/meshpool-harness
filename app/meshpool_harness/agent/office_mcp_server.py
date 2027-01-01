@@ -1592,11 +1592,17 @@ def _by_address(o: dict, ext: str) -> bool:
     return ext != ".pdf" and op not in ("add_sheet", "rename_sheet", "delete_sheet")
 
 
+def _unread(p: Path) -> bool:
+    """A copy this chat made of a file somebody had saved since it was read: a word was replaced, its rows are not known."""
+    from meshpool_harness import seen_files as SF
+    return bool((SF.seen(_scope()).get(SF._path(p)) or {}).get("unread"))
+
+
 def _not_as_read(p: Path) -> str:
     """What to answer to a step by address when p says something else than when this chat last read or wrote it, or ""."""
     try:
         from meshpool_harness import seen_files as SF
-        if not SF.changed(_scope(), p):
+        if not SF.changed(_scope(), p) and not _unread(p):
             return ""
     except Exception as e:  # noqa: BLE001 - not known: the edit runs as before
         swallowed(e, "office_mcp_server._not_as_read")
@@ -1621,6 +1627,24 @@ def _own_copy(p: Path, why: str, edit):
     with _edit_lock(copy):
         said, res = edit(copy)
     return f"{p.name} is left as it is: {why}. This goes on in the copy this chat made of it. {said}", res
+
+
+def _made_here(p: Path) -> bool:
+    """A file outside the project folder that this chat made as a copy and nobody has changed since: further changes go into it."""
+    from meshpool_harness import seen_files as SF
+    try:
+        return p.is_file() and bool((SF.seen(_scope()).get(SF._path(p)) or {}).get("of")) and not SF.changed(_scope(), p)
+    except Exception as e:  # noqa: BLE001 - not known: it is left as it is and a copy is made, as before
+        swallowed(e, "office_mcp_server._made_here")
+        return False
+
+
+_OUTSIDE = "it is outside the project folder"
+
+
+def _undo_note(p: Path) -> str:
+    return ("Undo in meshpool takes this change back" if _in_project(p) else
+            "It is outside the project folder, so Undo in meshpool does not take this change back")
 
 
 def _saved_meanwhile(p: Path) -> str:
@@ -3095,7 +3119,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     LibreOffice. A file in the project folder is changed itself (the chat's Undo puts it back), unless in_place=false
     or `output` asks for a copy. A copy '<name> (edited).<ext>' is made instead when another app has the file open
     (its lock file is next to it), when openpyxl would drop parts of the workbook, or for a file outside the project
-    folder, which Undo does not cover. Maya's Flowers: the model left in_place out, the approval card said "Change
+    folder, which Undo does not cover; the next change of that file goes on in the copy. Maya's Flowers: the model left in_place out, the approval card said "Change
     Bouquet Price List.xlsx?", and a stray "(edited)" copy appeared while the file the user asked about stayed as it
     was."""
     with _edit_lock(path):
@@ -3109,8 +3133,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     from meshpool_harness import seen_files as SF
     from meshpool_harness.agent import word_edit as WE
     p = _resolve(path)
+    place, outside = in_place, not _in_project(p)            # place: as the call gave it, for a second try
     if in_place is None:
-        in_place = not output and _in_project(p)
+        in_place = not output and (not outside or _made_here(p))
     if not in_place and _mine_this_ask(p) and not _COPY_ASKED.search(str(getattr(_CALL, "asked", "") or "")):
         # a fix to the file this server wrote for this same ask goes into it: "Tesla_Credit_Memo_fixed.docx" beside
         # "Tesla_Credit_Memo.docx" gave the user two memos for one ask (stress run "credit-memo", Dec 2026)
@@ -3141,9 +3166,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     lost = _xlsx_lost_parts(p) if ext in (".xlsx", ".xlsm") else []
     kept_original = False
     shut = _open_in(p)[0] if out == p else ""
-    if out == p and (lost or shut):
-        more = _own_copy(p, f"it is open in {shut}" if shut else f"openpyxl would drop its {', '.join(lost)}",
-                         lambda c: _edit_office_file(c, given, None, True))
+    aside = place is None and not output and out != p        # a copy nobody asked for: one is enough
+    if out == p and (lost or shut) or aside:
+        more = _own_copy(p, _OUTSIDE if aside else f"it is open in {shut}" if shut else f"openpyxl would drop its {', '.join(lost)}",
+                         lambda c: _edit_office_file(c, given, None, None, True))
         if more:
             return more
     if lost and out.resolve() == p.resolve():          # never rewrite the user's own file without those parts
@@ -3416,10 +3442,13 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         now = SF.now(part)
         if (SF.stamp(p), SF.stamp(out)) != (found, there):   # writing 20,000 rows takes seconds: a colleague saved meanwhile
             part.unlink(missing_ok=True)
-            return (_saved_meanwhile(out), True) if again else _edit_office_file(path, given, output, in_place, True)
+            return (_saved_meanwhile(out), True) if again else _edit_office_file(path, given, output, place, True)
         os.replace(part, out)
-        if known:
-            _seen(out, "wrote", now, SF.copy_of(p, SF.now(p).get("says")) if busy or kept_original else None)
+        new = out != p and not there and not _in_project(out)
+        of = SF.copy_of(p, SF.now(p).get("says")) if busy or kept_original or new and not output else \
+            {"path": "", "says": ""} if new else None            # "": made here under a name of its own
+        if known or of or out == p and _unread(p):
+            _seen(out, "wrote", now if known else {**now, "unread": True}, of)
         if changes_ and out == p:
             from engines.sheets import assumption_log as _AL2
             for ref_, old_, new_, basis_ in changes_:
@@ -3451,7 +3480,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     else:
         msg = f"{'Changed' if out == p else 'Saved a copy as'} {out}. "
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
-            msg += "Undo in meshpool takes this change back; no backup copy is needed. "
+            msg += _undo_note(p) + ("; no backup copy is needed. " if not outside else ". ")
+        elif aside:
+            msg += f"{p.name} is unchanged: {_OUTSIDE}. Further changes go into the copy; for a separate version give `output`. "
     msg += "; ".join(done)
     if ext in (".xlsx", ".xlsm") and broken:
         msg += (f"\nBroken formula after this edit: {', '.join(broken[:8])}"
@@ -4210,13 +4241,13 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool, again: bool = False):
     if p.exists():
         lost = _xlsx_lost_parts(p) if p.suffix.lower() in (".xlsx", ".xlsm") else []
         busy = _open_in(p)[0]
-        if not _in_project(p):
-            why = "it is outside the project folder"
+        if not _in_project(p) and not _made_here(p):
+            why = _OUTSIDE
         elif lost:
             why = f"openpyxl would drop its {', '.join(lost)}"
         elif busy:
             why = f"it is open in {busy}"
-        more = _own_copy(p, why, lambda c: _edit_alone(c, exts, fn, False)) if lost or busy else None
+        more = _own_copy(p, why, lambda c: _edit_alone(c, exts, fn, False)) if why else None
         if more:
             return more
         if why:
@@ -4242,7 +4273,7 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool, again: bool = False):
         part.unlink(missing_ok=True)
         return _err(e, "change_file", f"Could not change {p.name}: "), True
     head = (f"Did not change {p.name} in place: {why}. Saved a copy as {out}; the original is unchanged. Make further changes in the copy."
-            if out != p else f"Changed {out}. Undo in meshpool takes this change back.")
+            if out != p else f"Changed {out}. {_undo_note(out)}.")
     return head, res
 
 
