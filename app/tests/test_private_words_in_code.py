@@ -1,0 +1,118 @@
+"""A word in brackets that is code stays code: row[EMAIL-1] is a place in a list, not the address the chat knows."""
+import json
+import re
+import time
+
+import pytest
+
+from meshpool_harness.agent import private as PRIV
+from meshpool_harness.core import private_words as PW
+
+MAIL = "sara@corp.test"
+SSN = "123-45-6789"
+
+
+@pytest.fixture(autouse=True)
+def _on(monkeypatch):
+    monkeypatch.delenv("MH_SCRUB_PERSONAL", raising=False)
+
+
+def _words():
+    w = PW.PrivateWords()
+    assert w.hide(f"to {MAIL} or {SSN}") == "to [email-1] or [ssn-1]"
+    return w
+
+
+CODE = ["x = row[EMAIL-1]", "x = row[Email-1]", "a = d2[SSN-1]", "b = rows_[EMAIL-1]", "b = rows__[EMAIL-1]", "c = rows()[EMAIL-1]",
+        "d = rows[0][EMAIL-1]", "d = [EMAIL]" + "[EMAIL-1]" * 20, "e = rows[EMAIL-1][SSN-1]", "f = {}\ng = f.get(k)[SSN-1] + 1", 'x = {0: "ok"}[EMAIL-1]']
+TEXT = ["[email-1]", "Write to [email-1].", "mailto:[email-1]", "<[email-1]>", "'[email-1]'", "To:\n[email-1]", "a=[email-1],[ssn-1]",
+        "\u0625\u0644\u0649[email-1]", "alex\u674e[email-1]", r'print("To:\n[email-1]")', r'print("a\t[ssn-1]")',
+        r"echo -e '\033[1m[email-1]\033[0m'", "\x1b[1m[email-1]", "?to%3A[email-1]", "[email-1][ssn-1]", "{name}[email-1]",
+        "See _[email-1]_ now", "__[email-1]__ or *[ssn-1]*", "_[email-1]", "x[email-1]", "7[ssn-1]", "(1)[email-1]", "Mail [EMAIL-1] or [Ssn-1].", r'print("To:\n[EMAIL-1]")',
+        r'print("To:\012[EMAIL-1]")', r'print("To:\U0000000A[EMAIL-1]")', r'print("To:\N{LINE FEED}[EMAIL-1]")', r'"To:\u{a}[EMAIL-1]"',
+        r'"To:\x{0a}[EMAIL-1]"', r'content: "To:\00000a[EMAIL-1]"', r'"To:\cJ[EMAIL-1]"', "[email-1]" + "[ssn-1]" * 20]
+
+
+@pytest.mark.parametrize("code", CODE)
+def test_code_is_left_as_the_model_wrote_it(code):
+    w = _words()
+    assert w.show(code) == code
+    args = json.dumps({"path": "a.py", "text": f"first\n{code}\n"})
+    assert w.show_arguments(args) == args
+    assert w.show_arguments({"text": code}) == {"text": code}
+    assert w.hide(code) == code                          # and it goes out again letter for letter
+    assert w.show(w.hide(code)) == code
+
+
+@pytest.mark.parametrize("text", TEXT)
+def test_a_placeholder_in_text_still_becomes_the_value(text):
+    w = _words()
+    want = re.sub(r"(?i)\[ssn-1\]", SSN, re.sub(r"(?i)\[email-1\]", MAIL, text))
+    assert w.show(text) == want
+    assert json.loads(w.show_arguments(json.dumps({"text": text}))) == {"text": want}
+    assert json.loads(w.show_arguments(json.dumps({"text": text}, ensure_ascii=False))) == {"text": want}
+
+
+def test_a_line_that_begins_with_a_placeholder_in_the_json_of_a_call():
+    w = _words()
+    assert w.show_arguments(r'{"text": "To:\n[email-1]\t[ssn-1]"}') == r'{"text": "To:\n' + MAIL + r'\t' + SSN + '"}'
+    assert w.show_arguments(r'{"text": "x = row[EMAIL-1]\n[email-1]') == r'{"text": "x = row[EMAIL-1]\n' + MAIL      # cut off
+    assert json.loads(w.show_arguments(r'{"text": "row\u005bEMAIL-1\u005d \u005bemail-1\u005d"}')) == {"text": f"row[EMAIL-1] {MAIL}"}
+
+
+@pytest.mark.parametrize("mark", ["[email-1]", "[EMAIL-1]"])
+def test_a_long_run_of_backslashes_in_front_costs_no_time(mark):
+    w, t = _words(), time.perf_counter()
+    assert json.loads(w.show_arguments(json.dumps({"pad": "\\" * 20_000, "text": mark})))["text"] == MAIL
+    assert time.perf_counter() - t < 2                   # it took a quarter of a minute
+
+
+def test_a_long_row_of_placeholders_costs_no_time():
+    t = time.perf_counter()
+    for row in ("[EMAIL-1]" * 12_000 + ".", "[email-1]" * 12_000 + ".", '"[EMAIL-1]' * 12_000):
+        w = _words()
+        s = PW.Stream(w)
+        assert s.feed(row) + s.end() == w.show(row)
+        assert json.loads(w.show_arguments(json.dumps({"text": row})))["text"] == w.show(row)
+    assert time.perf_counter() - t < 4                   # the first one alone took nine seconds
+
+
+def test_code_behind_many_escapes_in_the_json_of_a_call():
+    args = r'{"text": "row' + r"\u005f" * 10 + '[EMAIL-1]"}'
+    assert json.loads(args) == {"text": "row__________[EMAIL-1]"}
+    assert json.loads(_words().show_arguments(args)) == json.loads(args)
+
+
+@pytest.mark.parametrize("text", CODE + TEXT)
+def test_streamed_text_reads_the_same_however_it_is_cut(text):
+    for size in (1, 2, 3, 5, 7):
+        w = _words()
+        s = PW.Stream(w)
+        got = "".join(s.feed(text[i:i + size]) for i in range(0, len(text), size)) + s.end()
+        assert got == w.show(text)
+
+
+@pytest.mark.parametrize("text", [f"Sara (CFO){MAIL}", f"[1]{MAIL} and (2){SSN}", f'tag = "{MAIL}[EMAIL-1]"',
+                                  f"{SSN}[SSN-1][email-1]", f"[EMAIL-1][EMAIL-1] {MAIL} [email-1][EMAIL-1]"])
+@pytest.mark.parametrize("words", [PW.PrivateWords, _words])
+def test_what_the_person_wrote_against_an_address_comes_back(text, words):
+    w = words()
+    sent = w.hide(text)
+    assert MAIL not in sent and SSN not in sent
+    assert w.show(sent) == text
+    assert json.loads(w.show_arguments(json.dumps({"t": sent}))) == {"t": text}
+    s = PW.Stream(w)
+    assert "".join(s.feed(c) for c in sent) + s.end() == text
+
+
+def test_a_file_the_agent_writes_holds_the_code_and_the_address():
+    class Agent:
+        pass
+    req = PRIV.Request(Agent())
+    req.body({"messages": [{"role": "user", "content": f"Write a script that mails {MAIL}"}]})
+    code = "EMAIL = 3\nto = '[email-1]'\nx = row[EMAIL-1]\n"
+    call = {"id": "1", "type": "function", "function": {"name": "write_file", "arguments": json.dumps({"text": code})}}
+    got = req.reply({"choices": [{"message": {"role": "assistant", "content": "x = row[EMAIL-1]", "tool_calls": [call]}}]})
+    m = got["choices"][0]["message"]
+    assert m["content"] == "x = row[EMAIL-1]"
+    assert json.loads(m["tool_calls"][0]["function"]["arguments"])["text"] == code.replace("[email-1]", MAIL)

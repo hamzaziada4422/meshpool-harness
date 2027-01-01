@@ -30,6 +30,12 @@ _FILE = frozenset("csv tsv pdf doc docx xls xlsx xlsm xlsb ppt pptx odt ods odp 
 _FILE_OR_DOMAIN = frozenset(("zip", "md", "pub", "mov"))         # "ana@acme.md" is an address, "ana@acme.io.md" may be a file
 _SPELLED_MARK = re.compile(r"\\u005b((?:email|ssn)-\d{1,6})(?:\\u005d|\])|\[((?:email|ssn)-\d{1,6})\\u005d", re.I)
 _LONGEST = len("[email-999999]")
+# row[EMAIL-1], f()[EMAIL-1] and rows[0][EMAIL-1] are code; [email-1], spelled as we write it, always stands for the value.
+# What only looks like code: the end of "\\n", "\\x0a", "%3A" or a colour code
+_CODE = re.compile(r"(?:[A-Za-z0-9]_*|[)\]}])\Z")           # not "_[email-1]_": that is text in italics
+_NO_CODE = re.compile(r"(?:\\(?:c?[A-Za-z]|[xuU]?[0-9a-fA-F]{1,8}|[xu]\{[0-9a-fA-F]+\}|N\{[^{}]*\})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;]*[A-Za-z])\Z")
+_IN_JSON = re.compile(r'\\.|(")', re.S)
+_NEAR = 60                                               # characters in front of a placeholder that are looked at
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
 
 
@@ -59,6 +65,24 @@ def _unclear(m, lead: str, address: str) -> bool:
         lead.isascii() and _BEFORE.search(m.string, max(0, m.start() - 60), m.start()) is not None
 
 
+def _before(text: str, i: int) -> str:
+    return text[max(0, i - _NEAR):i]
+
+
+def _before_in_json(text: str, i: int) -> str:
+    """What stands in front of text[i] inside a JSON string, read as the text it stands for."""
+    a = b = max(0, i - 6 * _NEAR)                        # one character may be written as six: \u005f
+    while b and text[b - 1] == "\\":
+        b -= 1
+    a -= (a - b) % 2                                     # never begin in the middle of an escape
+    raw = text[a:i]
+    raw = raw[max((m.end() for m in _IN_JSON.finditer(raw) if m.group(1)), default=0):]
+    try:
+        return json.loads(f'"{raw}"', strict=False)[-_NEAR:]
+    except ValueError:
+        return raw[-_NEAR:]
+
+
 class PrivateWords:
     """One chat's values and their placeholders. Used from several threads at once (helpers, side questions)."""
 
@@ -82,6 +106,23 @@ class PrivateWords:
                     self._said.popitem(last=False)
             return self._said.get(shown)
 
+    @staticmethod
+    def _is_code(text: str, m, before=_before) -> bool:
+        if m.group(0) == m.group(0).lower():
+            return False
+        lead = before(text, m.start())
+        return _CODE.search(lead) is not None and not _NO_CODE.search(lead)
+
+    def _put(self, text: str, start: int = 0, before=_before, write=str) -> str:
+        """text from start on, with the values in the place of our placeholders."""
+        out, at = [], start
+        for m in _MARK.finditer(text, start):
+            value = self._value.get(m.group(0).lower())
+            if value is not None and not self._is_code(text, m, before):
+                out += text[at:m.start()], write(value)
+                at = m.end()
+        return "".join(out) + text[at:]
+
     # ---- out
     def _assign(self, kind: str, value: str) -> str:
         key = (kind, value)
@@ -99,8 +140,12 @@ class PrivateWords:
         """A literal placeholder-like word that already stands for a value gets its own placeholder."""
         if "[" not in text or not self._value:
             return text
-        return _MARK.sub(lambda m: self._assign(m.group(1).lower(), m.group(0))
-                         if m.group(0).lower() in self._value else m.group(0), text)
+
+        def one(m):
+            if m.group(0).lower() not in self._value or self._is_code(text, m):
+                return m.group(0)
+            return self._assign(m.group(1).lower(), m.group(0))
+        return _MARK.sub(one, text)
 
     def _addresses(self, s: str) -> str:
         def one(m):
@@ -226,13 +271,18 @@ class PrivateWords:
 
     # ---- back
     def show(self, text: str) -> str:
-        """text with the values in the place of our placeholders; any other word in brackets stays."""
+        """text with the values in the place of our placeholders; any other word in brackets stays, and so does code."""
         if not isinstance(text, str) or "[" not in text:
             return text
         with self._lock:
-            if not self._value:
-                return text
-            return _MARK.sub(lambda m: self._value.get(m.group(0).lower(), m.group(0)), text)
+            return self._put(text) if self._value else text
+
+    def show_next(self, before: str, text: str) -> str:
+        """The same for text that goes on behind before, which was shown already."""
+        if "[" not in text:
+            return text
+        with self._lock:
+            return self._put(before + text, len(before)) if self._value else text
 
     def show_arguments(self, text):
         """The same inside a tool call's JSON, which stays valid JSON: also in the cut-off JSON of a stopped reply."""
@@ -245,8 +295,7 @@ class PrivateWords:
                 return text
 
             def put(t):
-                return _MARK.sub(lambda m: json.dumps(self._value[m.group(0).lower()], ensure_ascii=False)[1:-1]
-                                 if m.group(0).lower() in self._value else m.group(0), t)
+                return self._put(t, before=_before_in_json, write=lambda v: json.dumps(v, ensure_ascii=False)[1:-1])
 
             def spelled():
                 return put(_SPELLED_MARK.sub(lambda m: mark if (mark := f"[{m.group(1) or m.group(2)}]").lower() in self._value
@@ -261,7 +310,7 @@ class PrivateWords:
                 return spelled()
             try:
                 shown = walk(was, self.show)
-                return json.dumps(shown, ensure_ascii=False) if shown not in (was, got) else raw
+                return raw if shown == got else text if shown == was else json.dumps(shown, ensure_ascii=False)
             except RecursionError:
                 return spelled()
 
@@ -270,15 +319,20 @@ class Stream:
     """Reply text as it arrives, with the values put back: a placeholder may come in two pieces."""
 
     def __init__(self, words: PrivateWords):
-        self.words, self._held = words, ""
+        self.words, self._held, self._said = words, "", ""
 
     def feed(self, chunk: str) -> str:
         s = self._held + (chunk or "")
         i = s.rfind("[", max(0, len(s) - _LONGEST))
         cut = i if i >= 0 and "]" not in s[i:] and _PARTIAL.fullmatch(s[i:]) else len(s)
         self._held = s[cut:]
-        return self.words.show(s[:cut])
+        return self._next(s[:cut])
 
     def end(self) -> str:
         s, self._held = self._held, ""
-        return self.words.show(s)
+        return self._next(s)
+
+    def _next(self, s: str) -> str:
+        got = self.words.show_next(self._said, s)
+        self._said = (self._said + s)[-_NEAR:]           # as the model wrote it: what stands in front of the next piece
+        return got
