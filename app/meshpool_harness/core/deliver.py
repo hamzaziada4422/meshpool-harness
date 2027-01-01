@@ -493,7 +493,8 @@ def given_names(texts, box=None) -> set[str]:
     from meshpool_harness.ui.message_files import names
     out = {n for t in texts for n in names(t)}
     try:
-        out |= {p.name for p in Path(box).iterdir() if p.is_file() and not p.name.startswith(".")} if box else set()
+        mine = [*Path(box).iterdir(), *Path(box, "knowledge").glob("*")] if box else []      # and the project's (project_store.chat_files)
+        out |= {p.name for p in mine if p.is_file() and not p.name.startswith(".")}
     except OSError:
         pass
     return {_loose(n) for n in out} | {_loose(_stem(n) + Path(n).suffix) for n in out}

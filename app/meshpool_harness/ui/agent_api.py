@@ -2336,6 +2336,13 @@ class Session:
         (runs/_uploads, which the agent, the office tools and outside agents may read)."""
         return C.runs_dir() / "_uploads" / f"chat-{self.id}"
 
+    def _project_files(self) -> dict:
+        """{name: path} of the files of this chat's project as the chat can open them (project_store.chat_files)."""
+        from meshpool_harness import project_store as PS
+        m = read_meta(self.id)
+        pid = m.get("project_id") or ("" if m.get("project_unbound") else PS.for_root(self.workdir))
+        return PS.chat_files(pid, self.workdir, self.attachments_dir()) if pid and not self.incognito else {}
+
     def _about_files(self) -> bool:
         """This chat has files, attached or made in it, so a short question is about that work and gets the full time and
         tools: "lindiwe says cover everything. should we?" on a hedge of 60 million was a 30-second answer with the file
@@ -3245,6 +3252,11 @@ class Session:
                     if changed and hasattr(self.agent, "apply_mode"):
                         self.agent.apply_mode()      # an agent with its own modes (Codex): the mode the turn runs in
                 idx = len(self.agent.messages) if self.harness["type"] not in ("acp", "pi") else None
+                files = {}
+                try:                                     # before the checkpoint: these copies are no change of the turn
+                    files = self._project_files()
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 if self.cp:
                     cp_begun = True
                     try:
@@ -3338,6 +3350,7 @@ class Session:
                             text, self.workdir, pid, chat_id=self.id, incognito=self.incognito, exclude=ex,
                             lookup=not m0.get("project_unbound"), rules=outside, tools=tools,
                             chat=m0.get("code_mode") is not True,     # Chat mode: plain outcomes, not code
+                            files=files,
                             data_rule=outside or not own_text and bool(getattr(self.agent, "_style", lambda: False)()),
                             # Pi: the office rules ride on the message that asks for a file (capabilities.note),
                             # not on every chat's first message
@@ -3360,7 +3373,7 @@ class Session:
                         pid = m.get("project_id") or ""
                         if pid and m.get("project_ctx") != pid:
                             from meshpool_harness import assistant as AS
-                            pb = AS.project_block(pid, text, m.get("memory_exclude") or [])
+                            pb = AS.project_block(pid, text, m.get("memory_exclude") or [], files)
                             if pb:
                                 body += "\n\n\u200b" + pb
                             commits.append(lambda pid=pid: write_meta(self.id, project_ctx=pid))

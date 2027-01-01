@@ -562,18 +562,21 @@ def _terms(t: str) -> set:
     return {w for w in re.findall(r"[a-z0-9]{3,}", (t or "").lower()) if w not in _STOP}
 
 
-def knowledge_context(pid: str, task: str = "") -> str:
+def knowledge_context(pid: str, task: str = "", at: dict | None = None) -> str:
     """The knowledge part of a chat's first message: the file list with a line each, small files whole, and for
-    larger ones the passages that match the task. Deterministic for the same task (no clocks, sorted names)."""
+    larger ones the passages that match the task. Deterministic for the same task (no clocks, sorted names).
+    at: {name: the path of this chat's copy} (chat_files)."""
     d = _exists(pid)
     idx = _index(d)
     names = [n for n in sorted(idx, key=str.lower) if (d / "knowledge" / n).is_file()]
     if not names:
         return ""
-    lines = ["Files in this project's knowledge (the user added them for every chat here):"]
+    at = at or {}
+    lines = ["Files in this project's knowledge (the user added them for every chat here)"
+             + (". The whole file opens at the path behind its name:" if at else ":")]
     for n in names:
         e = idx[n]
-        lines.append(f"- {n}" + (f": {e['head']}" if e.get("head") else " (no text could be read from it)"))
+        lines.append(f"- {n}" + (f" ({at[n]})" if n in at else "") + (f": {e['head']}" if e.get("head") else " (no text could be read from it)"))
     budget = CTX_FILES
     body = []
     big = []
@@ -608,9 +611,9 @@ def knowledge_context(pid: str, task: str = "") -> str:
 
 # ---------- the text a project adds to a chat's first message ----------------------------------------------------------
 def context_parts(pid: str, task: str = "", instructions_on: bool = True, memory_on: bool = True,
-                  exclude=()) -> tuple[str, str]:
+                  exclude=(), at: dict | None = None) -> tuple[str, str]:
     """(instructions, background): the user's directions for this project, and the data (memory and knowledge) the
-    app puts inside the memory fence. Both may be empty."""
+    app puts inside the memory fence. Both may be empty. at: where this chat's copies of the files are."""
     try:
         d = _exists(pid)
     except (KeyError, ValueError):
@@ -629,7 +632,7 @@ def context_parts(pid: str, task: str = "", instructions_on: bool = True, memory
     mem = MS.project_text(pid, exclude) if memory_on else ""
     if mem:
         back.append("About this project:\n" + mem[-2500:])
-    k = knowledge_context(pid, task)
+    k = knowledge_context(pid, task, at)
     if k:
         back.append(k)
     return text, "\n\n".join(back)
@@ -657,6 +660,24 @@ def new_scratch(pid: str = "") -> str:
         except (KeyError, ValueError):
             pass
     return str(d.resolve())
+
+
+def chat_files(pid: str, workdir: str, box) -> dict:
+    """{name: path} of the project's files as this chat can open them. A chat in a private folder has them in knowledge/
+    there (new_scratch). A chat that works in a linked folder gets its copies in `box`, where its attachments are:
+    nothing is put in the person's folder, and no other chat may read them."""
+    own = is_scratch(workdir)
+    to = (Path(workdir) if own else Path(box)) / "knowledge"
+    try:
+        k, names = _kdir(pid), list(_index(_exists(pid)))
+    except (KeyError, ValueError):
+        return {}
+    for n in names:
+        if not own and (k / n).is_file() and not (to / n).exists():
+            with contextlib.suppress(OSError):
+                to.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(k / n, to / n)
+    return {n: f"knowledge/{n}" if own else str(to / n) for n in names if (to / n).is_file()}
 
 
 def rebind_chat(path: str, pid: str) -> None:

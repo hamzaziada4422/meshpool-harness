@@ -436,14 +436,15 @@ class StreamScrubber:
         return out
 
 
-def project_block(project_id: str, task: str = "", exclude=()) -> str:
+def project_block(project_id: str, task: str = "", exclude=(), files: dict | None = None) -> str:
     """The part of context_block that belongs to a project: its instructions (the user's directions), then its memory
-    and knowledge files inside the memory fence. Empty when there is no such project."""
+    and knowledge files inside the memory fence. Empty when there is no such project. files: {name: path} of the
+    chat's own copies of those files (project_store.chat_files)."""
     if not project_id:
         return ""
     from meshpool_harness import project_store as PS
     st = settings()
-    ins, back = PS.context_parts(project_id, task, st["instructions_on"], st["memory_on"], exclude=exclude)
+    ins, back = PS.context_parts(project_id, task, st["instructions_on"], st["memory_on"], exclude=exclude, at=files)
     parts = [ins] if ins else []
     if back:
         parts.append(fence(back))
@@ -507,13 +508,13 @@ def strip_notes(text: str) -> str:
 
 def context_block(task: str = "", root: str = "", project_id: str = "", chat_id: str = "", incognito: bool = False,
                   exclude=(), record: bool = True, lookup: bool = True, rules: bool = True, tools: str = "all",
-                  office: bool = True, data_rule: bool = False, chat: bool = False) -> str:
+                  office: bool = True, data_rule: bool = False, chat: bool = False, files: dict | None = None) -> str:
     """Text the app adds, out of sight, to the first message of a new thread. task and root pick what memory is
     relevant: the user's core facts, the facts that match the task, and the project's notes. project_id adds the
     project's instructions, memory and knowledge files (see project_store). `incognito` reads no memory at all.
     With a chat_id, the facts given are recorded (so a reply can show its sources)."""
     return build_context(task, root, project_id, chat_id, incognito, exclude, record, lookup, rules, tools, office,
-                         data_rule, chat)["text"]
+                         data_rule, chat, files)["text"]
 
 
 def _notes(tools: str, office, mem_on: bool, incognito: bool) -> str:
@@ -546,7 +547,7 @@ def _notes(tools: str, office, mem_on: bool, incognito: bool) -> str:
 
 def build_context(task: str = "", root: str = "", project_id: str = "", chat_id: str = "", incognito: bool = False,
                   exclude=(), record: bool = False, lookup: bool = True, rules: bool = True, tools: str = "all",
-                  office: bool = True, data_rule: bool = False, chat: bool = False) -> dict:
+                  office: bool = True, data_rule: bool = False, chat: bool = False, files: dict | None = None) -> dict:
     """context_block with its parts: {text, facts: [ids given], sections: [{title, text, ids}]} for the X-ray.
     `rules`: add HONESTY and PLAIN (Meshpool's own agents carry them in their system prompt, so their first message
     leaves them out; Pi and Codex get them here, once). `tools`: which Meshpool tools the agent has, "all", "deferred"
@@ -613,7 +614,7 @@ def build_context(task: str = "", root: str = "", project_id: str = "", chat_id:
             sections.append({"title": "What meshpool remembers about you", "text": body.strip(),
                              "ids": [f["id"] for f in gfacts + folder_notes]})
         ids += [f["id"] for f in gfacts + folder_notes]
-    pb = project_block(project_id, task, exclude) if not incognito or True else ""
+    pb = project_block(project_id, task, exclude, files) if not incognito or True else ""
     if incognito and project_id:
         from meshpool_harness import project_store as PS
         ins2, _ = PS.context_parts(project_id, task, st["instructions_on"], False)
