@@ -6281,7 +6281,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             and not self._look_only(g)):
                         # MH_VERIFY_FINISH: source changed and nothing that checks it ran after the last edit (a
                         # model that says "Done" on code it never ran). No model call; twice per turn at most, the second
-                        # time only for a change made since: the note asks for a reason, and the same note is no answer to it.
+                        # time only for a change made since, or when the answer to the note is the one before it word for word: the
+                        # note asks for a check or a reason, and after a reason the same note is no answer to it.
                         try:
                             from meshpool_harness.agent import grader as GR
                             changed = GR.files_changed(self.root, g.get("t0", self.created), self.ws.turn_files)
@@ -6289,8 +6290,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                             self.ws.edits, _is_test_cmd, self.root)
                         except Exception:  # noqa: BLE001 - a finish check never breaks a turn
                             why = ""
-                        if why and (at := _CRITIC.source_times(changed, self.root)) != g.get("check_at"):
-                            g["check_nudged"], g["check_at"] = g.get("check_nudged", 0) + 1, at
+                        at, same = _CRITIC.source_times(changed, self.root) if why else None, content.split()
+                        if why and (at != g.get("check_at") or same == g.get("check_said")):
+                            g["check_nudged"], g["check_at"], g["check_said"] = g.get("check_nudged", 0) + 1, at, same
                             self.messages.append({"role": "user", "content": why})
                             continue
                     if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped

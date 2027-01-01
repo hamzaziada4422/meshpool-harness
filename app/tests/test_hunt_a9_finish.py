@@ -30,7 +30,7 @@ def test_a_line_in_env_is_not_sent_back_and_code_beside_it_is(tmp_path, cmd, tim
     r = _repo(tmp_path)
     for f in ("a.py", "tests/test_a.py"):                # written long ago: a turn counts what is as new as itself
         os.utime(r / f, (1_700_000_000, 1_700_000_000))
-    a = _scripted(r, lambda n, body: _bash(0, cmd) if n == 0 else REASON)
+    a = _scripted(r, lambda n, body: _bash(0, cmd) if n == 0 else REASON if n > 1 or not times else {"content": "Done."})
     a.send("change the port to 8081")
     assert sum(NUDGE in u for u in _users(a)) == times and len(a.bodies) == 2 + times
 
@@ -46,3 +46,16 @@ def test_a_reason_that_was_given_ends_it_and_another_change_is_asked_about_again
     b = _scripted(r, lambda n, body: more[n])
     b.send("add two comments to a.py")
     assert sum(NUDGE in u for u in _users(b)) == 2
+
+
+@pytest.mark.parametrize("answers, notes", [
+    (["Done. All tests pass."] * 4, 2),                                                     # the note was passed over: once more, then it ends
+    (["Done.\n", "Done.", "Done."], 2),
+    (["Done. All tests pass.", "Done. I ran nothing: there is no Python here."], 1),        # a reason
+    (["Done.", _bash(1, PASS), "Done."], 1)])                                               # the check ran; the same word is true now
+def test_the_same_answer_again_is_no_reason(tmp_path, answers, notes):
+    r = _repo(tmp_path)
+    a = _scripted(r, lambda n, body: _bash(0, "echo '# one' >> a.py") if n == 0 else
+                  answers[n - 1] if isinstance(answers[n - 1], dict) else {"content": answers[n - 1]})
+    a.send("add a comment to a.py")
+    assert sum(NUDGE in u for u in _users(a)) == notes and len(a.bodies) == 2 + notes + sum(isinstance(x, dict) for x in answers)
