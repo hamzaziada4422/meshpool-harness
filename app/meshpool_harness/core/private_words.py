@@ -33,9 +33,8 @@ _LONGEST = len("[email-999999]")
 # row[EMAIL-1], f()[EMAIL-1] and rows[0][EMAIL-1] are code; [email-1], spelled as we write it, always stands for the value.
 # What only looks like code: the end of "\\n", "\\x0a", "%3A" or a colour code
 _CODE = re.compile(r"(?:[A-Za-z0-9]_*|[)\]}])\Z")           # not "_[email-1]_": that is text in italics
-_NO_CODE = re.compile(r"(?:\\(?:[A-Za-z]|[0-7]{1,3}|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;]*[A-Za-z])\Z")
-_IN_JSON = re.compile(r'(?:[^"\\]|\\.)*\Z', re.S)
-_ROW = re.compile(r"(?:\[(?:email|ssn)-\d{1,6}\])+\Z", re.I)
+_NO_CODE = re.compile(r"(?:\\(?:c?[A-Za-z]|[xuU]?[0-9a-fA-F]{1,8}|[xu]\{[0-9a-fA-F]+\}|N\{[^{}]*\})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;]*[A-Za-z])\Z")
+_IN_JSON = re.compile(r'\\.|(")', re.S)
 _NEAR = 60                                               # characters in front of a placeholder that are looked at
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
 
@@ -72,15 +71,16 @@ def _before(text: str, i: int) -> str:
 
 def _before_in_json(text: str, i: int) -> str:
     """What stands in front of text[i] inside a JSON string, read as the text it stands for."""
-    a = b = max(0, i - _NEAR)
+    a = b = max(0, i - 6 * _NEAR)                        # one character may be written as six: \u005f
     while b and text[b - 1] == "\\":
         b -= 1
     a -= (a - b) % 2                                     # never begin in the middle of an escape
-    raw = _IN_JSON.search(text[a:i]).group(0)
+    raw = text[a:i]
+    raw = raw[max((m.end() for m in _IN_JSON.finditer(raw) if m.group(1)), default=0):]
     try:
-        return json.loads(f'"{raw}"', strict=False)
+        return json.loads(f'"{raw}"', strict=False)[-_NEAR:]
     except ValueError:
-        return raw
+        return raw[-_NEAR:]
 
 
 class PrivateWords:
@@ -115,15 +115,12 @@ class PrivateWords:
 
     def _put(self, text: str, start: int = 0, before=_before, write=str) -> str:
         """text from start on, with the values in the place of our placeholders."""
-        out, at, back = [], start, -1                    # back: where the last value ends, so the next one is not behind its "]"
-        for m in _MARK.finditer(text):
+        out, at = [], start
+        for m in _MARK.finditer(text, start):
             value = self._value.get(m.group(0).lower())
-            if value is None or m.start() != back and self._is_code(text, m, before):
-                continue
-            back = m.end()
-            if m.start() >= start:
+            if value is not None and not self._is_code(text, m, before):
                 out += text[at:m.start()], write(value)
-                at = back
+                at = m.end()
         return "".join(out) + text[at:]
 
     # ---- out
@@ -143,13 +140,10 @@ class PrivateWords:
         """A literal placeholder-like word that already stands for a value gets its own placeholder."""
         if "[" not in text or not self._value:
             return text
-        back = -1
 
         def one(m):
-            nonlocal back
-            if m.group(0).lower() not in self._value or m.start() != back and self._is_code(text, m):
+            if m.group(0).lower() not in self._value or self._is_code(text, m):
                 return m.group(0)
-            back = m.end()
             return self._assign(m.group(1).lower(), m.group(0))
         return _MARK.sub(one, text)
 
@@ -316,7 +310,7 @@ class PrivateWords:
                 return spelled()
             try:
                 shown = walk(was, self.show)
-                return json.dumps(shown, ensure_ascii=False) if shown not in (was, got) else raw
+                return raw if shown == got else text if shown == was else json.dumps(shown, ensure_ascii=False)
             except RecursionError:
                 return spelled()
 
@@ -340,7 +334,5 @@ class Stream:
 
     def _next(self, s: str) -> str:
         got = self.words.show_next(self._said, s)
-        said = self._said + s                            # as the model wrote it: what stands in front of the next piece
-        row = _ROW.search(said)                          # kept whole: what goes on behind it is read like its first one
-        self._said = said[max(0, (row.start() if row else len(said)) - 2 * _NEAR):]
+        self._said = (self._said + s)[-_NEAR:]           # as the model wrote it: what stands in front of the next piece
         return got

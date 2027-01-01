@@ -24,12 +24,13 @@ def _words():
 
 
 CODE = ["x = row[EMAIL-1]", "x = row[Email-1]", "a = d2[SSN-1]", "b = rows_[EMAIL-1]", "b = rows__[EMAIL-1]", "c = rows()[EMAIL-1]",
-        "d = rows[0][EMAIL-1]", "e = rows[EMAIL-1][SSN-1]", "f = {}\ng = f.get(k)[SSN-1] + 1", 'x = {0: "ok"}[EMAIL-1]']
+        "d = rows[0][EMAIL-1]", "d = [EMAIL]" + "[EMAIL-1]" * 20, "e = rows[EMAIL-1][SSN-1]", "f = {}\ng = f.get(k)[SSN-1] + 1", 'x = {0: "ok"}[EMAIL-1]']
 TEXT = ["[email-1]", "Write to [email-1].", "mailto:[email-1]", "<[email-1]>", "'[email-1]'", "To:\n[email-1]", "a=[email-1],[ssn-1]",
         "\u0625\u0644\u0649[email-1]", "alex\u674e[email-1]", r'print("To:\n[email-1]")', r'print("a\t[ssn-1]")',
         r"echo -e '\033[1m[email-1]\033[0m'", "\x1b[1m[email-1]", "?to%3A[email-1]", "[email-1][ssn-1]", "{name}[email-1]",
         "See _[email-1]_ now", "__[email-1]__ or *[ssn-1]*", "_[email-1]", "x[email-1]", "7[ssn-1]", "(1)[email-1]", "Mail [EMAIL-1] or [Ssn-1].", r'print("To:\n[EMAIL-1]")',
-        r'print("To:\012[EMAIL-1]")', "[email-1]" + "[SSN-1]" * 20]
+        r'print("To:\012[EMAIL-1]")', r'print("To:\U0000000A[EMAIL-1]")', r'print("To:\N{LINE FEED}[EMAIL-1]")', r'"To:\u{a}[EMAIL-1]"',
+        r'"To:\x{0a}[EMAIL-1]"', r'content: "To:\00000a[EMAIL-1]"', r'"To:\cJ[EMAIL-1]"', "[email-1]" + "[ssn-1]" * 20]
 
 
 @pytest.mark.parametrize("code", CODE)
@@ -66,6 +67,22 @@ def test_a_long_run_of_backslashes_in_front_costs_no_time(mark):
     assert time.perf_counter() - t < 2                   # it took a quarter of a minute
 
 
+def test_a_long_row_of_placeholders_costs_no_time():
+    t = time.perf_counter()
+    for row in ("[EMAIL-1]" * 12_000 + ".", "[email-1]" * 12_000 + ".", '"[EMAIL-1]' * 12_000):
+        w = _words()
+        s = PW.Stream(w)
+        assert s.feed(row) + s.end() == w.show(row)
+        assert json.loads(w.show_arguments(json.dumps({"text": row})))["text"] == w.show(row)
+    assert time.perf_counter() - t < 4                   # the first one alone took nine seconds
+
+
+def test_code_behind_many_escapes_in_the_json_of_a_call():
+    args = r'{"text": "row' + r"\u005f" * 10 + '[EMAIL-1]"}'
+    assert json.loads(args) == {"text": "row__________[EMAIL-1]"}
+    assert json.loads(_words().show_arguments(args)) == json.loads(args)
+
+
 @pytest.mark.parametrize("text", CODE + TEXT)
 def test_streamed_text_reads_the_same_however_it_is_cut(text):
     for size in (1, 2, 3, 5, 7):
@@ -75,9 +92,11 @@ def test_streamed_text_reads_the_same_however_it_is_cut(text):
         assert got == w.show(text)
 
 
-@pytest.mark.parametrize("text", [f"Sara (CFO){MAIL}", f"[1]{MAIL} and (2){SSN}"])
-def test_an_address_written_right_behind_a_bracket_comes_back(text):
-    w = PW.PrivateWords()
+@pytest.mark.parametrize("text", [f"Sara (CFO){MAIL}", f"[1]{MAIL} and (2){SSN}", f'tag = "{MAIL}[EMAIL-1]"',
+                                  f"{SSN}[SSN-1][email-1]", f"[EMAIL-1][EMAIL-1] {MAIL} [email-1][EMAIL-1]"])
+@pytest.mark.parametrize("words", [PW.PrivateWords, _words])
+def test_what_the_person_wrote_against_an_address_comes_back(text, words):
+    w = words()
     sent = w.hide(text)
     assert MAIL not in sent and SSN not in sent
     assert w.show(sent) == text
