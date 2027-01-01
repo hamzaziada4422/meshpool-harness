@@ -13,8 +13,10 @@ from meshpool_harness.agent import office_jobs as OJ
 from meshpool_harness.agent import office_mcp_server as O
 from meshpool_harness.agent.core import Agent
 from meshpool_harness.core import build_model as BM
+from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import usage as U
 from meshpool_harness.ui import workbench as W
+from test_step_effort import agent  # noqa: F401
 from test_ws09_turns import A, mk, wait_for  # noqa: F401
 
 PRICES = {"tin-lite": {"in": 0.05, "out": 0.2}, "tin-mini": {"in": 0.08, "out": 0.3}, "ash-plain": {"in": 1, "out": 4},
@@ -364,3 +366,44 @@ def test_the_button_saves_it_and_only_a_name_the_account_has(chat):
 def test_the_terminal_has_a_line_of_its_own():
     a, b = BM.line({"have": "tin-lite", "offer": "oak-large"}), BM.line({"have": "tin-lite", "offer": ""})
     assert "tin-lite" in a and "such as oak-large," in a and "such as" not in b and all("next build" in x and "—" not in x for x in (a, b))
+
+
+# ---- the lower thinking level on routine steps (MH_STEP_EFFORT) has a second try of its own -----------------------------------
+@pytest.fixture
+def routine(agent, monkeypatch):  # noqa: F811
+    """routine(answer): one request of a routine step, on oak-large for this deck; the (model, level) of all that were sent."""
+    monkeypatch.setattr(Agent, "_sleep", lambda self, s: None)
+    agent.model = "tin-lite"
+
+    def run(answer):
+        agent.turn_model, sent = ("oak-large", agent.model), []
+
+        def post(base, key, body, stream):
+            sent.append((body["model"], body.get("reasoning_effort")))
+            if why := answer(*sent[-1]):
+                raise RuntimeError(why)
+            return {"choices": [{"message": {"role": "assistant", "content": "Done."}, "finish_reason": "stop"}]}, False
+        monkeypatch.setattr(agent, "_post", post)
+        try:
+            agent._chat_call({"in": 0, "out": 0, "cached": 0, "calls": 0})
+        except RuntimeError as e:
+            sent.append(str(e)[:8])
+        return sent
+    return run
+
+
+LEVEL = "HTTP 422: reasoning_effort: Input should be high or max"
+
+
+def test_a_refused_level_and_a_refused_model_cost_one_more_request_each(routine):
+    gone = 'HTTP 403: {"error": {"code": "model_not_enabled", "message": "This model is not enabled for you"}}'
+    sent = routine(lambda model, level: LEVEL if level else gone if model == "oak-large" else "")
+    assert sent == [("oak-large", "low"), ("oak-large", None), ("tin-lite", "low"), ("tin-lite", None)]
+
+
+def test_a_refused_level_gives_no_further_tries_to_a_service_that_fails(routine, monkeypatch):
+    monkeypatch.setattr(GW.Health, "check", lambda *a, **k: "up")      # it answers, and only this request fails
+    down = "HTTP 500: internal error"
+    plain = routine(lambda model, level: down)
+    first = routine(lambda model, level: LEVEL if level else down)
+    assert len(plain) > 2 and first[1:] == [(m, None) for m, _ in plain[:-1]] + plain[-1:]
