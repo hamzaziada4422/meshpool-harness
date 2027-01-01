@@ -1,0 +1,132 @@
+"""Faults the standing hunt found, round 7: a program the agent left running is listed with a Stop that ends it."""
+from __future__ import annotations
+
+import os
+import re
+import sys
+import threading
+import time
+from types import SimpleNamespace
+
+import psutil
+import pytest
+from test_session_panel import clean, env, session  # noqa: F401
+
+from meshpool_harness.core.tools import Workspace
+from meshpool_harness.ui import workbench as W
+
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="POSIX shell commands")
+# a program with a child of its own; it writes both pids to the file it is given
+PROG = ("import subprocess, sys, os, time; c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)']);"
+        "open(sys.argv[1], 'w').write(f'{os.getpid()} {c.pid}'); time.sleep(120)")
+
+
+@pytest.fixture()
+def shop(env, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("MH_EXEC_MIN_S", "1")
+    (env / "shop").mkdir()
+    (env / "serve.py").write_text(PROG)
+    made = []
+
+    def chat(name="s1", **kw):
+        ws = Workspace(str(env / "shop"), str(env / "out"))
+        made.append(ws)
+        s = session(env / "shop", **kw)
+        s.id, s.agent.ws = name, ws
+        live(name, s)
+        return s, ws
+    yield SimpleNamespace(chat=chat, dir=env / "shop", prog=env / "serve.py")
+    for ws in made:
+        for x in [*ws._xs().values(), *ws.__dict__.get("_bg", {}).values()]:
+            end_group(x["p"].pid)
+
+
+def live(name, s):
+    from meshpool_harness.ui import agent_api as A
+    A.LIVE[name] = s
+
+
+def end_group(pid):
+    try:
+        os.killpg(pid, 9)
+    except OSError:
+        pass
+
+
+def serve(shop, ws, name, tail="", how="exec"):
+    pids = shop.dir / name
+    cmd = f"{sys.executable} {shop.prog} {pids}{tail}"
+    if how == "exec":
+        assert "running with session ID" in ws.exec_command(cmd, yield_time_ms=1000)
+    else:
+        ws.bash_start(cmd)
+    for _ in range(100):
+        if pids.is_file() and len(pids.read_text().split()) == 2:
+            return [int(x) for x in pids.read_text().split()]
+        time.sleep(0.05)
+    raise AssertionError("it did not start")
+
+
+def alive(pids):
+    return [p for p in pids if psutil.pid_exists(p) and psutil.Process(p).status() != psutil.STATUS_ZOMBIE]
+
+
+def rows(sid="s1"):
+    return W.session_panel(sid, only="background")["background"]["running"]
+
+
+@pytest.mark.parametrize("how", ["exec", "bash_start"])
+def test_a_program_the_agent_left_running_is_listed_and_stop_ends_it_with_its_children(shop, how):
+    s, ws = shop.chat()
+    pids = serve(shop, ws, "a.pids", how=how)
+    row, = rows()
+    assert row["kind"] == "terminal" and str(shop.prog) in row["title"] and row["elapsed"] >= 0
+    left = W.session_bg_stop("s1", "terminal", row["id"])
+    assert left["running"] == [] and not alive(pids)
+    assert W.session_bg_stop("s1", "terminal", row["id"])["running"] == []                 # pressed twice
+    if how == "exec":
+        assert "exited with code" in ws.write_stdin(1, yield_time_ms=1000)                 # the agent is told too
+        with pytest.raises(ValueError, match="already finished"):
+            W.session_bg_stop("s1", "terminal", row["id"])
+
+
+def test_one_that_ended_by_itself_is_gone_and_one_whose_shell_ended_is_not(shop):
+    s, ws = shop.chat()
+    assert "running with session ID" in ws.exec_command("sleep 1.6", yield_time_ms=1000)
+    assert len(rows()) == 1
+    time.sleep(1.2)
+    assert rows() == []
+    pids = serve(shop, ws, "b.pids", tail=" & sleep 1.3")                                    # the shell ends, the server stays
+    time.sleep(1)
+    row, = rows()
+    assert W.session_bg_stop("s1", "terminal", row["id"])["running"] == [] and not alive(pids)
+
+
+def test_another_chat_in_the_folder_neither_lists_nor_stops_it(shop):
+    _, mine = shop.chat()
+    pids = serve(shop, mine, "c.pids")
+    row, = rows()
+    shop.chat("s2")
+    assert rows("s2") == []
+    with pytest.raises(ValueError, match="already finished"):
+        W.session_bg_stop("s2", "terminal", row["id"])
+    assert len(alive(pids)) == 2
+
+
+def test_a_sub_agents_program_and_a_chat_without_a_workspace(shop):
+    s, _ = shop.chat()
+    child = SimpleNamespace(ws=Workspace(str(shop.dir), str(shop.dir.parent / "out")))
+    s.agent._delegations = {"d": SimpleNamespace(lock=threading.Lock(), children={"x": {"agent": child}, "y": {}})}
+    pids = serve(shop, child.ws, "d.pids")
+    row, = rows()
+    assert W.session_bg_stop("s1", "terminal", row["id"])["running"] == [] and not alive(pids)
+    del s.agent.ws                                                                           # an outside agent
+    s.agent._delegations = {}
+    assert rows() == []
+
+
+def test_a_key_in_the_command_is_not_shown(shop):
+    _, ws = shop.chat()
+    ws.exec_command("API_KEY=abcd1234efgh5678ijkl sleep 30", yield_time_ms=1000)
+    row, = rows()
+    assert "abcd1234" not in row["title"] and re.search(r"sleep 30", row["title"])
