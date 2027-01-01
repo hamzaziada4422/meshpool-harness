@@ -1522,7 +1522,7 @@ class Deck:
                     note = (at, f'the figure "{key}" says {text}, {said}')
                     self.notes += [note] * (note not in self.notes and not any(said in what for _, what in self.faults))          # on a slide it is a fault, with its place
                 elif (right := _rounds_to(text, got)) and str(text).strip() not in {shown for _, shown in self._traced_to_a_source()}:          # a source that says so rounded it from more than the sum has
-                    self.notes.append((at, f'the figure "{key}" says {text}, and {keep[0]} {_sum_said(text, got)} ({how}), which is {right} when rounded. Rounded that way on purpose, it is right'))
+                    self.notes.append((at, f'the figure "{key}" says {text}, and {keep[0]} {_sum_said(_with_points(text)[0], got)} ({how}), which is {right} when rounded. Rounded that way on purpose, it is right'))
                 elif edge := _on_the_edge(text, how, self._figs.values()):
                     fig, exact, got = edge
                     self.notes.append((at, f'the figure "{key}" says {text}, and {keep[0]} {_sum_said(text, got)} with "{fig.name}" before it was rounded ({exact:.10g}): name the figure in the sum, not its number'))
@@ -1715,6 +1715,20 @@ def _limit_page_words(page):
     return _limit_words(" ".join(texts))
 
 
+_ARABIC_FIGURE, _COMMA_TURNED = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬٪", "0123456789.,%"), str.maketrans(".,", ",.")
+_IN_ARABIC = str.maketrans("0123456789.,%", "٠١٢٣٤٥٦٧٨٩٫٬٪")
+_COMMA_FIGURE = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+,\d{1,2}|\d{1,12},\d{1,2})(?![\d.,]*\d)")          # 2,1 and 1.234,5; 1,250 reads two ways and stays as it is
+
+
+def _with_points(text):
+    """(a figure with Latin digits and a decimal point, what writes another one as this one is written): 2,1x and ٢٫١ are 2.1."""
+    was = str(text)
+    s = was.translate(_ARABIC_FIGURE)
+    comma = _COMMA_FIGURE.search(s)
+    s = s.translate(_COMMA_TURNED) if comma else s
+    return s, lambda new: (new.translate(_COMMA_TURNED) if comma else new).translate(_IN_ARABIC if re.search("[٠-٩]", was) else {})
+
+
 def _plain_figure(text):
     """(number, what one step of its last digit is worth, is_pct) of a figure in a form that reads one way only: EUR 8.9m, 1,250, 12.5% or 9.4x.
     None for any other: a remark about a figure that was misread costs more than a wrong figure that is missed."""
@@ -1738,13 +1752,14 @@ def _sum_differs(text, got):
 def _rounds_to(text, got):
     """What this sum gives when it is rounded as the figure is, where that is another one: 2.0497 is 2.0x and no 2.1x. None when the figure is
     right, and when it lies a whole step away, as the sum of parts that were each rounded does."""
+    text, back = _with_points(text)
     number, step, _ = _plain_figure(text) or (0.0, 1.0, False)
     near = min((abs(got) * 1000.0 ** k * h for k in range(-4, 5) for h in (1.0, 100.0, 0.01)), key=lambda v: abs(v - number))
     if not number or not step / 2 * (1 + 1e-9) < abs(near - number) < step * (1 - 1e-9):
         return None
-    found = re.search(r"\d[\d,]*(?:\.(\d+))?", str(text))
+    found = re.search(r"\d[\d,]*(?:\.(\d+))?", text)
     right = f"{math.floor(near / step + 0.5) * step:{',' if ',' in found[0] else ''}.{len(found[1] or '')}f}"
-    return str(text)[:found.start()] + right + str(text)[found.end():]
+    return text[:found.start()] + back(right) + back(text[found.end():])
 
 
 def _exact(fig):

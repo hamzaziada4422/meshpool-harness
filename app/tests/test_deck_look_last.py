@@ -184,7 +184,8 @@ def _said(tmp_path, figures, text="", draw=None, title="The debt stays below the
 
 
 @pytest.mark.parametrize("says,how,right", [("2.1x", "310 / 151.239", "2.0x"), ("2.1x", "310 / (43 + 48 + 39 + 24 / 1.13 - 6 + 21 - 15)", "2.0x"), ("EUR 5.7m", "9.46 - 3.82", "EUR 5.6m"), ("35%", "35.62 / 100", "36%"),
-                                            ("EUR 1,240", "1200 + 31.4", "EUR 1,230"), ("EUR 0.13m", "0.1 + 0.021", "EUR 0.12m"), ("-1.8%", "0.5 - 0.5173", "-1.7%")])
+                                            ("EUR 1,240", "1200 + 31.4", "EUR 1,230"), ("EUR 0.13m", "0.1 + 0.021", "EUR 0.12m"), ("-1.8%", "0.5 - 0.5173", "-1.7%"),
+                                            ("2,1x", "310 / 151.239", "2,0x"), ("1.240,5", "1200 + 40.44", "1.240,4"), ("35,7%", "35.62 / 100", "35,6%"), ("٢٫١", "310 / 151.239", "٢٫٠"), ("٣٥٪", "35.62 / 100", "٣٦٪")])
 def test_a_figure_that_its_sum_rounds_to_another_is_told(tmp_path, says, how, right):
     """A whole step of the last digit was let through, so 2.1x passed for 2.0497. It is said with both values, and it is no fault: some figures are rounded up on purpose."""
     told = [x for x in _said(tmp_path, {"now": (says, how)}) if "its sum gives" in x]
