@@ -3503,6 +3503,7 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
         if wrote is not None:                        # only what this turn wrote: never a workbook it only read
             mine = {str((Path(cp.root) / r).resolve()) for r in wrote}
             files = [f for f in files if str(Path(f).resolve()) in mine]
+            files = [f for f in files if not cp.was_there(f, unchanged=True)]      # nor one it only copied or renamed
         for f in files[:6]:
             if f.name.startswith("~$"):
                 continue
