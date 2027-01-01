@@ -1,12 +1,15 @@
 """Faults the standing hunt found, round 7: what the check of a finished file says of one with a password and of a damaged one."""
 from __future__ import annotations
 
+import re
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import docx
 import openpyxl
+import pptx
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -62,3 +65,65 @@ def test_an_old_file_under_a_new_name_and_a_torn_one_are_still_named(tmp_path):
     docx.Document().save(tmp_path / "ok.docx")
     openpyxl.Workbook().save(tmp_path / "ok.xlsx")
     assert DL.check_file(tmp_path / "ok.docx") | {"size": 0} == DL.check_file(tmp_path / "ok.xlsx") | {"size": 0} == {"ok": True, "size": 0, "why": ""}
+
+
+def torn(src: Path, part: str, how) -> Path:
+    """A copy of src with one part changed."""
+    out = src.with_name("torn-" + src.name)
+    with zipfile.ZipFile(src) as z, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as o:
+        for i in z.namelist():
+            o.writestr(i, how(z.read(i)) if i == part else z.read(i))
+    return out
+
+
+@pytest.fixture()
+def made(tmp_path):
+    docx.Document().save(tmp_path / "memo.docx")
+    openpyxl.Workbook().save(tmp_path / "plan.xlsx")
+    deck = pptx.Presentation()
+    deck.slides.add_slide(deck.slide_layouts[6])
+    deck.save(tmp_path / "pitch.pptx")
+    with zipfile.ZipFile(tmp_path / "list.ods", "w") as z:
+        z.writestr("mimetype", "application/vnd.oasis.opendocument.spreadsheet")
+        z.writestr("content.xml", "<?xml version='1.0'?><office:document-content xmlns:office='o'/>")
+        z.writestr("META-INF/manifest.xml", "<manifest/>")
+    return tmp_path
+
+
+PARTS = [("memo.docx", "word/document.xml"), ("plan.xlsx", "xl/workbook.xml"), ("plan.xlsx", "xl/worksheets/sheet1.xml"),
+         ("pitch.pptx", "ppt/presentation.xml"), ("pitch.pptx", "ppt/slides/slide1.xml"), ("list.ods", "content.xml")]
+
+
+@pytest.mark.parametrize("name,part", PARTS)
+def test_a_file_whose_main_part_is_torn_is_not_handed_over_as_fine(made, name, part):
+    assert DL.check_file(made / name)["ok"]
+    for how in (lambda b: b[:-12], lambda b: b"", lambda b: b + b"<p>"):
+        got = DL.check_file(torn(made / name, part, how))
+        assert not got["ok"] and got["why"] == "a part of it is damaged, so it does not open"
+        good, bad = DL.verified([name, "torn-" + name], made)
+        assert [g["name"] for g in good] == [name] and [b["path"] for b in bad] == ["torn-" + name]
+
+
+def test_what_cannot_be_looked_into_is_not_called_damaged(made):
+    other = torn(made / "plan.xlsx", "xl/workbook.xml", lambda b: b"<?xml version='1.0' encoding='x-house'?><workbook/>")
+    assert DL.check_file(other)["ok"]                                                   # an encoding the reader does not know
+    assert DL.check_file(torn(made / "memo.docx", "word/document.xml", lambda b: b.decode().replace(
+        "UTF-8", "UTF-16").encode("utf-16")))["ok"]
+    kept = torn(made / "list.ods", "content.xml", lambda b: bytes(range(200)))          # an OpenDocument file with a password
+    assert not DL.check_file(kept)["ok"]
+    assert DL.check_file(torn(kept, "META-INF/manifest.xml", lambda b: b"<manifest><encryption-data/></manifest>"))["ok"]
+    with zipfile.ZipFile(made / "parts.zip", "w") as z:
+        z.writestr("content.xml", "no xml at all")                                      # a zip of the person's own things
+    assert DL.check_file(made / "parts.zip")["ok"]
+
+
+def test_a_very_large_sheet_is_not_read_through(made):
+    big, rows = made / "big.xlsx", b"<sheetData>" + b"<row><c><v>1</v></c></row>" * 4_000_000 + b"</sheetData>"
+    with zipfile.ZipFile(made / "plan.xlsx") as z, zipfile.ZipFile(big, "w", zipfile.ZIP_DEFLATED) as o:
+        for i in z.namelist():
+            o.writestr(i, re.sub(rb"<sheetData ?/>|<sheetData></sheetData>", rows, z.read(i)) if i.endswith("sheet1.xml") else z.read(i))
+    assert zipfile.ZipFile(big).getinfo("xl/worksheets/sheet1.xml").file_size > 100_000_000
+    t = time.time()
+    assert DL.check_file(big)["ok"] and time.time() - t < 2
+    big.write_bytes(torn(big, "xl/workbook.xml", lambda b: b[:-5]).read_bytes())       # saved again: looked at again
+    assert not DL.check_file(big)["ok"]

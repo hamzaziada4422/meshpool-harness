@@ -13,6 +13,8 @@ import shutil
 import sys
 import threading
 import zipfile
+import zlib
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -75,6 +77,41 @@ _NAME_RX = re.compile(r"(?<![\w/:.@-])(?:[`'\"]([^`'\"\n]+?\.(?:" + _EXT + r"))[
 _URL_RX = re.compile(r"https?://\S+")
 
 
+_MAIN = ("word/document.xml", "xl/workbook.xml", "ppt/presentation.xml", "content.xml")
+_PAGE = re.compile(r"(?:xl/worksheets/sheet|ppt/slides/slide)\d+\.xml")
+_READ_AT_MOST = 24_000_000                 # letters of XML: about a quarter of a second. What is bigger is not read, and not called damaged
+# expat's codes for XML no program reads: nothing in it, a wrong or torn tag, a tag closed by another, an attribute twice, text
+# behind the end, an unknown &name;. Anything else (an encoding expat does not know) says nothing about the file.
+_NOT_XML = {2, 3, 4, 5, 7, 8, 9, 11}
+
+
+@lru_cache(maxsize=256)
+def _damaged(path: str, size: int, mtime: int) -> bool:
+    """Whether the main part of an Office file, or a sheet or slide, is not XML or cannot be unpacked: Office and LibreOffice refuse
+    such a file, and it was handed over as fine because it is a zip. size and mtime: the file as it is now, for the cache."""
+    from xml.parsers import expat
+    try:
+        with zipfile.ZipFile(path) as z:
+            parts = {i.filename: i for i in z.infolist()}
+            if "META-INF/manifest.xml" in parts and b"encryption-data" in z.read("META-INF/manifest.xml")[:2_000_000]:
+                return False                                     # an OpenDocument file with a password: its parts are no XML now
+            left = _READ_AT_MOST
+            for i in [parts[m] for m in _MAIN if m in parts] + [i for k, i in parts.items() if _PAGE.fullmatch(k)]:
+                if i.file_size > left or i.flag_bits & 1:
+                    continue
+                left -= i.file_size
+                with z.open(i) as f:
+                    expat.ParserCreate().ParseFile(f)
+    except expat.ExpatError as e:
+        return e.code in _NOT_XML
+    except (zipfile.BadZipFile, zlib.error, EOFError):
+        return True
+    except Exception as e:  # noqa: BLE001 - what we cannot look into is not called damaged
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "deliver.damaged")
+    return False
+
+
 def check_file(path) -> dict:
     """{ok, size, why}: exists, non-empty, and a real container for its type. why is a plain sentence when not ok, or when it
     could not be looked into: a file with a password is a good file."""
@@ -94,6 +131,8 @@ def check_file(path) -> dict:
                 if ole_kind(p) == "encrypted":
                     return {"ok": True, "size": n, "why": "it has a password, so it could not be checked"}
                 return {"ok": False, "size": n, "why": "it is not a valid Office file"}
+            if ext not in (".zip", ".epub") and _damaged(str(p), n, p.stat().st_mtime_ns):
+                return {"ok": False, "size": n, "why": "a part of it is damaged, so it does not open"}
         elif ext == ".pdf":
             with open(p, "rb") as f:
                 if not f.read(1024).lstrip().startswith(b"%PDF"):
