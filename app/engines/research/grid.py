@@ -90,7 +90,7 @@ def _pieces(quote: str, texts) -> list[str]:
     return []
 
 
-def check_cell(answer: str, cites: list[str], given: dict[str, str], quote: str = "") -> str | None:
+def check_cell(answer: str, cites: list[str], given: dict[str, str], quote: str = "", question: str = "") -> str | None:
     """Why an answer is rejected, or None when it is backed by the passages it was given, and by the words it quotes from them."""
     if not answer.strip():
         return "no answer in the passages"
@@ -103,7 +103,7 @@ def check_cell(answer: str, cites: list[str], given: dict[str, str], quote: str 
     if quote.strip():
         if not _pieces(quote, [given[c] for c in cites]):
             return f'the words quoted are not in the cited passages: "{quote.strip()[:120]}"'
-        return _against(answer, quote)
+        return _against(answer, quote, question)
     src = [n for c in cites for n in _numbers(given[c])]
     for n in parse_numbers(answer):
         if not n.unit and n.scale == 1 and n.decimals == 0 and abs(n.value) < 10:
@@ -178,11 +178,23 @@ def _heading_scale(quote: str) -> float:
     """The scale a heading states for the figures under it ("In millions of pounds"), and not the one of a single figure ("5 million people")."""
     from engines.sheets.statement_checks import detect_units
     rest = _SIZED.sub(" ", digits(quote).lower().translate(_FOLD))
+    rest = re.sub(r"(?<!['\u2018\u2019`\d.,])\d[\d.,]*", " ", rest)            # the 000 of "EGP 12,000" is none of "EGP '000"
     said = W.money_unit(rest)
     return said[1] if said and said[1] != 1 else detect_units(rest)[0]
 
 
-def _against(answer: str, quote: str) -> str | None:
+def _no_scale(n, answer: str, quote: str, question: str, there: list) -> bool:
+    """An amount of money as the figure stands in the words quoted, which give its scale apart from it ("in EGP thousand"), and the answer is silent on it.
+    The bare figure is right where the question asks in that scale."""
+    asked, named = W.money_unit(question), W.money_unit(answer)
+    money = named or asked and not n.unit and len(parse_numbers(digits(answer), keep_years=True)) == 1
+    if n.scale != 1 or not money or any(s.scale > 1 and same_number(n, s) for s in there):
+        return False
+    scale = _heading_scale(quote)
+    return scale > 1 and not (asked and asked[1] == scale and not named)
+
+
+def _against(answer: str, quote: str, question: str = "") -> str | None:
     """What an answer says that the words it quotes do not."""
     from engines.review.asked_for import _dates
     there, points = _numbers(quote), list(re.finditer(r"(?:^|(?<=\s))\(?(\d{1,2})[.)](?=\s)", answer))
@@ -199,6 +211,8 @@ def _against(answer: str, quote: str) -> str | None:
             if whole := next((s for s in there if n.scale == 1 and s.scale > 1 and abs(s.value / s.scale - n.value) <= 1e-9 * abs(n.value)), None):
                 return f"{n.raw} leaves out the scale: the words quoted say {whole.raw}"
             return f'{n.raw} is not in the words quoted (every figure as the file writes it; words from two places are joined with " ... ")'
+        if _no_scale(n, answer, quote, question, there):
+            return f"{n.raw} leaves out the scale: the words quoted give their amounts in thousands, millions or more. Write it behind the figure, as in EGP 125 thousand"
     said = {w: v for v, w in _spelled(answer) if w}
     for word, v in said.items():                                 # "three months" beside "6 months"
         here = {float(m[1].replace(",", "")) for m in re.finditer(rf"(\d[\d,]*(?:\.\d+)?)\s+{re.escape(word)}(?!\w)", _flat(quote))} | {x for x, w in _spelled(quote) if w == word}
@@ -232,7 +246,7 @@ def _cell(client, model, question: str, passages: list, go_on=lambda: None) -> C
         except Exception as e:                                 # noqa: BLE001 - one failed cell does not stop the grid
             return Cell(FAILED, [], False, f"the model call failed: {type(e).__name__}: {str(e)[:200]}".rstrip(": "), "failed")
         answer, quote = (str(d.get(k) or "").strip() for k in ("answer", "quote"))
-        cell = judged(answer, [str(c).strip("[] ") for c in d.get("citations") or []] or citations_in(answer), given, quote)
+        cell = judged(answer, [str(c).strip("[] ") for c in d.get("citations") or []] or citations_in(answer), given, quote, question.split("\n")[0])
         if cell.state != "failed":
             cell.note = cell.note if cell.ok or first is None else first.note         # taken back: what it had said stays in the note
             return cell
@@ -243,11 +257,11 @@ def _cell(client, model, question: str, passages: list, go_on=lambda: None) -> C
                         "same form, with every number and the quote as the passages have them, or with an empty answer if they do not say."}]
 
 
-def judged(answer: str, cites: list[str], given: dict[str, str], quote: str = "") -> Cell:
+def judged(answer: str, cites: list[str], given: dict[str, str], quote: str = "", question: str = "") -> Cell:
     """An answer as a cell: found when it holds, not found when there is none, else refused with the reason."""
     if not answer.strip():
         return Cell(NOT_FOUND, [], False, "no answer in the passages")
-    why = check_cell(answer, cites, given, quote)
+    why = check_cell(answer, cites, given, quote, question)
     if why is None and not quote.strip() and re.search(r"\d", CITE_RE.sub("", answer)):
         why = "a figure needs the words that show it, as quote"
     if why:
@@ -1082,7 +1096,7 @@ def _taken(a, g: Grid, c: Corpus, rows: dict, at: dict, kept: Kept, root: Path) 
         if not cites:
             cell = Cell(FAILED, [], False, f'the words quoted are not in the file: "{quote[:120]}"' if quote else "no words of the file were quoted", "failed")
         else:
-            cell = judged(answer, cites, dict.fromkeys(cites, text), quote)
+            cell = judged(answer, cites, dict.fromkeys(cites, text), quote, g.questions[j])
     if cell.state == "failed":
         return [f"{who}: refused, {cell.note.split('; model wrote')[0]}"]
     kept.put([sid], asked, cell)
