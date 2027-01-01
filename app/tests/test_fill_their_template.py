@@ -506,7 +506,7 @@ def _dated_form(path):
 
 
 @pytest.mark.parametrize("said", ["2027-03-31", "31/03/2027", "31-03-2027", "31.3.2027", "31 March 2027", "March 31, 2027", "٣١ مارس ٢٠٢٧", "٣١/٠٣/٢٠٢٧", 46477, "46477",
-                                  "31. März 2027", "31 mars 2027", "31-Mar-2027", "31/3/27", "2027/03/31", "2027-03-31T00:00:00", "2027-03-31 14:30", "31st March 2027"])
+                                  "31. März 2027", "31 mars 2027", "31-Mar-2027", "31/3/27", "2027/03/31", "2027-03-31T00:00:00", "31st March 2027", "Wednesday, 31 March 2027"])
 def test_a_date_goes_into_a_cell_for_dates_however_it_is_written(said, tmp_path):
     """Review of 1 Jan 2027: only 46477 was taken."""
     from engines.sheets import fill_in as F
@@ -547,3 +547,8 @@ def test_a_date_beside_a_label_that_no_formula_reads_is_a_date_too(value, stored
 def test_a_cell_that_shows_months_takes_a_month():
     from engines.sheets import fill_in as F
     assert [str(d) for t in ("Mar-27", "March 2027") for d in F.days(t, True)] == ["2027-03-01"] * 2 and F.days("March 2027") == []
+
+
+def test_a_time_of_day_and_a_year_of_two_digits_are_not_guessed_at():
+    from engines.sheets import fill_in as F
+    assert F.days("2027-03-31 14:30") == [] and [str(d) for d in F.days("31/12/99")] == ["1999-12-31", "2099-12-31"] and [str(d) for d in F.days("31/12/27")] == ["2027-12-31"]

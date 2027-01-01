@@ -338,25 +338,27 @@ def two_ways(text: str) -> bool:
 def days(text: str, months: bool = False) -> list:
     """The days that a date written out can be: one for 2027-03-31, 31/03/2027, 31.3.27, 31 March 2027 and "31. März 2027", two for 03/04/2027, none when it is
     no date. months: for a cell that shows no day, "March 2027" is a date too, the first of the month."""
-    t = re.sub(r"[T ]+(?:\d{1,2}:\d\d(?::\d\d)?)(?:\.\d+)?Z?$", "", N.digits(text).strip())
-    full = lambda y: int(y) + (2000 if len(y) == 2 else 0)
+    from engines.review.asked_for import _dates
+    t = re.sub(r"[T ]+0?0:00(?::00)?(?:\.0+)?Z?$", "", N.digits(text).strip())         # a time of day is never dropped: it is no date alone
+    full = lambda y: [int(y)] if len(y) == 4 else [2000 + int(y)] if int(y) < 30 else [1900 + int(y), 2000 + int(y)]
     ws = [w for w in re.split(r"[\s,./-]+", t) if w]
     names = [W._MONTHS.get(W.norm(w).strip()) if not w[:1].isdigit() else None for w in ws]
     said: set = set()
     if m := re.fullmatch(r"(\d{4})([./-])(\d{1,2})\2(\d{1,2})", t):
         said = {(int(m[1]), int(m[3]), int(m[4]))}
     elif m := re.fullmatch(r"(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d\d)", t):
-        a, b, y = int(m[1]), int(m[3]), full(m[4])
-        said = {(y, b, a), (y, a, b)} if m[2] != "." else {(y, b, a)}        # 03.04.2027 is the third of April wherever it is written so
+        a, b = int(m[1]), int(m[3])
+        said = {x for y in full(m[4]) for x in ([(y, b, a), (y, a, b)] if m[2] != "." else [(y, b, a)])}        # 03.04.2027 is the third of April wherever it is written so
     elif len(ws) == 3 and sum(n is not None for n in names) == 1:
         k = next(k for k, n in enumerate(names) if n is not None)
         a, z = [re.sub(r"(?i)(?<=\d)(?:st|nd|rd|th|er)$", "", w) for h, w in enumerate(ws) if h != k]
         if k == 1 and len(a) == 4:                                         # 2027 March 31
             a, z = z, a
         if k < 2 and re.fullmatch(r"\d{1,2}", a) and re.fullmatch(r"\d{4}|\d\d", z):
-            said = {(full(z), names[k], int(a))}
+            said = {(y, names[k], int(a)) for y in full(z)}
     elif months and len(ws) == 2 and names[0] and re.fullmatch(r"\d{4}|\d\d", ws[1]):
-        said = {(full(ws[1]), names[0], 1)}
+        said = {(y, names[0], 1) for y in full(ws[1])}
+    said = said or {(y, m, d) for d, m, y, _, start, end, _ in _dates(t) if y and end == len(t) and not re.search(r"\d", t[:start])}       # Wednesday, 31 March 2027
     out = []
     for y, m, d in said:
         with contextlib.suppress(ValueError):
