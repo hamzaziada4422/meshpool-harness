@@ -86,6 +86,38 @@ def sort_out(session, rels, before=()) -> dict | None:
     return out
 
 
+def turns_own(session, turn: list, rels, reply: str) -> tuple[set[str], set[str]]:
+    """(those this turn surely wrote, those that get a card) of the files that are new in the folder since the turn began: the
+    person, a colleague or another program saves files there meanwhile. Undo's record of meshpool's own agent says what it wrote, and
+    so does a step that says it saved a file; an outside agent has only its steps. A card goes also to a file that turned up while a
+    step ran (a script that says nothing), or that the reply names."""
+    from meshpool_harness.core import deliver as DL
+    rels, told = list(rels), DL.wrote_loose(turn)
+    wrote = {r for r in rels if DL._loose(r.rsplit("/", 1)[-1]) in told}
+    try:
+        cp = getattr(session, "cp", None)
+        rec = cp.turn_written() if cp is not None and cp.mode == "journal" else None
+        wrote |= set(rels) & set(rec or ())
+        got = sort_out(session, rels)
+        if got is None:                              # a folder of the chat's own: nobody else has files in it
+            return (wrote if rec is not None else set(rels)), set(rels)
+        theirs = set(got["theirs"])
+        wrote = (wrote if rec is not None else wrote | set(got["ours"])) - theirs
+        steps, words = BS.steps_of(session, turn), BS.fold(reply)
+    except Exception as e:  # noqa: BLE001 - when it can't be told each file has its card, and none is changed unasked
+        BS.swallowed(e, "ui.bundle_whose.turns_own")
+        return wrote, set(rels)
+
+    def while_running(rel):
+        try:
+            st = (Path(session.workdir) / rel).stat()
+        except OSError:
+            return False
+        at = max(st.st_mtime, st.st_ctime)
+        return any(s["a"] - _SLACK <= at and (s["goes_on"] or not s["z"] or at <= s["z"] + _SLACK) for s in steps)
+    return wrote, wrote | set(got["ours"]) | {r for r in got["unsure"] if BS.fold(r.rsplit("/", 1)[-1]) in words or while_running(r)}
+
+
 def _from_before(session, before):
     """rel -> was it in the folder before this reply, and not made by an earlier one of this chat? Such a file is the
     person's: that a step names it is not enough. When nobody knows, it was."""

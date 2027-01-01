@@ -1572,9 +1572,13 @@ class Session:
             start = max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0)
             turn = evs[start:]
             root = Path(self.workdir)
-            seen = DL.paths_in_events(turn, root) + DL.changed_since(self.__dict__.get("_fs_mark"), root)
             reply = "\n".join(e.get("text") or "" for e in turn if e.get("type") == "assistant" and not e.get("has_tools"))
             asked = "\n".join(str(e.get("text") or "") for e in turn if e.get("type") == "user")
+            from meshpool_harness.ui import bundle_whose as BW     # what a colleague saved here meanwhile is not the turn's
+            new_here = DL.changed_since(self.__dict__.get("_fs_mark"), root)
+            wrote, carded = BW.turns_own(self, turn, new_here, reply)
+            seen = DL.paths_in_events(turn, root) + [r for r in new_here if r in carded]
+            not_ours = set(new_here) - carded
             also = [] if getattr(self, "kind", "") == "code" else DL.also_named(self.__dict__.get("_fs_mark"), root, reply)
             good, bad = DL.verified(seen + DL.shown(turn, reply, root, asked), root, also=also)   # a deck shown as pictures: the file too
             from meshpool_harness.ui import workbench as _WB
@@ -1585,6 +1589,8 @@ class Session:
                                             and Path(str(g["path"])).name.lower() not in named)]
             good = [g for g in good if not DL.OFFICE_PART_RX.search(str(g["path"]).replace("\\", "/"))]
             DL.mark_new(good, self.__dict__.get("_fs_mark"), self.__dict__.get("_turn_t0"), self.attachments_dir())
+            for g in good:                           # a step read it, and somebody else saved it since: not this turn's work
+                g["new"] = g["new"] and not (g["inside"] and g["path"] in not_ours)
             if getattr(self, "kind", "") != "code":
                 good = DL.without_side_files(good, reply, asked)
                 DL.mark_named(good, reply, asked)
@@ -1615,6 +1621,9 @@ class Session:
                     fp = Path(str(g.get("abs") or (root / g["path"])))
                     if t0 is None or not fp.is_file() or fp.stat().st_mtime < t0 - 1:
                         continue
+                    cp = self.__dict__.get("cp")
+                    if g.get("inside") and (str(g["path"]) not in wrote or cp and (cp.left_so(fp) is False or cp.was_there(fp, unchanged=True))):
+                        continue                 # somebody else saved it while the turn ran, or the turn only moved it
                     if g.get("inside") and str(g["path"]) in mark and not _BG.made_by_us(fp):
                         continue                 # the user's own file, edited in place: its firm and logo are theirs
                     if keep is None:             # what the user's own files carry (their template's logo) stays
@@ -1628,7 +1637,7 @@ class Session:
             from meshpool_harness.agent import make_image as MI
             MI.mark(good, getattr(self, "agent", None))
             from meshpool_harness.ui import bundle_api as BA    # "zip these": the app makes the zip when the model did not
-            more = BA.for_event(self, turn, good, missing, bad)
+            more = BA.for_event(self, turn, good, missing, bad, sorted(not_ours))
             if good:
                 DL.register([g for g in good if not g["inside"]])
             if good or bad or missing or more:         # 300: a folder of 60 letters is one card, and all of it is downloaded

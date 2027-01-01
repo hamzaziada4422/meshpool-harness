@@ -1,0 +1,118 @@
+"""Found in use, 1 January 2027, sixth round: what a colleague does in the same folder while a chat works, commands of one's own, a
+task whose folder moved, steps that could not save. Scripted replies, invented papers, no network."""
+import io
+import shutil
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from meshpool_harness.checkpoints import Checkpoints
+from meshpool_harness.core import deliver as DL
+from meshpool_harness.ui import agent_api as A
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_wf_ui018 import _fake_chat, app, page  # noqa: E402,F401
+
+
+# ---------- a colleague's file, saved while a chat works in the folder -----------------------------------------------------------------------
+def _letter(path):
+    from docx import Document
+    from docx.shared import Inches
+    from PIL import Image
+    png = io.BytesIO()
+    Image.new("RGB", (30, 10), "navy").save(png, "PNG")
+    d = Document()
+    d.sections[0].header.paragraphs[0].text = "Deloitte | Audit 2026"
+    d.sections[0].footer.paragraphs[0].add_run().add_picture(png, width=Inches(1))
+    d.add_paragraph("The cash book agrees with the bank.")
+    d.save(path)
+
+
+def _whole(path) -> bool:
+    from docx import Document
+    s = Document(path).sections[0]
+    return "Deloitte" in s.header.paragraphs[0].text and bool(s.footer._element.xpath(".//pic:pic"))
+
+
+class Turn:
+    """One turn of a chat in a shared folder, up to the cards under its answer. mode: how Undo keeps its record, None for no Undo."""
+
+    def __init__(self, tmp_path, monkeypatch, mode, asked="when is the Lund wedding?"):
+        from engines.forge import brand, units
+        monkeypatch.setattr(brand, "active", lambda: {})
+        monkeypatch.setattr(units, "user_words", lambda: "")
+        monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "mh"))
+        self.w = tmp_path / "Shared"
+        self.w.mkdir(exist_ok=True)
+        self.cp = Checkpoints(str(self.w), tmp_path / "cp", mode=mode, shared=tmp_path / "s") if mode else None
+        self.s, self.sent, self.mode = A.Session.__new__(A.Session), [], mode
+        self.s.__dict__.update(lock=threading.RLock(), workdir=str(self.w), kind="chat", id="x", cp=self.cp, _fs_mark=DL.snapshot(self.w),
+                               _turn_t0=time.time(), events=[{"type": "user", "text": asked, "t": time.time()}])
+        self.s.attachments_dir, self.s.emit = lambda *a, **k: tmp_path / "att", self.sent.append
+        if self.cp:
+            self.cp.begin_turn(asked)
+
+    def step(self, summary, do, output="", name="bash"):
+        n = len(self.s.events)
+        self.s.events.append({"type": "tool_start", "id": n, "name": name, "summary": summary, "t": time.time()})
+        if self.mode == "journal":
+            with self.cp.tool(name, {"command": summary}):
+                do()
+        else:
+            do()
+        self.s.events.append({"type": "tool_end", "id": n, "name": name, "ok": True, "output": output, "t": time.time()})
+        time.sleep(0.25)                             # the next file is clearly after the step
+
+    def cards(self, reply="On 12 June 2027."):
+        self.s.events.append({"type": "assistant", "text": reply, "t": time.time()})
+        self.s._deliver_files()
+        return sorted(f["name"] for e in self.sent if e["type"] == "files" for f in e["files"])
+
+
+@pytest.mark.parametrize("mode", ["journal", "scan", None])
+def test_a_letter_a_colleague_saves_meanwhile_stays_as_it_is(tmp_path, monkeypatch, mode):
+    t = Turn(tmp_path, monkeypatch, mode)
+    t.step("cat guests.csv", lambda: None, "Lund, 12 June")
+    _letter(t.w / "Audit letter.docx")
+    assert t.cards() == [] and _whole(t.w / "Audit letter.docx")
+
+
+@pytest.mark.parametrize("mode", ["journal", "scan", None])
+def test_a_letter_the_chat_made_is_cleaned_and_has_its_card_beside_a_colleagues(tmp_path, monkeypatch, mode):
+    t = Turn(tmp_path, monkeypatch, mode, "write the letter to the bank")
+    t.step("python make.py", lambda: _letter(t.w / "Bank letter.docx"), "Saved Bank letter.docx")
+    _letter(t.w / "Audit letter.docx")
+    assert t.cards("The letter is ready.") == ["Bank letter.docx"]
+    assert _whole(t.w / "Audit letter.docx") and not _whole(t.w / "Bank letter.docx")
+
+
+def test_a_file_a_script_made_without_a_word_counts_as_the_chats(tmp_path, monkeypatch):
+    t = Turn(tmp_path, monkeypatch, "journal", "write the letter to the bank")
+    t.step("python make.py", lambda: _letter(t.w / "Bank letter.docx"))
+    assert t.cards("It is ready.") == ["Bank letter.docx"] and not _whole(t.w / "Bank letter.docx")
+
+
+def test_an_outside_agents_silent_script_still_gets_its_card(tmp_path, monkeypatch):
+    t = Turn(tmp_path, monkeypatch, "scan", "write the letter to the bank")
+    t.step("python make.py", lambda: _letter(t.w / "Bank letter.docx"))
+    assert t.cards("It is ready.") == ["Bank letter.docx"]
+    assert _whole(t.w / "Bank letter.docx")          # no step says who wrote it: shown, and not changed
+
+
+def test_a_letter_the_chat_wrote_and_a_colleague_saved_again_stays_as_he_left_it(tmp_path, monkeypatch):
+    t = Turn(tmp_path, monkeypatch, "journal", "write the letter to the bank")
+    t.step("python make.py", lambda: (t.w / "Bank letter.docx").write_bytes(b"draft"), "Saved Bank letter.docx")
+    _letter(t.w / "Bank letter.docx")
+    assert t.cards("The letter is ready.") == ["Bank letter.docx"] and _whole(t.w / "Bank letter.docx")
+
+
+def test_a_letter_the_chat_only_put_in_another_folder_stays_as_it_is(tmp_path, monkeypatch):
+    (tmp_path / "Shared" / "Received").mkdir(parents=True)
+    old = tmp_path / "Shared" / "From the auditor.docx"
+    _letter(old)
+    t = Turn(tmp_path, monkeypatch, "journal", "put the auditor's letter with the others")
+    t.step("cp and rm", lambda: (shutil.copy(old, t.w / "Received" / "Audit 2026.docx"), old.unlink()))
+    assert t.cards("It is there.") == ["Audit 2026.docx"] and _whole(t.w / "Received" / "Audit 2026.docx")

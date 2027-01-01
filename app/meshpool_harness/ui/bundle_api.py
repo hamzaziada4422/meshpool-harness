@@ -456,7 +456,7 @@ def _lacks(said: str, zips: list[dict], files: dict) -> None:
                 of[0]["lacks"].append(n)
 
 
-def _this_reply(session, turn: list, good: list, bad=()) -> dict:
+def _this_reply(session, turn: list, good: list, bad=(), beside=()) -> dict:
     root = Path(session.workdir)
     with session.lock:
         evs = list(session.events)
@@ -467,7 +467,7 @@ def _this_reply(session, turn: list, good: list, bad=()) -> dict:
     except Exception:  # noqa: BLE001 - Undo's record is a help here, not a need
         wrote = []
     zips = [_rel(DL._resolve(b["path"], root) or root, root) for b in bad if str(b.get("path")).lower().endswith(".zip")]
-    r["shared"] = BW.sort_out(session, [*[g["path"] for g in good if g.get("inside") and g.get("new")], *wrote, *zips],
+    r["shared"] = BW.sort_out(session, [*[g["path"] for g in good if g.get("inside") and g.get("new")], *wrote, *zips, *beside],
                               {p for x in replies(evs, root)[:-1] for p in x["files"]})
     r["theirs"] = set((r["shared"] or {}).get("theirs", []))
     r["not"] = {p for k in ("theirs", "unsure") for p in (r["shared"] or {}).get(k, [])}
@@ -592,12 +592,13 @@ def _one_file(items: list, text: str) -> bool:
     return len(items) == 1 and not re.search(r"zip|archive|compress|ضغط|زيب|ارشيف", B.fold(text))
 
 
-def for_event(session, turn: list, good: list, missing: list, bad: list) -> dict:
-    """What a reply's "files" event says besides its files: about its zip, and which files a page uses."""
+def for_event(session, turn: list, good: list, missing: list, bad: list, beside=()) -> dict:
+    """What a reply's "files" event says besides its files: about its zip, and which files a page uses. beside: files that came into
+    the folder meanwhile and have no card."""
     from meshpool_harness.ui.workbench import swallowed
     out: dict = {}
     try:
-        now = _this_reply(session, turn, good, bad)
+        now = _this_reply(session, turn, good, bad, beside)
         if any((now["shared"] or {}).values()):      # a reply without files has no "files" event
             out["shared"] = now["shared"]
     except Exception as e:  # noqa: BLE001 - the reply's own files must still arrive
