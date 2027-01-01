@@ -3077,7 +3077,8 @@ class Workspace:
         when the command ends (returning at the first new output made a model poll a chatty build every second). Typing works only when the command was started
         with tty true; its stdin is a pipe then (a real PTY is out of scope), so a program that needs a terminal
         (a REPL prompt, a password) does not get one. A write waits yield_time_ms (default 250 ms, at most 30 s) or
-        until the command ends. The result is exec_command's format: `Process running with session ID N` while it
+        until the command ends. Ctrl+C alone ("\\x03") ends the command, started with tty or not (_interrupt). The result is
+        exec_command's format: `Process running with session ID N` while it
         runs; `Process exited with code X` once it has ended, and then the session is gone. Stop ends the wait at
         once and leaves the command running."""
         t0 = time.time()
@@ -3094,7 +3095,9 @@ class Workspace:
                             f"given). Running sessions: {', '.join(live) or 'none'}")
         chars = "" if chars is None else str(chars)
         p = x["p"]
-        if chars:
+        if chars and not chars.strip("\x03"):
+            self._interrupt(x)
+        elif chars:
             if not x["tty"]:
                 raise ToolError("write_stdin: this command was started without stdin (tty false); rerun it with "
                                 "tty: true to type into it")
@@ -3128,6 +3131,28 @@ class Workspace:
             code = x["p"].returncode
             return exec_result(out, 137 if code is None else code, time.time() - t0, max_output_tokens, missing=_LIVE.missing)
         return exec_result(out, None, time.time() - t0, max_output_tokens, session_id=sid, missing=_LIVE.missing) + self._hang_line(x)
+
+    def _interrupt(self, sess: dict, grace: float = 5.0) -> None:
+        """Ctrl+C: this session's process group is told to stop, as a terminal would, and what still runs after `grace` seconds is
+        ended. Its stdin is a pipe, where the character itself does nothing. On Windows the tree is ended at once."""
+        p, th = sess["p"], sess["th"]
+        if p.poll() is not None:
+            return                                                     # it has ended: the result says so
+
+        def runs() -> bool:                                            # a child in the background doesn't hear Ctrl+C
+            return th.is_alive() or os.name != "nt" and bool(_proctree.group_members(p.pid))
+        if os.name != "nt":
+            import signal
+            try:
+                os.killpg(p.pid, signal.SIGINT)
+            except OSError:
+                pass                                                   # it has just ended
+            end = time.time() + grace
+            while runs() and time.time() < end and not (self.should_stop and self.should_stop()):
+                time.sleep(0.05)
+        if runs():
+            _kill_tree(p)
+            th.join(5)
 
     def _hang_line(self, sess: dict) -> str:
         """MH_HANG_NOTE: one line, once per session, when a running session has printed nothing for a long while and

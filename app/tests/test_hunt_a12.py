@@ -1,4 +1,5 @@
 """The standing hunt, round 12, fixer A: dashes in files, a PDF made again, names with a curly apostrophe, @ and the lines of a long output."""
+import os
 import re
 
 import pytest
@@ -88,3 +89,48 @@ def test_the_lines_a_running_command_printed_between_two_looks_are_all_counted(w
     tokens, lines, _ = _counts(ws.write_stdin(1, yield_time_ms=6000))
     assert lines == 30000 and tokens > 1_200_000
     assert "Original token count: 0\n" in ws.write_stdin(1, yield_time_ms=1000)              # not counted twice
+
+
+# ---- Ctrl+C in a running command -------------------------------------------------------------------------------------------------------
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+@pytest.mark.parametrize("tty", [True, False])
+@pytest.mark.parametrize("cmd", [
+    "python3 -u -c \"import time\nwhile 1: time.sleep(.2)\"",
+    "sleep 300 & sleep 301",                                                                # a child in the background doesn't hear it
+    "python3 -u -c \"import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN)\nwhile 1: time.sleep(.2)\""])
+def test_ctrl_c_ends_the_command_and_nothing_else(ws, monkeypatch, tty, cmd):
+    from meshpool_harness import proctree
+    monkeypatch.setattr(type(ws)._interrupt, "__defaults__", (1.0,))
+    ws.exec_command("sleep 300", yield_time_ms=250, tty=True)
+    ws.exec_command(cmd, yield_time_ms=250, tty=tty)
+    first, second = ws._xs()[1]["p"], ws._xs()[2]["p"]
+    out = ws.write_stdin(2, "\x03")
+    assert "Process exited with code" in out and "running with session ID" not in out
+    assert not proctree.group_members(second.pid) and first.poll() is None and list(ws._xs()) == [1]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_ctrl_c_lets_a_server_close_and_shows_what_it_said(ws):
+    ws.exec_command("python3 -u -c \"import time\ntry:\n  while 1: time.sleep(.2)\nexcept KeyboardInterrupt: time.sleep(1); print('saved and closed')\"", yield_time_ms=250)
+    assert "saved and closed" in ws.write_stdin(1, "\x03")
+
+
+def test_other_text_is_typed_as_it_is(ws):
+    from meshpool_harness.core.tools import ToolError
+    ws.exec_command("read a; echo got ${#a}; sleep 30", yield_time_ms=250, tty=True)
+    out = ws.write_stdin(1, "ab\x03c\n", yield_time_ms=1500)
+    assert "got 4" in out and "running with session ID 1" in out
+    ws.exec_command("sleep 30", yield_time_ms=250)
+    with pytest.raises(ToolError, match="tty: true"):
+        ws.write_stdin(2, "yes\n")
+    assert "running with session ID 2" in ws.write_stdin(2, "", yield_time_ms=1000)
+
+
+def test_ctrl_c_on_windows_ends_the_tree(ws, monkeypatch):
+    from meshpool_harness.core import tools as T
+    ws.exec_command("sleep 30", yield_time_ms=250)
+    x, ended = ws._xs()[1], []
+    monkeypatch.setattr(T, "_kill_tree", lambda p: (ended.append(p), p.kill()))
+    monkeypatch.setattr(T, "os", type("nt", (), {"name": "nt", "environ": os.environ}))      # no killpg there
+    ws._interrupt(x)
+    assert ended == [x["p"]] and not x["th"].is_alive()
