@@ -204,6 +204,8 @@ def run_due(failed: list | None = None) -> int:
     os.environ["MESHPOOL_HEADLESS"] = "1"
     n = 0
     for t in AS.due():
+        if not AS.still_claimed(t):                             # the one before it took long: deleted, or started elsewhere
+            continue
         try:
             wait(A.get(A.run_scheduled(t)), 3600)
             n += 1

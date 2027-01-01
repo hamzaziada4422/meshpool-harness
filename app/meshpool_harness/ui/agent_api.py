@@ -6773,6 +6773,8 @@ def scheduler_loop():
             swallowed(_e, "ui.agent_api.scheduler_loop")
         try:
             for t in ([] if QUIESCING[0] else AS.due()):      # due tasks stay due and run after the restart
+                if not AS.still_claimed(t):
+                    continue
                 try:
                     run_scheduled(t)
                 except Exception as e:  # noqa: BLE001           # run_scheduled kept the reason on the task

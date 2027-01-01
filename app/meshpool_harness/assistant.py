@@ -1001,6 +1001,29 @@ def renew(tid: str, token: str, ttl: float = LEASE_S) -> bool:
         return False
 
 
+def still_claimed(t: dict) -> bool:
+    """Just before a task from due() starts: renews its claim. It may have waited hours behind a long one, and nothing renews a claim
+    meanwhile. False leaves it out without a word on the task: it was deleted, or another process started it since. A claim that somebody
+    took and lost again before the run began (`prior_run` is still there) is taken back, so a one-time task is never lost."""
+    token = t.get("claim")
+    if not token:
+        return True
+
+    def go(rows):
+        now = time.time()
+        for r in rows:
+            if isinstance(r, dict) and r.get("id") == t.get("id"):
+                if (r.get("lease") or {}).get("token") != token and ("prior_run" not in r or _leased(r, now)):
+                    return False
+                r["lease"] = _lease(token, now + LEASE_S)
+                return True
+        return False
+    try:
+        return _mutate(go)
+    except (RuntimeError, OSError, TimeoutError):
+        return True                                              # it can't be told: run it, due() has marked it as run already
+
+
 def release(tid: str, token: str) -> None:
     def go(rows):
         for t in rows:
