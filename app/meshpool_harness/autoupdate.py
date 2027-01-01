@@ -94,7 +94,7 @@ WORKING = ("downloading", "verifying", "staging")
 # What is written to state.json. Progress (done, total) and other in-memory-only values are not.
 PERSIST = ("state", "mode", "tag", "latest", "file", "sha256", "sums_fp", "staged", "stage_root", "needs_admin",
            "bundle", "url", "stage", "manual", "error", "message", "fail", "confirmed_at", "install_failures",
-           "attempt", "check_error", "checked_at", "need_installer", "withdrawn_at")
+           "attempt", "check_error", "checked_at", "need_installer", "withdrawn_at", "put_back")
 
 # The fields of one update entry (the download, its files and what happened to it). Cleared when it is dropped.
 _ENTRY = dict(mode=None, file=None, sha256=None, sums_fp=None, staged=None, stage_root=None, stage=None,
@@ -292,6 +292,7 @@ def _load() -> None:
         if migrated:
             _persist()
         st = dict(_ST)
+    _last_result()                                  # also when the new version, which had opened, already ended the entry
     if st["state"] == "installing":
         _resolve_installing(st)
     elif st["state"] == "ready" and not _intact(st):
@@ -307,14 +308,33 @@ def _resolve_installing(st: dict) -> None:
         _go("idle", **{**_ENTRY, "tag": tag, "latest": st.get("latest") or tag.lstrip("v")}, need_installer=None)
         return
     r = _read_result() or {}
+    if r.get("sha256") and r["sha256"] != st.get("sha256"):     # an older one that could not be removed
+        r = {}
     msg = (r.get("message") or "").strip() or "The update did not finish."
     n = int(st.get("install_failures") or 0) + 1
+    if not r and not _files_ok(st):                 # the power went while the helper, done with the new files, put the old back
+        _put_back(st.get("sha256"), msg)
     if r.get("rolled_back") or not _intact(st):
         _cleanup(st)
         _fail(tag, st.get("latest") or tag.lstrip("v"), st.get("url") or "", msg, sums_fp=st.get("sums_fp"),
               manual=bool(st.get("manual")), rolled_back=bool(r.get("rolled_back")), install_failures=n)
         return
     _go("ready", install_failures=n, error=msg, attempt=None)
+
+
+def _put_back(sha, why: str) -> None:
+    """Remember files that did not start, by their own hash, so that the old app was put back. It stays whatever happens
+    to the entry or the release: a quit tries files without a window on an empty data folder, so these would pass and
+    stay. Only "Restart to update" installs them, which puts the old app back again when they do not start."""
+    with _LOCK:
+        seen = {k: v for k, v in (_ST.get("put_back") or {}).items() if k != sha}
+        if sha and (_ST.get("put_back") or {}).get(sha) != why:
+            _note(put_back=dict([*seen.items(), (sha, why)]))
+
+
+def _did_not_start(sha) -> bool:
+    _last_result()                                  # the helper may have written it after this app was opened
+    return bool(sha) and sha in (_ST.get("put_back") or {})
 
 
 def _read_settings() -> dict:
@@ -361,15 +381,18 @@ def _last_result(consume: bool = False) -> dict | None:
     """What the helper reported on its last run. Shown to the user once: reading does not mark it seen, only
     ``consume=True`` (the page's own status request) does."""
     p = udir() / "result.json"
-    r = _read_result()
-    if r is None or r.get("seen"):
-        return None
-    if consume:
-        r = dict(r, seen=True)
-        try:
-            fsio.atomic_write_json(p, r)
-        except OSError:
-            pass
+    with _LOCK:                                     # or a result that an install removes meanwhile is written back
+        r = _read_result()
+        if (r or {}).get("rolled_back"):
+            _put_back(r.get("sha256"), r.get("message") or "")
+        if r is None or r.get("seen"):
+            return None
+        if consume:
+            r = dict(r, seen=True)
+            try:
+                fsio.atomic_write_json(p, r)
+            except OSError:
+                pass
     return r
 
 
@@ -713,6 +736,25 @@ def stage_mac(dmg: Path, v: dict, bundle: Path, work: Path) -> dict:
     return {"staged": str(staged), "stage_root": str(stage_root), "needs_admin": needs_admin, "bundle": str(bundle)}
 
 
+# The start check: the app's own Python runs the terminal and the window's server once, without a window and with an empty
+# data folder. Before the download counts as ready, and once more in the app's place after an install at quit.
+_CHECK_OK = "__MESHPOOL_PROBE_OK__"
+_CHECK_CODE = ('import sys; sys.path.insert(0, sys.argv[1]); '
+               'import meshpool_harness.cli, meshpool_harness.ui.server, meshpool_harness.ui.desktop; '
+               'rc = meshpool_harness.cli.main(["--version"]); rc and sys.exit(rc); '
+               f'rc = meshpool_harness.cli.main(["app"]); rc and sys.exit(rc); print("{_CHECK_OK}")')
+_CHECK_UNSET = ("PYTHONPATH", "MESHPOOL_CONFIG", "MH_RUNS_DIR", "MESHPOOL_RESTART_WAIT", "MESHPOOL_RESTARTED")
+_CHECK_ENV = {"MESHPOOL_START_CHECK": "1", "MESHPOOL_NO_UPDATE": "1", "MESHPOOL_PROXY_AUTODETECT": "0", "MH_OTEL": "0",
+              "MH_CRASH_REPORTS": "0", "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+
+
+def _mac_program(app: Path) -> str:
+    try:
+        return _plist(app).get("CFBundleExecutable") or "Meshpool"
+    except (OSError, ValueError):
+        return "Meshpool"
+
+
 def _check_mac_stage(staged: Path) -> None:
     from meshpool_harness import proctree
 
@@ -724,25 +766,20 @@ def _check_mac_stage(staged: Path) -> None:
         return
     with tmp as home:
         env = dict(os.environ)
-        for key in ("PYTHONPATH", "MESHPOOL_CONFIG", "MH_RUNS_DIR", "MESHPOOL_RESTART_WAIT", "MESHPOOL_RESTARTED"):
+        for key in _CHECK_UNSET:
             env.pop(key, None)
-        env.update(MESHPOOL_HOME=home, MESHPOOL_START_CHECK="1", MESHPOOL_NO_UPDATE="1", MESHPOOL_PROXY_AUTODETECT="0",
-                   MH_OTEL="0", MH_CRASH_REPORTS="0", PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1")
-        code = ('import sys; sys.path.insert(0, sys.argv[1]); '
-                'import meshpool_harness.cli, meshpool_harness.ui.server, meshpool_harness.ui.desktop; '
-                'rc = meshpool_harness.cli.main(["--version"]); rc and sys.exit(rc); '
-                'rc = meshpool_harness.cli.main(["app"]); rc and sys.exit(rc); print("__MESHPOOL_PROBE_OK__")')
+        env.update(_CHECK_ENV, MESHPOOL_HOME=home)
         error = "The new meshpool could not start, so it was not installed. Try again or download it from the release page."
         try:
             exe = _plist(staged).get("CFBundleExecutable") or "Meshpool"
-            cmd = [str(staged / "Contents" / "MacOS" / exe), "-P", "-c", code, str(staged / "Contents" / "Resources" / "app")]
+            cmd = [str(staged / "Contents" / "MacOS" / exe), "-P", "-c", _CHECK_CODE, str(staged / "Contents" / "Resources" / "app")]
             res = proctree.run(cmd, timeout=60, env=env, stdin=subprocess.DEVNULL,
                                capture_output=True, text=True, encoding="utf-8", errors="replace")
         except subprocess.TimeoutExpired as exc:
             raise UpdateError("The new meshpool took too long to start. The update will be tried again.") from exc
         except (OSError, ValueError) as exc:
             raise UpdateError(error) from exc
-        if res.returncode or "__MESHPOOL_PROBE_OK__" not in res.stdout.splitlines():
+        if res.returncode or _CHECK_OK not in res.stdout.splitlines():
             detail = res.stderr.strip() or res.stdout.strip() or f"exit {res.returncode}"
             U._log_check(f"the new app failed the start-up check: {detail[-400:]}")
             raise UpdateError(error)
@@ -750,13 +787,13 @@ def _check_mac_stage(staged: Path) -> None:
 
 def mac_helper_script(pid: int, old_app: str, new_app: str, stage_root: str, backup: str, log: str, result: str,
                       needs_admin: bool, started: str = "", reopen: bool = True, version: str = "",
-                      helper_pid: str = "") -> str:
+                      helper_pid: str = "", sha256: str = "", program: str = "Meshpool") -> str:
     """The bash script that finishes a Mac update after the app quits. Every value is shell-quoted. Nothing in the
     script is run as root except the few mv/rm commands passed inline to osascript when the app's folder is
     protected, so a script a user process could rewrite never runs with privileges."""
     if not helper_pid and started:
         helper_pid = str(Path(started).parent / "helper.pid")
-    for s in (old_app, new_app, stage_root, backup, log, result, started, version, helper_pid):
+    for s in (old_app, new_app, stage_root, backup, log, result, started, version, helper_pid, program):
         if "\n" in s or "\r" in s:
             raise UpdateError("A folder name has a line break in it, so the update cannot be installed.")
     try:
@@ -774,6 +811,7 @@ def mac_helper_script(pid: int, old_app: str, new_app: str, stage_root: str, bac
                if old_real_prefix != old_prefix else esc_ere(old_prefix))
     lock_file = str(Path(old_app).parent / ".meshpool.installing")
     q = shlex.quote
+    check_env = " ".join([*(f"-u {k}" for k in _CHECK_UNSET), *(f"{k}={q(v)}" for k, v in _CHECK_ENV.items())])
     return f"""#!/bin/bash
 # Wait for meshpool to quit, swap the app, and open it when asked.
 PID={int(pid)}
@@ -784,6 +822,7 @@ BAK={q(backup)}
 LOCK={q(lock_file)}
 LOG={q(log)}
 RESULT={q(result)}
+SHA256={q(sha256)}
 STARTED={q(started)}
 # Only a helper that might roll back needs to guard the old copy.
 HELPER_PID={q(helper_pid if reopen else "")}
@@ -795,12 +834,10 @@ OLD_REAL_PREFIX={q(old_real_prefix)}
 OLD_PAT={q(old_pat)}
 REOPEN={1 if reopen else 0}
 NEED_ADMIN={1 if needs_admin else 0}
-if [ -n "$HELPER_PID" ]; then
-  printf '%s\\n' "$$" > "$HELPER_PID" 2>/dev/null || true
-fi
 cleanup() {{
+  # The lock goes last: while it is held, no other helper puts its own number in the record.
+  [ -n "$HELPER_PID" ] && [ "$(cat "$HELPER_PID" 2>/dev/null || true)" = "$$" ] && rm -f "$HELPER_PID" 2>/dev/null || true
   [ "$(cat "$LOCK" 2>/dev/null || true)" = "$$" ] && rm -f "$LOCK" 2>/dev/null || true
-  [ -n "$HELPER_PID" ] && rm -f "$HELPER_PID" 2>/dev/null || true
 }}
 trap 'cleanup' EXIT
 trap 'cleanup; trap - EXIT INT TERM; exit 130' INT
@@ -812,7 +849,7 @@ finish() {{
   local msg
   msg="$(esc "$2")"
   if [ "${{3:-}}" = rolled_back ]; then
-    printf '{{"ok": %s, "message": "%s", "rolled_back": true}}\\n' "$1" "$msg" > "$RESULT"
+    printf '{{"ok": %s, "message": "%s", "rolled_back": true, "sha256": "%s"}}\\n' "$1" "$msg" "$SHA256" > "$RESULT"
   else
     printf '{{"ok": %s, "message": "%s"}}\\n' "$1" "$msg" > "$RESULT"
   fi
@@ -907,6 +944,32 @@ rollback_failed_msg() {{
     printf '%s' "The new meshpool did not start, and the old one could not be put back. Download meshpool again from the release page."
   fi
 }}
+# Does the app in its place start? 0 yes, 1 no, 2 nobody can say (no room for its data folder, or not done in 3 minutes:
+# macOS looks through a new app before its first start). Nothing of the person's own data is touched.
+starts() {{
+  local home pid rc n=0
+  home=$(mktemp -d "${{TMPDIR:-/tmp}}/meshpool-check.XXXXXX" 2>/dev/null) || return 2
+  env {check_env} MESHPOOL_HOME="$home/data" \
+    "$OLD/Contents/MacOS/"{q(program)} -P -c {q(_CHECK_CODE)} "$OLD/Contents/Resources/app" < /dev/null > "$home/out" 2> "$home/err" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    n=$((n + 1))
+    if [ "$n" -gt 360 ]; then
+      pkill -P "$pid" 2>/dev/null || true
+      kill -9 "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      rm -rf "$home"
+      return 2
+    fi
+    sleep 0.5
+  done
+  rc=0; wait "$pid" 2>/dev/null || rc=$?
+  if [ "$rc" = 0 ] && grep -qx {q(_CHECK_OK)} "$home/out"; then rm -rf "$home"; return 0; fi
+  say "start check: exit $rc: $(tail -c 400 "$home/err" 2>/dev/null)"
+  printf x 2>/dev/null > "$home/room" && rc=1 || rc=2         # a full disk says nothing about the app
+  rm -rf "$home"
+  return "$rc"
+}}
 say "waiting for meshpool (pid $PID) to quit"
 n=0
 while kill -0 "$PID" 2>/dev/null; do
@@ -926,6 +989,10 @@ if ! take_app_lock; then
   finish false "Another install of meshpool is running, so this update was left for next time. Try again once it finishes."
   [ "$REOPEN" = 1 ] && [ -d "$OLD" ] && open "$OLD"
   exit 2
+fi
+# Only now: one that found the lock taken must not put its own number in the place of the one at work.
+if [ -n "$HELPER_PID" ]; then
+  printf '%s\\n' "$$" > "$HELPER_PID" 2>/dev/null || true
 fi
 
 if [ "$REOPEN" = 1 ]; then
@@ -949,8 +1016,22 @@ fi
 if /usr/bin/xattr -p com.apple.quarantine "$OLD" >/dev/null 2>&1; then run "/usr/bin/xattr -dr com.apple.quarantine $Q_OLD"; fi
 
 if [ "$REOPEN" != 1 ]; then
-  if [ -d "$BAK" ]; then say "swapped on quit; keeping the old copy until the next start"; else say "swapped on quit"; fi
+  # Nobody waits for a window now, so the app is not opened. All the same it has to start in its place.
   rm -rf "$STAGE"
+  rc=0; starts || rc=$?
+  # somebody opened the new app meanwhile (not a program that only names it, such as a virus scanner): it is not taken away while it runs, or once it ran and removed the old copy
+  if [ "$rc" = 1 ] && {{ [ ! -d "$BAK" ] || [ -n "$(pgrep -f "^$OLD_PAT" 2>/dev/null || true)" ]; }}; then rc=3; fi
+  if [ "$rc" = 1 ]; then
+    say "new app does not start; rolling back to the old one"
+    if rollback_files; then
+      finish false "The new meshpool did not start, so the old one was put back." rolled_back
+    else
+      say "rollback failed; kept copy at $BAK"
+      finish false "$(rollback_failed_msg)"
+    fi
+    exit 6
+  fi
+  say "swapped on quit (start check $rc); keeping the old copy until the next start"
   finish true "meshpool was updated."
   exit 0
 fi
@@ -1130,7 +1211,8 @@ def pipeline(v: dict, download: bool = True, manual: bool = False) -> None:
         if st.get("state") == "installing":
             return
         if st.get("state") == "ready":
-            if st.get("tag") == tag and _intact(st):
+            newer = not manual and U._key(st.get("tag") or "") > U._key(tag)      # another check was faster
+            if (st.get("tag") == tag or newer) and _intact(st):
                 return
             _drop(st)                                   # superseded, or its files are gone
         _pipeline(v, download, manual, ctx)
@@ -1195,8 +1277,11 @@ def _pipeline(v: dict, download: bool, manual: bool, ctx: dict) -> None:
     else:
         _go("staging")
         st = dict(mode="mac-swap", file=str(dst), sha256=got, **stage_mac(dst, v, mac_bundle(), work))
-    _go("ready", confirmed_at=time.time(), fail=None, install_failures=0, attempt=None, stage=None,
-        sums_fp=ctx.get("sums_fp"), **st, **base)
+    if _did_not_start(got):
+        base.update(error=_ST["put_back"][got])
+        st["install_failures"] = 1
+    _go("ready", **{**base, "confirmed_at": time.time(), "fail": None, "install_failures": 0, "attempt": None, "stage": None,
+                    "sums_fp": ctx.get("sums_fp"), **st})
 
 
 def _code_update(v: dict, base: dict) -> bool:
@@ -1212,6 +1297,17 @@ def _code_update(v: dict, base: dict) -> bool:
         _note(need_installer=v["tag"])
         return False
     raise UpdateError(r.get("error") or "The code update failed.")
+
+
+def _mended(s: dict, v: dict) -> bool:
+    """Whether this entry holds files that did not start once, and the release has others now under the same version."""
+    if not _did_not_start(s.get("sha256")):
+        return False
+    try:
+        new = (U._sums(v) or {}).get((U._asset(v) or {}).get("name"))
+    except Exception:  # noqa: BLE001
+        return False
+    return bool(new) and new != s["sha256"]
 
 
 def _failed_may_wait(v: dict, manual: bool) -> bool:
@@ -1278,9 +1374,12 @@ def tick(force: bool = True, manual: bool = False) -> dict:
         return status()
     if state == "ready":
         if tag == v["tag"]:
-            if _intact(s):
+            if _intact(s) and not _mended(s, v):
                 return status()
-            _drop(s)                                            # M10-04: its files are gone: download again
+            with _LOCK:
+                if any(_ST.get(k) != s.get(k) for k in ("state", "tag", "sha256")):     # the button, or another check
+                    return status()
+                _drop(s)                                        # M10-04: its files are gone, or were mended: download again
         elif U._key(v["tag"]) <= U._key(tag):
             return status()                                     # a ready update newer than the offer: keep it
     if v["kind"] == "dev":
@@ -1365,7 +1464,8 @@ def launch_helper(st: dict, reopen: bool | None = None) -> dict:
             text = mac_helper_script(os.getpid(), str(bundle), str(staged), st["stage_root"],
                                      str(bundle.with_name(bundle.name + ".previous")), str(log), str(result),
                                      bool(st.get("needs_admin")), started=str(started_path()), reopen=reopen,
-                                     version=(st.get("tag") or "").lstrip("v"), helper_pid=str(helper_pid_path()))
+                                     version=(st.get("tag") or "").lstrip("v"), helper_pid=str(helper_pid_path()),
+                                     sha256=st.get("sha256") or "", program=_mac_program(staged))
         except UpdateError as e:
             return {"ok": False, "error": str(e)}
         script = d / "apply-mac.sh"
@@ -1387,8 +1487,15 @@ def launch_helper(st: dict, reopen: bool | None = None) -> dict:
 def _start_install(st: dict, reopen: bool = True) -> dict:
     """ready -> installing (saved before anything starts, so a crash or a failed helper is seen at the next start),
     then the helper. The caller holds the install lock."""
-    _go("installing", attempt={"tag": st.get("tag"), "started": time.time(), "pid": os.getpid(), "reopen": reopen},
-        error="")
+    with _LOCK:
+        if _ST.get("state") != "ready" or any(_ST.get(k) != st.get(k) for k in ("tag", "sha256")):    # a check replaced it
+            return {"ok": False, "error": "The downloaded update has just changed. Try again in a moment."}
+        try:                                                     # before the state says installing: it is about the last install
+            (udir() / "result.json").unlink(missing_ok=True)
+        except OSError as e:
+            swallowed(e, "autoupdate._start_install")
+        _go("installing", attempt={"tag": st.get("tag"), "started": time.time(), "pid": os.getpid(), "reopen": reopen},
+            error="")
     try:
         r = launch_helper(st if reopen else {**st, "reopen": False})
     except Exception as e:  # noqa: BLE001
@@ -1496,7 +1603,7 @@ def on_quit() -> None:
         s = _ready()
         if not s or not settings()["install_on_quit"]:
             return
-        if int(s.get("install_failures") or 0) or s.get("manual"):
+        if int(s.get("install_failures") or 0) or s.get("manual") or _did_not_start(s.get("sha256")):
             return
         if not _intact(s):
             _drop(s)

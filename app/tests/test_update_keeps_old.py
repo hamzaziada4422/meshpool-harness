@@ -81,6 +81,10 @@ def _setup_mac(monkeypatch, tmp_path, tag="v0.2.0", newest=None):
         staged = root / "Meshpool.app"
         staged.mkdir(parents=True, exist_ok=True)
         (staged / "v").write_text("new", encoding="utf-8")
+        exe = staged / "Contents" / "MacOS" / "Meshpool"              # it passes the start check
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_text('#!/bin/bash\necho "__MESHPOOL_PROBE_OK__"\n', encoding="utf-8")
+        exe.chmod(0o755)
         return {"staged": str(staged), "stage_root": str(root), "needs_admin": False, "bundle": str(b)}
 
     def open_range(url, start):

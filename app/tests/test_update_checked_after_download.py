@@ -113,7 +113,7 @@ def test_mac_first_start_cleans_backup_during_quit_helper(monkeypatch, mac_bundl
     assert (data / "updates" / "started.json").is_file()
     assert not backup.exists()
     assert fsio.read_json(result)["ok"] is True
-    assert calls.read_text(encoding="utf-8") == "checked\n"
+    assert calls.read_text(encoding="utf-8") == "checked\n" * 2          # after the download, and in its place
 
 
 @pytest.fixture
