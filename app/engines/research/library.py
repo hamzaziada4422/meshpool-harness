@@ -404,7 +404,7 @@ class Corpus:
         """Add a document's text. Returns the Source (an existing one if the same URL or identical text was added; own=True: only when it is the
         same file)."""
         text = (text or "").strip()
-        if len(text) < 80:
+        if len(text) < 80 and not (own and text):              # a short file of the person is a file all the same
             self.failures.append({"what": url or title, "why": "too little text"})
             return None
         if len(text) < 3000 and (JUNK.search(title or "") or JUNK.search(text[:1500])):

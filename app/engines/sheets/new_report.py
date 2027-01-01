@@ -297,7 +297,7 @@ def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
     if n:
         got["notes"].append(f"{n} figure{'s are' if n != 1 else ' is'} restated: {'; '.join(show(x) for x in got['changes'][:12])}{f'; and {n - 12} more' if n > 12 else ''}.")
     if got["ask"]:
-        got["notes"].append("Left as they are: " + "; ".join(f"{show(x)}, {x['why']}" for x in got["ask"][:12]) + ". Should the printed figure replace them?")
+        got["notes"].append("Left as they are: " + "; ".join(f"{show(x)}, {x['why']}" for x in got["ask"][:12]) + ". Should the printed figure replace them? To take it, empty the cell and give the report again.")
     if bare := [f"{x['line']} {x['year']}" for x in moved if not x["before_from"]]:
         got["notes"].append(f"{name} names no source for the figure that it had, so its page is not known: {', '.join(dict.fromkeys(bare))}.")
     if n := len(got["fill"]):

@@ -502,9 +502,9 @@ _CUR = {"$": "USD", "usd": "USD", "dollar": "USD", "دولار": "USD", "€": "
                                       ("درهم", "AED"), ("دراهم", "AED"), ("درهم مغربي", "MAD"), ("جنيه", "EGP"), ("جنيهات", "EGP"), ("جنيه استرليني", "GBP"), ("جنيه إسترليني", "GBP"),
                                       ("دينار", "KWD"), ("دينار اردني", "JOD"), ("دينار أردني", "JOD"), ("دينار بحريني", "BHD"), ("دينار تونسي", "TND"), ("فرنك سويسري", "CHF")) for al in ("", "ال")}}
 _CODE = "|".join(sorted((re.escape(c) for c in _CUR), key=len, reverse=True))
-_SCALE = {**dict.fromkeys(("k", "'000", "’000", "000", "000s", "'000s", "thousand", "thousands", "thousand of", "thousands of", "milliers", "milliers de", "milliers d'", "الف", "آلاف"), 1e3),
-          **dict.fromkeys(("m", "mn", "mm", "mio", "million", "millions", "millions of", "million of", "millions de", "millions d'", "مليون", "ملايين"), 1e6),
-          **dict.fromkeys(("bn", "b", "billion", "billions", "md", "mds", "milliard", "milliards", "milliards de", "milliards d'", "مليار", "مليارات"), 1e9),
+_SCALE = {**dict.fromkeys(("k", "'000", "’000", "000", "000s", "'000s", "thousand", "thousands", "thousand of", "thousands of", "milliers", "milliers de", "milliers d'", "tausend", "tsd", "tsd.", "الف", "آلاف"), 1e3),
+          **dict.fromkeys(("m", "mn", "mm", "mio", "mio.", "millionen", "million", "millions", "millions of", "million of", "millions de", "millions d'", "مليون", "ملايين"), 1e6),
+          **dict.fromkeys(("bn", "b", "mrd", "mrd.", "milliarden", "billion", "billions", "md", "mds", "milliard", "milliards", "milliards de", "milliards d'", "مليار", "مليارات"), 1e9),
           **dict.fromkeys(("lakh", "lakhs", "lac", "lacs", "lakh of", "lakhs of"), 1e5), **dict.fromkeys(("crore", "crores", "cr", "crore of", "crores of"), 1e7)}
 _SPELT = {k: v for k, v in _SCALE.items() if len(k) > 2 and k.isalpha()}
 _SC = "|".join(sorted((re.escape(c) for c in _SCALE), key=len, reverse=True))
@@ -520,7 +520,7 @@ _ABOUT_IT = re.compile(r"(?:\b(?:effet|taux|cours|impact|baisse|hausse) (?:du |d
 @lru_cache(maxsize=20000)
 def money_unit(text) -> tuple | None:
     """(currency, scale) a text states: '$m' -> ('USD', 1e6), "SAR '000" -> ('SAR', 1e3), 'in thousands' -> ('', 1e3)."""
-    t = str(text).translate(_DIGITS).lower().replace("us$", "$").replace("ريال سعودي", "ريال")
+    t = re.sub(r"(?<![a-z])t(?=(?:eur|chf)(?![a-z])|€)", "tausend ", str(text).translate(_DIGITS).lower()).replace("us$", "$").replace("ريال سعودي", "ريال")
     said = [(_CUR[m.group("c1") or m.group("c2")], m.group("s1") or m.group("s2")) for m in _UNIT.finditer(t)
             if m.group("s1") or m.group("s2") or not (_ABOUT.match(t, m.end()) or _ABOUT_IT.search(t[:m.start("c1" if m.group("c1") else "c2")]))]
     if len({c for c, _ in said}) > 1:                              # "at the budget dollar rate, EGP m" is in EGP; "USD per EUR" in neither

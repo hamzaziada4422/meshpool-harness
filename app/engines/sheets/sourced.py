@@ -91,7 +91,8 @@ class _Sources:
     def __init__(self, book: Book):
         self.b, self.heads, self._own = book, {}, None
         for x in book.cells.values():
-            if x.f is None and isinstance(x.v, str) and len(x.v.strip()) <= 40 and ":" not in x.v and W.names_source(x.v):
+            if x.f is None and isinstance(x.v, str) and len(x.v.strip()) <= 40 and ":" not in x.v and W.names_source(x.v) \
+                    and not any(y.num and not W.period(y.v) for y in book.by_sheet[x.sheet][x.r].values()):        # "Tax at source | 120" is a line
                 self.heads.setdefault(x.sheet, []).append(x)
 
     def source(self, x: Cell) -> Source | None:

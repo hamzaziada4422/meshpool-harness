@@ -440,7 +440,7 @@ def _match(lines: list, reports: list, given: dict) -> list:
             unknown += [p for p in parts if p not in ln.made_of]
             continue
         ln.made_of = _one([x for r in reports for x in r.find(ln.label)])
-        ln.near = [] if any(r.find(ln.label) for r in reports) else list(dict.fromkeys(x.name for r in reports for x in r.near(ln.label)))
+        ln.near = [x.name for r in reports for x in r.find(ln.label)] if not ln.made_of and any(r.find(ln.label) for r in reports) else [] if ln.made_of else list(dict.fromkeys(x.name for r in reports for x in r.near(ln.label)))
     return list(dict.fromkeys(unknown))
 
 

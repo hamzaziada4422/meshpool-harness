@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import statistics
 import unicodedata
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -769,7 +770,7 @@ def extract(files: list, go_on=lambda: None) -> Found:
         SR.say(f"reading {f.name} ({k} of {len(files)})")
         read = {".pdf": lambda p: _pdf(p, found.left), ".docx": _word, ".docm": _word, ".dotx": _word, ".pptx": _slides, ".pptm": _slides}.get(f.suffix.lower())
         if read is None:
-            why = "a workbook has its tables on sheets already" if f.suffix.lower() in (".xlsx", ".xlsm", ".xls", ".csv", ".ods") else \
+            why = "it is damaged and could not be read" if f.suffix.lower() in (".xlsx", ".xlsm") and not zipfile.is_zipfile(f) else "a workbook has its tables on sheets already" if f.suffix.lower() in (".xlsx", ".xlsm", ".xls", ".csv", ".ods") else \
                 f"tables are read from PDF, Word and PowerPoint, not from {f.suffix or 'a file without an ending'}"
             found.left.append(f"{f.name}: {why}")
             continue
