@@ -521,6 +521,51 @@ def _cache_file(p: Path, how: str, model: str, language: str) -> Path:
     return C.home() / "cache" / "transcripts" / f"{key[:40]}.md"
 
 
+class _Parts:
+    """The parts of one recording that are read already, kept until all of them are: a later try asks only for the missing ones."""
+    KEEP_DAYS = 30
+
+    def __init__(self, cache: Path | None):
+        self.dir = cache.with_suffix(".parts") if cache else None
+
+    def _file(self, i: int, data: bytes) -> Path:
+        return self.dir / f"{i:04d}-{hashlib.sha256(data).hexdigest()[:24]}.json"
+
+    def get(self, i: int, data: bytes) -> tuple[str, bool] | None:
+        """The part's text, and whether its end is missing."""
+        if self.dir is None:
+            return None
+        try:
+            got = json.loads(self._file(i, data).read_text(encoding="utf-8"))
+            return (got["text"], bool(got["cut"])) if isinstance(got["text"], str) else None
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def keep(self, i: int, data: bytes, text: str, cut: bool) -> None:
+        if self.dir is None:
+            return
+        from meshpool_harness import fsio
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            fsio.atomic_write_json(self._file(i, data), {"text": text, "cut": cut})
+        except OSError:
+            pass                                 # nothing is lost but the saving: the part is asked for again
+
+    def done(self, whole: bool) -> None:
+        """Every part was tried. Once the whole text is stored its parts go, and so do those of recordings nobody came back to."""
+        if self.dir is None:
+            return
+        if whole:
+            shutil.rmtree(self.dir, ignore_errors=True)
+        old = time.time() - self.KEEP_DAYS * 86400
+        for d in self.dir.parent.glob("*.parts"):
+            try:
+                if d.stat().st_mtime < old:
+                    shutil.rmtree(d, ignore_errors=True)
+            except OSError:
+                pass
+
+
 def _each(ex, fn, items, account):
     from meshpool_harness.core import usage
 
@@ -579,9 +624,17 @@ def transcribe(path, language: str = "", progress=None) -> str:
         limits: list[int] = []
         cut: list[int] = []
         done = [0]
+        kept = _Parts(cache)
 
         def one(i: int) -> None:
             data = parts[i].read_bytes()
+            have = kept.get(i, data)
+            if have:
+                texts[i] = have[0]
+                if have[1]:
+                    cut.append(i)
+                part_done()
+                return
             try:
                 if how == "stt":
                     t = _post_stt(model, data, language)
@@ -589,12 +642,14 @@ def transcribe(path, language: str = "", progress=None) -> str:
                     t = _post_chat(model, data, language)
                 else:
                     t = _local(parts[i], language)
+                kept.keep(i, data, t, False)
             except SpendingLimit:
                 raise
             except Exception as e:  # noqa: BLE001 - one piece failing is named in the transcript
                 if isinstance(e, CutOff) and e.text:
                     cut.append(i)
                     t = e.text + " [the rest of this part is missing]"
+                    kept.keep(i, data, t, True)
                 else:
                     errors.append(f"{stamp(i * PIECE_SECONDS)}: {e}")
                     t = "[this part could not be transcribed]"
@@ -622,7 +677,7 @@ def transcribe(path, language: str = "", progress=None) -> str:
                 texts[i] = "[this part could not be transcribed]"
                 part_done()
     missed = len(limits) + len(errors)
-    if missed == len(parts):
+    if missed == len(parts):                     # nothing was read, so nothing was kept either
         if limits:
             raise SpendingLimit()
         raise RuntimeError("the audio could not be transcribed: " + errors[0].split(": ", 1)[-1])
@@ -642,12 +697,16 @@ def transcribe(path, language: str = "", progress=None) -> str:
         head.append("Speaker numbers are given per 5-minute part and may not match across parts.")
     body = "\n\n".join(f"[{stamp(i * PIECE_SECONDS)}] {t}" for i, t in enumerate(texts) if t and t != "[no speech]")
     out = "\n".join(head) + "\n\n" + (body or "[no speech]")
+    stored = False
     if cache and not missed:                 # a text that was cut off is kept as one: it would be cut off again
+        from meshpool_harness import fsio
         try:
             cache.parent.mkdir(parents=True, exist_ok=True)
-            cache.write_text(out, encoding="utf-8")
+            fsio.atomic_write_text(cache, out)
+            stored = True
         except OSError:
             pass
+    kept.done(stored)
     return PartialTranscript(out) if missed or cut else out
 
 
