@@ -94,10 +94,11 @@ def user_words(middle: list, previous: str = "", budget: int = 8000) -> str:
     size = [len(t) for t in said]
     long = [i for i in range(len(said) - 1, -1, -1) if size[i] > share]                      # the newest first
     short = sum(size[i] + 3 for i in range(len(said)) if size[i] <= share)
-    # beside too many short ones: half for what was asked a moment ago ("ok, go on" may follow it), a quarter for old pastes
-    room = max(budget - short, budget // 2 if long and long[0] >= len(said) - 3 else budget // 4)
+    # half for what was asked a moment ago ("ok, go on" may follow it); an old paste gets what the short ones leave, and a quarter
+    # only when they are too many by themselves
+    room = max(budget - short, budget // 2 if long and long[0] >= len(said) - 3 else budget // 4 if short > budget else 0)
     for i in long:                                             # each its beginning and its end, as far as that goes
-        size[i] = share if room >= share + 3 else 0
+        size[i] = share if room >= share + 3 else room - 3 if room > 200 and i == long[0] else 0
         room -= size[i] and size[i] + 3
     for i in long:                                             # what is left is theirs too: a brief, a list of changes
         more = min(len(said[i]) - size[i], room) if size[i] else 0

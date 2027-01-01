@@ -192,6 +192,16 @@ def test_a_long_brief_and_the_newest_change_request_keep_their_middle():
     assert len(re.findall(r"now paragraph", w)) >= 45 and len(w) < 8300
 
 
+@pytest.mark.parametrize("paste, letters", [("y7" * 9000, 155), ("y7" * 1450, 155), ("y7" * 9000, 190), ("y7" * 9000, 195)])
+def test_an_old_paste_takes_nothing_from_short_rules_that_all_fit(paste, letters):
+    """40 rules of 155 letters after a price list: the two oldest were gone, because the list always got a quarter of the note."""
+    rules = [f"rule {i:02d}: ".ljust(letters, "k") for i in range(40)]
+    for said in ([paste, *rules], [*rules[:20], paste, *rules[20:]]):
+        w = K.user_words(_said(*said))
+        assert all(r in w for r in rules) and len(w) < 8300
+        assert ("y7y7" in w) == (letters < 195)                                  # it has what they leave, where that is worth having
+
+
 def test_the_note_says_how_many_of_the_users_messages_are_missing_and_counts_on():
     first = K.user_words(_said(*[f"weekly spend log, week {i}: Berrow Foods {i * 37}, Aldgate {i * 11}" for i in range(258)]))
     kept = [x for x in first.splitlines() if x.startswith("- ")]
