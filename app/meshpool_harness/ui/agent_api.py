@@ -5978,7 +5978,7 @@ def chat_ties() -> list:
             s = LIVE.get(o)
         try:
             row = _ROWS.get(str(SESSIONS / o / "session.json"))
-            wd = s.workdir if s is not None else (row[2] if row else SS.read(SESSIONS / o) or {}).get("workdir")
+            wd = getattr(s, "workdir", None) if s is not None else (row[2] if row else SS.read(SESSIONS / o) or {}).get("workdir")
             if wd:
                 folders.setdefault(Path(wd if s is not None else PS.moved_home(wd)).resolve(), []).append(o)
         except (OSError, ValueError):
