@@ -20,7 +20,7 @@ One script with these parts (don't read deck.py; help(Page.table) tells more):
 import os, sys; sys.path.insert(0, os.environ["TMPDIR"]); from deck import Deck, Page
 d = Deck(colors={"main": "1F6F68", "dark": "183A37"}, font="Calibri", rtl=False)   # their colours, or template="their.pptx"; paper="A4": print
 d.given("facts.md", "pl.xlsx")   # sources; text="..": from the chat
-f = d.figures({"ebitda": ("pl.xlsx", "Q2!C9", "EUR 0.0m"), "budget": "EUR 10.5m", "gap": ("15%", "1.6 / budget"), "rent": ("EUR 40k", "assumed")})   # amounts with their currency: cell (third: the form), sum or "not given". No years, dates, counts
+f = d.figures({"margin": ("pl.xlsx", "Q2!C12"), "ebitda": ("pl.xlsx", "Q2!C9", "EUR 0.0m"), "budget": "EUR 10.5m", "gap": ("15%", "1.6 / budget"), "rent": ("EUR 40k", "assumed")})   # amounts with their currency: cell (third: the form), sum or "not given". No years, dates, counts
 Then names, not figures: "ebitda" in charts, "{ebitda}" in words.
 d.options("Close Leeds", "Keep Leeds")   # a choice: your advice first, then its limits
 d.limits([("Cash left", "at least", 1, {"Close Leeds": "2.1 - 0.4", "Keep Leeds": 0.9})])

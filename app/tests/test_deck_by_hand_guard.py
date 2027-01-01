@@ -49,8 +49,8 @@ def test_a_company_look_from_settings_is_still_drawn_by_the_engine(monkeypatch):
 def test_every_call_in_the_note_works_as_written(tmp_path):
     """What the note shows the model is run as it stands, so the two cannot drift apart."""
     note = CHAT.file_note(["presentation"], ASK)
-    lines = [x for x in note.splitlines() if x.startswith(("import os", "d = Deck", "f = ", "d.cover", "The usual page", "p.", "p.bridge"))]
-    code = "\n".join(lines[:-1]).replace("The usual page is one exhibit over p.body. Else ", "")
+    lines = [x for x in note.splitlines() if x.startswith(("import os", "d = Deck", "f = ", "d.cover", "Two parts: ", "p.", "p.bridge"))]
+    code = "\n".join(lines[:-1]).replace("Two parts: ", "")
     code = code.replace('"Price cost"), ..)', '"Price cost"), ("The lease ends", "No penalty is due"))')         # one reason is no list of reasons
     code = code.replace('"Budget": [..]', '"Budget": [3, 4]').replace('"Actual": [..]', '"Actual": [2, 5]').replace(', ".."', ', "Costs"')
     code = re.sub(r", \.\.([)\]}])", r"\1", code).replace("; p.picture(b, file, about=\"\")", "")
