@@ -18,6 +18,7 @@ _AMOUNT = re.compile(rf"(?P<open>\()?\s*(?P<s1>[-−+])?\s*(?P<cur>{_CUR})?\s*(?
 _EURO = re.compile(rf"\s*(?P<s>[-−])?\s*(?P<c1>€)?\s*(?P<n>\d{{1,3}}(?:\.\d{{3}})+,\d{{1,2}})\s*(?P<c2>€)?\s*")
 _ISO = re.compile(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?)?")
 _DMY = re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})")
+_TIME = re.compile(r"(\d{1,3}):([0-5]\d)(?::([0-5]\d))?(?: ?([ap])m)?", re.I)
 _MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
 _MON = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
 _NAMED = (re.compile(rf"(?P<d>\d{{1,2}})(?:st|nd|rd|th)?[ -]{_MON},?[ -](?P<y>\d{{4}})", re.I),
@@ -31,10 +32,26 @@ def _is_code(v) -> bool:
     return isinstance(v, str) and bool(re.fullmatch(r"\d+", v.strip()))
 
 
+def _as_time(t: str):
+    """(time, the format that shows it as it was typed) for 9:05, 17:30:15 and 9:05 pm, as Excel takes them; 24:00 and more is a length
+    of time. None for anything else: 16:9 and 3:1 are ratios."""
+    m = _TIME.fullmatch(t)
+    if not m:
+        return None
+    h, half = int(m.group(1)), (m.group(4) or "").lower()
+    if half and not 1 <= h <= 12:
+        return None
+    sec = ":ss" if m.group(3) else ""
+    if h > 23:
+        return _dt.timedelta(hours=h, minutes=int(m.group(2)), seconds=int(m.group(3) or 0)), "[h]:mm" + sec
+    return _dt.time(h % 12 + 12 * (half == "p") if half else h, int(m.group(2)), int(m.group(3) or 0)), \
+        ("hh" if t[0] == "0" else "h") + ":mm" + sec + " AM/PM" * bool(half)
+
+
 def reads_as_figure(text: str) -> bool:
-    """Text that is a number, an amount, a percent or a date as a person writes it."""
+    """Text that is a number, an amount, a percent, a date or a time as a person writes it."""
     t = re.sub(r"[\u200e\u200f\u061c\u00a0\u202f]", " ", text).strip().translate(_DIGITS)
-    return any(c.isdigit() for c in t) and bool(_as_number(t, "", True) or _as_date(t, "", True))
+    return any(c.isdigit() for c in t) and bool(_as_number(t, "", True) or _as_date(t, "", True) or _as_time(t))
 
 
 def _fits_rates(v: str, like) -> bool:
@@ -155,6 +172,16 @@ def _as_date(t: str, fmt: str, dated: bool):
     return None
 
 
+def _in_table_head(cell) -> bool:
+    """A header cell of an Excel table: it holds words, whatever they look like."""
+    from openpyxl.utils.cell import range_boundaries
+    for tab in cell.parent.tables.values() if cell.parent is not None else ():
+        c0, r0, c1, _ = range_boundaries(tab.ref)
+        if tab.headerRowCount != 0 and cell.row == r0 and c0 <= cell.column <= c1:
+            return True
+    return False
+
+
 def _as_number(t: str, fmt: str, sure: bool):
     """(number, the format to show it with when the cell has none), or None when t is words, a code or a phone number."""
     m = _EURO.fullmatch(t.strip())
@@ -208,7 +235,7 @@ def typed(value, cell, like=None, coming: dict | None = None):
     if not t or len(t) > 40 or not any(c.isdigit() for c in t):
         return value, None
     if t[0] == "'":
-        return (value.strip()[1:], None) if _as_number(t[1:], "", True) or _is_code(t[1:]) or _as_date(t[1:], "", True) else (value, None)
+        return (value.strip()[1:], None) if _as_number(t[1:], "", True) or _is_code(t[1:]) or _as_date(t[1:], "", True) or _as_time(t[1:]) else (value, None)
     old, fmt = cell.value, cell.number_format or "General"
     if fmt == "@" or (_is_code(old) and _is_code(t)):
         return value, None
@@ -225,9 +252,13 @@ def typed(value, cell, like=None, coming: dict | None = None):
     _note_day(t, value, cell, like, dated, was, got[0] if got else value)
     if got:
         return got[0], (own if own and _is_date_format(own) else got[1])
-    m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", t)
-    if m and (isinstance(old, (_dt.time, _dt.timedelta)) or "h" in _bare(fmt).lower()) and int(m.group(1)) < 24 and int(m.group(2)) < 60:
-        return _dt.time(int(m.group(1)), int(m.group(2)), min(59, int(m.group(3) or 0))), own or "hh:mm"
+    got = _as_time(t)
+    if got:
+        hours = [f for f in (cell.number_format, fmt) if "h" in re.sub(r'"[^"]*"|\\.|\[(?!h)[^\]]*\]', "", f, flags=re.I).lower() and not re.search("[dy]", _bare(f), re.I)]
+        like_text = cell.value is None and isinstance(old, str) and re.fullmatch(r"\d+(?::\d+)+", old.strip())      # under times or ratios kept as text
+        if like_text or not hours and cell.number_format != "General" and not isinstance(old, (_dt.time, _dt.timedelta)) or _in_table_head(cell):
+            return value, None
+        return got[0], (hours[0] if hours and ("[h" in hours[0].lower() or isinstance(got[0], _dt.time)) else got[1])
     number = isinstance(old, (int, float)) and not isinstance(old, bool)
     if coming is not None and not number and fmt == "General" and _year(t) and (
             _heads_column(cell, _year(t), coming) or not _words_before(cell)):
@@ -339,9 +370,24 @@ def above(ws, cell):
 def put(ws, cell, value) -> None:
     v, fmt = typed(value, cell, above(ws, cell))
     cell.value = v
+    fmt = fmt or (_of_times(ws, cell) if cell.number_format == "General" else None)
     if fmt:
         cell.number_format = fmt
     make_room(ws, cell)
+
+
+def _of_times(ws, cell) -> str | None:
+    """The format for a sum, or the first, last or average, of a column of times, as Excel gives it; None for another formula. Without one
+    it shows 0.73, and a sum of 25 hours in h:mm shows 1:00."""
+    m = re.fullmatch(r"=(SUM|MIN|MAX|AVERAGE)\(\$?([A-Z]{1,3})\$?(\d+):\$?\2\$?(\d+)\)", str(cell.value).replace(" ", "").upper())
+    if not m or int(m.group(4)) > ws.max_row + 1:
+        return None
+    from openpyxl.utils import column_index_from_string
+    col = column_index_from_string(m.group(2))
+    full = [v for r in range(int(m.group(3)), int(m.group(4)) + 1) if (v := getattr(ws._cells.get((r, col)), "value", None)) is not None and not isinstance(v, str)]
+    if not full or not all(isinstance(v, (_dt.time, _dt.timedelta)) for v in full):
+        return None
+    return "[h]:mm" if m.group(1) == "SUM" or any(isinstance(v, _dt.timedelta) for v in full) else "h:mm"
 
 
 # ------------------------------------------------------------------------------------------------ merged cells
@@ -1127,6 +1173,8 @@ def _write(ws, area, at: int, values: list, src, old_end: int, moved=None, taken
             elif old_end != at and not any(r1 == at for s, _, r1, _, _, _ in R.refs(v) if s is None):
                 v = re.sub(rf"(?<![\w.!'\"$])(\$?[A-Za-z]{{1,3}}){old_end}(?![\w(.!])", rf"\g<1>{at}", v)   # the row it was thought to land in
             cell.value = v
+            if "[h" not in cell.number_format and (fmt := _of_times(ws, cell)):
+                cell.number_format = fmt
             continue
         if isinstance(v, str) and v.strip().endswith(("%", "٪")) and "%" not in cell.number_format and reads_as_figure(v):
             cell.number_format = "General"                # a rate among amounts is not $0.14
