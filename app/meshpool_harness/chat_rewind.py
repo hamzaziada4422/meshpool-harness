@@ -33,7 +33,7 @@ _SUMMARIZED = "Summarized "            # the status line a summary leaves in the
 _PICTURE = re.compile(r"\[The user attached an image[:,] '(.*?)'(?=[.,]| \()")
 _HIDDEN = "\n\n​"
 _META_KEEP = ("kind", "mode", "model", "style", "project_id", "plan", "route", "route_label", "route_profile", "routed",
-              "incognito", "memory_exclude", "code_mode")
+              "incognito", "memory_exclude", "code_mode", "project_rules")
 
 
 def _api():

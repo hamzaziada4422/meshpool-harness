@@ -1,5 +1,16 @@
 """Found in use, 1 January 2027, tenth round. Stand-ins, no network, no model."""
+import sys
+from pathlib import Path
+
 import pytest
+
+from meshpool_harness import assistant as AS
+from meshpool_harness import chats
+from meshpool_harness import project_store as PS
+from meshpool_harness.ui import agent_api as A
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_hunt_a5 import office  # noqa: E402,F401
 
 
 # ---- "one word file each" is no length of one word, "one slide deck" no deck of one slide -----------------------------------
@@ -301,3 +312,97 @@ def test_the_kit_never_names_a_sheet_longer_than_excel_takes(tmp_path):
     assert got[0] == "Brackley Town Council  Parks an" and got[1] == "Brackley Town Council  Parks a1" and got[13] == "O'Dell"
     for i, x in enumerate(got[:-1]):
         assert ("'" + x.replace("'", "''") + "'!") in next(r[1].value for r in wb["All"].iter_rows() if r[0].value == str(i))
+
+
+# ---- the instructions of a project, in the chats already begun -------------------------------------------------------------------------
+CHANGED, NO_MORE = "The user changed the instructions of this chat's project.", "no longer hold."
+ASKS = iter(f"read page {i} of the minutes please, all of it" for i in range(1, 999))
+
+
+def _told(office, s) -> str:
+    """What the next message of the chat brings about a project."""
+    got = office.say(s, next(ASKS))
+    return got if CHANGED in got or NO_MORE in got or "This chat is in the project" in got else ""
+
+
+def _back(s, n):
+    s.rewind([i for i, e in enumerate(s.events) if e["type"] == "user"][n])
+
+
+@pytest.mark.parametrize("linked", [True, False], ids=["a linked folder", "a private folder"])
+@pytest.mark.parametrize("how", ["changed", "emptied", "switched off"])
+def test_changed_instructions_reach_a_chat_already_begun_once(office, linked, how):  # noqa: F811
+    pid = office.project(linked)
+    PS.update(pid, instructions="Answer in French.")
+    s = office.chat(pid)
+    assert "Answer in French." in _told(office, s) and _told(office, s) == ""
+    PS.update(pid, instructions="Answer in French.", description="Nothing new in the instructions")
+    assert _told(office, s) == ""
+    PS.update(pid, instructions="Answer in Dutch.")
+    PS.update(pid, instructions="Answer in French.")                                   # changed and back before the next message
+    assert _told(office, s) == ""
+    if how == "switched off":
+        AS.save_settings(instructions_on=False)
+    else:
+        PS.update(pid, instructions="Answer in Italian." if how == "changed" else "")
+    got = _told(office, s)
+    assert (CHANGED in got and "Answer in Italian." in got and NO_MORE not in got) if how == "changed" else (NO_MORE in got and CHANGED not in got)
+    assert s.events and [e["text"] for e in s.events if e["type"] == "user"][-1].endswith("all of it")       # hidden from the person
+    assert "Italian" not in str(A.read_meta(s.id)) and _told(office, s) == ""          # said once; the record holds no text
+    _back(s, 3)
+    assert _told(office, s).split("\u200b")[1:] == got.split("\u200b")[1:] and _told(office, s) == ""      # Try again says it again
+    if how == "switched off":
+        AS.save_settings(instructions_on=True)
+        assert "Answer in French." in _told(office, s)
+
+
+@pytest.mark.parametrize("how", ["removed", "deleted", "moved"])
+def test_a_chat_that_left_its_project_is_told_its_rules_hold_no_more(office, how):  # noqa: F811
+    pid, other, plain = office.project(linked=False), office.project(linked=False), office.project(linked=False)
+    PS.update(pid, instructions="Answer in French.")
+    PS.update(other, instructions="Answer in Welsh.")
+    s, quiet, private = office.chat(pid), office.chat(plain), office.chat(pid, incognito=True)
+    chats_ = [s, quiet, private]
+    assert ["Answer in French." in _told(office, x) for x in chats_] == [True, False, True]
+    for x, home in zip(chats_, (pid, plain, pid)):
+        if how == "deleted":
+            PS.get_meta(home) and PS.delete(home)
+        else:
+            A.thread_action(x.id, {"action": "move", "project_id": other if how == "moved" else ""})
+    for x, had in zip(chats_, (True, False, True)):
+        got = _told(office, x)
+        assert (NO_MORE in got) is had and ("Answer in Welsh." in got) is (how == "moved") and CHANGED not in got
+        assert got.count("Answer in Welsh.") == (how == "moved") and _told(office, x) == ""
+
+
+def test_a_chat_from_before_this_was_kept_hears_of_no_change_that_was_none(office):  # noqa: F811
+    pid = office.project(linked=False)
+    PS.update(pid, instructions="Answer in French.")
+    s = office.chat(pid)
+    _told(office, s)
+    A.write_meta(s.id, project_rules=None)
+    assert _told(office, s) == ""
+    PS.update(pid, instructions="Answer in Italian.")
+    assert "Answer in Italian." in _told(office, s)
+
+
+def test_what_was_told_in_a_message_that_was_lost_is_told_again(office, monkeypatch):  # noqa: F811
+    pid = office.project(linked=False)
+    PS.update(pid, instructions="Answer in French.")
+    s = office.chat(pid)
+    _told(office, s)
+    PS.update(pid, instructions="Answer in Italian.")
+    real = s.agent.send
+
+    def broken(*a, **k):
+        raise RuntimeError("no room on the disk")
+    monkeypatch.setattr(s.agent, "send", broken)
+    office.say(s, next(ASKS))
+    monkeypatch.setattr(s.agent, "send", real)
+    assert "Answer in Italian." in _told(office, s) and _told(office, s) == ""
+    _back(s, 0)                                                                        # the message that brought the project is asked again
+    assert _told(office, s).count("Answer in Italian.") == 1 and _told(office, s) == ""
+    f = chats.get(s.fork([i for i, e in enumerate(s.events) if e["type"] == "user"][0]), no_mcp=True)
+    assert CHANGED not in _told(office, f) and _told(office, f) == ""
+    PS.update(pid, instructions="")
+    assert NO_MORE in _told(office, f)
