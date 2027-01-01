@@ -332,6 +332,8 @@ class Writer:
                         new.remove(twin)
                     new.append(copy.deepcopy(el))
                 r.remove(own)
+                if own.find(qn("w:sz")) is not None:       # a size of its own, for its Arabic too
+                    cs_size(new)
             r.insert(0, _ordered(new))
 
     # ---- blocks ------------------------------------------------------------------------------------------------
@@ -391,6 +393,7 @@ class Writer:
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER if prev is not None and prev.kind == "image" else None
                 for r in p.runs:
                     r.font.size, r.font.color.rgb = Pt(9), RGBColor(0x44, 0x54, 0x6A)
+                    cs_size(r._r.rPr)
         if any(RTL.is_rtl(ln) for ln in lines):            # the e-mail or phone under an Arabic name stands under it, not on the far side
             for p in made:
                 if len(p.text.split()) == 1 and not RTL.has_rtl(p.text) or not any(c.isalpha() for c in p.text):
@@ -666,6 +669,18 @@ def _ordered(rpr):
     for el in kids:
         rpr.append(el)
     return rpr
+
+
+def cs_size(rpr, arabic: bool = False) -> None:
+    """Arabic and Hebrew take their size from w:szCs: where a run has one, or is such text, it follows a new w:sz."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    sz, cs = rpr.find(qn("w:sz")), rpr.find(qn("w:szCs"))
+    if cs is None and (arabic or rpr.find(qn("w:rtl")) is not None):
+        cs = OxmlElement("w:szCs")
+        sz.addnext(cs)
+    if cs is not None:
+        cs.set(qn("w:val"), sz.get(qn("w:val")))
 
 
 def _borders(t, colour: str = "auto") -> None:

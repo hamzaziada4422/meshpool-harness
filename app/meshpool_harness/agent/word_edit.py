@@ -547,6 +547,8 @@ class Editor:
         from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX
         from docx.shared import Pt, RGBColor
         from docx.text.run import Run
+        from meshpool_harness import rtl as RTL
+        from meshpool_harness.agent.doc_word import cs_size
         find = self._find(o)
         if not find:
             raise NotDone("it needs `find`: the words to format")
@@ -583,16 +585,23 @@ class Editor:
                 n += 1
                 for r in WT.isolate(p._p, a, b) if (looks or rgb is not None or mark is not None or o.get("size") or o.get("font")) else []:
                     f = Run(r, p).font
+                    arabic = f.rtl or RTL.has_rtl(WT.text_of(r))   # Word shows it by settings of its own: bCs, iCs, szCs
                     for k, v in looks.items():
                         setattr(f, k, v in TRUE)
+                        if k in ("bold", "italic") and (arabic or getattr(f, f"cs_{k}") is not None):
+                            setattr(f, f"cs_{k}", v in TRUE)
                     if rgb is not None:
                         f.color.rgb = rgb
                     if mark is not None:
                         f.highlight_color = None if mark in FALSE else mark
                     if o.get("size"):
                         f.size = Pt(float(o["size"]))
+                        cs_size(r.find(_tag("rPr")), arabic)
                     if o.get("font"):
                         f.name = str(o["font"])
+                        if arabic:
+                            r.rPr.rFonts.set(_tag("cs"), str(o["font"]))
+                            r.rPr.rFonts.attrib.pop(_tag("cstheme"), None)
             if hits and o.get("style"):
                 p.style = o["style"]
             if hits and side:

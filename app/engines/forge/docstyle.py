@@ -226,9 +226,13 @@ def _cs_size(rPr) -> None:
 
 
 def rtl_run(r) -> None:
+    """A size for Arabic that is there stays: a clause added to a contract with Arabic of 14 points in text of 12 came out at
+    12. A run marked w:rtl without one takes it from its style, as its neighbours do."""
+    from docx.oxml.ns import qn
     rPr = r._r.get_or_add_rPr()
+    if rPr.find(qn("w:rtl")) is None and rPr.find(qn("w:szCs")) is None:
+        _cs_size(rPr)
     rPr.get_or_add_rtl()
-    _cs_size(rPr)
     if r.bold:
         rPr.get_or_add_bCs()
     if r.italic:
