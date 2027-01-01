@@ -213,7 +213,7 @@ def _against(answer: str, quote: str) -> str | None:
     return None
 
 
-def _cell(client, model, question: str, passages: list) -> Cell:
+def _cell(client, model, question: str, passages: list, go_on=lambda: None) -> Cell:
     """One call: the question and these passages."""
     if not passages:
         return Cell(NOT_FOUND, [], False, "no passage in this row's documents")
@@ -222,6 +222,7 @@ def _cell(client, model, question: str, passages: list) -> Cell:
     said = [{"role": "system", "content": ASK}, {"role": "user", "content": f"Question: {question}\n\nPassages:\n{body}"}]
     first = None
     for _ in range(2):                                         # a refused answer is asked once more, with what was wrong with it
+        go_on()
         try:
             r = client.chat(model=model, messages=said, max_tokens=700, temperature=0.0, task_id="grid", role="worker",
                             extra={"response_format": {"type": "json_object"}})
@@ -265,7 +266,7 @@ def _parts(passages: list) -> list[list]:
     return out
 
 
-def _answer(client, model, question: str, corpus: Corpus, allowed: set, k: int, first: list = ()) -> Cell:
+def _answer(client, model, question: str, corpus: Corpus, allowed: set, k: int, first: list = (), go_on=lambda: None) -> Cell:
     """The answer from a row's documents. The first that holds counts; "not found" needs every passage read. first: passages to begin with."""
     mine = [p for p in corpus.passages.values() if p.source_id in allowed]
     parts = _parts(mine)
@@ -277,7 +278,7 @@ def _answer(client, model, question: str, corpus: Corpus, allowed: set, k: int, 
         parts = [list({p.id: p for p in [*heads, *best]}.values())] * bool(best) + _parts([p for p in mine if p.id not in ids])
     refused = None
     for part in parts:
-        cell = _cell(client, model, question, part)
+        cell = _cell(client, model, question, part, go_on)
         if cell.ok:
             return cell
         refused = refused or (cell if cell.state == "failed" else None)
@@ -323,10 +324,10 @@ def _built_on(questions: list[str]) -> list[list[int]]:
 
 
 def grid(corpus: Corpus, rows: dict[str, list[str]] | list[str], questions: list[str], client=None, model=None,
-         k: int = 6, workers: int = 8, kept: Kept | None = None, ask: bool = True) -> Grid:
+         k: int = 6, workers: int = 8, kept: Kept | None = None, ask: bool = True, go_on=lambda: None) -> Grid:
     """rows: {label: [source ids]} or a list of source ids (one row each). Each cell is answered from its row's
     sources only, so an answer can never borrow another company's numbers. kept: answers from before, asked no more.
-    ask=False makes no call: a cell without an answer stays "open"."""
+    ask=False makes no call: a cell without an answer stays "open". go_on(): raises when the person stopped it, looked at before each call."""
     if isinstance(rows, list):
         rows = {corpus.sources[s].label[:60] if s in corpus.sources else s: [s] for s in rows}
     if client is None and ask:
@@ -354,7 +355,7 @@ def grid(corpus: Corpus, rows: dict[str, list[str]] | list[str], questions: list
         if cell is None and not ask:
             cell = kept.open(mine, questions[j]) if kept else Cell("", [], False, state="open")
         elif cell is None:
-            cell = _answer(client, model, q, corpus, set(mine), k, first)
+            cell = _answer(client, model, q, corpus, set(mine), k, first, go_on)
             if kept:
                 kept.put(mine, q, cell)
         return ij, cell
@@ -1025,7 +1026,8 @@ class Table:
     kept: Kept | None = None                # answers from before, and how far each file was handed out
 
 
-def table(files: list[Path], questions: list[str], home: Path, root: Path, model=None, answers: list | None = None, left: list | None = None) -> Table:
+def table(files: list[Path], questions: list[str], home: Path, root: Path, model=None, answers: list | None = None, left: list | None = None,
+          go_on=lambda: None) -> Table:
     """A row for each file, a column for each question. model=None: no call is made; `answers` are an agent's own ({"file", "question", "answer",
     "quote", "page"}), judged as the model's are, and what is still open comes back open."""
     from meshpool_harness import scanread as SR
@@ -1033,6 +1035,7 @@ def table(files: list[Path], questions: list[str], home: Path, root: Path, model
     c, left, rows, at = Corpus(str(home / "none")), list(left or []), {}, {}
     names = [f.name for f in files]
     for n, f in enumerate(files, start=1):
+        go_on()
         SR.say(f"reading {f.name} ({n} of {len(files)})")
         failed, s = len(c.failures), c.add_file(f, whole=True, own=True)
         lab = f.name if names.count(f.name) == 1 else f.relative_to(root).as_posix() if root in f.parents else str(f)
@@ -1045,7 +1048,7 @@ def table(files: list[Path], questions: list[str], home: Path, root: Path, model
     g = grid(c, rows, questions, model=model, kept=kept, ask=False)
     for a in answers or []:
         left += _taken(a, g, c, rows, at, kept, root)
-    g = grid(c, rows, questions, model=model, kept=kept, ask=bool(model) and any(x.state == "open" for x in g.cells.values()))
+    g = grid(c, rows, questions, model=model, kept=kept, ask=bool(model) and any(x.state == "open" for x in g.cells.values()), go_on=go_on)
     return Table(g, c, [r[0] for r in rows.values()], left, kept)
 
 

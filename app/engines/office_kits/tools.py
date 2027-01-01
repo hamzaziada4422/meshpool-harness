@@ -98,7 +98,7 @@ def _run(script: Path, args: list, timeout: int = TIMEOUT, cwd: str | None = Non
     """Run a kit script; one retry when the failure looks like the machine (a LibreOffice profile that would not start,
     a busy file) and not the input. A timeout is never retried: the same call would time out again."""
     text, rc = _run_once(script, args, timeout, cwd)
-    if rc not in (0, 124) and any(m in text for m in _TRANSIENT):
+    if rc not in (0, 124, 130) and any(m in text for m in _TRANSIENT):
         time.sleep(1.5)
         text2, rc2 = _run_once(script, args, timeout, cwd)
         if rc2 == 0:
@@ -107,13 +107,28 @@ def _run(script: Path, args: list, timeout: int = TIMEOUT, cwd: str | None = Non
     return text, rc
 
 
+STOPPED = "Stopped, as the user asked. Nothing was saved."
+
+
 def _run_once(script: Path, args: list, timeout: int = TIMEOUT, cwd: str | None = None) -> tuple[str, int]:
-    cmd = [sys.executable, "-u", str(script), *[str(a) for a in args]]
+    from meshpool_harness import proctree
+    from meshpool_harness.agent.mcp_stdio import stop_check
+    cmd, stopped, end = [sys.executable, "-u", str(script), *[str(a) for a in args]], stop_check(), time.monotonic() + timeout
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=_soffice_env(), cwd=cwd)
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=_soffice_env(), cwd=cwd)
-    except subprocess.TimeoutExpired:
-        return f"{script.name} did not finish in {timeout} s. Try a smaller scope (fewer slides or sheets).", 124
-    out = (p.stdout or "") + (("\n" + p.stderr.strip()) if p.stderr and p.stderr.strip() else "")
+        while True:
+            try:
+                stdout, stderr = p.communicate(timeout=0.3)
+                break
+            except subprocess.TimeoutExpired:
+                if stopped():
+                    return STOPPED, 130
+                if time.monotonic() > end:
+                    return f"{script.name} did not finish in {timeout} s. Try a smaller scope (fewer slides or sheets).", 124
+    finally:
+        if p.poll() is None:                       # with the LibreOffice it started
+            proctree.kill_tree(p)
+    out = (stdout or "") + (("\n" + stderr.strip()) if stderr and stderr.strip() else "")
     out = out.strip()
     if "Traceback (most recent call last)" in out:             # a kit crashed on its input: one sentence, not a stack trace
         last = [ln for ln in out.splitlines() if ln.strip()][-1].strip()
@@ -601,11 +616,14 @@ def excel_cases(path: str, cases: list, result: str | None = None, output: str |
         out = _again(path, wanted) or _out_path(path, output, "cases", Path(path).suffix)
     except ValueError as e:
         return str(e), True
+    from meshpool_harness.agent.mcp_stdio import stop_check
     with _Copy(path) as c:
         made = str(Path(c.dir) / f"made{Path(path).suffix}")
         t, rc = _run(MODELMAP, ["cases", c.files[0], "--cases", json.dumps(cases, ensure_ascii=False), "--limit", limit or 0, *(["--result", result] if result else []), "-o", made])
         if rc == 0:
             said = _recalc(made)
+            if stop_check()():
+                return STOPPED, True
             shutil.copy(made, out)
             _keep_made(path, wanted, out)
             t += f"\nWritten to {out}. {Path(path).name} itself was not changed.{_stays(out)}" + ("" if not said.startswith("recalc failed") else f" The copy holds no figures until Excel opens it: {said}")

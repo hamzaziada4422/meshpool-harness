@@ -760,11 +760,12 @@ def _add(out: list, path: Path, rows: list[list[tuple[str, int]]], above: list[s
         out.append(t)
 
 
-def extract(files: list) -> Found:
-    """Every table of these files. A page or a file that could not be read is named."""
+def extract(files: list, go_on=lambda: None) -> Found:
+    """Every table of these files. A page or a file that could not be read is named. go_on(): raises when the person stopped it."""
     from meshpool_harness import scanread as SR
     found = Found([], [])
     for k, f in enumerate(map(Path, files), start=1):
+        go_on()
         SR.say(f"reading {f.name} ({k} of {len(files)})")
         read = {".pdf": lambda p: _pdf(p, found.left), ".docx": _word, ".docm": _word, ".dotx": _word, ".pptx": _slides, ".pptm": _slides}.get(f.suffix.lower())
         if read is None:

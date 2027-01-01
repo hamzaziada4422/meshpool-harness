@@ -2126,6 +2126,39 @@ def _slow_max() -> float:
     return v if v > 0 else float("inf")
 
 
+STOPPED = "Stopped, as the user asked. Nothing was saved."
+_ENDS = ("document_grid", "document_tables")     # the work of _slow that looks for Stop (_go_on); a scan that is being read is read to its end
+
+
+def _ended(j: dict) -> bool:
+    """Stop was pressed in every chat that asked for this work: in the call, or in the chat after its call had returned."""
+    return bool(j["by"]) and all(any(x() for x in checks) or OJ.scope_stopped({"scope": chat, "started": since}) for chat, (since, checks) in list(j["by"].items()))
+
+
+def _go_on():
+    """go_on() for a long piece of work (_slow) and the threads it starts: called between two steps, it raises Stopped once its chat was stopped."""
+    from meshpool_harness.agent.mcp_stdio import Stopped
+    ended = getattr(_CALL, "ended", None)
+
+    def go_on():
+        if ended and ended():
+            raise Stopped
+    return go_on
+
+
+@contextlib.contextmanager
+def _not_after_stop(path):
+    """A file written in here is not left behind when Stop came meanwhile."""
+    from meshpool_harness.agent.mcp_stdio import Stopped
+    try:
+        _go_on()()
+        yield
+        _go_on()()
+    except Stopped:
+        Path(path).unlink(missing_ok=True)
+        raise
+
+
 def _slow_wait() -> float:
     """How long one call of a background job waits before it answers "still building" (MH_SLOW_WAIT_S, 100 s), never
     more than OFFICE_WAIT_S. Meshpool Work starts this server with OFFICE_WAIT_S=280 (acp.office_extra, for the deck
@@ -2153,7 +2186,8 @@ def _slow(tool: str, fn, path: str, **kw):
     on in this server; a call waits up to OFFICE_WAIT_S for it and otherwise says it is still reading. The same call
     again waits on the same work (never a second read), and returns the result once it is done. The pages already read
     are kept on disk, so even a server that was restarted does not start over."""
-    called = time.time()
+    from meshpool_harness.agent.mcp_stdio import Stopped, stop_check
+    called, fresh = time.time(), None
     try:
         p = _resolve(path)
         # A file's version, never a folder's: a DCF with no file (SEC data) resolves to the project folder, whose time
@@ -2166,16 +2200,19 @@ def _slow(tool: str, fn, path: str, **kw):
     key = (tool, str(p), stamp, tuple(sorted((k, str(v)) for k, v in kw.items())), str(getattr(_CALL, "project", "") or ""))
     with _SLOW_LOCK:
         j = _SLOW.get(key)
+        if j is not None and tool in _ENDS and _ended(j):      # asked again after Stop: that work is over, a new one begins
+            j = None
         same = j is not None and j.get("kw") == kw
         if j is None:
             j = {"event": threading.Event(), "result": None, "started": time.time(), "progress": "", "polls": 0,
-                 "kw": dict(kw), "company": kw.get("company")}
+                 "kw": dict(kw), "company": kw.get("company"), "by": {}}
             _SLOW[key] = j
             ctx = {k: getattr(_CALL, k, None) for k in ("project", "model", "chat", "asked")}
 
             def work():
                 for k, v in ctx.items():
                     setattr(_CALL, k, v)
+                _CALL.ended = lambda: _ended(j)
                 from meshpool_harness.agent import busy
                 busy.enter()                      # it outlives its call: the idle reaper must not stop this server
                 try:
@@ -2184,12 +2221,18 @@ def _slow(tool: str, fn, path: str, **kw):
                     from meshpool_harness.core import usage as _U
                     with _U.bind_chat(ctx.get("chat")):
                         j["result"] = fn(path, **kw)
+                except Stopped:
+                    j["result"] = (STOPPED, True)
                 except Exception as e:  # noqa: BLE001
                     j["result"] = (_err(e, tool, f"Could not finish {tool}: "), True)
                 finally:
                     busy.leave()
                     j["event"].set()
-            threading.Thread(target=work, daemon=True).start()
+            fresh = threading.Thread(target=work, daemon=True)
+        chat = str(getattr(_CALL, "chat", None) or "")
+        j["by"].setdefault(chat, (called, []))[1].append(stop_check())
+        if fresh:
+            fresh.start()
     max_s = _slow_max()
     end = min(called + _slow_wait(), j["started"] + max_s)
     done = j["event"].is_set()
@@ -2275,7 +2318,7 @@ def _document_grid_now(_path: str, files, questions, answers=None, save_as=None)
         found, left = _files_given(files)
         if not found:
             return "There is no document to read there." + "".join(f"\n- {x}" for x in left), True
-        t = G.table(found, questions, _project() / ".meshpool" / "grid", _project(), model, answers, left)
+        t = G.table(found, questions, _project() / ".meshpool" / "grid", _project(), model, answers, left, go_on=_go_on())
     except ValueError as e:                              # a place outside, a circle: the model's to fix
         return str(e), True
     if not t.grid.rows:
@@ -2285,8 +2328,9 @@ def _document_grid_now(_path: str, files, questions, answers=None, save_as=None)
         from meshpool_harness import xl_values
         path = _dest(save_as, "Answers from documents.xlsx", ".xlsx") if save_as else _project() / ".meshpool" / "grid" / "last.xlsx"
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        G.to_excel(t.grid, t.corpus, str(path), t.left)
-        xl_values.fill(path, timeout=60)
+        with _not_after_stop(path):
+            G.to_excel(t.grid, t.corpus, str(path), t.left)
+            xl_values.fill(path, timeout=60)
         values = G.worked(t.grid, path)
         note = f"\n\nSaved as: {path}. A click on an answer leads to its line on Sources, and from there to the file." if save_as else ""
     text = G.as_text(t, values)
@@ -2312,12 +2356,13 @@ def _document_tables_now(_path: str, files, save_as=None):
         return str(e), True
     if not found:
         return "There is no document to read there." + "".join(f"\n- {x}" for x in left), True
-    got = T.extract(found)
+    got = T.extract(found, go_on=_go_on())
     got.left = left + got.left
     if not got.tables:
         return f"There is no table in {'this file' if len(found) == 1 else f'these {len(found)} files'}, so no workbook was made." + "".join(f"\n- {x}" for x in got.left), False
     path = _dest(save_as, "Tables from documents.xlsx", ".xlsx")
-    T.to_excel(got, str(path))
+    with _not_after_stop(path):
+        T.to_excel(got, str(path))
     return _capped(T.as_text(got), found[0], "tables") + f"\n\nSaved as: {path}. The sheet Contents leads to each table, and from there to its file.", False
 
 

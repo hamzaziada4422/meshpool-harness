@@ -109,6 +109,10 @@ def stop_check():
     return (lambda: bool(ev and ev.is_set() and not _timed_out(str(getattr(ev, "reason", "")))))
 
 
+class Stopped(Exception):
+    """The person pressed Stop: work that looks for it (stop_check) ends with this, and leaves no file."""
+
+
 _TIMEOUT = __import__("re").compile(r"(?i)\bno reply within|\btime[sd]?\s?-?out\b|\btimeout|\bdeadline|\btook too long")
 
 
