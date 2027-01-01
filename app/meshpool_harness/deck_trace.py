@@ -654,6 +654,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
     by = {s.name: s for s in srcs}
     pages = _pages(mod, prs, [x.item for x in tr.found])
     told_before = before.told
+    from meshpool_harness.filereply import differs_said
     rows, differs, tell, lines, differ = [], [], [], [], {}
     chat = " ".join(s.text or "" for s in srcs if s.how == "chat")
     for x in tr.found:
@@ -671,21 +672,25 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
             lines.append(f"Slide {x.item.slide}: {mod._differ_said(replace(x, others=others))}"[:300])
             for o in others:
                 differ.setdefault(("", o.file), []).append(x.item.slide)
+        two = {"slide": x.item.slide, "shown": x.item.shown, "name": _short(mod._called(x.item)), "file": Path(s.path.name if s and s.path else f.file).name if f and x.by == "source" else "",
+               "has": mod._worth_said(f) if f and x.by == "source" else x.should, "place": _place(s, f)} if x.state == "differs" else {}
         rows.append({"slide": x.item.slide, "where": x.item.where, "figure": x.item.label, "shown": x.item.shown, "value": float(f"{x.item.value:.12g}"),
                      "unit": x.item.unit or x.item.cur, "period": x.item.period, "state": x.state, "by": x.by, "source": (s.path.name if s and s.path else f.file) if f else "",
-                     "path": str(s.path) if s and s.path else "", "place": _place(s, f), "quote": f.quote if f else "", "why": x.why or x.should if x.state != "differs" else x.should,
+                     "path": str(s.path) if s and s.path else "", "place": _place(s, f), "quote": f.quote if f else "", "why": differs_said([two]) if two else x.why or x.should,
                      "others": [f"{o.file}: {o.quote} ({o.place})" for o in others][:4], "kind": s.how if s else ""})
+        if two:
+            rows[-1]["two"] = two
         if said_then:
             rows[-1].update({n: said_then.get(n, "") for n in ("by", "source", "path", "place", "quote", "kind")})
         if x.state == "differs":
-            said = f"Slide {x.item.slide}: {mod._wrong_said(x)}"
+            line = differs_said([two])
+            line = line[0].upper() + line[1:]
             newly = s is not None and s.path is not None and (s.how == "made" or _mtime(s.path) >= since - 1)
             if (stood or not before.known) and not newly:                # it stood there when this turn began, and its source is as it was
-                lines.append(f"{said}. This figure was there before this turn")
+                lines.append(f"{line} This figure was there before this turn.")
             else:
-                lines.append(said)
-                differs.append({"message": said[:600], "differs": {"slide": x.item.slide, "shown": x.item.shown, "name": _short(", ".join(y for y in (x.item.label or x.item.where, x.item.period if x.item.period not in (x.item.label or x.item.where) else "") if y)),
-                                "file": Path(s.path.name if s and s.path else f.file).name if f and x.by == "source" else "", "has": mod._worth_said(f) if f and x.by == "source" else x.should, "place": _place(s, f)}})
+                lines.append(line)
+                differs.append({"message": f"Slide {x.item.slide} {mod._wrong_said(x)}"[:600], "differs": two})
         elif x.state == "untraced":
             near = (getattr(x, "like", ()) or x.should or getattr(x, "doubt", None) or getattr(x, "remark", False)) and x.why or ""          # its digits or its name do stand in a source, or its rows add up to something else: say it, not that it is in none
             lines.append(f"Slide {x.item.slide}: the figure {x.item.shown} ({_short(x.item.label or x.item.where)}) was not found in a source" + (f" under this name: {near}" if near else ""))
@@ -887,15 +892,15 @@ def tell(report: dict) -> str:
     if left:
         unread.insert(0, f"Not looked at: {', '.join(left[:6])}{f' and {len(left) - 6} more' if len(left) > 6 else ''}. Left out, because it takes too long to read at the end of a turn.")
     return "\n".join([f"These figures on the slides {where}, and no sum or assumption is stated for them:", *lines, *([f"- and {more} more"] if more else []), *unread[:5],
-                      "Look each one up. If you mistyped it, correct it. If you worked it out, write how on the slide or in the source line. If it is an assumption or an "
+                      "Look each one up. If you mistyped it, change it. If you worked it out, write how on the slide or in the source line. If it is an assumption or an "
                       "estimate, say so there. If it comes from somewhere else, name that. If you know none of this, ask the person where it comes from, or say on the slide that it is an assumption. Never make up a source.", *own])
 
 
 # ---------- the record and the line ----------------------------------------------------------------------------------------
 _HEAD = {"en": ["Slide", "Figure", "On the slide", "Value", "State", "Source file", "Place", "Quoted words", "Note"],
          "ar": ["الشريحة", "الرقم", "كما يظهر", "القيمة", "الحالة", "ملف المصدر", "الموضع", "نص المصدر", "ملاحظة"]}
-_STATE = {"en": {"traced": "traced", "differs": "differs from its source", "untraced": "not traced"},
-          "ar": {"traced": "له مصدر", "differs": "يختلف عن مصدره", "untraced": "دون مصدر"}}
+_STATE = {"en": {"traced": "traced", "differs": "another value elsewhere", "untraced": "not traced"},
+          "ar": {"traced": "له مصدر", "differs": "له قيمة أخرى في موضع آخر", "untraced": "دون مصدر"}}
 
 
 def record_name(rel: str) -> str:
@@ -933,7 +938,7 @@ def _write_record(folder: Path, rel: str, deck: str, g: dict) -> None:
     from openpyxl.styles import Alignment, Font
 
     from meshpool_harness import fsio
-    from meshpool_harness.filereply import language
+    from meshpool_harness.filereply import differs_said, language
     folder.mkdir(parents=True, exist_ok=True)
     data = {"deck": deck, "at": time.strftime("%Y-%m-%d %H:%M:%S"), **{k: g[k] for k in ("total", "traced", "differs", "untraced", "slides", "sha", "ours", "pages")},
             "sources": g["sources"], "not_read": [{"file": n, "why": w} for n, w in g["why_unread"]]}
@@ -945,7 +950,7 @@ def _write_record(folder: Path, rel: str, deck: str, g: dict) -> None:
     ws = wb.active
     ws.title = "Figures" if lang == "en" else "الأرقام"
     ws.sheet_view.rightToLeft = lang == "ar"
-    rows = [[r["slide"], r["figure"], r["shown"], r["value"], _STATE[lang][r["state"]], r["source"], r["place"], r["quote"], "; ".join(x for x in (r["why"], *r["others"]) if x)] for r in g["rows"]]
+    rows = [[r["slide"], r["figure"], r["shown"], r["value"], _STATE[lang][r["state"]], r["source"], r["place"], r["quote"], "; ".join(x for x in (differs_said([r["two"]], lang) if r.get("two") else r["why"], *r["others"]) if x)] for r in g["rows"]]
     for i, row in enumerate([_HEAD[lang], *rows], 1):
         for j, v in enumerate(row, 1):
             c = ws.cell(i, j)

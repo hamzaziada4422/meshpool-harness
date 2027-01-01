@@ -904,7 +904,7 @@ class Deck:
 
     def save(self, path):
         """Lays out every page, writes the file and prints the faults page by page. Fix those in the script, then look at the
-        pages. All pages start at one height and use one size of type: when one of them needs the smaller size, all take it."""
+        pages. A figure with another value in a file is a question, not a fault: is it the same figure? All pages start at one height and use one size of type: when one of them needs the smaller size, all take it."""
         pages = [p for p in self.pages if not p.cover]
         room = self._room(max((p.lines for p in pages), default=1))
         pages = [(p, p._slots()) for p in pages]
@@ -926,10 +926,13 @@ class Deck:
         except Exception as e:
             print(f"The figures were not handed on ({type(e).__name__}: {str(e)[:120]}). The deck is saved.")
         print(f"{path}: {len(self.pages)} slides")
-        for n, what in sorted(self.faults, key=lambda f: f[0]):
+        two = [f for f in self._trace_told[0] if f in self.faults]          # two values, and nobody here knows whether they are meant to be one figure
+        for n, what in sorted((f for f in self.faults if f not in two), key=lambda f: f[0]):
             print(f"slide {n}: {what}")
-        if self._trace is not None and self._trace.differs:
-            print("A figure that differs from its source: correct it, or, if the change is meant, keep it and say why.")
+        for n, what in sorted(two, key=lambda f: f[0]):
+            print(f"slide {n} {what}")
+        if two:
+            print(_same_figure(len(two), {x.by == "source" for x in self._trace.differs}))
         if not self.faults:
             print("Nothing overlaps, runs over or leaves the page. Now look at the drawn pages.")
         advice = self._advice()
@@ -967,8 +970,8 @@ class Deck:
             print(f"The limits were not checked ({type(e).__name__}: {str(e)[:120]}). Compare the choices yourself.")
 
     def _check_trace(self):
-        """Holds every figure on the slides against the files, sums and words it can come from. One that differs from its source is named with both
-        values and the place, among what is to be looked at. One that is not traced is no fault: it is counted, and named in one block."""
+        """Holds every figure on the slides against the files, sums and words it can come from. One that has another value there is named with both
+        values and the place, and the writer is asked whether the two are the same figure. One that is not traced is no fault: it is counted, and named in one block."""
         old, self._trace_told, self._traced_said, self._trace = self.__dict__.get("_trace_told") or ((), ()), ((), ()), [], None
         self.faults, self.notes = [f for f in self.faults if f not in old[0]], [n for n in self.notes if n not in old[1]]
         sources = [_Source(m, m) for m in dict.fromkeys(self.material)]
@@ -8149,9 +8152,24 @@ def _file_said(name):
     return re.split(r"[\\/]", str(name))[-1]
 
 
+def _called(x):
+    """What a figure is called in a sentence: "net sales, 2025"."""
+    name = x.label or x.where
+    return f"{name}, {x.period}" if name and x.period and x.period not in name else name or x.period
+
+
 def _wrong_said(found):
+    """What follows "slide 1": both values and where the other one stands. Whether the two are meant to be one figure nobody here knows, so that is asked (_same_figure)."""
     x, f = found.item, found.fact
-    name = _name_said(x)
+    here = f"has {x.shown} for {_called(x)}"
     if found.by != "source" or f is None:
-        return f"{name}: the slide says {x.shown}, and {found.why}"
-    return f'{name}: the slide says {x.shown}, {_file_said(f.file)} says {_worth_said(f)} ({f.place}: "{f.quote}")'
+        return f"{here}; {found.why}"
+    place = f.place.removeprefix(f.file).lstrip(" ,:")
+    return f"{here}; {_file_said(f.file)}{', ' if place else ''}{place} has {_worth_said(f)}"
+
+
+def _same_figure(many, from_files=(True,)):
+    """What the writer is asked about a figure that has another value elsewhere. from_files: whether that value is a file's (True) or worked out (False), or both."""
+    other = "the file's value" if all(from_files) else "the file's value, or the one worked out," if any(from_files) else "the value worked out"
+    return (f"{'For each of these: are' if many > 1 else 'Are'} they the same figure? If so, take {other} or say why not. "
+            "If the slide's is for another month, part or case, keep it and say on the slide which.")

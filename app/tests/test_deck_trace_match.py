@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 import pytest
-from trace_fixture import BUILD, CASES, CSV, FACTS, HEAD, ROWS, SLIDES, WORDS, WRONG, Deck, all_traced, deck_of, points_at, saved, write_files
+from trace_fixture import BUILD, CASES, CSV, FACTS, HEAD, ROWS, SLIDES, TWO_VALUES, WORDS, WRONG, Deck, all_traced, deck_of, points_at, saved, two_values, write_files
 
 
 def _page(d, rows=ROWS, say=WORDS, head=HEAD, title="Key figures, EUR m"):
@@ -37,7 +37,7 @@ def _owner(folder, *args):
 def test_the_owners_wrong_deck_names_each_wrong_number(tmp_path, slide, shown, should, line):
     """Three planted numbers passed every check. The third, a point off its line, is in test_deck_trace_sums.py."""
     out = _owner(tmp_path, "bad")
-    said = [x for x in out.splitlines() if x.startswith(f"slide {slide}:") and shown in x and should in x and "facts.md" in x]
+    said = [x for x in out.splitlines() if x.startswith(f"slide {slide} has ") and shown in x and should in x and "facts.md" in x]
     assert said and f"line {line}" in said[0], out
 
 
@@ -76,7 +76,7 @@ def test_beside_free_words_the_same_figure_is_told_with_both_values(name, here):
     """"Before the cost of closing the depot" may say why the figure differs, and "Orders came back in spring" says nothing of it. Which it is nobody
     here can know, so both values are told either way."""
     faults, said = saved(deck_of(name, here, wrong=True, words=True), "wrong.pptx")
-    line = [x for x in said.splitlines() if "the slide says" in x and CASES[name]["shown"] in x and str(CASES[name]["should"]) in x]
+    line = [x for x in said.splitlines() if TWO_VALUES.search(x) and CASES[name]["shown"] in x and str(CASES[name]["should"]) in x]
     assert _of_figures(faults) and line, (faults, said)
 
 
@@ -233,7 +233,7 @@ def test_another_figure_with_nearly_the_same_words_is_not_accused(text):
 
 
 def _of_figures(faults):
-    return [x for x in faults if "the slide says" in x[1]]          # the pages here are thin, and a thin page has a fault of its own
+    return [x for x in faults if two_values([x])]          # the pages here are thin, and a thin page has a fault of its own
 
 
 def _sheets(folder):

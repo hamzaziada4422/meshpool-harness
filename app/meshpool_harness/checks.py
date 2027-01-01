@@ -303,7 +303,7 @@ def traced(subject: str, total: int, done: int, slides=(), open_slides=(), sourc
     lines: the figures not found, for the details. passed: the slides hold other numbers that are not among the figures. A count and no pass: the line says it as it is. A later record of the same deck
     takes its place. Never raises."""
     d = {"subject": subject, "total": int(total), "done": int(done), "slides": sorted(set(slides)), "open": sorted(set(open_slides)), "source": bool(source),
-         "unread": list(unread), "partly": list(partly), "differ": [[sorted(set(n)), a, b] for n, a, b in differ], "lines": [str(x)[:300] for x in lines][:8], "passed": bool(passed), "left_out": list(left_out)}
+         "unread": list(unread), "partly": list(partly), "differ": [[sorted(set(n)), a, b] for n, a, b in differ], "lines": [str(x)[:400] for x in lines][:8], "passed": bool(passed), "left_out": list(left_out)}
     return record("traced", _traced_said(d), int(total), source and done == total, json.dumps(d, ensure_ascii=False))
 
 

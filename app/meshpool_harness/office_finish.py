@@ -551,11 +551,14 @@ def fix_message(report: dict) -> str:
         lines += [f"- {plain(x['message'], x['rule'])}" for x in fails[:PER_FILE]]
         if len(fails) > PER_FILE:
             lines.append(f"- and {len(fails) - PER_FILE} more")
-    if other := [(f["file"], x["message"]) for f in todo for x in f["fails"] if "differs" in x]:          # nobody here knows whether it was changed on purpose
-        lines += [f"{'' if lines else '[meshpool] Before you finish. '}These figures have another value in their source. Correct each one and save the file under the same name, or, if the change is meant, keep it and say why, "
-                  f"on the slide or in your answer.{'' if lines else ' ' + how}", *(f"- {name}, {said[:1].lower()}{said[1:]}" for name, said in other[:PER_FILE])]
+    if other := [(f["file"], x) for f in todo for x in f["fails"] if "differs" in x]:          # two values, and nobody here knows whether they are meant to be one figure: that is asked first
+        from meshpool_harness import deck_trace
+        alone = not lines
+        lines += [f"{'[meshpool] Before you finish. ' if alone else ''}{'This figure has' if len(other) == 1 else 'These figures have'} another value elsewhere:",
+                  *(f"- {name}, {x['message'][:1].lower()}{x['message'][1:]}." for name, x in other[:PER_FILE])]
         if len(other) > PER_FILE:
             lines.append(f"- and {len(other) - PER_FILE} more")
+        lines.append(deck_trace.lib()._same_figure(len(other), {bool(x["differs"].get("file")) for _, x in other}) + f" Save a changed file under the same name.{' ' + how if alone else ''}")
     return "\n".join(lines + [REPLY_AGAIN])
 
 

@@ -215,7 +215,7 @@ def test_a_follow_up_that_swaps_two_rows_is_wrong_and_the_rest_stays_quiet(home,
     monkeypatch.setattr(tempfile, "tempdir", str(home / "empty"))
     swapped = [ROWS[0], ["EBITDA", "1.2", "2.8"], ["Net debt", "3.1", "1.6"], ROWS[3]]
     msg, _ = _turn(home, cp, "x2", lambda: _hand(deck, swapped, OTHERS), sent)
-    assert msg.count("the slide says") == 2 and "1.63" in msg and "2.79" in msg and "37%" not in msg, msg
+    assert msg.count("slide 1 has ") == 2 and "1.63" in msg and "2.79" in msg and "37%" not in msg, msg
     assert "6 of 9 figures traced. Look at slides 1 and 2." in CK.summary("x2")["line"], CK.summary("x2")["line"]
 
 
@@ -394,7 +394,7 @@ def test_after_a_restart_the_record_is_there_and_a_lost_handover_is_no_fault(hom
     monkeypatch.setattr(tempfile, "tempdir", str(temp))
     g = _gate(home, [str(work / "facts.md")], "t9")
     asked = g.step("Done.")                                      # "8 points" was worked out by the script: without its notes it is asked about once, and it is not wrong
-    assert "the slide says" not in asked and "8 points" in asked and g.step("Done.") == ""
+    assert "another value elsewhere" not in asked and "8 points" in asked and g.step("Done.") == ""
     assert (home / "session" / "figures" / "good.json").is_file() and (home / "session" / "figures" / "good.xlsx").is_file()
 
 

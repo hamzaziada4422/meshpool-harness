@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 import pytest
-from trace_fixture import BUILD, CASES, FACTS, SLIDES, all_traced, deck_of, saved
+from trace_fixture import BUILD, CASES, FACTS, SLIDES, TWO_VALUES, all_traced, deck_of, saved
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -28,7 +28,7 @@ def test_the_owners_right_deck_is_traced_in_full(tmp_path):
     (tmp_path / "build.py").write_text(BUILD, encoding="utf-8")
     r = subprocess.run([sys.executable, "build.py"], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
-    assert "the slide says" not in r.stdout and all_traced(r.stdout) >= 20, r.stdout
+    assert not TWO_VALUES.search(r.stdout) and all_traced(r.stdout) >= 20, r.stdout
 
 
 def test_a_source_without_stored_results_never_accuses(tmp_path, monkeypatch):

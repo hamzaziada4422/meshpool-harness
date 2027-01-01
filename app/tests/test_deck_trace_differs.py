@@ -14,7 +14,9 @@ from meshpool_harness import checks as CK
 from meshpool_harness import deck_trace as DT
 from meshpool_harness import office_finish as OF
 
-JUDGES = re.compile(r"(?i)\bwrong|\berrors?\b|mistake|incorrect|not right|before you send|خطأ|خاطئ|صحّح|غلط")
+JUDGES = re.compile(r"(?i)\bwrong|\berrors?\b|mistake|correct|not right|before you send|خطأ|خاطئ|صحّح|صحيح|غلط")
+ASKED = ("Are they the same figure? If so, take the file's value or say why not. If the slide's is for another month, part or case, keep it and say on the slide which.")
+IF_ONE = r"If both are meant to be the same figure, one of them needs changing\."
 
 
 def _gate(home, sent, run, request="Make a deck on the year"):
@@ -51,7 +53,7 @@ def test_the_owners_three_figures_are_told_with_both_values_and_the_right_deck_w
         sys.argv = was
 
 
-def test_save_asks_for_the_right_value_or_the_reason_and_judges_nothing(here):
+def test_save_asks_first_whether_the_two_are_the_same_figure(here):
     K.write_files(here, {"accounts.csv": "EUR m,2025,2026\nRevenue,7.62,8.94\nEBITDA,1.21,1.63\n"})
     d = Deck()
     d.given("accounts.csv")
@@ -59,8 +61,8 @@ def test_save_asks_for_the_right_value_or_the_reason_and_judges_nothing(here):
     p.table(p.body, [["EUR m", "2025", "2026"], ["Revenue", "7.6", "8.8"], ["EBITDA", "1.2", "1.6"]], title="Key figures, EUR m")
     faults, said = saved(d, "a.pptx")
     line = [w for _, w in faults if "8.8" in w]
-    assert len(line) == 1 and "accounts.csv says 8.94" in line[0] and not JUDGES.search(line[0]), faults
-    assert "correct it, or, if the change is meant, keep it and say why" in said, said
+    assert len(line) == 1 and line[0].startswith("has 8.8 for Revenue, 2026; accounts.csv, ") and line[0].endswith(" has 8.94 (EUR m)") and not JUDGES.search(line[0]), faults
+    assert f"slide 1 {line[0]}\n{ASKED}\n" in said and not JUDGES.search(said), said
 
 
 # ------------------------------------------------------------------------------- the turn
@@ -70,12 +72,12 @@ def test_a_figure_that_differs_goes_back_once_and_stays_when_it_is_meant(home):
     _hand(work / "Year.pptx", BAD)
     g = _gate(home, [sent], "d1")
     msg = g.step("Done.")
-    assert "8.8" in msg and "8.94" in msg and "keep it and say why" in msg and not JUDGES.search(msg), msg
+    assert "8.8" in msg and "8.94" in msg and ASKED in msg and not JUDGES.search(msg), msg
     _hand(work / "Year.pptx", BAD, words="Revenue is shown without the shop in the north")          # the writer keeps the figure and says why
     kept = (work / "Year.pptx").read_bytes()
     assert g.step("Done.") == "" and g.rounds == 1
     assert (work / "Year.pptx").read_bytes() == kept, "the writer's reason was taken off the slide again"
-    assert "slide 1 has 8.8 for Revenue, 2026, and accounts.csv has 8.94" in g.note and not JUDGES.search(g.note), g.note
+    assert re.fullmatch(r"In Year\.pptx, slide 1 has 8\.8 for Revenue, 2026; accounts\.csv, \S.* has 8\.94 \(EUR m\)\. " + IF_ONE, g.note) and not JUDGES.search(g.note), g.note
     line = CK.summary("d1")["line"]
     assert "7 of 8 figures traced. Look at slide 1." in line and not JUDGES.search(line), line
 
@@ -95,9 +97,9 @@ def test_the_record_and_the_arabic_note_judge_nothing_either(home):
 
 def test_what_is_wrong_in_other_ways_is_still_called_not_right_yet(home):
     fail = {"rule": "text", "message": "Slide 2: the title is cut off", "scope": "content", "n": 1}
-    other = {"rule": "figure:differs", "message": "Slide 1: Revenue: the slide says 8.8, a.csv says 8.94", "scope": "content", "n": 1, "differs": {}}
+    other = {"rule": "figure:differs", "message": "Slide 1 has 8.8 for Revenue; a.csv, line 2 has 8.94", "scope": "content", "n": 1, "differs": {"file": "a.csv"}}
     msg = OF.fix_message({"files": [{"file": "Year.pptx", "tool": "check_deck", "fails": [other, fail], "unchecked": [], "error": ""}]})
-    first, _, rest = msg.partition("These figures have another value in their source.")
+    first, _, rest = msg.partition("This figure has another value elsewhere:")
     assert "not right yet" in first and "cut off" in first and "8.94" not in first and "8.94" in rest, msg
 
 
@@ -228,3 +230,72 @@ def test_files_left_out_for_time_are_listed_apart():
     alone = _reads([("big1.xlsx", DT._TOO_SLOW)], [("folder", "big1.xlsx")])
     assert "have no source: no file could be looked at" in alone and "Not looked at: big1.xlsx." in alone
     assert "have no source: no file was given for them" in _reads((), ())
+
+
+# ------------------------------------------------------------------------------- what the writer and the person read, in both languages
+def _differ(n=1, shown="EUR 48.2m", name="net sales, 2025", file="fin.xlsx", place="Group!C4", has="455.1 (EUR m)"):
+    return {"slide": n, "shown": shown, "name": name, "file": file, "place": place, "has": has}
+
+
+def _message(*differs):
+    fails = [{"rule": "figure:differs", "scope": "content", "n": 1, "differs": d, "message": f"Slide {d['slide']} has {d['shown']} for {d['name']}; " + (
+        f"{d['file']}, {d['place']} has {d['has']}" if d["file"] else f"its sum gives {d['has']}")} for d in differs]
+    return OF.fix_message({"files": [{"file": "Year.pptx", "tool": "check_deck", "fails": fails, "unchecked": [], "error": ""}]})
+
+
+def test_the_writer_is_asked_whether_the_two_are_the_same_figure():
+    one = _message(_differ())
+    assert f"This figure has another value elsewhere:\n- Year.pptx, slide 1 has EUR 48.2m for net sales, 2025; fin.xlsx, Group!C4 has 455.1 (EUR m).\n{ASKED}" in one and not JUDGES.search(one), one
+    two = _message(_differ(), _differ(3))
+    assert "These figures have another value elsewhere:" in two and "For each of these: are they the same figure? If so, take the file's value or say why not." in two and not JUDGES.search(two), two
+    worked = _message(_differ(file="", place="", has="455.1"))
+    assert "its sum gives 455.1" in worked and "If so, take the value worked out or say why not." in worked and "the file's value" not in worked, worked
+    assert "take the file's value, or the one worked out, or say why not" in _message(_differ(), _differ(file="", place=""))
+
+
+def test_the_person_reads_both_values_and_what_follows_if_they_are_one_figure():
+    from meshpool_harness.filereply import differs_said
+    assert differs_said([_differ()]) == ("slide 1 has EUR 48.2m for net sales, 2025; fin.xlsx, Group!C4 has 455.1 (EUR m). "
+                                         "If both are meant to be the same figure, one of them needs changing.")
+    assert differs_said([_differ()], "ar") == "في الشريحة 1 القيمة EUR 48.2m (net sales, 2025)، وفي fin.xlsx، Group!C4 القيمة 455.1 (EUR m). إذا كان المقصود بالقيمتين الرقم نفسه، فيجب تغيير إحداهما."
+    for lang in ("en", "ar"):
+        for many in ([_differ()], [_differ(file="", place="")], [_differ(n) for n in (1, 2)], [_differ(n) for n in range(1, 5)], [_differ(n) for n in range(1, 9)]):
+            assert not JUDGES.search(differs_said(many, lang)), differs_said(many, lang)
+
+
+@pytest.mark.parametrize("there_before", [False, True])
+@pytest.mark.parametrize("file", ["fin.xlsx", ""])
+def test_the_details_are_said_in_arabic_too(file, there_before):
+    """The details were in English on an Arabic page. figSay of ui/chat.js says such a line through TW of ui/i18n.js."""
+    import json
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    from meshpool_harness.filereply import differs_said
+    if not (node := shutil.which("node")):
+        pytest.skip("no node")
+    line = differs_said([_differ(file=file, place="Group!C4" if file else "")])
+    line = "Year.pptx: " + line[0].upper() + line[1:] + " This figure was there before this turn." * there_before
+    ui = Path(OF.__file__).parent / "ui"
+    en, ar = (json.loads((ui / "strings" / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
+    code = re.search(r"^const isFig = .*$", (ui / "chat.js").read_text(encoding="utf-8"), re.M)[0]
+    prog = (f"globalThis.window = globalThis; globalThis.document = {{documentElement: {{}}}}; window.MP_STRINGS = {json.dumps({'lang': 'ar', 'en': en, 'cur': ar})};\n" + (ui / "i18n.js").read_text(encoding="utf-8")
+            + f"\n{code}\nprocess.stdout.write(JSON.stringify([isFig({json.dumps(line)}), isFig('Year.pptx: slide 3: a chart has no title'), figSay({json.dumps(line)})]));")
+    out = subprocess.run([node, "-"], input=prog, capture_output=True, text=True, timeout=30, encoding="utf-8")
+    assert out.returncode == 0, out.stderr[-800:]
+    yes, no, said = json.loads(out.stdout)
+    said = re.sub("[\u2066-\u2069]", "", said)
+    assert yes and not no and "إذا كان المقصود بالقيمتين الرقم نفسه" in said and ("قبل هذه الرسالة" in said) == there_before
+    assert not re.search(r"[A-Za-z]{3,}", re.sub(r"Year\.pptx|fin\.xlsx|Group!C4|EUR|net sales", "", said)), said
+
+
+def test_the_receipt_does_not_call_a_figure_that_differs_a_problem(home):
+    """"Not verified: meshpool's own check found problems" stood over two values that may both be right."""
+    from meshpool_harness.agent.core import Agent
+    _hand(home / "work" / "Year.pptx", BAD)
+    f = str(home / "work" / "Year.pptx")
+    a = type("A", (), {"_GATE_EXT": Agent._GATE_EXT})()
+    clean = Agent._final_gate_line(a, [f], "")
+    a._office_left = [{"file": "Year.pptx", "fails": [{"rule": "figure:differs", "message": "Slide 1 has 8.8", "scope": "content", "n": 1, "differs": _differ()}]}]
+    assert Agent._final_gate_line(a, [f], "") == clean

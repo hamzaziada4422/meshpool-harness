@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 import pytest
-from trace_fixture import BUILD, CSV, FACTS, HEAD, ROWS, SLIDES, WORDS, Deck, all_traced, points_at, saved, write_files
+from trace_fixture import BUILD, CSV, FACTS, HEAD, ROWS, SLIDES, WORDS, Deck, all_traced, points_at, saved, two_values, write_files
 
 YEARS = ["2025", "2026", "2027", "2028", "2029", "2030"]
 
@@ -44,9 +44,9 @@ def test_the_owners_point_off_its_line_is_named(tmp_path):
     (tmp_path / "build.py").write_text(BUILD, encoding="utf-8")
     r = subprocess.run([sys.executable, "build.py", "bad"], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr
-    named = [x for x in r.stdout.splitlines() if x.startswith("slide 4:") and "28.5" in x]
+    named = [x for x in r.stdout.splitlines() if x.startswith("slide 4 has ") and "28.5" in x]
     assert len(named) == 1 and "25.5" in named[0] and "2030" in named[0] and "1.5" in named[0], r.stdout
-    assert not [x for x in r.stdout.splitlines() if x.startswith("slide 4:") and "27" in x and "28.5" not in x], r.stdout     # the point after it is right
+    assert not [x for x in r.stdout.splitlines() if x.startswith("slide 4") and "27" in x and "28.5" not in x], r.stdout     # the point after it is right
 
 
 @pytest.mark.parametrize("shown,label,traced", [
@@ -81,7 +81,7 @@ def test_a_point_that_may_have_another_reason_is_asked_about(here, vals, say):
     write_files(here, {"plan.md": RULE})
     d = _deck(say=say, files=("plan.md",), line=("Share of sales", vals, "Share of sales, %"))
     faults, said = saved(d, "rule.pptx")
-    assert not any("the slide says" in w for _, w in faults) and not d._trace.wrong, (faults, said)
+    assert not two_values(faults) and not d._trace.wrong, (faults, said)
     assert d._trace.untraced and all("2 points a year gives" in x.why for x in d._trace.untraced if "chart" in x.item.where), said
 
 

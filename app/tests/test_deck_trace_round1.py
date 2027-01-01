@@ -5,7 +5,7 @@ import os
 
 import deck_trace_cases as K
 import pytest
-from trace_fixture import Deck, saved
+from trace_fixture import Deck, saved, two_values
 
 import deck as D
 
@@ -339,7 +339,7 @@ def test_a_figure_with_a_right_sum_or_an_assumption_is_no_fault(here, figures, r
     """The writer did all that the guide asks, and could clear the fault only by changing a right figure."""
     _s()
     faults, said = saved(_made(figures, rows, title), "claimed.pptx")
-    assert not [w for _, w in faults if "the slide says" in w], faults
+    assert not two_values(faults), faults
     assert "s.csv says" in said, said                            # that the source has another value under the name is still told
 
 
@@ -363,7 +363,7 @@ def test_given_adds_to_what_was_given_before(here):
     p = d.page("How the year went", source="Books")
     p.table(p.body, [["EUR m", "2024", "2025"], ["Sales", "88", "100"], ["Costs", "61", "64"]], title="Sales and costs, EUR m")
     faults, said = saved(d, "two.pptx")
-    assert not [w for _, w in faults if "the slide says" in w] and said.splitlines()[-1] == "4 figures traced.", (faults, said)
+    assert not two_values(faults) and said.splitlines()[-1] == "4 figures traced.", (faults, said)
 
 
 def test_one_figure_is_said_as_one(here):

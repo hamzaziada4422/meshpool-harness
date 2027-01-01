@@ -627,17 +627,18 @@ def test_a_right_deck_and_a_right_memo_are_both_said(home):
 
 def _report(*values):
     return {"files": [{"file": "Year.pptx", "tool": "check_deck", "unchecked": [], "error": "", "fails": [
-        {"rule": "figure:differs", "message": f"Slide {n}: Revenue, 2026: the slide says {has}, a.csv says 8.94", "scope": "content", "n": 1,
+        {"rule": "figure:differs", "message": f"Slide {n} has {has} for Revenue, 2026; a.csv, line 2 has 8.94", "scope": "content", "n": 1,
          "differs": {"slide": n, "shown": has, "name": "Revenue, 2026", "file": "a.csv", "has": "8.94", "place": "line 2"}} for n, has in values]}]}
 
 
-JUDGES = re.compile(r"(?i)wrong|error|mistake|incorrect|correct it|before you send|خطأ|خاطئ|صحّح|غلط")
+JUDGES = re.compile(r"(?i)wrong|error|mistake|correct|before you send|خطأ|خاطئ|صحّح|غلط")
 
 
 @pytest.mark.parametrize("values, en, ar", [
-    ([(3, "8.8")], ["slide 3 has 8.8 for Revenue, 2026, and a.csv has 8.94, line 2"], ["الشريحة 3", "8.8", "a.csv", "8.94"]),
-    ([(2, "8.8"), (4, "8.7")], ["slide 2 has 8.8", "slide 4 has 8.7"], ["الشريحة 2", "الشريحة 4"]),
-    ([(1, "8.8"), (2, "8.7"), (3, "8.6"), (5, "8.5")], ["slide 1 has 8.8", "slide 3 has 8.6", "one more figure"], ["الشريحة 1", "رقم آخر"]),
+    ([(3, "8.8")], ["In Year.pptx, slide 3 has 8.8 for Revenue, 2026; a.csv, line 2 has 8.94. If both are meant to be the same figure, one of them needs changing."],
+     ["في «Year.pptx»: في الشريحة 3 القيمة 8.8 (Revenue, 2026)، وفي a.csv، line 2 القيمة 8.94. إذا كان المقصود بالقيمتين الرقم نفسه، فيجب تغيير إحداهما."]),
+    ([(2, "8.8"), (4, "8.7")], ["slide 2 has 8.8", ". Slide 4 has 8.7", "Where both values are meant to be the same figure, one of them needs changing."], ["الشريحة 2", "الشريحة 4", "حيثما كان المقصود بالقيمتين الرقم نفسه"]),
+    ([(1, "8.8"), (2, "8.7"), (3, "8.6"), (5, "8.5")], ["slide 1 has 8.8", "Slide 3 has 8.6", "One more figure has another value elsewhere."], ["الشريحة 1", "رقم آخر"]),
     ([(n, "8.8") for n in range(1, 9)], ["slide 1 has 8.8", "5 more figures"], ["الشريحة 1", "(5)"]),
 ])
 def test_the_note_says_which_slide_has_which_value_and_what_the_file_has(home, values, en, ar):

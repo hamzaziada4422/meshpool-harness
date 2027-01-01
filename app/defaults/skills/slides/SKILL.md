@@ -36,5 +36,5 @@ What makes it good:
 - A bold start names what its line says.
 - "Only", "highest", "every" in a title must hold for each figure on the page.
 - What is left out or assumed and could change the decision is a sentence on the page. The source line: only the source and its date.
-Fix what save() says in one go, then look at every page as its reader (view_output; without it, a PDF): title proved, nothing cut, crowded, empty or wrong? Fix once, look at those again, stop.
+Fix what save() says in one go (two values: are they the same figure?), then look at every page as its reader (view_output; without it, a PDF): title proved, nothing cut, crowded, empty or wrong? Fix once, look at those again, stop.
 Later: change the script and rerun it; a file they edited, with python-pptx.

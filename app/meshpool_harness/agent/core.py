@@ -7365,7 +7365,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 swallowed(e, "agent.final_gate")
                 results.append({"file": os.path.basename(f), "status": "not_run", "why": "the check could not run"})
         # what the finish step knows is still wrong: "meshpool's own check passed" stood under a page with words over words
-        left = {os.path.basename(f["file"]): f["fails"] for f in getattr(self, "_office_left", None) or []}
+        # (a figure that has another value elsewhere is no such thing: both values are told, and nobody here knows if they are meant to be one)
+        left = {os.path.basename(f["file"]): [x for x in f["fails"] if "differs" not in x] for f in getattr(self, "_office_left", None) or []}
         results = [dict(r, status="fail", why=re.split(r"(?<!\d)\. |\.$", left[r["file"]][0]["message"])[0]) if r["status"] == "pass"
                    and left.get(r["file"]) else r for r in results]
         bad = [r for r in results if r["status"] == "fail"]
