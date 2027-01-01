@@ -53,9 +53,12 @@ def end_group(pid):
         pass
 
 
+def command(shop, name, tail=""):
+    return f"{sys.executable} {shop.prog} {shop.dir / name}{tail}"
+
+
 def serve(shop, ws, name, tail="", how="exec"):
-    pids = shop.dir / name
-    cmd = f"{sys.executable} {shop.prog} {pids}{tail}"
+    pids, cmd = shop.dir / name, command(shop, name, tail)
     if how == "exec":
         assert "running with session ID" in ws.exec_command(cmd, yield_time_ms=1000)
     else:
@@ -80,7 +83,7 @@ def test_a_program_the_agent_left_running_is_listed_and_stop_ends_it_with_its_ch
     s, ws = shop.chat()
     pids = serve(shop, ws, "a.pids", how=how)
     row, = rows()
-    assert row["kind"] == "terminal" and str(shop.prog) in row["title"] and row["elapsed"] >= 0
+    assert row["kind"] == "terminal" and row["title"] == command(shop, "a.pids")[:120] and row["elapsed"] >= 0      # the label is cut there
     left = W.session_bg_stop("s1", "terminal", row["id"])
     assert left["running"] == [] and not alive(pids)
     assert W.session_bg_stop("s1", "terminal", row["id"])["running"] == []                 # pressed twice
