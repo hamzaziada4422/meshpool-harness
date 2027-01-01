@@ -5691,11 +5691,13 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 if e.get("end") is None:                 # started in an earlier turn and still at work
                     book.begin("bg:" + bid, e.get("command"))
                     book.goes_on("bg:" + bid, lambda e=e: e.get("end"))
-        here = TS.NOW.set(book)
+        from meshpool_harness import end_time as ET
+        here, clock = TS.NOW.set(book), ET.NOW.get()
         try:
             return self._turn_inner()
         finally:
             TS.NOW.reset(here)
+            ET.NOW.set(clock)                        # a Stop of this turn is not the next check's
             if shared is None:
                 book.close()
             done.set()

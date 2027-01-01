@@ -1404,20 +1404,23 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
         return ""
     g = Gate(root, since, session_dir, render, request, before, scope=scope, read=read)
     clock = end_time.Clock(stopped)
-    end_time.NOW.set(clock)
-    while True:
-        clock.begin([g.root / rel for rel in changed(root, since)])
-        msg = g.step()
-        if not msg or stopped():
-            break
-        ask(msg)
-        if stopped():
-            break
-    if not g.done:                      # stopped mid-way: a half-made repair is not kept, what is known is recorded
-        g.done = True
-        if g.keep is not None:
-            g.settle()
-        g.close()
+    here = end_time.NOW.set(clock)
+    try:
+        while True:
+            clock.begin([g.root / rel for rel in changed(root, since)])
+            msg = g.step()
+            if not msg or stopped():
+                break
+            ask(msg)
+            if stopped():
+                break
+        if not g.done:                  # stopped mid-way: a half-made repair is not kept, what is known is recorded
+            g.done = True
+            if g.keep is not None:
+                g.settle()
+            g.close()
+    finally:
+        end_time.NOW.reset(here)        # its Stop is not the next check's
     if undone is not None:
         undone += (g.report or {}).get("kept") or []
     note = Note(g.note)

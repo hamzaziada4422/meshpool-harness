@@ -146,6 +146,8 @@ def test_after_a_stop_no_time_ran_out(tmp_path, monkeypatch):
     plan(tmp_path / "plan.xlsx")
     note = OF.run(tmp_path, since, lambda msg: None, render=False, request="Build me a plan as plan.xlsx", before=set(), stopped=lambda: bool(pressed))
     assert "were not tested, because the check was stopped." in note and "ran out" not in note and "large" not in note, note
+    monkeypatch.setattr(validate_xlsx, "validate", lambda *a, **k: {"failures": []})
+    assert not OF.check_file(tmp_path, "plan.xlsx", render=False)["unchecked"]                # that Stop is not the next check's
     for cut in (OF.LATE, OF.OVER):
         for lang, why, time_ in (("en", "the check was stopped", "ran out"), ("ar", "الفحص أُوقف", "الوقت"), ("fr", "a été arrêtée", "écoulé")):
             said = problems({"files": [{"file": "plan.xlsx", "unchecked": [OF.STOPPED[cut]], "fails": [], "points": [], "large": True}]}, lang)
