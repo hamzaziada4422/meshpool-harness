@@ -234,3 +234,44 @@ def test_amounts_in_an_own_command_stay_amounts(heard):
     assert got.startswith("List what is in invoices.csv over $500, not under $50 or $1,200.50. Add a fee of $5. Ask invoices.csv first." + NOTES)
     assert heard("/two one" + NOTES, two="From $1 to $2.").startswith("From one to .\n\none" + NOTES)
     assert heard("/pay $1 to $2 now" + NOTES, pay="Pay $ARGUMENTS").startswith("Pay $1 to $2 now" + NOTES)
+
+
+# ---------- a command that writes over a file that is open in Office -------------------------------------------------------------------------
+OPEN = ["Budget 2027.xlsx", "ميزانية 2027.xlsx", "Paul's offer (final).docx"]
+
+
+@pytest.fixture
+def desk(tmp_path):
+    w = tmp_path / "Shared files"
+    (w / "To do").mkdir(parents=True)
+    for n in (*OPEN, "Old Budget 2027.xlsx", "new.xlsx", "To do/Menu May.pptx", "To do/Plan 2027.xlsx", "Plan 2027.xlsx"):
+        (w / n).write_bytes(b"x")
+    for n in ("~$Budget 2027.xlsx", ".~lock.ميزانية 2027.xlsx#", "~$ul's offer (final).docx", "To do/~$Menu May.pptx", "To do/~$Plan 2027.xlsx"):
+        (w / n).write_bytes(b"x")
+    return w
+
+
+@pytest.mark.parametrize("name", OPEN)
+def test_a_command_over_an_open_file_asks_also_when_the_name_has_a_space(desk, name):
+    import shlex
+
+    from meshpool_harness.core import permrules as PR
+    for cmd in (f'cp new.xlsx "{name}"', f"cp new.xlsx {shlex.quote(name)}", "cp new.xlsx " + "".join("\\" + c if c in " '()" else c for c in name),
+                f"python3 - <<'X'\nimport openpyxl\nwb = openpyxl.load_workbook(\"{name}\")\nwb.save(\"{name}\")\nX",
+                f'mv "$TMPDIR/out.xlsx" "{desk / name}"', f'cp new.xlsx "./{name}"', f'D=.; cp new.xlsx "$D/{name}"'):
+        assert PR.open_office_write(cmd, desk) == name, cmd
+
+
+def test_an_open_file_in_a_folder_the_command_goes_to_or_names(desk):
+    from meshpool_harness.core import permrules as PR
+    for cmd in ('cp new.pptx "To do/Menu May.pptx"', 'cd "To do" && cp ../new.pptx "Menu May.pptx"', "cd To\\ do && mv x.pptx Menu\\ May.pptx",
+                "python3 -c \"import os; p.save(os.path.join('To do', 'Menu May.pptx'))\"", f'cp new.pptx "{desk}/To do/Menu May.pptx"'):
+        assert PR.open_office_write(cmd, desk) == "Menu May.pptx", cmd
+
+
+def test_other_files_and_commands_that_only_read_ask_nothing(desk):
+    from meshpool_harness.core import permrules as PR
+    for cmd in ('cp new.xlsx "Old Budget 2027.xlsx"', 'cp new.xlsx "Budget 2028.xlsx"', 'cp new.xlsx "Plan 2027.xlsx"', 'cp new.xlsx "To do/Budget 2027.xlsx"',
+                'cat "Budget 2027.xlsx" | wc -c', "python3 -c \"import openpyxl; print(openpyxl.load_workbook('Budget 2027.xlsx').sheetnames)\"",
+                'unzip -l "Budget 2027.xlsx"', "cp a.csv b.csv"):
+        assert PR.open_office_write(cmd, desk) == "", cmd

@@ -7,6 +7,7 @@ import inspect
 import os
 import re
 import shlex
+import unicodedata
 from pathlib import Path
 
 from meshpool_harness import config as C
@@ -1546,7 +1547,8 @@ def undo_covers(path, root) -> str:
     return ""
 
 
-_OFFICE_FILE = re.compile(r"[^\s'\"<>|;&()]+\.(?:pptx?|pptm|docx?|docm|xlsx?|xlsm|xlsb|odp|odt|ods|rtf)\b", re.I)
+_OFFICE_ENDS = r"\.(?:pptx?|pptm|docx?|docm|xlsx?|xlsm|xlsb|odp|odt|ods|rtf)"
+_OFFICE_FILE = re.compile(r"[^\s'\"<>|;&()]+" + _OFFICE_ENDS + r"\b", re.I)
 # a command that can replace or rewrite a file it names: copy or move over it, redirect into it, or a script that saves
 _REWRITES = re.compile(r"(?:^|[\s;&|(])(?:cp|mv|tee|dd|install|rsync|ln|truncate|soffice|libreoffice|unoconv|pandoc)(?=\s)"
                        r"|\.save\s*\(|\bto_excel\b|\bsave_as\b|\bSaveAs\b|open\([^)]*['\"][wa]b?\+?['\"]", re.I)
@@ -1574,6 +1576,47 @@ def open_office_write(cmd: str, root, cwd=None) -> str:
         f = v if os.path.isabs(v) else os.path.join(str(cwd or root), v)
         if office_lock(f):
             return os.path.basename(f)
+    return _open_and_named(cmd, str(cwd or root))
+
+
+def _bare(text: str) -> str:
+    """A name or a command without what a shell or a script puts around and inside a name: its quotes and backslashes."""
+    return re.sub(r"""[\\'"]""", "", unicodedata.normalize("NFC", text)).casefold()
+
+
+def _open_and_named(cmd: str, cwd: str) -> str:
+    """An open Office file that the command names, found from the other end: the lock files in the folders it works in or names,
+    and then whether the command holds the name one of them stands for. The pattern above cuts "Budget 2027.xlsx" at the space."""
+    words = [x for q in "'\"" for x in re.findall(f"{q}([^{q}\n]{{1,500}}){q}", cmd)] + (_tokens(cmd) or cmd.split())
+    folders = [cwd]
+    for w in dict.fromkeys(x.replace("\\", "/") for x in words[:400] if len(x) < 500 and "\0" not in x):
+        for base in folders[:8]:                             # one may be named from another: cd "To do" && cp x "May/..."
+            f = os.path.normpath(os.path.join(base, os.path.expanduser(w)))
+            d = f if os.path.isdir(f) else os.path.dirname(f)
+            if d not in folders and len(folders) < 40 and os.path.isdir(d):
+                folders.append(d)
+    said = [_bare(cmd), _bare(cmd.replace("\\", "/"))]       # the second for Windows paths
+    for d in folders:
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        locks = ("~$", ".~lock.")
+        if not any(n.startswith(locks) for n in names):
+            continue
+        # in this folder, or in one that only the run knows ($OUT/, {out}/)
+        here = re.compile(r"(?:^|[^\w.-])(?:\.{1,2}|\$\w+|" + re.escape(_bare(os.path.basename(d))) + r")/$|[})%]/$")
+        for n in names:
+            if n.startswith(locks) or not re.search(_OFFICE_ENDS + "$", n, re.I) or not office_lock(os.path.join(d, n)):
+                continue
+            name = _bare(n)
+            longer = [x for x in map(_bare, names) if len(x) > len(name) and x.endswith(name)]
+            for text in said:
+                for x in longer:                             # "Old Budget 2027.xlsx" is another file
+                    text = text.replace(x, "|")
+                for m in re.finditer(r"(?<![\w.-])" + re.escape(name) + r"(?!\w)", text):
+                    if text[m.start() - 1:m.start()] != "/" or here.search(text[max(0, m.start() - 300):m.start()]):
+                        return n
     return ""
 
 
