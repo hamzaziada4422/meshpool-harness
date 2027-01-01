@@ -343,3 +343,28 @@ def test_the_look_shows_their_sheets_as_they_stay(tmp_path):
     shown = V._as_finished(p, tmp_path / "a", ["Summary"])
     was, now = _sheets(p), _sheets(shown)
     assert [s for s in was if was[s] != now[s]] == ["Summary"]
+
+
+def test_an_outside_agents_turn_leaves_their_words_and_their_page(tmp_path, monkeypatch):
+    """Codex, Pi, Hermes: a reference typed as text becomes a formula only where the turn typed it."""
+    from meshpool_harness import xl_values as XV
+    from meshpool_harness.ui import agent_api as A
+    wb = _plan()
+    for r in (["What", "Where"], ["Takings are in", "Plan!$C$2"], ["Costs", 5]):
+        wb["Suppliers"].append(r)
+    wb["Suppliers"]["E9"], wb["Suppliers"]["F9"] = "Look at", "Plan!$C$3"
+    t = Turn(tmp_path)
+    (tmp_path / "up").mkdir()
+    (tmp_path / "up" / "Plan.xlsx").write_bytes(_bytes(wb))
+    now = _add(_open(_bytes(wb)))
+    now["Summary"]["C4"], now["Summary"]["B4"] = "Plan!$C$4", "Catering"
+    p = t.save("Plan.xlsx", now)
+    monkeypatch.setattr(XV, "_compute", lambda *a, **k: None)
+    s = A.Session.__new__(A.Session)
+    s.cp, s.emit = t.cp, lambda e: None
+    monkeypatch.setattr(A.Session, "attachments_dir", lambda self: tmp_path / "up")
+    was = _sheets(p)
+    s._finish_values()
+    got, back = _sheets(p), openpyxl.load_workbook(p)
+    assert [x for x in was if was[x] != got[x]] == ["Summary"] and back["Summary"]["C4"].value == "=Plan!$C$4"
+    assert back["Suppliers"]["F9"].value == "Plan!$C$3"
