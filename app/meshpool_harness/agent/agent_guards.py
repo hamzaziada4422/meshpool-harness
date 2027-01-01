@@ -85,13 +85,17 @@ class GuardsMixin:
         """Per turn, independent of V3: steps since a file changed or a new non-read-only command succeeded, and the
         step's signature (its calls plus a hash of what they returned)."""
         import hashlib
-        # steps in a row whose every call (tool and arguments) was already made this turn: going over old ground. A
-        # step that reads a new file or runs a new command is exploring, not stuck (_budget_escalation)
+        # steps in a row whose every call (tool and arguments) was already made this turn, with this answer: going over old
+        # ground. A step that reads a new file or runs a new command is exploring, not stuck (_budget_escalation), and one that is
+        # answered something new is waiting for it: an upload, a build log (other times and hashes alone are nothing new)
         keys = [RP.call_key(c.get("function", {}).get("name", ""), c.get("function", {}).get("arguments", "")) for c in calls]
-        made = g.setdefault("call_keys", set())
-        fresh = any(k not in made for k in keys) or any(
-            _waiting(c, o) for c, o in zip(calls, outs))   # polling a long build is not circling
-        made.update(keys)
+        made = g.setdefault("call_keys", {})               # the call -> the answers it got, without meshpool's own words
+        said = [RP.same_but_for_time(str(o).partition("[meshpool]")[0].strip()) if not str(o).startswith("[meshpool]") else ""
+                for o in outs]
+        waits = [_waiting(c, o) for c, o in zip(calls, outs)]   # polling a long build is not circling
+        fresh = any(k not in made or s and s not in made[k] for k, s in zip(keys, said)) or any(waits)
+        for k, s in zip(keys, said):
+            made.setdefault(k, set()).add(s)
         g["np_x"] = 0 if fresh else g.get("np_x", 0) + 1
         for c, o in zip(calls, outs):
             # a clause that is not in the contract, two lists that differ: an answer with exit code 1, counted as a failure by core.py
@@ -111,6 +115,8 @@ class GuardsMixin:
         if new or wrote or self.ws.edits != g.get("b_edits", g["edits0"]):
             g["np"], g["np_x"], g["sigs"], g["b_edits"] = 0, 0, [], self.ws.edits
             made.clear()                             # a page read again after the file changed is a check, not old ground
+            return
+        if waits and all(waits):
             return
         g["np"] = g.get("np", 0) + 1
         sig = "|".join(keys) + "#" + hashlib.md5("\x00".join(map(str, outs)).encode("utf-8", "replace")).hexdigest()

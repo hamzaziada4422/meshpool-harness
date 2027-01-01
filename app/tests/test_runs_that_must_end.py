@@ -331,3 +331,37 @@ def test_work_saved_piece_by_piece_is_not_polish(room, name, loop, monkeypatch):
     }[name]
     r = _go(room, steps, "Write these out one by one", "All are written.", loop, monkeypatch)
     assert r.ran == len(steps) and not r.told, (r.ran, r.told[:2])
+
+
+WATCHED = {     # the same command each time, sent again every 45 seconds; what it answers
+    "a build log that grows": ("sleep 0.1; sh count.sh; cat n.log", True),
+    "an upload, another figure every third look": ("sleep 0.1; sh count.sh; echo uploaded $(( $(wc -l < n.log) / 3 * 5 ))%", True),
+    "a file that is there at last": ("sleep 0.1; sh count.sh; [ $(wc -l < n.log) -ge 6 ] && echo export.csv || echo not yet", True),
+    "the same answer every time": ("sleep 0.1; sh count.sh; echo still building", False),
+    "the same answer, in another time": ("sleep 0.1; sh count.sh; echo 1 failed in 1.$(wc -l < n.log)s", False),
+}
+
+
+@pytest.mark.parametrize("name", WATCHED)
+@pytest.mark.parametrize("loop", H.LOOPS)
+def test_waiting_for_something_goes_on_while_its_answer_is_new(room, tmp_path, name, loop, monkeypatch):
+    """Nine looks at an upload in six minutes, and its tools were off with the rest of the work undone."""
+    command, goes_on = WATCHED[name]
+    log = tmp_path / "elsewhere"                                 # not in the chat's folder: nothing there has changed
+    log.mkdir()
+    (log / "count.sh").write_text("echo compiled >> n.log\n")
+    steps = [H.sh(f"cd '{log}'; {command}")] * (9 if "at last" in name else 20) + [H.sh(f"echo done {i} > done{i}.txt") for i in range(5)]
+    r = _go(room, steps, "Wait until it is ready, then write the notes", "It is ready.", loop, monkeypatch)
+    off = [t for _, t in r.told if "Tools are off now" in t]
+    assert (r.ran == len(steps) and not off) if goes_on else (r.ran <= 9 and off), (r.ran, r.told)
+
+
+def test_asking_how_far_a_running_command_is_never_counts(tmp_path):
+    a, g = core.Agent(str(tmp_path), mode="auto"), {"edits0": 0}
+    call = lambda name: [{"function": {"name": name, "arguments": '{"session_id": 1}'}}]  # noqa: E731
+    for _ in range(90):
+        a._track_progress(call("write_stdin"), ["still running"], g)
+    assert not g.get("np") and not a._loop_tripped(g)
+    for _ in range(7):
+        a._track_progress(call("read_file"), ["the same page\n[meshpool] You have read this."], g)
+    assert (g["np"], g["np_x"]) == (7, 6)
