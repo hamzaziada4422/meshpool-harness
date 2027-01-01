@@ -379,15 +379,24 @@ def test_the_page_offers_to_make_nothing_when_the_drive_went_away(tmp_path):
 
 
 # ---------- "build the deck" after an edit that failed -----------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("asked, there, noted", [
-    ("In Plan 2027.pptx change the title of slide 3, and raise the van to 900 in the budget", ["Plan 2027.pptx"], False),
-    ("In Plan 2027.pptx change the title of slide 3, and raise the van to 900 in the budget", [], True),       # it is to be made
-    ("Make a deck for the board from Offer.docx", ["Offer.docx"], True)])
-def test_a_deck_that_is_there_is_not_to_be_built(chat, asked, there, noted):
+TWO = "In Plan 2027.pptx change the title of slide 3, and raise the van to 900 in the budget"
+
+
+@pytest.mark.parametrize("asked, there, changed, noted", [
+    (TWO, ["Plan 2027.pptx"], "Plan 2027.pptx", False),
+    (TWO, ["Plan 2027.pptx", "Old.pptx"], "Old.pptx", True),
+    (TWO, [], "", True),                                                                                       # it is to be made
+    ("Use Template.pptx and make me a new deck for the Q3 board meeting", ["Template.pptx"], "", True),
+    ("Make a deck like Old pitch.pptx for Orda", ["Old pitch.pptx"], "", True),
+    ("Make a deck for the board from Offer.docx", ["Offer.docx"], "Offer.docx", True)])
+def test_a_deck_that_was_named_and_changed_is_not_to_be_built(chat, asked, there, changed, noted):
     import json
     for n in [*there, "Stock.xlsx"]:
         (chat.root / n).write_text("x")
+        os.utime(chat.root / n, (time.time() - 900,) * 2)
     chat.a._begin_turn_state()
+    if changed:
+        (chat.root / changed).write_text("y")
     chat.a._asked_text, chat.a._user_said = asked, [asked]
     chat.a.messages = [{"role": "user", "content": asked}]
     said = chat.a._scope_note("edit_office_file", {"function": {"arguments": json.dumps({"path": "Stock.xlsx"})}})
