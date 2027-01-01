@@ -727,7 +727,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
     used = {x.fact.file for x in tr.found if x.fact}
     quiet = {n for n, _, _ in unread}
     usable = [s for s in srcs if s.name not in quiet or s.name in used]
-    some = {s.path.name for s in srcs if s.path and s.name in used}
+    some = {s.path.name for s in srcs if s.path and s.name in used} | {n for n, why, _ in unread if why.startswith("has a cell of more than")}          # all but that cell was read
     all_found = len(tr.traced) == tr.total
     unread = list(dict.fromkeys(unread))
     say = [n for n, _, named in unread if named or not all_found and not any(s.named for s in usable)]
