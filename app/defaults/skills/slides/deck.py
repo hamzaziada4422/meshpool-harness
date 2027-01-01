@@ -4861,7 +4861,7 @@ class Page:
         said, top, head_at = self._head(Box(x_of(0, narrow), box.y, narrow, box.h, rtl), title)
         soft = self.deck._reads(TC.ACCENT_6)
         gf = self.slide.shapes.add_table(two + n, first + count, Inches(box.x), Inches(box.y), Inches(box.w), Inches(1))
-        gf.name, t = "Plan", gf.table
+        gf.name, t = _PLAN_TURNED if rtl else "Plan", gf.table
         gf._element.nvGraphicFramePr.cNvPr.set("descr", (f"{title or 'Plan'}. " + "; ".join(f"{_one_line(task)}: {a} \u2013 {b}{', ' * bool(who)}{who}" for _, task, a, b, who in items)
                                                          + "".join(f"; {g[0]}: {g[1]}" for g in self.made[-1][2]["gates"]))[:900])
         pr = t._tbl.tblPr
@@ -5142,7 +5142,7 @@ def _flat(items):
     return [str(x) for it in items for x in (it if isinstance(it, (list, tuple)) else [it])]
 
 
-_STEPS_TURNED, _GRID_TURNED = "Steps from the right", "Table from the right"          # their columns are written the other way round and not marked rtl="1", which LibreOffice does not know
+_STEPS_TURNED, _GRID_TURNED, _PLAN_TURNED = "Steps from the right", "Table from the right", "Plan from the right"          # their columns are written the other way round and not marked rtl="1", which LibreOffice does not know
 _STEP_HEADS = {"en": ("Date", "Step", "Owner"), "fr": ("Date", "Étape", "Responsable"), "de": ("Termin", "Schritt", "Zuständig"), "es": ("Fecha", "Paso", "Responsable"),
                "ar": ("الموعد", "الخطوة", "المسؤول")}
 _SMALL_WORDS = {"en": "the and of to for by with from", "fr": "les des et du une au aux pour dans est sur", "de": "der die das und den dem ein eine mit für ist im zum zur",
@@ -7189,7 +7189,7 @@ def _slide_texts(page):
 
 def _rows_read(shape):
     """The cells of a table row by row, the first column first, also where the kit turned the columns itself."""
-    return [list(r.cells)[::-1 if shape.name in (_GRID_TURNED, _STEPS_TURNED) else 1] for r in shape.table.rows]
+    return [list(r.cells)[::-1 if shape.name in (_GRID_TURNED, _STEPS_TURNED, _PLAN_TURNED) else 1] for r in shape.table.rows]
 
 
 def _slide_refs(page):

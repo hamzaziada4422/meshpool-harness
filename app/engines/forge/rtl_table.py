@@ -21,6 +21,28 @@ def as_read(shape) -> list:
     return [list(r.cells)[::-1 if turned_by_kit(shape.name) else 1] for r in shape.table.rows]
 
 
+def is_plan(frame) -> bool:
+    """Whether this graphic frame is the table under a plan of the deck kit. Bars and markers lie over its months, so its columns never change places."""
+    named = [el.get("name") for el in frame.itersiblings() for el in [next((x for x in el.iter() if str(x.tag).endswith("}cNvPr")), None)] if el is not None]
+    return frame.nvGraphicFramePr.cNvPr.get("name") in ("Plan", "Plan from the right") and "Bars" in named
+
+
+TURNED = ("(A table of this deck is stored with its columns from the right. It is shown here as it is read. Change a cell of it with edit_office_file, set_table_cell, "
+          "which counts the columns as they are shown; python-pptx counts them from the other side, and would write over another cell.)")
+
+
+def told(path, text: str) -> str:
+    """What the model reads of a presentation, with a line in front when the kit turned the columns of a table in it."""
+    import re
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            turned = any(re.search(rb'<p:cNvPr [^>]*name="[^"]* from the right"', z.read(n)) for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n))
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return text
+    return f"{TURNED}\n{text}" if turned else text
+
+
 def turn(tbl) -> None:
     """The columns change places, with their widths, margins and lines."""
     def swap(el, one, two):

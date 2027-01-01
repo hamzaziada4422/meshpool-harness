@@ -467,6 +467,47 @@ def test_a_table_the_kit_wrote_from_the_right_is_turned_back_for_english(tmp_pat
     assert [[c.text for c in r.cells] for r in table.table.rows] == [["Site", "Sales"], ["Leeds", "3.2"], ["Hull", "5.6"]]
 
 
+def _kit_deck(folder, rtl=True):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "defaults" / "skills" / "slides"))
+    from deck import Deck
+    d = Deck(rtl=rtl)
+    say = (lambda ar, en: ar) if rtl else (lambda ar, en: en)
+    p = d.page(say("باعت ليدز أقل من العام الماضي", "Leeds sold less than last year"), source="2026")
+    p.table(p.body, [[say("الموقع", "Site"), "2025", "2026"], [say("ليدز", "Leeds"), "4.1", "3.2"], [say("هال", "Hull"), "5.0", "5.6"]])
+    p = d.page(say("الانتقال ينتهي في مارس", "The move ends in March"), source="2026")
+    p.plan(p.body, {say("المواقع", "Sites"): [(say("نقل المخزون", "Move the stock"), say("يناير", "January"), say("مارس", "March"), "Ada"),
+                                              (say("توقيع العقد", "Sign the lease"), say("يناير", "January"), say("فبراير", "February"), "Sam")]})
+    d.save(folder / "Kit.pptx")
+    return folder / "Kit.pptx"
+
+
+def test_the_reader_warns_where_the_kit_turned_the_columns_and_a_cell_is_set_as_it_is_read(board):
+    """The guide sent an edit of an Arabic deck to python-pptx, where cell(1, 2) of | ليدز | 4.1 | 3.2 | is the name of the row."""
+    kit = _kit_deck(board.parent)
+    text, _ = O._read_document_now(str(kit))
+    assert text.startswith("(A table of this deck is stored with its columns from the right") and "edit_office_file, set_table_cell" in text and "| ليدز | 4.1 | 3.2 |" in text
+    edit(kit, {"op": "set_table_cell", "slide": 1, "row": 2, "col": 3, "text": "3.3"}, {"op": "set_table_cell", "slide": 2, "row": 3, "col": 2, "text": "نقل الأرشيف"})
+    text, _ = O._read_document_now(str(kit))
+    assert "| ليدز | 4.1 | 3.3 |" in text and "| نقل الأرشيف | Sam |" in text             # the plan is read from its first column too
+    for other in (board, _kit_deck(board.parent, rtl=False)):
+        assert "stored with its columns" not in O._read_document_now(str(other))[0]
+
+
+@pytest.mark.parametrize("rtl", [True, False])
+def test_the_bars_of_a_translated_plan_stay_over_their_months(board, rtl):
+    """The bars are shapes over the table. Its columns changed places without them."""
+    kit = _kit_deck(board.parent, rtl)
+    def grid():
+        return next(x for x in slides(kit)[1].shapes if x.has_table)
+    was = grid()
+    column = [was.table.cell(i, len(was.table.columns) - 2 if rtl else 1).text for i in range(len(was.table.rows))]
+    edit(kit, {"op": "translate", "slides": [2], "language": "en" if rtl else "ar", "texts": {"نقل المخزون": "Move the stock"} if rtl else {"Move the stock": "نقل المخزون"}})
+    now = grid()
+    assert now.name == was.name and now.table._tbl.tblPr.get("rtl") in (None, "0")
+    got = [now.table.cell(i, len(now.table.columns) - 2 if rtl else 1).text for i in range(len(now.table.rows))]
+    assert [g == c for g, c in zip(got, column)].count(False) == 1 and ("Move the stock" if rtl else "نقل المخزون") in got
+
+
 def test_each_step_sees_the_deck_as_the_last_one_left_it(board):
     b = F.slide_bytes(board)
     msg, err = O.edit_office_file(board.name, [

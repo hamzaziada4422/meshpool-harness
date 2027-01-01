@@ -596,8 +596,12 @@ def _translate(prs, o, ctx):
         _direction(p, rtl, locale)
         tbl = next((a for a in p.iterancestors() if a.tag == qn("a:tbl")), None)
         if tbl is not None and tbl.tblPr is not None:
-            from engines.forge.rtl_table import turn, turned_by_kit
-            name = next((a for a in tbl.iterancestors() if a.tag == qn("p:graphicFrame")), None).nvGraphicFramePr.cNvPr
+            from engines.forge.rtl_table import is_plan, turn, turned_by_kit
+            frame = next(a for a in tbl.iterancestors() if a.tag == qn("p:graphicFrame"))
+            name = frame.nvGraphicFramePr.cNvPr
+            if is_plan(frame):                                               # its bars lie over the columns where they are
+                done += 1
+                continue
             if turned_by_kit(name.get("name")) and not rtl:                  # it reads from the left now
                 turn(tbl)
                 name.set("name", "Table")

@@ -115,7 +115,7 @@ def test_twelve_arabic_months_are_written_out_and_whole(tmp_path):
     slide, faults, _ = _plan(tmp_path, {"المواقع": [(n, a, b, "سارة") for n, a, b in (("نقل المخزون", months[0], months[4]), ("تدريب السائقين", months[3], months[8]), ("تسليم القاعة", months[7], months[11]))]},
                              [(months[7], "قرار المجلس")], {"rtl": True}, "الخطة")
     row = cells(tables(slide)[0])[0]
-    assert faults == [] and row[:12] == months[::-1]
+    assert faults == [] and row[-12:] == months
     for cell, column in zip(list(tables(slide)[0].rows[0].cells)[:12], tables(slide)[0].columns):
         run = cell.text_frame.paragraphs[0].runs[0]
         assert D._wide(run.text, run.font.size.pt) <= column.width / 914400
@@ -132,7 +132,7 @@ def test_the_heads_are_in_the_language_of_the_deck(tmp_path):
         german = opened(tmp_path / "g.pptx").slides[0]
         assert _months(german)[2] == "Mär" and _months(german)[9] == "Okt" and cells(tables(german)[0])[0][0] == D._PLAN_HEADS["de"][0]
     arabic, _, _ = _plan(tmp_path, {"المواقع": [("نقل المخزون", "٤ مايو", "١٥ مايو", "سارة"), ("تدريب السائقين", "١١ مايو", "٥ يونيو", "سارة"), ("تسليم القاعة", "١ يونيو", "٢٦ يونيو", "سارة")]}, (), {"rtl": True})
-    assert cells(tables(arabic)[0])[0][-4] == "٤ مايو"
+    assert cells(tables(arabic)[0])[0][3] == "٤ مايو"
 
 
 # --------------------------------------------------------------------------------------------------------------- gates
@@ -222,7 +222,7 @@ def _rows_hold(slide):
             room = sum(wide[j:j + cell.span_width]) - (cell.margin_left + cell.margin_right) / 914400
             high = sum(tall[i:i + cell.span_height])
             assert max(1, D._lines(text, size, room, bool(runs and runs[0].font.bold))) * size * 1.2 / 72 + (cell.margin_top + cell.margin_bottom) / 914400 <= high + 0.01, text
-    tops = list(itertools.accumulate(tall, initial=next(s for s in shapes(slide) if s.name == "Plan").y))
+    tops = list(itertools.accumulate(tall, initial=next(s for s in shapes(slide) if s.name in ("Plan", "Plan from the right")).y))
     lines = [(i, r) for i, r in enumerate(cells(table))][-len(_bars(slide)):]
     for (i, _), (bar, _) in zip(lines, sorted(_bars(slide), key=lambda b: b[0].my)):
         assert bar.my == pytest.approx((tops[i] + tops[i + 1]) / 2, abs=0.02)

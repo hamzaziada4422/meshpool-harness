@@ -20,7 +20,7 @@ d.limits([("Cash left", "at least", 1, {"Close Leeds": "2.1 - 0.4", "Keep Leeds"
 d.outline("Close Leeds in June.", [("Price cost EUR 1.6m", "bridge", ["ebitda"]), ..])   # per page: title, proof, figures. Proof: numbers, bars, line, scatter, bridge, table, compare, reasons, case, plan, timeline, steps, picture or text
 d.cover(title, under, company="", date=""); d.section(title); p = d.page(title, source="June accounts", notes="")
 Boxes: a, b = p.body.cols(3, 2); top, low = p.body.rows(3, 1)   # cut each page as its message needs: cols(1, 2), three short p.text() under a wide chart
-p.bars(a, names, {"Budget": [..], "Actual": [..]}, title="Revenue, EUR m")   # mark=["2024"]: one stands out; across=True: long names; stacked=True, stacked="100%"; split=True: a chart each; a flat "Limit": a dashed line; pairs (62, 84): ranges
+p.bars(a, names, {"Budget": [..], "Actual": [..]}, title="Revenue, EUR m")   # mark=["2024"]: one stands out; across=True: long names; stacked=True, stacked="100%"; split=True: a chart each; a flat "Limit": a line; pairs (62, 84): ranges
 p.line(a, names, series, title="Cash"); p.scatter(a, {"Leeds": (3, 0.6), ..}, x="Ease, 0 to 10", y="Saving, EUR m")   # corners=[four names]
 p.bridge(a, [("Budget", "budget"), ("Price", -1.6), ("Actual", "ebitda")], title="EBITDA, EUR m")   # a cost: ("Rent", 0.4, "bad")
 p.table(p.body, rows, title="", total=False)
@@ -39,4 +39,4 @@ What makes it good:
 - "Only", "highest", "every" in a title must hold for each figure on the page.
 - What is left out or assumed and could change the decision is said on the page. The source line: source and date only.
 Fix what save() says in one go, then look at every page (view_output; without it, a PDF): title proved, nothing cut, crowded, empty? Fix once, look again, stop.
-Later: rerun the changed script; a file they edited: python-pptx.
+Later: rerun the changed script; a file they edited: python-pptx; right-to-left tables: edit_office_file.

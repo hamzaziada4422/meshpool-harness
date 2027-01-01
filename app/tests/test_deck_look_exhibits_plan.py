@@ -6,7 +6,7 @@ import pytest
 from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.oxml.ns import qn
 
-from deck_look import (IDS, SIDES, Colours, cells, drawn_right, faint, items, named, off_the_page, opened, right, save, saying, shapes, tables,
+from deck_look import (IDS, SIDES, Colours, cells, drawn_right, faint, items, named, off_the_page, opened, plain, right, save, saying, shapes, tables,
                        words_over_words)
 import deck as D
 from deck import Deck
@@ -44,8 +44,8 @@ def _grid(slide):
     for r in table.rows:
         ys.append(ys[-1] + r.height / 914400)
     across, down = {}, {}
-    for i, row in enumerate(cells(table)):
-        for j, text in enumerate(row):
+    for i, row in enumerate(table.rows):                     # where each stands on the page, which from right to left is not the order in which it is read
+        for j, text in enumerate(plain(c.text) for c in row.cells):
             if text:
                 across.setdefault(text, (xs[j], xs[j + 1]))
                 down.setdefault(text, (ys[i], ys[i + 1]))
