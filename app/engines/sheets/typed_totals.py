@@ -127,7 +127,7 @@ def _counts(cells: list) -> int:
     v = [c.value for c in cells if _num(c)]
     if not v or any(x != int(x) for x in v) or any("," in str(c.number_format) for c in cells if _num(c)):
         return 0
-    return 2 if len(v) > 1 and {b - a for a, b in zip(v, v[1:])} in ({1}, {-1}) else int(all(1900 <= x <= 2100 for x in v))
+    return 2 if W.counts(v, []) else int(all(1900 <= x <= 2100 for x in v))
 
 
 def unexplained(wb) -> dict[str, list]:

@@ -1,0 +1,54 @@
+"""Years that stand newest first as plain numbers (2025, 2024, 2023) head a table as "FY2025" does: a report filled nothing there, a restated figure was not
+compared, and the template and the trace lost the year (review of 1 Jan 2027)."""
+import pytest
+from openpyxl import Workbook, load_workbook
+
+import report_pages as P
+from engines.forge.common import find_soffice
+from engines.sheets import fill_in as F, graph as G, new_report as N, words as W
+
+
+def _wb(path, years, rows, fmt="General", first="Line"):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "P&L"
+    ws["A1"], ws["A2"] = "Income statement", "EGP thousand"
+    ws.append([first, *years])
+    for row in rows:
+        ws.append(row)
+    for row in ws.iter_rows(min_row=3):
+        for c in row[1:]:
+            c.number_format = fmt
+    wb.save(path)
+    return str(path)
+
+
+ROWS = [["Net sales", None, 11300, 10100], ["Cost of sales", None, -6900, -6100], ["Gross profit", "=B4+B5", "=C4+C5", "=D4+D5"]]
+
+
+def _heads(path):
+    return G.Book(load_workbook(path)).head_rows["P&L"]
+
+
+@pytest.mark.parametrize("years, first", [((2025, 2024, 2023), "Line"), ((2025, 2024), "Line"), ((2025, 2024, 2023), "EGP thousand"), ((2025, 2024, 2023), None)])
+def test_plain_years_newest_first_are_headings(tmp_path, years, first):
+    got = _heads(_wb(tmp_path / "a.xlsx", years, [r[:len(years) + 1] for r in ROWS], first=first))
+    assert list(got) == [3] and [h.period for c, h in sorted(got[3].items()) if c > 1] == [("Y", y) for y in years]
+
+
+@pytest.mark.parametrize("figures, name, fmt", [((2010, 2009, 2008), "Trade payables", "#,##0"), ((2030, 2027, 2011), "Trade payables", "General"), ((2010, 2009), "Revenue", "General"), ((2012, 2011, 2010), "Pallets", "General")])
+def test_figures_that_look_like_years_stay_figures(tmp_path, figures, name, fmt):
+    rows = [["Cash", 500, 400, 300], [name, *figures], ["Inventory", 900, 800, 700]]
+    assert not {r for r in _heads(_wb(tmp_path / "a.xlsx", ("FY2025", "FY2024", "FY2023"), rows, fmt)) if r > 3}
+
+
+@pytest.mark.skipif(not find_soffice(), reason="LibreOffice not installed")
+def test_a_report_fills_and_compares_them(tmp_path):
+    src = _wb(tmp_path / "a.xlsx", (2025, 2024, 2023), ROWS)
+    got = N.bring_in([P.report("AR 2025.pdf", (2025, 2024), [("Net sales", 12900, 11500), ("Cost of sales", -7900, -7100), ("Gross profit", 5000, 4400)], None)], src, str(tmp_path / "o.xlsx"))
+    assert {x["cell"]: x["now"] for x in got["fill"]} == {"P&L!B4": 12900, "P&L!B5": -7900} and {x["cell"] for x in got["changes"]} == {"P&L!C4", "P&L!C5"}, got
+
+
+def test_the_template_names_the_year(tmp_path):
+    places = {p["cell"]: p.get("period") for p in F.read(_wb(tmp_path / "a.xlsx", (2025, 2024, 2023), ROWS))["fill"]}
+    assert places["P&L!B4"] == "2025" and places["P&L!C4"] == "2024", places

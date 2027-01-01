@@ -423,6 +423,11 @@ def _period_text(t: str) -> tuple | None:
     return (step, n) if step and n is not None else None
 
 
+def counts(values: list, formats: list) -> bool:
+    """Whether figures in a row count up or down by one, 2026, 2027 or 2025, 2024 or 1, 2, 3, and are no amounts: those have a comma for the thousands."""
+    return len(values) > 1 and {b - a for a, b in zip(values, values[1:])} in ({1}, {-1}) and not any("," in str(f) for f in formats)
+
+
 def period(v) -> tuple | None:
     """('Y', 2027), ('M', months), ('W', 3), ('D', day) for a heading that is a period and nothing else, else None."""
     if type(v) is float:                                           # most of what a large workbook asks about
