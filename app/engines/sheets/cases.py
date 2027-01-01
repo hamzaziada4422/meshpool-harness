@@ -125,11 +125,13 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
 
     unsure, m.end = m.why, time.monotonic() + SECONDS
     given = {c.x: (c.low, c.high) for c in cases}
+    def more() -> None:
+        m.end = time.monotonic() + SECONDS
     try:
-        picks = _ends(cases, f) if not m.why else None
+        picks, s.ends = _ends(cases, f, more) if not m.why else (None, False)
     except (_Dark, TimeoutError):
-        picks = None                                                           # an error under one of the mixes: all low against all high
-    s.ends = picks is not None or len(cases) == 1
+        picks, s.ends = None, False                                            # an error under one of the mixes: all low against all high
+    s.ends = s.ends or len(cases) == 1
     for c, lo, hi in zip(cases, *picks) if picks else ():
         c.low, c.high = given[c.x][lo], given[c.x][hi]
     m.end = time.monotonic() + SECONDS
@@ -151,6 +153,8 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         s.low, s.high = s.high, s.low
         for c in cases:
             c.low, c.high = c.high, c.low
+        if picks is None and len(cases) > 1:
+            s.notes.append("All the low values together gave the higher result, so they stand in the high case. Which way each input works by itself was not worked out.")
     D = effect.Drivers() if unsure else effect.drivers(b, m, SECONDS, answer=x)
     names = effect.name_them(b, D, tuple(c.x for c in cases))                  # one name for one input, whichever table it stands in
     for c in cases:
@@ -163,7 +167,7 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
             s.notes.append(f"{c.label} is {figure(c.x.v, c.x.fmt)} today, which lies outside its {figure(a, c.x.fmt)} to {figure(z, c.x.fmt)}. Is that meant?")
         if c.low == c.high and a != z:
             s.notes.append(f"{c.label} has the value {figure(c.low, c.x.fmt)} in both cases: with it the others give the lowest and the highest result.")
-        elif c.low > c.high and s.low != s.high:
+        elif c.low > c.high and s.low != s.high and (picks or len(cases) == 1):
             s.notes.append(f"{c.label} works the other way: its higher value, {figure(c.low, c.x.fmt)}, stands in the low case, because it takes the result down there.")
     s.ends = s.ends and (not unsure or len(cases) == 1)
     if not s.ends:
@@ -240,9 +244,10 @@ class _Shown(_Dark):
 MIXES = 6                                         # inputs of which every mix of low and high is worked out
 
 
-def _ends(cases: list, f) -> tuple:
-    """(which value each input has where the result is lowest, the same where it is highest): 0 its low one, 1 its high one. A low cost lifts the
-    profit that a low price takes down, so all the low values together need not give the low result. Where inputs tie, each keeps its own side."""
+def _ends(cases: list, f, more=lambda: None) -> tuple:
+    """((which value each input has where the result is lowest, the same where it is highest), whether that is sure): 0 its low one, 1 its high one. A low cost lifts the
+    profit that a low price takes down, so all the low values together need not give the low result. Where inputs tie, each keeps its own side. When the time is over before every mix was worked out, more() sets it anew once, and one input is turned
+    at a time: each then stands where it takes the result by itself, but another mix may go further."""
     had: dict = {}
 
     def at(mix: tuple) -> float:
@@ -261,12 +266,16 @@ def _ends(cases: list, f) -> tuple:
                     now, turned = new, True
         return now
     if len(cases) > MIXES:
-        return best(-1), best(1)
-    for mix in product((0, 1), repeat=len(cases)):
-        at(mix)
+        return (best(-1), best(1)), True
+    try:
+        for mix in product((0, 1), repeat=len(cases)):
+            at(mix)
+    except TimeoutError:
+        more()
+        return (best(-1), best(1)), False
     lo, hi = min(had.values()), max(had.values())
     near = lambda v, end: math.isclose(v, end, rel_tol=1e-9, abs_tol=1e-9)
-    return min((x for x, v in had.items() if near(v, lo)), key=sum), max((x for x, v in had.items() if near(v, hi)), key=sum)
+    return (min((x for x, v in had.items() if near(v, lo)), key=sum), max((x for x, v in had.items() if near(v, hi)), key=sum)), True
 
 
 def _turn(f, now: float, base: float, limit: float, share: bool, said) -> tuple:
