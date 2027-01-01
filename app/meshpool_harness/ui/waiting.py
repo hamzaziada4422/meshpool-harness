@@ -100,8 +100,9 @@ def give(sess, text: str) -> None:
         said, shown = MF.without_note(ev.get("text")).strip(), set(MF.names(ev.get("text")))
         if f"\n{said}\n" in f"\n{MF.without_note(text)}\n" and shown <= set(MF.names(text)):
             continue
-        pics = MF.kept_pictures(sess, ev)
-        items.append((sess._body(sess._save_images(str(ev.get("text") or ""), pics), pics or None), pics))
+        pics, said = MF.kept_pictures(sess, ev), str(ev.get("text") or "")
+        said = "\n\n".join([sess._save_images(said, pics), *("\u200b" + n for n in sess._save_texts(said))])
+        items.append((sess._body(said, pics or None), pics))
     if todo:
         sess.agent._take_inbox(items)
 

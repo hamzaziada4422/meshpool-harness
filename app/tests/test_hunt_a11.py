@@ -10,6 +10,7 @@ from meshpool_harness.agent import core
 from meshpool_harness.ui import agent_api as A
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_ws09_turns import wait_for  # noqa: E402
 from test_hunt_a5 import office  # noqa: E402,F401
 
 
@@ -227,3 +228,60 @@ def test_what_is_put_back_is_the_request_with_what_was_added(office):  # noqa: F
     s._persist(running=True)
     s.close()
     assert resend(A.Session(resume_id=s.id, no_mcp=True)) == ASK + "\n\none"
+
+
+# ---- a very long pasted text ------------------------------------------------------------------------------------------------------------------
+DIARY = "\n".join(f"{d % 28 + 1}.3.2023 Arkivet, Støperiet AS, NOK {d * 7 % 900}" for d in range(3000))
+
+
+def _block(n, text):                          # as the page sends a long paste (app.js sendNow)
+    k = len(text.split("\n"))
+    return f"\n\n[Pasted text {n} ({k} line{'s' if k > 1 else ''})]\n```\n{text}\n```"
+
+
+def _said(s, which=-1):
+    """(the saved files of the texts in a message as the model got it, the message)."""
+    m = [str(m["content"]) for m in s.agent.messages if m["role"] == "user"][which]
+    return [Path(x.split(". Work out")[0]) for x in m.split("so it is saved as a file too: ")[1:]], m
+
+
+@pytest.mark.parametrize("texts", [
+    [DIARY], [DIARY, DIARY.replace("2023", "2024")], [DIARY + "\n```\n\n[Pasted text 2 (1 line)]\n```\nx\n```\nlast"],
+    ["\n" + DIARY.replace("Arkivet", "الأرشيف") + "\r\n\n"], ["one line, 4,5; " * 2000]])
+def test_a_long_pasted_text_is_a_file_too(office, texts):  # noqa: F811
+    s = office.chat(office.project())
+    s.send("what did the Archive cost us?" + "".join(_block(i + 1, t) for i, t in enumerate(texts)) + _block(9, "short\none"),
+           files=[{"name": "Pasted text 1.txt", "data": "aGVsbG8="}])
+    wait_for(lambda: s.state == "idle" and len(s.agent.messages) > 2)
+    files, m = _said(s)
+    assert [f.read_bytes().decode() for f in files] == texts and all(f.parent == s.attachments_dir() for f in files)
+    assert all(t in m for t in texts) and m.count("Work out sums") == len(texts)
+    shown = next(e["text"] for e in s.events if e["type"] == "user")
+    assert "saved as a file too" not in shown and shown.startswith("what did")
+
+
+def test_a_short_paste_makes_no_file_and_a_long_one_back_in_the_box_does(office):  # noqa: F811
+    s = office.chat(office.project())
+    office.say(s, "what is this?" + _block(1, DIARY[:5000]))
+    assert _said(s)[0] == [] and not s.attachments_dir().exists()
+    office.say(s, "what did it cost?\n" + DIARY)                                              # a click on its chip: it is text in the box
+    assert [f.read_text(encoding="utf-8") for f in _said(s)[0]] == ["what did it cost?\n" + DIARY]
+
+
+def test_a_long_paste_sent_again_is_the_same_file_and_one_added_later_has_its_own(office):  # noqa: F811
+    s = office.chat(office.project())
+    office.act = lambda agent: (setattr(office, "act", lambda agent: None), s.send("and this year" + _block(1, DIARY.replace("2023", "2024"))))
+    office.say(s, "what did it cost?" + _block(1, DIARY))
+    first, added = _said(s, 1)[0], next(str(m["content"]) for m in s.agent.messages if CR._is_steer(m))
+    assert "Pasted text 1 (2).txt" in added
+    s.rewind(next(e["i"] for e in s.events if e["type"] == "user"))
+    office.say(s, "what did it cost?" + _block(1, DIARY.replace("2023", "2024")))
+    assert _said(s)[0] == [first[0].with_name("Pasted text 1 (2).txt")] and len(list(s.attachments_dir().iterdir())) == 2
+
+
+def test_a_full_disk_does_not_hold_a_long_paste_back(office, monkeypatch):  # noqa: F811
+    from meshpool_harness.ui import workbench as W
+    monkeypatch.setattr(W, "attach_to", lambda *a, **k: (_ for _ in ()).throw(ValueError("The disk is full.")))
+    s = office.chat(office.project())
+    office.say(s, "what did it cost?" + _block(1, DIARY))
+    assert _said(s)[0] == [] and DIARY in _said(s)[1]

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 from pathlib import Path
 
 INLINE_TEXT = 100 * 1024        # Hermes: text files up to 100 KB go in the message (gateway _TEXT_INJECT limit)
@@ -90,6 +91,36 @@ def _long_table(name: str, data: bytes) -> bool:
         return sum(any(c.strip() for c in r) for r in csv.reader(io.StringIO(text, newline=""), delimiter=sep, strict=True)) > MANY_ROWS
     except csv.Error:                                  # a stray quote: the lines are counted
         return sum(bool(x.strip(f" {sep}\"")) for x in text.splitlines()) > MANY_ROWS
+
+
+LONG_PASTE = 20_000             # characters of a pasted or typed text that is kept as a file too
+_PASTE = re.compile(r"(?:^|\n\n)\[(Pasted text \d+) \((\d+) lines?\)\]\n```\n")
+
+
+def long_texts(text: str) -> list[tuple[str, str]]:
+    """[(file name, text)] of the long texts in a message: each pasted one as it was pasted (its label says how many lines it has, so
+    a ``` inside it does not end it), and the person's own words."""
+    out, rest, at, pos = [], [], 0, 0
+    while m := _PASTE.search(text, pos):
+        pos = i = m.end()
+        for _ in range(int(m[2]) - 1):
+            i = text.find("\n", i) + 1
+            if not i:
+                break
+        end = text.find("\n", i) if i else -1
+        if end < 0 or text[end:end + 5] not in ("\n```", "\n```\n"):
+            continue                                   # not the page's own label
+        if end - m.end() > LONG_PASTE:
+            out.append((m[1] + ".txt", text[m.end():end]))
+        rest.append(text[at:m.start()])
+        at = pos = end + 4
+    rest = "".join([*rest, text[at:]]).strip()
+    return [*([("Message.txt", rest)] if len(rest) > LONG_PASTE else []), *out]
+
+
+def text_note(name: str, path: str) -> str:
+    what = "The user's message" if name == "Message.txt" else f"The text the user pasted as '{Path(name).stem}'"
+    return f"[{what} is long, so it is saved as a file too: {path}. {BY_COMMAND}]"
 
 
 def without_command(text: str) -> str:

@@ -2256,6 +2256,7 @@ class Session:
         if not getattr(self, "_system_send", False):
             self._away = False                       # the user typed: back, so cards wait in full again
         typed = text                                 # what the user wrote, before attachments are added (auto goals)
+        long = [] if getattr(self, "_system_send", False) else self._save_texts(text)
         if images:                                   # the composer's pictures: kept with the chat and named
             images = [im for im in images if isinstance(im, dict)]
             text = self._save_images(text, images)
@@ -2266,6 +2267,10 @@ class Session:
             images = [*(images or []), *getattr(self, "_file_images", [])] or None   # BMP, TIFF, HEIC...: as PNG
             with contextlib.suppress(AttributeError):             # the run trace lists the attachments (core/runtrace.py)
                 self.agent._trace_files = [n.get("path") for n in (getattr(self, "_attached", None) or []) if n.get("path")]
+        if long:
+            text += ("\n\n" if "\n\n\u200b" in text else "\n\n\u200b") + "\n\n".join(long)
+            if getattr(self, "state", "idle") in _BUSY and hasattr(self.agent, "fit_notes"):
+                text = self.agent.fit_notes(text)
         if images:
             self._last_images = [dict(im) for im in images if isinstance(im, dict)]     # Try again sends them again
         self.touched = time.time()
@@ -2568,6 +2573,24 @@ class Session:
                 said.append(f"[The user attached an image, '{name}', that is not shown with this message: only "
                             f"{AN.SHOWN_IMAGES} images go at once. Ask for it again if you need it.]")
         return text + ("\n\n\u200b" + "\n\n".join(said) if said else "")
+
+    def _save_texts(self, text: str) -> list[str]:
+        """A very long text in a message stood nowhere but there: no command could reach it, and a sum over 9,000 pasted lines was
+        guessed. It is kept with the chat's attachments too. Returns the notes that say where."""
+        from meshpool_harness import attach_notes as AN
+        from meshpool_harness.ui import workbench as W
+        said = []
+        for name, words in AN.long_texts(text) if len(text) > AN.LONG_PASTE else []:
+            try:
+                box = self.attachments_dir()
+                box.mkdir(parents=True, exist_ok=True)
+                data, stem = words.encode("utf-8", "replace"), name[:-4]
+                had = next((p for p in box.iterdir() if re.fullmatch(re.escape(stem) + r"(?: \(\d+\))?\.txt", p.name)
+                            and p.stat().st_size == len(data) and p.read_bytes() == data), None)        # Try again: the same file
+                said.append(AN.text_note(name, str(had or box / W.attach_to(box, name, data)["path"])))
+            except (ValueError, OSError) as _e:      # the disk is full: the message itself goes all the same
+                swallowed(_e, "ui.agent_api.Session._save_texts")
+        return said
 
     def _office_ready(self, edit_only: bool = False):
         """The office tools for this chat from this message on: an outside agent (Pi, Codex) gets its office server at
