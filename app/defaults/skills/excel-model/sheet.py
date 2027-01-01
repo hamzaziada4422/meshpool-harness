@@ -57,9 +57,15 @@ def _excel(fmt):
     return re.sub(r'(?<!["\w])((?:#,##)?0(?:\.0+)?)(x|m|bn|k)$', r'\1"\2"', fmt)
 
 
+def _dates(cells, fmt):
+    """A column of days: they are never added up. Hours worked ([h]:mm, h:mm) are."""
+    bare = re.sub(r'"[^"]*"|[\\_*].|\[(?!(?:h+|m+|s+)\])[^\]]*\]', "", fmt or "", flags=re.I)
+    return any(isinstance(v, dt.date) or isinstance(v, str) and re.fullmatch(r"\d\d?\.\d\d?\.\d{4}", v.strip()) for v in cells) or bool(re.search(r"[dy]|^[^hs]*m[^hs]*$", bare, re.I)) and not re.search(r"[0#?\[]", bare)
+
+
 class Book:
     def __init__(self, colors=None, font="Calibri", rtl=False):
-        self.wb, self.rtl, self.font, self.sheets, self.faults = Workbook(), rtl, font, [], []
+        self.wb, self.rtl, self.font, self.sheets, self.faults, self.read = Workbook(), rtl, font, [], [], []
         self.wb.remove(self.wb.active)
         self.main = str((colors or {}).get("main", "1F6F68")).lstrip("#").upper()
         r, g, b = (int(self.main[i:i + 2], 16) for i in (0, 2, 4))
@@ -78,6 +84,9 @@ class Book:
         for ws in self.wb.worksheets:
             if ws not in [s.ws for s in self.sheets]:
                 _by_hand(ws, self.rtl)
+        for t, c, r in self.read:
+            if t.sheet.ws.cell(r, c + 1).value is None:
+                self.faults.append(f'{t.sheet.ws.title}: a formula reads the total of "{t.header[c]}", a column that has none')
         _unsigned(self.wb)
         self.wb.save(str(path))
         print(f"{path}: {len(self.wb.worksheets)} sheets")
@@ -105,7 +114,10 @@ class Table:
         """The column, or one cell of it, as a formula on any sheet writes it. row: the first cell's text, or its number from 0."""
         if str(column) not in self.header:
             raise KeyError(f"no column {column!r}; there are {self.header}")
-        c = letter(self.header.index(str(column)) + 1)
+        at = self.header.index(str(column))
+        c = letter(at + 1)
+        if self.total and row is not None and self._row(row) == self.last + 1:
+            self.sheet.book.read.append((self, at, self.last + 1))
         return _ref(self.sheet.ws, f"${c}${self.first}:${c}${self.last}" if row is None else f"${c}${self._row(row)}")
 
 
@@ -188,7 +200,7 @@ class Sheet:
             at, last = first + i, bool(total) and i == len(body) - 1
             for c, v in enumerate(r):
                 fmt = formats.get(header[c]) or _format([q[c] for q in rows], kinds[c])
-                if last and c and kinds[c] == "number" and "%" not in fmt and '"x"' not in fmt and rows:
+                if last and c and kinds[c] == "number" and "%" not in fmt and '"x"' not in fmt and rows and not _dates([q[c] for q in rows], fmt):
                     v = f"=SUM({letter(c + 1)}{first}:{letter(c + 1)}{at - 1})"
                 if isinstance(v, str) and v.startswith("="):
                     v = re.sub(r"\[([^\[\]]+)\]", lambda m: f"{letter(header.index(m[1]) + 1)}{at}" if m[1] in header else m[0], v)

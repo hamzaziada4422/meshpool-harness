@@ -252,3 +252,37 @@ def test_dates_side_by_side_are_read_together(sheet):
     from openpyxl import load_workbook
     sheet([{"op": "set_range", "start": "A1", "values": [["01/12/2026", "08/12/2026", "15/12/2026"]]}])
     assert [c.value.day for c in load_workbook("b.xlsx")["S"][1]] == [1, 8, 15]
+
+
+# ---- the sheet kit: a column of dates has no sum ------------------------------------------------------------------------------------
+def _kit():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("sheet_a10", Path(__file__).resolve().parents[1] / "defaults/skills/excel-model/sheet.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+@pytest.mark.parametrize("cells, fmt, added", [
+    (["d", "d"], "dd/mm/yyyy", False), (["d", None], None, False), (["t", "t"], "dd/mm/yyyy hh:mm", False),
+    (["=EDATE(A2,1)", "=A3+30"], "[$-409]d mmm yyyy", False), (["=A2+30", None], "mmm yy", False), (["01.12.2026", "24.12.2026"], None, False),
+    ([7.5 / 24, 8 / 24], "[h]:mm", True), ([7.5 / 24, 8 / 24], "h:mm", True), ([7.5 / 24, 8 / 24], "[mm]", True), ([10.5, 20], '"USD" #,##0.00', True), ([10.5, 20], "[$AED] #,##0.00", True),
+    ([10.5, 20], '#,##0.00" paid"', True), ([3, 4], '0 "days"', True), ([10, 20], None, True), (["=B2*2", 3], "[Red]#,##0", True),
+])
+def test_the_kits_total_adds_up_amounts_and_hours_but_no_dates(tmp_path, cells, fmt, added):
+    import datetime as dt
+    kit = _kit()
+    days = {"d": dt.date(2026, 12, 1), "t": dt.datetime(2026, 12, 1, 9, 30)}
+    b = kit.Book()
+    t = b.sheet("S", "List").table(["Name", "X", "Owed"], [[n, days.get(v, v), 5] for n, v in zip("ab", cells)], total="Total", formats={"X": fmt} if fmt else None)
+    last = [c.value for c in t.sheet.ws[t.last + 1]]
+    assert last[0] == "Total" and last[2].startswith("=SUM(C") and bool(last[1]) is added
+
+
+def test_a_formula_on_the_total_of_a_date_column_is_told(tmp_path):
+    import datetime as dt
+    b = _kit().Book()
+    t = b.sheet("S", "List").table(["Name", "Due", "Owed"], [["a", dt.date(2026, 12, 1), 5], ["b", dt.date(2026, 12, 2), 6]], total="Total")
+    b.sheet("T", "Sum").table(["What", "Value"], [["Owed", "=" + t.at("Owed", "Total")], ["Due", "=" + t.at("Due", "Total")], ["First", "=" + t.at("Due", 0)]])
+    assert b.save(tmp_path / "a.xlsx") == ['S: a formula reads the total of "Due", a column that has none']
