@@ -195,3 +195,18 @@ def test_a_bare_one_under_percentages_says_how_it_was_read():
     wb.save("b.xlsx")
     msg, bad, f, _ = edit({"op": "set_cell", "sheet": "M", "cell": "B2", "value": 1})
     assert not bad and "write it with the %" in msg, msg
+
+
+def test_a_quarter_under_a_year_of_its_own_is_named_with_the_year():
+    book(M=[["", 2025, 2025, 2025, 2025], ["", "Q1", "Q2", "Q3", "Q4"], ["Sales", 100, "=B3*1.05", "=C3*1.05", "=D3*1.05"]])
+    msg, bad, f, _ = edit(ROLL)
+    assert not bad and f["M", "F2"] == "Q1" and "M now ends with Q1 2026" in msg, msg
+
+
+@pytest.mark.parametrize("name, right", [("Q3", True), ("Q1", False), ("Q1 2026", True)])
+def test_a_quarter_without_its_year_is_taken_only_where_there_is_one(name, right):
+    book(M=[["", 2025, 2025, 2026, 2026], ["", "Q3", "Q4", "Q1", "Q2"], ["Sales", 100, 105, 110, 116]] if right else
+         [["", 2025, 2025, 2025, 2025, 2026], ["", "Q1", "Q2", "Q3", "Q4", "Q1"], ["Sales", 100, 105, 110, 116, 120]])
+    cell = "B3" if name == "Q3" else "D3"
+    msg, bad, f, _ = edit({"op": "roll_forward", "periods": 0, "actual": name, "actuals": [{"cell": cell, "value": 111}]})
+    assert bad is not right and f["M", cell] == (111 if right else 110), msg

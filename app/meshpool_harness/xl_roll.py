@@ -208,7 +208,10 @@ class Line:
     def shown(self, col: Col) -> str:
         c = self.cell(self.heads[0], col.pos)
         v = getattr(c, "value", None)
-        return _seen(c) if isinstance(v, (int, float)) and not isinstance(v, bool) else _shown(col, v)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return _seen(c)
+        text = _shown(col, v)
+        return f"{text} {col.at.year}" if col.at.kind == "cal" and col.at.year and not re.search(r"\d\d", text) else text      # Q1 under a year of its own
 
 
 _WORDS_IN_FORMAT = re.compile(r'"([^"]*)"|\\(.)|[0#?.,]+')
@@ -2750,6 +2753,9 @@ class _More:
             want = P.read(name)
             for ln in [*group, *pool]:
                 col = next((c for c in ln.cols if ln.shown(c).casefold() == str(name).strip().casefold()), None) or next((c for c in ln.cols if want is not None and c.at == want), None)
+                if col is None:                       # Q3, with the year in the row above: taken when there is one Q3 alone
+                    same = [c for c in ln.cols if str(getattr(ln.cell(ln.heads[0], c.pos), "value", None)).strip().casefold() == str(name).strip().casefold()]
+                    col = same[0] if len(same) == 1 else None
                 if col:
                     break
             if col is None:
