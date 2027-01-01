@@ -30,6 +30,10 @@ _SHORT = re.compile(r"(?<![^\W_])(?:[lLnN])?(\d{1,2})\s?([mMqQyY])(?:rs?|ths?|tr
 _TWELVE = re.compile(r"(?<![^\W_])[LTNltn]TM(?![^\W_])")
 # 28, '28, CY28, 28E: a year in two digits, when the timeline has that year
 _TWO = re.compile(r"(?<![\w.,/%\u2013-])(?:[CcFf][Yy]|['\u2018\u2019])?(\d\d)[AEFBPaefbp]?(?![\w%/\u2013-]|[.,]\d)")
+SO_FAR = re.compile(r"(?i)so far|to[ -]date|\b[yqm]td\b|cumul|\bbisher|aufgelaufen|kumul|à ce jour|a ce jour|hasta la fecha|ad oggi|حتى الآن|حتى الان|حتى تاريخه|منذ بداية")
+LATEST = re.compile(r"(?i)\b(?:latest|last|closing|ending|at the end|year[ -]end|end of|balance)\b|fin de|dernier|\bletzte|\bEnde\b|نهاية|آخر|اخر")
+_HALF = re.compile(r"(?i)half[ -]?year|halbjahr|semest|نصف (?:ال)?(?:سنة|سنوي|عام)|(?:النصف|نصف السنة)")
+_HALVES = re.compile(r"(?i)\b(?:(?P<a>[12])\.?\s?(?:halbjahr|half\b|h\b|semestre)|(?:h|semestre )(?P<b>[12])\b|(?P<c>first|second|premier|erstes|zweites|primer|segundo) (?:half|semestre|halbjahr)|النصف (?P<d>الأول|الاول|الثاني))")
 _BOTH = re.compile(r"(?<![\d./-])(\d\d)[AEFBPaefbp]?\s*[-/\u2013]\s*(\d\d)[AEFBPaefbp]?(?![\w./-])")
 
 
@@ -59,13 +63,19 @@ def lengths(text) -> list[tuple[int, int]]:
 def spans_named(text) -> set[int]:
     """The units a text names without a number: {12} for "Orders, year to date", {3} for "This quarter"."""
     ws = _words(text)
+    half = {6} if _HALF.search(str(text)) and not _HALVES.search(str(text)) and not any(n for n, u in lengths(text) if u == 12) else set()
     with_number = {k for k, w in enumerate(ws) for j in range(max(0, k - 3), k) if w in _UNIT and (ws[j] in _COUNT or ws[j].isdigit())}
-    return {_UNIT[w] for k, w in enumerate(ws) if w in _UNIT and k not in with_number} - {0}
+    return {_UNIT[w] for k, w in enumerate(ws) if w in _UNIT and k not in with_number and not (half and _UNIT[w] == 12)} - {0} | half
 
 
 def named(text) -> list:
     """The periods a text names, "Second quarter" among them."""
     out, ws = P.named_in(text), _words(text)
+    m = _HALVES.search(str(text))
+    if m and not any(w.kind == "cal" and w.span == 6 for w in out):                 # H2 so far, 2. Halbjahr 2027
+        years = [w.year for w in out if w.kind == "cal" and w.span == 12]
+        n = int(m["a"] or m["b"] or 0) or (1 if (m["c"] or m["d"]).casefold() in ("first", "premier", "erstes", "primer", "الأول", "الاول") else 2)
+        out = [w for w in out if w.kind != "cal" or w.span != 12] + [P.When("cal", 6, (years[0] * 12 if years else 0) + 6 * n)]
     if not any(w.kind == "cal" and w.end <= 12 for w in out):
         years = [w.year for w in out if w.kind == "cal" and w.span == 12]
         for a, b in zip(ws, ws[1:]):
@@ -92,7 +102,7 @@ def says(texts, n: int, span: int, unit_too: bool = True) -> str:
 
 def year_end(ln) -> int:
     """The month a year of this timeline ends with, 0 for December."""
-    return next((c.end % 12 for c in ln.cols if c.at.kind == "cal" and c.at.span == 12), 0)
+    return next((c.end % 12 for c in (*ln.cols, *ln.running) if c.at.kind == "cal" and c.at.span == 12), 0)
 
 
 def begins(ln, lines, same: list, k: int, actual) -> bool:

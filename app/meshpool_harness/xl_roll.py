@@ -882,6 +882,95 @@ def _plan(b: Book, ln: Line, goal: int) -> None:
 
 
 # ------------------------------------------------------------------------------------------------ what reads the last period
+_PLAIN_SUM = re.compile(r"=\+?(?:R|SUM\(R(?:[,;]R)*\))(?:\+(?:R|SUM\(R(?:[,;]R)*\)))*", re.I)
+
+
+def _adds_up(ps: list, ln_of: dict):
+    """(timeline, the last months of the periods it takes in, one after the other, the kinds of columns it reads) of a formula that only adds up figures of one
+    row, each period once, up to the last there is: =E2+F2, the closed quarter and the month after it, or =SUM(B2:D2)+SUM(F2:G2). Otherwise None."""
+    ln = next(iter(ln_of.values()), None)
+    if ln is None or len(ln_of) != len(ps) // 2 or any(x is not ln for x in ln_of.values()) or ln.kind != "cal" or ln.fine not in ln.plan or len(ln.offs) > 1 or ln.twins > 1:
+        return None
+    if not _PLAIN_SUM.fullmatch("".join("R" if isinstance(p, Ref) else re.sub(r"\s", "", p) for p in ps)):
+        return None
+    small, o, got, kinds = ln.fine[1], "row" if ln.axis == "col" else "col", [], set()
+    if len({e[1] for i in ln_of for e in ps[i].ends(o)}) != 1:
+        return None
+    for i in ln_of:
+        along = ps[i].ends(ln.axis)
+        cols = ln.between(along[0][1], along[-1][1])
+        if len(cols) != along[-1][1] - along[0][1] + 1:
+            return None
+        kinds |= {c.key for c in cols}
+        got += [m for c in cols for m in range(c.end - c.at.span + small, c.end + 1, small)]
+    got.sort()
+    return (ln, got, kinds) if got and got == list(range(got[0], ln.end + 1, small)) else None
+
+
+def _holds(ln: Line, line: int) -> str:
+    """What the totals of a row are: "sum" of their periods, as sales are, or "end", the figure of the last one, as cash is. "" where no formula shows it."""
+    for c in ln.cols:
+        ps = pieces(text, ln.title) if c.key != ln.fine and R._is_formula(text := _raw(getattr(ln.cell(line, c.pos), "value", None))) else []
+        over = [ln.between(p.ends(ln.axis)[0][1], p.ends(ln.axis)[-1][1]) for p in ps[1::2] if p.ends(ln.axis) and p.sheet.casefold() == ln.title.casefold()]
+        if not over or len(over) != len(ps) // 2 or not _PLAIN_SUM.fullmatch("".join("R" if isinstance(p, Ref) else re.sub(r"\s", "", p) for p in ps)):
+            continue
+        cols = [x for xs in over for x in xs]
+        if len(cols) == 1 and cols[0].end == c.end and cols[0].at.span < c.at.span:
+            return "end"
+        if sum(x.at.span for x in cols) == c.at.span and max(x.end for x in cols) == c.end:
+            return "sum"
+    return ""
+
+
+def _so_far_on(ps: list, ln_of: dict, texts: list, column: int | None):
+    """(what its references do, what to ask) of a plain sum up to the last period that the one rule for ranges can't see whole: it reads a closed quarter and the
+    months after it, or a total stands between its last month and the new one. None: that rule is enough."""
+    got = _adds_up(ps, ln_of)
+    if got is None:
+        return None
+    ln, ends, kinds = got
+    small, i, off = ln.fine[1], max(ln_of), S.year_end(ln)
+    fine, along = ln.of(ln.fine), ps[i].ends(ln.axis)
+    line, n, new = ps[i].ends("row" if ln.axis == "col" else "col")[0][1], len(ends) * small, ln.end + small
+    lone, whole = len(ln_of) == 1 and len(along) == 1, ends[0] == fine[0].end
+    spots = [p for k in ln_of for e in [ps[k].ends(ln.axis)] for p in range(e[0][1], e[-1][1] + 1)]
+    apart = len(kinds) > 1 or sorted(spots) != list(range(min(spots), max(spots) + 1)) or ln.last.key != ln.fine
+    if not apart and len(ln_of) == 1 and len(along) == 2 and along[0][1] < along[1][1] or _names_it(texts, ln, fine[-1]):
+        return None
+    units = {u for t in texts for u in S.spans_named(t) if u > small} | {ln.so_far[column] for _ in (1,) if column in ln.so_far}
+    begun = [u for u in (3, 6, 12) if u > small and (ends[0] - small - off) % u == 0]
+    by_name = False
+    for w in (w for t in texts for w in S.named(t) if w.kind == "cal" and w.span > small):
+        by = next((c.end - c.at.end for c in (*ln.running, *ln.cols) if c.at.span == w.span), 0)
+        end = w.end + by if w.end > 12 else w.end + by + 12 * -((w.end + by - ends[0]) // 12)            # "H2 so far": the one that holds its first month
+        by_name |= end >= new and end - w.span < ends[0] and (ends[0] == end - w.span + small or whole)
+    sure = by_name or any(u in units and (u in begun or whole) and n < u for u in (3, 6, 12))
+    if lone:
+        what, far, shown = _holds(ln, line), column in ln.so_far or any(S.SO_FAR.search(t) for t in texts), ln.shown(ln.hit(along[0][1])[0])
+        sure = sure or far and len(along) == 2 and bool(begun)
+        if not sure or not ln.is_last(along[0][1]) and ln.hit(along[0][1])[0] is not ln.of(next(iter(kinds)))[-1]:
+            return None
+        if not far and len(along) == 1 and (what == "end" or S.LATEST.search(" ".join(texts))):
+            return None
+        if what == "end" and len(along) == 1:
+            return {i: "fresh"}, ""
+        if what != "sum" and len(along) == 1 and (kinds != {ln.fine} or not far):
+            return {}, f"reads {shown} alone, and it isn't clear whether the new period is added to it or takes its place: change it by hand if it should go on"
+    act = {i: "end" if len(along) == 2 and along[1][1] == ln.last.pos and ln.last.key == ln.fine else "plus"}
+    if sure:
+        return act, ""
+    if not apart:
+        return None
+    says, first, last = S.says(texts, len(ends), small, False), ln.shown(next((c for c in fine if c.end == ends[0]), fine[0])), ln.shown(fine[-1])
+    if says or n in units or any(u == n for u in begun) and not whole:
+        return {}, f"adds up {len(ends)} periods up to {last}" + (f", as {says!r} says" if says else "") + ", and a total stands among them, so it still does and doesn't take the new one in: change it by hand if it should"
+    if whole:
+        return act, f"added up everything up to {last} and takes the new period in: take that out again if it should end there" if kinds == {ln.fine} and n in begun else ""
+    if begun:
+        return act, f"started with {first} and ended on the last period. It is taken for the total so far and takes the new period in: if it should have a fixed length, let it start one later"
+    return {}, f"adds up {len(ends)} periods up to {last}, and a total stands among them, so it doesn't take the new one in: change it by hand if it should"
+
+
 def _names_it(texts: list, ln: Line, col: Col) -> bool:
     """Words that name this period, or a longer one that ends with it: "Net 2027", "Sales 2025-2027", "Sales '27", "Q2 to date" over April to June."""
     nxt = ln.plan[col.key].end if col.key in ln.plan else col.end + 1
@@ -1049,6 +1138,8 @@ def reader(ps: list, texts: list, group: list, x=None) -> tuple[dict, bool, int,
     if any(ln.so_far and ps[i].ends(ln.axis) and ps[i].ends(ln.axis)[0][1] in ln.so_far for ln in group if id(ln) in here for i in range(1, len(ps), 2) if ps[i].sheet.casefold() == ln.title.casefold()):
         return {}, any(ln.is_last(ps[i].ends(ln.axis)[0][1]) for i, ln in ln_of.items()), 0, []    # the half year so far: the closed quarter and the one that runs
     looked = _looked_up(ps, ln_of)
+    if (own := _so_far_on(ps, ln_of, texts, next(iter(here.values()), None))) is not None:
+        return own[0], False, 0, [own[1]] if own[1] else []
     in_chain = {}
     for run in _chains(ps, ln_of):
         ln = ln_of[run[0]]
@@ -1080,8 +1171,15 @@ def reader(ps: list, texts: list, group: list, x=None) -> tuple[dict, bool, int,
             act, stays = "", True
         elif a == z and (len(along) == 1 or here.get(id(ln)) not in ln.so_far):
             act = "on" if ln.is_last(a) else ""
+            if not act and ln.hit(a) and ln.hit(a)[0] is ln.last and ln.kind == "cal" and ln.last.key != ln.fine and ln.fine in ln.plan and id(ln) not in here:
+                stays = stays or not any(ln.last.at.span in S.spans_named(t) for t in texts)                     # Cash now, and it reads the quarter that is closed
         else:
             act, ask = _range(ln, ps, i, a, z, texts, here.get(id(ln))) if ln.at_end(z) else ("", "")
+            inside = ln.between(a, z)
+            if not act and ln.hit(z) and ln.is_last(z) and ln.fine == ln.hit(z)[0].key and ln.kind == "cal" and not _names_it(texts, ln, ln.hit(z)[0]):
+                asks.append(f"ends with {ln.shown(ln.hit(z)[0])} and doesn't take the new period in, because a total stands between them: change it by hand if it should")
+            elif act == "end" and any(c.key not in {k.key for k in inside} or c.key != ln.fine for c in ln.plan.values()) and _twice(inside) and not ask:
+                ask = "runs over periods and their totals, and takes the new ones of both in: look whether anything is counted twice"
             if act == "end" and ln.hit(a):
                 n = ln.of(ln.hit(z)[0].key).index(ln.hit(z)[0]) + 1 - (ln.of(ln.hit(a)[0].key).index(ln.hit(a)[0])) if ln.hit(z)[0].key == ln.hit(a)[0].key else 0
         if act and _names_it(texts, ln, ln.hit(z)[0]):
@@ -1092,6 +1190,12 @@ def reader(ps: list, texts: list, group: list, x=None) -> tuple[dict, bool, int,
             do[i] = act
             if act == "on":
                 moved.add(id(ln))
+    for i, ln in ln_of.items():                       # =SUM(G2:I2)/F2: this year so far against the last full one, which it still is when this one is full, too
+        col = ln.hit(ps[i].ends(ln.axis)[0][1])
+        if do.get(i) == "on" and col and col[0].key != ln.fine and any(act in ("end", "add") and ln_of[k] is ln and (h := ln.hit(ps[k].ends(ln.axis)[0][1] if k not in in_chain else ps[min(in_chain)].ends(ln.axis)[0][1]))
+                                                                       and h[0].end - h[0].at.span == col[0].end for k, act in do.items()):
+            del do[i]
+            moved = {id(ln_of[k]) for k, act in do.items() if act == "on"}
     counts = _count_powers("".join(p if isinstance(p, str) else "A1" for p in ps))
     for i, ln in ln_of.items():                       # =D7/C7-1 is still the last one against the one before it
         along = ps[i].ends(ln.axis)
@@ -1117,6 +1221,9 @@ def reader(ps: list, texts: list, group: list, x=None) -> tuple[dict, bool, int,
             continue
         if ln.on(z, -1) is None and power:            # the first period stays the first
             continue
+        if a != z and len({c.key for c in ln.between(a, ln.on(z))}) > len({c.key for c in ln.between(a, z)}):
+            asks.append(f"still ends with {ln.shown(ln.hit(z)[0])} in one of its ranges, because a total stands behind it: change it by hand if that should go on, too")
+            continue
         do[i] = "on" if a == z or ln.on(a, -1) is not None else "next"
     long = {ps[k].ends(ln_of[k].axis)[1][1] - ps[k].ends(ln_of[k].axis)[0][1] for k, act in do.items() if act == "end" and k not in in_chain}
     for i, ln in ln_of.items():                       # D6:H6-C6:G6: each period less the one before it, as many of both
@@ -1124,6 +1231,11 @@ def reader(ps: list, texts: list, group: list, x=None) -> tuple[dict, bool, int,
         if i not in do and len(along) == 2 and along[1][1] - along[0][1] in long and ln.on(along[1][1]) is not None and ln.at_end(ln.on(along[1][1])):
             do[i] = "next"
     return do, stays, n, asks
+
+
+def _twice(cols: list) -> bool:
+    """A month and the quarter that holds it are among them."""
+    return any(a.end - a.at.span < b.end <= a.end for a in cols for b in cols if a.at.span > b.at.span)
 
 
 def _goes_along(ln: Line, col: Col, texts: list) -> bool:
@@ -1146,15 +1258,30 @@ def act_on(ps: list, do: dict, group: list) -> list:
         ref = out[i]
         ln = next(x for x in group if x.title.casefold() == ref.sheet.casefold() and any(x.hit(e[1]) or x.at_end(e[1]) for e in ref.ends(x.axis)) and x.plan)
         ends = ref.ends(ln.axis)
+        newest = ln.of(ln.fine)[-1].pos
         if what == "add":
             new = ref.copy()
             for e in new.ends(ln.axis):
                 e[1] = ln.on(e[1])
             extra[i] = [out[i - 1], new]
             continue
+        if what == "fresh":
+            ends[0][1] = newest
+            continue
+        if what == "plus":                            # =E2, the first quarter, and the month after it
+            new = ref.copy()
+            new.c, new.r = new.c[-1:], new.r[-1:]
+            new.ends(ln.axis)[0][1] = newest
+            out[-1] += "+"
+            out += [new, ""]
+            continue
         for k, e in enumerate(ends):
-            if what == "on" or k == len(ends) - 1:
-                e[1] = ln.on(e[1]) if what in ("on", "next") else ln.last.pos + (e[1] - (ln.hit(e[1]) or [Col(e[1], None, 0)])[0].pos)
+            if what in ("on", "next") and (what == "on" or k == len(ends) - 1):
+                e[1] = ln.on(e[1])
+            elif k == len(ends) - 1:                  # a range of months ends on the new month, not on the quarter that it completes; one that holds both takes both in
+                hit, inside = ln.hit(e[1]), ln.between(ends[0][1], e[1])
+                to = ln.last if hit is None or _twice(inside) else ln.of(hit[0].key if {c.key for c in inside} == {hit[0].key} else ln.fine)[-1]
+                e[1] = to.pos + (hit[1] if hit else 0)
     for i in sorted(extra, reverse=True):
         out[i + 1:i + 1] = extra[i]
     return out
@@ -1274,6 +1401,7 @@ class Roll:
         self.titled: dict = {}                        # the words over a block that name the old end -> (what they say, sheet, the new end)
         self.ended: list = []                         # cells that went on to the new end: what only the last period has
         self.asked_of: set = set()                    # what was put to the person already
+        self.waiting: list = []                       # and what still has to be, when the cells stand where they will
         self.names: dict = {}
         self.grown: set = set()                       # the powers the last period had, 1.1^3, which are one more in the new one
         self.rows: list = []                          # the rows put in because each period has one
@@ -1335,7 +1463,7 @@ class Roll:
             else:
                 texts = _context(b, x, home[0] if home else None, group)
                 do, stays, n, asks = reader(ps, texts, group, x)
-                self._ask(f"{self.say(cell, b.name(x))}", asks)
+                self._ask((cell, b.name(x)), asks)
                 if home is None:
                     rest.append((x, cell, ps, texts, do, stays))
                     self._titled(x, ps, do, group)
@@ -1359,11 +1487,17 @@ class Roll:
             gap = 0 if own else gap + 1
             up -= 1
 
-    def _ask(self, what: str, asks: list) -> None:
+    def _ask(self, what, asks: list) -> None:
+        """what: a name or a chart in words, or (cell, what it is called), which is named where it stands once the new periods are in."""
+        key = what if isinstance(what, str) else id(what[0])
         for t in dict.fromkeys(asks):
-            if what not in self.asked_of:             # once, however many periods go in
-                self.asked_of.add(what)
-                self.told.append(f"{what} {t}")
+            if (key, *t.split()[:2]) not in self.asked_of:           # once, however many periods go in
+                self.asked_of.add((key, *t.split()[:2]))
+                self.waiting.append((what, t))
+
+    def _asked(self) -> None:
+        self.told += [f"{what if isinstance(what, str) else self.say(*what)} {t}" for what, t in self.waiting]
+        self.waiting.clear()
 
     def _beside_it(self, rest: list, out: list, group: list) -> list:
         """What the end is compared with goes along with it, in a cell of its own as in one formula: the month three months before the latest, the three months before
@@ -1374,6 +1508,7 @@ class Roll:
             if id(v[1]) in listed and v[4]:
                 out[:] = [o for o in out if o[0] is not v[1]] + [(v[1], {}, True, 0, self.b.name(v[0]), False)]
         rest = [v for v in rest if id(v[1]) not in listed]
+        self._last_full(rest, out, group)
         slides, begun, ends = set(), set(), {}
         for x, _, ps, _, do, _ in rest:
             for i, act in do.items():
@@ -1420,6 +1555,30 @@ class Roll:
                 was[k][1].update(v[1])
         return out + [v for k, v in more.items() if k not in was]
 
+    def _last_full(self, rest: list, out: list, group: list) -> None:
+        """The last full year, in a cell of its own, stays what it is where a result sets it against the year so far, though that is full now, too."""
+        begun = {}
+        for x, _, ps, _, do, _ in rest:
+            ln = next((_finds(ps[i], group) for i, act in do.items() if act in ("end", "add", "plus")), None)
+            first = min((c.end - c.at.span for p in ps[1::2] if ln is not None and _finds(p, group) is ln for c in ln.between(p.ends(ln.axis)[0][1], p.ends(ln.axis)[-1][1])), default=None)
+            if first is not None:
+                begun[x.key] = id(ln), first
+        for x, cell, ps, _, do, _ in rest:
+            ln = _finds(ps[1], group) if len(ps) == 3 and do.get(1) == "on" else None
+            col = ln.hit(ps[1].ends(ln.axis)[0][1]) if ln is not None else None
+            if col and col[0].key != ln.fine and len(ps[1].ends(ln.axis)) == 1 and any(begun.get(w.key) == (id(ln), col[0].end) for y in self._users(x.key) for r in self.b.reads(y) for w in self._behind(r)):
+                do.clear()
+                out[:] = [o for o in out if o[0] is not cell]
+                self._ask((cell, self.b.name(x)), [f"still reads {ln.shown(col[0])}, because a result sets it against the periods after it"])
+
+    def _behind(self, x) -> list:
+        """A cell and those it only points on to."""
+        out = [x]
+        while x is not None and x.link is not None and len(out) < 5:
+            x = self.b.cells.get(x.link[1:4])
+            out += [x] if x is not None else []
+        return out
+
     def _single(self, x, cell, ps: list, texts: list, gaps: dict, ends: dict, group: list, new: dict) -> None:
         """A cell that reads one period before the end: whether it goes along (then `new` says so), or is named as still reading it."""
         ln, col, gap, year, span = next(iter(gaps.values()))
@@ -1428,7 +1587,7 @@ class Roll:
         go = bool(S.says(texts, gap, span))
         if not go and not _goes_along(ln, col, texts):
             if gap in (1, year) and ends and any(self._shape(ps, group) == self._shape(pieces(self.b.cells[k].f, k[0]), group) for k in ends) and gap < len(ln.of(col.key)) - 1:
-                self._ask(self.say(cell, self.b.name(x)), [f"still reads {ln.shown(col)}: point it on if it should stand for the period before the end"])
+                self._ask((cell, self.b.name(x)), [f"still reads {ln.shown(col)}: point it on if it should stand for the period before the end"])
             return
         if not go and gap in (1, year):               # built like the one that stands for the end
             go = any(self._shape(ps, group) == self._shape(pieces(self.b.cells[k].f, k[0]), group) for k in ends)
@@ -1439,7 +1598,7 @@ class Roll:
         if go:
             new.update(dict.fromkeys(gaps, "on"))
         elif ends:
-            self._ask(self.say(cell, self.b.name(x)), [f"still reads {ln.shown(col)}, {gap} before the last period there was: point it on if it goes with the end"])
+            self._ask((cell, self.b.name(x)), [f"still reads {ln.shown(col)}, {gap} before the last period there was: point it on if it goes with the end"])
 
     def _finds_end(self, w, ln: Line, ref: Ref, group: list) -> bool:
         """A cell outside the periods that looks the last one up, =INDEX(P!D2:D16,MATCH(B5,P!A2:A16,0)): it shows that row's figure of the last period."""
@@ -1585,6 +1744,7 @@ class Roll:
         charts = self._chart_plans(active)
         for ln in active:
             self.place(ln, self.lines)
+        self._asked()
         for ln in active:
             olds[id(ln)] = (max(c.pos for c in ln.cols if c not in ln.plan.values()) + ln.offs[-1], olds[id(ln)][1])
         for cell, do, stays, n, name, tied in found:
@@ -1871,6 +2031,9 @@ class Roll:
                 for i in range(1, len(ps), 2):
                     ln = _finds(ps[i], active)
                     along = ps[i].ends(ln.axis) if ln is not None else []
+                    h = ln.hit(along[1][1]) if len(along) == 2 else None
+                    if h and along[0][1] < along[1][1] and ln.kind == "cal" and h[0].key == ln.fine and ln.is_last(along[1][1]) and h[0] is not ln.last and not (title and _names_it([title], ln, h[0])):
+                        self._ask(f"the chart {title!r} on {ws.title}" if title else f"a chart on {ws.title}", [f"ends with {ln.shown(h[0])} and doesn't show the new period, because a total stands between them"])
                     if len(along) == 2 and along[0][1] < along[1][1] and ln.at_end(along[1][1]):
                         plans.append((ref, i, (id(ln), along[0][1], along[1][1])))
                         over = ps[i].ends("row" if ln.axis == "col" else "col")
