@@ -736,6 +736,25 @@ def stage_mac(dmg: Path, v: dict, bundle: Path, work: Path) -> dict:
     return {"staged": str(staged), "stage_root": str(stage_root), "needs_admin": needs_admin, "bundle": str(bundle)}
 
 
+# The start check: the app's own Python runs the terminal and the window's server once, without a window and with an empty
+# data folder. Before the download counts as ready, and once more in the app's place after an install at quit.
+_CHECK_OK = "__MESHPOOL_PROBE_OK__"
+_CHECK_CODE = ('import sys; sys.path.insert(0, sys.argv[1]); '
+               'import meshpool_harness.cli, meshpool_harness.ui.server, meshpool_harness.ui.desktop; '
+               'rc = meshpool_harness.cli.main(["--version"]); rc and sys.exit(rc); '
+               f'rc = meshpool_harness.cli.main(["app"]); rc and sys.exit(rc); print("{_CHECK_OK}")')
+_CHECK_UNSET = ("PYTHONPATH", "MESHPOOL_CONFIG", "MH_RUNS_DIR", "MESHPOOL_RESTART_WAIT", "MESHPOOL_RESTARTED")
+_CHECK_ENV = {"MESHPOOL_START_CHECK": "1", "MESHPOOL_NO_UPDATE": "1", "MESHPOOL_PROXY_AUTODETECT": "0", "MH_OTEL": "0",
+              "MH_CRASH_REPORTS": "0", "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+
+
+def _mac_program(app: Path) -> str:
+    try:
+        return _plist(app).get("CFBundleExecutable") or "Meshpool"
+    except (OSError, ValueError):
+        return "Meshpool"
+
+
 def _check_mac_stage(staged: Path) -> None:
     from meshpool_harness import proctree
 
@@ -747,25 +766,20 @@ def _check_mac_stage(staged: Path) -> None:
         return
     with tmp as home:
         env = dict(os.environ)
-        for key in ("PYTHONPATH", "MESHPOOL_CONFIG", "MH_RUNS_DIR", "MESHPOOL_RESTART_WAIT", "MESHPOOL_RESTARTED"):
+        for key in _CHECK_UNSET:
             env.pop(key, None)
-        env.update(MESHPOOL_HOME=home, MESHPOOL_START_CHECK="1", MESHPOOL_NO_UPDATE="1", MESHPOOL_PROXY_AUTODETECT="0",
-                   MH_OTEL="0", MH_CRASH_REPORTS="0", PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1")
-        code = ('import sys; sys.path.insert(0, sys.argv[1]); '
-                'import meshpool_harness.cli, meshpool_harness.ui.server, meshpool_harness.ui.desktop; '
-                'rc = meshpool_harness.cli.main(["--version"]); rc and sys.exit(rc); '
-                'rc = meshpool_harness.cli.main(["app"]); rc and sys.exit(rc); print("__MESHPOOL_PROBE_OK__")')
+        env.update(_CHECK_ENV, MESHPOOL_HOME=home)
         error = "The new meshpool could not start, so it was not installed. Try again or download it from the release page."
         try:
             exe = _plist(staged).get("CFBundleExecutable") or "Meshpool"
-            cmd = [str(staged / "Contents" / "MacOS" / exe), "-P", "-c", code, str(staged / "Contents" / "Resources" / "app")]
+            cmd = [str(staged / "Contents" / "MacOS" / exe), "-P", "-c", _CHECK_CODE, str(staged / "Contents" / "Resources" / "app")]
             res = proctree.run(cmd, timeout=60, env=env, stdin=subprocess.DEVNULL,
                                capture_output=True, text=True, encoding="utf-8", errors="replace")
         except subprocess.TimeoutExpired as exc:
             raise UpdateError("The new meshpool took too long to start. The update will be tried again.") from exc
         except (OSError, ValueError) as exc:
             raise UpdateError(error) from exc
-        if res.returncode or "__MESHPOOL_PROBE_OK__" not in res.stdout.splitlines():
+        if res.returncode or _CHECK_OK not in res.stdout.splitlines():
             detail = res.stderr.strip() or res.stdout.strip() or f"exit {res.returncode}"
             U._log_check(f"the new app failed the start-up check: {detail[-400:]}")
             raise UpdateError(error)
@@ -773,13 +787,13 @@ def _check_mac_stage(staged: Path) -> None:
 
 def mac_helper_script(pid: int, old_app: str, new_app: str, stage_root: str, backup: str, log: str, result: str,
                       needs_admin: bool, started: str = "", reopen: bool = True, version: str = "",
-                      helper_pid: str = "", sha256: str = "") -> str:
+                      helper_pid: str = "", sha256: str = "", program: str = "Meshpool") -> str:
     """The bash script that finishes a Mac update after the app quits. Every value is shell-quoted. Nothing in the
     script is run as root except the few mv/rm commands passed inline to osascript when the app's folder is
     protected, so a script a user process could rewrite never runs with privileges."""
     if not helper_pid and started:
         helper_pid = str(Path(started).parent / "helper.pid")
-    for s in (old_app, new_app, stage_root, backup, log, result, started, version, helper_pid):
+    for s in (old_app, new_app, stage_root, backup, log, result, started, version, helper_pid, program):
         if "\n" in s or "\r" in s:
             raise UpdateError("A folder name has a line break in it, so the update cannot be installed.")
     try:
@@ -797,6 +811,7 @@ def mac_helper_script(pid: int, old_app: str, new_app: str, stage_root: str, bac
                if old_real_prefix != old_prefix else esc_ere(old_prefix))
     lock_file = str(Path(old_app).parent / ".meshpool.installing")
     q = shlex.quote
+    check_env = " ".join([*(f"-u {k}" for k in _CHECK_UNSET), *(f"{k}={q(v)}" for k, v in _CHECK_ENV.items())])
     return f"""#!/bin/bash
 # Wait for meshpool to quit, swap the app, and open it when asked.
 PID={int(pid)}
@@ -929,6 +944,32 @@ rollback_failed_msg() {{
     printf '%s' "The new meshpool did not start, and the old one could not be put back. Download meshpool again from the release page."
   fi
 }}
+# Does the app in its place start? 0 yes, 1 no, 2 nobody can say (no room for its data folder, or not done in 3 minutes:
+# macOS looks through a new app before its first start). Nothing of the person's own data is touched.
+starts() {{
+  local home pid rc n=0
+  home=$(mktemp -d "${{TMPDIR:-/tmp}}/meshpool-check.XXXXXX" 2>/dev/null) || return 2
+  env {check_env} MESHPOOL_HOME="$home/data" \
+    "$OLD/Contents/MacOS/"{q(program)} -P -c {q(_CHECK_CODE)} "$OLD/Contents/Resources/app" < /dev/null > "$home/out" 2> "$home/err" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    n=$((n + 1))
+    if [ "$n" -gt 360 ]; then
+      pkill -P "$pid" 2>/dev/null || true
+      kill -9 "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      rm -rf "$home"
+      return 2
+    fi
+    sleep 0.5
+  done
+  rc=0; wait "$pid" 2>/dev/null || rc=$?
+  if [ "$rc" = 0 ] && grep -qx {q(_CHECK_OK)} "$home/out"; then rm -rf "$home"; return 0; fi
+  say "start check: exit $rc: $(tail -c 400 "$home/err" 2>/dev/null)"
+  printf x 2>/dev/null > "$home/room" && rc=1 || rc=2         # a full disk says nothing about the app
+  rm -rf "$home"
+  return "$rc"
+}}
 say "waiting for meshpool (pid $PID) to quit"
 n=0
 while kill -0 "$PID" 2>/dev/null; do
@@ -975,8 +1016,22 @@ fi
 if /usr/bin/xattr -p com.apple.quarantine "$OLD" >/dev/null 2>&1; then run "/usr/bin/xattr -dr com.apple.quarantine $Q_OLD"; fi
 
 if [ "$REOPEN" != 1 ]; then
-  if [ -d "$BAK" ]; then say "swapped on quit; keeping the old copy until the next start"; else say "swapped on quit"; fi
+  # Nobody waits for a window now, so the app is not opened. All the same it has to start in its place.
   rm -rf "$STAGE"
+  rc=0; starts || rc=$?
+  # somebody opened the new app meanwhile: it is not taken away while it runs, or once it ran and removed the old copy
+  if [ "$rc" = 1 ] && {{ [ ! -d "$BAK" ] || [ -n "$(pgrep -f "$OLD_PAT" 2>/dev/null || true)" ]; }}; then rc=3; fi
+  if [ "$rc" = 1 ]; then
+    say "new app does not start; rolling back to the old one"
+    if rollback_files; then
+      finish false "The new meshpool did not start, so the old one was put back." rolled_back
+    else
+      say "rollback failed; kept copy at $BAK"
+      finish false "$(rollback_failed_msg)"
+    fi
+    exit 6
+  fi
+  say "swapped on quit (start check $rc); keeping the old copy until the next start"
   finish true "meshpool was updated."
   exit 0
 fi
@@ -1409,7 +1464,7 @@ def launch_helper(st: dict, reopen: bool | None = None) -> dict:
                                      str(bundle.with_name(bundle.name + ".previous")), str(log), str(result),
                                      bool(st.get("needs_admin")), started=str(started_path()), reopen=reopen,
                                      version=(st.get("tag") or "").lstrip("v"), helper_pid=str(helper_pid_path()),
-                                     sha256=st.get("sha256") or "")
+                                     sha256=st.get("sha256") or "", program=_mac_program(staged))
         except UpdateError as e:
             return {"ok": False, "error": str(e)}
         script = d / "apply-mac.sh"

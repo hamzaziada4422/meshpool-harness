@@ -184,7 +184,7 @@ def test_quit_update_swaps_after_headless_start_check_passes(monkeypatch, tmp_pa
     assert not opened.exists()
     assert (old / "v").read_text(encoding="utf-8") == "new"
     assert (apps / "Meshpool.app.previous").is_dir()
-    assert calls.read_text(encoding="utf-8") == "check\n"
+    assert calls.read_text(encoding="utf-8") == "check\n" * 2            # after the download, and in its place
     assert json.loads((AU.udir() / "result.json").read_text(encoding="utf-8"))["ok"] is True
 
 

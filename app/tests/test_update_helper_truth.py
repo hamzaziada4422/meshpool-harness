@@ -321,9 +321,80 @@ _OSASCRIPT_APPROVE_THEN_CANCEL = (
 )
 
 
+_STARTS = 'echo "__MESHPOOL_PROBE_OK__"'
+# what passes in the folder it waits in and not in the app's place, as a file macOS refuses there would
+_FAILS_IN_PLACE = 'case "$0" in */.Meshpool-update-*) echo "__MESHPOOL_PROBE_OK__" ;; *) echo "no library" >&2; exit 1 ;; esac'
+
+
+def _quit(monkeypatch, tmp_path, exe_body, pgrep_body="exit 1", **setup):
+    """The app was quit with an update ready; its helper ran. What the folder and the next start hold after that."""
+    apps, old, launched = _setup_mac(monkeypatch, tmp_path, exe_body=exe_body, **setup)
+    sha = AU._ST["sha256"]
+    AU.on_quit()
+    assert len(launched) == 1
+    opened = tmp_path / "opened"
+    stubs = _make_stubs(tmp_path, open_body=f'touch "{opened}"', pgrep_body=pgrep_body)
+    r = _run_helper(Path(launched[0][-1]), stubs, {})
+    assert not opened.exists()                                        # somebody who quits gets no window
+    res = json.loads((AU.udir() / "result.json").read_text(encoding="utf-8"))
+    return r, apps, old, res, sha, launched
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
+@pytest.mark.parametrize("exe_body", [_FAILS_IN_PLACE, "exit 1", "exit 0", 'echo "__MESHPOOL_PROBE_OK__"; exit 3', None])
+def test_an_update_at_quit_that_does_not_start_in_its_place_is_taken_back(monkeypatch, tmp_path, exe_body):
+    r, apps, old, res, sha, launched = _quit(monkeypatch, tmp_path, exe_body)
+    assert r.returncode == 6
+    assert (old / "v").read_text(encoding="utf-8") == "old"
+    assert sorted(p.name for p in apps.iterdir()) == ["Meshpool.app"]
+    assert res == {"ok": False, "message": "The new meshpool did not start, so the old one was put back.", "rolled_back": True, "sha256": sha}
+
+    AU._ST.clear()                                                    # the next start, of the old app
+    AU._CFG.pop("loaded_for", None)
+    AU._load()
+    assert AU._ST["state"] == "failed" and "put back" in AU._ST["error"]
+    AU.on_quit()
+    assert len(launched) == 1                                         # the same one is not put in again by quitting
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
+def test_the_check_at_quit_uses_a_data_folder_of_its_own(monkeypatch, tmp_path):
+    seen = tmp_path / "seen"
+    monkeypatch.setenv("SEEN", str(seen))
+    monkeypatch.setenv("MESHPOOL_CONFIG", "mine")
+    body = 'echo "$MESHPOOL_HOME|$MESHPOOL_START_CHECK|$MESHPOOL_NO_UPDATE|${MESHPOOL_CONFIG-none}" > "$SEEN"; ' + _STARTS
+    r, _, old, res, _, _ = _quit(monkeypatch, tmp_path, body)
+    assert r.returncode == 0 and res["ok"] is True and (old / "v").read_text(encoding="utf-8") == "new"
+    home, rest = seen.read_text(encoding="utf-8").strip().split("|", 1)
+    assert rest == "1|1|none" and home and home != os.environ["MESHPOOL_HOME"]
+    assert not Path(home).parent.exists()                             # and nothing of it stays
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
+def test_a_new_app_that_somebody_opened_meanwhile_is_not_taken_away(monkeypatch, tmp_path):
+    r, apps, old, res, _, _ = _quit(monkeypatch, tmp_path, "exit 1", pgrep_body="echo 4242")
+    assert r.returncode == 0 and res["ok"] is True
+    assert (old / "v").read_text(encoding="utf-8") == "new"
+    assert (apps / "Meshpool.app.previous" / "v").read_text(encoding="utf-8") == "old"
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
+def test_an_update_at_quit_that_cannot_be_taken_back_says_where_the_old_app_is(monkeypatch, tmp_path):
+    apps, old, launched = _setup_mac(monkeypatch, tmp_path, needs_admin=True, exe_body="exit 1")
+    AU.on_quit()
+    calls = tmp_path / "osa_calls"
+    stubs = _make_stubs(tmp_path, pgrep_body="exit 1", osascript_body=_OSASCRIPT_APPROVE_THEN_CANCEL)
+    r = _run_helper(Path(launched[0][-1]), stubs, {"OSA_CALLS": str(calls), "PY": sys.executable})
+    assert r.returncode == 6
+    bak = apps / "Meshpool.app.previous"
+    assert (bak / "v").read_text(encoding="utf-8") == "old"
+    res = json.loads((AU.udir() / "result.json").read_text(encoding="utf-8"))
+    assert res["ok"] is False and str(bak) in res["message"] and not res.get("rolled_back")
+
+
 @pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
 def test_mac_quit_swap_uses_one_admin_prompt_and_keeps_backup(monkeypatch, tmp_path):
-    apps, old, launched = _setup_mac(monkeypatch, tmp_path, needs_admin=True, exe_body="exit 1")
+    apps, old, launched = _setup_mac(monkeypatch, tmp_path, needs_admin=True, exe_body=_STARTS)
     AU.on_quit()
     assert len(launched) == 1
     bak = apps / "Meshpool.app.previous"
