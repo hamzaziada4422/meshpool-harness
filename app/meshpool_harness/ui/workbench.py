@@ -1073,7 +1073,9 @@ def term_stop_all() -> None:
 # ======================================== usage ===================================================================
 _LEGACY_MODEL = "unknown (before usage tracking)"
 _BUCKET_KEYS = ("in", "cached", "out", "calls", "cost", "unpriced_calls", "unreported_calls", "cache_write", "reasoning",
-                "saved", "list_calls", "failed_calls")
+                "saved", "list_calls", "failed_calls",
+                # what usage.basis_lines says about the amount: estimated calls, a cache price not known, peak prices
+                "est_calls", "est_cost", "unpublished_cache_calls", "peak_calls")
 
 
 def usage(since: float = 0) -> dict:

@@ -96,6 +96,16 @@ def test_the_agents_own_spelling_of_the_model_is_not_shown(buddy, now, shown):
     assert a.current_model() == "default"
 
 
+def test_the_total_says_which_calls_were_estimated(home):  # noqa: F811
+    from meshpool_harness.ui import workbench as W
+    U.record("deepseek-v4.1-flash", None, base="https://api.deepseek.com", source="external:buddy", request_chars=400, reply_chars=80)
+    U.flush()
+    t = W.usage()["total"]
+    assert t["est_calls"] == 1 and t["est_cost"] == pytest.approx(t["cost"]) and t["cost"] > 0
+    assert "1 call" in " ".join(U.basis_lines(t)) and "estimate" in " ".join(U.basis_lines(t))
+    assert {"unpublished_cache_calls", "peak_calls"} <= set(t)
+
+
 def test_an_agent_that_ends_says_its_last_words_and_where_its_log_is(buddy, monkeypatch):
     from meshpool_harness import config as C
     secret = "sk-test-not-real-0123456789abcdef"
