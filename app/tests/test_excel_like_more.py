@@ -263,12 +263,12 @@ def test_every_kind_of_switch(tmp_path, switch):
 @pytest.mark.parametrize(("live", "now", "listed", "picks"), [("=OFFSET($C{r},0,$B$1-1)", 1, '"1,2"', NUMBERS), ('=CHOOSE(MATCH($B$1,{{"Base","High"}},0),C{r},D{r})', "Base", '"Base,High"', NAMES)],
                          ids=["offset", "names typed in the match"])
 def test_switches_the_small_calculator_leaves_to_libreoffice(live, now, listed, picks):
-    from meshpool_harness import xl_like, xl_roll
+    from meshpool_harness import xl_like, xl_values
     wb = pick(side(live, now), listed)
     xl_like.add(wb, {"like": "High", "name": "Low", "inputs": [{"sheet": "Inputs", "cell": "D3", "value": .01}, {"sheet": "Inputs", "cell": "D4", "value": .2}]})
     for case, says in picks.items():
         wb["Inputs"]["B1"] = says
-        got, left = xl_roll.worked_out(wb)
+        got, left = xl_values.worked_out(wb)
         assert not left and near(got["Model", 3, 3], 100 * (1 + G[case][0]) * G[case][1]), case
 
 

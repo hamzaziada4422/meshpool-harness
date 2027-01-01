@@ -3826,7 +3826,6 @@ def _xlsx_changes(path, ops: list) -> tuple[list, list]:
               "number_format": "set_format", "set_number_format": "set_format", "format_cells": "set_format",
               **{k: "insert_columns" for k in ("insert_column", "add_column", "add_columns", "insert_cols", "insert_col")},
               **{k: "delete_columns" for k in ("delete_column", "remove_column", "remove_columns", "delete_cols", "delete_col")},
-              **{k: "roll_forward" for k in ("roll", "roll_model", "add_period", "add_periods")},
               **{k: "add_like" for k in ("add_another", "add_scenario", "add_case", "add_segment", "add_facility", "add_product", "add_product_line")}}.get(op, op)
         sheet = o.get("sheet")
         try:
@@ -3856,17 +3855,6 @@ def _xlsx_changes(path, ops: list) -> tuple[list, list]:
                 c, last = get_column_letter(at), get_column_letter(min(at + n - 1, 16384))
                 parts.append((f"insert a column before column {c}" if n == 1 else f"insert {n} columns before column {c}") if op == "insert_columns"
                              else f"delete column {c}" if n == 1 else f"delete columns {c} to {last}")
-            elif op == "roll_forward":
-                n = next((int(o[k]) for k in ("periods", "count", "amount") if o.get(k) is not None), 1)
-                if o.get("to"):
-                    parts.append(f"roll the model forward to {str(o['to'])[:30]}")
-                elif n:
-                    parts.append("roll the model forward by one period" if n == 1 else f"roll the model forward by {n} periods")
-                if o.get("actual") or o.get("actuals"):
-                    parts.append(f"put in the actual figures of {str(o['actual'])[:30]}" if o.get("actual") else "put in actual figures")
-                for it in o.get("actuals") or []:
-                    if isinstance(it, dict) and it.get("cell"):
-                        cells.append((it.get("sheet") or sheet, str(it["cell"]), it.get("value")))
             elif op == "add_like":
                 given = [_cell_text(it.get("value")) for it in o.get("inputs") or [] if isinstance(it, dict)]
                 parts.append(f"add {_q(o.get('name'))} like {_q(o.get('like'))} everywhere it belongs"

@@ -241,3 +241,29 @@ def date_on(v, months: int = 0, days: int = 0):
     k = v.year * 12 + v.month - 1 + months
     y, m = k // 12, k % 12 + 1
     return v.replace(year=y, month=m, day=_last(y, m) if v.day == _last(v.year, v.month) else min(v.day, _last(y, m)))
+
+
+def _alike(a: str, z: str) -> bool:
+    """Two names that differ only in their numbers."""
+    return bool(a and z) and re.sub(r"\d+", "0", a) == re.sub(r"\d+", "0", z)
+
+
+def next_name(a, z) -> str | None:
+    """What comes after two names in a list: Growth 2026, Growth 2027, then Growth 2028. None where they aren't one after the other."""
+    if not isinstance(a, str) or not isinstance(z, str) or a == z:
+        return None
+    x, y = named_in(a), named_in(z)
+    if len(x) == len(y) == 1 and x[0].kind == y[0].kind == "cal" and x[0].span == y[0].span == y[0].end - x[0].end:
+        new = text_on(z, y[0], y[0]._replace(end=2 * y[0].end - x[0].end), [a])
+        if new and text_on(a, x[0], y[0], [z]) == z:
+            return new
+    if not _alike(a, z):
+        return None
+    m, n = list(re.finditer(r"\d+", a)), list(re.finditer(r"\d+", z))
+    out, at = [], 0
+    for i, k in zip(m, n):
+        if int(k[0]) - int(i[0]) not in (0, 1):
+            return None
+        out += [z[at:k.start()], _digits(2 * int(k[0]) - int(i[0]), k[0])]
+        at = k.end()
+    return "".join(out) + z[at:]

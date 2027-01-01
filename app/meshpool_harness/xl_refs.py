@@ -119,6 +119,41 @@ def refs(text: str):
                m.group(0))
 
 
+class Ref:
+    """One reference of a formula: a cell, a range, whole columns or whole rows."""
+    __slots__ = ("c", "pre", "r", "sheet")
+
+    def __init__(self, m, host):
+        self.pre, self.sheet = m.group("sheet") or "", _sheet_of(m) or host or ""
+        self.c, self.r = [], []                       # [[$ or "", number], ...]: one for a cell, two for a range, none for whole rows (columns)
+        if m.group("cols"):
+            self.c = [["$" * ("$" in x), _number(x)] for x in m.group("cols").split(":")]
+        elif m.group("w1"):
+            self.r = [[m.group("b1"), int(m.group("w1"))], [m.group("b2"), int(m.group("w2"))]]
+        else:
+            for c, a, r in (("c1", "a1", "r1"), ("c2", "a2", "r2")):
+                if m.group(r):
+                    self.c.append(["$" * m.group(c).startswith("$"), _number(m.group(c))])
+                    self.r.append([m.group(a), int(m.group(r))])
+
+    def ends(self, axis: str) -> list:
+        return self.c if axis == "col" else self.r
+
+    def copy(self) -> Ref:
+        new = object.__new__(Ref)
+        new.pre, new.sheet, new.c, new.r = self.pre, self.sheet, [list(x) for x in self.c], [list(x) for x in self.r]
+        return new
+
+    def __str__(self) -> str:
+        n = max(len(self.c), len(self.r))
+        return self.pre + ":".join((f"{self.c[k][0]}{name_of('col', self.c[k][1])}" if self.c else "") + (f"{self.r[k][0]}{self.r[k][1]}" if self.r else "") for k in range(n))
+
+
+def _raw(v):
+    """The formula or the value of a cell, an array formula as its text."""
+    return getattr(v, "text", v)
+
+
 class Map:
     """Where each row or column goes: n of them added before `at`, or -n taken out from it."""
 

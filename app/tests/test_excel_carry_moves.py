@@ -246,10 +246,14 @@ def test_a_sheet_moved_and_renamed_in_any_order(tmp_path):
 
 # ---------------------------------------------------------------- ranges that take the new line in
 def test_a_small_chart_takes_the_new_period_in(tmp_path):
-    from meshpool_harness import xl_roll
+    from openpyxl.formula.translate import Translator
     p, out = make("rich", tmp_path), tmp_path / "out.xlsx"
     wb, _ = XE.open_book(p)
-    xl_roll.roll(wb, {"op": "roll_forward"})
+    ws = wb["Model"]
+    XR.shift(wb, ws, "col", 5, 1)
+    for c in [c for c in ws["D"] if c.value is not None]:
+        ws[f"E{c.row}"] = Translator(c.value, c.coordinate).translate_formula(f"E{c.row}") if str(c.value).startswith("=") else 2028 if c.row == 1 else c.value
+    XR.grow_ranges(wb, ws, 4, {2}, (1, 9), range(2, 6), axis="col")
     got = XC.save(p.read_bytes(), wb, out)
     assert got.ok, got.why
     s = parts(out)[sheet_part(out, "Model")].decode()

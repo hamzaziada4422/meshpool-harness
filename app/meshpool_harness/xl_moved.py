@@ -410,7 +410,7 @@ def asked(operations: list, titles: list, active: str) -> list:
             sheet = sheet.strip().strip("'").replace("''", "'")
         got = next(iter(XR.refs(ref.replace("$", "").strip().upper())), None)
         if got is None or sheet not in titles:
-            out.append((sheet, False if o.get("op") in ("add_like", "roll_forward") else None))           # False: a step that puts in cells of its own
+            out.append((sheet, False if o.get("op") == "add_like" else None))           # False: a step that puts in cells of its own
             continue
         _, c1, r1, c2, r2, _ = got
         r1, c1, r2, c2 = r1, XR._number(c1), r2 or r1, XR._number(c2 or c1)
@@ -484,7 +484,7 @@ def _results(e: _Edit, b: Book, shown: set = frozenset()) -> list[str]:
     moved = {x.key for x in b.formulas if known(x.key) and not alike(was[x.key], now(x.key)) and x.key not in luck}
     every = [x for x in effect.outputs(b, m) if x.key not in luck]
     main = [x for x in every if x.key not in e.changed]
-    # a result whose own formula went on to the new period is a result all the same: what it was and what it is
+    # a result whose own formula was written anew, to take a new line in, is a result all the same: what it was and what it is
     again = {x.key for x in every if x.key in e.changed and x.key in moved and x.f and e.was[x.key][0] and place(*x.key) not in shown}
     out, told = [], [x for x in every if x.key in again or x.key not in e.changed and (x.key in moved or x.key not in was and x.key in rest)]
     if told:

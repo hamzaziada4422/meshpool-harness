@@ -25,8 +25,12 @@ def step(op, sheet, **more) -> dict:
     return {"op": op, "sheet": sheet, **more}
 
 
-RULE = {"on": "B7:E7", "operator": "lessThan", "type": "cellIs", "formulas": ["0"], "rest": "",
-        "look": '<dxf><fill><patternFill patternType="solid"><bgColor rgb="00FF9999"></bgColor></patternFill></fill></dxf>'}
+def period(sheet: str, c: str, lines: dict, others=None) -> list:
+    """One more period with the steps there are: the column goes in, its heading and formulas are written, and the results that stand for the end are moved on."""
+    col = [[v.format(c=c, p=chr(ord(c) - 1)) if isinstance(v, str) else v] for _, v in sorted(lines.items())]
+    return [step("insert_columns", sheet, column=c), step("set_range", sheet, start=f"{c}1", values=col), *[put(*k.split("!"), v) for k, v in (others or {}).items()]]
+
+
 DCF = [["USD m", 1, 2, 3], ["Free cash flow", 10, 11, 12], ["Discount period", 1, 2, 3], ["WACC", .1], ["Terminal growth", .02], ["Enterprise value", "=SUMPRODUCT(B2:D2/(1+B4)^B3:D3)+D2*(1+B5)/(B4-B5)/(1+B4)^D3"],
        ["Equity value", "=B6-20"], ["Diluted shares", 5], ["Value per share", "=B7/B8"]]
 
@@ -49,12 +53,10 @@ CASES = {
     "appendix": [
         ("change an input", [put("Inputs", "B2", 8)], {"cells": {"Inputs!B2": .08}, "says": ["8%"]}),
         ("insert a column", [step("insert_columns", "Model", column="D")], {"moves": [["Model", "col", 4, 1]]}),
-        ("roll a model forward", [{"op": "roll_forward", "sheet": "Model", "periods": 1}],
+        ("add a period by hand", period("Model", "E", {1: 2028, 2: "={p}2*(1+Inputs!$B$2)", 3: "={c}2*Inputs!$B$3", 4: -5, 5: "=SUM({c}3:{c}4)", 6: "=-{c}5*Inputs!$B$4", 7: "={c}5+{c}6"}, {"Summary!B2": "=SUM(Model!B7:E7)"}),
          {"moves": [["Model", "col", 5, 1]],
           "cells": {"Model!E1": 2028, "Model!E4": -5, "Summary!B2": "=SUM(Model!B7:E7)",
-                    **across("Model", "E", {2: "={p}2*(1+Inputs!$B$2)", 3: "={c}2*Inputs!$B$3", 5: "=SUM({c}3:{c}4)", 6: "=-{c}5*Inputs!$B$4", 7: "={c}5+{c}6"})},
-          "facts": {"name net": "Model!$B$7:$E$7", "print area of Model": "Model!$A$1:$E$7", "colour rules of Model": [RULE],
-                    "addresses in xl/charts/chart1.xml": [["f", "Model!A2"], ["f", "Model!$B$1:$E$1"], ["f", "Model!$B$2:$E$2"]]}})],
+                    **across("Model", "E", {2: "={p}2*(1+Inputs!$B$2)", 3: "={c}2*Inputs!$B$3", 5: "=SUM({c}3:{c}4)", 6: "=-{c}5*Inputs!$B$4", 7: "={c}5+{c}6"})}})],
     "mixed": [
         ("fill a range", [step("set_range", "Inputs", start="B2", values=[[.03], [.65]])], {"cells": {"Inputs!B2": .03, "Inputs!B3": .65}}),
         ("insert a column", [step("insert_columns", "Months", column="D")], {"moves": [["Months", "col", 4, 1]]}),
@@ -62,32 +64,34 @@ CASES = {
     "monthly": [
         ("type over a formula", [put("Months", "H2", 240, replace_formula=True)], {"cells": {"Months!H2": 240}, "looks": {"Months!H2": BLUE}}),
         ("insert a row", [step("insert_rows", "Months", row=4)], {"moves": [["Months", "row", 4, 1]]}),
-        ("roll a model forward", [{"op": "roll_forward", "sheet": "Months", "periods": 1}],
+        ("add a period by hand", period("Months", "N", {1: "2027-01-01", 2: "={p}2*(1+Inputs!$B$2)", 3: "=-{c}2*Inputs!$B$3", 4: -12, 5: "=SUM({c}2:{c}4)"}, {"Summary!B1": "=SUM(Months!B5:N5)"}),
          {"moves": [["Months", "col", 14, 1]],
           "cells": {"Months!N1": "date 2027-01-01", "Months!N4": -12, "Summary!B1": "=SUM(Months!B5:N5)", **across("Months", "N", {2: "={p}2*(1+Inputs!$B$2)", 3: "=-{c}2*Inputs!$B$3", 5: "=SUM({c}2:{c}4)"})}})],
     "quarterly": [
         ("add a line", [step("add_row", "Inputs", values=["Tax", "25%"])], {"cells": {"Inputs!A5": "Tax", "Inputs!B5": .25}, "looks": {"Inputs!B5": {"number": "0%"}}}),
         ("rename a sheet", [step("rename_sheet", "Model", name="Plan 2026")], {"moves": [["Model", "rename", "Plan 2026"]]}),
-        ("roll a model forward", [{"op": "roll_forward", "sheet": "Model", "periods": 1}],
+        ("add a period by hand", period("Model", "F", {1: "Q1 27E", 2: "={p}2*(1+Inputs!$B$2)", 3: "={c}2*Inputs!$B$3", 4: "=Inputs!$B$4", 5: "={c}3+{c}4", 6: "={p}6+{c}5"},
+                                        {"Summary!B1": "=Model!F6", "Summary!B2": "=SUM(Model!B5:F5)"}),
          {"moves": [["Model", "col", 6, 1]],
           "cells": {"Model!F1": "Q1 27E", "Summary!B1": "=Model!F6", "Summary!B2": "=SUM(Model!B5:F5)",
                     **across("Model", "F", {2: "={p}2*(1+Inputs!$B$2)", 3: "={c}2*Inputs!$B$3", 4: "=Inputs!$B$4", 5: "={c}3+{c}4", 6: "={p}6+{c}5"})}})],
     "down": [
         ("delete a row", [step("delete_rows", "Plan", row=5)], {"moves": [["Plan", "row", 5, -1]]}),
         ("insert a row", [step("insert_rows", "Plan", row=4, count=2)], {"moves": [["Plan", "row", 4, 2]]}),
-        ("roll a model forward", [{"op": "roll_forward", "sheet": "Plan", "to": 2030}],
+        ("add a period by hand", [step("insert_rows", "Plan", row=6), step("set_range", "Plan", start="A6", values=[[2030, "=B5*(1+Inputs!$B$2)", "=B6*Inputs!$B$3", -4, "=C6+D6"]]), put("Summary", "B1", "=SUM(Plan!E2:E6)")],
          {"moves": [["Plan", "row", 6, 1]],
           "cells": {"Plan!A6": 2030, "Plan!B6": "=B5*(1+Inputs!$B$2)", "Plan!C6": "=B6*Inputs!$B$3", "Plan!D6": -4, "Plan!E6": "=C6+D6", "Summary!B1": "=SUM(Plan!E2:E6)"}})],
     "arabic": [
         ("change an input", [put("المدخلات", "B2", "١٢٪")], {"cells": {"المدخلات!B2": .12}, "looks": {"المدخلات!B2": {"number": "0%"}}}),
         ("insert a column", [step("insert_columns", "النموذج", column="C")], {"moves": [["النموذج", "col", 3, 1]]}),
-        ("roll a model forward", [{"op": "roll_forward", "sheet": "النموذج", "periods": 1}],
+        ("add a period by hand", period("النموذج", "E", {1: "٢٠٢٨", 2: "={p}2*(1+المدخلات!$B$2)", 3: "={c}2*المدخلات!$B$3"}, {"الملخص!B1": "=SUM(النموذج!B3:E3)"}),
          {"moves": [["النموذج", "col", 5, 1]],
-          "cells": {"النموذج!E1": "٢٠٢٨", "النموذج!E2": "=D2*(1+المدخلات!$B$2)", "النموذج!E3": "=E2*المدخلات!$B$3", "الملخص!B1": "=SUM(النموذج!B3:E3)"}})],
+          "cells": {"النموذج!E1": 2028, "النموذج!E2": "=D2*(1+المدخلات!$B$2)", "النموذج!E3": "=E2*المدخلات!$B$3", "الملخص!B1": "=SUM(النموذج!B3:E3)"}, "note": "digits that are typed are a number, as in Excel; the headings before it are text"})],
     "french": [
         ("change an input", [put("Hypothèses", "B2", "3,5%")], {"cells": {"Hypothèses!B2": .035}, "looks": {"Hypothèses!B2": {"number": "0.0%"}}}),
         ("delete a column", [step("delete_columns", "Résultat", column="C")], {"moves": [["Résultat", "col", 3, -1]]}),
-        ("roll a model forward", [{"op": "roll_forward", "sheet": "Résultat", "periods": 2}],
+        ("add a period by hand", [step("insert_columns", "Résultat", column="D", count=2), step("set_range", "Résultat", start="D1", values=[["T3 2026", "T4 2026"], *[[v.format(c=c, p=p) for p, c in ("CD", "DE")] for v in ("={p}2*(1+Hypothèses!$B$2)", "=-{c}2*Hypothèses!$B$3", "={c}2+{c}3")]]),
+                                   put("Synthèse", "B1", "=SUM(Résultat!B4:E4)")],
          {"moves": [["Résultat", "col", 4, 2]],
           "cells": {"Résultat!D1": "T3 2026", "Résultat!E1": "T4 2026", "Synthèse!B1": "=SUM(Résultat!B4:E4)",
                     **across("Résultat", "DE", {2: "={p}2*(1+Hypothèses!$B$2)", 3: "=-{c}2*Hypothèses!$B$3", 4: "={c}2+{c}3"})}})],
@@ -130,7 +134,7 @@ CASES = {
     "macros": [
         ("change an input", [put("Inputs", "B2", "8%")], {"cells": {"Inputs!B2": 8}}),
         ("insert a column", [step("insert_columns", "Model", column="C")], {"moves": [["Model", "col", 3, 1]]}),
-        ("roll a model forward", [{"op": "roll_forward", "sheet": "Model", "periods": 1}],
+        ("add a period by hand", period("Model", "E", {1: 2029, 2: "={p}2*(1+Inputs!$B$2/100)", 3: "={c}2*Inputs!$B$3/100", 4: "=-{c}3*Inputs!$B$4/100", 5: "={c}3+{c}4"}),
          {"moves": [["Model", "col", 5, 1]],
           "cells": {"Model!E1": 2029, **across("Model", "E", {2: "={p}2*(1+Inputs!$B$2/100)", 3: "={c}2*Inputs!$B$3/100", 4: "=-{c}3*Inputs!$B$4/100", 5: "={c}3+{c}4"})}})],
     "rich": [

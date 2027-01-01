@@ -216,3 +216,22 @@ def test_what_excel_added_to_a_chart_stays(tmp_path):
     assert ext in parts(p)[n]
     with zipfile.ZipFile(p) as z:
         assert z.testzip() is None
+
+
+def test_what_cannot_be_worked_out_is_looked_at_once():
+    """A chain of 400 that starts at an unknown function: each one asked the whole chain again, and 50,000 of them took six minutes."""
+    wb = openpyxl.Workbook()
+    wb.active["A1"] = '=WEBSERVICE("x")'
+    for r in range(2, 401):
+        wb.active[f"A{r}"] = f"=A{r - 1}+1"
+    calc, seen, real = xl_eval.Calc(wb, wb, fresh=True), [], xl_eval.Calc.run
+
+    def run(self, text, sheet):
+        seen.append(text)
+        return real(self, text, sheet)
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(xl_eval.Calc, "run", run)
+        for r in range(400, 0, -1):
+            with pytest.raises(xl_eval.Unsupported):
+                xl_eval.deep(lambda r=r: calc.cell("Sheet", f"A{r}"))
+    assert len(seen) == 400

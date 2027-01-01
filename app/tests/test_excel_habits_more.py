@@ -254,17 +254,7 @@ def test_separators_of_another_country(tmp_path, typed, want):
     assert formulas(p)["Model", "F2"] == want
 
 
-# ---------------------------------------------------------------- actuals and one more of a kind
-def test_an_actual_rate_and_amount_in_a_roll(tmp_path):
-    wb = AB.book(Model=[("USD 000", "2025A", "2026E", "2027E"), ("Sales", 1000, "=B2*(1+C3)", "=C2*(1+D3)"), ("Growth", .1, .1, .1)])
-    for c in "BCD":
-        wb["Model"][f"{c}3"].number_format = "0.0%"
-    p = saved(wb, tmp_path)
-    msg = said(p, {"op": "roll_forward", "periods": 0, "actual": "2026E", "actuals": [{"sheet": "Model", "cell": "C2", "value": "1.2m"}, {"sheet": "Model", "cell": "C3", "value": 20}]})
-    got = formulas(p)
-    assert got["Model", "C2"] == 1200 and got["Model", "C3"] == .2 and "20%" in msg
-
-
+# ---------------------------------------------------------------- one more of a kind
 def test_a_rate_given_for_a_new_segment(tmp_path):
     wb = AB.book(Inputs=[("Input", "Value"), ("Segment A growth", .1), ("Segment B growth", .2)],
                  Model=[("EUR m", 2026, 2027), ("Segment A", 10, "=B2*(1+Inputs!$B$2)"), ("Segment B", 20, "=B3*(1+Inputs!$B$3)"), ("Total", "=SUM(B2:B3)", "=SUM(C2:C3)")])

@@ -15,7 +15,7 @@ Slides:
 5. Run check_deck on the deck and fix what it reports.
 
 Workbooks:
-1. Cells, rows, columns, a new month or year, one more scenario or product: edit_office_file (`set_cell`, `add_row`, `insert_columns`, `roll_forward`, `add_like`). References follow, and the end of its reply says what stood there and which results moved. New cells on a new sheet: write_cells, formula first, with a format for every number (usd, pct, num, x, int, or an Excel format). Write the formula, never the number it gives.
+1. Cells, rows, columns, one more scenario or product: edit_office_file (`set_cell`, `add_row`, `insert_columns`, `add_like`). References follow, and the end of its reply says what stood there and which results moved. New cells on a new sheet: write_cells, formula first, with a format for every number (usd, pct, num, x, int, or an Excel format). Write the formula, never the number it gives.
 2. Read results with recalc_and_read (recalc_values is the same) and the cells, ranges or names you need ("'Sheet'!B4", "'Sheet'!A17:F24"), or a whole sheet. The file is not changed. It also lists every error and every broken formula, with its cell: fix those before reporting a value. To see formulas, read_document with a `range`. If it says the values were not checked because LibreOffice is missing, tell the user that, and how to install it; never report a value you did not read back.
 3. Run check_workbook on the file and fix what it reports.
 

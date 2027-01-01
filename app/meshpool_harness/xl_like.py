@@ -24,12 +24,13 @@ from functools import lru_cache
 from openpyxl.cell.cell import MergedCell
 from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
-from engines.sheets.graph import _TOKEN, is_error
 from engines.sheets import words as W
+from engines.sheets.graph import _TOKEN, Book, is_check, is_error, ties, verdict
 from engines.sheets.graph import quoted as _quoted
 from meshpool_harness import xl_refs as R
-from meshpool_harness.xl_refs import Refused
-from meshpool_harness.xl_roll import Book, Ref, _plainly, _raw, _spans, _Values, _verdicts, worked_out
+from meshpool_harness.xl_cells import _r1c1
+from meshpool_harness.xl_refs import Ref, Refused, _raw
+from meshpool_harness.xl_values import Results, worked_out
 
 FAR = 400                                             # lines looked through for another block of the same build
 SUMS = frozenset("SUM AVERAGE AVERAGEA MAX MAXA MIN MINA COUNT COUNTA PRODUCT AND OR MEDIAN SUMSQ GCD LCM STDEV STDEV.S STDEV.P VAR VAR.S VAR.P NPV CONCAT CONCATENATE".split())
@@ -254,7 +255,7 @@ class _Find:
         self.wb, self.like, self.name, self.sheet = wb, like, name, sheet
         self.x, self.rx = norm(like), re.compile(r"(?<!\w)" + r"\s+".join(map(re.escape, like.split())) + r"(?!\w)", re.I)
         self.values, self.unknown = worked_out(wb)
-        self.b = Book(wb, _Values(self.values, wb))
+        self.b = Book(wb, Results(self.values, wb))
         if self.b.too_big:
             raise Refused("the workbook has more cells than can be followed one by one, so it can't be told where everything stands")
         self.cells = {ws.title: {k: (c, self.shown(ws, k)) for k, c in ws._cells.items() if getattr(c, "value", None) not in (None, "")} for ws in wb.worksheets}
@@ -1381,7 +1382,7 @@ class _Put(_Find):
 
     def _counted(self, p: Place, line: int, pos: int):
         """The next number of a list that is numbered 1, 2, 3 or S1, S2."""
-        from meshpool_harness.xl_roll import _next_name
+        from meshpool_harness.xl_periods import next_name
         g = self.lines[p.ws.title, p.axis]
         got = [g.by.get(s + line - p.a, {}).get(pos, (0, None))[1] for s in sorted([*p.sibs, p.a])]
         if len(got) < 2:
@@ -1389,9 +1390,9 @@ class _Put(_Find):
         if all(type(v) is int for v in got) and got == list(range(got[0], got[0] + len(got))):
             self.last = True
             return got[-1] + 1
-        if all(isinstance(v, str) for v in got) and all(_next_name(a, b) is not None for a, b in zip(got, got[1:])):
+        if all(isinstance(v, str) for v in got) and all(next_name(a, b) is not None for a, b in zip(got, got[1:])):
             self.last = True
-            return _next_name(got[-2], got[-1])
+            return next_name(got[-2], got[-1])
         return None
 
     def _chained(self, p: Place) -> None:
@@ -2613,7 +2614,7 @@ class _Like(_Terms):
                     raise Refused(f"{cell.parent.title}!{cell.coordinate}{self._called(cell)} would go from {_plainly(was)} to {_plainly(v)} before {self.name} has a figure, " + (
                         f"since {self.like} is worked out from figures that are not its own, and a copy of it would count them twice. Give {self.name} a line with a formula of its own" if full is not None else
                         f"since something counts or averages the lines. Give the figures in `inputs`, each with the cell where {self.like} has that figure, or change that formula first"))
-        b = Book(self.wb, _Values(values, self.wb))
+        b = Book(self.wb, Results(values, self.wb))
         for i, ok in _verdicts(b, values).items():
             if held.get(i) and not ok:
                 cell = self.first[i]
@@ -2757,3 +2758,76 @@ def add(wb, step: dict) -> list[str]:
         if first:
             run.told.append("averages and counts changed because there is one more line")
     return run.said(main)
+
+
+def _verdicts(b: Book, values: dict) -> dict:
+    """{id of the cell: whether the check holds} of every check that asks whether two figures tie."""
+    from engines.sheets import shake
+    out = {}
+
+    def flag(x) -> bool:
+        """=IF(E1=MAX(B1:E1),1,0), the year of the sale: the cells beside it ask the same and the answer is no, so a yes is no check that holds."""
+        for step in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+            r, c = x.r + step[0], x.c + step[1]
+            while (y := b.cells.get((x.sheet, r, c))) is not None and y.f and _r1c1(x.f, x.r, x.c) == _r1c1(y.f, y.r, y.c):
+                w = values.get(y.key)
+                if w in (0, False) and not is_error(w):
+                    return True
+                r, c = r + step[0], c + step[1]
+        return False
+    for x in b.formulas:
+        cell = b.wb[x.sheet]._cells.get((x.r, x.c))
+        if cell is None or x.key not in values:
+            continue
+        v = values[x.key]
+        if is_error(v):
+            continue
+        if shake.is_gap(b, x):
+            out[id(cell)] = isinstance(v, (int, float)) and abs(v) < max(.005, 1e-7 * max((abs(y.v) for y in b.reads(x) if y.num), default=0))
+        elif is_check(x) or shake._one_zero(x):
+            says = verdict(v) if not isinstance(v, (int, float)) or isinstance(v, bool) else bool(v)
+            named = W._has(b.name(x), W.CHECK) or W._has(x.sheet, W.CHECK)
+            if says is not None and (named or ties(b.wb, x.f, x.sheet)) and (named or isinstance(v, str) or not flag(x)):
+                out[id(cell)] = says
+    return out
+
+
+_WORDS_IN_FORMAT = re.compile(r'"([^"]*)"|\\(.)|[0#?.,]+')
+
+
+def _spans(cells: list) -> list[str]:
+    """[(cell, name)] as "Sheet!B4 (name)"; cells side by side or one under the other that have the same name, as a range."""
+    left: dict = {}
+    for c, name in cells:
+        left.setdefault((c.parent.title, name), set()).add((c.row, c.column))
+    out = []
+    for (title, name), at in left.items():
+        todo = set(at)
+        for r, c in sorted(at):
+            if (r, c) not in todo:
+                continue
+            right, down = c, r
+            while (r, right + 1) in todo:
+                right += 1
+            while all((down + 1, k) in todo for k in range(c, right + 1)):
+                down += 1
+            todo -= {(i, k) for i in range(r, down + 1) for k in range(c, right + 1)}
+            a, z = f"{R.name_of('col', c)}{r}", f"{R.name_of('col', right)}{down}"
+            out.append(f"{title}!{a}" + (f":{z}" if a != z else "") + (f" ({name})" if name else ""))
+    return out
+
+
+def _plainly(v, cell=None) -> str:
+    """A figure the way its cell shows it: 39.8%, 2.33x. A rounding that would hide the figure gets more digits."""
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return str(v)
+    fmt = str(getattr(cell, "number_format", "") or "").partition(";")[0]
+    bare = re.sub(r'"[^"]*"|\\.|\[[^\]]*\]|[_*].', "", fmt)
+    form = re.search(r"[0#?][0#?,]*(?:\.([0#?]+))?", bare)
+    if form is None or re.search(r"[a-zA-Z/]", bare):
+        return f"{v:.10g}"
+    k, tail = (100, "%") if "%" in bare else (1, "".join(m[1] or m[2] or "" for m in _WORDS_IN_FORMAT.finditer(fmt) if m[0][0] in '"\\' and m.start() > fmt.find("0")).rstrip())
+    n = len(form[1] or "")
+    while n < 10 and abs(round(v * k, n) - v * k) > 5e-4 * abs(v * k):
+        n += 1
+    return f"{v * k:{',' if ',' in form[0] else ''}.{n}f}{tail}"

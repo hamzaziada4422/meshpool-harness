@@ -23,14 +23,18 @@ Map → Trace → Plan → Change in place → Read what moved → Audit → Tel
 | Change an assumption | `set_cell` on the input cell | Never overwrite a formula that happens to show the number; trace it to its input |
 | Fix a wrong formula | `set_cell`, or `set_range` for the row | `modelaudit` finds the odd cell out and gives the formula |
 | Add a line item | `add_row` in a list; `insert_rows` and `set_range` inside a block | The total moved by exactly the new line |
-| Add a month, quarter or year | `roll_forward` with `periods` or `to` | The reply names what still reads the old last period: typed counts, a terminal value, named years |
-| Put actuals over a forecast | `roll_forward` with `actual` and `actuals` | Balance sheet and cash still tie |
+| Add a month, quarter or year | `insert_columns` behind the last period on every sheet with that timeline, then `set_range` | See "One more period" |
+| Put actuals over a forecast | `set_range` on the cells which that period types | Balance sheet and cash still tie |
 | Add a scenario, segment, debt tranche or product | `add_like` with `like`, `name`, `inputs` | Inputs left empty; for debt, sources still equal uses |
 | Add or take out a column | `insert_columns`, `delete_columns` | #REF! in what read the column that went |
 | Change discounting (end to mid-year) | `set_range` on the discount period row | Terminal value discounted with the last explicit period, not a mid-year one |
 | Re-point a link | `set_cell` | Replace the reference, keep the shape |
 
 A step that moves cells happens whole, or the call changes nothing and says why. Steps after it name cells where they are then.
+
+## One more period
+
+No single step does this. Note the figures of the periods that are there, make room, and write the heading and formulas built like the last period's. A range that ended on the last period doesn't grow by itself, and a cell that reads the last period still reads it. Afterwards each figure of the old periods must be what it was; then run the audit. Tell the user which cells stand for the end of the model (terminal value, closing balance, year to date, last twelve months, typed counts of periods), which of them you moved on, and which inputs you only carried over.
 
 ## Taking one change back
 

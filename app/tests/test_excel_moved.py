@@ -169,8 +169,8 @@ def test_the_guides_name_the_steps_there_are():
     from meshpool_harness.agent import office_mcp_server as OM
     known = {o.strip() for o in OM.XLSX_OPS.split(",")}
     text = (APP / EDITING[0]).read_text(encoding="utf-8")
-    assert {"insert_columns", "roll_forward", "add_like"} <= known
-    assert all(op in text for op in ("insert_columns", "roll_forward", "add_like"))
+    assert {"insert_columns", "set_range", "add_like"} <= known
+    assert all(op in text for op in ("insert_columns", "set_range", "add_like"))
     for f in EDITING:
         named = set(re.findall(r"`((?:insert|delete|add|set|roll|clear|rename)_[a-z]+)", (APP / f).read_text(encoding="utf-8")))
         others = {w for w in named if re.search(rf"\b{w}\b", " ".join(OM.TOOLS_TEXT if hasattr(OM, "TOOLS_TEXT") else [str(OM.TOOLS)]))}

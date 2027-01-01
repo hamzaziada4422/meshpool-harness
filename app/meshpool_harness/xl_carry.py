@@ -1434,7 +1434,7 @@ def _pairs(x: tuple, y: tuple, out: dict) -> None:
 
 # ------------------------------------------------------------------------------------------------ ranges that grew
 def _grown(k: PK.Package, a, wb, ed) -> list[str]:
-    """A chart over 2025 to 2027 shows 2028 as well after a roll. openpyxl's charts, names and rules were made longer in memory; a small chart, a colour rule or a
+    """A chart over three regions shows the fourth one that came in behind them as well. openpyxl's charts, names and rules were made longer in memory; a small chart, a colour rule or a
     drop-down of a newer Excel over the same cells follows them. Taken over only where the lines it would take in were really filled."""
     if not ed.changed:
         return []

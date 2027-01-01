@@ -219,7 +219,7 @@ def test_a_look_a_width_or_an_empty_row_has_nothing_to_tell(name, tmp_path):
     assert "stood there" not in msg and not STILL.search(msg) and "Main results" not in msg
 
 
-@pytest.mark.parametrize("step", [{"op": "roll_forward"}, {"op": "insert_columns", "sheet": "Model", "column": "C"}, {"op": "delete_rows", "sheet": "Inputs", "row": 6}])
+@pytest.mark.parametrize("step", [{"op": "insert_columns", "sheet": "Model", "column": "C"}, {"op": "delete_rows", "sheet": "Inputs", "row": 6}])
 def test_a_step_that_moves_cells_accuses_nothing(step, tmp_path):
     msg = edit(make("appendix", tmp_path), step)
     assert not STILL.search(msg) and not NOTHING.search(msg) and "New errors" not in msg, msg
@@ -249,7 +249,7 @@ def test_a_new_heading_is_not_named_after_another(tmp_path):
     assert 'Model!E1: empty -> "Notes"' in msg and 'Model!A2: "Revenue" -> "Sales"' in msg
 
 
-@pytest.mark.parametrize("name, step", [("monthly", {"op": "roll_forward"}), ("quarterly", {"op": "add_row", "sheet": "Inputs", "values": ["Tax", "25%"]}),
+@pytest.mark.parametrize("name, step", [("quarterly", {"op": "add_row", "sheet": "Inputs", "values": ["Tax", "25%"]}),
                                         ("tracker", {"op": "add_row", "sheet": "Invoices", "values": ["INV-031", "2026-05-10", "Rent", 340, "No"]}),
                                         ("monthly", {"op": "set_cell", "sheet": "Months", "cell": "B1", "value": "2025-12-31"})])
 def test_something_new_and_a_heading_are_no_input_that_nothing_reads(tmp_path, name, step):

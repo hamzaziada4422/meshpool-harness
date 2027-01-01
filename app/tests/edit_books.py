@@ -145,6 +145,12 @@ def as_excel(p, results: dict | None = None) -> Path:
     return write(p, x)
 
 
+def saved(tmp_path, wb, name="b.xlsx") -> Path:
+    p = Path(tmp_path) / name
+    wb.save(p)
+    return as_excel(p)
+
+
 KEEP_INLINE = 'xml:space="preserve"'
 MS_CT = "application/vnd.openxmlformats-officedocument.spreadsheetml"
 
@@ -485,30 +491,29 @@ class Book(NamedTuple):
     cell: tuple                   # (sheet, cell, new value): a typed figure that may change
     column: tuple                 # (sheet, column) before which a new one can go in
     row: tuple                    # (sheet, row) above which a new one can go in
-    roll: str = ""                # the sheet with its periods, "" when it has none to roll
 
 
 BOOKS = {
-    "appendix": Book(appendix, None, ("Inputs", "B2", .08), ("Model", 4), ("Model", 4), "Model"),
-    "mixed": Book(mixed, None, ("Inputs", "B2", .03), ("Months", 4), ("Months", 3), "Months"),
-    "monthly": Book(monthly, None, ("Inputs", "B2", .02), ("Months", 9), ("Months", 4), "Months"),
-    "quarterly": Book(quarterly, None, ("Inputs", "B2", .04), ("Model", 4), ("Model", 4), "Model"),
-    "down": Book(down, None, ("Inputs", "B2", .09), ("Plan", 4), ("Plan", 4), "Plan"),
-    "arabic": Book(arabic, None, ("المدخلات", "B2", .12), ("النموذج", 3), ("النموذج", 3), "النموذج"),
-    "french": Book(french, None, ("Hypothèses", "B2", .03), ("Résultat", 3), ("Résultat", 3), "Résultat"),
+    "appendix": Book(appendix, None, ("Inputs", "B2", .08), ("Model", 4), ("Model", 4)),
+    "mixed": Book(mixed, None, ("Inputs", "B2", .03), ("Months", 4), ("Months", 3)),
+    "monthly": Book(monthly, None, ("Inputs", "B2", .02), ("Months", 9), ("Months", 4)),
+    "quarterly": Book(quarterly, None, ("Inputs", "B2", .04), ("Model", 4), ("Model", 4)),
+    "down": Book(down, None, ("Inputs", "B2", .09), ("Plan", 4), ("Plan", 4)),
+    "arabic": Book(arabic, None, ("المدخلات", "B2", .12), ("النموذج", 3), ("النموذج", 3)),
+    "french": Book(french, None, ("Hypothèses", "B2", .03), ("Résultat", 3), ("Résultat", 3)),
     "table": Book(table, None, ("Orders", "B3", 11), ("Orders", 3), ("Orders", 4)),
     "arrays": Book(arrays, None, ("S", "B2", 600), ("S", 5), ("S", 1)),
     "pivot": Book(pivot, _pivot, ("Sales", "C2", 11), ("Sales", 3), ("Sales", 3)),
     "merged": Book(merged, None, ("Plan", "C4", 431), ("Plan", 3), ("Plan", 5)),
-    "hidden": Book(hidden, None, ("Inputs", "B2", .07), ("Model", 5), ("Model", 8), "Model"),
-    "names": Book(names, None, ("Inputs", "B2", .08), ("Model", 3), ("Model", 4), "Model"),
+    "hidden": Book(hidden, None, ("Inputs", "B2", .07), ("Model", 5), ("Model", 8)),
+    "names": Book(names, None, ("Inputs", "B2", .08), ("Model", 3), ("Model", 4)),
     "linked": Book(linked, _link, ("Model", "C3", -43), ("Model", 3), ("Model", 3)),
     "settings": Book(settings, None, ("Inputs", "B3", 55), ("Cash", 3), ("Cash", 3)),
-    "macros": Book(macros, _macros, ("Inputs", "B2", 7), ("Model", 3), ("Model", 3), "Model"),
-    "rich": Book(rich, _rich, ("Inputs", "B2", .08), ("Model", 3), ("Model", 3), "Model"),
+    "macros": Book(macros, _macros, ("Inputs", "B2", 7), ("Model", 3), ("Model", 3)),
+    "rich": Book(rich, _rich, ("Inputs", "B2", .08), ("Model", 3), ("Model", 3)),
     "export": Book(export, _export, ("Export", "B4", 109), ("Export", 3), ("Export", 5)),
     "tracker": Book(AB.tracker, None, ("Invoices", "D5", 200), ("Invoices", 3), ("Invoices", 6)),
-    "large": Book(AB.big, None, ("Inputs", "B2", None), ("Inputs", 2), ("Inputs", 2), ""),
+    "large": Book(AB.big, None, ("Inputs", "B2", None), ("Inputs", 2), ("Inputs", 2)),
 }
 
 

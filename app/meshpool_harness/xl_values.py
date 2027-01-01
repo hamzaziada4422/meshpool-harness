@@ -613,3 +613,106 @@ def fill(path, timeout: float = 25, before: bytes | None = None, notes: list | N
             tmp.unlink(missing_ok=True)
         except OSError:
             pass
+
+
+# ------------------------------------------------------------------------------------------------ a workbook in memory
+class _Sheet:
+    def __init__(self):
+        self._cells = {}
+
+
+class Results:
+    """The results of a workbook in memory, in the shape graph.Book reads them."""
+
+    def __init__(self, got: dict, wb):
+        from openpyxl.styles.numbers import is_date_format
+        from openpyxl.utils.datetime import from_excel
+        titles = wb.sheetnames
+        self._by = {t: _Sheet() for t in titles}
+        self.sheetnames = list(titles)
+        self.worksheets = list(self._by.values())
+        for (t, r, c), v in got.items():
+            if type(v) in (int, float) and v >= 1 and is_date_format(wb[t]._cells[r, c].number_format):      # =EOMONTH(B1,1) shows a date
+                try:
+                    v = from_excel(v)           # the small calculator counts days from 1900, whatever the workbook does
+                except (ValueError, OverflowError):
+                    pass
+            self._by[t]._cells[r, c] = _Value(v)
+
+    def __getitem__(self, title):
+        return self._by[title]
+
+
+class _Value:
+    def __init__(self, value):
+        self.value = value
+
+
+def worked_out(wb) -> tuple[dict, list]:
+    """({(sheet, row, column): result} of every formula, the cells that can't be worked out here). By the small calculator; what it doesn't know, by LibreOffice."""
+    from meshpool_harness import xl_eval
+    from meshpool_harness import xl_refs as XR
+    need, had = [], {ws.title: set(ws._cells) for ws in wb.worksheets}
+    for ws in wb.worksheets:
+        need += [(ws.title, r, c) for (r, c), x in ws._cells.items() if XR._is_formula(XR._raw(getattr(x, "value", None)))]
+
+    def run():
+        got, left, calc = {}, [], xl_eval.Calc(wb, wb, fresh=True)
+        for t, r, c in need:
+            try:
+                v = calc.cell(t, f"{XR.name_of('col', c)}{r}")
+            except xl_eval.XlError as e:
+                v = e
+            except Exception:  # noqa: BLE001 - a formula this calculator doesn't know
+                left.append((t, r, c))
+                continue
+            got[t, r, c] = v.code if isinstance(v, xl_eval.XlError) else v
+        return got, left
+    got, left = xl_eval.deep(run)
+    for ws in wb.worksheets:                          # cells that were only looked at
+        for key in [k for k in ws._cells if k not in had[ws.title]]:
+            if getattr(ws._cells[key], "value", None) is None:
+                del ws._cells[key]
+    if left:
+        more = _by_office(wb)
+        for key in left:
+            if key in more:
+                got[key] = more[key]
+        left = [k for k in left if k not in more]
+    return got, left
+
+
+def _by_office(wb) -> dict:
+    """{(sheet, row, column): value} of the workbook as LibreOffice works it out, {} without one. Pictures and macros stay out of the copy: writing them
+    once closes them."""
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    from meshpool_harness import office_runtime
+    if not office_runtime.find_soffice():
+        return {}
+    keep = [(ws, ws._images, ws._charts, getattr(ws, "_pivots", []), ws.legacy_drawing) for ws in wb.worksheets]
+    vba, folder = wb.vba_archive, tempfile.mkdtemp(prefix="meshpool-results-")
+    try:
+        for ws, *_ in keep:
+            ws._images, ws._charts, ws._pivots, ws.legacy_drawing = [], [], [], None
+        wb.vba_archive = None
+        path = Path(folder) / "book.xlsx"
+        wb.save(path)
+        got = _recalculated(path, 60)
+        if got is None:
+            return {}
+        done, tmp = got
+        try:
+            return {(ws.title, r, c): x.value for ws, home in zip(done.worksheets, wb.worksheets) if ws.title == home.title for (r, c), x in ws._cells.items() if x.value is not None}
+        finally:
+            done.close()
+            shutil.rmtree(tmp, ignore_errors=True)
+    except Exception:  # noqa: BLE001 - no second opinion then; the cells are named as not worked out
+        return {}
+    finally:
+        for ws, images, charts, pivots, legacy in keep:
+            ws._images, ws._charts, ws._pivots, ws.legacy_drawing = images, charts, pivots, legacy
+        wb.vba_archive = vba
+        shutil.rmtree(folder, ignore_errors=True)

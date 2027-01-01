@@ -150,19 +150,6 @@ def test_a_scenario_behind_its_switch(tmp_path, case):
     assert near(shown(p, "Summary", "B1"), 110 * .35)                                                                             # and the others still work
 
 
-def test_a_roll_and_then_a_segment(tmp_path):
-    p = saved(tmp_path, segments())
-    edit(p, {"op": "roll_forward"})
-    edit(p, like("Segment B", "Segment C"))
-    f = formulas(p)
-    assert f["Model", "E4"] == "=D4*(1+Inputs!$B$4)" and f["Model", "E5"] == "=E2+E3+E4"
-    first = snapshot(p)
-    p = saved(tmp_path, segments())
-    edit(p, like("Segment B", "Segment C"))
-    edit(p, {"op": "roll_forward"})
-    assert snapshot(p)["cells"] == first["cells"]                                                                                 # the order makes no difference
-
-
 # ---------------------------------------------------------------- refused, the file untouched
 def refusals():
     yield "not there", segments(), like("Segment Z", "Segment C"), "Segment Z"

@@ -19,8 +19,6 @@ description: Change, review, compare or restyle an existing Excel workbook or fi
 | They want | Step |
 | --- | --- |
 | another figure or formula | `set_cell`, `set_range`; keep the row's sign, unit and format |
-| the next month, quarter or year; "roll it to Q3" | `roll_forward` with `to="Q3 2026"` or `periods` |
-| actuals for a forecast period | `roll_forward` with `actual`, `actuals`; `periods=0` adds none |
 | one more scenario, segment, facility, product | `add_like` with `like`, `name`, `inputs` |
 | a line in a list with a total | `add_row` |
 | an empty row or column, or one taken out | `insert_rows`, `insert_columns`, `delete_rows`, `delete_columns` |
@@ -28,7 +26,9 @@ description: Change, review, compare or restyle an existing Excel workbook or fi
 | two versions compared | `excel_diff` |
 | "make it look like ours" | `excel_style` on their template, then `excel_restyle`: looks only |
 
-Never build a period or scenario cell by cell: these steps reach every sheet, total, chart and drop-down, or change nothing and say why.
+`add_like` reaches every sheet or says why not: never do its work by hand.
+
+**One more month, quarter or year.** Insert it behind the last on every sheet with that timeline; write heading and formulas like the last one's (`set_range`). Compare: old figures unchanged, no total that stops a period early. Run `excel_audit`. Tell the user which cells stand for the model's end (terminal value, closing balance, year to date), and which you moved.
 
 - **Vague** ("make it work", "fix it"): `excel_audit`, repair proven faults, ask about the rest. Restructure nothing. Two readings with different figures: ask one question.
 - **It would break the model or rests on a wrong reading** (typing over a total, a period that is there already, "growth is in B7" when B7 is the margin): say what you see, with its cell, and offer the step that does what they mean.
