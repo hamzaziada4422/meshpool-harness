@@ -53,7 +53,7 @@ def test_the_low_case_is_the_lowest_result_also_when_not_every_mix_was_tried(res
 def test_no_reason_is_given_that_was_not_looked_at(monkeypatch):
     s = _study(monkeypatch, 3)
     said = " ".join(s.notes)
-    assert "because it takes the result down there" not in said and "Whether another mix" in said, said
+    assert "works the other way" not in said and "Whether another mix" in said, said
 
 
 # ------------------------------------------------------------------------------------------------ nothing is called lowest that was not shown
@@ -122,3 +122,10 @@ def test_a_cost_works_the_other_way():
     b, given, at = _book([("Price", 9, 12, 10), ("Cost", 5, 7, 6)], "=100*(B2-B3)", 400)
     s = C.study(b, Machine(b, seconds=60), given, at)
     assert (s.low, s.high) == (200, 700) and s.ends and [n for n in s.notes if "other way" in n] == ["Cost works the other way: its higher value, 7, stands in the low case, because it takes the result down there."], s.notes
+
+
+def test_a_rate_on_a_loan_that_is_not_drawn_yet_works_the_other_way():
+    """Without an effect today it does not lift the result: "moves the result both ways" was said of it."""
+    b, given, at = _book([("Loan", 1000, 3000, 0), ("Interest rate", 0.08, 0.12, 0.1), ("EBITDA", 900, 1200, 1000)], "=B4-B2*B3", 1000)
+    said = " ".join(C.study(b, Machine(b, seconds=60), given, at).notes)
+    assert "Interest rate works the other way" in said and "both ways" not in said, said

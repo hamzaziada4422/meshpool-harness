@@ -171,17 +171,24 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
             """Whether the higher value of this input gives the lower result beside the others of a mix."""
             two = [had.get((*mix[:k], side, *mix[k + 1:])) for side in (0, 1)]
             two = two if given[c.x][0] <= given[c.x][1] else two[::-1]
-            return None not in two and two[1] < two[0]
+            return None not in two and two[1] < two[0] - 1e-9 * max(1.0, abs(two[0]))
 
-        def today() -> bool:
+        def lifts(mix: tuple) -> bool:
+            two = [had.get((*mix[:k], side, *mix[k + 1:])) for side in (0, 1)]
+            two = two if given[c.x][0] <= given[c.x][1] else two[::-1]
+            return None not in two and two[1] > two[0] + 1e-9 * max(1.0, abs(two[0]))
+
+        def today() -> bool | None:
+            """Whether it lifts the result from today's values; None when that is not known. Without an effect there it does not: a rate on a loan not drawn yet."""
             try:
-                return f({c.x: max(given[c.x])}) < f({c.x: min(given[c.x])})
+                return f({c.x: max(given[c.x])}) > f({c.x: min(given[c.x])}) + 1e-9 * max(1.0, abs(s.base))
             except (_Dark, TimeoutError):
-                return False
+                return None
         if picks and not swapped and lower(picks[0]):
             m.end = max(m.end, time.monotonic() + 1)
-            return ("works the other way", "it takes the result down there") if lower(picks[1]) and today() else ("moves the result both ways", "with the other values of the low case it takes the result down")
-        return ("works the other way", "it takes the result down there") if len(cases) == 1 else ()
+            both = lifts(picks[1]) or today()
+            return " moves the result both ways" if both else "" if both is None else " works the other way", "with the other values of the low case it takes the result down" if both is not False else "it takes the result down there"
+        return (" works the other way", "it takes the result down there") if len(cases) == 1 else ()
     for c in cases:
         a, z = given[c.x]
         if not min(a, z) <= c.x.v <= max(a, z):
@@ -189,7 +196,7 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         if c.low == c.high and a != z:
             s.notes.append(f"{c.label} has the value {figure(c.low, c.x.fmt)} in both cases" + (": with it the others give the lowest and the highest result." if s.ends else "."))
         elif c.low > c.high and s.low != s.high and (why := turns_down(c)):
-            s.notes.append(f"{c.label} {why[0]}: its higher value, {figure(c.low, c.x.fmt)}, stands in the low case, because {why[1]}.")
+            s.notes.append(f"{c.label}{why[0]}: its higher value, {figure(c.low, c.x.fmt)}, stands in the low case, because {why[1]}.")
     s.ends = s.ends and (not unsure or len(cases) == 1)
     if not s.ends:
         s.notes.append("Whether another mix of these values gives a lower or a higher result can't be followed here.")
