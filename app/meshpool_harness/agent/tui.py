@@ -2330,12 +2330,17 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
                 print(note, file=sys.stderr)
             for r in front.servers_missing():
                 print(f"meshpool: MCP tools missing in this run: {r['name']}: {r['error']}", file=sys.stderr)
-            if output_last_message:
-                Path(output_last_message).expanduser().write_text(front.answer(), encoding="utf-8")
+            unsaved = ""
+            if output_last_message:               # the answer is paid for: it goes to stdout whatever happens to the file
+                try:
+                    Path(output_last_message).expanduser().write_text(front.answer(), encoding="utf-8")
+                except (OSError, ValueError) as e:
+                    unsaved = getattr(e, "strerror", None) or str(e)
+                    print(f"meshpool: --output-last-message: could not write {output_last_message}: {unsaved}", file=sys.stderr)
             if json_out:
                 sys.__stdout__.write(json.dumps(front.result(failed), ensure_ascii=False, default=str) + "\n")
                 sys.__stdout__.flush()            # a piped stdout is block buffered: the caller must see the result now
-            return 1 if failed else (3 if front.denied else 0)
+            return 1 if failed or unsaved else (3 if front.denied else 0)
         front.wait_ready()
         sess.mcp = s.mcp
         term.notices = (term.notices or []) + _notices(s.agent, s.mcp)    # --mcp-config and --subagent notes first
@@ -2366,6 +2371,16 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
         _session_summary(term, locals().get("sess"), locals().get("t_start"))
         term.p(st.dim("  Session saved. Resume it with: meshpool --continue"))
     return 0
+
+
+def cannot_write(path: str) -> str:
+    """Why a run could not write its answer to this file, or "": asked before the model works."""
+    p = Path(path).expanduser()
+    if p.is_dir():
+        return f"{path} is a folder"
+    if not p.parent.is_dir():
+        return f"there is no folder {p.parent}"
+    return "" if os.access(p if p.exists() else p.parent, os.W_OK) else f"{path} may not be written"
 
 
 def _mcp_for_run(spec: str) -> dict:

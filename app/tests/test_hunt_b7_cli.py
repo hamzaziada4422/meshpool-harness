@@ -83,3 +83,50 @@ def test_the_terminal_shows_a_failed_server_first(monkeypatch):
     from meshpool_harness.agent import tui as T
     mcp = N(status=lambda: [{"name": "ledger", "status": "error"}])
     assert T._notices(N(messages=[]), mcp)[0].startswith("MCP server ledger failed to start")
+
+
+# ---------- the file of --output-last-message ----------
+@pytest.mark.parametrize("where,why", [("out/answer.txt", "there is no folder"), ("", "is a folder"), ("kept.txt/answer.txt", "there is no folder")])
+def test_an_answer_that_cant_be_written_is_said_before_the_model_is_asked(monkeypatch, proj, capfd, tmp_path, where, why):  # noqa: F811
+    monkeypatch.setattr(core.Agent, "_chat", lambda *a, **k: pytest.fail("asked the model"))
+    (tmp_path / "kept.txt").write_text("x")
+    rc = cli.main(["--dir", str(proj), "-p", "hello", "--json", "--output-last-message", str(tmp_path / where)])
+    cap = capfd.readouterr()
+    assert rc == 2 and "--output-last-message: " in cap.err and why in cap.err and not cap.out
+
+
+def test_a_file_without_write_rights_is_said_too(monkeypatch, tmp_path):
+    from meshpool_harness.agent import tui
+    (tmp_path / "answer.txt").write_text("old")
+    assert tui.cannot_write(str(tmp_path / "answer.txt")) == tui.cannot_write(str(tmp_path / "new.txt")) == ""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert tui.cannot_write("~/answer.txt") == "" and tui.cannot_write("~/no/answer.txt")
+    monkeypatch.chdir(tmp_path)
+    assert tui.cannot_write("answer.txt") == tui.cannot_write("new.txt") == ""
+    monkeypatch.setattr(tui.os, "access", lambda p, how: False)              # root may write everywhere
+    assert tui.cannot_write("answer.txt") == "answer.txt may not be written" and tui.cannot_write("new.txt")
+
+
+@pytest.mark.parametrize("fmt", [["--json"], ["--output-format", "stream-json"], []])
+def test_the_answer_is_on_stdout_when_the_disk_is_full(monkeypatch, proj, capfd, tmp_path, fmt):  # noqa: F811
+    import pathlib
+    script(monkeypatch, "It is 42.")
+    real = pathlib.Path.write_text
+
+    def full(self, *a, **k):
+        if self.name == "answer.txt":
+            raise OSError(28, "No space left on device")
+        return real(self, *a, **k)
+    monkeypatch.setattr(pathlib.Path, "write_text", full)
+    rc = cli.main(["--dir", str(proj), "-p", "how much", *fmt, "--output-last-message", str(tmp_path / "answer.txt")])
+    cap = capfd.readouterr()
+    assert rc == 1 and "No space left on device" in cap.err and "It is 42." in cap.out
+    if fmt:
+        assert json.loads(cap.out.strip().splitlines()[-1])["result"] == "It is 42."
+
+
+def test_the_answer_is_written_as_before(monkeypatch, proj, capfd, tmp_path):  # noqa: F811
+    script(monkeypatch, "It is 42.")
+    (tmp_path / "answer.txt").write_text("the answer of last time, and longer")
+    assert cli.main(["--dir", str(proj), "-p", "how much", "--json", "--output-last-message", str(tmp_path / "answer.txt")]) == 0
+    assert (tmp_path / "answer.txt").read_text() == "It is 42." and json.loads(capfd.readouterr().out)["ok"]

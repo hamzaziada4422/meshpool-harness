@@ -678,6 +678,12 @@ def _main(argv=None):
                 print(f"meshpool: --mcp-config: {e}", file=sys.stderr)
                 return 2
             os.environ["MH_MCP_CONFIG"] = a.mcp_config
+        if a.output_last_message and prompt is not None:
+            from meshpool_harness.agent.tui import cannot_write
+            why = cannot_write(a.output_last_message)
+            if why:
+                print(f"meshpool: --output-last-message: {why}", file=sys.stderr)
+                return 2
         try:
             extra = "\n\n".join(x for x in (a.append_system_prompt, _read_arg_file(a.append_system_prompt_file)) if x)
             own = a.system_prompt or _read_arg_file(a.system_prompt_file)
