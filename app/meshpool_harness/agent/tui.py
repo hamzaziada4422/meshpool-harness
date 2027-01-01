@@ -2333,7 +2333,9 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
             unsaved = ""
             if output_last_message:               # the answer is paid for: it goes to stdout whatever happens to the file
                 try:
-                    Path(output_last_message).expanduser().write_text(front.answer(), encoding="utf-8")
+                    to = Path(output_last_message).expanduser()
+                    to.parent.mkdir(parents=True, exist_ok=True)
+                    to.write_text(front.answer(), encoding="utf-8")
                 except (OSError, ValueError) as e:
                     unsaved = getattr(e, "strerror", None) or str(e)
                     print(f"meshpool: --output-last-message: could not write {output_last_message}: {unsaved}", file=sys.stderr)
@@ -2374,13 +2376,15 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
 
 
 def cannot_write(path: str) -> str:
-    """Why a run could not write its answer to this file, or "": asked before the model works."""
+    """Why a run could not write its answer to this file, or "": asked before the model works. A folder that isn't there yet is no
+    reason: the run may make it, or it is made when the answer is written."""
     p = Path(path).expanduser()
     if p.is_dir():
         return f"{path} is a folder"
-    if not p.parent.is_dir():
-        return f"there is no folder {p.parent}"
-    return "" if os.access(p if p.exists() else p.parent, os.W_OK) else f"{path} may not be written"
+    at = next((x for x in (p, *p.parents) if x.exists()), p)
+    if at != p and not at.is_dir():
+        return f"{at} is not a folder"
+    return "" if os.access(at, os.W_OK) else f"{path} may not be written"
 
 
 def _mcp_for_run(spec: str, not_servers: list | None = None) -> dict:

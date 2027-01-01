@@ -100,7 +100,7 @@ def test_the_terminal_shows_a_failed_server_first(monkeypatch):
 
 
 # ---------- the file of --output-last-message ----------
-@pytest.mark.parametrize("where,why", [("out/answer.txt", "there is no folder"), ("", "is a folder"), ("kept.txt/answer.txt", "there is no folder")])
+@pytest.mark.parametrize("where,why", [("", "is a folder"), ("kept.txt/answer.txt", "kept.txt is not a folder"), ("kept.txt/a/answer.txt", "kept.txt is not a folder")])
 def test_an_answer_that_cant_be_written_is_said_before_the_model_is_asked(monkeypatch, proj, capfd, tmp_path, where, why):  # noqa: F811
     monkeypatch.setattr(core.Agent, "_chat", lambda *a, **k: pytest.fail("asked the model"))
     (tmp_path / "kept.txt").write_text("x")
@@ -114,11 +114,25 @@ def test_a_file_without_write_rights_is_said_too(monkeypatch, tmp_path):
     (tmp_path / "answer.txt").write_text("old")
     assert tui.cannot_write(str(tmp_path / "answer.txt")) == tui.cannot_write(str(tmp_path / "new.txt")) == ""
     monkeypatch.setenv("HOME", str(tmp_path))
-    assert tui.cannot_write("~/answer.txt") == "" and tui.cannot_write("~/no/answer.txt")
+    assert tui.cannot_write("~/answer.txt") == tui.cannot_write("~/no/such/answer.txt") == ""
     monkeypatch.chdir(tmp_path)
     assert tui.cannot_write("answer.txt") == tui.cannot_write("new.txt") == ""
     monkeypatch.setattr(tui.os, "access", lambda p, how: False)              # root may write everywhere
-    assert tui.cannot_write("answer.txt") == "answer.txt may not be written" and tui.cannot_write("new.txt")
+    assert tui.cannot_write("answer.txt") == "answer.txt may not be written" and tui.cannot_write("new.txt") and tui.cannot_write("no/new.txt")
+
+
+@pytest.mark.parametrize("by_the_run", [True, False])
+def test_a_folder_that_isnt_there_yet_is_no_reason_to_refuse(monkeypatch, proj, capfd, tmp_path, by_the_run):  # noqa: F811
+    script(monkeypatch, "It is 42.")
+    real, out = core.Agent._chat, tmp_path / "report" / "july"
+
+    def chat(self, *a, **k):
+        if by_the_run:
+            out.mkdir(parents=True, exist_ok=True)
+        return real(self, *a, **k)
+    monkeypatch.setattr(core.Agent, "_chat", chat)
+    assert cli.main(["--dir", str(proj), "-p", "make the report", "--json", "--output-last-message", str(out / "answer.txt")]) == 0
+    assert (out / "answer.txt").read_text() == "It is 42." and json.loads(capfd.readouterr().out)["ok"]
 
 
 @pytest.mark.parametrize("fmt", [["--json"], ["--output-format", "stream-json"], []])
