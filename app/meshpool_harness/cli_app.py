@@ -372,6 +372,23 @@ def _when(body: dict) -> None:
         raise ValueError("--minutes takes a whole number of 15 or more: a task runs every 15 minutes at most.")
 
 
+def _where(body: dict) -> None:
+    """The folder whole and there, the agent one of this computer's: "." was saved as it is, and under cron that is
+    meshpool's own data folder."""
+    from pathlib import Path
+    if body.get("folder"):
+        f = Path(body["folder"]).expanduser().resolve()
+        if not f.is_dir():
+            raise ValueError(f"There is no folder {f}.")
+        body["folder"] = str(f)
+    if body.get("harness"):
+        from meshpool_harness import harnesses as HR
+        try:
+            HR.get(body["harness"])
+        except KeyError:
+            raise ValueError(f"There is no agent {body['harness']}. `meshpool agents list` shows them.")
+
+
 def _schedule(a):
     from meshpool_harness import assistant as AS
     pos, o = _split(a, ("--name", "--prompt", "--when", "--time", "--day", "--at", "--minutes", "--folder", "--agent",
@@ -390,6 +407,7 @@ def _schedule(a):
     if "--mode" in o:
         body["kind"] = o["--mode"]
     _when(body)
+    _where(body)
     if sub == "add":
         r = AS.api_action(dict(body, action="task_add"))
     elif sub == "update":

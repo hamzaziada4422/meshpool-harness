@@ -339,10 +339,7 @@ def test_a_message_to_an_outside_agent_waits_for_no_servers_of_meshpool(shared, 
 # ---- meshpool schedule -------------------------------------------------------------------------------------------------------
 def schedule(capsys, *args) -> tuple[int, str]:
     from meshpool_harness import cli_app
-    try:
-        code = cli_app.main(["schedule", *args]) if hasattr(cli_app, "main") else cli_app._schedule(list(args))
-    except ValueError as e:
-        return 2, str(e)
+    code = cli_app.main(["schedule", *args])
     got = capsys.readouterr()
     return code, got.out + got.err
 
@@ -413,3 +410,20 @@ def test_schedule_refuses_a_time_it_would_not_keep(shared, capsys, args):
     assert schedule(capsys, "add", "--name", "X", "--prompt", "p", *args)[0] and not AS.tasks()
     t = AS.add_task("Brief", "p", "weekly")
     assert schedule(capsys, "update", t["id"], *args)[0] and AS.tasks()[0]["when"] == "weekly"
+
+
+def test_schedule_keeps_the_whole_folder_and_refuses_one_or_an_agent_that_is_not_there(shared, capsys, monkeypatch):
+    from meshpool_harness import assistant as AS
+    monkeypatch.chdir(shared)
+    (shared / "Reports").mkdir()
+    (shared / "note.txt").write_text("x")
+    assert schedule(capsys, "add", "--name", "X", "--prompt", "p", "--folder", ".")[0] == 0
+    t = AS.tasks()[0]
+    assert t["folder"] == str(shared.resolve())
+    assert schedule(capsys, "update", t["id"], "--folder", "Reports", "--agent", "meshpool-work")[0] == 0
+    for args in (["--folder", "nope"], ["--folder", "note.txt"], ["--agent", "nobody"]):
+        code, said = schedule(capsys, "update", t["id"], *args)
+        assert code and "There is no" in said
+        assert schedule(capsys, "add", "--name", "Y", "--prompt", "p", *args)[0]
+    assert [(x["folder"], x["harness"]) for x in AS.tasks()] == [(str((shared / "Reports").resolve()), "meshpool-work")]
+    assert schedule(capsys, "update", t["id"], "--folder", "", "--agent", "")[0] == 0 and AS.tasks()[0]["folder"] == ""
