@@ -167,6 +167,13 @@ def test_a_region_that_is_only_looked_at_is_missing_from_every_total(extra, tmp_
     assert [(f["level"], f["where"], f["fix"]["formula"]) for f in sorted(got, key=lambda f: f["where"])] == [("fault", f"Pack!F{r}", f"=B{r}+C{r}+E{r}+D{r}") for r in range(2, 6)]
 
 
+@pytest.mark.parametrize("extra", ["=D#*2%", "=D#*0.2"])
+@pytest.mark.parametrize("whole, less", [("=B#+C#+D#+E#", "=B#+C#+E#"), ("=SUM(B#:E#)", "=SUM(B#:C#)+E#")])
+def test_the_one_total_that_lacks_what_the_others_take_is_a_fault_with_its_repair(extra, whole, less, tmp_path):
+    got = [f for f in _told(tmp_path, _regions(extra, lambda r: less if r == 3 else whole)) if f["rule"] in LACKS]
+    assert [(f["rule"], f["level"], f["where"], f["fix"]["formula"]) for f in got] == [("sum_column", "fault", "Pack!F3", less.replace("#", "3") + "+D3")], got
+
+
 def test_a_list_whose_rounding_reads_the_line_that_is_missing(tmp_path):
     rows = [["GBP", 2025, 2026], ["Kiosk", 400, 410], ["Harbour", 500, 510], ["Airport", 904, 917], ["Rounding", *(f"=ROUND(SUM({c}2:{c}4),-1)-SUM({c}2:{c}4)" for c in "BC")], ["Total", "=B2+B3+B5", "=C2+C3+C5"]]
     got = [f for f in _told(tmp_path, {"P": rows}) if f["rule"] in LACKS]

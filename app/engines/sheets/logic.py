@@ -825,7 +825,7 @@ class Logic(Parts, More, Meaning, Beside):
                 others = [{q.c for q in self.b.reads(z) if q.r == z.r} for m in t.lines if m is not ln for z in [m.cells.get(i)] if z is not None and z.tree is not None]
                 def taken(y):                                      # (how many totals above and below it take the column too, how many don't)
                     return sum(cols | {y.c} <= o for o in others), sum(cols <= o and y.c not in o for o in others)
-                lost = self._missing(x, [ln.cells[c] for c in left], lambda x, y: self._arrives(x, y) and not self._passed_over(t, i, y.c))
+                lost = self._missing(x, [ln.cells[c] for c in left], lambda x, y: self._arrives(x, y) and taken(y)[0] <= taken(y)[1] and not self._passed_over(t, i, y.c))
                 if len(lost) == 1 and not any(self._from(lost[0], ln.cells[c]) for c in cols if c in ln.cells):
                     y = lost[0]
                     takes, without = taken(y)
