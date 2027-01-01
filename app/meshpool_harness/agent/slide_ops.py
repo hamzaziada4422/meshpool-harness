@@ -268,7 +268,8 @@ def _set_table_cell(prs, o, ctx):
     r, c = int(o.get("row") or 0), int(o.get("col") or o.get("column") or 0)
     if not (1 <= r <= rows and 1 <= c <= cols):
         raise NotDone(f"the table on slide {n} has {rows} rows and {cols} columns, so there is no row {r}, column {c}")
-    _body_text(table.cell(r - 1, c - 1).text_frame._txBody, _lines(o.get("text", o.get("value"))))
+    from engines.forge.rtl_table import as_read
+    _body_text(as_read(frame)[r - 1][c - 1].text_frame._txBody, _lines(o.get("text", o.get("value"))))      # the column as the document reader counts it
     return f"row {r}, column {c} of the table on slide {n} set"
 
 

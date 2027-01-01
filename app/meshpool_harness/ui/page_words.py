@@ -118,7 +118,8 @@ def _title_shape(slide, parts):
 def _lines(sh) -> list[str]:
     try:
         if getattr(sh, "has_table", False) and sh.has_table:
-            return [", ".join(c for c in (" ".join(x.text.split()) for x in row.cells) if c) for row in sh.table.rows]
+            from engines.forge.rtl_table import as_read
+            return [", ".join(c for c in (" ".join(x.text.split()) for x in row) if c) for row in as_read(sh)]
         if getattr(sh, "has_chart", False) and sh.has_chart:
             from meshpool_harness.figures_match import shown_series
             plot = sh.chart.plots[0]

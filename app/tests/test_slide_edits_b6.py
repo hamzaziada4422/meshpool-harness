@@ -237,6 +237,27 @@ def test_a_right_to_left_table_cell(arabic):
     same(b, arabic, changed=[2])
 
 
+def test_a_cell_of_a_table_the_kit_wrote_from_the_right_is_counted_as_it_is_read(arabic):
+    """The reader shows the name of the row as column 1, and the kit writes it last. Column 2 of 3 is the same either way, 1 and 3 are not."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "defaults" / "skills" / "slides"))
+    from deck import Deck
+    from engines.forge import read_through
+    from engines.review import asked_for, together
+    from meshpool_harness.docread import extract
+    from meshpool_harness.ui import page_words
+    d = Deck(rtl=True)
+    p = d.page("باعت ليدز أقل من العام الماضي", source="الحسابات 2026")
+    p.table(p.body, [["الموقع", "2025", "2026"], ["ليدز", "4.1", "3.2"], ["هال", "5.0", "5.6"]])
+    kit = arabic.parent / "Kit.pptx"
+    d.save(kit)
+    edit(kit, {"op": "set_table_cell", "slide": 1, "row": 2, "col": 3, "text": "3.3"}, {"op": "set_table_cell", "slide": 1, "row": 3, "col": 1, "text": "يورك"})
+    assert "| ليدز | 4.1 | 3.3 |" in extract(str(kit)) and "| يورك | 5.0 | 5.6 |" in extract(str(kit))
+    want = [["الموقع", "2025", "2026"], ["ليدز", "4.1", "3.3"], ["يورك", "5.0", "5.6"]]
+    assert asked_for._read(kit)[1] == [want] and [t for _, t in together.load(kit).tables] == [want]
+    assert "ليدز | 4.1 | 3.3" in repr(read_through.pages(kit))
+    assert "ليدز, 4.1, 3.3" in page_words._lines(next(s for s in Presentation(str(kit)).slides[0].shapes if s.has_table))
+
+
 def test_chart_data_changes_in_the_chart_and_in_its_workbook(board):
     b = F.slide_bytes(board)
     edit(board, {"op": "set_chart_data", "slide": 3, "categories": ["Q1", "Q2", "Q3", "Q4"],

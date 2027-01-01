@@ -6,6 +6,8 @@ import re
 import time
 from pathlib import Path
 
+from .rtl_table import as_read
+
 MAX_CHARS = 60_000
 MAX_PAIRS = 6
 MAX_TOKENS = 16_000                                         # a model thinks before it answers: over 8,000 tokens on a real 8-page deck
@@ -267,8 +269,8 @@ def _shape_lines(shapes, skip: set[int] | None = None) -> list[str]:
         if hasattr(sh, "shapes"):  # a group; asking for shape_type raises on a shape with no kind of its own
             out.extend(_shape_lines(sh.shapes))
         elif getattr(sh, "has_table", False) and sh.has_table:
-            for row in sh.table.rows:
-                cells = [" ".join(filter(None, map(_para_text, c.text_frame.paragraphs))) for c in row.cells if not c.is_spanned]
+            for row in as_read(sh):
+                cells = [" ".join(filter(None, map(_para_text, c.text_frame.paragraphs))) for c in row if not c.is_spanned]
                 if any(cells):
                     out.append(" | ".join(cells))
         elif getattr(sh, "has_chart", False) and sh.has_chart:
