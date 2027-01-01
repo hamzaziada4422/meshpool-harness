@@ -1,5 +1,7 @@
 """Found in use, 1 January 2027, fifth round: a project's own files in its chats, a project's folder that moved, and the card that
 asks a question. Scripted replies, invented papers, no network."""
+import base64
+import sys
 import time
 from pathlib import Path
 
@@ -11,6 +13,9 @@ from meshpool_harness import project_store as PS
 from meshpool_harness.agent import core
 from meshpool_harness.agent import office_mcp_server as OS
 from meshpool_harness.ui import agent_api as A
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_wf_ui018 import app, page  # noqa: E402,F401
 
 SURVEY = "\n\n".join(["Filler about the stairs. " * 60] * 9 + ["The roof over block C costs 186,400, says the surveyor."])
 
@@ -216,3 +221,28 @@ def test_a_fork_gets_copies_of_its_own(office):
     f = chats.get(s.fork([i for i, e in enumerate(s.events) if e["type"] == "user"][0]), no_mcp=True)
     said = office.say(f, "and what do the minutes say about bins?")
     assert f"- Minutes.txt ({_copy(f, True, 'Minutes.txt')}): " in said and _reads(f, _copy(f, True, "Minutes.txt"))
+
+
+# ---------- another file under a name the project has ---------------------------------------------------------------------------------------
+def test_a_file_put_over_another_one_is_said(office):
+    pid = office.project()
+    assert "replaced" not in PS.knowledge_add(pid, "Minutes 2023.txt", b"old paper")
+    assert "replaced" not in PS.knowledge_add(pid, "Minutes 2023.txt", b"old paper")        # the same file again loses nothing
+    act = {"action": "knowledge_add", "name": "Minutes 2023.txt", "data": base64.b64encode(b"new paper").decode()}
+    assert PS.api_action(pid, act)["replaced"] == "Minutes 2023.txt" and "replaced" not in PS.api_action(pid, act)
+    PS.knowledge_remove(pid, "Minutes 2023.txt")
+    assert "replaced" not in PS.knowledge_add(pid, "Minutes 2023.txt", b"third")
+
+
+def test_the_page_names_the_file_that_was_replaced(page):  # noqa: F811
+    page.evaluate("async () => { const r = await post('/api/pj', {name: 'Harbour Row'}); await openProject(r.id); }")
+    page.wait_for_selector("#pjFileIn", state="attached")
+
+    def add(*files):
+        page.evaluate("() => document.querySelector('#toasts')?.replaceChildren()")
+        page.set_input_files("#pjFileIn", [{"name": n, "mimeType": "text/plain", "buffer": b} for n, b in files])
+        page.wait_for_selector("#toasts .toast")
+        return page.inner_text("#toasts .toast")
+    assert add(("Minutes 2023.txt", b"old paper")) == "File added"
+    assert add(("Minutes 2023.txt", b"new paper")) == "Replaced Minutes 2023.txt"
+    assert add(("Minutes 2023.txt", b"third paper"), ("Lease.txt", b"lease")) == "Replaced Minutes 2023.txt. File added"

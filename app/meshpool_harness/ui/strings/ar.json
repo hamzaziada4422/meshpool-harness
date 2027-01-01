@@ -1864,6 +1864,7 @@
  "read.attach_failed": "تعذّر حفظ {name}: {why}",
  "read.project_size": "الحد الأقصى لحجم الملف في المشروع {n} ميغابايت.",
  "read.project_over": "{name}: حجم الملف أكبر من {n} ميغابايت. أضف ملفًا أصغر، أو اربط مجلده بدلًا من ذلك.",
+ "read.project_replaced": "حلّ الملف الجديد محل {name}",
  "read.project_empty": "هذا الملف فارغ.",
  "read.project_full": "الحد الأقصى لعدد الملفات في المشروع {n}. أزل ملفًا أولًا.",
  "read.project_no_text": "لا يستطيع meshpool قراءة نص هذا الملف",

@@ -154,12 +154,13 @@
     // knowledge files: pick or drop
     const upload = async files => {
       let ok = 0;
+      const over = [];                                        // files of the project that another one of the same name was put over
       for (const f of files) {
         if (f.size > 25 * 1024 * 1024) { toast(T("read.project_over", {name: ltr(f.name), n: 25}), 5000); continue; }
         const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.readAsDataURL(f); });
-        try { await post(`/api/pj/${pid}`, {action: "knowledge_add", name: f.name, data}); ok++; } catch (e) { toast(e.message, 5000); }
+        try { const r = await post(`/api/pj/${pid}`, {action: "knowledge_add", name: f.name, data}); if (r.replaced) over.push(ltr(r.replaced)); else ok++; } catch (e) { toast(e.message, 5000); }
       }
-      if (ok) { await refresh(); toast(ok === 1 ? "File added" : `${ok} files added`); }
+      if (ok || over.length) { await refresh(); toast([over.length && T("read.project_replaced", {name: over.join(", ")}), ok && (ok === 1 ? "File added" : `${ok} files added`)].filter(Boolean).join(". ")); }
     };
     $("#pjAddFiles").onclick = () => $("#pjFileIn").click();
     $("#pjFileIn").onchange = () => { upload([...$("#pjFileIn").files]); $("#pjFileIn").value = ""; };

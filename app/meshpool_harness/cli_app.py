@@ -242,7 +242,7 @@ def _projects(a):
             r = PS.api_action(pid, {"action": "knowledge_remove", "name": pos[2]})
         else:
             raise ValueError(HELP["projects"].splitlines()[1])
-        _out(r, js, ["ok"])
+        _out(r, js, [f"Replaced {r['replaced']}" if r.get("replaced") else "ok"])
     else:
         raise ValueError(HELP["projects"].splitlines()[0])
     return 0

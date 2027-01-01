@@ -1846,6 +1846,7 @@
  "read.attach_failed": "Couldn't save {name}: {why}",
  "read.project_size": "Knowledge files can be up to {n} MB.",
  "read.project_over": "{name} is over {n} MB. Add a smaller file, or link its folder instead.",
+ "read.project_replaced": "Replaced {name}",
  "read.project_empty": "That file is empty.",
  "read.project_full": "A project holds up to {n} files. Remove one first.",
  "read.project_no_text": "meshpool can’t read the text in this file",

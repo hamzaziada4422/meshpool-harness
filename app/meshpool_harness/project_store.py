@@ -526,10 +526,12 @@ def knowledge_add(pid: str, name: str, data: bytes) -> dict:
         p = k / name
         fsio.atomic_write_bytes(p, data, private=True)
         text, why = _words_of(p)
+        was = (idx.get(name) or {}).get("hash")
         idx[name] = _entry(data, text, why)
         _write(k / ".index.json", json.dumps(idx))
         touch(pid)
-        return {"name": name, "size": len(data), "readable": bool(text), "text_chars": len(text)}
+        return {"name": name, "size": len(data), "readable": bool(text), "text_chars": len(text),
+                **({"replaced": True} if was and was != idx[name]["hash"] else {})}        # another paper stood under this name
 
 
 def knowledge_remove(pid: str, name: str) -> None:
@@ -875,7 +877,7 @@ def migrate(extra_paths=()) -> list[dict]:
 
 def api_action(pid: str, b: dict) -> dict:
     """The /api/pj/<id> POST body (app and `meshpool projects`): update, delete, memory and knowledge actions."""
-    act = b.get("action", "update")
+    act, got = b.get("action", "update"), {}
     if act == "update":
         kw = {k: b[k] for k in ("name", "description", "instructions", "link", "pinned", "no_internet") if k in b}
         return update(pid, **kw)
@@ -890,9 +892,9 @@ def api_action(pid: str, b: dict) -> dict:
         memory_clear(pid)
     elif act == "knowledge_add":
         import base64
-        knowledge_add(pid, b.get("name", ""), base64.b64decode(b.get("data", "")))
+        got = knowledge_add(pid, b.get("name", ""), base64.b64decode(b.get("data", "")))
     elif act == "knowledge_remove":
         knowledge_remove(pid, b.get("name", ""))
     else:
         raise ValueError("Unknown project action.")
-    return detail(pid)
+    return dict(detail(pid), **({"replaced": got["name"]} if got.get("replaced") else {}))
