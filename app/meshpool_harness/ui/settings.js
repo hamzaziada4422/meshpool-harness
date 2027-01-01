@@ -61,6 +61,26 @@ const SET_NAMES = Object.fromEntries(["profile", "appearance", "notify", "sugges
 const SECTIONS = Object.entries(SET_NAMES);
 // found by its name in either language and by the words above
 const setWords = k => (setName(k) + " " + (MP_STRINGS.en["set." + k] || "") + " " + (SET_WORDS[k] || "")).toLowerCase();
+// The labels on each page, read from the code that draws it, so a row added there is found here too. In the page's language and in
+// English; an Arabic word also without its "the". setDraw: renderSection's layers, the oldest first, and the pages only this file knows.
+const setDraw = {layers: [], own: {}}, setLabelled = {};
+const SET_LABEL = /(?:setRow\(|toggleRow\("\w+", |<h[345][^>]*>|class="field"[^>]*><span[^>]*>|<summary[^>]*>|class="switchrow"[^>]*><input.*?> )(?:(?:\$\{)?(?:T\((['"])([\w.]+)\1\)|"([^"]+)")|([^<$`"{}]+))/g;
+function setLabels(k) {
+  if (k in setLabelled) return setLabelled[k];
+  const seen = new Set(), out = [];
+  const read = code => {
+    for (const m of code.matchAll(SET_LABEL)) out.push(...(m[2] ? [T(m[2]), MP_STRINGS.en[m[2]] || ""] : [m[3] || m[4]]));
+    const not = /F\.filter\(x => !(\[[^\]]*\])/.exec(code);                  // settings of the settings file: the ones it names, or all but those
+    if (/esc\([fx]\.label\)/.test(code)) for (const f of S.settings?.fields || []) if (code.includes(`"${f.key}"`) ? !not || !not[1].includes(`"${f.key}"`) : not) out.push(f.label);
+    for (const m of code.matchAll(/\b(\w+)(?:\?\.)?\((?:b[,)]|\$\("#\w+", b\))|\b(\w+HTML)\(/g)) {       // a page, or a part of one, drawn by a function of its own
+      const n = m[1] || m[2], fn = setDraw.own[n] || window[n];
+      if (typeof fn === "function" && !seen.has(n)) { seen.add(n); read(String(fn)); }
+    }
+  };
+  for (const f of [...setDraw.layers].reverse()) { const at = String(f).split(/sec === "(\w+)"/), i = at.findIndex((x, j) => j % 2 && x === k); if (i > 0) { read(at[i + 1]); break; } }
+  const hay = out.join(" ").toLowerCase();
+  return setLabelled[k] = `${hay} ${hay.replace(/[^\p{L}\p{N}]+/gu, " ").replace(/(^| )\u0627\u0644/g, "$1")}`;
+}
 const setMatch = (hay, q) => q.split(/\s+/).filter(Boolean).every(w => (" " + hay).includes(" " + w));
 const setName = k => SET_NAMES[k] || (SECTIONS.find(x => x[0] === k) || [])[1] || k;
 
@@ -108,11 +128,13 @@ function openSettings(sec = "profile") {
   $$(".mnav [data-g]", sc).forEach(b => b.onclick = () => renderSection(b.dataset.hit || b.dataset.first));
   $("#mnavq", sc).oninput = e => {
     const q = e.target.value.trim().toLowerCase();
-    $$(".mnav [data-g]", sc).forEach(b => {
+    const pages = $$(".mnav [data-g]", sc), look = words => pages.map(b => {
       const subs = (SET_GROUPS.find(g => g[0] === b.dataset.g) || [, , []])[2];
-      const hit = q ? (setMatch(b.textContent.toLowerCase(), q) ? subs[0] : subs.find(k => setMatch(setWords(k), q))) : "";
-      b.hidden = !!q && !hit; b.dataset.hit = hit || "";               // a click opens the matching page (Privacy > Permissions)
+      return q ? (setMatch(b.textContent.toLowerCase(), q) ? subs[0] : subs.find(k => setMatch(words(k), q))) : "";
     });
+    let hits = look(setWords);
+    if (q && !hits.some(Boolean)) hits = look(k => setWords(k) + " " + setLabels(k));       // no page goes by that name: a row on one may
+    pages.forEach((b, i) => { b.hidden = !!q && !hits[i]; b.dataset.hit = hits[i] || ""; });               // a click opens the matching page (Privacy > Permissions)
     $$(".mgrp", sc).forEach(g => g.hidden = !$("[data-g]:not([hidden])", g));
     const adv = $("#madv", sc); if (adv && q && !adv.hidden) adv.open = true; };           // a search that finds an Advanced page shows it
   $("#mnavq", sc).addEventListener("input", e => { const nav = $(".mnav", sc); let n = $("#mnavNone", nav); const none = !!e.target.value.trim() && !$(".mnav [data-g]:not([hidden])", sc); if (none && !n) { n = document.createElement("p"); n.id = "mnavNone"; n.className = "muted"; n.style.padding = "8px 12px"; n.textContent = T('settings.no_settings_match'); $(".mgrp", nav).before(n); } else if (!none) n?.remove(); });
@@ -673,4 +695,5 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     done();
     b.scrollTop = 0;
   };
+  setDraw.layers.push(base, renderSection); setDraw.own.libraryPage = libraryPage;
 })();

@@ -139,3 +139,35 @@ def test_the_word_found_in_a_file_can_be_read(page, dark):  # noqa: F811
     assert got[0]["on"] != got[1]["on"] == got[2]["on"]      # the one the arrows stand on is told apart
     page.fill("#edFq", "aa")                                 # hits never overlap: the letters of the layer are those of the file
     assert page.evaluate("document.querySelector('#edFm').textContent === document.querySelector('#edTa').value + '\\n'") and page.errors == []
+
+
+# ---------- the search in Settings ------------------------------------------------------------------------------------
+def _found(page, *words):  # noqa: F811
+    return [page.evaluate("""q => { const i = $('#mnavq'); i.value = q; i.dispatchEvent(new Event('input')); return $$('.mnav [data-g]:not([hidden])').map(b => b.dataset.hit); }""", w) for w in words]
+
+
+def test_settings_search_finds_the_rows_on_the_pages(page):  # noqa: F811
+    """Found in use 1.1-h1: "No settings match." for words that stand on the pages: only their names and a list kept by hand were read."""
+    page.evaluate("() => { openSettings('profile'); }")
+    page.wait_for_selector("#mnavq")
+    assert _found(page, "language", "reply language", "motion", "contrast", "transcript width", "saved rules", "quiet hours", "storage limit") == [
+        ["profile"], ["profile"], ["appearance"], ["appearance"], ["appearance"], ["permissions"], ["notify"], ["data"]]
+    assert _found(page, "your name", "plans folder", "brave")[0][0] == "profile" and _found(page, "plans folder", "brave") == [["advanced"], ["web"]]       # rows named by the settings file
+    assert page.evaluate("document.querySelector('#madv').open") is False or _found(page, "crash report") == [["advanced"]]
+    # what was found before is found as before, first: by a page's name or by the words kept for it
+    assert [x[0] for x in _found(page, "ask before", "folder", "approval", "sign in", "theme", "memory")] == ["permissions", "permissions", "permissions", "general", "appearance", "personal"]
+    assert _found(page, "esc(", "zzz", "language zzz", "innerhtml") == [[], [], [], []] and page.query_selector("#mnavNone")
+    assert all(len(x) < 5 for x in _found(page, "chat", "meshpool", "new")) and page.errors == []
+    if ARABIC:
+        assert _found(page, "لغة الرد", "الحركة", "حركة") == [["profile"], ["appearance"], ["appearance"]]
+
+
+def test_every_row_in_settings_is_found(page):  # noqa: F811
+    missed = []
+    for sec in ("profile", "appearance", "notify", "personal", "styles", "permissions", "data", "advanced"):
+        page.evaluate("s => { openSettings(s); }", sec)
+        page.wait_for_selector("#mbody :is(.sr-t > b, .field > span)")
+        for row in page.evaluate("[...document.querySelectorAll('#mbody :is(.sr-t > b, .field > span:first-child, .switchrow)')].map(x => x.innerText.trim()).filter(x => x.length > 4)"):
+            if sec not in _found(page, row)[0]:
+                missed.append((sec, row, _found(page, row)[0]))
+    assert [m for m in missed if not m[2]] == [] and page.errors == []
