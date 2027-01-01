@@ -213,6 +213,7 @@ def _tokens(s: str, refs: dict) -> list:
                     continue
         elif c == "!" and (m := IMAGE.match(s, i)):
             buf.append(m.group(1))                         # a picture inside a line of a cell or heading: its words
+            refs.get("pictures", []).append(m.group(2).strip())
             i = m.end()
             continue
         elif c == "[":
@@ -338,6 +339,21 @@ def spans(text: str, refs: dict | None = None) -> list[Span]:
         else:
             out.append(sp)
     return out
+
+
+def not_put_in(b: Block, refs: dict | None = None) -> list[str]:
+    """What to say of the pictures inside a heading or the cells of a table, which leave only their words there ([] for none). One in a
+    paragraph is set under it, and one written as code is no picture."""
+    got: list[str] = []
+    for text in [b.text] if b.kind == "heading" else [c for r in b.rows for c in r] if b.kind == "table" else []:
+        if "![" in text:
+            spans(text, {**(refs or {}), "pictures": got})
+    if not got:
+        return []
+    names = list(dict.fromkeys(re.split(r"[/\\]", x)[-1][:60] for x in got))
+    more = f" and {len(names) - 4} more" if len(names) > 4 else ""
+    return [f"{len(got)} picture{'s' if len(got) > 1 else ''} in a {b.kind} ({', '.join(names[:4])}{more}): put {'each' if len(got) > 1 else 'it'} "
+            "on a line of its own"]
 
 
 def plain(text: str, refs: dict | None = None) -> str:

@@ -239,3 +239,27 @@ def test_a_shorter_name_inside_a_longer_one_is_not_named(tmp_path):
     others = {"megan jones 2.pdf", "timetable 5b.pdf"}
     assert not _said("Megan Jones.pdf", 'the second is "megan jones 2.pdf"', others) and _said("Megan Jones 2.pdf", 'the second is "megan jones 2.pdf"', others)
     assert _said("Megan Jones.pdf", "megan jones and megan jones 2.pdf", others) and not _said("Jones.pdf", "megan jones.pdf", {"megan jones.pdf"})
+
+
+# ---- pictures inside a table or a heading --------------------------------------------------------------------------------------------------
+PRICES = "| Photo | Item |\n|---|---|\n"
+
+
+@pytest.mark.parametrize("make", ["make_document", "make_pdf"])
+@pytest.mark.parametrize("text,said", [
+    (PRICES + "| ![cup](p/1.jpg) | Cup |\n| ![](<p/2.jpg>) | Box |\n", "2 pictures in a table (1.jpg, 2.jpg): put each on a line of its own"),
+    ("> " + PRICES.replace("\n", "\n> ") + "| [![cup](p/1.jpg)](https://x.com) | Cup |\n", "1 picture in a table (1.jpg): put it on a line of its own"),
+    ("## ![logo](p/1.jpg) Acme\n\nText", "1 picture in a heading (1.jpg): put it on a line of its own"),
+    ("Cup\n\n![cup](p/1.jpg)\n\nText", ""), ("The cup ![cup](p/1.jpg) is red.", ""), ("- ![cup](p/1.jpg) Cup\n- Box", ""),     # drawn
+    (PRICES + "| `![cup](p/1.jpg)` | Cup |\n", ""), (PRICES + "| \\![cup](p/1.jpg) | Cup |\n", ""), ("```\n![cup](p/1.jpg)\n```", ""),   # no pictures
+    (PRICES + "| Ready! | [b](c) |\n", ""),
+])
+def test_a_picture_left_out_of_a_table_or_heading_is_said(tmp_path, monkeypatch, make, text, said):
+    from PIL import Image
+    from meshpool_harness.agent import office_mcp_server as OM
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "p").mkdir()
+    for n in "12":
+        Image.new("RGB", (90, 70), (200, 90, 60)).save(tmp_path / f"p/{n}.jpg")
+    answer = getattr(OM, make)(markdown=text, filename="list")[0]
+    assert answer.startswith("Saved") and (f"Pictures left out: {said}." in answer if said else "left out" not in answer), answer

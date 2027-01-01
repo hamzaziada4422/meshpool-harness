@@ -341,6 +341,7 @@ class Writer:
         from docx.shared import Pt
         for k, b in enumerate(blocks):
             nxt = blocks[k + 1] if k + 1 < len(blocks) else None
+            self.left_out += M.not_put_in(b, self.refs)
             if b.kind == "heading":
                 self.paragraph(b.text, f"Heading {min(b.level, 4)}")
             elif b.kind == "para":
