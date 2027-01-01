@@ -15,6 +15,7 @@ cached under <home>/previews/<key>/ where key covers path, modified time and siz
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import hashlib
 import io
@@ -155,6 +156,23 @@ def _render(pdf: Path, page: int, width: int) -> bytes:
 
 
 # ------------------------------------------------------------------ photos a browser can't draw
+def _grey(im, none):
+    """A picture of measured values in greys, from its darkest to its lightest. A dot without a value is black: NaN and infinity,
+    the largest number there is (maps write it so), and `none`, the value the file itself names for it (GDAL_NODATA)."""
+    import numpy as np
+    from PIL import Image
+    a = np.array(im.convert("I").convert("F") if im.mode[0] == "I" else im, dtype="float32")
+    on = np.isfinite(a) & (np.abs(a) < 1e30)
+    with contextlib.suppress(ValueError):
+        on &= a != np.float32(str(none or "nan").strip(" \0"))
+    a[~on] = 0
+    lo, hi = (float(a[on].min()), float(a[on].max())) if on.any() else (0.0, 0.0)
+    a -= lo
+    a *= 255 / ((hi - lo) or 1)
+    a[~on] = 0
+    return Image.fromarray(a.clip(0, 255).astype("uint8"))
+
+
 def _photo(p: Path, page: int = 0, width: int = 0) -> tuple[int, bytes]:
     """(how many pages, the PNG of one of them at most `width` wide, the way up it was taken). A phone photo is one picture,
     a scan can have many. ValueError with the reason when it can't be drawn."""
@@ -169,12 +187,11 @@ def _photo(p: Path, page: int = 0, width: int = 0) -> tuple[int, bytes]:
             if width and 0 <= page < n:
                 if page:
                     im.seek(page)
+                none = getattr(im, "tag_v2", {}).get(42113)
                 im = ImageOps.exif_transpose(im)
                 ink = {} if im.mode != "CMYK" else {"icc_profile": None}      # the colours of a press mean nothing in a PNG
                 if im.mode[:1] in "IF":                   # 16 or 32 bits a dot, a scanner's: from its darkest to its lightest, not all white
-                    im = im.convert("I").convert("F") if im.mode[0] == "I" else im
-                    lo, hi = im.getextrema()
-                    im = im.point(lambda v: v * (255 / ((hi - lo) or 1)) - lo * (255 / ((hi - lo) or 1))).convert("L")
+                    im = _grey(im, none)
                 if im.mode not in ("RGB", "RGBA", "L"):
                     im = im.convert("RGBA" if im.mode in ("LA", "PA") or "transparency" in im.info else "RGB")
                 if im.width > width:

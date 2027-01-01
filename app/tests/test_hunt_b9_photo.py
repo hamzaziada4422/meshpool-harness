@@ -3,7 +3,7 @@ import io
 from pathlib import Path
 
 import pytest
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, TiffImagePlugin
 from test_ui_bugs018 import _code_chat, app, page  # noqa: F401 - fixtures
 
 from meshpool_harness import ocr
@@ -57,6 +57,24 @@ def test_every_page_and_every_depth_of_a_scan(folder):
     _, im = _drawn(folder, "deep.tif")
     assert im.getpixel((5, 5)) == (255, 255, 255) and im.getpixel((95, 5)) == (0, 0, 0)
     assert _drawn(folder, "press.tif")[1].getpixel((5, 5)) == (255, 0, 0)
+
+
+def test_dots_without_a_value_leave_the_picture(folder):
+    """One NaN, as maps and measuring devices write "no data", made the whole picture black."""
+    np = pytest.importorskip("numpy")
+    ramp = np.tile(np.linspace(-2, 7, 300, dtype="float32"), (200, 1))
+    named = TiffImagePlugin.ImageFileDirectory_v2()
+    named[42113] = "-9999"
+    for none in (None, np.nan, np.inf, -np.inf, -3.4028235e38, -9999):
+        x = ramp.copy()
+        if none is not None:
+            x[:, :30] = none
+        Image.fromarray(x).save(folder / "map.tif", tiffinfo=named)
+        a = np.asarray(_drawn(folder, "map.tif")[1].convert("L")).astype(int)
+        assert a[:, 35].max() < 40 and a[:, 295].min() > 245 and a[0, 150] in range(110, 140), none
+        assert (a[:, :30] == 0).all() or none is None
+    Image.fromarray(np.full((20, 30), np.nan, dtype="float32")).save(folder / "map.tif")
+    assert _drawn(folder, "map.tif")[1].getextrema() == ((0, 0),) * 3
 
 
 def test_a_large_a_damaged_and_an_unknown_photo(folder, monkeypatch):
