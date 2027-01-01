@@ -585,7 +585,7 @@ class Editor:
                 n += 1
                 for r in WT.isolate(p._p, a, b) if (looks or rgb is not None or mark is not None or o.get("size") or o.get("font")) else []:
                     f = Run(r, p).font
-                    arabic = f.rtl or RTL.has_rtl(WT.text_of(r))   # Word shows it by settings of its own: bCs, iCs, szCs
+                    arabic = f.rtl or RTL.has_rtl(WT.run_text(r))   # Word shows it by settings of its own: bCs, iCs, szCs
                     for k, v in looks.items():
                         setattr(f, k, v in TRUE)
                         if k in ("bold", "italic") and (arabic or getattr(f, f"cs_{k}") is not None):

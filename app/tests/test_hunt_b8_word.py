@@ -79,6 +79,10 @@ def test_bold_and_a_font_asked_for_show_on_arabic_too(shared):  # noqa: F811
     _said, _bad, d = edit(f, {"op": "format_text", "find": "سنتان", "bold": False})
     r = next(r for r in d.paragraphs[0].runs if "سنتان" in r.text)
     assert not r.bold and not r.font.cs_bold
+    # written by a program that leaves w:rtl out: found by the review
+    _said, bad, d = edit(arabic(shared, *CLAUSES, cs=None, rtl=False), {"op": "format_text", "find": "سنتان", "bold": True, "size": 20, "font": "Arial"})
+    r = next(r for r in d.paragraphs[0].runs if r.text == "سنتان")
+    assert not bad and r.font.cs_bold and sizes([d.paragraphs[0]]).count(("40", "40")) == 1 and r._r.rPr.rFonts.get(qn("w:cs")) == "Arial"
     _said, _bad, d = edit(arabic(shared, "The term is two years.", cs=None, rtl=False), {"op": "format_text", "find": "two", "bold": True, "font": "Arial"})
     r = next(r for r in d.paragraphs[0].runs if r.text == "two")
     assert r.bold and r.font.cs_bold is None and r._r.rPr.rFonts.get(qn("w:cs")) is None
