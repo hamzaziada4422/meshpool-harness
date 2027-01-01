@@ -317,6 +317,7 @@
  "srch.group_artifacts": "Files",
  "srch.group_scheduled": "Scheduled",
  "srch.group_actions": "Actions",
+ "srch.group_archived": "Archived",
  "srch.group_sessions": "Chats",
  "srch.group_code": "Code sessions",
  "srch.do_new_chat": "New chat",
