@@ -597,7 +597,7 @@ def _put_back():
     """The helper put the old app back, and the app starts again."""
     (AU.udir() / "result.json").write_text(
         json.dumps({"ok": False, "message": "The new meshpool did not start, so the old one was put back.",
-                    "rolled_back": True}), encoding="utf-8")
+                    "rolled_back": True, "sha256": AU._ST["sha256"]}), encoding="utf-8")
     _started_again()
 
 
@@ -840,9 +840,10 @@ def test_a_mended_release_with_another_file_name_is_downloaded(monkeypatch, tmp_
     assert AU._ST["state"] == "ready" and AU._ST["sha256"] == state["sha"] and not AU._ST["error"]
 
 
-def test_an_old_result_that_cannot_be_removed_is_not_about_the_next_version(monkeypatch, tmp_path):
+@pytest.mark.parametrize("sha", ["f" * 64, ""])                         # the version before wrote none
+def test_an_old_result_that_cannot_be_removed_is_not_about_the_next_version(monkeypatch, tmp_path, sha):
     _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
-    (AU.udir() / "result.json").write_text(json.dumps({"ok": False, "message": "old", "rolled_back": True, "sha256": "f" * 64}),
+    (AU.udir() / "result.json").write_text(json.dumps({"ok": False, "message": "old", "rolled_back": True, "sha256": sha}),
                                            encoding="utf-8")
     real = Path.unlink
 
@@ -862,5 +863,41 @@ def test_an_old_result_that_cannot_be_removed_is_not_about_the_next_version(monk
         with pytest.raises(PowerCut):
             AU.begin_apply()
     _started_again()
-    assert AU._ST["state"] == "ready" and AU._ST["error"] != "old", AU._ST
-    assert AU._did_not_start("f" * 64) and not AU._did_not_start(state["sha"])
+    if sha:
+        assert AU._ST["state"] == "ready" and AU._ST["error"] != "old", AU._ST
+    assert AU._did_not_start(sha) == bool(sha) and not AU._did_not_start(state["sha"])
+
+
+def test_a_download_that_a_check_replaced_is_not_started_as_the_old_one(monkeypatch, tmp_path):
+    """While the button asks whether the release is still there, a check replaces its files under the same name."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    AU._note(put_back={state["sha"]: "the old one was put back"})
+
+    def replaced(st):
+        state["payload"] = b"replacement dmg bytes"
+        state["sha"] = hashlib.sha256(state["payload"]).hexdigest()
+        AU.tick()
+        return "ok"
+    with monkeypatch.context() as m:
+        m.setattr(AU, "_reconfirm", replaced)
+        r = AU.begin_apply()
+    assert not r["ok"] and not launched and AU._ST["state"] == "ready" and AU._ST["sha256"] == state["sha"]
+    assert AU.begin_apply()["ok"] and state["sha"] in Path(launched[0][-1]).read_text(encoding="utf-8")
+
+
+def test_a_power_cut_before_the_helper_wrote_its_result_does_not_lead_to_an_install_at_a_quit(monkeypatch, tmp_path):
+    """The old app is back and the new files are gone, but nothing says why."""
+    import shutil
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    now = [1_700_000_000.0]
+    monkeypatch.setattr(AU.time, "time", lambda: now[0])
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    shutil.rmtree(AU._ST["stage_root"])
+    _started_again()
+    assert AU._ST["state"] == "failed"
+    now[0] += 2 * AU.BACKOFF_MAX
+    AU.tick()
+    assert AU._ST["state"] == "ready"
+    AU.on_quit()
+    assert len(launched) == 1
+    assert AU.begin_apply()["ok"] and len(launched) == 2

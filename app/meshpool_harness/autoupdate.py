@@ -312,7 +312,7 @@ def _resolve_installing(st: dict) -> None:
         r = {}
     msg = (r.get("message") or "").strip() or "The update did not finish."
     n = int(st.get("install_failures") or 0) + 1
-    if r.get("rolled_back"):
+    if not r and not _files_ok(st):                 # the power went while the helper, done with the new files, put the old back
         _put_back(st.get("sha256"), msg)
     if r.get("rolled_back") or not _intact(st):
         _cleanup(st)
@@ -1431,13 +1431,15 @@ def launch_helper(st: dict, reopen: bool | None = None) -> dict:
 def _start_install(st: dict, reopen: bool = True) -> dict:
     """ready -> installing (saved before anything starts, so a crash or a failed helper is seen at the next start),
     then the helper. The caller holds the install lock."""
-    try:
-        with _LOCK:                                              # before the state says installing: it is about the last install
+    with _LOCK:
+        if _ST.get("state") != "ready" or any(_ST.get(k) != st.get(k) for k in ("tag", "sha256")):    # a check replaced it
+            return {"ok": False, "error": "The downloaded update has just changed. Try again in a moment."}
+        try:                                                     # before the state says installing: it is about the last install
             (udir() / "result.json").unlink(missing_ok=True)
-    except OSError as e:
-        swallowed(e, "autoupdate._start_install")
-    _go("installing", attempt={"tag": st.get("tag"), "started": time.time(), "pid": os.getpid(), "reopen": reopen},
-        error="")
+        except OSError as e:
+            swallowed(e, "autoupdate._start_install")
+        _go("installing", attempt={"tag": st.get("tag"), "started": time.time(), "pid": os.getpid(), "reopen": reopen},
+            error="")
     try:
         r = launch_helper(st if reopen else {**st, "reopen": False})
     except Exception as e:  # noqa: BLE001
