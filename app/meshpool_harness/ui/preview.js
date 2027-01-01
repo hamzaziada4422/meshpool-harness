@@ -261,7 +261,7 @@ async function pvRefresh(root, paths) {
   if (pvSiteOn(PVX.site)) return pvSiteCheck(PVX.site);      // a web page: any file it uses may be the one that changed
   if (!PVX.m || !(paths || []).includes(PVX.path)) return;
   const sheet = PVX.m.kind === "sheet" || !!PVX.m.sheets;
-  if (PVX.m.kind !== "pages" && !sheet && PVX.m.kind !== "md") return;
+  if (PVX.m.kind !== "pages" && !sheet && PVX.m.kind !== "md" && PVX.m.kind !== "image") return;
   const id = PVX.id, keep = PVX.page || 0, was = PVX.m.kind;
   const sc = $(".pv-sheet"), top = sc ? sc.scrollTop : 0, left = sc ? sc.scrollLeft : 0, tab = PVX.sheet;
   let m; try { m = await api(`/api/preview?${pvQuery(root, PVX.path)}&fresh=${Date.now()}`); } catch (e) { return; }
@@ -294,8 +294,31 @@ async function pvRefresh(root, paths) {
     const w = $(".pv-sheet"); if (w) { w.scrollTop = top; w.scrollLeft = left; }
     return;
   }
-  if (m.kind === was) { PVX.m = m; pvBody(); }                  // a note: drawn again
+  if (m.kind === was) { const at = $(".pv-md")?.scrollTop; PVX.m = m; pvBody(); if (at) $(".pv-md").scrollTop = at; }      // a note or a picture: drawn again
 }
+// Back in the window: a file saved in its own program meanwhile is read again, where the reader is. Only its time and size are asked for, so nothing
+// is drawn when it is the same one. Half written, or away for a moment while it is saved: looked at again. (A web page and the editor look by themselves.)
+async function pvLook(tries = 0) {
+  const {id, root, path, m} = PVX;
+  if (!PVX.open || document.hidden || PVX.snippet || !path || PVX.looking || /^(editor|html|folder)$/.test(m?.kind) || $("#pvStage > .pv-note.busy")) return;
+  clearTimeout(PVX.lookT); PVX.looking = true;
+  let s; try { s = await api(`/api/fs/stat?${pvQuery(root, path)}`); } catch (e) { return; } finally { PVX.looking = false; }
+  const now = s.gone ? "gone" : `${s.mtime_ns} ${s.size}`;
+  if (id !== PVX.id || PVX.m !== m || (m ? !s.gone && Math.abs(s.mtime_ns / 1e9 - m.mtime) < 1e-4 && s.size === m.size : PVX.seen === now)) return;
+  const anew = async () => { const o = PVX.opener; PVX.seen = now; PVX.backNext = PVX.back; await openPreview(root, path, true); PVX.opener = o; };
+  if (!m || !/^(pages|sheet|md|image)$/.test(m.kind)) return anew();      // it could not be shown, and is another one now
+  if (!s.gone) await pvRefresh(root, [path]);
+  if (id !== PVX.id || PVX.m !== m) return;
+  if (tries < 4) { PVX.lookT = setTimeout(() => { if (id === PVX.id) pvLook(tries + 1); }, 1000); return; }
+  try { const r = await api(`/api/preview?${pvQuery(root, path)}`); if (r.state !== "working" && id === PVX.id && PVX.m === m) await anew(); }
+  catch (e) {
+    if (id !== PVX.id || PVX.m !== m || e.down) return;
+    pvFree(); fvClose(); if (typeof dvFree === "function") dvFree();
+    PVX.m = null; PVX.seen = now; $("#pvTabs").hidden = $("#pvStrip").hidden = true;
+    if (pvIsGone(e)) pvGone(root, path, e.message); else pvNote(errWords(e.message));
+  }
+}
+addEventListener("focus", () => pvLook()); document.addEventListener("visibilitychange", () => pvLook());
 // Code from a reply (no file): html or svg, shown the same way.
 async function openPreviewCode(lang, code) {
   if (typeof edGuard === "function" && !await edGuard()) return;
