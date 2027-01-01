@@ -49,7 +49,8 @@ def test_only_what_this_update_moved_aside_is_put_back():
     # the mark that the moving began is set when everything is unpacked, and nothing moves without it
     marked = section.index('FileOpen $0 "$INSTDIR.new\\moving" w\n  ${If} ${Errors}\n    Goto nothing_moved\n')
     assert section.index("unpacked:") < marked < first_swap
-    assert section.index("MP_SWAP uv\n") < section.index('Delete "$INSTDIR.new\\moving"') < section.index("MP_DROP_OLD app\n")
+    gone = section.index('  Call MpRename\n  RMDir /r "$INSTDIR.new"\n  IfFileExists "$INSTDIR.new\\moving" swap_done\n')
+    assert section.index("MP_SWAP uv\n") < gone < section.index("MP_DROP_OLD app\n")     # each .old stays as long as the mark
     assert '${ElseIf} ${FileExists} "$INSTDIR.new\\moving"\n' in _block("!macro MP_ROLLBACK N", "!macroend")
     assert "RMDir" not in _block("!macro MP_SWAP N", "!macroend")
     clear = _block("!macro MP_CLEAR_OLD N", "!macroend")       # a <name>.old beside no <name> is the only copy: it stays

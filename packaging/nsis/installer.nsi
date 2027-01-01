@@ -205,8 +205,13 @@ Section "meshpool" SecMain
   Rename "$INSTDIR.new\Meshpool.ico" "$INSTDIR\Meshpool.ico"
   IfFileExists "$INSTDIR.new\LICENSE.txt" 0 +2
     Rename "$INSTDIR.new\LICENSE.txt" "$INSTDIR\LICENSE.txt"
-  Delete "$INSTDIR.new\moving"          ; all is in place: from here on a <name>.old is a leftover
+  ; All is in place. Without the mark a <name>.old is a leftover and can go; while the mark cannot be taken away (a virus
+  ; scanner has it open), the next install would put each <name>.old back, so they stay whole until then.
+  StrCpy $0 "$INSTDIR.new\moving"
+  StrCpy $1 "$INSTDIR.new\moved"
+  Call MpRename
   RMDir /r "$INSTDIR.new"
+  IfFileExists "$INSTDIR.new\moving" swap_done
   !insertmacro MP_DROP_OLD app
   !insertmacro MP_DROP_OLD runtime
   !insertmacro MP_DROP_OLD git
