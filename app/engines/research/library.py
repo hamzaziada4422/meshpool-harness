@@ -894,6 +894,8 @@ def _to_docx(md: str, path: Path) -> str:
             _runs(d.add_paragraph(style="List Number"), re.sub(r"^\s*\d+\.\s+", "", line))
         else:
             _runs(d.add_paragraph(), line)
+    from engines.forge.docstyle import language
+    language(d, md)
     d.save(str(path))
     return str(path)
 

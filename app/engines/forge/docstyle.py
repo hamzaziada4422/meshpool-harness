@@ -278,6 +278,19 @@ def rtl_document(doc) -> int:
     return n
 
 
+def language(doc, text: str) -> None:
+    """The language of a document of ours: python-docx's own template says English (US), and Word then drew a red line under
+    every word of a German letter."""
+    from docx.oxml.ns import qn
+    from meshpool_harness.replytext import language_tags
+    for lang in doc.styles.element.iter(qn("w:lang")):
+        for key, tag in language_tags(text).items():
+            if tag:
+                lang.set(qn(key), tag)
+            else:
+                lang.attrib.pop(qn(key), None)
+
+
 def finish(doc, title: str | None = None, footer: str | None = None, author: str | None = None) -> None:
     from .docmeta import set_core
     set_core(doc.core_properties, title=title, who=author)

@@ -102,3 +102,40 @@ def test_arabic_typed_without_its_hamza_names_the_nearest_text(shared, find, nea
     said, bad, d = edit(f, {"op": "replace_text", "find": find, "replace": "البند"})
     assert bad and (f"The nearest text in the file is {near!r}" in said if near else "nearest" not in said)
     assert [p.text for p in d.paragraphs] == list(CLAUSES)
+
+
+# ---------- the language a made document says it is in ----------
+
+def language(f):
+    el = docx.Document(f).styles.element.find(f"{qn('w:docDefaults')}/{qn('w:rPrDefault')}/{qn('w:rPr')}/{qn('w:lang')}")
+    return [el.get(qn(f"w:{k}")) for k in ("val", "eastAsia", "bidi")]
+
+
+@pytest.mark.parametrize("text,tags", [
+    ("Dear Ms Hale,\n\nThank you for your letter. We have looked at the invoice and will send the credit note this week.", ["en-US", "en-US", "ar-SA"]),
+    ("Sehr geehrte Frau Hale,\n\nvielen Dank für Ihr Schreiben. Wir senden die Gutschrift diese Woche.", [None, "en-US", "ar-SA"]),
+    ("Wir haben die Rechnung geprüft und senden die Gutschrift diese Woche, damit die Zahlung noch im März erfolgen kann.\n\n" * 4 +
+     'Im Vertrag steht "the terms of use and this licence".', [None, "en-US", "ar-SA"]),
+    ("Madame,\n\nNous avons vérifié la facture et nous enverrons l'avoir cette semaine.", [None, "en-US", "ar-SA"]),
+    ("Уважаемая госпожа, спасибо за письмо.", [None, "en-US", "ar-SA"]), ("Αγαπητή κυρία, ευχαριστούμε για το γράμμα.", ["el-GR", "en-US", "ar-SA"]),
+    ("زادت المبيعات بنسبة ٢٢٪ في مارس.", [None, "en-US", "ar-SA"]), ("שלום רב, תודה על המכתב.", [None, "en-US", "he-IL"]),
+    ("三月三日付のお手紙ありがとうございます。", [None, "ja-JP", "ar-SA"]), ("感谢您三月三日的来信。", [None, None, "ar-SA"]),
+    ("زادت المبيعات في مارس.\n\nThe sales of the company went up and we will pay the rest this year.", ["en-US", "en-US", "ar-SA"])])
+def test_a_document_says_the_language_it_is_in_or_none(shared, text, tags):  # noqa: F811
+    """A German letter was marked English (US): a red line under every word of it in Word."""
+    said, bad = S.make_document(text, "note.docx")
+    assert not bad, said
+    assert language(next(shared.glob("*.docx"))) == tags
+
+
+def test_a_research_report_says_it_too(tmp_path):
+    from engines.research import library as L
+    assert language(L._to_docx("# Der Markt\n\nWir haben die Zahlen geprüft.", tmp_path / "a.docx"))[0] is None
+    assert language(L._to_docx("# The market\n\nThe sales of this year are up and it is good.", tmp_path / "b.docx"))[0] == "en-US"
+
+
+def test_the_persons_own_file_keeps_its_language(shared):  # noqa: F811
+    f = arabic(shared, "Der Vertrag läuft zwei Jahre.", cs=None, rtl=False)
+    was = language(f)
+    edit(f, {"op": "append_paragraph", "text": "Die Kündigung ist schriftlich."})
+    assert language(f) == was == ["en-US", "en-US", "ar-SA"]

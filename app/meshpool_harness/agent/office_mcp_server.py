@@ -1570,6 +1570,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
             DS.rtl_document(doc)
         except Exception as _e:  # noqa: BLE001 - the text is all there either way
             swallowed(_e, "agent.office_mcp_server.make_document.rtl")
+        DS.language(doc, f"{title or ''}\n\n{markdown}")
         DS.finish(doc, title=title or DS.first_heading(markdown), footer=footer)
     numbered = out.toc is None or _number_contents(doc, (wide - 50.8) / 25.4 * 72)
     path = _path or _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])

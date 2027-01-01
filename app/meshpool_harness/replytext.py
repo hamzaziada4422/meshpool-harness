@@ -232,6 +232,28 @@ def language_name(texts, script: str) -> str:
     return NAMES.get(script, "the language of their messages")
 
 
+def language_tags(text: str) -> dict:
+    """What a Word file says its text is in, for the spelling check: {"w:val": of Latin, Greek and Cyrillic letters,
+    "w:eastAsia", "w:bidi"}. English as language_name calls it, or the language of a script that has only one; None where
+    the letters don't tell (German, French, Russian, which Chinese), so that Word takes its own default. A key left out
+    stays as it is. One English sentence quoted in a German report does not make it English: its small words are rare then."""
+    t = _counted(text)
+    n = {name: len(rx.findall(t)) for name, rx in _SCRIPTS}
+    out, words = {"w:val": None}, len(re.findall(r"[A-Za-zÀ-ɏ]+", t))
+    if n["greek"] > max(n["latin"], n["cyrillic"]):
+        out["w:val"] = "el-GR"
+    elif n["latin"] > n["cyrillic"] and language_name([t], "latin") == "English" and len(_EN.findall(t)) >= 0.06 * words:
+        out["w:val"] = "en-US"
+    if n["hangul"] > n["han"] + n["kana"]:
+        out["w:eastAsia"] = "ko-KR"
+    elif n["han"] + n["kana"]:                          # a Chinese text has a kana sign at most in a name
+        out["w:eastAsia"] = "ja-JP" if n["kana"] >= 0.1 * (n["han"] + n["kana"]) else None
+    for name, tag in (("hebrew", "he-IL"), ("thai", "th-TH")):
+        if n[name] > max(n["arabic"], n["devanagari"]):
+            out["w:bidi"] = tag
+    return out
+
+
 def wrong_language(user_texts, reply: str) -> tuple[str, str] | None:
     """(the user's language, the reply's language) when the reply is mostly in another script than the user's own
     messages, and the user did not ask for that language or a translation; else None. user_texts: the user's messages
