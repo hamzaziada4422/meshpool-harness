@@ -192,3 +192,67 @@ def test_the_copy_of_a_slide_takes_the_steps_after_it(shared, layout):  # noqa: 
     said, bad = S.edit_office_file(str(shared / "Board.pptx"), [{"op": "duplicate_slide", "slide": 1}, {"op": "set_title", "slide": 2, "text": "New"}])
     assert not bad and "Not done" not in said
     assert [s.shapes[0].text_frame.text for s in Presentation(shared / "Board.pptx").slides] == ["Old", "New"]
+
+
+# ---------- Arabic words added to a deck ----------
+
+def told(shape):
+    """(words, reads from the right, alignment) of each line of a shape, as the file itself says."""
+    return [(p.text, p._p.pPr is not None and p._p.pPr.get("rtl") == "1", p._p.pPr.get("algn") if p._p.pPr is not None else None)
+            for p in shape.text_frame.paragraphs]
+
+
+def deck(folder, *titles, name="Board.pptx"):
+    d = Presentation()
+    for t in titles:
+        s = d.slides.add_slide(d.slide_layouts[6]).shapes.add_textbox(0, 0, 4000000, 900000)
+        s.text_frame.text = t
+    d.save(folder / name)
+    return folder / name
+
+
+def steps(f, *ops):
+    said, bad = S.edit_office_file(str(f), list(ops))
+    assert not bad and "Not done" not in said, said
+    return list(Presentation(f).slides)
+
+
+ADD = {"op": "add_slide", "layout": "Title and Content"}
+
+
+def test_an_arabic_slide_reads_from_the_right(shared):  # noqa: F811
+    s = steps(deck(shared, "خطة ٢٠٢٧"), {**ADD, "title": "المخاطر", "body": ["ارتفاع مصاريف النقل ٢٢٪", "٢٢٪", "EBITDA 2027", "Freight costs are up by 22%."]})[-1]
+    title, body = s.placeholders
+    assert told(title) == [("المخاطر", True, None)]                 # the layout centres it, and so it stays
+    assert told(body) == [("ارتفاع مصاريف النقل ٢٢٪", True, "r"), ("٢٢٪", True, "r"), ("EBITDA 2027", True, "r"),
+                          ("Freight costs are up by 22%.", False, None)]
+    s = steps(deck(shared, "خطة ٢٠٢٧", name="b.pptx"), {"op": "add_slide", "layout": "Blank", "title": "المخاطر", "body": ["ارتفاع"]},
+              {"op": "add_slide", "layout": "Title Slide", "title": "الختام", "body": "شكرا"}, {"op": "add_slide", "layout": "Section Header", "title": "الختام"})
+    assert [told(x) for x in s[1].shapes] == [[("المخاطر", True, "r")], [("ارتفاع", True, "r")]]
+    assert [told(x)[0][1:] for x in s[2].shapes] == [(True, None)] * 2          # both centred by the layout
+    assert told(s[3].shapes.title) == [("الختام", True, "r")]                   # this layout's title stands at the left
+
+
+@pytest.mark.parametrize("there,title,body,right", [
+    ("خطة ٢٠٢٧", "Risks", ["Freight up 22%", "22%"], False), ("Plan 2027", "Risks", ["22%"], False),
+    ("خطة ٢٠٢٧", "2027", ["22%"], True), ("Plan 2027", "2027", ["22%"], False), ("Plan 2027", "المخاطر", ["22%"], True)])
+def test_english_slides_stay_and_figures_go_with_the_rest(shared, there, title, body, right):  # noqa: F811
+    s = steps(deck(shared, there), {**ADD, "title": title, "body": body})[-1]
+    assert [x[1] for p in s.placeholders for x in told(p)] == [right] * (1 + len(body))
+
+
+def test_arabic_words_in_the_copy_of_an_english_slide(shared):  # noqa: F811
+    f = deck(shared, "Plan")
+    first = steps(f, {**ADD, "title": "Risks", "body": ["Freight"]}, {"op": "duplicate_slide", "slide": 2},
+                  {"op": "set_title", "slide": 3, "text": "المخاطر"}, {"op": "set_shape_text", "slide": 3, "shape": "Content Placeholder 2", "text": "ارتفاع ٢٢٪"})
+    assert [told(p) for p in first[1].placeholders] == [[("Risks", False, None)], [("Freight", False, None)]]
+    assert [told(p) for p in first[2].placeholders] == [[("المخاطر", True, None)], [("ارتفاع ٢٢٪", True, "r")]]
+
+
+def test_an_arabic_shape_keeps_the_side_its_author_chose(shared):  # noqa: F811
+    f = deck(shared, "خطة ٢٠٢٧")
+    d = Presentation(f)
+    d.slides[0].shapes[0].text_frame.paragraphs[0]._p.get_or_add_pPr().set("algn", "l")
+    d.save(f)
+    s = steps(f, {"op": "set_shape_text", "slide": 1, "shape": "TextBox 1", "text": "خطة ٢٠٢٨"})[0]
+    assert told(s.shapes[0]) == [("خطة ٢٠٢٨", False, "l")]

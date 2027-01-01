@@ -21,6 +21,7 @@ from pptx.text.text import Font, _Paragraph
 from pptx.util import Inches, Pt
 
 from engines.forge import merge as MG
+from meshpool_harness import rtl as RTL
 from meshpool_harness.agent import word_edit
 from meshpool_harness.figures_match import series_values
 
@@ -155,6 +156,44 @@ def _lines(v) -> list:
     return [str(x) for x in v] if isinstance(v, list) else str(v or "").split("\n")
 
 
+def _held(shape, p, name: str) -> str | None:
+    """What a paragraph's `name` (algn, rtl) is: its own, or what it takes from its shape, the layout and the master."""
+    ppr, at = p.find(qn("a:pPr")), shape
+    if ppr is not None and ppr.get(name) is not None:
+        return ppr.get(name)
+    level = "a:lvl%dpPr" % (int(ppr.get("lvl") or 0) + 1 if ppr is not None else 1)
+    while at is not None:
+        st = at._element.find(f".//{qn('a:lstStyle')}/{qn(level)}")
+        if st is not None and st.get(name) is not None:
+            return st.get(name)
+        at = getattr(at, "_base_placeholder", None)
+    ph = shape._element.find(".//" + qn("p:ph"))
+    if ph is None:
+        return None
+    styles = "p:titleStyle" if _kind(ph) == "title" else "p:bodyStyle"
+    st = shape.part.slide_layout.slide_master._element.find(f"{qn('p:txStyles')}/{qn(styles)}/{qn(level)}")
+    return None if st is None else st.get(name)
+
+
+def _from_right(shape, rest: bool = False) -> None:
+    """New Arabic or Hebrew words read from the right, and stand there unless they are centred: a slide added to an Arabic
+    deck had its bullets at the left and the percent sign before the first word. rest: so are the other words of the slide, and a line of figures or a name ("EBITDA 2027")
+    goes with them; an English sentence does not."""
+    for p in shape.text_frame._txBody.findall(qn("a:p")):
+        t = _plain(p)
+        rtl = RTL.is_rtl(t) or rest and (len(t.split()) <= 3 or not any(ch.isalpha() for ch in t))
+        if t and rtl and _held(shape, p, "rtl") != "1":
+            _direction(p, True, "", _held(shape, p, "algn") in ("ctr", "just", "dist"))
+
+
+def _new_words(shape, lines: list) -> None:
+    """New words in a shape that is there: from the right only when the old ones were not, else it stays as it was set."""
+    was = RTL.has_rtl(_plain(shape.text_frame._txBody))
+    _body_text(shape.text_frame._txBody, lines)
+    if not was:
+        _from_right(shape, RTL.is_rtl(" ".join(lines)))
+
+
 def _replace_text(prs, o, ctx):
     paras = [_Paragraph(p, None) for _n, s in _scope(prs, o)
              for root in [s._element, *(c._element for c in _charts(s))] for p in root.iter(qn("a:p"))]
@@ -195,7 +234,7 @@ def _set_title(prs, o, ctx):
     title = _title_of(slide)
     if title is None:
         raise NotDone(f"slide {n} has no title to change")
-    _body_text(title.text_frame._txBody, _lines(o.get("text")))
+    _new_words(title, _lines(o.get("text")))
     return f"title of slide {n} set"
 
 
@@ -204,7 +243,7 @@ def _set_shape_text(prs, o, ctx):
     shape = _named(slide, n, o.get("shape"), lambda s: s.has_text_frame)
     if o.get("text") is None:
         raise NotDone("set_shape_text needs `text`")
-    _body_text(shape.text_frame._txBody, _lines(o.get("text")))
+    _new_words(shape, _lines(o.get("text")))
     return f"text of {shape.name} on slide {n} set"
 
 
@@ -664,7 +703,9 @@ def _add_slide(prs, o, ctx):
         raise NotDone(f"no slide {after}: the deck has {total}")
     layout = _find_layout(prs, o["layout"]) if o.get("layout") else _page_layout(prs, after)
     slide = _new_slide(prs, layout)
-    filled = []
+    filled, said = [], " ".join(_lines(o.get("title")) + _lines(o.get("body")))
+    if not any(ch.isalpha() for ch in said):                   # figures alone: as the rest of the deck
+        said = " ".join(_plain(x._element) for x in prs.slides)
     for want, value, top, height in (("title", o.get("title"), 0.05, 0.18), ("body", o.get("body"), 0.27, 0.65)):
         if not value:
             continue
@@ -675,6 +716,7 @@ def _add_slide(prs, o, ctx):
                                              prs.slide_width * 9 // 10, int(prs.slide_height * height))
             shape.text_frame.word_wrap = True
         _body_text(shape.text_frame._txBody, lines)
+        _from_right(shape, RTL.is_rtl(said))
         filled.append(shape._element)
     for shape in list(slide.placeholders):                     # nothing left saying "Click to add text"
         if shape._element not in filled:
@@ -784,17 +826,18 @@ def _set_layout(prs, o, ctx):
 
 # ------------------------------------------------------------------------------------------------ translate
 
-def _direction(p, rtl: bool, locale: str):
+def _direction(p, rtl: bool, locale: str, centred: bool | None = None):
     ppr = p.find(qn("a:pPr"))
     if rtl or (ppr is not None and ppr.get("rtl") == "1"):
         ppr = p.get_or_add_pPr()
         ppr.set("rtl", "1" if rtl else "0")
-        sp = next((a for a in p.iterancestors() if a.tag == qn("p:sp")), None)
-        ph = None if sp is None else sp.find(".//" + qn("p:ph"))
-        centred = ph is not None and ph.get("type") in ("ctrTitle", "subTitle")
+        if centred is None:
+            sp = next((a for a in p.iterancestors() if a.tag == qn("p:sp")), None)
+            ph = None if sp is None else sp.find(".//" + qn("p:ph"))
+            centred = ph is not None and ph.get("type") in ("ctrTitle", "subTitle")
         if ppr.get("algn") == ("l" if rtl else "r") or (rtl and ppr.get("algn") is None and not centred):
             ppr.set("algn", "r" if rtl else "l")
-    for rpr in p.iter(qn("a:rPr"), qn("a:endParaRPr")):
+    for rpr in p.iter(qn("a:rPr"), qn("a:endParaRPr")) if locale else ():
         rpr.set("lang", locale)
 
 
