@@ -522,11 +522,34 @@ def table_totals(path) -> list[dict]:
     return out
 
 
+def _num(c) -> bool:
+    return isinstance(c.value, (int, float)) and not isinstance(c.value, bool) and "%" not in str(c.number_format)
+
+
+def _number_heading(row, above, name: str) -> str:
+    """Whether the first row of numbers over a total is the table's heading and no line: "years" (2026, 2027, 2028 with no
+    words over them), "maybe" (one year alone, years under words as in "Actual, Budget", months 1 to 12), or "" for a line.
+    A row with a name of its own under a heading in words is a line, also when its amounts are near 2,000."""
+    cells = [c for c in row if _num(c)]
+    v = [c.value for c in cells]
+    if any(x != int(x) for x in v) or any("," in str(c.number_format) for c in cells):
+        return ""
+    steps = {b - a for a, b in zip(v, v[1:])}
+    counts_up = len(v) > 1 and steps in ({1}, {-1})
+    years = all(1900 <= x <= 2100 for x in v)
+    words = above is not None and any(isinstance(above[c.column - 1].value, str) and above[c.column - 1].value.strip() for c in cells)
+    if words and name != str(v[0]) and not counts_up:
+        return ""
+    if years and counts_up and not words:
+        return "years"
+    return "maybe" if counts_up or years and (min(steps, default=0) >= 0 or max(steps) <= 0) else ""
+
+
 def _book_totals(path) -> list[dict]:
     """A total typed into a workbook that is not the sum of the numbers above it (a formula adds them itself)."""
     from openpyxl import load_workbook
     wb = load_workbook(str(path))
-    num = lambda c: isinstance(c.value, (int, float)) and not isinstance(c.value, bool) and "%" not in str(c.number_format)  # noqa: E731
+    num = _num
     out = []
     for ws in wb.worksheets:
         if ws.max_row > 2000 or ws.max_column > 60:
@@ -543,8 +566,11 @@ def _book_totals(path) -> list[dict]:
                 while k > 0 and num(rows[k - 1][j]):
                     k -= 1
                 head = str(rows[k - 1][j].value or "") if k else ""
-                run = _off(head, names[k:i], [rows[x][j].value for x in range(k, i)], c.value,
-                           [[rows[x][q].value for x in range(k, i)] for q in range(len(r)) if q != j])
+                off = lambda k: _off(head, names[k:i], [rows[x][j].value for x in range(k, i)], c.value,  # noqa: E731
+                                     [[rows[x][q].value for x in range(k, i)] for q in range(len(r)) if q != j])
+                run = off(k)
+                if run is not None and (kind := _number_heading(rows[k], rows[k - 1] if k else None, names[k])):
+                    run = off(k + 1) if kind == "years" else None       # not sure what the row is: nothing is called wrong
                 if run is not None:
                     out.append(_fail("total", _said_off(f"{ws.title}!{c.coordinate}", c.value, run)))
     return out

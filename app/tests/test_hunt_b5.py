@@ -85,3 +85,51 @@ def test_the_line_above_a_scan_says_what_was_proved(tmp_path, monkeypatch, rows,
         VR.set_transport(None)
     assert line in doc.notes, (doc.notes, doc.markdown_for(0))
 
+
+# ---- typed totals under years written as numbers ---------------------------------------------------------------------------
+def _totals(tmp_path, *rows, fmt: str = ""):
+    from openpyxl import Workbook
+
+    from engines.review import asked_for as AF
+    wb = Workbook()
+    for r in rows:
+        wb.active.append(r)
+    for r in wb.active.iter_rows() if fmt else ():
+        for c in r:
+            c.number_format = fmt
+    wb.active.title = "Plan"
+    wb.save(tmp_path / "plan.xlsx")
+    return [x["message"] for x in AF._book_totals(tmp_path / "plan.xlsx")]
+
+
+NORTH, SOUTH, TOTAL = ["North", 100, 110, 120], ["South", 80, 85, 90], ["Total", 180, 195, 210]
+
+
+@pytest.mark.parametrize("rows", [
+    [["USD", 2026, 2027, 2028], NORTH, SOUTH, TOTAL],
+    [["EUR", 2028, 2027, 2026], NORTH, SOUTH, TOTAL],
+    [["Plan for the board"], [None, 2026, 2027, 2028], NORTH, SOUTH, ["الإجمالي", 180, 195, 210]],
+    [["USD", 2026], NORTH[:2], SOUTH[:2], TOTAL[:2]],                                           # one year
+    [[None, "Actual", "Actual", "Budget"], ["USD", 2026, 2027, 2028], NORTH, SOUTH, TOTAL],     # words over the years
+    [[None, "Budget"], [None, 2026], NORTH[:2], SOUTH[:2], TOTAL[:2]],
+    [["USD", 2026, 2026, 2027], NORTH, SOUTH, TOTAL],                                           # two halves of one year
+    [["Month", 1, 2, 3], NORTH, SOUTH, TOTAL],
+    [["Item", "Amount"], ["Rent", 2026], ["Food", 300], ["Total", 2326]],
+])
+def test_a_right_total_under_a_heading_in_numbers_is_not_called_wrong(tmp_path, rows):
+    assert _totals(tmp_path, *rows) == []
+
+
+def test_a_wrong_total_under_years_is_told_without_the_year_in_the_sum(tmp_path):
+    said = _totals(tmp_path, ["USD", 2026, 2027, 2028], NORTH, SOUTH, ["Total", 180, 205, 210])
+    assert len(said) == 1 and "Plan!C4 is 205" in said[0] and "add up to 195." in said[0]
+
+
+@pytest.mark.parametrize("rows,fmt,adds", [
+    ([["Item", "Amount"], ["Rent", 2026], ["Food", 300], ["Gas", 100], ["Total", 400]], "", "2,426"),     # the first line left out
+    ([["Item", "May", "June"], ["Rent", 2010, 1990], ["Food", 300, 310], ["Total", 2310, 2500]], "", "2,300"),
+    ([["Rent", 2010, 2011], ["Food", 300, 310], ["Gas", 10, 10], ["Total", 2320, 2500]], "#,##0", "2,331"),      # no heading, but written as amounts
+])
+def test_amounts_near_two_thousand_are_not_taken_for_years(tmp_path, rows, fmt, adds):
+    said = _totals(tmp_path, *rows, fmt=fmt)
+    assert len(said) == 1 and f"add up to {adds}." in said[0]
