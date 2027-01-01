@@ -396,6 +396,9 @@ class Book:
                         near = cell.parent[cell.row] if row else [x for (x,) in cell.parent.iter_rows(min_col=cell.column, max_col=cell.column, max_row=line[0].row)]
                         label = next((x.value for x in near if isinstance(x.value, str) and x is not cell), line[0].coordinate)
                         asked.append((line[0], f'{cell.parent.title}: "{label}"', tuple(x.value for x in line), s, False))
+        for _, name, v, s, _ in asked:
+            if said := unlike_its_words(name.partition(": ")[2].strip('"'), v, s.on["Words"]):
+                self.faults.append(f"{name} is {_told(v)}, and the words quoted for it say {said}. Which is right? If it is worked out from them, write the formula")
         files = {}
         for _, name, v, s, sure in asked:
             if s.on["File"] and s.on["File"].suffix.lower() in (".xlsx", ".xlsm", ".csv") and s.on["File"].is_file() and s.on["Cell"] not in (None, "") \
@@ -1667,6 +1670,21 @@ def _holds(v, x, scales=SCALES):
     if isinstance(x, dt.date) and not isinstance(v, dt.date):
         return True if v in (x.year, x.month, x.day) else None
     return _same(v, x, scales)
+
+
+_AMOUNT = re.compile(r"(?<![\w.,])(?:(?P<cur>[A-Z]{3}|[$€£])\s?)?(?P<n>\d(?:[\d.,\u066b\u066c]*\d)?)(?:\s?(?P<unit>%|(?:million|billion|thousand|mio|mrd|bn|mn|m|k|مليون|مليار|[أا]لف)\b))?(?![\w])", re.I)
+
+
+def unlike_its_words(name, value, words):
+    """The amount that the words quoted for a figure give it, when that is another one: net debt 7.9 beside "Net debt was EUR 7.4 million". Said only when
+    the words name the line, one amount stands in them, after the name, and the figure is nowhere in them; "" when that can't be told."""
+    fold = lambda t: " ".join(re.sub(r"\([^)]*\)|[^\w%.,$€£]+", " ", str(t or "")).split())
+    name, text = fold(name), fold(words)
+    at = re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I) if re.search(r"[^\W\d]{3}", name) else None
+    if at is None or isinstance(value, bool) or not isinstance(value, (int, float)) or any(_same(value, x) for x in _inside(str(words))):
+        return ""
+    sums = [m for m in _AMOUNT.finditer(text) if m["cur"] and (m["cur"].isupper() or not m["cur"].isalpha()) or m["unit"] or re.fullmatch(r"\d{1,3}(?:,\d{3})+", m["n"])]
+    return sums[0][0] if len(sums) == 1 and 0 <= sums[0].start() - at.end() <= 60 else ""
 
 
 def _told(v):

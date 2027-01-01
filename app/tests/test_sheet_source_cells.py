@@ -270,3 +270,36 @@ def test_rows_of_a_large_file_are_found_in_a_short_time(plan):
     t = time.monotonic()
     said = _by_hand(plan, [(f"Line {r}", (r * 11 + 0.25, r * 3, r * 13 + 0.5), f"Data!D{r - 1}:F{r - 1}") for r in range(1001, 1061)], "Large.xlsx")
     assert len(said) == 60 and all(f"stand in Data!D{r}:F{r}" in x for r, x in enumerate(said, 1001)) and time.monotonic() - t < 30, (time.monotonic() - t, said[:2])
+
+
+# ------------------------------------------------------------------------------------- a figure and the words quoted for it
+def _quoted(tmp_path, value, quote, name="Net debt", small=True):
+    b = K.Book(small=small)
+    x = b.sheet("Inputs", "Inputs", "EUR million").inputs([(name, value, "0.0##", b.source("Annual report", page=7, quote=quote))])
+    b.sheet("Plan", "Plan").table(["Line", "2027"], [["Twice", f"={x[name]}*2"]])
+    return " ".join(f for f in b.save(tmp_path / "Plan.xlsx") if "words quoted" in f), tmp_path / "Plan.xlsx"
+
+
+@pytest.mark.parametrize("small", [True, False])
+def test_a_figure_that_its_own_words_contradict_is_asked_about(small, tmp_path):
+    """Review of 1 Jan 2027: 7.9 beside "Net debt was EUR 7.4 million" passed save(), the audit and the trace."""
+    from openpyxl import load_workbook
+
+    from engines.office_kits import tools as T
+    from engines.sheets import audit, graph, sourced
+    said, path = _quoted(tmp_path, 7.9, "Net debt was EUR 7.4 million at the year end", small=small)
+    assert "Net debt" in said and "7.9" in said and "EUR 7.4 million" in said and "Which is right?" in said
+    b = graph.Book(load_workbook(path))
+    x = next(x for x in b.cells.values() if x.num and x.v == 7.9)
+    assert sourced.unlike_its_words(b, x)[0] == "EUR 7.4 million" and "its words say EUR 7.4 million" in T.excel_trace(str(path), x.where)[0]
+    found = [f for f in audit.report(str(path))["findings"] if f["rule"] == "unlike_its_words"]
+    assert len(found) == 1 and found[0]["level"] == "question" and "7.4" in found[0]["said"], found
+
+
+@pytest.mark.parametrize("value, quote, name", [
+    (7.4, "Net debt was EUR 7.4 million", "Net debt"), (7400, "Net debt was EUR 7.4 million", "Net debt"), (-7.4, "Net debt was EUR 7.4 million", "Net debt"), (7.4, "Net debt was EUR 7,412 thousand", "Net debt"),
+    (0.075, "The interest rate is 7.5% a year", "Interest rate"), (24, "The rent is EGP 12,000 for a term of two years", "Term"), (36, "Rent of EGP 12,000 for 36 months", "Rent"),
+    (7.9, "Net debt was EUR 7.4 million, EUR 7.9 million with leases", "Net debt"), (7.9, "Net debt rose from EUR 7.4 million to EUR 8.2 million", "Net debt"), (7.9, "Net debt: see note 12 and clause 7.4", "Net debt"),
+    (5, "Borrowings were EUR 7.4 million", "Net debt"), (45, "Staff of 45 in 2026", "Staff"), (0.3, "", "Net debt")])
+def test_words_that_say_the_figure_or_can_not_tell_raise_nothing(value, quote, name, tmp_path):
+    assert _quoted(tmp_path, value, quote, name)[0] == ""
