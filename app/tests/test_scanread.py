@@ -347,10 +347,36 @@ def _page(index, kind, cols, title=""):
     return SR.PageData(index=index, kind=kind, columns=list(cols), title=title)
 
 
-def test_year_headings_a_year_off_are_set_to_the_year_the_page_title_and_another_statement_name():
+def test_year_headings_a_year_off_are_set_to_the_year_the_page_title_and_other_statements_name():
     p = _page(3, "bs", ["٢٠١٠/١٢/٣١", "٢٠٠٩/١٢/٣١"], "الميزانية المجمعة في ٣١ ديسمبر ٢٠١١")
-    SR._reconcile_years([p, _page(4, "pl", ["2011", "2010"])])
+    SR._reconcile_years([p, _page(4, "pl", ["2011", "2010"]), _page(5, "cf", ["2011", "2010"])])
     assert [N.year_of(h) for h in p.columns] == [2011, 2010] and "title and another statement" in SR.markdown(p)
+
+
+@pytest.mark.parametrize("title", ["Statement of profit or loss for the years ended 31 December 2025 and 2024", "قائمة الدخل للسنتين المنتهيتين في ٣١ ديسمبر ٢٠٢٥ و٢٠٢٤",
+                                   "Compte de résultat 2025 et 2024"])
+@pytest.mark.parametrize("others", [1, 2])
+def test_a_title_that_names_both_years_does_not_agree_with_headings_a_year_off(title, others):
+    """The comparison year in the title was taken for its agreement with headings that were read a year off."""
+    p = _page(0, "pl", ["2024", "2023"], title)
+    SR._reconcile_years([p, *(_page(i + 1, k, ["2025", "2024"]) for i, k in enumerate(["bs", "cf"][:others]))])
+    assert p.columns == ["2025", "2024"] and "set to 2025 and 2024" in SR.markdown(p)
+
+
+@pytest.mark.parametrize("title", ["Balance sheet as at 31 December 2025 and 31 December 2024", "Balance sheet 2024/2025"])
+def test_a_title_with_both_years_in_another_form_follows_two_other_statements(title):
+    p = _page(0, "bs", ["2024", "2023"], title)
+    SR._reconcile_years([p, _page(1, "pl", ["2025", "2024"]), _page(2, "cf", ["2025", "2024"])])
+    assert p.columns == ["2025", "2024"]
+
+
+@pytest.mark.parametrize("title", ["Income statement, approved by the board in March 2026", "Balance sheet, issued 15 February 2026",
+                                   "قائمة الدخل، اعتمدها مجلس الإدارة في مارس ٢٠٢٦"])
+def test_one_other_page_with_later_years_is_no_proof(title):
+    """A budget or a later period counted as the second witness for the year of approval."""
+    ps = [_page(0, "pl", ["2025", "2024"], title), _page(1, "pl", ["2026", "2025"], "Budget")]
+    SR._reconcile_years(ps)
+    assert ps[0].columns == ["2025", "2024"] and "kept as printed" in SR.markdown(ps[0]) and ps[1].columns == ["2026", "2025"]
 
 
 @pytest.mark.parametrize("title", ["Income statement, approved by the board in March 2026", "Balance sheet (issued 15 February 2026)",

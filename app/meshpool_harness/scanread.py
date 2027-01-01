@@ -1327,6 +1327,12 @@ def _title_years(p: PageData) -> list:
     return [int(y) for y in re.findall(r"(?<!\d)(?:19|20)\d\d(?!\d)", N.digits(p.title or ""))]
 
 
+def _title_has_pair(p: PageData, want: tuple, turned: bool = False) -> bool:
+    """The title names the two years of the columns side by side, newest first ("2025 and 2024"); `turned`: "2024/2025" too."""
+    t, two = N.digits(p.title or ""), want[:2]
+    return len(two) == 2 and any(re.search(rf"(?<!\d){a}\W*[^\W\d]{{0,3}}\W*{b}(?!\d)", t) for a, b in [two, two[::-1]][:1 + turned])
+
+
 def _shift_years(p: PageData, mine: tuple, to: tuple, why: str) -> None:
     delta = to[0] - mine[0]
     for c, h in enumerate(p.columns):
@@ -1339,9 +1345,10 @@ def _shift_years(p: PageData, mine: tuple, to: tuple, why: str) -> None:
 
 def _reconcile_years(ps: list) -> None:
     """The year headings of a statement can be read a year (or two) off, in every column the same way. The statements of one report
-    share their years; where they agree with each other and not with the headings, the headings are set to the years they give, and
-    the page says so. A title alone moves nothing: the year in it may be the one the accounts were approved, issued or planned in
-    ("approved by the board in March 2026" over 2025 and 2024). The page then keeps its headings and notes both."""
+    share their years; where two others agree with each other and not with the headings, the headings are set to the years they give,
+    and the page says so. A title moves them only when two others agree with it, or when it names both years side by side and one other
+    does: a year in it may be the one the accounts were approved, issued or planned in ("approved by the board in March 2026" over
+    2025 and 2024), and one other page with that year may be a budget. Else the page keeps its headings and notes both."""
     from collections import Counter
     stm = [p for p in ps if p.kind in ("pl", "bs", "cf") and len(_years_of(p)) >= 1]
     if not stm:
@@ -1358,12 +1365,15 @@ def _reconcile_years(ps: list) -> None:
         if len(mine) < 1:
             continue
         named = _title_years(p)
-        if mine[0] in named:                                 # the title and the headings agree
-            continue
         ty = max(named, default=None)
+        others = [newest_first(o) for o in stm if o is not p]
+        pair = any(o != mine and _title_has_pair(p, o, o == common) for o in others)
+        # the title and the headings agree: a later year behind theirs is a budget's, or the one the accounts were approved in
+        if named and (ty == mine[0] or mine[0] in named[:named.index(ty)] and not pair):
+            continue
         if ty is not None and abs(ty - mine[0]) <= 3 and (not common or common[0] == ty):
             want = tuple(ty - k for k in range(len(mine))) if all(mine[k] == mine[0] - k for k in range(len(mine))) else None
-            if want and (want == common or want in [newest_first(o) for o in stm if o is not p]):
+            if want and (want == common or want in others and _title_has_pair(p, want)):
                 _shift_years(p, mine, want, "to match the year in the page title and another statement")
                 continue
         if common and mine != common and len(mine) == len(common):
