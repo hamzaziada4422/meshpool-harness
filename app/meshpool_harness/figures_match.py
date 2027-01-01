@@ -344,7 +344,6 @@ class _Pdf:
     """The figures in a PDF's text, each to be found as often as it stands there."""
 
     def __init__(self, text: str):
-        self.cut = "##" in (text or "")                  # a column too narrow for its figure
         self.seen, self.letters = _figures(text), re.sub(r"[\W\d_]+", "", _flat(text)).casefold()
         self.have = Counter(map(_bare, self.seen))
         self.there, bits = set(self.have), re.findall(r"\d+", _flat(text))
@@ -360,14 +359,13 @@ class _Pdf:
         return self.have[ways[0]] >= 0
 
 
-def _sheets_same(src: Path, pdf: _Pdf) -> bool | None:
-    """Whether every figure of the printed sheets is in the PDF, None when that can't be told. A sheet whose words are not in the PDF
-    was not printed, and perhaps one with other figures whose words all stand in a sheet that is there (one scenario of two)."""
+def _sheets_same(src: Path, pdf: _Pdf) -> bool:
+    """Whether every figure of the printed sheets is in the PDF. A sheet whose words are not in the PDF was not printed."""
     from openpyxl import load_workbook
     from openpyxl.utils.cell import range_boundaries
 
     from meshpool_harness.ui.previews import _number
-    wb, made, there, missing = load_workbook(src, data_only=True), load_workbook(src), [], []
+    wb, made, printed = load_workbook(src, data_only=True), load_workbook(src), False
     for ws in (ws for ws in wb.worksheets if ws.sheet_state == "visible"):
         shut = {c for d in ws.column_dimensions.values() if d.hidden for c in range(d.min or 0, (d.max or 0) + 1)}
         areas = [range_boundaries(a.rpartition("!")[2].replace("$", "")) for a in str(ws.print_area or "").split(",") if a]
@@ -377,24 +375,16 @@ def _sheets_same(src: Path, pdf: _Pdf) -> bool | None:
         nums = [c for c in cells if isinstance(c.value, (int, float)) and not isinstance(c.value, bool)
                 and (c.value or ws.sheet_view.showZeros is not False)]
         if any(c.value is None and made[ws.title][c.coordinate].data_type == "f" for c in cells):      # never worked out
-            return None
+            return False
         if not nums or 2 * sum(w in pdf.letters for w in words) < len(words):
             continue
-        left, pdf.have = pdf.have, pdf.have.copy()
+        printed = True
         for c in nums:
             ways = [[_bare(x) for x in _figures(_number(c.value * k, c.number_format))] for k in (1, 1 + 1e-9, 1 - 1e-9)]      # a half goes either way
             if not all(pdf.has(*w) for w in zip(*ways)) \
                     and not (re.search(r"General|[eE?/]", str(c.number_format)) and _shown(c.value, pdf.seen)):
-                if re.search(r"\[[<>=]", str(c.number_format)):       # another way to write it for each size: not worked out here
-                    return None
-                missing.append(words)
-                pdf.have = left
-                break
-        else:
-            there.append(words)
-    if not missing:
-        return True if there else None
-    return None if pdf.cut or all(any(w <= t for t in there) for w in missing) else False
+                return False
+    return printed
 
 
 def _paper_text(src: Path) -> tuple[str, list[float]]:
@@ -421,16 +411,14 @@ def _paper_text(src: Path) -> tuple[str, list[float]]:
                      for r in roots for p in r.iter("{*}p")), charts
 
 
-def _same(src: Path, pdf_path: Path) -> bool | None:
-    """Whether all words and figures of `src` are in its PDF: False when a figure isn't, None when only words differ or it can't be told."""
+def _same(src: Path, pdf_path: Path) -> bool:
+    """Whether all words and figures of `src` could be compared with its PDF and are in it."""
     from meshpool_harness import pdfium_lock as PL
     if src.suffix.lower() in (".md", ".html") or src.stat().st_size > 5_000_000:       # what these print is not worked out here
-        return None
+        return False
     with PL.document(pdf_path) as d:                     # pdfium: pypdf turns the digits of an Arabic page round
         said = "\n".join(d[i].get_textpage().get_text_range() for i in range(len(d))) if len(d) <= 200 else ""
     pdf = _Pdf(said)
-    if not pdf.letters and not pdf.seen:                 # a picture of a page
-        return None
     if src.suffix.lower() in (".xlsx", ".xlsm"):
         return _sheets_same(src, pdf)
     text, charts = _paper_text(src)
@@ -438,31 +426,28 @@ def _same(src: Path, pdf_path: Path) -> bool | None:
     words = lambda t: re.findall(r"[^\W\d_]+", _flat(t).casefold())  # noqa: E731
     sort = lambda t: Counter("".join(sorted(w)) for w in words(t))  # noqa: E731
     less, run = sort(text) - sort(said), "".join(words(text))
-    if not all(pdf.has(_bare(x)) for x in _figures(_GROUPED.sub(lambda m: m[0].replace(" ", ""), _flat(text)))):
-        return False
-    return None if any("".join(sorted(w)) in less and run.count(w) > pdf.letters.count(w) for w in words(text)) \
-        or not all(_shown(v, pdf.seen) for v in charts) else True
+    return not any("".join(sorted(w)) in less and run.count(w) > pdf.letters.count(w) for w in words(text)) \
+        and all(pdf.has(_bare(x)) for x in _figures(_GROUPED.sub(lambda m: m[0].replace(" ", ""), _flat(text)))) \
+        and all(_shown(v, pdf.seen) for v in charts)
 
 
 def stale_pdfs(files: list[Path]) -> list[dict]:
     """A PDF next to a document, deck or workbook of the same name that was saved after the PDF was made (QA report: stale
     PDFs passed as checked). Nothing when the PDF has every figure: saving again changes none. Else only that is said, and
-    no figure is named: a PDF may be of one sheet, and its text may write a figure another way. Made within two seconds of each
-    other, by one script, a difference in a figure is told and no other. [{"doc", "off": [sentence]}]."""
+    no figure is named: a PDF may be of one sheet, and its text may write a figure another way. [{"doc", "off": [sentence]}]."""
     out = []
     for f in files:
         if f.suffix.lower() != ".pdf" or not f.is_file():
             continue
         for ext in (".docx", ".pptx", ".xlsx", ".xlsm", ".md", ".html"):
-            src, later = f.with_suffix(ext), 0
+            src = f.with_suffix(ext)
             try:
-                later = src.stat().st_mtime - f.stat().st_mtime if src.is_file() else 0
-                if later <= 0:
+                if not src.is_file() or src.stat().st_mtime <= f.stat().st_mtime + 2:
                     continue
                 same = _same(src, f)
             except Exception:  # noqa: BLE001 - a file that can't be read can't be compared
-                same = None
-            if same is False or same is None and later > 2:
+                same = False
+            if not same:
                 out.append({"doc": f.name, "maybe": True, "off": [f"{src.name} was saved after {f.name} was made. If its figures changed, make the PDF again."]})
             break
     return out
