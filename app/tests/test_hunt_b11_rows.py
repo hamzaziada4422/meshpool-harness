@@ -32,6 +32,8 @@ def test_a_line_under_the_last_of_a_group_is_told(tmp_path):
     assert ws["B6"].value == "=SUM(B2:B4)" and ws["B9"].value == "=SUM(B7:B8)"                 # said, not changed
     assert "B6 =SUM(B2:B4), with it" in _edit(tmp_path, _put(5)[0])[0]                          # written to in the next call
     assert "B6 =SUM(B3:B5), with it =SUM(B2:B5)" in _edit(tmp_path, *_put(2))[0]                # above the first one
+    for f in ("=C5*D5", "='Price list'!B4*3"):                                              # a line worked out from its own row or another sheet
+        assert "B6 =SUM(B2:B4), with it" in _edit(tmp_path, *_put(5, [["Tea", f, 2, 3]]), more=lambda wb: wb.create_sheet("Price list"))[0], f
     two = _edit(tmp_path, *_put(5), *_put(6, [["Jam", 2]]))[0]
     assert "Rows 5 to 6 on S are outside" in two and "B7 =SUM(B2:B4), with them =SUM(B2:B6)" in two
 
@@ -51,6 +53,8 @@ def test_formulas_on_other_sheets_and_names_are_told(tmp_path):
     (_put(3), CASH),                                                                             # in the middle: the range grew
     (_put(5, [["Travel"]]), CASH),                                                               # a heading, no figure
     (_put(5, [["Average", "=AVERAGE(B2:B4)"]]), [r for r in CASH if r[0] != "Lines"][:4]),       # the new row is the total
+    (_put(5, [["VAT 5%", "=B6*0.05"]]), [*CASH[:5], ["Gross", "=B5"]]),                          # from the total: in it, each would read the other
+    (_put(5, [["Average", "=B6/3"]]), CASH[:5]), (_put(5, [["Change", "=B4/B3-1"]]), CASH[:5]), (_put(5, [["VAT", "=ROUND($B$6*5%,2)"]]), CASH[:5]),
     (_put(12), CASH), (_put(1, [["Petty cash"]], 2), CASH),
     ((*_put(5), {"op": "set_cell", "cell": "B6", "formula": "=SUM(B2:B5)"}, {"op": "set_cell", "cell": "B10", "formula": "=COUNT(B2:B5)"}), CASH),
     ((_put(5)[0], {"op": "delete_rows", "row": 5}), CASH),

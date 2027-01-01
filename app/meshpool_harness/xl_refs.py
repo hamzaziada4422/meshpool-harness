@@ -383,13 +383,12 @@ def not_taken_in(wb) -> list[str]:
             continue
 
         def line(r, edge, c0, c1):
-            """Is row r like the row at the edge of the range: a figure where that has one, and no total of the rows there?"""
+            """Is row r like the row at the edge of the range: a figure where that has one, and not worked out from the rows there or their total?"""
             like = False
             for c in range(c0, c1 + 1):
                 v, old = (getattr(cells.get((x, c)), "value", None) for x in (r, edge))
-                if _is_formula(v) and any(b and a != b and min(a, b) <= edge <= max(a, b) and _same(s or ws.title, ws.title) and N(k) <= c <= N(k2)
-                                          for s, k, a, k2, b, _ in refs(v)):
-                    return False
+                if _is_formula(v) and any(_same(s or ws.title, ws.title) and N(k) <= c <= N(k2 or k) and (a, b or a) != (r, r) for s, k, a, k2, b, _ in refs(v)):
+                    return False                          # worked out from the lines or their total: VAT, an average. In the sum it would read itself
                 like = like or v is not None and (not isinstance(v, str) or _is_formula(v) or isinstance(old, str) and not _is_formula(old))
             return like
         written = {r for (r, _c), x in cells.items() if r in new and getattr(x, "value", None) is not None}
