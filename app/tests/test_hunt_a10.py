@@ -99,6 +99,13 @@ BANK = [["*Date", "*Amount", "Reference"], ["01/12/2026", "4320.00", "00417"], [
     (LEDGER, LEDGER + [["00417", "School", -600, -120, -720, None]]),
     (_only("Paid"), [["Invoice", "Paid"], ["00417", 2000], ["00418", 10140], ["00420", 900]]),       # paid since
     ([["Invoice", "Amount"], ["00417", 1864.2], ["00418", 2911.68]], [["Reference", "Amount"], ["00417", "-1864.20"], ["00418", "-2911.68"]]),
+    *[([["Invoice", "Days overdue", "Amount"], *([r[0], d + 15, r[2]] for r, d in zip(LEDGER[1:], (5, 12, 30, 41)))],            # the list of debtors, 15 days on
+       [["Invoice", *heads], *([r[0], *((d, r[2])[::way])] for r, d in zip(LEDGER[1:], (5, 12, 30, 41)))])
+      for heads, way in ((("Days overdue", "Amount"), 1), (("Amount", "Days overdue"), -1))],
+    *[([["Invoice", h], *([r[0], r[2] - 100 * (i < n)] for i, r in enumerate(LEDGER[1:]))], [["Invoice", h], *([r[0], r[2]] for r in LEDGER[1:])])       # paid in part
+      for h in ("Amount due", "Open amount", "Outstanding amount") for n in (1, 4)],
+    ([["Invoice", "Amount"], *([r[0], r[2] / 1000] for r in LEDGER[1:])], [["Invoice", "Amount"], *([r[0], r[2]] for r in LEDGER[1:])]),        # in thousands
+    ([["Invoice", "Amount"], ["00417", 1864], ["00418", 2912], ["00419", 40]], [["Invoice", "Amount"], ["00417", 1864.2], ["00418", 2911.68], ["00419", 40]]),
 ])
 def test_a_right_ledger_is_not_called_wrong(held, book, source):
     assert held(book, source) == []
@@ -109,6 +116,9 @@ def test_a_right_ledger_is_not_called_wrong(held, book, source):
     (LEDGER + [LEDGER[2]], BANK, ["00418 is counted 2 times but appears 1 time"]),
     (_with(1, Net=3060), LEDGER, ["00417 is 3,060.00 but 3,600.00"]),
     (_with(1, Gross=4230, Paid=None), _only("Gross"), ["00417 is 4,230.00 but 4,320.00"]),
+    ([["Invoice", "Days overdue", "Amount"], *([r[0], 20 + i, r[2] + 90 * (i == 1)] for i, r in enumerate(LEDGER[1:]))],
+     [["Invoice", "Days overdue", "Amount"], *([r[0], 5 + i, r[2]] for i, r in enumerate(LEDGER[1:]))], ["00418 is 8,540.00 but 8,450.00"]),
+    (_with(1, Net=8450)[:2] + _with(2, Net=3600)[2:3] + LEDGER[3:4], LEDGER[:4], ["00417 is 8,450.00 but 3,600.00", "00418 is 3,600.00 but 8,450.00"]),
     ([["Invoice", "Billed"], ["00417", 10140], ["00418", 4320], ["00419", 6048]], _only("Gross"), ["00417 is 10,140.00 but 4,320.00", "00418 is 4,320.00 but 10,140.00"]),
 ])
 def test_an_invoice_counted_twice_or_with_anothers_amount_is_still_told(held, book, source, off):

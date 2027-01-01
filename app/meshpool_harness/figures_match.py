@@ -226,7 +226,7 @@ def _num(v):
     return None
 
 
-_MOVES = re.compile(r"paid|balance", re.I)          # as it stood on one day: the same heading in two files is no proof of a mistake
+_MOVES = re.compile(r"paid|balance|due|open|outstanding", re.I)          # as it stood on one day, days overdue too: the same heading in two files proves nothing
 
 
 def _keyed(path: Path) -> list[tuple[str, dict, dict]]:
@@ -265,8 +265,9 @@ def reconcile(workbooks: list[Path], sources: list[Path]) -> list[dict]:
     as verified. Each workbook table keyed by ids (INV-1001, A-17 ...) is compared with the source table that shares
     the most ids: an id listed more often than the source lists it, or with another amount, is named. [{"doc",
     "checked", "off": [sentences]}] for each workbook table that matched a source.
-    An amount is only held against one of the same heading: a ledger's Net is not what came in at the bank, and a figure of the source
-    that stands in any amount column of the row is right."""
+    An amount is only held against one of the same heading, and only when at least half of the ids agree there: a ledger's Net is not what
+    came in at the bank, and a column that differs in most rows is of another day or unit. A figure of the source that stands in any
+    amount column of the row is right."""
     src = [t for s in sources for t in _keyed(s)]
     out = []
     if not src:
@@ -283,8 +284,13 @@ def reconcile(workbooks: list[Path], sources: list[Path]) -> list[dict]:
             have = {k: {c: _sums(mine[k], c) for c in heads} for k in common}
             want = {k: {d: _sums(best[1][k], d) for d in best[2]} for k in common}
             agree = {(c, d): sum(same(have[k][c], want[k][d]) for k in common) for c in heads for d in best[2]}
-            pair = next(((c, d) for c, h in heads.items() for d, x in best[2].items() if h == x and not _MOVES.search(h)), None)
-            if pair and any(n > agree[pair] and heads[c] != best[2][d] for (c, d), n in agree.items()):
+            both = {(c, d): {(x, y) for k in common for x in have[k][c] for y in want[k][d]} for c, d in agree if heads[c] == best[2][d] or len(agree) == 1}
+
+            def swapped(k: str, at: tuple) -> bool:      # another id has this one's amount, and this one that id's
+                return any((y, x) in both[at] for x in have[k][at[0]] for y in want[k][at[1]])
+            fits = {at: sum(same(have[k][at[0]], want[k][at[1]]) or swapped(k, at) for k in common) for at in both}
+            pair = next((at for at, n in fits.items() if heads[at[0]] == best[2][at[1]] and not _MOVES.search(heads[at[0]]) and 2 * n >= len(common)), None)
+            if pair and any(n > fits[pair] and heads[c] != best[2][d] for (c, d), n in agree.items()):
                 pair = None                              # "Amount" in both, but the source's is this file's Gross
             one = next(iter(agree)) if len(agree) == 1 else None
             off, right = [], 0
@@ -301,10 +307,10 @@ def reconcile(workbooks: list[Path], sources: list[Path]) -> list[dict]:
                 use = pair
                 if use and (any(same(x, want[k][use[1]]) for x in have[k].values()) or any(same(have[k][use[0]], x) for x in want[k].values())):
                     use = None                           # the figure stands in the row, under another heading
-                elif not use and one and any(same(have[k][one[0]], want[j][one[1]]) and same(have[j][one[0]], want[k][one[1]]) for j in common if j != k):
+                elif not use and one and swapped(k, one):
                     use = one                            # one amount in each file, and two ids have each other's
                 a, b = ([r[c] for r in t if c in r] for t, c in zip((rows, theirs), use)) if use else ([], [])
-                if a and b and abs(sum(a) - sum(b)) > 0.011:
+                if a and b and abs(sum(a) - sum(b)) > (0.5 if sum(a) % 1 == 0 else 0.011):       # kept in whole units: rounded
                     off.append(f"{k} is {_fmt(sum(a))} in {where} but {_fmt(sum(b))} in {best[0]}")
             if off or right:
                 out.append({"doc": where, "source": best[0], "checked": right, "off": off})
