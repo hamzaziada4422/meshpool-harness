@@ -37,6 +37,8 @@ FILES = (".xlsx", ".xlsm", ".xls", ".ods", ".docx", ".doc", ".odt", ".rtf", ".pp
 CHANGED = ("[meshpool] {names} {was} saved or changed outside this chat after you last wrote {it}, or by a program this chat left running. "
            "Unless this message says otherwise, keep that change: read the file as it is now and work in it. Don't run an earlier "
            "script over it, that would lose the change.")
+OLD_READ = ("[meshpool] {names} {was} changed since you last read {it}, so what was read earlier in this chat may be out of date. Read {it} "
+            "again before you use figures or words from {it}, unless you have done so since with a command.")
 OWN_RESULT = " A result that the project's own program wrote again is not meant."
 _READ: dict = {}                   # (path, mtime, size) -> lines: read again only when the file changed
 
@@ -104,9 +106,19 @@ def changed(files, code: bool = False) -> str:
     files = list(files)
     if not files:
         return ""
+    return SEP + _fill(CHANGED, files) + (OWN_RESULT if code else "")
+
+
+def read_before(files) -> str:
+    """The hidden line about files this chat only read that say something else now, "" for none (1 Jan 2027: "and if 130 come?" was
+    answered with the EUR 38 of an offer that a colleague had put up to 41 since)."""
+    return SEP + _fill(OLD_READ, list(files)) if files else ""
+
+
+def _fill(text: str, files: list) -> str:
     names = ", ".join('"' + re.sub(r"[\s\u200b]", " ", str(f)) + '"' for f in files[:5]) + (f" and {len(files) - 5} more" if len(files) > 5 else "")
     one = len(files) == 1
-    return SEP + CHANGED.format(names=names, was="was" if one else "were", it="it" if one else "them") + (OWN_RESULT if code else "")
+    return text.format(names=names, was="was" if one else "were", it="it" if one else "them")
 
 
 def _shown(p, root) -> str:

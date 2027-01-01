@@ -1253,13 +1253,19 @@ class Checkpoints:
             yield did
             return
         args = args if isinstance(args, dict) else {}
-        if name in WRITE_TOOLS or name == "apply_patch":
-            self._note_outside(t, name, args)
-            with self._journal_paths(t, self._targets(name, args)):
-                yield did
-            return
         from meshpool_harness import seen_files as SF
         chat = self.store.parent.name
+        if name in WRITE_TOOLS or name == "apply_patch":
+            self._note_outside(t, name, args)
+            to = self._targets(name, args)
+            known = set().union(*(SF.as_noted(chat, self.root / p) for p in to))
+            with self._journal_paths(t, to):
+                yield did
+            try:                                                 # it knows what it wrote
+                SF.scripted(chat, [self.root / p for p in to if SF.changed(chat, self.root / p)], known)
+            except OSError as e:
+                swallowed(e, "checkpoints.tool")
+            return
         known = set() if "__" in name else SF.as_noted(chat)          # the office tools keep for themselves what they read and wrote
         said = SF.told(args, self.root) if known else ""              # before it runs: a script may delete itself
         w = self._begin_window()

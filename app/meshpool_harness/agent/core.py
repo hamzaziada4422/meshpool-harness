@@ -4521,18 +4521,21 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         """The line that names the files this chat wrote which somebody or something else changed since (deck_state.changed),
         "" for none. 30 Dec 2026: a line renamed in Excel was gone, because the writer ran its first script again. It
         only tells; nothing is held back. Where another chat worked in the folder at the same time, only a file this chat
-        speaks of counts as its own."""
+        speaks of counts as its own. A file it only read has a line of its own (deck_state.read_before)."""
         try:
             cp = getattr(self, "checkpoint", None)
-            if cp is None or self._office_live_host():
+            if self._office_live_host():
                 return ""
             from meshpool_harness import deck_state as DS
-            got = cp.changed_since(DS.FILES)
+            from meshpool_harness import seen_files as SF
+            got = cp.changed_since(DS.FILES) if cp is not None else []
             if not all(sure for _, sure in got):
                 said = "\n".join(str(x) for m in self.messages if m.get("role") == "assistant" for x in
                                  [m.get("content"), *((c.get("function") or {}).get("arguments") for c in m.get("tool_calls") or [])])
                 got = [(p, sure) for p, sure in got if sure or Path(p).name in said or json.dumps(Path(p).name)[1:-1] in said]
-            return DS.changed([p for p, _ in got], code=self.profile == "code")
+            named = {SF._path(self.root / p) for p, _ in got}
+            read = [DS._shown(p, self.root) for p in SF.read_before(self.id, DS.FILES) if SF._path(p) not in named]
+            return DS.changed([p for p, _ in got], code=self.profile == "code") + DS.read_before(read)
         except Exception as e:  # noqa: BLE001 - a note never blocks a message
             swallowed(e, "agent.core._changed_outside")
             return ""

@@ -178,6 +178,19 @@ def changed(chat: str, path) -> bool:
     return bool(was) and stamp(path) not in ([], was.get("stamp")) and now(path).get("says") != was.get("says")
 
 
+def read_before(chat: str, kinds: tuple, secs: float = 2.0) -> list[str]:
+    """The files of these kinds that this chat has only read and that say something else now, the last read first; what is not
+    compared within secs is left out. What it wrote itself is the Undo record's to tell (checkpoints.changed_since)."""
+    out, t0 = [], time.monotonic()
+    for p, was in reversed(list(seen(chat).items())):
+        if was.get("how") == "read" and p.lower().endswith(kinds) and stamp(p) not in ([], was.get("stamp")):
+            if time.monotonic() - t0 > secs:
+                break
+            if now(p).get("says", was.get("says")) != was.get("says"):
+                out.append(str(Path(p).resolve()))               # Windows: with its capitals again
+    return out
+
+
 def as_noted(chat: str, path=None) -> set:
     """The files (or only this one) that are as this chat last read or wrote them."""
     return {p for p in seen(chat) if (path is None or _path(path) == p) and not changed(chat, p)}
