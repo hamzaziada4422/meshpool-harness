@@ -22,7 +22,7 @@ from engines.sheets import words as W
 from meshpool_harness.xl_cells import is_error
 from meshpool_harness.xl_eval import Unsupported, _names
 
-MAX_CELLS = 1_500_000                     # filled cells; above it nothing is tested, and shake.check says so. At a million: 45 seconds and 1.8 GB (30 Dec 2026)
+MAX_CELLS = 1_500_000                     # cells in the file, the empty ones that only have a format with them, as they take as long to read; above it nothing is tested, and shake.check says so. At a million: 45 seconds and 1.8 GB (30 Dec 2026)
 MAX_RANGE = 200_000
 
 
@@ -714,29 +714,45 @@ def kept(key, make):
 _A_CELL = re.compile(rb"<(?:\w+:)?c[ >/]")
 
 
-def _count(z, part) -> int:
-    """In pieces: the whole of a large sheet at once holds up every other thread, and a signal to end the process with them."""
-    n, end = 0, b""
+_EMPTY_CELL = re.compile(rb"<(?:\w+:)?c(?: [^<>]*)?(?:/>|>\s*</(?:\w+:)?c>)")
+
+
+def _count(z, part) -> tuple[int, int]:
+    """(the cells of a sheet, those of them that are empty and only have a format). In pieces: the whole of a large sheet at once holds up every other thread, and a signal to end the process with them."""
+    n, empty, end = 0, 0, b""
     with z.open(part) as src:
         while piece := src.read(1 << 20):
             text = end + piece
-            cut = text.rfind(b"<")                                 # a tag that goes on in the next piece is counted there
+            last = max(text.rfind(b"<c ", -100_000), text.rfind(b":c ", -100_000))
+            cut = text.rfind(b"<", 0, last + 1) if last >= 0 else text.rfind(b"<")      # a cell that goes on in the next piece is counted there
             end = text[cut:] if cut >= 0 else b""
             n += len(_A_CELL.findall(text, 0, max(cut, 0)))
-    return n + len(_A_CELL.findall(end))
+            empty += len(_EMPTY_CELL.findall(text, 0, max(cut, 0)))
+    return n + len(_A_CELL.findall(end)), empty + len(_EMPTY_CELL.findall(end))
 
 
 def cells_in(path) -> int:
-    """The filled cells of a workbook, counted in the file itself: opening one of millions takes a minute and gigabytes. 0 for one that is far from MAX_CELLS."""
+    """All cells a workbook holds, also the empty ones that only have a format (formatted_in). 0 for one that is far from MAX_CELLS."""
+    return _cells_of(path)[0]
+
+
+def formatted_in(path) -> tuple[int, int] | None:
+    """(all cells, the empty ones that only have a format) of a workbook that is over MAX_CELLS only because of the empty ones."""
+    n, empty = _cells_of(path)
+    return (n, empty) if n > MAX_CELLS >= n - empty else None
+
+
+def _cells_of(path) -> tuple[int, int]:
+    """Counted in the file itself: opening one of millions takes a minute and gigabytes."""
     import zipfile
     try:
         with zipfile.ZipFile(path) as z:
             parts = [i for i in z.infolist() if i.filename.startswith("xl/worksheets/") and i.filename.endswith(".xml")]
             if sum(i.file_size for i in parts) < 12 * MAX_CELLS:       # <c r="A1"/> is the shortest there is
-                return 0
-            return kept(("cells", str(path), sum(i.CRC for i in parts)), lambda: sum(_count(z, i) for i in parts))
+                return 0, 0
+            return kept(("cells", str(path), sum(i.CRC for i in parts)), lambda: tuple(map(sum, zip(*(_count(z, i) for i in parts)))))
     except (OSError, zipfile.BadZipFile):
-        return 0                                                   # said by whoever opens it
+        return 0, 0                                                 # said by whoever opens it
 
 
 def too_many_cells(path) -> bool:

@@ -1,6 +1,7 @@
 """What stands wrong in the person's own file, what is only unusual, and what a check after an edit may cost (31 Dec 2026)."""
 import os
 import time
+import zipfile
 
 import openpyxl
 import pytest
@@ -275,6 +276,53 @@ def test_the_audit_and_the_check_of_a_workbook_with_too_many_cells_say_first_wha
     assert text.startswith("Checked in part: the figures, the logic and the checks in Model.xlsx were not tested, because the workbook holds too many cells. No fault found in the rest."), text
     text = tools.check_workbook(str(p))[0]
     assert text.startswith("Checked in part: the figures, the logic and the checks in Model.xlsx were not tested, because the workbook holds too many cells. No fault found"), text
+
+
+def test_a_workbook_that_is_too_large_by_empty_formatted_cells_is_not_said_to_be_full(tmp_path, monkeypatch):
+    """One of 2,393,515 cells held a value in 133,355: "too many cells" was not the reason the person could do something about."""
+    from openpyxl.styles import PatternFill
+
+    from engines.sheets import graph
+    p, since = tmp_path / "Model.xlsx", time.time() - 2
+    wb = assets()
+    filled = sum(c.value not in (None, "") for ws in wb.worksheets for c in ws._cells.values())
+    bare = sum(len(ws._cells) for ws in wb.worksheets) - filled + 300
+    for r in range(100, 400):
+        wb.active.cell(r, 2).fill = PatternFill("solid", fgColor="FFFFEE")
+    wb.save(p)
+    with zipfile.ZipFile(p) as z:                                  # the count doesn't depend on where a piece of the file ends
+        part = z.getinfo("xl/worksheets/sheet1.xml")
+        whole = graph._count(z, part)
+        for size in (64, 97, 1000):
+            monkeypatch.setattr(z, "open", lambda *a, real=zipfile.ZipFile.open, size=size: _Small(real(z, *a), size), raising=False)
+            assert graph._count(z, part) == whole
+    monkeypatch.setattr(graph, "MAX_CELLS", filled + 50)
+    n = filled + bare
+    assert graph.cells_in(p) == n and graph.formatted_in(p) == (n, bare)
+    text = audit.words(audit.report(p))
+    assert f"were not tested, because the workbook holds {n:,} cells, {bare} of them empty but formatted; without that formatting it could be tested. No fault" in text, text
+    g = OF.Gate(tmp_path, since, request="Build me a model of the assets in Excel", before=set())
+    g.step("Here is the model.")
+    assert f"were not tested, because it has {n:,} cells, {bare} of them empty but formatted." in g.note and "too many" not in g.note, g.note
+    assert f"{bare} فارغة لكنها منسّقة" in OF.answer_note(g.report, "ar") and f"dont {bare} vides mais mises en forme" in OF.answer_note(g.report, "fr")
+    monkeypatch.setattr(graph, "MAX_CELLS", 10)                     # too many without the empty ones as well
+    assert "holds too many cells." in audit.words(audit.report(p))
+
+
+class _Small:
+    """A file that is read in small pieces."""
+
+    def __init__(self, src, size):
+        self.src, self.size = src, size
+
+    def read(self, _n):
+        return self.src.read(self.size)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.src.close()
 
 
 def test_a_question_alone_sends_an_answer_back_once_at_most(tmp_path, monkeypatch):

@@ -381,8 +381,11 @@ def _huge(p: Path, out: dict) -> None:
     """A workbook with too many cells to open here: whether Excel opens it, and the error values it was saved with."""
     from engines.forge.ooxml_check import check
     from engines.forge.tools import _problem_words
+    from engines.sheets.graph import formatted_in
     from meshpool_harness.xl_values import saved_errors
     out["unchecked"].append(HUGE)
+    if only := formatted_in(p):
+        out["formatted"] = only                             # too many with the empty ones, not with what is filled in
     for x in check(str(p)).get("problems") or []:
         out["fails"].append(_fail(x.get("check") or "opens", _problem_words(x)))
     if out["fails"]:

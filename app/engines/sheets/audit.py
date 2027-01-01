@@ -62,11 +62,17 @@ def report(path, input_color: str | None = None, link_color: str | None = None, 
     return out
 
 
+_FORMATTED = "empty but formatted"
+
+
 def _huge(p: Path, out: dict, n: int) -> dict:
     """The report on a workbook with too many cells to open here: the error values it was saved with, and that the rest was not tested."""
     from meshpool_harness.xl_values import saved_errors
     out.update(cells=n)
-    out["not_checked"].append({"what": "the figures, the logic and the checks", "why": f"the workbook holds too many cells to test ({n:,})"})
+    why = f"the workbook holds too many cells to test ({n:,})"
+    if only := graph.formatted_in(p):
+        why = f"the workbook holds {n:,} cells, {only[1]:,} of them {_FORMATTED}; without that formatting it could be tested"
+    out["not_checked"].append({"what": "the figures, the logic and the checks", "why": why})
     for sheet, at, value, k in saved_errors(p):
         said, why = f"it shows {value}" + (f", and {k - 1} more cells of this sheet show an error" if k > 1 else ""), "The file was saved with it"
         out["findings"].append({"rule": "error_value", "kind": "error value", "level": "fault", "where": f"{sheet}!{at}", "said": said, "why": why, "should": "Correct the formula or the figure behind it",
@@ -791,7 +797,7 @@ def _full(k: int, fs: list, alone: bool = False) -> list:
 
 
 def _too_large(why: str) -> str:
-    return shake.SHORT if shake.SHORT in why else "the workbook holds too many cells"
+    return shake.SHORT if shake.SHORT in why else why if _FORMATTED in why else "the workbook holds too many cells"
 
 
 def words(got: dict) -> str:
@@ -803,7 +809,7 @@ def words(got: dict) -> str:
     faults, asked = [g for g in groups if g[0]["level"] == "fault"], [g for g in groups if g[0]["level"] != "fault"]
     counts = " and ".join(t for t in (_n(len(faults), "fault") if faults else "", _n(len(asked), "question") if asked else "") if t)
     whole = got.get("tested", True) and not any(x["what"] == "the figures" for x in got["not_checked"])
-    part = next((x for x in got["not_checked"] if "too many cells" in x["why"] or shake.SHORT in x["why"]), None)
+    part = next((x for x in got["not_checked"] if "too many cells" in x["why"] or _FORMATTED in x["why"] or shake.SHORT in x["why"]), None)
     if part:                                      # said first: what follows holds for the rest alone
         out = [f"Checked in part: {part['what']} in {name} {'were' if ' and ' in part['what'] else 'was'} not tested, because {_too_large(part['why'])}. " + (f"{counts} found in the rest." if counts else "No fault found in the rest.")]
     elif faults:
