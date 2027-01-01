@@ -232,8 +232,19 @@ def test_amounts_in_an_own_command_stay_amounts(heard):
     body = "List what is in $ARGUMENTS over $500, not under $50 or $1,200.50. Add a fee of $5. Ask $1 first."
     got = heard("/chase invoices.csv" + NOTES, chase=body)
     assert got.startswith("List what is in invoices.csv over $500, not under $50 or $1,200.50. Add a fee of $5. Ask invoices.csv first." + NOTES)
+    assert heard("/fee a" + NOTES, fee="$1: $1.50, $1.5k, $1,200.50 or $1k").startswith("a: $1.50, $1.5k, $1,200.50 or $1k\n\na" + NOTES)
     assert heard("/two one" + NOTES, two="From $1 to $2.").startswith("From one to .\n\none" + NOTES)
     assert heard("/pay $1 to $2 now" + NOTES, pay="Pay $ARGUMENTS").startswith("Pay $1 to $2 now" + NOTES)
+
+
+@pytest.mark.parametrize("body, said, want", [
+    ("Open reports/$1_summary.xlsx and $1_$2.csv", "2027 03", "Open reports/2027_summary.xlsx and 2027_03.csv"),
+    ("Read report.$1.2027.xlsx and $1.03.csv", "march", "Read report.march.2027.xlsx and march.03.csv"),
+    ("ترجم $1و$2", "أ ب", "ترجم أوب"), ("Save as $ARGUMENTS_final.docx", "offer", "Save as offer_final.docx"),
+    ("Put $ARGUMENTS2027 in $1/$2-$1.pdf", "a b", "Put a b2027 in a/b-a.pdf"),
+])
+def test_the_persons_words_are_filled_in_also_inside_a_name(heard, body, said, want):
+    assert heard(f"/c {said}{NOTES}", c=body).startswith(want)
 
 
 # ---------- a command that writes over a file that is open in Office -------------------------------------------------------------------------

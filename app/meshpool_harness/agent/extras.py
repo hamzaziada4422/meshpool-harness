@@ -528,7 +528,8 @@ def commands(root: Path) -> dict[str, Path]:
     return out
 
 
-_WORD_N = re.compile(r"\$([1-9])(?!\w|[.,]\d)")            # $1 to $9 in a command; "$500", "$5k" and "$1,200" are amounts
+# $1 to $9 in a command, also in "$1_summary.xlsx" and "$1.2027.xlsx". "$500", "$5k", "$1.50" and "$1,200" are amounts
+_WORD_N = re.compile(r"\$([1-9])(?![0-9A-Za-z]|[.,]\d{1,3}(?!\d|_|\.[^\W\d]))")
 
 
 def slash(text: str) -> tuple[str, str, str]:
@@ -562,7 +563,7 @@ def expand_command(text: str, root: Path) -> str | None:
             return words[n - 1]
         return "" if all(i in asked for i in range(1, n)) else m.group(0)      # a "$5" without $1 to $4 is an amount
     used = "$ARGUMENTS" in body
-    body = re.sub(r"\$ARGUMENTS\b|" + _WORD_N.pattern, fill, body).strip()
+    body = re.sub(r"\$ARGUMENTS|" + _WORD_N.pattern, fill, body).strip()
     return body + ("" if used or not rest else "\n\n" + rest) + notes
 
 
