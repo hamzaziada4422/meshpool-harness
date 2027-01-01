@@ -888,14 +888,14 @@ def ui_smoke(url: str) -> list:
 
 def view_output(path: str, pages: str = "") -> list:
     from meshpool_harness import view as V
-    gate = private_args().get("_gate")
+    gate, made = private_args().get("_gate"), private_args().get("_made") or ()
 
     def go():
         k = V.kind(path)
         if k in ("web", "table"):
             B.ensure()
         try:
-            res = V.render(path, pages or None, _outputs_dir("views"), launch=_launcher(gate) if k in ("web", "table") else None)
+            res = V.render(path, pages or None, _outputs_dir("views"), launch=_launcher(gate) if k in ("web", "table") else None, made=made)
         except (FileNotFoundError, ValueError) as e:
             raise ToolFailed(str(e))
         except RuntimeError as e:               # the drawing itself failed (LibreOffice, the browser): not checked

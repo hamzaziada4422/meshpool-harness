@@ -1,0 +1,345 @@
+"""What stood in a file of the person keeps its page, widths, fonts and charts after a turn; only sheets the turn made are tidied.
+
+31 December 2026: a person attached a workbook, the script of the model added a sheet and saved it under the same name into the chat's
+folder. The end of the turn took the whole file for its own work: the person's sheets went from portrait to landscape, were fitted to one
+page and got wider columns. These tests run the real agent loop with a scripted model. The script keeps a copy of what it wrote, so every
+difference is meshpool's own doing."""
+from __future__ import annotations
+
+import io
+import json
+import re
+import sys
+import textwrap
+import zipfile
+from pathlib import Path
+
+import openpyxl
+import pytest
+from openpyxl.chart import BarChart, Reference
+from openpyxl.styles import Font
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from meshpool_harness import config as C, office_finish as OF, xl_origin as XO  # noqa: E402
+from meshpool_harness.agent import core  # noqa: E402
+from meshpool_harness.checkpoints import Checkpoints  # noqa: E402
+from meshpool_harness.xl_values import _sheet_parts  # noqa: E402
+
+OLD = __import__("datetime").datetime(2026, 3, 2, 9, 30)
+
+
+@pytest.fixture(autouse=True)
+def _env(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    for k, v in (("MESHPOOL_HOME", tmp_path / "home"), ("MESHPOOL_MCP", tmp_path / "none.json"), ("MESHPOOL_API_KEY", "k"), ("MH_GRADER", "0"),
+                 ("MH_LOOK_REVIEW", "0"), ("MH_LEARN", "0"), ("MH_OFFICE_FINISH_GATE", "1"), ("MH_OFFICE_GATE_RENDER", "0")):
+        monkeypatch.setenv(k, str(v))
+    C.ensure_home()
+
+
+# ------------------------------------------------------------------------------------------------ the person's workbooks
+def _plan(name="Plan", chart=False):
+    """A harbour café: a wide plan and a list, no page chosen, and words that the next cell cuts."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = name
+    ws.append(["Line", "What it is for", *[f"Month {m}" for m in range(1, 13)]])
+    for i, line in enumerate(("Coffee and tea over the counter", "Cakes", "Catering for the sailing club", "Rent of the terrace")):
+        ws.append([line, "Takings of the whole week", *[100 * (i + 1) + m for m in range(12)]])
+    ws.column_dimensions["A"].width = 9
+    if chart:
+        ch = BarChart()
+        ch.add_data(Reference(ws, min_col=3, min_row=1, max_row=5), titles_from_data=True)
+        ws.add_chart(ch, "B2")
+    li = wb.create_sheet("Suppliers")
+    for r in (["Supplier", "Town", "Terms"], ["Roastery on the quay", "Kingsport", "30 days"], ["Mill and oven", "Ardal", "14 days"], ["Dairy of the valley", "Hest", "7 days"]):
+        li.append(r)
+    wb.properties.creator, wb.properties.created = "Ines Brandt", OLD
+    return wb
+
+
+def _bytes(wb) -> bytes:
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _parts(data: bytes, change=None, drop=()) -> bytes:
+    """The same file with change(name, text) for each XML part, and without the parts that start with one of `drop`."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as z, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
+        for n in z.namelist():
+            if not n.startswith(tuple(drop) or ("\0",)):
+                new.writestr(n, change(n, z.read(n).decode()) if change and n.endswith((".xml", ".rels")) else z.read(n))
+    return out.getvalue()
+
+
+def plain():
+    return _bytes(_plan())
+
+
+def libreoffice():
+    """Every sheet with the page LibreOffice writes: full size, no fit."""
+    wb = _plan()
+    for ws in wb:
+        ws.page_setup.orientation, ws.page_setup.paperSize, ws.page_setup.scale, ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = "portrait", 9, 100, 1, 1
+        ws.sheet_properties.pageSetUpPr = openpyxl.worksheet.properties.PageSetupProperties(fitToPage=False)
+    return _parts(_bytes(wb), lambda n, x: x.replace("Microsoft Excel", "LibreOffice/24.2"))
+
+
+def from_the_web():
+    """As Google Sheets saves one: nothing says who made it, or when."""
+    return _parts(plain(), lambda n, x: re.sub(r"<(?:Override|Relationship)\b[^>]*docProps[^>]*/>", "", x), ("docProps/",))
+
+
+def bare_fonts():
+    """Cells whose font names no typeface, as an export wrote them."""
+    wb = _plan()
+    for c in wb["Plan"][1]:
+        c.font = Font(bold=True)
+    return _bytes(wb)
+
+
+def charted():
+    return _bytes(_plan(chart=True))
+
+
+def chosen_page():
+    wb = _plan()
+    ws = wb["Plan"]
+    ws.page_setup.orientation, ws.page_setup.scale, ws.freeze_panes, ws.print_area, ws.row_dimensions[2].height = "portrait", 71, "C2", "A1:F5", 31
+    wb["Suppliers"].sheet_properties.pageSetUpPr = openpyxl.worksheet.properties.PageSetupProperties(fitToPage=False)
+    wb.active = 1
+    return _bytes(wb)
+
+
+def exported_now():
+    """Made a moment ago by a program, and in the clock of another country: later than the turn."""
+    wb = _plan()
+    wb.properties.created = __import__("datetime").datetime(2099, 1, 1)
+    return _bytes(wb)
+
+
+ADD = textwrap.dedent("""
+    s = wb.create_sheet("Summary")
+    s.append(["Line", "What it says in one sentence", "Takings of the year", *[f"Quarter {q}" for q in range(1, 9)]])
+    for r in (["Coffee", "It carries the rest of the house", 1266], ["Cakes", "It grows with the terrace", 2466], ["Catering", "Two clubs", 3666]):
+        s.append([*r, *range(8)])
+    s["A1"].font, s.column_dimensions["B"].width = Font(bold=True, italic=True), 9
+    ch = BarChart(); ch.add_data(Reference(s, min_col=3, min_row=1, max_row=4), titles_from_data=True); s.add_chart(ch, "B2")
+""")
+OPEN = "wb = load_workbook(SRC)" + ADD
+FRESH_COPY = textwrap.dedent("""
+    src = load_workbook(SRC)
+    wb = Workbook(); wb.remove(wb.active)
+    for a in src:
+        b = wb.create_sheet(a.title + " 2027")
+        for row in a.iter_rows():
+            for c in row:
+                b[c.coordinate].value, b[c.coordinate].font = c.value, copy(c.font)
+""") + ADD
+
+
+def _post(monkeypatch, replies):
+    replies = list(replies)
+
+    def fake(self_, base, key, body, stream):
+        nxt = replies.pop(0) if replies else {"role": "assistant", "content": "Done."}
+        return {"choices": [{"message": nxt, "finish_reason": "stop"}], "usage": {"prompt_tokens": 100, "completion_tokens": 10}}, False
+    monkeypatch.setattr(core.Agent, "_post", fake)
+
+
+class Chat:
+    def __init__(self, tmp_path, monkeypatch):
+        self.tmp, self.mp, self.root = tmp_path, monkeypatch, tmp_path / "chat"
+        self.root.mkdir()
+        self.agent = core.Agent(str(self.root), emit=lambda e: None, mode="full")
+        self.agent.checkpoint = self.cp = Checkpoints(str(self.root), tmp_path / "store", mode="journal")
+        self.raw = tmp_path / "raw"
+        self.raw.mkdir()
+
+    def sent(self, name: str, data: bytes) -> Path:
+        p = self.tmp / "home" / "runs" / "_uploads" / "chat-x" / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+        return p
+
+    def turn(self, ask: str, script: str, src, out: str):
+        """One turn: the model runs the script, which saves `out` and a copy of it in raw/. Returns (the copy, the file after the turn)."""
+        code = ("import os\nfrom copy import copy\nfrom openpyxl import Workbook, load_workbook\nfrom openpyxl.chart import BarChart, Reference\n"
+                f"from openpyxl.styles import Font\nSRC = {str(src)!r}\n" + script.strip()
+                + f"\nwb.save({out!r})\nimport shutil\nshutil.copyfile({out!r}, {str(self.raw / out)!r})\n")
+        py = self.raw / "step.py"
+        py.write_text(code)
+        _post(self.mp, [{"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {
+            "name": "bash", "arguments": json.dumps({"command": f"{sys.executable} {py}"})}}]},
+            {"role": "assistant", "content": f"{out} has a sheet more: Summary."}])
+        self.cp.begin_turn(ask, 1, 0)
+        self.agent.send(ask)
+        self.cp.end_turn()
+        assert (self.raw / out).is_file(), self.agent.messages[-4:]
+        return self.raw / out, self.root / out
+
+
+def _sheets(path) -> dict:
+    """{sheet: everything that says how it looks}: its XML, its drawing and charts, and the font of each cell."""
+    wb, out = openpyxl.load_workbook(path), {}
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        for s, part in _sheet_parts(z).items():
+            rels = f"xl/worksheets/_rels/{Path(part).name}.rels"
+            drawn = [z.read("xl/drawings/" + x) for x in re.findall(r'drawings/(drawing\d+\.xml)"', z.read(rels).decode())] if rels in names else []
+            fonts = {c.coordinate: (c.font.name, c.font.sz, c.font.b, c.font.i) for row in wb[s].iter_rows() for c in row}
+            out[s] = (z.read(part), drawn, fonts)
+        out["the workbook"] = [z.read(n) for n in ("xl/workbook.xml", "docProps/core.xml")]
+    return out
+
+
+def _same_but(raw, now, made: set):
+    a, b = _sheets(raw), _sheets(now)
+    assert list(a) == list(b)
+    for s in a:
+        if s not in made:
+            assert a[s] == b[s], f"{s} was changed"
+
+
+def _tidied(path, sheet: str):
+    ws = openpyxl.load_workbook(path)[sheet]
+    assert ws.page_setup.orientation == "landscape" and ws.sheet_properties.pageSetUpPr.fitToPage and ws.page_setup.fitToWidth == 1
+    assert ws.column_dimensions["B"].width > 20 and (ws["A1"].font.name, ws["A1"].font.sz) == ("Calibri", 11)
+    assert ws._charts[0].anchor._from.col > 10 or ws._charts[0].anchor._from.row > 3
+
+
+RENAMED = "wb = load_workbook(SRC)\nwb['Plan'].title = 'Plan 2027'" + ADD
+COPIED = "wb = load_workbook(SRC)\nwb.copy_worksheet(wb['Plan']).title = 'Plan, as it was'" + ADD
+
+
+@pytest.mark.parametrize("book,name,script,out", [
+    (plain, "Plan.xlsx", OPEN, "Plan.xlsx"), (plain, "Plan.xlsx", OPEN, "Plan v2.xlsx"), (plain, "Plan.xlsx", RENAMED, "Plan.xlsx"),
+    (plain, "Plan.xlsx", COPIED, "Plan.xlsx"), (plain, "Plan.xlsm", OPEN, "Plan.xlsx"), (libreoffice, "Plan.xlsx", OPEN, "Plan.xlsx"),
+    (from_the_web, "Plan.xlsx", OPEN, "Plan.xlsx"), (bare_fonts, "Plan.xlsx", OPEN, "Plan.xlsx"), (charted, "Plan.xlsx", RENAMED, "Plan v2.xlsx"),
+    (chosen_page, "Plan.xlsx", OPEN, "Plan.xlsx"), (exported_now, "Plan.xlsx", OPEN, "Plan.xlsx"), (plain, "Plan.xlsx", FRESH_COPY, "Plan 2027.xlsx"),
+], ids=["same name", "another name", "renamed", "copied", "xlsm", "LibreOffice", "no date", "bare fonts", "chart", "page chosen", "date ahead", "cells copied"])
+def test_the_persons_sheets_stay_and_the_new_one_is_tidied(tmp_path, monkeypatch, book, name, script, out):
+    c = Chat(tmp_path, monkeypatch)
+    src = c.sent(name, book())
+    raw, now = c.turn(f"Add a summary sheet.\n\n[The user sent a file: '{name}' (9 KB). It is saved at: {src}. It is a binary file]", script, src, out)
+    _same_but(raw, now, {"Summary"})
+    _tidied(now, "Summary")
+
+
+# ------------------------------------------------------------------------------------------------ the end of a turn by itself
+class Turn:
+    """An open turn in a folder, and what meshpool does at its end: the tidying, then the fonts (office_finish)."""
+    def __init__(self, tmp_path, **had):
+        self.root = tmp_path / "chat"
+        self.root.mkdir()
+        for name, data in had.items():
+            (self.root / f"{name}.xlsx").write_bytes(data)
+        self.cp = Checkpoints(str(self.root), tmp_path / "store", mode="journal")
+        self.cp.begin_turn("x")
+
+    def save(self, name: str, wb) -> Path:
+        with self.cp.tool("exec_command", {"cmd": "python step.py"}):
+            wb.save(self.root / name)
+        return self.root / name
+
+    def end(self, p: Path, **chat) -> dict:
+        """{sheet: was it changed}"""
+        was = _sheets(p)
+        core._cache_formula_values(str(self.root), 0, self.cp, [], chat)
+        OF.Gate(self.root, 0, render=False, own=self.cp.own_write, made=lambda q: XO.made(self.cp, q, **chat))._mend()
+        now = _sheets(p)
+        return {s: was[s] != now[s] for s in was if s != "the workbook"}
+
+
+def _add(wb, title="Summary", font=None):
+    ws = wb.create_sheet(title)
+    for r in (["Line", "What it says in one sentence", "Takings"], ["Coffee", "It carries the rest of the house", 1266], ["Cakes", "It grows", 2466]):
+        ws.append(r)
+    ws["A1"].font = font or Font(bold=True, italic=True)
+    return wb
+
+
+def _open(data: bytes):
+    return openpyxl.load_workbook(io.BytesIO(data))
+
+
+def test_a_file_of_an_earlier_turn_or_of_an_added_folder_or_named_by_a_step_is_the_persons(tmp_path):
+    t = Turn(tmp_path, old=plain())
+    assert t.end(t.save("new.xlsx", _add(_open(plain())))) == {"Plan": False, "Suppliers": False, "Summary": True}
+    (tmp_path / "linked" / "2026").mkdir(parents=True)
+    (tmp_path / "linked" / "2026" / "a b.xlsx").write_bytes(charted())
+    for n, chat in enumerate(({"folders": [tmp_path / "linked"]}, {"named": XO.named([{"role": "assistant", "tool_calls": [{"function": {"arguments": json.dumps(
+            {"command": f"python - <<E\nwb = load_workbook('{tmp_path}/linked/2026/a b.xlsx')\nE"})}}]}])})):
+        t = Turn(tmp_path / f"t{n}") if (tmp_path / f"t{n}").mkdir() is None else None
+        wb = _open(charted())
+        wb["Plan"].title = "Forecast"
+        assert t.end(t.save("new.xlsx", _add(wb)), **chat) == {"Forecast": False, "Suppliers": False, "Summary": True}
+
+
+def test_where_a_sheet_comes_from_isnt_known_so_it_stays(tmp_path):
+    """Opened from a file outside the chat, or with one sheet of theirs gone: the one that looks new may be that one."""
+    t = Turn(tmp_path)
+    assert not any(t.end(t.save("new.xlsx", _add(_open(plain())))).values())
+    wb = _add(_open(plain()))
+    del wb["Suppliers"]
+    (tmp_path / "sent.xlsx").write_bytes(plain())
+    p = t.save("less.xlsx", wb)
+    was = _sheets(p)
+    t.end(p, sent=[tmp_path / "sent.xlsx"])                                           # the turn's own font gets its typeface all the same
+    assert {n: x[0] for n, x in was.items()} == {n: x[0] for n, x in _sheets(p).items()}
+
+
+def test_a_workbook_the_turn_made_is_tidied_as_a_whole_also_beside_a_file_of_the_person(tmp_path):
+    (tmp_path / "sent.xlsx").write_bytes(plain())
+    t = Turn(tmp_path, other=from_the_web())
+    wb = _add(_add(openpyxl.Workbook(), "Takings", Font(bold=True)), "Plan")          # the name of a sheet of theirs says nothing by itself
+    ws = wb["Sheet"]                                                                  # a summary that reads their lines
+    for r in (["Supplier", "Orders in the year", "Share"], ["Roastery on the quay", 12, .4], ["Mill and oven", 9, .3], ["Dairy of the valley", 9, .3]):
+        ws.append(r)
+    got = t.end(t.save("Report.xlsx", wb), sent=[tmp_path / "sent.xlsx"])
+    assert got == {"Sheet": True, "Takings": True, "Plan": True}
+
+
+def test_a_font_that_one_of_their_sheets_uses_stays_and_one_of_the_turn_gets_the_typeface(tmp_path):
+    """The fonts of a workbook are one list for all its sheets. In a file changed in place as well."""
+    t = Turn(tmp_path, book=bare_fonts())
+    wb = _add(_add(openpyxl.load_workbook(t.root / "book.xlsx")), "Same look", Font(bold=True))
+    wb["Suppliers"]["A1"].font = Font(bold=True, italic=True, strike=True)               # written by the turn on a sheet of theirs
+    p = t.save("book.xlsx", wb)
+    t.end(p)
+    wb = openpyxl.load_workbook(p)
+    look = lambda s: (wb[s]["A1"].font.name, wb[s]["A1"].font.sz, bool(wb[s]["A1"].font.b))  # noqa: E731
+    assert look("Plan") == look("Same look") == (None, None, True) and look("Summary") == look("Suppliers") == ("Calibri", 11, True)
+    assert wb["Summary"].page_setup.orientation is None                                   # a file that was there is not tidied
+
+
+@pytest.mark.parametrize("ending,in_place", [("xlsx", None), ("xlsx", False), ("xlsm", None)])
+def test_an_edit_saved_under_another_name_leaves_their_sheets_byte_for_byte(tmp_path, monkeypatch, ending, in_place):
+    from meshpool_harness.agent import office_mcp_server as O
+    t = Turn(tmp_path)
+    src = t.root / f"Plan.{ending}" if in_place is None else tmp_path / "home" / f"Plan.{ending}"
+    src.write_bytes(charted())
+    t.cp.end_turn()
+    t.cp.begin_turn("add a line")
+    monkeypatch.setattr(O._CALL, "project", str(t.root), raising=False)
+    with t.cp.tool("mcp__meshpool-office__edit_office_file", {}):
+        said, bad = O.edit_office_file(str(src), [{"op": "set_cell", "sheet": "Suppliers", "cell": "C2", "value": "60 days"}], output=str(t.root / "Plan v2.xlsx"))
+    assert not bad, said
+    out = t.root / "Plan v2.xlsx"
+    assert t.end(out, sent=[src]) == {"Plan": False, "Suppliers": False}
+    a, b = _sheets(src), _sheets(out)
+    assert a["Plan"][1:] == b["Plan"][1:] and (ending == "xlsm" or a["Plan"] == b["Plan"])
+
+
+def test_the_look_shows_their_sheets_as_they_stay(tmp_path):
+    from meshpool_harness import view as V
+    p = tmp_path / "Plan.xlsx"
+    p.write_bytes(_bytes(_add(_open(plain()))))
+    assert V._as_finished(p, tmp_path) == p
+    (tmp_path / "a").mkdir()
+    shown = V._as_finished(p, tmp_path / "a", ["Summary"])
+    was, now = _sheets(p), _sheets(shown)
+    assert [s for s in was if was[s] != now[s]] == ["Summary"]

@@ -295,12 +295,13 @@ if __name__ == "__main__":
 _P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 
 
-def mend(path) -> bool:
+def mend(path, made=None) -> bool:
     """Give every shape of a deck its own number, in the file itself; True when something was changed. A table copied with
     python-pptx keeps the number of the one it came from: PowerPoint may offer to repair the file, and the model was sent
     back for it and wrote its whole answer twice (26 Dec 2026). The first shape keeps the number, so what points at it
     (a connector, an animation) still does. In a workbook, a font without a name or a size (openpyxl's Font(bold=True))
-    takes those of the workbook's own font: each program picks another one for it, and the titles stood in a serif.
+    takes those of the workbook's own font: each program picks another one for it, and the titles stood in a serif. made() says which
+    sheets the turn made (xl_origin.Made): a font of the person's own sheets stays as it is.
     A table is as high as its rows, as PowerPoint makes it when the file opens."""
     path = Path(path)
     if path.suffix.lower() not in (".pptx", ".xlsx"):
@@ -315,6 +316,11 @@ def mend(path) -> bool:
             fonts = root.findall(f"{tag}fonts/{tag}font")
             own = [el for t in ("sz", "name") for el in fonts[:1] for el in el.findall(tag + t)]
             gaps = [(f, el) for f in fonts[1:] for el in own if f.find(el.tag) is None]
+            if gaps and made is not None:
+                from meshpool_harness import xl_origin
+                with zipfile.ZipFile(path) as z:
+                    keep = {fonts[i] for i in xl_origin.keep_fonts(z, *made()) if i < len(fonts)}
+                gaps = [(f, el) for f, el in gaps if f not in keep]
             for f, el in gaps:
                 f.append(copy.deepcopy(el))
             if gaps:
