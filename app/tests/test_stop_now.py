@@ -113,6 +113,29 @@ def _said(s, kind):
 
 
 # ---- the step that does not end ------------------------------------------------------------------------------------------
+def test_what_the_chat_has_asked_for_stays_after_stop_now(chat, hung):
+    """A Code chat asked for a picture. After Stop now the picture tool was gone until a picture was asked for again."""
+    from meshpool_harness.agent.core import Agent
+    s = chat(("read_file", {"path": "network/ledger.csv"}))
+    offered = lambda: {t["function"]["name"] for t in s.agent.tool_schemas()}  # noqa: E731
+    assert not s.agent.picture_on
+    s.send("Draw a picture of a lighthouse at night, then look up the latest news about it on the web")
+    assert hung.inside.wait(20)
+    old, had = s.agent, offered()
+    on = [k for k, v in vars(Agent).items() if v is False and (k.endswith("_on") or k == "office_engines")]
+    assert {"picture_on", "web_on", "browser_on", "office_on", "capability_on"} <= set(on) and old.picture_on and old.web_on
+    for k in on:
+        setattr(old, k, True)
+    had |= offered()
+    s.stop(now=True)
+    idle(s, READY)
+    assert s.agent is not old and [k for k in on if not getattr(s.agent, k)] == []
+    assert had <= offered()
+    s.send("Capital?")
+    idle(s)
+    assert had <= offered() and "make_image" in had
+
+
 def test_stop_now_ends_a_step_that_never_answers(chat, hung):
     s = chat(("read_file", {"path": "network/ledger.csv"}))
     s.send("Read the ledger")

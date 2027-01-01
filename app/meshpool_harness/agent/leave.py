@@ -27,8 +27,8 @@ from meshpool_harness.core.swallowed import swallowed
 # What a chat's agent knows besides its messages: what Agent.resume reads from the saved chat, and what the messages of
 # this chat have switched on. The rest is about one turn, or read again when it is needed.
 _KEEP = ("usage", "title", "created", "model", "effort", "lane", "route", "_route_text", "_user_said", "_todos", "_turn_no",
-         "office_on", "office_on_all", "office_edit", "office_c171", "chat_deck", "chat_rules", "chat_mode",
-         "no_internet", "capability_on", "_origin_led", "_private_words", "_begun", "_partial_text", "_stream_parts",
+         "office_on", "office_on_all", "office_edit", "office_c171", "office_engines", "picture_on", "web_on", "browser_on",
+         "_blocker_on", "chat_deck", "chat_rules", "chat_mode", "no_internet", "capability_on", "_origin_led", "_private_words", "_begun", "_partial_text", "_stream_parts",
          "_stream_calls", "_c171_env_text", "unfinished", "ask", "headless", "recover_min", "model_named", "max_steps",
          "_own_prompt", "_rest_told")
 _KEEP_WS = ("seen", "original", "commands", "edits", "written", "created", "_n", "extra_roots", "error_context", "anywhere",
