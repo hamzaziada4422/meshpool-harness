@@ -6,11 +6,13 @@ print area and row heights all stayed where the rows used to be. Every place tha
 
 - ``each_formula(wb, fn)``: cell formulas, defined names, charts, conditional formats, drop-downs, tables, links
 - ``shift_rows(wb, ws, at, n)``: insert (n > 0) or delete (n < 0) rows, everything below and every reference with them
+- ``not_taken_in``: the totals that stop right above or below rows that were put in
 - ``rename_sheet`` and ``remove_sheet``: the same for a sheet's name
 - ``grow_ranges``: ranges that ended on a list's last row now end on the row added under it"""
 from __future__ import annotations
 
 import copy
+import functools
 import re
 
 BROKEN = "#REF!"
@@ -275,6 +277,7 @@ def shift_rows(wb, ws, at: int, n: int) -> tuple[int, list[str]]:
                 tops = (old, min(int(re.search(r"\d+", p).group()) for p in new.split() if re.search(r"\d", p))
                         if re.search(r"\d", new) else old)
         return _move(text, host, title, rows, tops)
+    ws.new_rows = {r for r in map(rows.one, getattr(ws, "new_rows", ())) if r}      # see not_taken_in
     names = {k for k, d in wb.defined_names.items() if BROKEN not in str(d.attr_text)}
     changed = each_formula(wb, fn)
     lost = [k for k in names if BROKEN in str(wb.defined_names[k].attr_text)]
@@ -366,6 +369,74 @@ def shift_rows(wb, ws, at: int, n: int) -> tuple[int, list[str]]:
         _move_drawing(d, rows)
     _move_pivots(wb, ws, rows)
     return changed, said + _drop_broken(wb)
+
+
+def not_taken_in(wb) -> list[str]:
+    """The formulas with a range that ends right above the rows an edit put in (ws.new_rows), or begins right below them, and how each
+    would read with them: a line put in under the last one of a group is not in the group's total, as in Excel, and nobody said so. Only
+    said, never changed: whether the line belongs there is not known. Rows nothing was written to yet count, a new total does not."""
+    from openpyxl.utils import column_index_from_string as N
+    out = []
+    for ws in wb.worksheets:
+        new, cells = getattr(ws, "new_rows", None) or set(), ws._cells
+        if not new:
+            continue
+
+        def line(r, edge, c0, c1):
+            """Is row r like the row at the edge of the range: a figure where that has one, and no total of the rows there?"""
+            like = False
+            for c in range(c0, c1 + 1):
+                v, old = (getattr(cells.get((x, c)), "value", None) for x in (r, edge))
+                if _is_formula(v) and any(b and a != b and min(a, b) <= edge <= max(a, b) and _same(s or ws.title, ws.title) and N(k) <= c <= N(k2)
+                                          for s, k, a, k2, b, _ in refs(v)):
+                    return False
+                like = like or v is not None and (not isinstance(v, str) or _is_formula(v) or isinstance(old, str) and not _is_formula(old))
+            return like
+        written = {r for (r, _c), x in cells.items() if r in new and getattr(x, "value", None) is not None}
+
+        @functools.lru_cache(None)
+        def reach(r, step, c0, c1):
+            """The last of the new rows next to row r that belong to its range."""
+            edge, run = r, []
+            while r + step in new:
+                r += step
+                run.append(r)
+            if run and not written.isdisjoint(run):
+                run = run[:next((i for i, x in enumerate(run) if not line(x, edge, c0, c1)), len(run))]
+            return run[-1] if run else edge
+        found, missed = [], set()
+
+        def with_them(text, host, cell):
+            def sub(m):
+                if m.group("skip") or not m.group("r2") or not _same(_sheet_of(m) or host or "", ws.title):
+                    return m.group(0)
+                (a, b), (c0, c1) = sorted((int(m.group("r1")), int(m.group("r2")))), sorted(N(m.group(k).replace("$", "")) for k in ("c1", "c2"))
+                here = cell is not None and _same(host, ws.title)
+                if a == b and c0 != c1 or here and (cell.row in new or cell.row == b and not m.group("a2")):      # across; or a running total
+                    return m.group(0)
+                first, last = reach(a, -1, c0, c1), reach(b, 1, c0, c1)
+                missed.update(range(first, a), range(b + 1, last + 1))
+                return m.group(0) if (first, last) == (a, b) else \
+                    f"{m.group('sheet') or ''}{m.group('c1')}{m.group('a1')}{first}:{m.group('c2')}{m.group('a2')}{last}"
+            return _REFS.sub(sub, text)
+        for w in wb.worksheets:
+            for c in list(w._cells.values()):
+                v = getattr(c, "value", None)
+                v = v if isinstance(v, str) else getattr(v, "text", None)
+                if _is_formula(v) and ":" in v and (got := with_them(v, w.title, c)) != v:
+                    found.append(f"{'' if w is ws else quoted(w.title) + '!'}{c.coordinate} {v}, with {{}} {got}")
+        for k, d in wb.defined_names.items():
+            if (got := with_them(str(d.attr_text or ""), None, None)) != str(d.attr_text or ""):
+                found.append(f"the name {k} {d.attr_text}, with {{}} {got}")
+        if found:
+            rows = sorted(missed)
+            them = f"row {rows[0]}" if len(rows) == 1 else f"rows {rows[0]} to {rows[-1]}" if rows[-1] - rows[0] == len(rows) - 1 \
+                else "rows " + ", ".join(map(str, rows[:10]))
+            out.append(f"{them[0].upper()}{them[1:]} on {ws.title} {'is' if len(rows) == 1 else 'are'} outside the range of: "
+                       + "; ".join(x.replace("{}", "it" if len(rows) == 1 else "them", 1) for x in found[:6])
+                       + (f"; and {len(found) - 6} more" if len(found) > 6 else "")
+                       + f". Nothing was changed there. If {them} belong{'s' if len(rows) == 1 else ''} to that group, set those formulas so with set_cell")
+    return out
 
 
 def _first_row(ws) -> int:

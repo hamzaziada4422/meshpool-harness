@@ -3230,6 +3230,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 if bad:
                     errors.append(bad)
                     continue
+                if _XLSX_ALIASES.get(op, op) == "add_sheet" and o.get("sheet") not in wb.sheetnames:       # its name, as the other steps give it
+                    o = {**o, "name": o.get("name") or o.get("title") or o.get("new_sheet") or o.get("sheet"), "sheet": None}
                 try:
                     ws = wb[o["sheet"]] if o.get("sheet") else wb.active
                 except KeyError:
@@ -3337,6 +3339,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     asked, at = at, places.insert(ws, at, n)
                     before = f" (row {asked} before the new rows)" if at != asked else ""
                     moved, _said = XR.shift_rows(wb, ws, at, n)
+                    ws.new_rows.update(range(at, at + n))
                     new_rows.rows_moved(ws)
                     for c in range(1, ws.max_column + 1):         # they look like the row above, as in Excel
                         up = ws._cells.get((at - 1, c))
@@ -3424,7 +3427,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     done[-1] += before
             done += XE.settle(wb)
             XE.full_names(wb)
-            done += XE.rename_columns(wb, heads)
+            done += XE.rename_columns(wb, heads) + XR.not_taken_in(wb)
             for ws in fresh:
                 XE.refit(ws, None)
             broken = _broken_formulas(wb)
