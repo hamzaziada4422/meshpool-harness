@@ -42,10 +42,20 @@ class Made(NamedTuple):
 NOTHING = Made(frozenset(), None)
 
 
+class _Pairs(NamedTuple):
+    of: Counter
+    n: int
+    some: list                        # about 50 of them: two books of 60 sheets are 3,600 comparisons, and most are settled by these
+
+    def share(self, other: "_Pairs") -> float:
+        """How many of these the other has too, by the few."""
+        return sum(x in other.of for x in self.some) / max(1, len(self.some))
+
+
 class _Book(NamedTuple):
     sheets: dict                      # {name: (pairs with formulas, pairs with results, cells)}
     created: dt.datetime | None
-    program: str
+    theme: str                        # "blank": the one the libraries of a script give a workbook that has none; "office": LibreOffice's own
     bare: frozenset
 
 
@@ -108,7 +118,7 @@ def _cells(f, strings: list):
                 return
 
 
-def _pairs(cells: list, k: int) -> Counter:
+def _pairs(cells: list, k: int) -> _Pairs:
     """Each cell with the one on its right and the one below it: a copy has nearly all of them, a summary of it has few."""
     out: Counter = Counter()
     over: dict = {}
@@ -119,7 +129,7 @@ def _pairs(cells: list, k: int) -> Counter:
         if c[1] in over:
             out["d", over[c[1]], c[k]] += 1
         over[c[1]], last = c[k], c
-    return out
+    return _Pairs(out, out.total(), list(out)[::max(1, len(out) // 50)])
 
 
 def bare_fonts(styles: bytes) -> dict:
@@ -176,11 +186,11 @@ def _read(data) -> _Book:
                 cells = list(_cells(f, strings))
             sheets[s] = (_pairs(cells, 2), _pairs(cells, 3), Counter(c[2] for c in cells))
         core = z.read("docProps/core.xml").decode("utf-8", "replace") if "docProps/core.xml" in names else ""
-        app = z.read("docProps/app.xml").decode("utf-8", "replace") if "docProps/app.xml" in names else ""
+        theme = z.read("xl/theme/theme1.xml").lower() if "xl/theme/theme1.xml" in names else b""
         bare = frozenset(bare_fonts(z.read("xl/styles.xml")).values()) if "xl/styles.xml" in names else frozenset()
     day = re.search(r"<(?:\w+:)?created\b[^>]*>\s*([^<]+?)\s*<", core)
-    program = re.search(r"<(?:\w+:)?Application>([^<]*)<", app)
-    return _Book(sheets, _when(day.group(1)) if day else None, program.group(1) if program else "", bare)
+    kind = "blank" if not theme or b"1f497d" in theme and b"4f81bd" in theme else "office" if b'"libreoffice"' in theme else ""
+    return _Book(sheets, _when(day.group(1)) if day else None, kind, bare)
 
 
 def _when(text: str) -> dt.datetime | None:
@@ -193,15 +203,15 @@ def _when(text: str) -> dt.datetime | None:
 
 def _copied(new: tuple, old: tuple, same_name: bool) -> bool:
     """Whether a sheet is that sheet of a file, or a copy of it: most of the old one is in it, or nearly all of it comes from there."""
+    most = .2 if same_name else .5
     for k in (0, 1):
         a, b = new[k], old[k]
-        na, nb = a.total(), b.total()
-        if min(na, nb) < 3:
+        if min(a.n, b.n) < 3 or b.share(a) < most / 3 and a.share(b) < .6:
             continue
-        both = (a & b).total()
-        if both >= (.2 if same_name else .5) * nb or both >= .9 * na:
+        both = (a.of & b.of).total()
+        if both >= most * b.n or both >= .9 * a.n:
             return True
-    return bool(old[2]) and new[2] == old[2]
+    return bool(old[2]) and (new[2] == old[2] or same_name and (new[2] & old[2]).total() >= .5 * old[2].total())
 
 
 # ------------------------------------------------------------------------------------------------ the files of the chat
@@ -216,13 +226,13 @@ def named(messages: list, last: int = 400) -> list[Path]:
     return list(out)[:60]
 
 
-def _walk(folder: Path, most: int = 20_000):
+def _walk(folder: Path, kinds: tuple = BOOKS, most: int = 20_000):
     seen = 0
     for d, dirs, files in os.walk(folder):
         dirs[:] = [x for x in dirs if x not in _SKIP and not x.startswith(".")]
         for f in files:
             seen += 1
-            if f.lower().endswith(BOOKS) and not f.startswith((".", "~$")):
+            if f.lower().endswith(kinds) and not f.startswith((".", "~$")):
                 yield Path(d) / f
         if seen >= most:
             return
@@ -323,7 +333,9 @@ def _made(cp, turn: dict, path: Path, sent, named, folders) -> Made:
     from meshpool_harness import xl_keep
     now = _read(path)
     start = dt.datetime.fromtimestamp(float(turn["time"]) - 2, dt.timezone.utc)           # a file keeps whole seconds
-    fresh = now.created is not None and now.created >= start
+    # openpyxl writes today's day into a file that has none, as one from the web or an old .xls that LibreOffice turned into this; its colours tell
+    fresh = now.created is not None and now.created >= start and (now.theme == "blank" or now.theme == "office" and not any(
+        Path(p).suffix.lower() in OTHER_BOOKS for p in (*sent, *_walk(Path(cp.root), OTHER_BOOKS))))
     was = xl_keep.before_turn(cp, path)
     if was is None and not xl_keep.made_this_turn(cp, path):
         return NOTHING                                                                     # it was there, and no copy of it is kept
@@ -337,9 +349,13 @@ def _made(cp, turn: dict, path: Path, sent, named, folders) -> Made:
         if old is None:
             continue
         itself = bool(was) and not i
-        same = {n.casefold() for n in now.sheets} & {n.casefold() for n in old.sheets}
-        hit = {n: {o for o in old.sheets if _copied(now.sheets[n], old.sheets[o], n.casefold() == o.casefold())} for n in now.sheets}
-        from_it = itself or any(hit.values()) and (old.created is None or old.created == now.created)
+        by_name = {n.casefold(): n for n in old.sheets}
+        same = {n.casefold() for n in now.sheets} & set(by_name)
+        hit = {}
+        for n, cells in now.sheets.items():
+            own = by_name.get(n.casefold())
+            hit[n] = {own} if own and _copied(cells, old.sheets[own], True) else {o for o in old.sheets if o != own and _copied(cells, old.sheets[o], False)}
+        from_it = itself or any(hit.values()) and (old.created == now.created or old.created is None and old.theme == now.theme)
         # a small sheet changed through and through is known by its name, in a workbook that has the day and the names of that file
         from_it = from_it or not fresh and now.created is not None and old.created == now.created and len(same) == len(old.sheets)
         if not from_it and not any(hit.values()):
@@ -352,6 +368,6 @@ def _made(cp, turn: dict, path: Path, sent, named, folders) -> Made:
     if not lacks and not fresh:
         return NOTHING                                                                     # opened from a file nobody here knows
     missing = lacks[0] if was else bool(lacks) and all(lacks)
-    if missing or not whole or not lacks and now.program.startswith("LibreOffice") and any(Path(p).suffix.lower() in OTHER_BOOKS for p in sent):
+    if missing or not whole:
         return Made(frozenset(), frozenset(bare) if lacks and whole else None)
     return Made(frozenset(now.sheets) - theirs, frozenset(bare))

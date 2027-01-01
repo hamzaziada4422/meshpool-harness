@@ -90,7 +90,7 @@ def libreoffice():
 
 def from_the_web():
     """As Google Sheets saves one: nothing says who made it, or when."""
-    return _parts(plain(), lambda n, x: re.sub(r"<(?:Override|Relationship)\b[^>]*docProps[^>]*/>", "", x), ("docProps/",))
+    return _parts(plain(), lambda n, x: re.sub(r"<(?:Override|Relationship)\b[^>]*docProps[^>]*/>", "", x).replace("4F81BD", "4285F4"), ("docProps/",))
 
 
 def bare_fonts():
@@ -290,6 +290,46 @@ def test_where_a_sheet_comes_from_isnt_known_so_it_stays(tmp_path):
     was = _sheets(p)
     t.end(p, sent=[tmp_path / "sent.xlsx"])                                           # the turn's own font gets its typeface all the same
     assert {n: x[0] for n, x in was.items()} == {n: x[0] for n, x in _sheets(p).items()}
+
+
+@pytest.mark.parametrize("beside", ["xls", ""])
+def test_an_old_xls_that_libreoffice_turned_into_this_file_is_the_persons(tmp_path, beside):
+    """The old kind isn't read here, the new file has no day, and openpyxl writes the day of today into it. LibreOffice also saves workbooks that
+    the turn made itself, and those are tidied."""
+    t = Turn(tmp_path)
+    (tmp_path / "Plan.xls").write_bytes(b"\xd0\xcf\x11\xe0 an old workbook")
+    data = _parts(plain(), lambda n, x: re.sub(r"<dcterms:created.*?</dcterms:created>", "", x).replace("4F81BD", "18A303").replace('name="Office"', 'name="LibreOffice"'))
+    got = t.end(t.save("Plan.xlsx", _add(_open(data))), sent=[tmp_path / "Plan.xls"] if beside else [])
+    assert got == dict.fromkeys(("Plan", "Suppliers", "Summary"), not beside)
+
+
+def test_a_plan_that_libreoffice_itself_saved(tmp_path):
+    """Its own file, not one written like it: with and without formulas in the sheet the turn adds."""
+    from engines.forge.common import soffice_convert
+    from meshpool_harness.office_runtime import unavailable_reason
+    if unavailable_reason():
+        pytest.skip("no LibreOffice here")
+    (tmp_path / "src.xlsx").write_bytes(plain())
+    (tmp_path / "up").mkdir()
+    sent = Path(soffice_convert(str(tmp_path / "src.xlsx"), "xlsx", str(tmp_path / "up")))
+    wb = _add(openpyxl.load_workbook(sent))
+    assert wb["Plan"].page_setup.scale == 100 and wb["Plan"].page_setup.fitToWidth == 1
+    wb["Summary"]["C5"] = "=SUM(C2:C4)"
+    t = Turn(tmp_path)
+    p = t.save("Plan.xlsx", wb)
+    assert t.end(p, sent=[sent]) == {"Plan": False, "Suppliers": False, "Summary": True}
+    ws = openpyxl.load_workbook(p, data_only=True)["Summary"]
+    assert ws["C5"].value == 3732 and ws.page_setup.orientation
+
+
+def test_a_sheet_of_a_new_workbook_that_was_taken_from_the_web_file_leaves_the_others_to_be_tidied(tmp_path):
+    """The workbook has the colours of a new one, so it wasn't opened from that file, and no sheet of it is missing."""
+    t = Turn(tmp_path, web=from_the_web())
+    wb = openpyxl.Workbook()
+    wb.active.title = "Who delivers"
+    for row in _open(from_the_web())["Suppliers"].iter_rows(values_only=True):
+        wb.active.append(row)
+    assert t.end(t.save("Report.xlsx", _add(wb))) == {"Who delivers": False, "Summary": True}
 
 
 def test_a_workbook_the_turn_made_is_tidied_as_a_whole_also_beside_a_file_of_the_person(tmp_path):
