@@ -488,13 +488,15 @@ SCRIPT = "import openpyxl\nwb = openpyxl.Workbook()\nwb.save('{}')\n"
     ("Jobs.xlsx", "[Earlier steps of this task were summarized ...]\nBuilt Jobs.xlsx with five firms.", True),
     ("", "[Earlier steps of this task were summarized ...]\nAdded an export that writes report.xlsx.", False),
     ("", _call("write_file", path="export.py", content=SCRIPT.format("report.xlsx")), False),
+    ("tests/fixtures/report.xlsx", _call("write_file", path="export.py", content=SCRIPT.format("report.xlsx")), False),
+    ("out/5/report.xlsx", _call("write_file", path="make.py", content="from pathlib import Path\nOUT = Path('out') / '5'\nwb.save(OUT / 'report.xlsx')"), True),
     ("", _call("exec_command", cmd="cat > export.py <<'EOF'\n" + SCRIPT.format("report.xlsx") + "EOF"), False),
     ("Costs.xlsx", _call(O + "read_document", path="Costs.xlsx"), False),
     ("Costs.xlsx", _call("exec_command", cmd="python -c 'import pandas as pd; print(pd.read_excel(\"Costs.xlsx\"))'"), False),
     ("Costs.xlsx", _call("exec_command", cmd="pytest -q"), False)])
 def test_a_folder_chat_has_the_office_tools_again_only_for_a_file_it_made(tmp_path, monkeypatch, there, step, on):
     if there:
-        (tmp_path / there).parent.mkdir(exist_ok=True)
+        (tmp_path / there).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / there).write_bytes(b"x")
     a = core.Agent(str(tmp_path), profile="code")
     monkeypatch.setattr(core.Agent, "_turn", lambda *x, **k: "")

@@ -355,22 +355,25 @@ def made(messages) -> set:
 
 def made_here(messages, root) -> bool:
     """This chat made or changed an office file: for a chat in the person's folder after a restart. What a note names, or a script that
-    was written to a file, counts only when such a file is there: code that exports a workbook has made none yet."""
+    was written to a file, counts only when such a file is there, for a script in the folder it names: code that exports a workbook has
+    made none yet, and its tests may hold a "report.xlsx". A note doesn't say whether a file it names was made or only read."""
     from meshpool_harness.agent import compaction as CP
     files = []
 
-    def there(text: str) -> bool:
+    def there(text: str, folders: bool = True) -> bool:
         if not files:
             files.append("")                              # looked for once, and not through a whole disk
-            for n, (_d, subs, names) in enumerate(os.walk(root)):
+            for n, (d, subs, names) in enumerate(os.walk(root)):
                 subs[:] = [x for x in subs if not x.startswith(".") and x not in ("node_modules", "venv")]
-                files.extend(unicodedata.normalize("NFC", x) for x in names if _EXT.search(x) and not x.startswith("~$"))
+                at = os.path.relpath(d, root).split(os.sep) if d != str(root) else []
+                files.extend([unicodedata.normalize("NFC", y) for y in (x, *at)] for x in names if _EXT.search(x) and not x.startswith("~$"))
                 if n >= 300:
                     break
-        return any(x in unicodedata.normalize("NFC", text) for x in files[1:])
+        text = unicodedata.normalize("NFC", text)
+        return any(all(y in text for y in (x if folders else x[:1])) for x in files[1:])
     kept = []
     for m in [x for x in messages or [] if isinstance(x, dict)]:
-        if m.get("role") == "user" and _own_words(m).startswith(CP.MARK) and not there(_own_words(m).split(CP.USER_MARK)[0]):
+        if m.get("role") == "user" and _own_words(m).startswith(CP.MARK) and not there(_own_words(m).split(CP.USER_MARK)[0], False):
             continue
         calls = []
         for c in [c for c in m.get("tool_calls") or [] if isinstance(c, dict)]:
