@@ -396,6 +396,40 @@ def test_undo_takes_the_kept_answers_of_the_messages_it_took(env):
         s.close()
 
 
+@pytest.mark.parametrize("live", [True, False])
+def test_going_back_to_a_message_drops_the_kept_answers_of_those_after_it(env, live):
+    """Message 1 was edited into another task, "go on" was written again, and the first task's answer stood under it."""
+    proj = env / "proj"
+    proj.mkdir()
+    s = _session(proj, [f"answer {k}" for k in range(8)])
+    with API.LOCK:
+        API.LIVE[s.id] = s
+    try:
+        for text in ("plan for the shop", "go on", "shorter"):
+            _say(s, text)
+        for n, ask in enumerate(("plan for the shop", "go on", "shorter"), 1):
+            API.thread_action(s.id, {"action": "keep_version", "turn": n, "text": f"Kept {n}.", "ask": ask})
+        at = [e["i"] for e in s.events if e.get("type") == "user"]
+        mi = [CR.message_for_event(s, i) for i in at]
+        if not live:
+            s.close()
+            with API.LOCK:
+                API.LIVE.pop(s.id, None)
+
+        def back(n):
+            if live:
+                s.rewind(at[n - 1])
+            else:
+                CR.rewind(s.id, mi[n - 1])
+            return API._versions(API.read_meta(s.id))["versions"]
+        assert back(2) == {"1": ["Kept 1."], "2": ["Kept 2."]}           # Try again on 2: its earlier answers stay
+        assert back(1) == {"1": ["Kept 1."]}
+    finally:
+        with API.LOCK:
+            API.LIVE.pop(s.id, None)
+        s.close()
+
+
 @pytest.mark.parametrize(("asked", "pager"), [("only the model", "2/2"), ("put the date on the cover", None)])
 def test_the_page_shows_an_earlier_answer_only_under_its_own_message(page, asked, pager):  # noqa: F811
     _fake_chat(page)

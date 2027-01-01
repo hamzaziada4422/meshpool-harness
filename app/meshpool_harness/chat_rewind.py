@@ -367,7 +367,11 @@ def _rewind(sid: str, message_index: int, files: bool, session, pos=None) -> dic
     if st.outside and not _restart_outside(st, pos, session):
         new = _fork_state(st, mi, before=True, pos=pos)
         return {"forked": new, "text": text, "undo": undo}
-    _cut(st, mi, pos, session)
+    at = 1 + sum(e.get("type") == "user" and not e.get("steer") for e in _cut(st, mi, pos, session))    # its number on the page
+    vs = _api().read_meta(sid).get("versions") or {}
+    left = {k: v for k, v in vs.items() if k.isdigit() and int(k) <= at}        # Try again shows the earlier answers to this message;
+    if left != vs:                                                              # those to the ones after it go with them
+        _api().write_meta(sid, versions=left)
     _api().add_undo_note(sid, _api().rewound_note(undo or {}))
     if session is None:
         _api().write_meta(sid, unread=False)
@@ -383,7 +387,8 @@ def fork(sid: str, message_index=None, session=None) -> str:
 
 
 # ---------- rewind: the conversation --------------------------------------------------------------------------------
-def _cut(st: _State, mi: int, pos, session) -> None:
+def _cut(st: _State, mi: int, pos, session) -> list:
+    """Cut the chat before that message. Returns the events that stay."""
     A = _api()
     kept = st.events[:pos] if pos is not None else (
         A.events_from_messages(st.messages[1:mi]) if st.messages is not None else st.events)
@@ -401,7 +406,7 @@ def _cut(st: _State, mi: int, pos, session) -> None:
         if st.outside:
             session.agent.save()
         session._persist(running=False)
-        return
+        return kept
     d = dict(st.data)
     d["updated"] = time.time()
     if st.outside:
@@ -418,6 +423,7 @@ def _cut(st: _State, mi: int, pos, session) -> None:
     SS.write_snapshot(st.dir, d)
     SS.TranscriptLog(st.dir).rewrite([{k: v for k, v in e.items() if k != "i"} for e in kept], False)
     A.list_dirty()
+    return kept
 
 
 def _cut_agent_events(agent, events: list, pos) -> None:
