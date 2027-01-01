@@ -1,12 +1,19 @@
 """Work that grew with the square of the rows, points, chats or files. The steps are counted, for two sizes: no clock."""
 from __future__ import annotations
 
+import json
 import random
 import sys
+import time
+from pathlib import Path
 
 import pytest
 
 from meshpool_harness.agent import left_behind as LB
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from test_ws09_turns import A  # noqa: E402,F401
 
 
 def steps(module, do) -> int:
@@ -127,3 +134,28 @@ def test_the_values_of_a_series_are_the_ones_python_pptx_gives():
     dots = deck.slides.add_slide(deck.slide_layouts[6]).shapes.add_chart(XL_CHART_TYPE.XY_SCATTER, 0, 0, 5000000, 3000000, data).chart
     for s in [*_chart(6, 2)[1].plots[0].series, *dots.plots[0].series]:
         assert series_values(s) == list(s.values) and len(s.values) > 2
+
+
+# ------------------------------------------------------------------------------------------------------ many chats deleted
+
+@pytest.mark.parametrize("way", ["Clear all chats", "deleted before a restart", "older than they are kept"])
+def test_many_chats_go_without_a_look_at_all_of_them_for_each(A, monkeypatch, way):  # noqa: F811
+    """"Clear all chats" with 1,000 chats was 88 s of work: each deletion went over all the other chats."""
+    from meshpool_harness import project_store as PS
+    from meshpool_harness.ui import account_api
+    looked, real = [], A._uploads_of
+    monkeypatch.setattr(A, "_uploads_of", lambda sid: looked.append(sid) or real(sid))
+
+    def work(chats: int) -> int:
+        folders = [Path(PS.new_scratch()) for _ in range(chats)]
+        for i, wd in enumerate(folders):
+            sid = f"c{chats}x{i}"
+            (A.SESSIONS / sid).mkdir(parents=True)
+            (A.SESSIONS / sid / "session.json").write_text(json.dumps({"id": sid, "workdir": str(wd), "messages": []}))
+            (A.SESSIONS / sid / "meta.json").write_text(json.dumps({"scratch": True, **({"deleted": True, "deleted_at": 1} if "restart" in way else {})}))
+        del looked[:]
+        gone = (account_api.clear_chats() if way == "Clear all chats" else len(A.purge_due()) if "restart" in way
+                else len(A.prune_old_chats(1, now=time.time() + 9e6)))
+        assert gone == chats and not any(f.exists() for f in folders) and not any(A.SESSIONS.glob("c*"))
+        return len(looked)
+    assert work(20) < 2.5 * work(10)

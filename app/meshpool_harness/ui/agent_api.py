@@ -552,6 +552,7 @@ def write_meta(sid: str, **kw) -> dict:
         tmp.write_text(json.dumps(m), encoding="utf-8")
         C.replace_file(tmp, _meta_path(sid))
         _METAS.pop(sid, None)
+        _TIED[0] += bool({"forked_from", "uploads_of"} & kw.keys())
         list_dirty()
         return m
 
@@ -5933,24 +5934,13 @@ def _chats() -> set:
     return ids - DELETED
 
 
-def _also_in(sid: str, folder: str) -> list:
+def _also_in(sid: str, folder: str, ties: list | None = None) -> list:
     """The other chats that work in this private folder, as a fork does. Those waiting to be deleted, which Undo can
-    still bring back, come last."""
+    still bring back, come last. ties: what the chats share, when it was read already."""
     from meshpool_harness import project_store as PS
     if not folder or not PS.is_scratch(folder):
         return []
-    out, here = [], Path(folder).resolve()
-    _disk_rows()                                      # the saved chats are read once, for the list
-    for o in sorted(_chats() - {sid}):
-        with LOCK:
-            s = LIVE.get(o)
-        try:
-            row = _ROWS.get(str(SESSIONS / o / "session.json"))
-            wd = s.workdir if s is not None else (row[2] if row else SS.read(SESSIONS / o) or {}).get("workdir")
-            if wd and Path(wd if s is not None else PS.moved_home(wd)).resolve() == here:
-                out.append(o)
-        except (OSError, ValueError):
-            continue
+    out = [o for o in (ties or chat_ties())[1].get(Path(folder).resolve(), ()) if o != sid and o not in DELETED]
     return sorted(out, key=lambda o: bool(read_meta(o).get("deleted")))
 
 
@@ -5967,9 +5957,33 @@ def uploads_in_use() -> set:
     return set().union(*(_uploads_of(o) for o in _chats()))
 
 
-def _purge(sid: str, force: bool = False) -> None:
+_TIED = [0]                         # how often a chat was tied to another since the start, as a fork is (write_meta)
+
+
+def chat_ties() -> list:
+    """What the chats share, in one pass over all of them: [_TIED at the time, {private folder: the chats that work in it}, {chat: the
+    chats that name its attached files}]. Who deletes many chats reads this once (_purge), not again for each of them."""
+    from meshpool_harness import project_store as PS
+    tied, folders, names = _TIED[0], {}, {}
+    _disk_rows()                                      # the saved chats are read once, for the list
+    for o in sorted(_chats()):
+        for x in _uploads_of(o):
+            names.setdefault(x, set()).add(o)
+        with LOCK:
+            s = LIVE.get(o)
+        try:
+            row = _ROWS.get(str(SESSIONS / o / "session.json"))
+            wd = s.workdir if s is not None else (row[2] if row else SS.read(SESSIONS / o) or {}).get("workdir")
+            if wd:
+                folders.setdefault(Path(wd if s is not None else PS.moved_home(wd)).resolve(), []).append(o)
+        except (OSError, ValueError):
+            continue
+    return [tied, folders, names]
+
+
+def _purge(sid: str, force: bool = False, ties: list | None = None) -> None:
     """Really remove a deleted chat (stop it, its folder, checks records, private folder). Idempotent; a chat that was
-    undeleted meanwhile is left alone."""
+    undeleted meanwhile is left alone. ties: chat_ties(), from who deletes many."""
     import shutil
     with _DEL_LOCK:
         if sid in DELETED and not (SESSIONS / sid).exists():
@@ -5985,21 +5999,24 @@ def _purge(sid: str, force: bool = False) -> None:
             CI.bury(sid)                                  # an imported chat the person deleted stays deleted (M21-02)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api._purge")
+        if ties is None or ties[0] != _TIED[0]:           # a chat was forked since: the fork keeps the folder and the files
+            ties = chat_ties()
         scratch_dir = ""
         if m.get("scratch"):
             scratch_dir = (_saved(sid) or {}).get("workdir") or (LIVE[sid].workdir if sid in LIVE else "")
-            for heir in _also_in(sid, scratch_dir)[:1]:   # a fork still works in it: the folder is its own now, and goes with it
+            for heir in _also_in(sid, scratch_dir, ties)[:1]:   # a fork still works in it: the folder is its own now, and goes with it
                 write_meta(heir, scratch=True)
                 scratch_dir = ""
-        uploads = _uploads_of(sid)
-        for o in _chats() - {sid}:
-            if sid in (has := _uploads_of(o)):
-                write_meta(o, uploads_of=sorted((has | uploads) - {o}))
+        uploads, names = _uploads_of(sid), ties[2]
+        for o in names.get(sid, set()) - {sid} - DELETED:
+            ties[0] += bool(write_meta(o, uploads_of=sorted((_uploads_of(o) | uploads) - {o})))
+            for x in uploads:
+                names.setdefault(x, set()).add(o)
         with LOCK:
             DELETED.add(sid)
             list_dirty()
             s = LIVE.pop(sid, None)
-        uploads -= uploads_in_use()
+        uploads = {x for x in uploads if names.get(x, set()) <= DELETED}
         import sys as _sys                                # the Office panel's token no longer reaches it
         _sv = _sys.modules.get("meshpool_harness.ui.server")
         if _sv is not None and hasattr(_sv, "OFFICE_CHATS"):
@@ -6045,7 +6062,7 @@ def _purge(sid: str, force: bool = False) -> None:
 
 def purge_due() -> list:
     """Purge every chat whose delete grace has run out (also after a restart: the page need not be open)."""
-    out, now, grace = [], time.time(), _grace()
+    out, now, grace, ties = [], time.time(), _grace(), None
     if not SESSIONS.exists():
         return out
     for p in list(SESSIONS.glob("*/meta.json")):
@@ -6053,7 +6070,8 @@ def purge_due() -> list:
         m = read_meta(sid)
         if m.get("deleted") and now - float(m.get("deleted_at") or 0) >= grace:
             try:
-                _purge(sid)
+                ties = ties or chat_ties()
+                _purge(sid, ties=ties)
                 out.append(sid)
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.purge_due")
@@ -6569,7 +6587,7 @@ def prune_old_chats(days: float | None = None, now: float | None = None) -> list
     if days < 1 or not SESSIONS.is_dir():
         return []
     cutoff = (now or time.time()) - days * 86400
-    gone = []
+    gone, ties = [], None
     for d in list(SESSIONS.iterdir()):
         if not d.is_dir() or d.name.startswith((".", "_")):
             continue
@@ -6585,7 +6603,8 @@ def prune_old_chats(days: float | None = None, now: float | None = None) -> list
             continue
         if last < cutoff:
             try:
-                _purge(sid, force=True)                  # no undo window: the user asked for chats this old to go
+                ties = ties or chat_ties()
+                _purge(sid, force=True, ties=ties)       # no undo window: the user asked for chats this old to go
                 gone.append(sid)
             except Exception:  # noqa: BLE001
                 continue

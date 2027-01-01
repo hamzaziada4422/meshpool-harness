@@ -142,6 +142,36 @@ def test_a_fork_that_waits_to_be_deleted_can_still_be_brought_back(A, home_chat,
     assert not wd.exists()
 
 
+def test_a_fork_made_while_all_chats_are_cleared_keeps_its_files(A, home_chat, monkeypatch):  # noqa: F811
+    from meshpool_harness.ui import account_api
+    s, wd, up = home_chat, Path(home_chat.workdir), home_chat.attachments_dir()
+    s._persist()
+    made, act = [], A.thread_action
+
+    def later(sid, body):                                            # the chats were looked at, and only now one is forked
+        if not made:
+            made.append(_fork(A, A.get(sid)))
+        return act(sid, body)
+    monkeypatch.setattr(A, "thread_action", later)
+    assert account_api.clear_chats() == 1
+    assert (wd / "list.csv").is_file() and (up / "brief.txt").is_file() and A.get(made[0]).workdir == str(wd)
+    assert A.exists(made[0]) and account_api.clear_chats() == 1
+    assert not wd.exists() and not up.exists()
+
+
+def test_clearing_all_chats_takes_the_folder_three_of_them_share(A, home_chat):  # noqa: F811
+    from test_download_all_0054 import _close
+
+    from meshpool_harness.ui import account_api
+    s, wd, up = home_chat, Path(home_chat.workdir), home_chat.attachments_dir()
+    f = _fork(A, s)
+    _fork(A, A.get(f))
+    for x in (s, A.get(f)):
+        _close(A, x)
+    assert account_api.clear_chats() == 3
+    assert not wd.exists() and not up.exists()
+
+
 def test_a_folder_the_person_chose_is_left_alone(A, tmp_path):  # noqa: F811
     from test_fork_files_0054 import _two
     s = _two(A)
