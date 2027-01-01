@@ -4106,7 +4106,11 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         # the kept LibreOffice first (no new process); a one-off run with its own profile when it is not available:
         # without one, a LibreOffice the user has open took the job over and then quit
         ends = time.monotonic() + CONVERT_TIMEOUT
-        feed = _as_utf8(src, Path(tmp) / "utf8")
+        feed, zeros, said = _as_utf8(src, Path(tmp) / "utf8"), False, ""
+        if to == "csv" and not is_csv:
+            from meshpool_harness import csv_out
+            old = lo_session.convert(exe, str(src), "xlsx", str(Path(tmp) / "old"), CONVERT_TIMEOUT) if src.suffix.lower() in (".xls", ".xlsb", ".ods") else None
+            feed, zeros = csv_out.dated(old or src, Path(tmp) / "dated")     # an .xls, .xlsb or .ods as a workbook whose formats can be read
         made = None if is_csv else lo_session.convert(              # a CSV's options go with a run of its own
             exe, str(feed), to, tmp, CONVERT_TIMEOUT, infilter=infilter[0].split("=", 1)[1] if infilter else "")
         if made is None:
@@ -4127,6 +4131,15 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                 from meshpool_harness import lo_run
                 why = lo_run.failure_reason(r.returncode, r.stderr or r.stdout or "", exe)
                 return f"LibreOffice could not convert {src.name}: {why}\nIt was not converted. {_CONVERT_NEXT}", True
+        if to == "csv" and not is_csv and (zeros or csv_out.has_dates(Path(made))):
+            into, left = Path(tmp) / "shown", max(CONVERT_MIN_TRY, ends - time.monotonic())
+            shown = lo_session.convert(exe, str(feed), csv_out.SHOWN, str(into), left)
+            if shown is None:
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    _run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--convert-to", csv_out.SHOWN,
+                                  "--outdir", str(into), str(feed)], left)
+                shown = into / Path(made).name
+            said = csv_out.merge(Path(made), Path(shown)) if Path(shown).exists() else csv_out.MONTH_FIRST if csv_out.has_dates(Path(made)) else ""
         key = _conversion_key(src, to, output)
         with _convert_lock(key):
             dst = _own_conversion(key) or _dest(output, made.name, "." + to, bool(output), exact=True)
@@ -4142,8 +4155,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     if src.suffix.lower() in (".xlsx", ".xlsm") and to == "csv":
         scan = _csv_scan(src, Path(dst))
         if scan:
-            return _capped(f"Saved: {dst}\n{scan}", src, "convert"), False
-    lost = " ".join(x for x in (convert_notes.left_out(src, to), convert_notes.too_narrow(src, Path(dst))) if x)
+            return _capped(f"Saved: {dst}\n" + (f"Tell the user: {said}\n" if said else "") + scan, src, "convert"), False
+    lost = " ".join(x for x in (said, convert_notes.left_out(src, to), convert_notes.too_narrow(src, Path(dst))) if x)
     return f"Saved: {dst}" + (f"\nTell the user: {lost}" if lost else ""), False
 
 
