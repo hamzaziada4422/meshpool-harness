@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import html
 import os
 import re
 import threading
@@ -20,9 +21,60 @@ from meshpool_harness import fsio
 MAX_FILES = 200
 _MEM: dict = {}                        # chat -> {path: note}, for a chat without a folder
 _LOCK = threading.Lock()
-_WORDS = re.compile(rb"<w:t(?:\s[^>]*)?>[^<]*|</w:(?:p|tc|tr|tbl)>")
-_SLIDE = re.compile(rb"<a:t>[^<]*|</a:(?:p|tc|tr)>|<p:cNvPr\b[^>]*?\bname=\"[^\"]*\"")
-_RESULT = re.compile(r"(<f\b.*?(?:/>|</f>))|<v>([^<]*)</v>", re.S)       # a formula counts, its stored result does not
+_WORDS = re.compile(r"<[wa]:t(?:\s[^>]*)?>([^<]*)|</[wa]:(p|tc|tr|tbl)>|<p:(pic|graphicFrame)\b")
+# the same words once more for an older program; a slide's number, today's date
+_TWICE = re.compile(r"<mc:Fallback\b[^>]*(?<!/)>.*?</mc:Fallback>|<a:fld\b[^>]*(?<!/)>.*?</a:fld>", re.S)
+_RESULT = re.compile(r"<f\b([^>]*?)(?:/>|>([^<]*)</f>)|<v>([^<]*)</v>")  # a formula counts, its stored result does not
+_SI = re.compile(r'\bt="shared".*?\bsi="(\d+)"|\bsi="(\d+)".*?\bt="shared"')
+_AT = re.compile(r"\"[^\"]*\"|'[^']*'|(?<![\w.$])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\w(.!])")
+
+
+def _text(xml: bytes):
+    """The words of a letter or a slide, a paragraph at a time, with the end of each cell, row and table: how a program cuts a
+    paragraph into pieces, its empty paragraphs and its names for things are its own, and another at each save."""
+    words = ""
+    for m in _WORDS.finditer(_TWICE.sub("", xml.decode("utf-8", "replace"))):
+        if m.group(2) is m.group(3) is None:
+            words += m.group(1)
+        elif m.group(2) != "p":
+            yield f"#{m.group(2) or m.group(3)}"
+        elif words := " ".join(html.unescape(words).split()):
+            yield words
+            words = ""
+
+
+def _column(n: int) -> str:
+    return (_column((n - 1) // 26) if n > 26 else "") + chr(65 + (n - 1) % 26)
+
+
+def _place(ref: str) -> tuple[int, int]:
+    letters = ref.rstrip("0123456789")
+    return functools.reduce(lambda n, c: n * 26 + ord(c) - 64, letters, 0), int(ref[len(letters):])
+
+
+def _formula(ref: str, attrs: str, text: str, first: dict) -> str:
+    """The formula in words, whatever program saved it. Excel writes one that was filled down once, and the others as "the same"
+    (first: {its number: (cell, formula)}); LibreOffice and openpyxl write each."""
+    si = _SI.search(attrs)
+    if si and text:
+        first[si.group(1) or si.group(2)] = (ref, text)
+    elif si and (at := first.get(si.group(1) or si.group(2))):
+        (c, r), (c0, r0) = _place(ref), _place(at[0])
+
+        def moved(m):
+            if not m.group(2):                                           # words, or the name of a sheet
+                return m.group()
+            col = m.group(2) if m.group(1) else _column(max(1, _place(m.group(2) + "1")[0] + c - c0))
+            return m.group(1) + col + m.group(3) + (m.group(4) if m.group(3) else str(int(m.group(4)) + r - r0))
+        text = _AT.sub(moved, html.unescape(at[1]))
+    return "=" + html.unescape(text)
+
+
+def _number(v: str) -> str:
+    try:
+        return f"{float(v):.12g}"                                        # 1900.0 and 0.30000000000000004 as another program writes them
+    except ValueError:
+        return v
 
 
 def _workbook(z: zipfile.ZipFile):
@@ -30,18 +82,21 @@ def _workbook(z: zipfile.ZipFile):
     shared = XV._shared_strings(z)
     for name, part in XV._sheet_parts(z).items():
         yield f"#{name}"
+        first: dict = {}
         for attrs, inner in XV._CELL.findall(z.read(part).decode("utf-8", "replace")):
-            held = _RESULT.search(inner)
-            text = XV._cell_text(attrs, inner, shared) or (held and (held.group(1) or held.group(2)))
+            held, ref = _RESULT.search(inner), XV._REF.search(attrs).group(1)
+            text = XV._cell_text(attrs, inner, shared)
+            if text is None and held:
+                text = _number(held.group(3)) if held.group(3) is not None else _formula(ref, held.group(1), held.group(2) or "", first)
             if text:                                                     # a cell that only has a look says nothing
-                yield f"{XV._REF.search(attrs).group(1)}={text}"
+                yield f"{ref}={text}"
 
 
 def _slides(z: zipfile.ZipFile):
     rels = dict(re.findall(rb'<Relationship\b(?=[^>]*\bId="([^"]*)")(?=[^>]*\bTarget="([^"]*)")', z.read("ppt/_rels/presentation.xml.rels")))
     for rid in re.findall(rb'<p:sldId\b[^>]*\br:id="([^"]*)"', z.read("ppt/presentation.xml")):
         part = rels[rid].decode().lstrip("/")
-        yield from ["#slide", *_SLIDE.findall(z.read(part if part.startswith("ppt/") else "ppt/" + part))]
+        yield from ["#slide", *_text(z.read(part if part.startswith("ppt/") else "ppt/" + part))]
 
 
 @functools.lru_cache(maxsize=64)
@@ -50,10 +105,10 @@ def _says(path: str, _mtime: int, _size: int) -> str:
     if ext in (".xlsx", ".xlsm", ".docx", ".pptx"):
         try:
             with zipfile.ZipFile(path) as z:
-                parts = _WORDS.findall(z.read("word/document.xml")) if ext == ".docx" else (_slides if ext == ".pptx" else _workbook)(z)
+                parts = _text(z.read("word/document.xml")) if ext == ".docx" else (_slides if ext == ".pptx" else _workbook)(z)
                 h = hashlib.sha1()
                 for x in parts:
-                    h.update(b"\n" + (x if isinstance(x, bytes) else x.encode("utf-8", "replace")))
+                    h.update(b"\n" + x.encode("utf-8", "replace"))
                 return h.hexdigest()
         except Exception:  # noqa: BLE001 - damaged, locked or unusual: its bytes. An edit or a command never fails on this
             return hashlib.sha1(Path(path).read_bytes()).hexdigest()

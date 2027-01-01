@@ -156,6 +156,74 @@ def test_undo_costs_one_read_and_nobody_is_blamed(shared):
     assert not S.edit_office_file(str(f), RENT)[1] and rows(f)["Rent"] == [2000] * 3
 
 
+def _rezipped(f: Path, change) -> None:
+    import zipfile
+    with zipfile.ZipFile(f) as z:
+        parts = {n: z.read(n) for n in z.namelist()}
+    with zipfile.ZipFile(f, "w") as z:
+        for n, data in parts.items():
+            z.writestr(n, change(n, data.decode()).encode() if n.endswith(".xml") else data)
+    os.utime(f, ns=(f.stat().st_mtime_ns + 10**7,) * 2)
+
+
+def _as_another_program_saves(name: str, xml: str) -> str:
+    """LibreOffice's attributes, Excel's one formula for a whole column, a paragraph in other pieces, other names for shapes."""
+    if name == "xl/worksheets/sheet1.xml":
+        xml = xml.replace("<f>SUM(B2:D2)</f>", '<f t="shared" ref="E2:E5" si="0">SUM(B2:D2)</f>')
+        for i in (3, 4):
+            xml = xml.replace(f"<f>SUM(B{i}:D{i})</f>", '<f t="shared" si="0"/>')
+        return xml.replace("<f>", '<f aca="false">').replace("<v>1900</v>", "<v>1900.0</v>")
+    if name == "word/document.xml":
+        return xml.replace("Kind regards, Ines</w:t>", 'Kind </w:t></w:r><w:r><w:t xml:space="preserve">regards, Ines</w:t></w:r></w:p><w:p><w:r><w:t></w:t>')
+    return xml.replace(' name="Title 1"', ' name="PlaceHolder 1"').replace("<a:t>Costs</a:t>", "<a:t>Co</a:t></a:r><a:r><a:t>sts</a:t>")
+
+
+@pytest.mark.parametrize("saved", ["changed by hand", "LibreOffice"])
+def test_a_plain_save_in_another_program_costs_nothing(shared, tmp_path, saved):
+    import shutil
+    if saved == "LibreOffice" and not shutil.which("soffice"):
+        pytest.skip("LibreOffice isn't here")
+    w, d, p = budget(shared), docx.Document(), Presentation()
+    d.add_table(2, 2).cell(1, 0).text = "Drinks"
+    d.add_paragraph("Kind regards, Ines")
+    for t in ("Plan", "Costs"):
+        p.slides.add_slide(p.slide_layouts[1]).shapes.title.text = t
+    d.save(shared / "Offer.docx")
+    p.save(shared / "Plan.pptx")
+    steps = {w: {"op": "set_cell", "sheet": "Costs", "cell": "B5", "value": 2000}, shared / "Plan.pptx": {"op": "set_title", "slide": 2, "text": "Money"},
+             shared / "Offer.docx": {"op": "set_table_cell", "table": 1, "row": 2, "column": 2, "text": "40"}}
+    for f, step in steps.items():
+        assert not S.read_document(str(f))[1]
+        before = f.read_bytes()
+        if saved == "LibreOffice":
+            subprocess.run(["soffice", f"-env:UserInstallation={(tmp_path / 'lo').as_uri()}", "--headless", "--convert-to", f.suffix[1:], "--outdir",
+                            str(tmp_path), str(f)], capture_output=True, timeout=80, check=True)
+            shutil.copy(tmp_path / f.name, f)
+            os.utime(f, ns=(f.stat().st_mtime_ns + 10**7,) * 2)
+        else:
+            _rezipped(f, _as_another_program_saves)
+        assert f.read_bytes() != before
+        said, bad = S.edit_office_file(str(f), [step])
+        assert not bad and said.startswith("Changed"), said
+
+
+def test_a_changed_formula_a_moved_shared_one_and_a_new_picture_are_changes(shared):
+    from meshpool_harness import seen_files as SF
+    f = budget(shared)
+    _rezipped(f, _as_another_program_saves)
+    for change in (lambda n, x: x.replace('ref="E2:E5" si="0">SUM(B2:D2)', 'ref="E2:E5" si="0">SUM(B2:C2)'), lambda n, x: x.replace("<v>1900.0</v>", "<v>1900.5</v>", 1)):
+        SF.note("ines", f)
+        _rezipped(f, change)
+        assert SF.changed("ines", f)
+    p = Presentation()
+    s = p.slides.add_slide(p.slide_layouts[6])
+    p.save(shared / "Plan.pptx")
+    SF.note("ines", shared / "Plan.pptx")
+    s.shapes.add_table(1, 1, 0, 0, 9, 9)
+    p.save(shared / "Plan.pptx")
+    assert SF.changed("ines", shared / "Plan.pptx")
+
+
 def test_a_script_of_the_chat_itself_costs_nothing(shared):
     from meshpool_harness import config as C
     from meshpool_harness.checkpoints import Checkpoints
