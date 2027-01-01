@@ -102,6 +102,7 @@ class Rows:
         plan = self.plans.get(id(ws))
         if self.next and self.next[0] is step:
             return self._go_on(ws, plan)
+        self.places.before(ws)
         probe = next((ws._cells[k] for k in [max(ws._cells, default=None)] if k), None)
         was = probe.row if probe is not None else 0
         text, at, within = self._add(wb, ws, step)

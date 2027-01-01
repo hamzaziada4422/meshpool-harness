@@ -24,6 +24,7 @@ class _View:
         self.within = set()                               # those of them that went into the list, above its total
         self.rows = list(range(1, max(self.old, default=0) + 1))
         self.next = 0                                     # the view's row for the next new line; 0: right after the last
+        self.wrote = 0                                    # the last row that a step wrote after the first new line
 
     def moved(self) -> bool:
         return any(r != v for v, r in enumerate(self.rows, 1))
@@ -56,12 +57,24 @@ class Places:
         return self.views[id(ws)]
 
     # ------------------------------------------------------------------ rows that go in and out
+    def before(self, ws) -> None:
+        """A row is about to be added. The view is that of the sheet without it, an empty one too, and has the rows that other steps wrote."""
+        view = self.view(ws)
+        for r in set(XE._values_by_row(ws)) - view.old - view.new:
+            view.upto(r)
+            view.old.add(r)
+            view.wrote = max(view.wrote, r)
+        while 0 < view.next <= len(view.rows) and view.rows[view.next - 1] in view.old | view.new:
+            view.next += 1
+
     def landed(self, ws, at: int, shifted: int, within: bool, base: int = 0) -> None:
         """A new line went into row `at`. shifted: how far what was under it moved. within: it is a line of the list.
         base: the row the lines are counted from when their formulas show it."""
         view = self.view(ws)
         if not view.next:
             view.next = base or max((v for v, r in enumerate(view.rows, 1) if r in view.old or r in view.new), default=0) + 1
+        if not shifted and view.next <= view.wrote < at:  # it went under what a step wrote further down
+            view.next = at
         v, view.next = view.next, view.next + 1
         view.upto(v)
         free = view.rows[v - 1] not in view.old | view.new
