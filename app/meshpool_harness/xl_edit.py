@@ -716,6 +716,24 @@ def list_for(ws, filled: dict, values: list):
     return _List(c0, c1, head, first, last, end + 1 if tab.totalsRowCount else 0, sure=len(ws.tables) == 1), tab
 
 
+def list_with(ws, values: list, row: int):
+    """The list that holds the line in `row`, which may be any of the sheet: the sheet is read down to the first total after that row, as if it
+    ended there. None: no list of lines this wide has it, as a total, a heading or a line under the totals, or it is an Excel table."""
+    filled = _values_by_row(ws)
+    usual, tab = list_for(ws, filled, values)
+    if tab is not None or usual is None or row not in filled or _is_total(ws, row, filled[row]):
+        return None
+    ends = [r for r in sorted(filled) if r > row and (r + 1 not in filled or _is_total(ws, r, filled[r]))][:12]
+    if usual.first <= row <= usual.last and not any(_is_total(ws, r, filled[r]) for r in ends if r <= usual.last):
+        return usual
+    for end in ends:
+        area = _find_list(ws, {r: cells for r, cells in filled.items() if r <= end}, values)
+        if area is not None and area.first <= row <= area.last:
+            area.over = 0 if area.tail else area.over     # the total of the group above it has nothing to do with the line
+            return area if area.block >= len(values) else None
+    return None
+
+
 def table_end(tab) -> int:
     from openpyxl.utils.cell import range_boundaries
     return range_boundaries(tab.ref)[3]
@@ -779,11 +797,11 @@ def _alike(ws, area, at: int, end: int, first: list, rows: list) -> int:
     return n
 
 
-def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=()) -> tuple[str, int, "Next | None"]:
+def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=(), area=None) -> tuple[str, int, "Next | None"]:
     """Add one line to the list on the sheet, where a person would: under its last line and above its total, with the
     look of the lines above it and its formulas filled down, counted by every total, name, chart and filter over the
     list. A total goes under the list, and so does any row with under=True. moved: (formula, row) -> that formula with
-    its references where the cells are now. coming: the lines to add right after this one. Returns (what was done, in words;
+    its references where the cells are now. area: the list it goes into, when a line of it was named. coming: the lines to add right after this one. Returns (what was done, in words;
     the row; the room made for those of them that go there too, or None)."""
     from openpyxl.utils import get_column_letter
     from openpyxl.utils.cell import range_boundaries
@@ -797,7 +815,7 @@ def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=()) 
         at = max(filled) + 1                              # a note, under everything
         put(ws, ws.cell(at, min(c for row in filled.values() for c in row)), lone)
         return f"note added to {ws.title} in row {at}", at, None
-    area, tab = list_for(ws, filled, values)
+    area, tab = (area, None) if area else list_for(ws, filled, values)
     if area is None:
         from meshpool_harness.xl_habits import sentences
         at = max(filled, default=0) + 1

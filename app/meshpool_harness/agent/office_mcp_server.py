@@ -3169,7 +3169,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     if not isinstance(operations, list) or not operations:
         return ("Give `operations`: a list of {op, ...} steps. Word: " + WE.OPS + ". PDF: fill_form{fields}. "
                 "Excel: set_cell{sheet,cell,value or =formula}, "
-                "add_row{values} (goes into the list, above its total; name cells as you read them, also in later steps), "
+                "add_row{values,after?} (goes into the list, above its total; `after`: the row of a line, when the sheet has more than one list; name cells as you read them, also in later steps), "
                 "add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
                 "insert_rows{sheet,row,count}, delete_rows{sheet,row,count}, insert_columns{sheet,column,count} (before that column; it "
                 "looks like the one on its left), delete_columns{sheet,column,count}, add_like{like:\"Segment B\",name:\"Segment C\",inputs?:[{sheet?,cell,value,source?}]} (one more scenario, segment, facility or product line everywhere the named one is: its rows, columns or sheet, totals, switches, drop-downs, charts; `inputs` gives its figures by the cells where the named one has them, the others stay empty and are listed), set_format{sheet,range,format?,font?,size?,bold?,color?,fill?,align?,vertical?,wrap?}, add_sheet{name}, "

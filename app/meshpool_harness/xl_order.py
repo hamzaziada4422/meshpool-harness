@@ -62,7 +62,13 @@ class Rows:
             return self._go_on(ws, plan)
         probe = next((ws._cells[k] for k in [max(ws._cells, default=None)] if k), None)
         was = probe.row if probe is not None else 0
-        text, at, within = self._add(wb, ws, step)
+        after, values = step.get("after"), XE.trimmed(step.get("values"))
+        after = self.places.view(ws).row(after) if isinstance(after, int) and after > 0 and values and any(ws is w for w in self.held) else 0
+        area = XE.list_with(ws, values, after) if after else None
+        text, at, within = self._add(wb, ws, step, area)
+        if at and after and at != after + 1:
+            text += f"; not right after row {after}: " + ("a new line goes to the end of that list" if area else "that row is no line of a list this one fits in") + (
+                ". To have it there, put an empty row in with insert_rows and fill it with set_range")
         if at:
             new = self.plans.get(id(ws))
             first = new is not None and plan is None and new.named and not self.places.view(ws).moved()
@@ -73,8 +79,8 @@ class Rows:
             self.places.skipped(ws)
         return text
 
-    def _add(self, wb, ws, step: dict) -> tuple[str, int, bool]:
-        """(what was done, the row, whether it went into the list)"""
+    def _add(self, wb, ws, step: dict, area=None) -> tuple[str, int, bool]:
+        """(what was done, the row, whether it went into the list). area: the list with the line that the step says it goes after."""
         values, key = step.get("values"), id(ws)
         if values is None:
             return "", 0, False
@@ -93,6 +99,11 @@ class Rows:
             self.on.add(key)
             return f"an empty row left at the end of {ws.title}", 0, False
         moved = plan.moved(k) if plan else None
+        if area:
+            text, at, _ = XE.place_row(wb, ws, values, area=area)
+            if plan:
+                plan.placed(k, at, True)
+            return text, at, True
         if key in self.on or not old or key not in self.below and _new_section(ws, values, coming):
             self.on.add(key)
             text, at = self._at_the_end(ws, values, old, moved)
@@ -103,7 +114,7 @@ class Rows:
             self.below.add(key)
         under = key in self.below
         tab = (XE._table_for(ws, len(values)) or (0, None))[1] if not under else None
-        text, at, room = XE.place_row(wb, ws, values, under, moved, [] if under else self._following(ws, step, plan, k))
+        text, at, room = XE.place_row(wb, ws, values, under, moved, [] if under or step.get("after") else self._following(ws, step, plan, k))
         if room:
             self.next = (self._after(step), room)
         note = text.startswith("note")
@@ -128,7 +139,7 @@ class Rows:
         lines = self.lines[id(ws)]
         for j, s in enumerate(self.steps[i + 1:], k + 1):
             if self.op_of(s) != "add_row" or s.get("values") is None or (s.get("sheet") or self.active) != ws.title or any(
-                    s.get(x) for x in ("cell", "range", "start")) or (
+                    s.get(x) for x in ("cell", "range", "start", "after")) or (
                     plan and j >= plan.at) or not (line := XE.trimmed(lines[j])) or any(R._is_formula(v) and "!" in v for v in line):
                 break
             out.append(line)
