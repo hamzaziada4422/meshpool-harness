@@ -97,7 +97,7 @@ def _facts(line: str) -> str:
     words, out, begins = line[lead.end() if lead else 0:].split(), [], not (lead and lead.group(1))      # "- Marsh: 300": a name
     for w, after in zip(words, [*words[1:], ""]):
         core = w.strip(".,;:!?\"'…“”‘’«»„_*،؛؟")
-        if not re.fullmatch(r"\(.*\d.*\)", core):            # (300) may be a minus
+        if not (core[:1] == "(" and core[-1:] == ")" and any(c.isdecimal() for c in core)):      # (300) may be a minus
             core = core.strip("()[]")
         name = any(c.isupper() for c in core[begins:]) and not re.fullmatch(r"I(?:['’]\w+)?", core)
         if name or any(c.isdigit() or unicodedata.category(c) in ("So", "Sm", "Sc") for c in core) or w == "-" and after[:1].isdigit():

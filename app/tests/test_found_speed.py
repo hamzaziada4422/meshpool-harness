@@ -176,3 +176,20 @@ def test_the_page_looks_for_the_files_an_old_message_names_once(tmp_path, monkey
     for _ in range(3):
         assert [t["there"] for t in WB.own_changes(turns, folder)] == [["Prices.xlsx"]] * 12
     assert len(looked) == 12
+
+
+# ------------------------------------------------------------------------------- "Only tell me when something changed"
+
+def test_one_endless_word_in_a_report_is_gone_through_once():
+    """A word of 200,000 figures that starts with a bracket took 97 s. Four times the letters: four times the work, not sixteen."""
+    from meshpool_harness import away
+
+    def work(letters: int) -> float:
+        out = []
+        for _ in range(5):
+            began = time.process_time()
+            away._facts("Received (" + "1" * letters)
+            out.append(time.process_time() - began)
+        return min(out)
+    assert work(32000) < 9 * work(8000)
+    assert [away._facts(f"Paid {x} today") for x in ("(300)", "[300]", "(see)", "(300", "(Ann)")] == ["(300)", "300", "", "300", "Ann"]
