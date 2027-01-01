@@ -513,6 +513,25 @@ def table_totals(path) -> list[dict]:
     return out
 
 
+def unlike_totals(path) -> list[tuple]:
+    """(row, heading, the total, what its lines add up to) for a typed total in a table of a Word file that isn't the sum of its lines and that nothing
+    in the figures explains, the first of each table. The same reading as in a workbook (engines/sheets/typed_totals.py), and a question as there."""
+    from openpyxl import Workbook
+    from engines.review.doc_md import _format, _val
+    from engines.sheets.typed_totals import unexplained
+    wb, tables = Workbook(), _read(path)[1]
+    for k, t in enumerate(tables):
+        ws = wb.create_sheet(f"t{k}")
+        for i, row in enumerate(t, 1):
+            for c, text in enumerate(row, 1):
+                v = _val(text) if i > 1 and c > 1 else None
+                if text.strip():
+                    cell = ws.cell(i, c, text if v is None else v)
+                    if v is not None and _format(text) == "pct":
+                        cell.number_format = "0%"
+    return [(name, tables[int(s[1:])][0][c - 1].strip(), total, run) for s, ((_, c, name, total, run), *_) in unexplained(wb).items()]
+
+
 def _wide(path) -> list[dict]:
     """A Word table set wider than the text on its page: the last columns are off the paper."""
     from docx import Document
