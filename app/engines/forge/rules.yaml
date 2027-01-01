@@ -338,7 +338,7 @@ xlsx:
     assets_regex: "(?i)^total assets\\s*(\\(.*\\)|[,:–-].*)?$"
     liabilities_regex: "(?i)^total liabilities\\s*(\\(.*\\)|[,:–-].*)?$"
     equity_regex: "(?i)^total (shareholders'? |stockholders'? )?equity\\s*(\\(.*\\)|[,:–-].*)?$"
-    liab_equity_regex: "(?i)^total (liabilities (and|&) (shareholders'? |stockholders'? )?equity|equity (and|&) liabilities)\\s*(\\(.*\\)|[,:–-].*)?$"
+    liab_equity_regex: "(?i)^total (liabilities (and|&) (shareholders'? |stockholders'? )?equity|(shareholders'? |stockholders'? )?equity (and|&) liabilities)\\s*(\\(.*\\)|[,:–-].*)?$"
     tolerance: 0.005
   historicals:                  # X4
     header_regex: "(?i)^(fy)?\\s*\\d{2,4}\\s*a$|actual|hist"

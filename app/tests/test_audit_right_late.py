@@ -550,7 +550,7 @@ def test_a_typed_balance_sheet_that_is_off_is_still_told(heads, cols, tmp_path):
     assert len(said) == 1 and "1,055" in said[0] and "1,035" in said[0], said
 
 
-@pytest.mark.parametrize("both", ["Total equity and liabilities", "TOTAL EQUITY & LIABILITIES (EUR)"])
+@pytest.mark.parametrize("both", ["Total equity and liabilities", "TOTAL EQUITY & LIABILITIES (EUR)", "Total shareholders' equity and liabilities"])
 def test_a_typed_balance_sheet_that_ends_in_equity_and_liabilities_is_checked_too(both, tmp_path):
     """Assets of 350 against 330 passed without a word, because the last line names the equity first (1 Jan 2027)."""
     lines = [("EUR", 2026, 2027), ("Cash", 100, 140), ("Stock", 200, 210), ("Total assets", 300, 350), ("Equity", 180, 200)]
@@ -558,6 +558,39 @@ def test_a_typed_balance_sheet_that_ends_in_equity_and_liabilities_is_checked_to
         book(Plan=rows(1, *lines, ("Loan", 120, end - 200), (both, 300, end))).save(tmp_path / "b.xlsx")
         said = [x["message"] for x in office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"]]
         assert len(said) == off and all("total assets are 350" in x and "330" in x for x in said), said
+
+
+def sides(tmp_path, *lines):
+    """What is said about the two sides of a balance sheet, as a fault or a question."""
+    from meshpool_harness import xl_values
+    book(Plan=rows(1, *lines)).save(tmp_path / "b.xlsx")
+    xl_values.fill(tmp_path / "b.xlsx")
+    got = office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")
+    return [x["message"] for x in [*got["fails"], *got["tell"]] if "balance" in x["message"] or "plus equity" in x["message"]]
+
+
+@pytest.mark.parametrize("last", ["Total equity and liabilities", "Total liabilities and equity", None], ids=["equity first", "liabilities first", "no last line"])
+@pytest.mark.parametrize("assets, equity, debts, told", [
+    ((1512, 378), 1000, 891, 0), ((15.1, 3.8), 10.0, 8.8, 0), ((1512, 378), 1000, 888, 1), ((15.1, 3.8), 10.0, 8.7, 1), ((1512.25, 377.75), 1000.5, 890.5, 1), ((1512.25, 377.75), 1000.5, 889.51, 0), ((0.3, 0.3), 0.3, 0.2, 0),
+    ((1.5e9, 3.9e8), 1e9, 890000001, 0)],
+    ids=["one thousand", "a tenth of a million", "two thousand", "two tenths", "one, with cents", "one cent", "a tenth of little", "one of billions"])
+def test_a_balance_sheet_apart_by_one_unit_of_its_last_place_is_rounded(assets, equity, debts, told, last, tmp_path):
+    """Total assets 1,890 and the other side 1,891, in thousands: each side is rounded by itself, and it was sent to be repaired (1 Jan 2027)."""
+    both = [(last, 90, round(equity + debts, 4))] if last else []
+    said = sides(tmp_path, ("EUR", 2025, 2026), ("Property", 60, assets[0]), ("Cash", 30, assets[1]), ("Total assets", 90, round(sum(assets), 4)), ("Total equity", 50, equity), ("Total liabilities", 40, debts), *both)
+    assert bool(said) == bool(told), said
+
+
+@pytest.mark.parametrize("formulas", [False, True], ids=["typed", "formulas"])
+def test_liabilities_shown_as_a_negative_balance_against_equity(formulas, tmp_path):
+    """Assets 60,000, liabilities -25,000, net assets and equity 35,000: "liabilities plus equity are 10,000" was said of it (1 Jan 2027)."""
+    def sheet_of(reserves, debt=-20000):
+        f = lambda formula, v: formula if formulas else v  # noqa: E731
+        return (("GBP", 2026), ("Fixed", 50000), ("Current", 10000), ("Total assets", f("=B2+B3", 60000)), ("Loan", debt), ("Payables", -5000), ("Total liabilities", f("=B5+B6", debt - 5000)),
+                ("Net assets", f("=B4+B7", 55000 + debt)), ("Capital", 1000), ("Reserves", reserves), ("Total equity", f("=B9+B10", 1000 + reserves)))
+    assert sides(tmp_path, *sheet_of(34000)) == []
+    said = sides(tmp_path, *sheet_of(32000))
+    assert any("total assets are 60,000 and liabilities plus equity are 58,000" in x for x in said), said
 
 
 @pytest.mark.parametrize("wb", [sheet(("EUR", "Amount", "Page"), ALL, (3, 4, 5, 6)), sheet(("USD", "USD", "Note"), ALL, (12, 14, 15, 16)), sheet(("Contents", "Page"), (112, 114, 115, 116))], ids=["pages", "notes", "high page numbers"])
