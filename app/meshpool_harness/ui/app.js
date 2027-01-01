@@ -2624,6 +2624,7 @@ const cutGap = (a, b) => /(?:[\p{L},;:!?،؛؟]|(?:^|[^\p{N}])\.)$/u.test(a) && 
 const dropStopLinks = col => col.querySelectorAll(".note [data-cont], .note [data-resend], .note [data-again], .note [data-conthint]").forEach(x => x.remove());
 function evUser(ev, cur, add) {
   const col = colEl();
+  noteAtts(ev, cur);
   if (ev.own && ev.steer) return;                       // a line of the job sheet changed on the screen: the agent reads it, the turn goes on
   if (ev.own || String(ev.text).startsWith("Go ahead, do not wait for me. This chat is in Bypass")) { closeGroup(); cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; return; }   // the app's own next step: never shown as the person's words, nor as a second "Thinking"
   if (!ev.steer) {
@@ -3191,6 +3192,18 @@ const baseName = p => String(p ?? "").split(/[\\/]/).pop();
 function attTarget(f) {
   const m = String(f ?? "").match(/^(.*)[\\/]_uploads[\\/](chat-[\w-]+)[\\/](.+)$/);
   return m ? {root: m[1], path: `_uploads/${m[2]}/${m[3].replace(/\\/g, "/")}`} : {root: "", path: String(f ?? "")};
+}
+// The files attached to this chat, by name (cur.att): an answer names one without its place, and the click looked for it in the
+// chat's folder only. A file of that name in the folder is the one that opens, and only this chat's own attachments count.
+const nfc = s => String(s ?? "").normalize("NFC");
+const ownAtt = o => !!S.cur?.id && !!o.root && o.path.startsWith(`_uploads/chat-${S.cur.id}/`);
+function noteAtts(ev, cur) { for (const f of splitAtt(ev.text).files) { const o = attTarget(f); if (o.root) (cur.att ||= new Map()).set(nfc(baseName(f)), o); } }
+async function openNamed(path, root) {
+  const at = root ? null : S.cur?.att?.get(nfc(path)), here = curRoot(), id = S.cur?.id;
+  if (!at || !ownAtt(at)) return openPreview(root || here, path);
+  let s = null; try { s = await api(`/api/fs/stat?root=${encodeURIComponent(here)}&path=${encodeURIComponent(path)}`); } catch (e) { /* not a place the app reads */ }
+  if (S.cur?.id !== id) return;
+  return s && !s.gone ? openPreview(here, path) : openPreview(at.root, at.path);
 }
 // A message of yours as the chat shows it: the files sent with it as chips (a click opens them), not the line the
 // server adds for the model ("Attached files (in this chat's folder): ..."). What was sent is unchanged.
@@ -5348,7 +5361,7 @@ async function restartApp(bootBefore) {
     else { const i = $("#input"); i.value = text; i.focus(); i.dispatchEvent(new Event("input")); toast("Edit it and send to ask again.", 3500); }
   });
   document.addEventListener("click", e => { const b = e.target.closest(".flink, .outs [data-open]"); if (!b || !b.classList.contains("flink")) return;
-    openPreview(b.dataset.root || curRoot(), b.dataset.open); });
+    openNamed(b.dataset.open, b.dataset.root); });
   // New items in an open thread ease in; a thread being opened shows at once (no wave of animations).
   new MutationObserver(ms => { if (!S.cur?.ready) return; for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.id !== "working" && !n.classList.contains("hist")) n.classList.add("enter"); })
     .observe($("#col"), {childList: true});

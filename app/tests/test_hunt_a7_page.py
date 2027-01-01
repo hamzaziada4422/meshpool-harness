@@ -33,6 +33,28 @@ def chat(app, page):  # noqa: F811
     return page, str(runs), str(work), box
 
 
+def test_the_name_of_an_attached_file_opens_it(chat):
+    page, runs, work, box = chat  # noqa: F811
+    for n in NAMES[:3]:
+        assert page.evaluate(OPENED, [f"The figure is in [{n}](<{n}>).", ""]) == [runs, f"_uploads/chat-{CID}/{n}"], n
+    assert page.evaluate(OPENED, ["See [it](both.csv).", ""]) == [work, "both.csv"]                  # the folder's own file wins
+    assert page.evaluate(OPENED, ["See [it](never.csv).", ""]) == [work, "never.csv"]                # and "it is gone" is said as before
+    assert page.evaluate(OPENED, ["See [it](gone.csv).", ""]) == [runs, f"_uploads/chat-{CID}/gone.csv"]
+    page.evaluate("() => { S.cur.id = 'another-chat'; }")
+    assert page.evaluate(OPENED, ["See [it](<Till report.csv>).", ""]) == [work, "Till report.csv"]   # never what another chat was given
+    assert page.errors == [], page.errors
+
+
+def test_a_link_by_its_full_path_to_an_attached_file_is_a_link(chat):
+    page, runs, work, box = chat  # noqa: F811
+    for n in NAMES[:2]:
+        for to in (f"<{box / n}>", quote(str(box / n)), f"{box / n}", f"<{box / n}#page=149>", "file://" + quote(str(box / n))):
+            assert page.evaluate(OPENED, [f"See [the report]({to}).", ""]) == [runs, f"_uploads/chat-{CID}/{n}"], to
+    for to in (str(box / NAMES[0]).replace(CID, "20261231-211731-ffff"), "/etc/hosts.csv", f"{box}/../chat-x/a.csv"):
+        assert "[the report]" in page.evaluate(OPENED, [f"See [the report](<{to}>).", ""]), to
+    assert page.errors == [], page.errors
+
+
 def test_a_plan_is_not_followed_by_make_it_now(chat):
     page, *_ = chat  # noqa: F811
     lost = """plan => { applyEv({type: 'user', text: 'Make a checklist', plan, i: 20}); applyEv({type: 'assistant', text: 'Saved as `Call list.docx`.', i: 21});
