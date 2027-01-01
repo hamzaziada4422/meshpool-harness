@@ -89,6 +89,35 @@ def test_shares_worked_out_from_a_table_are_not_traced_and_never_called_wrong(tm
         assert d._trace.wrong == [] and len(d._trace.untraced) == 6, d._trace.found
 
 
+@pytest.mark.parametrize("rtl", [False, True])
+@pytest.mark.parametrize("across", [False, True])
+@pytest.mark.parametrize("given,title,fmt,off", [
+    ({"Leeds": [45, 40], "Hull": [30, 32], "York": [15, 18]}, "Share of sales, %", "", "2022: 90, 2023: 90"),
+    ({"Leeds": [50, 45], "Hull": [30, 30], "York": [20, 20]}, "Share of sales, %", "", "2023: 95"),
+    ({"Leeds": [60, 50], "Hull": [30, 35], "York": [20, 15]}, "حصة كل موقع من المبيعات", "", "2022: 110"),
+    ({"Leeds": [0.45, 0.4], "Hull": [0.3, 0.32], "York": [0.15, 0.18]}, "Share of sales", "0%", "2022: 0.9, 2023: 0.9")], ids=["90", "one of two", "110 in Arabic", "fractions"])
+def test_shares_that_leave_a_rest_out_are_drawn_as_given_and_it_is_said(tmp_path, given, title, fmt, off, across, rtl):
+    """45 of 90 was written as 50, and nothing was said."""
+    slide, faults, remarks = _exhibit(tmp_path, "bars", ["2022", "2023"], given, title=title, stacked="100%", fmt=fmt, across=across, rtl=rtl)
+    assert faults == [] and {s.name: list(s.values) for s in charts(slide)[0].plots[0].series} == given
+    assert any("do not add up to" in r and f"({off})" in r for r in remarks), remarks
+
+
+def test_amounts_still_become_shares_and_small_ones_under_per_cent_are_compared(tmp_path, capsys):
+    for title, told in (("Share of cost, %", True), ("Mix of cost, EUR m", False)):
+        slide, faults, remarks = _exhibit(tmp_path, "bars", ["2022", "2023"], {"Leeds": [12, 10], "Hull": [8, 10], "York": [5, 5]}, title=title, stacked="100%")
+        assert faults == [] and not any("add up" in r for r in remarks)
+        assert charts(slide)[0].plots[0].series[0].values[0] == 48
+    slide, _, remarks = _exhibit(tmp_path, "bars", ["2022", "2023"], {"Leeds": [45, 40], "Hull": [45, 60]}, title="Mix of cost, EUR m", stacked="100%")
+    assert list(charts(slide)[0].plots[0].series[0].values) == [50, 40] and not any("add up" in r for r in remarks)
+    d = D.Deck()
+    p = d.page("Leeds takes the largest part of the cost", source="Accounts 2026")
+    p.bars(p.body, ["2022", "2023"], {"Leeds": [12, 10], "Hull": [8, 10]}, title="Share of cost, %", stacked="100%")
+    d.save(tmp_path / "n.pptx")
+    said = capsys.readouterr().out
+    assert said.index("Figures to compare, no faults") < said.index('"Leeds", 12 of 20, is drawn as 60% of its column')
+
+
 def test_a_part_of_a_stack_that_never_changes_is_no_limit(tmp_path):
     """It was drawn as a dashed line across the columns and left out of the total over them. Whatever it is called: a line in place of a part changes what the stack adds up to."""
     for flat in ("Post", "Rent", "Minimum rent", "Budget", "Loan", "الحد الأدنى للإيجار"):

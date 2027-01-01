@@ -2109,6 +2109,11 @@ class Page:
         if what not in self.remarks:
             self.remarks.append(what)
 
+    def _note(self, what):
+        """A figure to compare, which save() tells as no fault."""
+        note = (self.n, what)
+        self.deck.notes += [note] * (note not in self.deck.notes)
+
     def _mark(self, names, series, marks, show, spot=lambda j, i: (j, i)):
         """A part tells what its mark= brought out. show(numbers, marks) draws the numbers of some of them: save() calls it once, before the
         layout, and only for what a panel explains by its name. spot: where one stands among the marks of its part, from the left and from the top."""
@@ -3511,7 +3516,8 @@ class Page:
 
     def _as_shares(self, names, series, title, fmt):
         """(the share of each part in its column, their number format). Amounts are divided by their sum; columns that add up to 100
-        (or 1) already hold shares, and those are left as they are given, with their rounding."""
+        (or 1) already hold shares, and those are left as they are given, with their rounding. Under a title in per cent, or one of shares
+        without a currency, columns that add up to 80 to 120 hold shares as well: 45 stays 45, and what they add up to is said."""
         _as_long(names, series)
         for n, vs in series.items():
             under = [" ".join(str(names[j]).split()) for j, v in enumerate(vs) if v is not None and v < 0][:3]
@@ -3519,10 +3525,19 @@ class Page:
                 raise ValueError(f'p.bars(), "{n}" is below zero for {", ".join(under)}, and parts below zero make no whole: use stacked=True, which draws them under the line')
         sums = [sum(v or 0 for v in c) for c in zip(*series.values())]
         held = next((to for to in (100, 1) if any(sums) and all(abs(s - to) <= 0.011 * to for s in sums if s)), None)
+        said = "%" in title or "٪" in title
+        if not held and (said or "%" in fmt or _SHARE_SAID.search(title) and not re.search(_CURRENCY, title)):
+            held = next((to for to in (100, 1) if any(sums) and all(0.8 * to <= s <= 1.2 * to for s in sums if s) and all(v <= to for vs in series.values() for v in vs if v is not None)), None)
+            if held:
+                off = [f"{' '.join(str(n).split())}: {s:.6g}" for n, s in zip(names, sums) if s and abs(s - held) > 0.011 * held]
+                self._remark(f"the parts of the shares do not add up to {held} ({', '.join(off[:4])}{' ..' if len(off) > 4 else ''}), and are drawn as they are given: show what is missing as a part of its own, "
+                             'such as "Other", or correct them. If they are amounts, divide each by its sum')
+            elif any(sums) and max(sums) <= 150 and (small := next(((n, v, s) for n, vs in series.items() for v, s in zip(vs, sums) if v), None)):
+                n, v, s = small
+                self._note(f'"{_one_line(n)}", {v:.6g} of {s:.6g}, is drawn as {100 * v / s:.3g}% of its column. If {v:.6g} is the share itself, give the rest as a part of its own, such as "Other"')
         fmt = fmt if re.fullmatch(r"#?,?#*0(?:\.0+)?(?:%|\"%\")?", fmt) else ""                  # "EUR 0.0m" is how the amounts are written
         to = 100 / _times_100(fmt)
         series = {n: [None if v is None or not s else float(f"{v * to / (held or s):.12g}") for v, s in zip(vs, sums)] for n, vs in series.items()}
-        said = "%" in title or "٪" in title
         if not (held or said or _SHARE_SAID.search(" ".join([title, *map(str, series)]))):
             self._remark(f'the chart shows the share of each part, and its title "{title[:60]}" says nothing of shares: write one such as "Share of cost, %"')
         empty = [" ".join(str(n).split()) for n, s in zip(names, sums) if not s]
