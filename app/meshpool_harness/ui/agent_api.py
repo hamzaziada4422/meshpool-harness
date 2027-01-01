@@ -3568,15 +3568,17 @@ class Session:
         wrote = self.cp.turn_written()
         if not wrote:
             return 0
-        from meshpool_harness import xl_keep, xl_values
+        from meshpool_harness import xl_keep, xl_origin, xl_values
         n = 0
+        box = self.attachments_dir()
+        sent = [x for x in box.iterdir() if x.is_file()] if box.is_dir() else []
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
             if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file():
                 continue
             with self.cp.own_write(p):
                 try:                            # a reference typed as text ('Valuation!$B$58') becomes its formula first
-                    xl_values.link_text_refs(p)
+                    xl_values.link_text_refs(p, lambda p=p: xl_origin.words_before(self.cp, p, sent))
                 except Exception as _e:  # noqa: BLE001 - the fill still runs
                     swallowed(_e, "ui.agent_api.Session._finish_values.link")
                 kept: list = []

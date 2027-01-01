@@ -3477,16 +3477,18 @@ def _check_figures(root, since: float, cp=None, messages=None) -> list:
         return []
 
 
-def _cache_formula_values(root, since: float, cp=None, notes: list | None = None) -> int:
+def _cache_formula_values(root, since: float, cp=None, notes: list | None = None, chat: dict | None = None) -> int:
     """Workbooks written or changed this turn whose formulas have no stored result (openpyxl writes none) get the
     results written in, calculated once by the kept LibreOffice: Quick Look, phones and mail show numbers, not blanks.
     Formulas and formatting stay as they are. Never stops a turn. `cp`, the chat's checkpoints: each rewrite is booked
     to the open turn, so Undo of the turn puts the file back as it was before the turn (the persona run: the rewrite
     came after the edit was booked, and Undo kept the file as "changed since"). `notes` gets a sentence for results
-    LibreOffice cannot calculate, which keep their value from before the turn (xl_keep.py)."""
+    LibreOffice cannot calculate, which keep their value from before the turn (xl_keep.py). `chat`: the files of the chat (xl_origin.of_agent), so
+    that in a new file only the sheets the turn made are tidied: one that stood in a file of the person keeps its page,
+    widths, fonts and charts."""
     n = 0
     try:
-        from meshpool_harness import xl_keep, xl_values
+        from meshpool_harness import xl_keep, xl_origin, xl_values
         files = _recent_office(root, since, ".xlsx")
         wrote = cp.turn_written() if cp is not None else None
         if wrote is not None:                        # only what this turn wrote: never a workbook it only read
@@ -3495,15 +3497,18 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
         for f in files[:6]:
             if f.name.startswith("~$"):
                 continue
+            mine = xl_origin.made(cp, f, **(chat or {}))
             with (cp.own_write(f) if cp is not None else contextlib.nullcontext()):
-                if xl_keep.made_this_turn(cp, f):       # a workbook the person had keeps its charts where they are
+                if xl_keep.made_this_turn(cp, f) and mine.sheets:
                     try:
                         from meshpool_harness import xl_charts
-                        xl_charts.free_charts(f)
-                        xl_charts.print_one_page_wide(f)
+                        xl_charts.free_charts(f, mine.sheets)
+                        xl_charts.print_one_page_wide(f, mine.sheets, mine.bare)
                     except Exception as _swx:  # noqa: BLE001 - the workbook stays as it was written
                         swallowed(_swx, "agent.core.free_charts")
                 n += xl_values.fill(f, before=xl_keep.before_turn(cp, f), notes=notes)
+            if cp is not None:                        # so that a later turn knows its own sheets again
+                xl_origin.remember(cp, f, mine.sheets)
             if xl_values.missing_after_fill(f):       # still blank: said under the reply, never left out
                 try:
                     from meshpool_harness import checks as _CK
@@ -6046,8 +6051,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             self.messages.append({"role": "user", "content": "[meshpool] " + rep})
                             continue
                     if os.environ.get("MH_CACHE_FORMULAS", "1") != "0":     # any route that wrote a workbook; a no-op when none needs it
+                        from meshpool_harness import xl_origin
                         kept: list = []
-                        _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None), kept)
+                        _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None), kept, xl_origin.of_agent(self))
                         for text in kept:
                             self.emit({"type": "status", "text": text})
                     unread = list(getattr(self, "_turn_unread", None) or [])
@@ -6623,6 +6629,22 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except Exception:  # noqa: BLE001
             return False
 
+    def _sheets_made(self, path):
+        """The sheets of a workbook that this chat made (xl_origin.Made)."""
+        from meshpool_harness import xl_origin
+        return xl_origin.made(getattr(self, "checkpoint", None), path, **xl_origin.of_agent(self))
+
+    def _whose_sheets(self, name: str, path: str) -> dict:
+        """What the tools that draw a workbook or write in one need to know of its sheets (xl_origin.whose)."""
+        from meshpool_harness import xl_keep, xl_origin
+        cp, p = getattr(self, "checkpoint", None), Path(self.root) / os.path.expanduser(path)
+        if not p.is_file():
+            return {}
+        ours, theirs, unknown = xl_origin.whose(cp, p, **xl_origin.of_agent(self))
+        if name.endswith("write_cells"):
+            return {"_ours": ours}
+        return {"_made": ours if xl_keep.made_this_turn(cp, p) else [], "_theirs": theirs, "_unknown": unknown}      # tidied at the end: shown so
+
     def _said_words(self) -> str:
         """The person's messages, the latest first, with the lines that name their files."""
         from engines.forge.units import latest_first
@@ -6650,6 +6672,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
                                                   own=getattr(getattr(self, "checkpoint", None), "own_write", None),
                                                   was=getattr(getattr(self, "checkpoint", None), "was", None),
+                                                  made=self._sheets_made,
                                                   read=lambda system, user, room: self._aux_complete(      # the slides against each other
                                                       system, user, getattr(self, "_turn_usage", None) or {"in": 0, "cached": 0, "out": 0, "calls": 0},
                                                       max_tokens=room, source="slides", limit=READ_SECONDS),
@@ -10711,6 +10734,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     sent = attached(self.messages) if name.endswith(("check_deck", "check_workbook")) else []
                     if sent:
                         args = {**args, "_sent": [str(f) for f in sent]}
+                if name.endswith(("view_output", "write_cells")) and str(args.get("path") or "").lower().endswith((".xlsx", ".xlsm")):
+                    args = {**args, **self._whose_sheets(name, str(args["path"]))}
                 with self._page_gate(name) as gate:
                     out, err = self._wait(self.mcp.call, name, {**args, "_gate": gate} if gate else args,
                                           on_stop=getattr(self.mcp, "abort_calls", None))
@@ -10860,6 +10885,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         finally:
             if cp_on:
                 cp_ctx.__exit__(None, None, None)
+                from meshpool_harness import xl_origin
+                xl_origin.note_step(cp, args)           # what it made a workbook from
                 if ok and not denied and (name == "bash_start" or (
                         name == "exec_command" and T.exec_session_id(locals().get("out")) is not None)):
                     cp.window_open()                    # the background process may still change files

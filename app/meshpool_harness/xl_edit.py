@@ -1077,8 +1077,128 @@ def widths_now(ws) -> dict:
     return fit_widths(ws)
 
 
+# ------------------------------------------------------------------------------------------------ the look of a written cell
+def _kind(v) -> str:
+    v = getattr(v, "text", v)                             # the formula of an array
+    if isinstance(v, str):
+        return "formula" if v.startswith("=") else "text"
+    return "yes or no" if isinstance(v, bool) else "number" if isinstance(v, (int, float)) else "day"
+
+
+def read_as(v, fmt: str):
+    """(the number a reader takes the figure for in this format, as text, as a value). The value is None when that can't be told, and for a date."""
+    from decimal import ROUND_HALF_UP, Decimal
+    fmt = str(fmt or "General")
+    if fmt in ("General", "@") or _bare(fmt).strip().casefold() == "general":
+        return f"{v:g}", v
+    if _is_date_format(fmt):
+        return "a date", None
+    secs = re.findall(r'(?:"[^"]*"|\\.|\[[^\]]*\]|[^;"\\])+|(?<=;)(?=;|$)', fmt)
+    whole = next(iter([secs[1]] if v < 0 and len(secs) > 1 else [secs[2]] if v == 0 and len(secs) > 2 else secs), "")
+    sec = _bare(whole)
+    if re.search(r"\[[<>=]", fmt) or re.search(r"[0#?]\s*/|[eE][+-]", sec) or not whole:
+        return "nothing" if not whole else "another number", None
+    if not re.search(r"[0#?]", sec):
+        return (re.sub(r'["\\_*]', "", whole).strip() or "nothing"), (0 if v == 0 else None)
+    places = len(m[1]) if (m := re.search(r"\.([0#?]+)", sec)) else 0
+    by = Decimal(100) ** sec.count("%") / Decimal(1000) ** len(re.search(r"[0#?.](,*)[^0#?.,]*$", sec)[1] if re.search(r"[0#?.](,*)[^0#?.,]*$", sec) else "")
+    got = (abs(Decimal(repr(v))) * by).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP)
+    minus = v < 0 and (len(secs) < 2 or bool(re.search(r"[-−(]", whole)))          # "#,##0;[Red]#,##0" shows -75 as 75
+    return ("-" if minus and got else "") + f"{got:,}" + "%" * sec.count("%"), float(got / by) * (-1 if minus else 1)
+
+
+def _right(v, fmt: str) -> int:
+    """2: the format shows the figure as it is. 1: rounded, by so little that it is the same figure. 0: as another one."""
+    got = read_as(v, fmt)[1]
+    if got is None:
+        return 0
+    off = abs(got - v) / max(abs(v), 1e-300)
+    return 2 if off < 1e-9 else 1 if off <= (.05 if "%" in _bare(fmt) else .005) else 0
+
+
+def misread(cell) -> str:
+    """What a cell shows where that isn't the figure in it: "1,235 for 1234.567"; "" when it is, or when that can't be told."""
+    v, fmt = cell.value, cell.number_format
+    if _kind(v) != "number":
+        return ""
+    said, got = read_as(v, fmt)
+    if said == "another number" or got is not None and abs(got - v) <= 1e-5 * abs(v) and not ("%" in _bare(fmt) and abs(v) >= 2):
+        return ""
+    return f"{said} for {v}"
+
+
+def _look_of(c) -> tuple:
+    wb, at = c.parent.parent, c._style
+    return (wb._fonts[at.fontId], wb._fills[at.fillId])
+
+
+def _style_of(c) -> tuple:
+    return (*_look_of(c), c.number_format)
+
+
+def _is_year(v) -> bool:
+    return _kind(v) == "day" or isinstance(v, int) and not isinstance(v, bool) and 1900 <= v <= 2100
+
+
+def like_neighbour(ws, cell, shown: str = "", percent: bool = False) -> None:
+    """An empty cell nobody gave a look takes that of the cell above or below with a value of the same kind, else of one in its row, else that of
+    its row or column, if they have one. A heading, a total and a row that looks otherwise are no model for it. A number format is taken only
+    when it shows the figure as what it is. shown: the format of the text that was typed; percent: it had a percent sign."""
+    from copy import copy
+    from openpyxl.utils import get_column_letter
+    from meshpool_harness import xl_habits as H, xl_refs as R
+    r, c, v, kind = cell.row, cell.column, cell.value, _kind(cell.value)
+
+    def at(y, x):
+        got = ws._cells.get((y, x)) if y > 0 and x > 0 else None
+        return got if getattr(got, "value", None) is not None else None
+
+    def total(y):
+        return _is_total(ws, y, {x: got.value for x in range(1, c + 60) if (got := at(y, x)) is not None})
+    row = [x for k in range(1, 4) for x in (at(r, c - k), at(r, c + k)) if x is not None]
+    side = next((x for x in row if _kind(x.value) == kind), None)
+
+    def no_model(x) -> bool:
+        over, by = at(x.row - 1, c), at(x.row, side.column) if side is not None else None
+        if by is not None and _style_of(by) == _style_of(x) != _style_of(side):
+            return True                                   # the other row looks one way, this one another
+        if x.row < r:
+            if _is_year(x.value) and not (over is not None and _is_year(over.value)) and (not _is_year(v) or any(n is not None and _is_year(n.value) for n in (at(x.row, c - 1), at(x.row, c + 1)))):
+                return True                               # 2026 over the figures of 2026
+            if over is None or kind != "text" and _kind(over.value) == "text" and _look_of(over) == _look_of(x):
+                body = [b for b in (at(r + 1, c), side) if b is not None and _kind(b.value) == kind]
+                if x.font.b or x.fill.fill_type or any(_look_of(b) != _look_of(x) for b in body):
+                    return True
+        return total(x.row) and not total(r)
+    src = next((x for x in (at(r - 1, c), at(r + 1, c)) if x is not None and _kind(x.value) == kind and not no_model(x)), None)
+    across = src is None
+    src = src or side
+    if src is not None:
+        R.copy_style(src, cell)
+    else:
+        dims = (ws.row_dimensions[r] if r in ws.row_dimensions else None, ws.column_dimensions[get_column_letter(c)] if get_column_letter(c) in ws.column_dimensions else None)
+        if dim := next((d for d in dims if d is not None and d.has_style), None):
+            cell._style = copy(dim._style)
+    if kind in ("text", "yes or no"):
+        return
+    own, cell.number_format = cell.number_format, "General"
+    runs_on = bool(H._model(ws, cell))                    # the row is one thing in several periods: then what stands beside it says how it is shown
+
+    def fits(fmt: str, beside: bool) -> bool:
+        if _is_date_format(fmt) or fmt == "@":
+            return kind == "day" and fmt != "@" or kind == "formula" and not beside
+        return kind != "day" and (not beside or runs_on or not re.search(r'%|,(?![#0?])|["xX]', fmt))
+    fmts = [f for f, beside in ((own, across), *((x.number_format, True) for x in row if _kind(x.value) in ("number", "formula", "day"))) if f and fits(f, beside)]
+    if kind != "number":
+        cell.number_format = shown or next(iter(fmts), "General")
+        return
+    fmts = [f for f in (shown, *fmts) if f and ("%" not in _bare(f) or abs(v) <= 1 or percent)]
+    more = [f.replace("0%", to) for f in fmts if re.search(r"(?<![.0])0%", f) for to in ("0.0%", "0.00%")]
+    cell.number_format = next((f for n in (2, 1) for f in (fmts + more if n == 2 else fmts) if _right(v, f) == n), "General")
+
+
 def refit(ws, before: dict | None) -> None:
-    """Give a sheet meshpool made widths that fit its words. before: widths_now() from before the write; a column whose
+    """Give a sheet meshpool made widths that fit its words. before: widths_now() from before the write, {} for a sheet of the person; a column whose
     width is not that one was set on purpose and stays. None: a new sheet, every column is fitted."""
     if before is None:                                    # and it prints on pages as wide as it is, not cut in two
         from openpyxl.worksheet.properties import PageSetupProperties

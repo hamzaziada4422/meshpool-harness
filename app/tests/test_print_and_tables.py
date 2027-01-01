@@ -64,7 +64,8 @@ def test_a_look_at_a_new_workbook_shows_it_as_the_turn_will_leave_it(tmp_path):
     p = tmp_path / "Wide.xlsx"
     wb.save(p)
     was = p.read_bytes()
-    got = V.render(str(p), out_dir=tmp_path / "out")
+    assert len(V.render(str(p), out_dir=tmp_path / "theirs")["shots"]) > 1          # nobody said the turn made it: as it stands
+    got = V.render(str(p), out_dir=tmp_path / "out", made=["Sheet"])
     assert len(got["shots"]) == 1 and p.read_bytes() == was, got
     assert "Line 8" in V.texts[got["shots"][0][1]]
 
