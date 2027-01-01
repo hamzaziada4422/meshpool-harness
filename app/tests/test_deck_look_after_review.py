@@ -95,7 +95,7 @@ def test_a_series_named_total_in_a_stack(tmp_path, stacked, series, parts):
     names = [s.name for s in ch.plots[0].series]
     assert not faults and names == parts
     sums = [list(s.values) for plot in list(ch.plots)[1:] for s in plot.series]
-    assert sums == ([] if stacked == "100%" else [[sum(c) for c in zip(*(series[n] for n in parts))]])
+    assert sums == [[sum(c) for c in zip(*(series[n] for n in parts))]]
 
 
 # ------------------------------------------------------------------------------------------------------------- an Arabic heading

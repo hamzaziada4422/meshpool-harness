@@ -2146,11 +2146,6 @@ class Page:
         if what not in self.remarks:
             self.remarks.append(what)
 
-    def _note(self, what):
-        """A figure to compare, which save() tells as no fault."""
-        note = (self.n, what)
-        self.deck.notes += [note] * (note not in self.deck.notes)
-
     def _mark(self, names, series, marks, show, spot=lambda j, i: (j, i)):
         """A part tells what its mark= brought out. show(numbers, marks) draws the numbers of some of them: save() calls it once, before the
         layout, and only for what a panel explains by its name. spot: where one stands among the marks of its part, from the left and from the top."""
@@ -3211,8 +3206,9 @@ class Page:
     # --------------------------------------------------------------------------------------------------- charts
     def bars(self, box, names, series, title="", fmt="", mark=(), stacked=False, across=False, split=False, highlight=None):
         """Columns, or bars lying down with across=True. series: {"Budget": [..], "Actual": [..]}; the last one is the one that
-        speaks, the others are grey. A series that never changes and is named as a limit ("Covenant", "Your limit", "Target") is drawn as a dashed line; in a stack every series is a part.
-        stacked: True, or "100%" for the share each part has in its column, worked out here from the amounts.
+        speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line; over two names
+        only when its name says so ("Your limit", "Target"). In a stack every series is a part.
+        stacked: True, or "100%" for shares: they are drawn as they are given, and save() says where they do not add up to 100.
         mark: the one the title speaks of, "2025", a series, or ("2025", "Rent") for one bar of a group or one part of a stack; up to five.
         split=True: a small chart for each series, up to twelve, all on one scale. Returns the list of them.
         A range is a pair: {"Value": [(167, 211), (178, 222)], "Offer": [176, 176]}. It lies from the one to the other, and a series
@@ -3231,12 +3227,10 @@ class Page:
             return self._small_charts(box, "bars", names, series, title, fmt, mark, across=across)
         total, series = self._own_total(names, series) if stacked else (None, series)
         given = {total[0]: total[1]} if total else {}        # the figures of the writer, never worked out again
-        whole = str(stacked).strip() in ("100%", "100") and len(series) > 1
-        if whole:
-            series, fmt = self._as_shares(names, series, title, fmt)
+        whole = str(stacked).strip() in ("100%", "100") and len(series) > 1 and self._adds_up(names, series)
         T, fmt = XL_CHART_TYPE, fmt or _fits_all(series if whole else {**series, **given})
         say = _writer(fmt) if "{" in fmt else lambda v: _say(fmt, v)
-        limits = _limits(series)
+        limits = _limits(series, by_name=stacked)
         if stacked and limits:                               # all that is given for a stack is a part of it: a line in place of a part would change what the stack adds up to
             self._remark(f'"{_one_line(limits[0])}" is drawn as a part of the stack and counts in its height: if it is a limit, leave it out of the series and say it in the text')
             limits = []
@@ -3276,7 +3270,7 @@ class Page:
             _as_lines(ch, len(limits) + over, fmt if over else "")
         _from_zero(ch, series)
         if whole:
-            ch.value_axis.maximum_scale = max([100 / _times_100(fmt), *heights])                    # 101 where the parts were rounded
+            ch.value_axis.maximum_scale = max([whole, *heights])                                    # 101 where the parts were rounded
         plot.gap_width, plot.overlap = gap, 100 if stacked else -5
         peak = max((abs(v) for vs in list(series.values())[:k] for v in vs if v is not None), default=0)
         if k > 1 and not stacked and not across and any(
@@ -3559,40 +3553,29 @@ class Page:
             self._mark(names, [what, *limits], marks, show)
         return ch
 
-    def _as_shares(self, names, series, title, fmt):
-        """(the share of each part in its column, their number format). Amounts are divided by their sum; columns that add up to 100
-        (or 1) already hold shares, and those are left as they are given, with their rounding. Under a title in per cent, or one of shares
-        without a currency, columns that add up to 80 to 120 hold shares as well: 45 stays 45, and what they add up to is said."""
+    def _adds_up(self, names, series):
+        """What the shares of each column add up to, 100 or 1, and 0 when they do not, which is said. No share is ever changed: 45 of 90 may be a
+        rest left out, and 70 of 155 an answer that many gave beside others."""
         _as_long(names, series)
-        for n, vs in series.items():
-            under = [" ".join(str(names[j]).split()) for j, v in enumerate(vs) if v is not None and v < 0][:3]
-            if under:
-                raise ValueError(f'p.bars(), "{n}" is below zero for {", ".join(under)}, and parts below zero make no whole: use stacked=True, which draws them under the line')
+        below = next((n for n, vs in series.items() if any(v is not None and v < 0 for v in vs)), None)
+        if below is not None:
+            self.fault(f'"{_one_line(below)}" is below zero, and parts below zero make no whole: use stacked=True, which draws them under the line')
+            return 0
         sums = [sum(v or 0 for v in c) for c in zip(*series.values())]
-        held = next((to for to in (100, 1) if any(sums) and all(abs(s - to) <= 0.011 * to for s in sums if s)), None)
-        said = "%" in title or "٪" in title
-        if not held and (said or "%" in fmt or _SHARE_SAID.search(title) and not re.search(_CURRENCY, title)):
-            held = next((to for to in (100, 1) if any(sums) and all(0.8 * to <= s <= 1.2 * to for s in sums if s) and all(v <= to for vs in series.values() for v in vs if v is not None)), None)
-            if held:
-                off = [f"{' '.join(str(n).split())}: {s:.6g}" for n, s in zip(names, sums) if s and abs(s - held) > 0.011 * held]
-                self._remark(f"the parts of the shares do not add up to {held} ({', '.join(off[:4])}{' ..' if len(off) > 4 else ''}), and are drawn as they are given: show what is missing as a part of its own, "
-                             'such as "Other", or correct them. If they are amounts, divide each by its sum')
-            elif any(sums) and max(sums) <= 150 and (small := next(((n, v, s) for n, vs in series.items() for v, s in zip(vs, sums) if v), None)):
-                n, v, s = small
-                self._note(f'"{_one_line(n)}", {v:.6g} of {s:.6g}, is drawn as {100 * v / s:.3g}% of its column. If {v:.6g} is the share itself, give the rest as a part of its own, such as "Other"')
-        fmt = fmt if re.fullmatch(r"#?,?#*0(?:\.0+)?(?:%|\"%\")?", fmt) else ""                  # "EUR 0.0m" is how the amounts are written
-        to = 100 / _times_100(fmt)
-        series = {n: [None if v is None or not s else float(f"{v * to / (held or s):.12g}") for v, s in zip(vs, sums)] for n, vs in series.items()}
-        if not (held or said or _SHARE_SAID.search(" ".join([title, *map(str, series)]))):
-            self._remark(f'the chart shows the share of each part, and its title "{title[:60]}" says nothing of shares: write one such as "Share of cost, %"')
-        empty = [" ".join(str(n).split()) for n, s in zip(names, sums) if not s]
+        empty = [_one_line(n) for n, x in zip(names, sums) if not x]
         if empty:
             self._remark(f"{', '.join(empty[:4])} has no amounts, so its column stays empty: leave it out, or say why")
-        return series, fmt or (_fits_all(series) if held else "0") + ("" if said else '"%"')
+        held = next((to for to in (100, 1) if any(sums) and all(abs(x - to) <= 0.011 * to for x in sums if x)), 0)
+        if any(sums) and not held:
+            to = 1 if max(sums) <= 2 else 100
+            off = [f"{_one_line(n)}: {x:.6g}" for n, x in zip(names, sums) if x and abs(x - to) > 0.011 * to]
+            self._remark(f"the parts of the shares do not add up to {to} ({', '.join(off[:4])}{' ..' if len(off) > 4 else ''}), and are drawn as they are given: correct them, or show what is missing "
+                         'as a part of its own, such as "Other". If they are amounts, divide each by its sum')
+        return held
 
     def line(self, box, names, series, title="", fmt="", low=None, mark=(), split=False):
         """Lines over time; the last series is the one that speaks and the last point of each is labelled. A series that never
-        changes and is named as a limit is drawn dashed. low: where the axis starts, when it should not be worked out from the figures.
+        changes is a limit, drawn dashed; over two names only when its name says so. low: where the axis starts, when it should not be worked out from the figures.
         mark: what the title speaks of: a line, "2024", or ("2024", "Leeds") for one point of one line; up to five.
         split=True: a small chart for each line, up to twelve, all on one scale. Returns the list of them."""
         title, names = self._said(title), self._said(list(names))
@@ -5369,7 +5352,6 @@ def _some(names):
     return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
 
 
-_SHARE_SAID = re.compile(r"(?i)\b(?:shares?|per ?cent|percentage|proportions?|part|parts|anteile?|quote|quotas?|mix|split)\b|حصة|حصص|نسبة|نسب|توزيع|مئة|مائة")
 
 
 def _as_long(names, series):
@@ -5397,9 +5379,10 @@ def _named_limit(name):
     return bool(_A_LIMIT_IS_NAMED.fullmatch(said))
 
 
-def _limits(series):
-    """The series that hold one figure all along, beside others that move, and that are named as a limit. Where the name does not say it, the kit can't know, and it stays what it is."""
-    flat = [n for n, v in series.items() if len(v) > 1 and None not in v and len(set(v)) == 1 and _named_limit(n)]
+def _limits(series, by_name=False):
+    """The series that hold one figure all along, beside others that move: a covenant, a minimum, a target. Two equal figures can be chance, so over
+    two names it must be named as a limit, and with by_name over more as well."""
+    flat = [n for n, v in series.items() if None not in v and len(set(v)) == 1 and (len(v) > 2 and not by_name or len(v) > 1 and _named_limit(n))]
     return flat if len(flat) < len(series) else []
 
 

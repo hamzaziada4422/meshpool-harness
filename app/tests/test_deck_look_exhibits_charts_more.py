@@ -44,7 +44,7 @@ def test_shares_that_were_given_as_shares_stay_as_they_are_with_their_rounding(t
     given = {"Rent": [30.1, 33.3, 25], "Staff": [50, 33.3, 25], "Energy": [20, 33.3, 50]}                                  # 100.1, 99.9 and 100
     slide, faults, remarks = _exhibit(tmp_path, "bars", YEARS[:3], given, title="Mix of cost", stacked="100%")
     assert (faults, remarks) == ([], []) and dict(real_series(charts(slide)[0])) == given
-    assert sorted(f for _, f in items(_prs(slide))) == sorted(f"{v:.1f}%" for vs in given.values() for v in vs)          # and no total of 100.1%
+    assert sorted(f for _, f in items(_prs(slide))) == sorted(f"{v:.1f}" for vs in given.values() for v in vs)          # and no total of 100.1%
     slide, faults, _ = _exhibit(tmp_path, "bars", YEARS[:2], {"Rent": [0.29, 0.4], "Staff": [0.71, 0.6]}, title="Share of cost, %", stacked="100%", fmt="0%")
     assert faults == [] and dict(real_series(charts(slide)[0])) == {"Rent": [0.29, 0.4], "Staff": [0.71, 0.6]} and [f for _, f in items(_prs(slide))] == ["29%", "40%", "71%", "60%"]
 
@@ -55,26 +55,18 @@ def test_a_part_that_never_changes_is_a_part_of_the_whole_and_no_limit(tmp_path)
     assert faults == [] and len(chart._chartSpace.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))) == 3 and chart._chartSpace.find(".//" + qn("c:lineChart")) is None
 
 
-@pytest.mark.parametrize("fmt", ["", "0", "0.0", "0%", '0"%"', "EUR 0.0m", "#,##0"])
-def test_shares_are_never_written_as_money(tmp_path, fmt):
-    slide, faults, _ = _exhibit(tmp_path, "bars", ["2022", "2023"], {"Rent": ["EUR 3m", "EUR 4m"], "Staff": ["EUR 9m", "EUR 4m"]}, title="Share of cost, %", stacked="100%", fmt=fmt)
-    got = [plain(i.shown) for i in _slide_items(_prs(slide))]
-    assert faults == [] and [re.sub(r"\.0|%", "", g) for g in got] == ["25", "50", "75", "50"], got
-    assert {i.unit for i in _slide_items(_prs(slide))} == {"%"}
-
-
 def test_twelve_parts_and_a_wrong_length_and_one_part(tmp_path):
     many = {f"Part {c}": [i + 1.0, 14.0 - i, 6.0] for i, c in enumerate("ABCDEFGHIJKL")}
     slide, _, _ = _exhibit(tmp_path, "bars", YEARS[:3], many, title="Share of cost, %", stacked="100%")
-    assert all(sum(c) == pytest.approx(100, abs=1e-6) for c in zip(*dict(real_series(charts(slide)[0])).values()))
+    assert {n: v for n, v in real_series(charts(slide)[0]) if n in many} == many
     with pytest.raises(ValueError, match="Rent.*4 values for 3 names"):
         _exhibit(tmp_path, "bars", YEARS[:3], {"Rent": [1, 2, 3, 4], "Staff": [1, 2, 3]}, title="Share of cost, %", stacked="100%")
     slide, faults, _ = _exhibit(tmp_path, "bars", ["Rent", "Staff", "Energy"], {"Share": [25, 45, 30]}, title="Share of cost, %", stacked="100%")
     assert faults == [] and real_series(charts(slide)[0]) == [("Share", [25, 45, 30])]                                   # the bars are the parts
 
 
-def test_shares_worked_out_from_a_table_are_not_traced_and_never_called_wrong(tmp_path):
-    """The check works out no shares of its own any more (closing phase of the figure check), so it can't say where they come from."""
+def test_amounts_given_for_shares_are_never_called_wrong(tmp_path):
+    """They stay the amounts of the table, and the check of figures says nothing against them."""
     from openpyxl import Workbook
     book = Workbook()
     for row in (["Cost by kind, EUR m", 2022, 2023, 2024], ["Rent", 3, 4, 5], ["Power", 9, 7, 6], ["Total", 12, 11, 11]):
@@ -86,7 +78,7 @@ def test_shares_worked_out_from_a_table_are_not_traced_and_never_called_wrong(tm
         p = d.page("Rent takes a larger share of the cost in each year", source="Accounts 2024")
         p.bars(p.body, [2022, 2023, 2024], {"Rent": [3, 4, 5], "Power": [9, 7, 6 + 2 * wrong]}, title="Share of cost, %", stacked="100%")
         save(d, tmp_path / "x.pptx")
-        assert d._trace.wrong == [] and len(d._trace.untraced) == 6, d._trace.found
+        assert d._trace.wrong == [], d._trace.found
 
 
 @pytest.mark.parametrize("rtl", [False, True])
@@ -101,21 +93,6 @@ def test_shares_that_leave_a_rest_out_are_drawn_as_given_and_it_is_said(tmp_path
     slide, faults, remarks = _exhibit(tmp_path, "bars", ["2022", "2023"], given, title=title, stacked="100%", fmt=fmt, across=across, rtl=rtl)
     assert faults == [] and {s.name: list(s.values) for s in charts(slide)[0].plots[0].series} == given
     assert any("do not add up to" in r and f"({off})" in r for r in remarks), remarks
-
-
-def test_amounts_still_become_shares_and_small_ones_under_per_cent_are_compared(tmp_path, capsys):
-    for title, told in (("Share of cost, %", True), ("Mix of cost, EUR m", False)):
-        slide, faults, remarks = _exhibit(tmp_path, "bars", ["2022", "2023"], {"Leeds": [12, 10], "Hull": [8, 10], "York": [5, 5]}, title=title, stacked="100%")
-        assert faults == [] and not any("add up" in r for r in remarks)
-        assert charts(slide)[0].plots[0].series[0].values[0] == 48
-    slide, _, remarks = _exhibit(tmp_path, "bars", ["2022", "2023"], {"Leeds": [45, 40], "Hull": [45, 60]}, title="Mix of cost, EUR m", stacked="100%")
-    assert list(charts(slide)[0].plots[0].series[0].values) == [50, 40] and not any("add up" in r for r in remarks)
-    d = D.Deck()
-    p = d.page("Leeds takes the largest part of the cost", source="Accounts 2026")
-    p.bars(p.body, ["2022", "2023"], {"Leeds": [12, 10], "Hull": [8, 10]}, title="Share of cost, %", stacked="100%")
-    d.save(tmp_path / "n.pptx")
-    said = capsys.readouterr().out
-    assert said.index("Figures to compare, no faults") < said.index('"Leeds", 12 of 20, is drawn as 60% of its column')
 
 
 def test_a_part_of_a_stack_that_never_changes_is_no_limit(tmp_path):

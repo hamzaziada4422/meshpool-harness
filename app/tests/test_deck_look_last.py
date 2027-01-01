@@ -2,7 +2,6 @@
 2.0497, and figures of titles and bridges behind "and 15 more places"."""
 import contextlib
 import io
-import itertools
 import re
 
 import pytest
@@ -96,11 +95,10 @@ ORDINARY = ["Orders over the limit", "Budget", "Hull", "الوحدة", "Minimum 
 
 @pytest.mark.parametrize("look", SIDES, ids=IDS)
 @pytest.mark.parametrize("name", ORDINARY)
-def test_a_word_in_an_ordinary_name_makes_no_limit(tmp_path, look, name):
+def test_a_word_in_an_ordinary_name_makes_no_limit_of_two_equal_figures(tmp_path, look, name):
     """ "Minimum rent" became a line at 100 and was gone from its stack, with the totals over it."""
-    for names, across in itertools.product((["2025", "2026"], ["2024", "2025", "2026"]), (False, True)):
-        flat, other = [50] * len(names), [30, 80, 90][:len(names)]
-        slide, _ = _made(tmp_path, lambda p, box: p.bars(box, names, {name: flat, "Leeds": other}, title="Orders", across=across), **look)
+    for across in (False, True):
+        slide, _ = _made(tmp_path, lambda p, box: p.bars(box, ["2025", "2026"], {name: [50, 50], "Leeds": [30, 80]}, title="Orders", across=across), **look)
         assert [plain(s.name) for s in charts(slide)[0].plots[0].series] == [name, "Leeds"]
 
 

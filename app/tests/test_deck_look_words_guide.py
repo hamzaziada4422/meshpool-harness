@@ -122,7 +122,7 @@ def test_the_calls_of_the_charts_as_the_guide_shows_them(tmp_path):
     p = d.page("The offer lies within all three ranges", source="Valuation, June 2026")
     p.bars(p.body, ["Peers", "Past deals", "Cash flow"], {"Value": [(62, 84), (70, 95), (66, 90)], "Offer": [76, 76, 76]}, title="Value, EUR million")
     p = d.page("Rent takes a larger share each year", source="June accounts")
-    p.bars(p.body, ["2024", "2025", "2026"], {"Rent": [3, 4, 6], "Staff": [5, 5, 5], "Power": [2, 1, 1]}, title="Share of cost, %", stacked="100%")
+    p.bars(p.body, ["2024", "2025", "2026"], {"Rent": [30, 40, 50], "Staff": [50, 50, 42], "Power": [20, 10, 8]}, title="Share of cost, %", stacked="100%")
     p = d.page("Only one of four sites falls", source="June accounts")
     p.line(p.body, ["2024", "2025", "2026"], {"Leeds": [4, 3, 2], "Hull": [2, 3, 4], "York": [3, 3, 4], "Genk": [1, 2, 3]}, title="Result, EUR million", split=True)
     p = d.page("Hull saves most and is easy to move", source="Site visits")

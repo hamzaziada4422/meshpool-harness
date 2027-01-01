@@ -38,30 +38,29 @@ def _prs(slide):
 
 
 # -------------------------------------------------------------------------------------------------------- shares of a whole
+SHARES = {"Rent": [25, 36, 38, 43], "Staff": [42, 46, 31, 36], "Energy": [33, 18, 31, 21]}
+
+
 @pytest.mark.parametrize("across", [False, True])
-def test_shares_add_up_to_a_hundred_and_the_amounts_are_kept(tmp_path, across):
-    slide, faults, remarks = _exhibit(tmp_path, "bars", YEARS, MIX, title="Share of cost, %", stacked="100%", across=across)
+def test_shares_are_drawn_as_they_are_given(tmp_path, across):
+    slide, faults, remarks = _exhibit(tmp_path, "bars", YEARS, SHARES, title="Share of cost, %", stacked="100%", across=across)
     chart, = charts(slide)
     assert (faults, remarks) == ([], [])
     assert val(chart._chartSpace.find(".//" + qn("c:barChart")), "c:grouping") == "stacked"        # LibreOffice draws the kind for 100% wrongly under a line
-    got = dict(real_series(chart))
-    assert list(got) == ["Rent", "Staff", "Energy"]                                     # no total: it is 100 in every column
-    for column in zip(*got.values()):
-        assert sum(column) == pytest.approx(100, abs=1e-6) or sum(column) == pytest.approx(1, abs=1e-8)
-    assert got["Rent"][0] / got["Staff"][0] == pytest.approx(3 / 5)
+    assert dict(real_series(chart)) == SHARES                                           # no total: it is 100 in every column
     given = next(g for k, _, g in slide.made if k == "bars")
-    assert {n: list(v) for n, v in given["series"].items()} == MIX and given["stacked"] == "100%"
+    assert {n: list(v) for n, v in given["series"].items()} == SHARES and given["stacked"] == "100%"
 
 
 def test_shares_are_read_once_each(tmp_path):
-    slide, _, _ = _exhibit(tmp_path, "bars", YEARS, MIX, title="Share of cost, %", stacked="100%")
+    slide, _, _ = _exhibit(tmp_path, "bars", YEARS, SHARES, title="Share of cost, %", stacked="100%")
     got = items(_prs(slide))
     assert len(got) == 12
     assert [(label, f.rstrip("%")) for label, f in got if "Rent" in label][0][1] in ("25", "25.0")
 
 
 def test_a_column_without_anything_and_a_gap_are_no_error(tmp_path):
-    slide, faults, _ = _exhibit(tmp_path, "bars", YEARS, {"Rent": [3, None, 5, 0], "Staff": [5, 5, None, 0]}, title="Share of cost, %", stacked="100%")
+    slide, faults, _ = _exhibit(tmp_path, "bars", YEARS, {"Rent": [30, None, 100, 0], "Staff": [70, 100, None, 0]}, title="Share of cost, %", stacked="100%")
     assert all("2025" in f for f in faults)                                              # a year of nothing may be asked about
     rows = workbook(charts(slide)[0])
     assert rows[2][1] is None and float(rows[2][2]) in (100, 1)
@@ -75,9 +74,10 @@ def test_parts_below_zero_make_no_whole(tmp_path):
     assert len(faults) == 1 and "\n" not in faults[0] and re.search(r"negative|below zero|under zero|minus", faults[0]) and "Refunds" in faults[0], faults
 
 
-def test_amounts_are_not_turned_into_shares_in_silence(tmp_path):
+def test_amounts_are_not_turned_into_shares_and_it_is_said(tmp_path):
     assert any("share" in r.lower() for r in _exhibit(tmp_path, "bars", YEARS, MIX, title="Cost, EUR m", stacked="100%")[2])
-    assert _exhibit(tmp_path, "bars", YEARS, MIX, title="Share of cost by kind", stacked="100%")[2] == []
+    slide, _, said = _exhibit(tmp_path, "bars", YEARS, MIX, title="Share of cost by kind", stacked="100%")
+    assert {n: v for n, v in real_series(charts(slide)[0]) if n in MIX} == MIX and len(said) == 1 and "If they are amounts" in said[0]
 
 
 # ------------------------------------------------------------------------------------------------- names in place of a legend

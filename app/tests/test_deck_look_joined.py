@@ -189,7 +189,7 @@ def whole(look):
     p.panel(b, "**The lease** was renewed at twice the old price", "**Two customers** moved to the port and took their orders along", head="What lies behind it")
     p = page("Rent takes a larger part of each euro spent in Leeds")
     a, b = p.body.cols(2, 1)
-    p.bars(a, YEARS, {"Rent": [3, 5, 8, 12], "Staff": [9, 9, 9, 9], "Energy": [4, 3, 3, 3]}, title="Share of cost, %", stacked="100%", mark=[("2026", "Rent")])
+    p.bars(a, YEARS, {"Rent": [19, 29, 40, 50], "Staff": [56, 53, 45, 37], "Energy": [25, 18, 15, 13]}, title="Share of cost, %", stacked="100%", mark=[("2026", "Rent")])
     p.panel(b, "The landlord follows the price of new halls at the port", "Staff and energy have hardly moved", head="Why it grows")
     p = page("The rent explains most of the fall in the result")
     p.bridge(p.body, [("2025", -5.2), ("Rent", -2.9), ("Orders", -1.4), ("Energy", 0.4), ("2026", -9.1)], title="Result of Leeds, EUR million")
