@@ -3412,6 +3412,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                         errors.append(f"add_sensitivity: {e}")
                 elif op == "add_row":
                     said = new_rows.add(wb, ws, o)
+                    if new_rows.astray:                      # the later steps count on its place, so none of them is kept
+                        return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join([*errors, new_rows.astray]), True
                     (done if said else errors).append(said or "add_row needs values: one row's cells")
                 elif op == "add_comment":
                     XE.one_cell(ws, o["cell"])[0].comment = Comment(o.get("text", ""), o.get("author") or "meshpool")
