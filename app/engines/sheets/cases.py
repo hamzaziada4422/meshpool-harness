@@ -275,6 +275,7 @@ def _turn(f, now: float, base: float, limit: float, share: bool, said) -> tuple:
     if abs(base - limit) <= near:
         return now, ""
     size = abs(now) or (0.1 if share else 1.0)
+    none = lambda v: 0.0 if abs(v) <= 1e-9 * size else v  # noqa: E731 - 3.8e-12 beside a rent of 410 is no rent
     ways = [[now + d * size * k for k in STEPS if d * size * k + now >= 0 or now <= 0] for d in (1, -1)] if now >= 0 else [[now - d * size * k for k in STEPS if now - d * size * k <= 0] for d in (1, -1)]
     if share and 0 <= now <= 1:
         ways = [sorted({min(v, 1.0) for v in ways[0]}), [v for v in ways[1] if v >= 0]]
@@ -285,7 +286,7 @@ def _turn(f, now: float, base: float, limit: float, share: bool, said) -> tuple:
         for _ in range(6):                                                     # most results move in a line with one input: along it first
             fv = f(v) - limit
             if abs(fv) <= near:
-                return v, ""
+                return none(v), ""
             if fv == fa:
                 break
             a, fa, v = v, fv, v - fv * (v - a) / (fv - fa)
@@ -317,7 +318,7 @@ def _turn(f, now: float, base: float, limit: float, share: bool, said) -> tuple:
                     at, r = _close(f, a, fa - limit, v, got - limit, limit, near)
                     (hits if abs(r) <= near else jumps).append(at)
             if hits:
-                return min(hits, key=lambda v: abs(v - now)), ""
+                return none(min(hits, key=lambda v: abs(v - now))), ""
     except _Dark as e:
         dark = str(e)
     except TimeoutError:

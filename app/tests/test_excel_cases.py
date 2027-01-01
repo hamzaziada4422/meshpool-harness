@@ -105,6 +105,19 @@ def test_a_result_that_never_reaches_the_limit_is_said_to(tmp_path):
     assert not bad and re.search(r"(?i)no value|never|not reach|out of reach|does not get", said), said
 
 
+def test_an_input_that_has_to_be_nothing_is_said_as_nothing(tmp_path):
+    """A rent that grows is 0 when the rent of today is 0. The search ended beside it: "Rent, 410 today: 3.80851e-12"."""
+    wb = Workbook()
+    wb.active.title = "Inputs"
+    for r in (["Input", "Value"], ["Rent", 410], ["Growth", 0.05]):
+        wb.active.append(r)
+    s = wb.create_sheet("Summary")
+    s["A1"], s["B1"] = "Rent next year", "=Inputs!B2*(1+Inputs!B3)"
+    text, bad, out, name = _run(tmp_path, wb, cases=[{"input": "Inputs!B3", "low": 0.02, "high": 0.09, "reason": "last two years"}])
+    assert not bad and re.search(r"Rent \(Inputs!B2\), 410 today: 0$", text, re.M), text
+    assert not re.search(r"\de-\d", text + D.words_of(load_workbook(out)[name]))
+
+
 def test_a_switch_is_not_moved_by_a_tenth(tmp_path):
     text, _, out, name = _run(tmp_path)
     said = text + D.words_of(load_workbook(out)[name])
