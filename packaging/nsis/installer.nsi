@@ -97,15 +97,17 @@ FunctionEnd
 !macro MP_DROP_OLD N
   RMDir /r "$INSTDIR\${N}.old"
 !macroend
-; <name>.old is the version that was there once the new folder has left the staging folder, or the folder is missing. With
-; both still in their places this folder was not replaced yet, and <name>.old is an older leftover.
+; <name>.old is the version that was there when the folder is missing, or when its new one has left the staging folder after
+; the moving began ("moving" stands there from then on; before that a folder can be missing because it is not unpacked yet).
+; In every other case <name>.old is an older leftover.
 !macro MP_ROLLBACK N
   StrCpy $0 "0"
   ${If} ${FileExists} "$INSTDIR\${N}.old\*.*"
-    StrCpy $0 "1"
-    ${If} ${FileExists} "$INSTDIR\${N}\*.*"
-    ${AndIf} ${FileExists} "$INSTDIR.new\${N}\*.*"
-      StrCpy $0 "0"
+    ${IfNot} ${FileExists} "$INSTDIR\${N}\*.*"
+      StrCpy $0 "1"
+    ${ElseIf} ${FileExists} "$INSTDIR.new\moving"
+    ${AndIfNot} ${FileExists} "$INSTDIR.new\${N}\*.*"
+      StrCpy $0 "1"
     ${EndIf}
   ${EndIf}
   ${If} $0 == "1"
@@ -140,17 +142,15 @@ Section "meshpool" SecMain
   ; disk) therefore leaves a working install instead of a half-deleted one. The user's settings live in %APPDATA%\Meshpool.
   StrCpy $R9 "0"     ; 1: this update cannot go on
   StrCpy $R8 "0"     ; 1: a folder could not be put back
-  ; A staging folder that is still there: an update was cut off before every folder was replaced. Put back what it moved
-  ; aside first, so that this one starts from a whole version and leaves one when it fails too.
-  ${If} ${FileExists} "$INSTDIR.new\*.*"
-    !insertmacro MP_ROLLBACK app
-    !insertmacro MP_ROLLBACK runtime
-    !insertmacro MP_ROLLBACK git
-    !insertmacro MP_ROLLBACK node
-    !insertmacro MP_ROLLBACK harness-docs
-    !insertmacro MP_ROLLBACK bin
-    !insertmacro MP_ROLLBACK uv
-  ${EndIf}
+  ; Put back first what an update that was cut off had moved aside, so that this one starts from a whole version and
+  ; leaves one when it fails too.
+  !insertmacro MP_ROLLBACK app
+  !insertmacro MP_ROLLBACK runtime
+  !insertmacro MP_ROLLBACK git
+  !insertmacro MP_ROLLBACK node
+  !insertmacro MP_ROLLBACK harness-docs
+  !insertmacro MP_ROLLBACK bin
+  !insertmacro MP_ROLLBACK uv
   StrCmp $R8 "1" nothing_moved
   !insertmacro MP_CLEAR_OLD app
   !insertmacro MP_CLEAR_OLD runtime
@@ -182,6 +182,12 @@ Section "meshpool" SecMain
     File /r "Meshpool\*.*"
   !endif
   SetOutPath "$INSTDIR"
+  ClearErrors
+  FileOpen $0 "$INSTDIR.new\moving" w
+  ${If} ${Errors}
+    Goto nothing_moved
+  ${EndIf}
+  FileClose $0
   !insertmacro MP_SWAP app
   !insertmacro MP_SWAP runtime
   !insertmacro MP_SWAP git
@@ -199,6 +205,7 @@ Section "meshpool" SecMain
   Rename "$INSTDIR.new\Meshpool.ico" "$INSTDIR\Meshpool.ico"
   IfFileExists "$INSTDIR.new\LICENSE.txt" 0 +2
     Rename "$INSTDIR.new\LICENSE.txt" "$INSTDIR\LICENSE.txt"
+  Delete "$INSTDIR.new\moving"          ; all is in place: from here on a <name>.old is a leftover
   RMDir /r "$INSTDIR.new"
   !insertmacro MP_DROP_OLD app
   !insertmacro MP_DROP_OLD runtime
@@ -217,11 +224,11 @@ Section "meshpool" SecMain
     !insertmacro MP_ROLLBACK bin
     !insertmacro MP_ROLLBACK uv
   nothing_moved:
-    RMDir /r "$INSTDIR.new"
-    ${If} $R8 == "1"
+    ${If} $R8 == "1"            ; the staging folder stays: the next try sees from it what has to be put back
       MessageBox MB_OK|MB_ICONSTOP "meshpool could not be updated, and a part of the previous version could not be put back: a file in $INSTDIR is in use. Restart the computer and run this installer again." /SD IDOK
       Abort
     ${EndIf}
+    RMDir /r "$INSTDIR.new"
     MessageBox MB_OK|MB_ICONSTOP "meshpool could not be updated: a file in $INSTDIR is in use or the disk is full. The previous version was kept." /SD IDOK
     Abort
   swap_done:

@@ -46,6 +46,11 @@ def test_only_what_this_update_moved_aside_is_put_back():
         assert section.index(back) < section.index('StrCmp $R8 "1" nothing_moved') < section.index(clear)
         assert section.index(clear) < section.index('StrCmp $R9 "1" nothing_moved') < section.index('SetOutPath "$INSTDIR.new"') < first_swap
         assert section.index("  swap_failed:\n") < section.rindex(back) < section.index("  nothing_moved:\n")
+    # the mark that the moving began is set when everything is unpacked, and nothing moves without it
+    marked = section.index('FileOpen $0 "$INSTDIR.new\\moving" w\n  ${If} ${Errors}\n    Goto nothing_moved\n')
+    assert section.index("unpacked:") < marked < first_swap
+    assert section.index("MP_SWAP uv\n") < section.index('Delete "$INSTDIR.new\\moving"') < section.index("MP_DROP_OLD app\n")
+    assert '${ElseIf} ${FileExists} "$INSTDIR.new\\moving"\n' in _block("!macro MP_ROLLBACK N", "!macroend")
     assert "RMDir" not in _block("!macro MP_SWAP N", "!macroend")
     clear = _block("!macro MP_CLEAR_OLD N", "!macroend")       # a <name>.old beside no <name> is the only copy: it stays
     assert clear.index('${If} ${FileExists} "$INSTDIR\\${N}\\*.*"') < clear.index("RMDir /r")
@@ -58,3 +63,4 @@ def test_the_way_back_never_deletes_the_folder_and_says_when_it_failed():
     assert '    Call MpRename\n    ${If} ${Errors}\n      StrCpy $R8 "1"\n    ${EndIf}\n' in back
     failed = _block("  nothing_moved:\n", "  swap_done:")
     assert failed.index('${If} $R8 == "1"') < failed.index("could not be put back") < failed.index("The previous version was kept")
+    assert failed.index("could not be put back") < failed.index('RMDir /r "$INSTDIR.new"')     # the next try needs it
