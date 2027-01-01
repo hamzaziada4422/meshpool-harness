@@ -1117,11 +1117,12 @@ def search_chats(query: str, limit: int = 8, this_chat: str = "") -> str:
         from meshpool_harness.finder import index as FI
         from meshpool_harness.finder import search as FS
         rows = {r["id"]: r for r in FI.listing()}
-        got = FS.search(query, list(rows.values()), A.SESSIONS, "c", 3.0)
+        # the chat that asks holds the question's own words: left in, it is the best match and puts the others below the cut
+        got = FS.search(query, list(rows.values()), A.SESSIONS, "c", 3.0, hide=frozenset({"c:" + this_chat}) if this_chat else frozenset())
     if got is None:                                            # the index cannot be used: word for word
         return _search_words(query, limit, this_chat)
     out = []
-    for i, h in enumerate([h for h in got["c"] if h["key"] != "c:" + this_chat][:limit], 1):
+    for i, h in enumerate(got["c"][:limit], 1):
         r = rows[h["key"][2:]]
         when = datetime.fromtimestamp(r["updated"]).strftime("%d %b %Y") if r.get("updated") else ""
         found = f"{'user' if h['role'] == 'user' else 'assistant'}: {h['snippet']}" if h["snippet"] else "(its title matched)"

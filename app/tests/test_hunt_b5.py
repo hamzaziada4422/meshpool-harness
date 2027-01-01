@@ -133,3 +133,32 @@ def test_a_wrong_total_under_years_is_told_without_the_year_in_the_sum(tmp_path)
 def test_amounts_near_two_thousand_are_not_taken_for_years(tmp_path, rows, fmt, adds):
     said = _totals(tmp_path, *rows, fmt=fmt)
     assert len(said) == 1 and f"add up to {adds}." in said[0]
+
+
+# ---- what was said and remembered before --------------------------------------------------------------------------------------
+@pytest.fixture
+def chats(tmp_path, monkeypatch):
+    from meshpool_harness.agent import core
+    from meshpool_harness.ui import agent_api
+    for mod in (core, agent_api):
+        monkeypatch.setattr(mod, "SESSIONS", tmp_path / "sessions")
+    agent_api.list_dirty()
+
+    def make(sid, title, *said):
+        d = tmp_path / "sessions" / sid
+        d.mkdir(parents=True)
+        (d / "session.json").write_text(json.dumps({"id": sid, "updated": 1795785401, "workdir": "/home/u/Lettings", "title": title, "messages": [
+            {"role": "system", "content": "x"}, *({"role": "user" if i % 2 == 0 else "assistant", "content": t} for i, t in enumerate(said))]}))
+        return sid
+    yield make
+    agent_api.list_dirty()
+
+
+def test_the_chat_that_asks_does_not_push_the_one_it_looks_for_out_of_the_list(chats):
+    from meshpool_harness import assistant as AS
+    chats("20261127-131641-cce1", "Arrears", "flat 27 rang, they owe 1,350 and can pay in two halves", "I noted that flat 27 pays in two halves.")
+    me = chats("20261128-091500-cce2", "Letter that confirms the phone call",
+               "write the letter to flat 27 that confirms what he told me on the phone")
+    for q in ("flat 27 phone", "flat 27 letter confirms"):
+        said = AS.search_chats(q, this_chat=me)
+        assert "two halves" in said and "Letter that confirms" not in said, said
