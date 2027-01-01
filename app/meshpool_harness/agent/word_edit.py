@@ -10,7 +10,7 @@ from meshpool_harness.agent import word_text as WT
 OPS = ("replace_text{find,replace,whole_word?,tracked?}, insert_after{find,text}, insert_before{find,text}, append_paragraph{text}, "
        "delete_paragraph{find}, delete_section{find: its heading}, format_text{find,bold,italic,underline,strike,color,highlight,size,"
        "font,style,align}, add_picture{path,find?,text: caption}, set_table_cell{table,row,column,text}, "
-       "add_row{table,values}, delete_rows{table,row,count}, check_box{find,checked?}, fill_form{fields:{label: value}}, "
+       "add_row{table,values,row?: the number it gets; without it, under the last line and above the totals}, delete_rows{table,row,count}, check_box{find,checked?}, fill_form{fields:{label: value}}, "
        "add_comment{find,text}, tracked_replace{find,replace}, tracked_delete{find}, tracked_insert_after{find,text: "
        "goes on in the same paragraph; one that begins with a line break becomes a paragraph of its own}. "
        "`text` is Markdown; tables, rows and columns count from 1")
@@ -109,6 +109,7 @@ class Editor:
         self.errors: list[str] = []
 
     def run(self, operations: list) -> None:
+        off: set = set()                                   # the tables whose rows are not as the next steps count them
         for o in operations:
             op = str(o.get("op") or "")
             op = ALIASES.get(op.strip().lower(), op.strip())
@@ -121,12 +122,17 @@ class Editor:
                 self.errors.append(f"unknown op {op!r}. Word steps: {OPS}")
                 continue
             try:
+                if (off and op in ("set_table_cell", "add_row", "delete_rows") and str(o.get("table") or 1) in off
+                        and next((o[x] for x in ("row", "after", "after_row", "start", "idx") if o.get(x) is not None), None) is not None):
+                    raise NotDone("not run, as a step before it that changes this table's rows was not: the numbers of the rows are not what this step counts on")
                 said = fn(o)
                 if _flag(o, "tracked") and "tracked" not in said:
                     said += (" (as a tracked change)" if op in _TRACKS else ". This was changed directly: a step "
                              f"of this kind ({op}) is not kept as a tracked change")
                 self.done.append(said)
             except NotDone as e:
+                if op in ("add_row", "delete_rows"):
+                    off.add(str(o.get("table") or 1))
                 self.errors.append(f"{op}: {e}" if not str(e).startswith((op, "text not found", "comment anchor")) else str(e))
 
     # ---- finding -----------------------------------------------------------------------------------------------
@@ -792,13 +798,15 @@ class Editor:
         width = max(len(tcs(tr)) for tr in rows)
         if any(len(v) > width for v in many):
             raise NotDone(f"table {k} has {width} columns ({self._cells(t.rows[0])}), but {max(map(len, many))} values were given")
-        total = len(rows) > 1 and next((bool(_TOTAL.match(x)) for x in words(rows[-1]) if x), False)
         by = (o.get("author") or "meshpool") if _flag(o, "tracked") else ""
-        data = [tr for tr in (rows[1:-1] if total else rows[1:]) if tr.find(f"{_tag('trPr')}/{_tag('del')}") is None]
-        said = []
+        said, at = [], self._new_place(o, [words(tr) for tr in rows], k)
         for vals in many:
+            live = [tr for tr in rows if tr.find(f"{_tag('trPr')}/{_tag('del')}") is None]
+            first, sure = _closing([_spread(tr, words(tr)) for tr in live])
+            shut = live[first:]                            # the total and what else closes the table
+            data = [tr for tr in live[:first] if tr is not rows[0]]
             vals = [*vals, *[""] * (width - len(vals))]
-            blank = next((tr for tr in data if not any(words(tr)) and len(tcs(tr)) == width), None) if o.get("row") is None else None
+            blank = next((tr for tr in data if not any(words(tr)) and len(tcs(tr)) == width), None) if not at else None
             full = [tr for tr in data if any(words(tr)) and len(tcs(tr)) == width]
             if blank is not None:                          # a form with rows waiting to be filled
                 for c, v, m in zip(tcs(blank), vals, tcs(full[-1]) if full else [None] * width):
@@ -825,22 +833,37 @@ class Editor:
                 self._set_cell(c, v)
             if by:
                 _mark_new(new, by)
-            at = o.get("row")
-            if isinstance(at, int) and 2 <= at <= len(rows):
-                rows[at - 1].addprevious(new)
-                rows.insert(at - 1, new)
-                said.append(f"added row {at} to table {k}")
-            elif total:
-                rows[-1].addprevious(new)
-                rows.insert(-1, new)
-                said.append(f"added a row to table {k} above its last row ({words(rows[-1])[0][:30] or 'total'!r}), whose figures were not "
-                            "changed: work them out again and set them")
-            else:
-                rows[-1].addnext(new)
-                rows.append(new)
-                said.append(f"added a row at the end of table {k}")
-            data.append(new)
+            i = at - 1 if at else rows.index(shut[0]) if shut else len(rows)
+            rows[i].addprevious(new) if i < len(rows) else rows[-1].addnext(new)
+            rows.insert(i, new)
+
+            def name(tr):
+                return repr(next((x for x in words(tr) if x), "")[:30])
+            over = name(next((tr for tr in reversed(rows[:i]) if any(words(tr))), rows[0]))
+            text = f"added row {i + 1} {'to' if at or shut else 'at the end of'} table {k}"
+            if shut and not at:
+                text += (f" under {over}, above its last row ({name(shut[0])})" if len(shut) == 1 else
+                         f" under {over}, above the {len(shut)} rows that close it ({', '.join(map(name, shut))})")
+                text += ", whose figures were not changed: work them out again and set them"
+            if not sure and not at:
+                text += f". It stands under {over}: if it belongs further up, delete it and add it with `row`"
+            said.append(text)
+            at = at and at + 1
         return "; ".join(dict.fromkeys(said))
+
+    def _new_place(self, o: dict, rows: list, k: int) -> int:
+        """The number a new row is to get, 0 when the step doesn't say. Any other word for a place is turned away: left out
+        without a word, it put the row elsewhere, and the steps after it wrote into the wrong rows."""
+        at, after = o.get("row"), o.get("after", o.get("after_row"))
+        if at is None and after is not None and str(after).strip().isdigit():
+            at = int(after) + 1
+        other = next((x for x in ("after", "after_row", "before", "position", "index", "find", "anchor") if o.get(x) is not None), "")
+        if at is None and not other:
+            return 0
+        if not isinstance(at, int) or not 2 <= at <= len(rows) + 1:
+            raise NotDone((f"`{other}` is not read here: " if at is None else "") + f"give `row`, the number the new row gets: 2 to {len(rows) + 1} in "
+                          f"table {k}, as row 1 is {' | '.join(x[:24] for x in rows[0])!r}. Without it the row goes under the last line, above the totals")
+        return at
 
     @staticmethod
     def _shade(tr) -> tuple:
@@ -1110,6 +1133,44 @@ def _strike_run(r, author: str) -> None:
             t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
     box, k = r.getparent(), r.getparent().index(r)
     box.insert(k, _wrap("w:del", [r], author))
+
+
+def _spread(tr, words: list) -> list[str]:
+    """What is in each column of a row: a merged cell has its words in the first of its columns, one merged with the row above counts as filled."""
+    out = [""] * int(next((x.get(_tag("val")) for x in tr.iterfind(f"{_tag('trPr')}/{_tag('gridBefore')}")), 0))
+    for c, t in zip([c for c in tr.iter(_tag("tc")) if next(c.iterancestors(_tag("tr"))) is tr], words):
+        span, up = (c.find(f"{_tag('tcPr')}/{_tag(x)}") for x in ("gridSpan", "vMerge"))
+        out += [t or ("^" if up is not None and up.get(_tag("val")) != "restart" else "")]
+        out += [""] * (int(span.get(_tag("val")) or 1) - 1 if span is not None else 0)
+    return out
+
+
+def _closing(rows: list[list[str]]) -> tuple[int, bool]:
+    """(the first of the rows that close a table, len(rows) when none does; False: there may be more of them above it).
+    Subtotal, discount, VAT, total due: they begin at a total and have nothing where the lines over them have a quantity."""
+    def total(i):
+        return bool(_TOTAL.match(next((x for x in rows[i] if x), "")))
+
+    def full(i):
+        return sum(map(bool, rows[i]))
+
+    def shorter(i):
+        """Of each row: has it nothing in a column that most lines over row i fill?"""
+        lines = [rows[j] for j in range(1, i) if full(j) > 1 and not total(j)]
+        cols = [c for c in range(max(map(len, rows))) if 2 * sum(any(x[c:c + 1]) for x in lines) > len(lines)]
+        return [any(not any(x[c:c + 1]) for c in cols) for x in rows]
+    last = len(rows) - 1
+    tops = [i for i in range(2, last) if total(i)] if last > 0 and full(last) else []
+    for i in tops:
+        short = shorter(i)
+        if (total(last) or short[last]) and all(
+                full(j) and (short[j] or total(j) and not short[last]) and (full(j) > 1 or total(j) or total(j + 1) or full(j + 1) == 1)
+                for j in range(i, last)):                  # one cell alone over a line is the heading of more lines
+            return i, True
+    if last < 1 or not total(last):
+        return last + 1, not tops
+    short = shorter(last)
+    return last, not (short[last - 1] or tops and not short[last])
 
 
 def _mark_row(tr, tag: str, author: str) -> None:
