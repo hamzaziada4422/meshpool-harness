@@ -202,7 +202,9 @@ def dress(k: PK.Package, light: Light, steps) -> None:
             part = k.sheet_part(title)
             left, new = XR.name_of("col", m.at - 1), [XR.name_of("col", c) for c in range(m.at, m.at + m.n)]
             head, data, tail = PK.split_cells(k.text(part))
-            k.write(part, head + re.sub(rf"""<c r="{left}(\d+)"(?=[^<>]*?\ss="(\d+)")[^<>]*?(?:/>|>.*?</c>)""", lambda x, new=new: x[0] + ("" if x[2] == "0" else "".join(f'<c r="{c}{x[1]}" s="{x[2]}"/>' for c in new)), data, flags=re.S) + tail)
+            there = set(re.findall(rf'<c r="((?:{"|".join(new)})\d+)"', data))                  # cells inside a merged title have theirs already
+            k.write(part, head + re.sub(rf"""<c r="{left}(\d+)"(?=[^<>]*?\ss="(\d+)")[^<>]*?(?:/>|>.*?</c>)""", lambda x, new=new, there=there: x[0] + ("" if x[2] == "0" else "".join(
+                f'<c r="{c}{x[1]}" s="{x[2]}"/>' for c in new if f"{c}{x[1]}" not in there)), data, flags=re.S) + tail)
 
 
 def load(data: bytes, light: Light | None, **kw):

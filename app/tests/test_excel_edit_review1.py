@@ -11,7 +11,7 @@ from openpyxl.styles import Border, Side
 
 from meshpool_harness.agent import office_mcp_server as OM
 from tests import audit_books as AB
-from tests.edit_books import edit, formulas, parts, refused, sheet_xml, write
+from tests.edit_books import as_excel, edit, formulas, parts, refused, sheet_xml, write
 from tests.test_excel_roll import saved
 
 
@@ -251,3 +251,21 @@ def test_what_reads_a_deleted_cell_shows_ref():
     by = {("S", at): ((), False) for at in got["S"]} | {("S", (2, 1)): ([("s", 1, 1, 1, 1)], False)}
     xl_cut._as_excel_says(by, need, got)
     assert got["S"] == {(1, 1): "#REF!", (2, 1): "#REF!", (3, 1): "#VALUE!", (4, 1): "#NAME?", (5, 1): 4}
+
+
+def test_a_new_column_inside_a_merged_title_of_a_large_workbook_writes_each_cell_once(tmp_path, monkeypatch):
+    """In a workbook that is opened thin, the cell under the title was written twice: Excel calls such a file damaged."""
+    from meshpool_harness import xl_light
+    monkeypatch.setattr(xl_light, "LARGE", 0)
+    for x in ("FIRST", "LAST", "NEAR"):
+        monkeypatch.setattr(xl_light, x, 1)
+    wb = AB.book(Plan=[("Plan", None), (None, "Forecast"), ("Year", 2025, 2026, 2027), ("Sales", 1, 2, 3)])
+    wb["Plan"].merge_cells("B2:D2")
+    for c in ("B2", "C2", "D2"):
+        wb["Plan"][c].border = Border(bottom=Side("thin"))
+    p = tmp_path / "m.xlsx"
+    wb.save(p)
+    as_excel(p)
+    edit(p, {"op": "insert_columns", "sheet": "Plan", "column": "C"})
+    cells = re.findall(r'<c r="([A-Z]+\d+)"', sheet_xml(p, "Plan"))
+    assert "C2" in cells and len(cells) == len(set(cells))
