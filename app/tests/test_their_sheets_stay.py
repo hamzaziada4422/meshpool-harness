@@ -101,6 +101,16 @@ def bare_fonts():
     return _bytes(wb)
 
 
+def in_georgia():
+    """A look of its own, which goes with the cells when they are copied."""
+    wb = _plan()
+    for ws in wb:
+        for row in ws.iter_rows():
+            for c in row:
+                c.font = Font(name="Georgia", size=9)
+    return _bytes(wb)
+
+
 def charted():
     return _bytes(_plan(chart=True))
 
@@ -219,7 +229,7 @@ COPIED = "wb = load_workbook(SRC)\nwb.copy_worksheet(wb['Plan']).title = 'Plan, 
     (plain, "Plan.xlsx", OPEN, "Plan.xlsx"), (plain, "Plan.xlsx", OPEN, "Plan v2.xlsx"), (plain, "Plan.xlsx", RENAMED, "Plan.xlsx"),
     (plain, "Plan.xlsx", COPIED, "Plan.xlsx"), (plain, "Plan.xlsm", OPEN, "Plan.xlsx"), (libreoffice, "Plan.xlsx", OPEN, "Plan.xlsx"),
     (from_the_web, "Plan.xlsx", OPEN, "Plan.xlsx"), (bare_fonts, "Plan.xlsx", OPEN, "Plan.xlsx"), (charted, "Plan.xlsx", RENAMED, "Plan v2.xlsx"),
-    (chosen_page, "Plan.xlsx", OPEN, "Plan.xlsx"), (exported_now, "Plan.xlsx", OPEN, "Plan.xlsx"), (plain, "Plan.xlsx", FRESH_COPY, "Plan 2027.xlsx"),
+    (chosen_page, "Plan.xlsx", OPEN, "Plan.xlsx"), (exported_now, "Plan.xlsx", OPEN, "Plan.xlsx"), (in_georgia, "Plan.xlsx", FRESH_COPY, "Plan 2027.xlsx"),
 ], ids=["same name", "another name", "renamed", "copied", "xlsm", "LibreOffice", "no date", "bare fonts", "chart", "page chosen", "date ahead", "cells copied"])
 def test_the_persons_sheets_stay_and_the_new_one_is_tidied(tmp_path, monkeypatch, book, name, script, out):
     c = Chat(tmp_path, monkeypatch)
@@ -248,6 +258,7 @@ class Turn:
     def end(self, p: Path, **chat) -> dict:
         """{sheet: was it changed}"""
         was = _sheets(p)
+        core._recent_office.__dict__.pop("cache", None)                                    # a walk is kept for two seconds
         core._cache_formula_values(str(self.root), 0, self.cp, [], chat)
         OF.Gate(self.root, 0, render=False, own=self.cp.own_write, made=lambda q: XO.made(self.cp, q, **chat))._mend()
         now = _sheets(p)
@@ -322,14 +333,152 @@ def test_a_plan_that_libreoffice_itself_saved(tmp_path):
     assert ws["C5"].value == 3732 and ws.page_setup.orientation
 
 
-def test_a_sheet_of_a_new_workbook_that_was_taken_from_the_web_file_leaves_the_others_to_be_tidied(tmp_path):
-    """The workbook has the colours of a new one, so it wasn't opened from that file, and no sheet of it is missing."""
-    t = Turn(tmp_path, web=from_the_web())
+def _steps(code: str) -> dict:
+    """What the chat knows after a step ran this code."""
+    said = [{"role": "user", "content": "go on"}, {"role": "assistant", "tool_calls": [{"function": {"name": "bash", "arguments": json.dumps({"command": code})}}]}]
+    return {"named": XO.named(said), "opened": XO.opened(said)}
+
+
+@pytest.mark.parametrize("book", [plain, from_the_web])
+def test_the_persons_figures_in_a_new_workbook_of_the_turn_are_tidied_with_it(tmp_path, book):
+    """The sheet Data of a report held the rows of the file that was sent, in no look at all, and stayed cut over three pages."""
+    t = Turn(tmp_path)
+    (tmp_path / "sent.xlsx").write_bytes(book())
     wb = openpyxl.Workbook()
-    wb.active.title = "Who delivers"
-    for row in _open(from_the_web())["Suppliers"].iter_rows(values_only=True):
+    wb.active.title = "Data"
+    for row in _open(book())["Plan"].iter_rows(values_only=True):
         wb.active.append(row)
-    assert t.end(t.save("Report.xlsx", _add(wb))) == {"Who delivers": False, "Summary": True}
+    p = t.save("Report.xlsx", _add(wb))
+    assert t.end(p, sent=[tmp_path / "sent.xlsx"], **_steps(f"load_workbook('{tmp_path}/sent.xlsx')")) == {"Data": True, "Summary": True}
+
+
+def _own(sheets=("Report",), first=1):
+    """A wide workbook that a step makes from nothing."""
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for name in sheets:
+        ws = wb.create_sheet(name)
+        ws.append(["Line", "What it is for", *[f"Month {m}" for m in range(1, 13)]])
+        for i, line in enumerate(("Coffee and tea over the counter", "Cakes", "Rent of the terrace")):
+            ws.append([line, "Takings of the whole week", *[first * (i + 1) + m for m in range(12)]])
+    return wb
+
+
+def _no_page(ws):
+    ws.page_setup, ws.sheet_properties.pageSetUpPr = openpyxl.worksheet.page.PrintPageSetup(worksheet=ws), None
+
+
+def _pages(p) -> dict:
+    return {ws.title: ws.page_setup.orientation for ws in openpyxl.load_workbook(p)}
+
+
+@pytest.mark.parametrize("again", ["made anew", "opened"])
+@pytest.mark.parametrize("changed", [False, True], ids=["as it was", "changed by the person"])
+def test_the_next_version_of_a_workbook_the_chat_made_is_its_own_unless_the_person_changed_it(tmp_path, changed, again):
+    """Turn 2 ran the script once more with one figure changed: the second version stood upright, on two pages, with its words cut."""
+    t = Turn(tmp_path)
+    p = t.save("Report.xlsx", _own())
+    t.end(p)
+    t.cp.end_turn()
+    assert _pages(p) == {"Report": "landscape"}
+    if changed:
+        wb = openpyxl.load_workbook(p)
+        wb["Report"]["A9"] = "Ask the harbour master"
+        _no_page(wb["Report"])
+        wb.save(p)
+    t.cp.begin_turn("a second version")
+    assert XO.whose(t.cp, p) == (([], ["Report"], []) if changed else (["Report"], [], []))
+    wb = _own(("Report", "Outlook"), 2) if again == "made anew" else openpyxl.load_workbook(p)
+    if again == "made anew":
+        wb.properties.created += __import__("datetime").timedelta(seconds=9)              # no script runs again within the same second
+    else:
+        ws = wb.copy_worksheet(wb["Report"])
+        ws.title = "Outlook"
+        for row in ws.iter_rows():
+            for c in row:
+                c.value = f"{c.coordinate} is quite another thing"
+        _no_page(wb["Report"]), _no_page(ws)
+    v2 = t.save("Report v2.xlsx", wb)
+    t.end(v2)
+    theirs = changed and again == "opened"
+    assert _pages(v2) == {"Report": None if theirs else "landscape", "Outlook": "landscape"}
+    assert XO.whose(t.cp, v2) == ((["Outlook"], ["Report"], []) if theirs else (["Report", "Outlook"], [], []))
+
+
+def test_what_the_chat_made_is_known_after_the_app_was_closed(tmp_path):
+    t = Turn(tmp_path)
+    p = t.save("Report.xlsx", _add(openpyxl.Workbook()))
+    t.end(p)
+    t.cp.end_turn()
+    again = Checkpoints(str(t.root), tmp_path / "store", mode="journal")
+    again.begin_turn("go on")
+    assert XO.whose(again, p) == (["Sheet", "Summary"], [], [])
+
+
+def _no_date(theme=True, scheme=False) -> bytes:
+    """As a program writes one that says neither who made it nor when; its own font has no scheme."""
+    data = _parts(plain(), lambda n, x: re.sub(r"<(?:Override|Relationship)\b[^>]*(?:docProps|theme)[^>]*/>", "", x) if theme else x, ("docProps/", "xl/theme/"))
+    return data if scheme else _parts(data, lambda n, x: x.replace('<scheme val="minor"/>', "") if n == "xl/styles.xml" else x)
+
+
+def test_a_file_without_date_and_colours_from_a_place_nobody_knows_is_the_persons(tmp_path):
+    t = Turn(tmp_path)
+    assert not any(t.end(t.save("new.xlsx", _add(_open(_no_date())))).values())
+    (t.root / "new.xlsx").unlink()
+    p = t.save("more.xlsx", _add(_open(_no_date(scheme=True))))                       # openpyxl gives it all that a new one has: only the steps say it
+    for code in ("wb = load_workbook('/mnt/share/ledger.xlsx')", "for f in files: wb = load_workbook(f)", "soffice --headless --convert-to xlsx /mnt/share/ledger.ods"):
+        was = {n: x[0] for n, x in _sheets(p).items()}
+        t.end(p, **_steps(code))                                                        # the font of the turn gets its typeface all the same
+        assert was == {n: x[0] for n, x in _sheets(p).items()}, code
+        assert XO.whose(t.cp, p, **_steps(code)) == ([], [], ["Plan", "Suppliers", "Summary"])
+
+
+@pytest.mark.parametrize("where", ["sent", "folder", "named", "chat", ""])
+@pytest.mark.parametrize("ending", ["ods", "xls"])
+def test_an_old_kind_of_workbook_anywhere_in_the_chat_may_be_where_it_comes_from(tmp_path, where, ending):
+    (tmp_path / "linked").mkdir()
+    t = Turn(tmp_path)
+    old = {"chat": t.root}.get(where, tmp_path / "linked") / f"Plan.{ending}"
+    if where:
+        old.write_bytes(b"an old workbook")
+    data = _parts(plain(), lambda n, x: re.sub(r"<dcterms:created.*?</dcterms:created>", "", x).replace("4F81BD", "18A303").replace('name="Office"', 'name="LibreOffice"'))
+    chat = {"sent": {"sent": [old]}, "folder": {"folders": [tmp_path / "linked"]}, "named": _steps(f"soffice --convert-to xlsx '{old}'")}.get(where, {})
+    assert t.end(t.save("Plan.xlsx", _add(_open(data))), **chat) == dict.fromkeys(("Plan", "Suppliers", "Summary"), not where)
+
+
+def test_the_time_for_the_comparison_holds_within_one_sheet_and_then_nothing_of_theirs_is_touched(tmp_path):
+    from time import monotonic
+    t = Turn(tmp_path)
+    (tmp_path / "sent.xlsx").write_bytes(plain())
+    rows = "".join(f'<row r="{r}">' + "".join(f'<c r="{c}{r}" s="0"/>' for c in "ABCDEFGHIJKLMNOPQRST") + "</row>" for r in range(10, 30_010))
+    (tmp_path / "wide.xlsx").write_bytes(_parts(plain(), lambda n, x: x.replace("</sheetData>", rows + "</sheetData>")))
+    chat = {"sent": [tmp_path / "wide.xlsx", tmp_path / "sent.xlsx"]}
+    p = t.save("new.xlsx", _add(_open(plain())))
+    at = monotonic()
+    assert XO.made(t.cp, p, **chat).sheets == {"Summary"} and monotonic() - at < 5          # 1,200,000 empty cells
+    XO._BOOKS.clear(), XO._MADE.clear()
+    got = XO.made(t.cp, p, **chat, seconds=0)
+    assert not got.sheets and XO.words_before(t.cp, p, [tmp_path / "sent.xlsx"], seconds=0) is None
+
+
+def test_at_the_limit_a_workbook_made_from_nothing_is_still_the_turns(tmp_path, monkeypatch):
+    """Nothing in it looks like a file of the person, so those needn't be read for it."""
+    t = Turn(tmp_path, old=charted())
+    p = t.save("Report.xlsx", _add(openpyxl.Workbook()))
+    monkeypatch.setattr(XO, "_read", lambda *a: (_ for _ in ()).throw(XO.Late()))
+    assert XO.made(t.cp, p).sheets == {"Sheet", "Summary"}
+
+
+def test_the_likeliest_files_are_compared_first(tmp_path):
+    t = Turn(tmp_path)
+    (tmp_path / "linked").mkdir()
+    for i, n in enumerate(("Rent 2024", "Zoo", "Report draft", "Staff")):
+        (tmp_path / "linked" / f"{n}.xlsx").write_bytes(plain())
+        __import__("os").utime(tmp_path / "linked" / f"{n}.xlsx", (1_700_000_000 + i, 1_700_000_000 + i))
+    (tmp_path / "sent.xlsx").write_bytes(plain())
+    p = t.save("Report.xlsx", _add(_open(plain())))
+    got = XO._files(t.cp, t.cp._open_turn(), p, XO._start(t.cp._open_turn()), 1e12, [tmp_path / "sent.xlsx"], [], [tmp_path / "linked"])
+    assert [f.name for f in got] == ["sent.xlsx", "Report draft.xlsx", "Staff.xlsx", "Zoo.xlsx", "Rent 2024.xlsx"]
 
 
 def test_a_workbook_the_turn_made_is_tidied_as_a_whole_also_beside_a_file_of_the_person(tmp_path):
@@ -598,20 +747,23 @@ def test_a_sheet_meshpool_made_keeps_its_colours_and_the_answer_says_which_it_wa
         assert not failed and words in out and ("blue" in out) == (sheet == "Ours"), out
 
 
-@pytest.mark.parametrize("theirs", [["Plan", "Suppliers"], []])
-def test_the_look_names_the_sheets_whose_page_stays(tmp_path, monkeypatch, theirs):
+@pytest.mark.parametrize("theirs,unknown", [(["Plan", "Suppliers"], []), ([], ["Plan"]), (["Plan"], ["Notes"]), ([], [])])
+def test_the_look_names_the_sheets_whose_page_stays(tmp_path, monkeypatch, theirs, unknown):
     from meshpool_harness import view as V
     from meshpool_harness.agent import browser_mcp_server as S, mcp_stdio as M
     monkeypatch.setattr(S.B, "run", lambda fn, timeout=0: fn())
     monkeypatch.setattr(V, "render", lambda *a, **k: {"shots": [], "notes": ["3 pages in all."], "file": str(tmp_path / "a.xlsx")})
     monkeypatch.setattr(S, "_outputs_dir", lambda *a: tmp_path)
-    monkeypatch.setattr(M._CALL, "private", {"_made": ["Summary"], "_theirs": theirs}, raising=False)
+    monkeypatch.setattr(M._CALL, "private", {"_made": ["Summary"], "_theirs": theirs, "_unknown": unknown}, raising=False)
     said = str(S.view_output(str(tmp_path / "a.xlsx")))
-    assert ("taken as the person's: Plan, Suppliers. Their page setup stays" in said) == bool(theirs) == ("person" in said)
+    assert (f"From a file that was there before this turn: {', '.join(theirs)}." in said) == bool(theirs)
+    assert (f"It isn't known who made: {', '.join(unknown)}." in said) == bool(unknown)
+    assert ("Their page setup stays" in said) == bool(theirs or unknown) == ("unless the person asked" in said)
 
 
 def test_the_sheets_named_are_those_the_turn_did_not_make(tmp_path):
     t = Turn(tmp_path)
     (tmp_path / "sent.xlsx").write_bytes(plain())
     p = t.save("Plan.xlsx", _add(_open(plain())))
-    assert XO.others(p, XO.made(t.cp, p, sent=[tmp_path / "sent.xlsx"])) == ["Plan", "Suppliers"]
+    assert XO.whose(t.cp, p, sent=[tmp_path / "sent.xlsx"]) == (["Summary"], ["Plan", "Suppliers"], [])
+    assert XO.whose(t.cp, p) == ([], [], ["Plan", "Suppliers", "Summary"])

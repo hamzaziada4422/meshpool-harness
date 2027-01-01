@@ -4,17 +4,20 @@
 into the chat's folder. The file was new there, so the whole of it was taken for the turn's work, and the person's own
 sheets were set to landscape, one page wide, with wider columns. Nobody had asked for it and nobody was told.
 
-made() looks at each sheet instead. A sheet is the turn's only when that is known; everything else is the person's:
-- the workbook was opened from a file (the day it was made, kept in the file, lies before the turn, or is that of a file
-  of the chat): the sheets of that file are the person's under any name, and so are copies of them. What is left is the
-  turn's when every sheet of that file is accounted for. With one missing, a sheet that looks new may be that one.
-- the workbook was made from nothing in this turn: its sheets are the turn's, but for a copy of a sheet of a file.
-Files of the chat: those sent with a message, those the steps of the turn name, those the folder held before the turn
-and those in folders the person added."""
+made() looks at each sheet instead. Where it would have to guess, the sheet counts as the person's and stays.
+- A workbook made from nothing in this turn is the turn's: it has the day of today and the first font and colours a script's library gives.
+  The person's figures in it have no look of their own. A sheet of it is theirs when it holds one of their sheets and looks like it.
+- A workbook opened from a file has the day of that file. The sheets of the file are the person's under any name, and so are copies of them;
+  what is left is the turn's, when every sheet of the file is accounted for. With one missing, a sheet that looks new may be that one.
+- What this chat made in an earlier turn is still its own while the file is as the chat left it (remember, _left).
+Files of the chat: those sent with a message, those the steps of the turn name, those the folder held before the turn and those in folders the
+person added. When a step opened a workbook that is none of these, nobody knows whose sheets a new file holds."""
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import io
+import json
 import os
 import re
 import time
@@ -27,19 +30,29 @@ from meshpool_harness.core.swallowed import swallowed
 
 BOOKS = (".xlsx", ".xlsm", ".xltx", ".xltm")
 OTHER_BOOKS = (".xls", ".xlsb", ".ods", ".fods", ".numbers")      # not read here: only LibreOffice turns one into an .xlsx
-CELLS, STRINGS, SECONDS = 3000, 200_000, 6.0                        # read of one sheet, of one file, and the time for all files
+CELLS, TAGS, STRINGS, SECONDS = 3000, 100_000, 200_000, 6.0         # read of one sheet: cells with something in them, and all; of one file; the time for all
 _SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv"}
 _MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _REF = re.compile(r"\$?[A-Z]{1,3}\$?\d+")
-_NAMED = re.compile(r"""["'`]((?:/|~/|[A-Za-z]:[\\/])[^"'`\n]{1,400}?\.xl[st][xm])["'`]|(?<![\w"'`])((?:/|~/)[^\s"'`]{1,400}?\.xl[st][xm])\b""", re.I)
+_NAMED = re.compile(r"""["'`]((?:/|~/|[A-Za-z]:[\\/])[^"'`\n]{1,400}?\.(?:xl[st][xmb]?|f?ods|numbers))["'`]|(?<![\w"'`])((?:/|~/)[^\s"'`]{1,400}?\.(?:xl[st][xmb]?|f?ods|numbers))\b""", re.I)
 
 
 class Made(NamedTuple):
-    sheets: frozenset                 # the names of the sheets the turn made
+    sheets: frozenset                 # the names of the sheets the turn made, or the chat in a file nobody changed since
     bare: frozenset | None            # _look of the person's fonts without a name or a size; None: it isn't known what they had
+    theirs: frozenset = frozenset()   # the sheets that are known to have stood in a file of the person; what is in neither isn't known
 
 
 NOTHING = Made(frozenset(), None)
+
+
+class Late(Exception):
+    """The time for the comparison is over."""
+
+
+def _tick(end: float) -> None:
+    if time.monotonic() > end:
+        raise Late()
 
 
 class _Pairs(NamedTuple):
@@ -52,11 +65,13 @@ class _Pairs(NamedTuple):
         return sum(x in other.of for x in self.some) / max(1, len(self.some))
 
 
-class _Book(NamedTuple):
-    sheets: dict                      # {name: (pairs with formulas, pairs with results, cells)}
+class _Head(NamedTuple):
+    """What a workbook says without its cells: read in a millisecond, so that few have to be read as a whole."""
+    sheets: dict                      # {name: {(column, width)} that somebody set}
     created: dt.datetime | None
-    theme: str                        # "blank": the one the libraries of a script give a workbook that has none; "office": LibreOffice's own
+    kind: str                         # "blank": a script's library made it from nothing; "office": LibreOffice saved it; "": anything else
     bare: frozenset
+    looks: frozenset                  # the fonts and fills in it that aren't those every new workbook has
 
 
 # ------------------------------------------------------------------------------------------------ one workbook
@@ -64,7 +79,7 @@ def _local(tag) -> str:
     return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
 
 
-def _strings(z: zipfile.ZipFile) -> list:
+def _strings(z: zipfile.ZipFile, end: float) -> list:
     from lxml import etree
     out: list = []
     if "xl/sharedStrings.xml" not in z.namelist():
@@ -73,19 +88,25 @@ def _strings(z: zipfile.ZipFile) -> list:
         for _, el in etree.iterparse(f, events=("end",), tag="{*}si"):
             out.append("".join(t.text or "" for t in el.iter("{*}t") if _local(t.getparent().tag) != "rPh"))
             el.clear()
+            if not len(out) % 5000:
+                _tick(end)
             if len(out) >= STRINGS:
                 break
     return out
 
 
-def _cells(f, strings: list):
+def _cells(f, strings: list, end: float):
     """(row, column, formula or value, value or formula) of the first cells of a sheet that hold something. A formula counts without the
     places it names, which move with the rows."""
     from lxml import etree
     from openpyxl.utils.cell import coordinate_to_tuple
     shared: dict = {}
     row = col = n = 0
-    for _, el in etree.iterparse(f, events=("end",), tag=("{*}c", "{*}row")):
+    for tags, (_, el) in enumerate(etree.iterparse(f, events=("end",), tag=("{*}c", "{*}row"))):
+        if not tags % 5000:
+            _tick(end)
+        if tags >= TAGS:                                  # a million coloured cells with nothing in them
+            return
         if _local(el.tag) == "row":
             row, col = int(el.get("r") or row) + (0 if el.get("r") else 1), 0
             el.clear()
@@ -178,19 +199,42 @@ def keep_fonts(z: zipfile.ZipFile, made_, bare) -> set:
     return fonts_used(z, made_) & set(mine) if mine else set()
 
 
-def _read(data) -> _Book:
+def _head(data) -> _Head:
+    from lxml import etree
     with zipfile.ZipFile(data) as z:
-        strings, sheets, names = _strings(z), {}, set(z.namelist())
+        names, sheets = set(z.namelist()), {}
         for s, part in _worksheets(z).items():
             with z.open(part) as f:
-                cells = list(_cells(f, strings))
-            sheets[s] = (_pairs(cells, 2), _pairs(cells, 3), Counter(c[2] for c in cells))
+                top = f.read(20_000).partition(b"<sheetData")[0]
+            cols = [dict(re.findall(rb'(\w+)="([^"]*)"', c)) for c in re.findall(rb"<(?:\w+:)?col\s[^>]*>", top)]
+            sheets[s] = frozenset((int(c[b"min"]), round(float(c[b"width"]), 2)) for c in cols if b"min" in c and b"width" in c and c.get(b"customWidth") in (b"1", b"true"))
         core = z.read("docProps/core.xml").decode("utf-8", "replace") if "docProps/core.xml" in names else ""
+        app = z.read("docProps/app.xml") if "docProps/app.xml" in names else b""
         theme = z.read("xl/theme/theme1.xml").lower() if "xl/theme/theme1.xml" in names else b""
-        bare = frozenset(bare_fonts(z.read("xl/styles.xml")).values()) if "xl/styles.xml" in names else frozenset()
+        styles = z.read("xl/styles.xml") if "xl/styles.xml" in names else b"<none/>"
+    root, looks, first = etree.fromstring(styles), set(), {}
+    for i, f in enumerate(root.findall("{*}fonts/{*}font")):
+        has = {_local(x.tag): (x.get("val") or "", x.get("rgb") or x.get("theme") or x.get("indexed") or "") for x in f}
+        first = first or has
+        name, size, colour = has.get("name", ("",))[0], has.get("sz", ("11",))[0], has.get("color", ("", ""))[1]
+        if i and (name not in ("", "Calibri") or float(size or 11) != 11 or colour not in ("", "1", "FF000000", "00000000")):
+            looks.add((name, size, colour, "b" in has, "i" in has))
+    looks |= {x.get("rgb") or x.get("theme") for x in root.findall("{*}fills/{*}fill/{*}patternFill/{*}fgColor")}
     day = re.search(r"<(?:\w+:)?created\b[^>]*>\s*([^<]+?)\s*<", core)
-    kind = "blank" if not theme or b"1f497d" in theme and b"4f81bd" in theme else "office" if b'"libreoffice"' in theme else ""
-    return _Book(sheets, _when(day.group(1)) if day else None, kind, bare)
+    new = [first.get(k) for k in ("name", "sz", "scheme", "color")] == [("Calibri", ""), ("11", ""), ("minor", ""), ("", "1")]
+    kind = "office" if b'"libreoffice"' in theme or b"LibreOffice" in app else "blank" if new and (not theme or b"1f497d" in theme and b"4f81bd" in theme) else ""
+    return _Head(sheets, _when(day.group(1)) if day else None, kind, frozenset(bare_fonts(styles).values()), frozenset(looks))
+
+
+def _read(data, end: float) -> dict:
+    """{sheet: (pairs with formulas, pairs with results, cells)}"""
+    with zipfile.ZipFile(data) as z:
+        strings, sheets = _strings(z, end), {}
+        for s, part in _worksheets(z).items():
+            with z.open(part) as f:
+                cells = list(_cells(f, strings, end))
+            sheets[s] = (_pairs(cells, 2), _pairs(cells, 3), Counter(c[2] for c in cells))
+    return sheets
 
 
 def _when(text: str) -> dt.datetime | None:
@@ -226,9 +270,53 @@ def named(messages: list, last: int = 400) -> list[Path]:
     return list(out)[:60]
 
 
-def _walk(folder: Path, kinds: tuple = BOOKS, most: int = 20_000):
+_A_BOOK = r"""["']([^"'\n]{1,400}?\.(?:xl[st][xmb]?|f?ods|numbers))["']"""
+_OPENS = re.compile(r"\bload_workbook\(\s*(?:[\w.]*Path\(\s*)?(?:[rf]?" + _A_BOOK + r"|([A-Za-z_]\w*)\s*[,)])?", re.I)
+_CONVERTS = re.compile(r"--convert-to\s+\S*xlsx?\b[^\n]*", re.I)
+
+
+def opened(messages: list) -> list[str]:
+    """The workbooks that the steps of this turn open to write in them, as they name them. "?": one that is named nowhere."""
+    turn: list = []
+    for m in messages or []:
+        if isinstance(m, dict) and m.get("role") == "user" and not str(m.get("content") or "").startswith("[meshpool]"):
+            turn = []
+        turn += [m] if isinstance(m, dict) else []
+    texts = []
+    for m in turn:
+        for c in m.get("tool_calls") or []:
+            try:
+                args = json.loads(((c or {}).get("function") or {}).get("arguments") or "{}")
+            except ValueError:
+                continue
+            texts.append("\n".join(str(v) for v in args.values()) if isinstance(args, dict) else str(args))
+            for f in re.findall(r"[^\s\"']+\.py\b", texts[-1])[:5]:
+                try:
+                    if os.path.isabs(f) and os.path.getsize(f) < 200_000:
+                        texts[-1] += "\n" + Path(f).read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    pass
+    out: dict = {}
+    for t in texts:
+        for book, var in _OPENS.findall(t):
+            given = [book] if book else re.findall(rf"\b{re.escape(var)}\s*=\s*[^\n]*?{_A_BOOK}", t, re.I) if var else []
+            saved = set(re.findall(r"\.save\(\s*" + _A_BOOK, t, re.I))
+            out |= dict.fromkeys(given or [b for b in re.findall(_A_BOOK, t, re.I) if b not in saved] or ["?"])
+        for line in _CONVERTS.findall(t):
+            out |= dict.fromkeys(re.findall(_A_BOOK, line, re.I) or re.findall(r"[^\s\"']+\.(?:xl[st][xmb]?|f?ods|numbers)\b", line, re.I) or ["?"])
+    return list(out)
+
+
+class _File(NamedTuple):
+    src: object                       # the path, or the bytes from before the turn; None: no copy was kept
+    name: str
+    own: frozenset                    # its sheets that this chat made, when nobody changed the file since
+
+
+def _walk(folder: Path, end: float, kinds: tuple = BOOKS, most: int = 20_000):
     seen = 0
     for d, dirs, files in os.walk(folder):
+        _tick(end)
         dirs[:] = [x for x in dirs if x not in _SKIP and not x.startswith(".")]
         for f in files:
             seen += 1
@@ -238,151 +326,257 @@ def _walk(folder: Path, kinds: tuple = BOOKS, most: int = 20_000):
             return
 
 
-def _sources(cp, turn: dict, path: Path, start: dt.datetime, sent, named, folders):
-    """What the files of the chat held before the turn: bytes, or the path of one the turn did not make."""
-    pre = cp._pre_post(turn, live=True)[0]
-    wrote = {os.path.realpath(Path(cp.root) / r) for r in [*pre, *(cp.turn_written() or [])]} | {os.path.realpath(path)}
+def _files(cp, turn: dict, path: Path, start: dt.datetime, end: float, sent, named, folders) -> list:
+    """What the files of the chat held before the turn, the likeliest first: those sent last, those with a name like this one, the newest."""
     from meshpool_harness import checkpoints as CP
+    pre, mine = cp._pre_post(turn, live=True)[0], _left(cp)
+    root = os.path.realpath(cp.root) + os.sep
+    seen = {os.path.realpath(Path(cp.root) / r) for r in [*pre, *(cp.turn_written() or [])]} | {os.path.realpath(path)}
+    stem, out = path.stem.casefold(), []
+
+    def like(name: str) -> bool:
+        other = Path(name).stem.casefold()
+        return other[:4] == stem[:4] or other in stem or stem in other
     for rel, v in pre.items():
-        if v and rel.lower().endswith(BOOKS):
-            yield cp._get(CP._sha(v)) if CP._stored(v) else None
-    seen = set(wrote)
+        if v and rel.lower().endswith(BOOKS) and os.path.realpath(Path(cp.root) / rel) != os.path.realpath(path):
+            out.append(((1, not like(rel), 0), _File(cp._get(CP._sha(v)) if CP._stored(v) else None, Path(rel).name, mine.get(CP._hashed(v), frozenset()))))
     given = [Path(p) for p in sent or ()]
-    for p in (*given, *named, *(x for f in (cp.root, *folders) for x in _walk(Path(f)))):
+    for i, p in enumerate((*given, *named, *(x for f in (cp.root, *folders) for x in _walk(Path(f), end)))):
+        _tick(end)
         real = os.path.realpath(p)
         if real in seen or p.suffix.lower() not in BOOKS or not os.path.isfile(real):
             continue
         seen.add(real)
-        if p not in given and os.stat(real).st_mtime >= start.timestamp() and (b := _book(p)) and b.created and b.created >= start:
+        at = os.stat(real).st_mtime
+        if i >= len(given) and not real.startswith(root) and at >= start.timestamp() and (h := _head_of(p)) and h.created and h.created >= start:
             continue                                                                       # a draft the turn made in another folder
-        yield p
+        own = mine.get(hashlib.sha1(p.read_bytes()).hexdigest(), frozenset()) if mine else frozenset()
+        out.append(((0, -i, 0) if i < len(given) else (1, not like(p.name), -at), _File(p, p.name, own)))
+    return [f for _, f in sorted(out, key=lambda x: x[0])]
 
 
+_HEADS: dict = {}
 _BOOKS: dict = {}
 _MADE: dict = {}
 
 
-def _book(src) -> _Book | None:
-    """None: it can't be read, so nobody can have made an .xlsx of it here either."""
+def _kept(store: dict, most: int, src, read):
+    """read(src), remembered for a file while it stays as it is. None: it can't be read, so nobody can have made an .xlsx of it here either."""
     try:
         if isinstance(src, bytes):
-            return _read(io.BytesIO(src))
+            return read(io.BytesIO(src))
         st = os.stat(src)
         key = (str(src), st.st_size, st.st_mtime_ns)
-        if key not in _BOOKS:
-            while len(_BOOKS) >= 200:
-                _BOOKS.pop(next(iter(_BOOKS)))
-            _BOOKS[key] = _read(src)
-        return _BOOKS[key]
+        if key not in store:
+            while len(store) >= most:
+                store.pop(next(iter(store)))
+            store[key] = read(src)
+        return store[key]
+    except Late:
+        raise
     except Exception as e:  # noqa: BLE001 - damaged, locked with a password, or not a workbook at all
-        swallowed(e, "xl_origin.book")
+        swallowed(e, "xl_origin.read")
         return None
 
 
+def _head_of(src) -> _Head | None:
+    return _kept(_HEADS, 5000, src, _head)
+
+
+# ------------------------------------------------------------------------------------------------ what this chat made before
+def remember(cp, path, sheets) -> None:
+    """The turn's record in the chat's checkpoints keeps which sheets of the file are meshpool's own."""
+    from meshpool_harness import checkpoints as CP
+    turn, rel = cp._open_turn(), CP._rel_in_root(cp.root, path)
+    if turn is not None and rel:
+        with cp._lk:
+            turn.setdefault("own", {})[rel] = sorted(sheets)
+            cp._dirty = True
+
+
+def _left(cp) -> dict:
+    """{hash of a file as a turn left it: the sheets of it that the chat made}"""
+    from meshpool_harness import checkpoints as CP
+    out: dict = {}
+    for t in cp._load()["turns"]:
+        if t.get("own") and cp._done(t) and not t.get("pruned"):
+            post = cp._pre_post(t)[1]
+            out.update({h: frozenset(names) for rel, names in t["own"].items() if names and (h := CP._hashed(post.get(rel)))})
+    return out
+
+
+_WROTE: dict = {}
+
+
+def wrote(path, sheets=None) -> frozenset:
+    """For the office tools, which may have no chat to ask: the sheets that write_cells itself made in this file, as long as nothing else
+    changed it. With sheets: what it made, kept for the file as it is now."""
+    try:
+        h = hashlib.sha1(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return frozenset()
+    if sheets is not None:
+        while len(_WROTE) >= 200:
+            _WROTE.pop(next(iter(_WROTE)))
+        _WROTE[h] = frozenset(sheets)
+    return _WROTE.get(h, frozenset())
+
+
+# ------------------------------------------------------------------------------------------------ whose sheets
 def of_agent(agent) -> dict:
     """What made() needs to know of the chat of meshpool's own agent."""
     from meshpool_harness.agent.honesty import attached
     said = getattr(agent, "messages", None) or []
     folders = list(getattr(getattr(agent, "ws", None), "extra_roots", None) or [])
     try:
-        return {"sent": attached(said), "named": named(said), "folders": folders}
+        return {"sent": attached(said), "named": named(said), "folders": folders, "opened": opened(said)}
     except Exception as e:  # noqa: BLE001 - a message in another form never stops a turn
         swallowed(e, "xl_origin.of_agent")
-        return {"folders": folders}
+        return {"folders": folders, "opened": ["?"]}
 
 
-def made(cp, path, sent=(), named=(), folders=()) -> Made:
-    """The sheets of `path` that the chat's open turn made. Nothing is the turn's when it can't be told.
-    sent: the files of the person. named: those the steps name. folders: the ones the person added to the chat."""
+def made(cp, path, sent=(), named=(), folders=(), opened=(), seconds: float = SECONDS) -> Made:
+    """The sheets of `path`, a file the chat's open turn wrote, that meshpool made. None of them when it can't be told.
+    sent: the files of the person. named: those the steps name. folders: the ones the person added to the chat. opened: see opened()."""
     try:
         path = Path(path)
         turn = cp._open_turn() if cp is not None else None
         if turn is None or path.suffix.lower() not in BOOKS:
             return NOTHING
         st = path.stat()
-        key = (str(cp.root), turn["n"], str(path), st.st_size, st.st_mtime_ns, *(tuple(map(str, x or ())) for x in (sent, named, folders)))
+        key = (str(cp.root), turn["n"], str(path), st.st_size, st.st_mtime_ns, *(tuple(map(str, x or ())) for x in (sent, named, folders, opened)))
         if key not in _MADE:
             while len(_MADE) >= 50:
                 _MADE.pop(next(iter(_MADE)))
-            _MADE[key] = _made(cp, turn, path, sent or (), named or (), folders or ())
+            _MADE[key] = _made(cp, turn, path, sent or (), named or (), folders or (), opened or (), time.monotonic() + seconds)
         return _MADE[key]
     except Exception as e:  # noqa: BLE001 - then every sheet counts as the person's
         swallowed(e, "xl_origin.made")
         return NOTHING
 
 
-def others(path, made_: Made) -> list:
-    """The sheets of a workbook, in its order, that aren't known as made by the turn."""
+def whose(cp, path, **chat) -> tuple[list, list, list]:
+    """The sheets of a workbook in its order: (meshpool's own, those that stood in a file from before the turn, those nobody knows of)."""
+    from meshpool_harness import checkpoints as CP
     try:
-        with zipfile.ZipFile(path) as z:
-            return [s for s in _worksheets(z) if s not in made_.sheets]
-    except Exception as e:  # noqa: BLE001 - the look itself says what is wrong with the file
-        swallowed(e, "xl_origin.others")
-        return []
+        names = list(_head(path).sheets)
+        turn, rel = cp._open_turn() if cp is not None else None, CP._rel_in_root(cp.root, path) if cp is not None else None
+        if turn is not None and rel in cp._pre_post(turn, live=True)[0]:
+            got = made(cp, path, **chat)
+            ours, theirs = got.sheets, got.theirs
+        else:                                             # the turn only looks at it
+            ours = _left(cp).get(hashlib.sha1(Path(path).read_bytes()).hexdigest(), frozenset()) if cp is not None else frozenset()
+            theirs = set(names) - ours if cp is not None else frozenset()
+        return [n for n in names if n in ours], [n for n in names if n in theirs], [n for n in names if n not in ours and n not in theirs]
+    except Exception as e:  # noqa: BLE001 - the tool itself says what is wrong with the file
+        swallowed(e, "xl_origin.whose")
+        return [], [], []
 
 
-def words_before(cp, path, sent=(), named=(), folders=()) -> set:
-    """The words with a "!" in them that stood in `path` before the turn, or, when it is new, in any workbook of the chat."""
+def words_before(cp, path, sent=(), named=(), folders=(), seconds: float = SECONDS) -> set | None:
+    """The words with a "!" in them that stood in `path` before the turn, or, when it is new, in any workbook of the chat. None: there was no
+    time to read them all, so any may be the person's."""
     from meshpool_harness import xl_keep
-    path, turn = Path(path), cp._open_turn()
+    path, turn, end = Path(path), cp._open_turn(), time.monotonic() + seconds
     was = xl_keep.before_turn(cp, path)
-    start = dt.datetime.fromtimestamp(float(turn["time"]) - 2, dt.timezone.utc)
     out: set = set()
-    for src in [was] if was else _sources(cp, turn, path, start, sent, named, folders):
-        try:
-            with zipfile.ZipFile(io.BytesIO(src) if isinstance(src, bytes) else src) as z:
-                out |= {s.strip() for s in _strings(z) if "!" in s}
-                for part in _worksheets(z).values():
-                    out |= {c[2].strip() for c in _cells_of(z, part) if "!" in c[2]} if b"inlineStr" in z.read(part) else set()
-        except Exception as e:  # noqa: BLE001 - a file that can't be read has no words here
-            swallowed(e, "xl_origin.words_before")
+    try:
+        for f in [_File(was, path.name, frozenset())] if was else _files(cp, turn, path, _start(turn), end, sent, named, folders):
+            if f.src is None:
+                return None
+            try:
+                with zipfile.ZipFile(io.BytesIO(f.src) if isinstance(f.src, bytes) else f.src) as z:
+                    out |= {s.strip() for s in _strings(z, end) if "!" in s}
+                    for part in _worksheets(z).values():
+                        _tick(end)
+                        out |= {c[2].strip() for c in _cells_of(z, part, end) if "!" in c[2]} if b"inlineStr" in z.read(part) else set()
+            except Late:
+                raise
+            except Exception as e:  # noqa: BLE001 - a file that can't be read has no words here
+                swallowed(e, "xl_origin.words_before")
+    except Late:
+        return None
     return out
 
 
-def _cells_of(z: zipfile.ZipFile, part: str) -> list:
+def _cells_of(z: zipfile.ZipFile, part: str, end: float) -> list:
     with z.open(part) as f:
-        return list(_cells(f, []))
+        return list(_cells(f, [], end))
 
 
-def _made(cp, turn: dict, path: Path, sent, named, folders) -> Made:
-    from meshpool_harness import xl_keep
-    now = _read(path)
-    start = dt.datetime.fromtimestamp(float(turn["time"]) - 2, dt.timezone.utc)           # a file keeps whole seconds
-    # openpyxl writes today's day into a file that has none, as one from the web or an old .xls that LibreOffice turned into this; its colours tell
-    fresh = now.created is not None and now.created >= start and (now.theme == "blank" or now.theme == "office" and not any(
-        Path(p).suffix.lower() in OTHER_BOOKS for p in (*sent, *_walk(Path(cp.root), OTHER_BOOKS))))
-    was = xl_keep.before_turn(cp, path)
+def _start(turn: dict) -> dt.datetime:
+    return dt.datetime.fromtimestamp(float(turn["time"]) - 2, dt.timezone.utc)           # a file keeps whole seconds
+
+
+def _unknown_place(cp, opened, files: list, given, end: float) -> bool:
+    """A step opened a workbook that is none of the chat's, or said nowhere which."""
+    if not opened:
+        return False
+    known = {f.name.casefold() for f in files} | {Path(p).name.casefold() for p in given if os.path.isfile(p)} | {p.name.casefold() for p in _walk(Path(cp.root), end, (*BOOKS, *OTHER_BOOKS))}
+    return any(Path(o).name.casefold() not in known and not (os.path.isabs(o) and os.path.isfile(o)) and not ("*" in o and not os.path.isabs(o)) for o in opened)
+
+
+def _made(cp, turn: dict, path: Path, sent, named, folders, opened, end: float) -> Made:
+    from meshpool_harness import checkpoints as CP, xl_keep
+    start, was, head = _start(turn), xl_keep.before_turn(cp, path), _head(path)
     if was is None and not xl_keep.made_this_turn(cp, path):
         return NOTHING                                                                     # it was there, and no copy of it is kept
+    try:
+        files = _files(cp, turn, path, start, end, sent, named, folders)
+        # an old .xls or .ods isn't read here: LibreOffice makes an .xlsx of it, and openpyxl writes the day of today into that
+        old_kind = head.kind == "office" and any(Path(p).suffix.lower() in OTHER_BOOKS for p in (
+            *sent, *named, *opened, *(x for f in (cp.root, *folders) for x in _walk(Path(f), end, OTHER_BOOKS))))
+        lost = _unknown_place(cp, opened, files, (*sent, *named), end)
+    except Late:
+        return NOTHING
+    fresh = was is None and head.created is not None and head.created >= start and head.kind != "" and not old_kind
+    if was is not None:
+        rel = CP._rel_in_root(cp.root, path)
+        files.insert(0, _File(was, path.name, _left(cp).get(CP._hashed(cp._pre_post(turn, live=True)[0].get(rel)), frozenset())))
     theirs, bare, lacks = set(), set(), []                  # lacks: for each file it can have been opened from, whether a sheet of it is gone
-    end, whole = time.monotonic() + SECONDS, True
-    for i, src in enumerate([*([was] if was else []), *_sources(cp, turn, path, start, sent, named, folders)]):
-        if time.monotonic() > end or src is None:
-            whole = False
-            continue
-        old = _book(src)
-        if old is None:
-            continue
-        itself = bool(was) and not i
-        by_name = {n.casefold(): n for n in old.sheets}
-        same = {n.casefold() for n in now.sheets} & set(by_name)
-        hit = {}
-        for n, cells in now.sheets.items():
-            own = by_name.get(n.casefold())
-            hit[n] = {own} if own and _copied(cells, old.sheets[own], True) else {o for o in old.sheets if o != own and _copied(cells, old.sheets[o], False)}
-        from_it = itself or any(hit.values()) and (old.created == now.created or old.created is None and old.theme == now.theme)
-        # a small sheet changed through and through is known by its name, in a workbook that has the day and the names of that file
-        from_it = from_it or not fresh and now.created is not None and old.created == now.created and len(same) == len(old.sheets)
-        if not from_it and not any(hit.values()):
-            continue
-        bare |= old.bare
-        theirs |= {n for n, o in hit.items() if o}
-        if from_it:
-            theirs |= {n for n in now.sheets if n.casefold() in same}
-            lacks.append(any(o.casefold() not in same and not any(o in h for h in hit.values()) for o in old.sheets))
-    if not lacks and not fresh:
-        return NOTHING                                                                     # opened from a file nobody here knows
-    missing = lacks[0] if was else bool(lacks) and all(lacks)
+    now, whole = None, True
+    try:
+        for i, f in enumerate(files):
+            _tick(end)
+            old = _head_of(f.src) if f.src is not None else None
+            if old is None:
+                whole = whole and f.src is not None
+                continue
+            itself = was is not None and not i
+            could = itself or old.created == head.created or old.created is None and old.kind == head.kind       # opened from it
+            by_name = {n.casefold(): n for n in old.sheets}
+            same = {n.casefold() for n in head.sheets} & set(by_name)
+            if set(old.sheets) <= f.own:
+                lacks += [False] if could and same else []
+                continue
+            if not could and not old.looks & head.looks and not any(a & b for a in head.sheets.values() for b in old.sheets.values()):
+                continue                                                                   # nothing in here looks like anything in there
+            now = now or _read(path, end)
+            cells = _kept(_BOOKS, 200, f.src, lambda src: _read(src, end))
+            if cells is None:
+                whole = False
+                continue
+            hit = {}
+            for n in now:
+                _tick(end)
+                own = by_name.get(n.casefold())
+                hit[n] = {own} if own and _copied(now[n], cells[own], True) else {o for o in cells if o != own and _copied(now[n], cells[o], False)}
+                if not could and not old.looks & head.looks:
+                    hit[n] = {o for o in hit[n] if head.sheets[n] & old.sheets[o]}
+            from_it = itself or could and any(hit.values())
+            # a small sheet changed through and through is known by its name, in a workbook that has the day and the names of that file
+            from_it = from_it or not fresh and head.created is not None and old.created == head.created and len(same) == len(old.sheets)
+            taken = {n for n, o in hit.items() if o - f.own} | ({n for n in now if n.casefold() in same and by_name[n.casefold()] not in f.own} if from_it else set())
+            theirs |= taken
+            bare |= old.bare if taken else set()
+            if from_it:
+                lacks.append(any(o.casefold() not in same and o not in f.own and not any(o in h for h in hit.values()) for o in old.sheets))
+    except Late:
+        whole = False
+    known = frozenset(theirs)
+    if not lacks and (lost or not fresh):
+        return Made(frozenset(), None, known)                                              # opened from a file nobody here knows
+    missing = lacks[0] if was is not None else bool(lacks) and all(lacks)
     if missing or not whole:
-        return Made(frozenset(), frozenset(bare) if lacks and whole else None)
-    return Made(frozenset(now.sheets) - theirs, frozenset(bare))
+        return Made(frozenset(), frozenset(bare) if lacks and whole else None, known)
+    return Made(frozenset(head.sheets) - theirs, frozenset(bare), known)

@@ -319,7 +319,7 @@ def mend(path, made=None) -> bool:
             if gaps and made is not None:
                 from meshpool_harness import xl_origin
                 with zipfile.ZipFile(path) as z:
-                    keep = {fonts[i] for i in xl_origin.keep_fonts(z, *made()) if i < len(fonts)}
+                    keep = {fonts[i] for i in xl_origin.keep_fonts(z, *made()[:2]) if i < len(fonts)}
                 gaps = [(f, el) for f, el in gaps if f not in keep]
             for f, el in gaps:
                 f.append(copy.deepcopy(el))

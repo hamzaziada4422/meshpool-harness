@@ -3497,15 +3497,18 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
         for f in files[:6]:
             if f.name.startswith("~$"):
                 continue
+            mine = xl_origin.made(cp, f, **(chat or {}))
             with (cp.own_write(f) if cp is not None else contextlib.nullcontext()):
-                if xl_keep.made_this_turn(cp, f) and (mine := xl_origin.made(cp, f, **(chat or {}))).sheets:
+                if xl_keep.made_this_turn(cp, f) and mine.sheets:
                     try:
                         from meshpool_harness import xl_charts
                         xl_charts.free_charts(f, mine.sheets)
-                        xl_charts.print_one_page_wide(f, *mine)
+                        xl_charts.print_one_page_wide(f, mine.sheets, mine.bare)
                     except Exception as _swx:  # noqa: BLE001 - the workbook stays as it was written
                         swallowed(_swx, "agent.core.free_charts")
                 n += xl_values.fill(f, before=xl_keep.before_turn(cp, f), notes=notes)
+            if cp is not None:                        # so that a later turn knows its own sheets again
+                xl_origin.remember(cp, f, mine.sheets)
             if xl_values.missing_after_fill(f):       # still blank: said under the reply, never left out
                 try:
                     from meshpool_harness import checks as _CK
@@ -6627,11 +6630,20 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             return False
 
     def _sheets_made(self, path):
-        """The sheets of a workbook that this turn made (xl_origin.Made); the others stood in a file of the person."""
+        """The sheets of a workbook that this chat made (xl_origin.Made)."""
+        from meshpool_harness import xl_origin
+        return xl_origin.made(getattr(self, "checkpoint", None), path, **xl_origin.of_agent(self))
+
+    def _whose_sheets(self, name: str, path: str) -> dict:
+        """What the tools that draw a workbook or write in one need to know of its sheets (xl_origin.whose)."""
         from meshpool_harness import xl_keep, xl_origin
-        cp = getattr(self, "checkpoint", None)
-        made = xl_origin.made(cp, path, **xl_origin.of_agent(self))
-        return made, xl_keep.made_this_turn(cp, path)
+        cp, p = getattr(self, "checkpoint", None), Path(self.root) / os.path.expanduser(path)
+        if not p.is_file():
+            return {}
+        ours, theirs, unknown = xl_origin.whose(cp, p, **xl_origin.of_agent(self))
+        if name.endswith("write_cells"):
+            return {"_ours": ours}
+        return {"_made": ours if xl_keep.made_this_turn(cp, p) else [], "_theirs": theirs, "_unknown": unknown}      # tidied at the end: shown so
 
     def _said_words(self) -> str:
         """The person's messages, the latest first, with the lines that name their files."""
@@ -6660,7 +6672,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
                                                   own=getattr(getattr(self, "checkpoint", None), "own_write", None),
                                                   was=getattr(getattr(self, "checkpoint", None), "was", None),
-                                                  made=lambda p: self._sheets_made(p)[0],
+                                                  made=self._sheets_made,
                                                   read=lambda system, user, room: self._aux_complete(      # the slides against each other
                                                       system, user, getattr(self, "_turn_usage", None) or {"in": 0, "cached": 0, "out": 0, "calls": 0},
                                                       max_tokens=room, source="slides", limit=READ_SECONDS),
@@ -10722,11 +10734,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     sent = attached(self.messages) if name.endswith(("check_deck", "check_workbook")) else []
                     if sent:
                         args = {**args, "_sent": [str(f) for f in sent]}
-                if name.endswith("view_output") and str(args.get("path") or "").lower().endswith(".xlsx"):
-                    from meshpool_harness import xl_origin
-                    made, new = self._sheets_made(Path(self.root) / os.path.expanduser(str(args["path"])))
-                    args = {**args, "_made": sorted(made.sheets) if new else [],        # those that are tidied at the end are shown so
-                            "_theirs": xl_origin.others(Path(self.root) / os.path.expanduser(str(args["path"])), made)}
+                if name.endswith(("view_output", "write_cells")) and str(args.get("path") or "").lower().endswith((".xlsx", ".xlsm")):
+                    args = {**args, **self._whose_sheets(name, str(args["path"]))}
                 with self._page_gate(name) as gate:
                     out, err = self._wait(self.mcp.call, name, {**args, "_gate": gate} if gate else args,
                                           on_stop=getattr(self.mcp, "abort_calls", None))

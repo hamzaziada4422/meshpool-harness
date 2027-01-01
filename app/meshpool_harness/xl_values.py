@@ -446,7 +446,7 @@ def link_text_refs(path, stood=None) -> list[str]:
     """Turn every reference typed as text ('Valuation!$B$58' in a Cover answer cell, 0.0.35 live DCF) into the formula
     it should be, so the cell shows its number; fill() then stores the value. The rest of the file stays byte for byte.
     stood() gives the words that stood in the person's files before the turn (xl_origin.words_before): a reference among them is the
-    person's own text and stays.
+    person's own text and stays. None: that isn't known, so nothing is turned.
     Returns the cells changed ("Cover!B14"); [] when none or when it could not be done (the file is left as it was)."""
     from openpyxl.utils.cell import coordinate_to_tuple
 
@@ -476,6 +476,8 @@ def link_text_refs(path, stood=None) -> list[str]:
                 hits = {at[k]: f for k, f in XC.text_ref_cells({k: held[ref] for k, ref in at.items()}, names).items()}
                 if hits and stood is not None:
                     theirs = stood() if theirs is None else theirs
+                    if theirs is None:
+                        return []
                     hits = {ref: f for ref, f in hits.items() if str(held[ref]).strip() not in theirs}
 
                 def sub(m, hits=hits):
