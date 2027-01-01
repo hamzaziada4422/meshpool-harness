@@ -769,6 +769,7 @@ _ODD = [(re.compile(rx), said) for rx, *said in (
     (r"link to|other file|another file|external|other workbook", "the figure comes from another workbook, so it may be missing on another computer",
      "الرقم مأخوذ من ملف آخر، وقد لا يظهر على جهاز آخر", "le chiffre vient d'un autre classeur, il peut donc manquer sur un autre ordinateur"),
     (r"stale|stored", "the value saved in the file is not what the formula gives now", "القيمة المحفوظة في الملف ليست ما تعطيه المعادلة الآن", "la valeur enregistrée n'est pas celle que la formule donne maintenant"),
+    (r"text_reference|stands as text", "it holds the name of a cell as text", "فيها اسم خلية مكتوب كنص", "elle contient le nom d'une cellule sous forme de texte"),
     (r"text", "a number is kept as text", "رقم محفوظ كنص", "un nombre est enregistré comme du texte"),
     (r"date", "the day and the month look swapped", "يبدو أن اليوم والشهر متبادلان", "le jour et le mois semblent inversés"),
     (r"(?<!irr_)average", "an average balance stands where the closing one is expected, or the reverse", "رصيد متوسط مكان رصيد نهاية المدة، أو العكس", "un solde moyen remplace le solde de clôture, ou l'inverse"),

@@ -3542,6 +3542,7 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
                         xl_charts.print_one_page_wide(f)
                     except Exception as _swx:  # noqa: BLE001 - the workbook stays as it was written
                         swallowed(_swx, "agent.core.free_charts")
+                xl_keep.link_ours(cp, f)
                 n += xl_values.fill(f, before=xl_keep.before_turn(cp, f), notes=notes)
             if xl_values.missing_after_fill(f):       # still blank: said under the reply, never left out
                 try:

@@ -565,6 +565,14 @@ def _not_ours(p: Path, found: list, old: bytes | None, request: str, looked: dic
     a, b = _earlier(p, old, looked, raw_cells), raw_cells(p)
     built = any(str(a.get(k, "")).startswith("=") or str(b.get(k, "")).startswith("=") or (k in a) != (k in b) and not isinstance(a.get(k, b.get(k)), str)
                 for k in a.keys() | b.keys() if a.get(k) != b.get(k))           # a formula or a line of figures came, went or changed
+    for f in [f for f in found if f["rule"] == "text_reference"]:                  # a column of them may be partly theirs and partly new: two findings
+        from engines.sheets.audit import as_text
+        parts = [[c for c in f["cells"] if (a.get(_cell(c)) == b.get(_cell(c))) is same] for same in (True, False)]
+        if all(parts):
+            found.remove(f)
+            for cells in parts:
+                said = as_text(len(cells), b.get(_cell(cells[0])))
+                found.append({**f, "where": cells[0], "cells": cells, "said": said, "message": f"{f['message'].partition(': ')[0] if cells[0] == f['where'] else cells[0]}: {said}. {f['why']}. {f['should']}."})
     for f in found:
         k = _cell(f["where"])
         same = a.get(k) == b.get(k)

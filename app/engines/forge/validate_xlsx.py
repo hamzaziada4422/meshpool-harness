@@ -763,7 +763,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             sh = XC.quote_sheet(g["sheet"])
             ex = "; ".join(f"{sh}!{c}: {d}: {x}" for c, d, x in g["examples"])
             failures.append(F("X5", f"formula_{g['kind']}", f"{sh}!{XC.cell_list(g['cells'], 16)} ({len(g['cells'])} "
-                              f"formula(s)): {XC.KIND_WORDS.get(g['kind'], g['kind'])}. {ex}. Fix it where the formula "
+                              f"formula{'s' if len(g['cells']) > 1 else ''}): {XC.KIND_WORDS.get(g['kind'], g['kind'])}. {ex}. Fix it where the formula "
                               "is written; the cells listed together share the cause.", sheet=g["sheet"],
                               cell=g["cells"][0], measured=len(g["cells"])))
             failures[-1]["cells"] = g["cells"]

@@ -371,10 +371,12 @@ class _Audit:
                     continue
                 self.say("balance", "balance sheet that doesn't balance", cells, f"assets and what stands against them are {show(abs(m))} apart" if (m := f.get("measured")) else "assets are not equal to what stands against them", "The two sides of a balance sheet are equal",
                          "Find the line that is missing on one side; it is no figure to type in", unknown="which line is off isn't known, so the effect isn't known either")
+            elif check == "formula_text_reference":
+                self.as_text(cells, "fault", "Make it a formula that reads that cell", "no figure stands there, so the effect isn't known")
             else:
                 said, _, rest = f["message"].partition(". ")
                 self.say(rule.lower(), {"X4": "total that doesn't tie", "X12": "check that says something else than its rows"}.get(rule, "formula that can't be read"),
-                         cells, re.sub(r"^\S+![A-Z]+\d+:?\s*", "", said), rest.strip(". ") or "Its own figures say otherwise", "Correct the formula" if rule != "X4" else "Correct the figures until they tie", unknown="which figure is off isn't known, so the effect isn't known either")
+                         cells, _PLACES.sub("", said), rest.strip(". ") or "Its own figures say otherwise", "Correct the formula" if rule != "X4" else "Correct the figures until they tie", unknown="which figure is off isn't known, so the effect isn't known either")
         self.circles(circles)
         self.failing(fails, named)
         self.typed_results(typed, named)
@@ -507,9 +509,11 @@ class _Audit:
         unsure: dict = {}
         XC.text_refs(self.seen.wb, unsure)
         for sh, at in unsure.items():
-            first = self.seen.wb[sh].cell(*at[0]).value
-            self.say("text_reference", "reference that stands as text", [(sh, r, c) for r, c in at], f"{'it holds' if len(at) == 1 else f'it and {len(at) - 1} more hold'} the name of a cell as text, '{first}'", "The reader sees those words and no figure",
-                     "Is it a list of cells, or do the figures belong there?", "question", unknown="a question, so nothing was changed")
+            self.as_text([(sh, r, c) for r, c in at], "question", "Is it a list of cells, or do the figures belong there?", "a question, so nothing was changed")
+
+    def as_text(self, cells: list, level: str, should: str, unknown: str) -> None:
+        sh, r, c = cells[0]
+        self.say("text_reference", "reference that stands as text", cells, as_text(len(cells), self.seen.wb[sh].cell(r, c).value), "The reader sees those words and no figure", should, level, unknown=unknown)
 
     def plugs(self) -> None:
         if self.none:
@@ -638,6 +642,12 @@ def _only_asks(f: dict) -> None:
     f.update(fix=None, effect=None, effect_why="")
 
 
+def as_text(n: int, first) -> str:
+    return f"{'it holds' if n == 1 else f'it and {n - 1} more hold'} the name of a cell as text, '{str(first).strip()}'"
+
+
+# the cells a rule names first: 'My plan'!B4:B5, D7 (3 formulas):
+_PLACES = re.compile(r"^(?:'(?:[^']|'')+'|[^\s!]+)![A-Z]+\d+(?::[A-Z]+\d+)?(?:, [A-Z]+\d+(?::[A-Z]+\d+)?)*(?: and \d+ more cell\(s\))?(?: \(\d+ formulas?\))?:?\s*")
 _PARTS = {"errors": "error values", "rules": "circles, balances and checks", "plugs": "lines typed to make a total fit", "cells_as_text": "references that stand as text", "whole_shares": "percentages behind an error", "proved": "what makes a check fail", "follow": "what follows from what"}
 
 
