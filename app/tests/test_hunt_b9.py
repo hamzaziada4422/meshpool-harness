@@ -9,6 +9,11 @@ from meshpool_harness.agent import office_mcp_server as S
 
 ONE = [["Item", "EUR"], ["Bread", 10], ["Milk", 20], ["Eggs", 30], ["Total", "=SUM(B2:B4)"]]
 TWO = [["Item", "EUR"], ["Food", None], ["Bread", 10], ["Milk", 20], ["Eggs", 30], ["Transport", None], ["Bus", 5], ["Fuel", 7]]
+TAXED = [*ONE[:4], ["Subtotal", "=SUM(B2:B4)"], ["VAT", "=B5*0.2"], ["Total", "=B5+B6"]]
+INVOICE = [*ONE[:4], ["Subtotal", "=SUM(B2:B4)"], [None, None], ["VAT 20%", 12], [None, None], ["Total due", "=B5+B7"], [None, None], ["Thank you", None],
+           ["Pay within 30 days", None]]
+NOTED = [*ONE[:4], [None, None], ["Prices from January", None]]
+PHONES = [*ONE, [None, None], ["Person", "Phone"], ["Ann", "030 1"], ["Bob", "030 2"]]
 ARABIC = [["البند", "المبلغ"], ["خبز", 10], ["حليب", 20], ["المجموع", "=SUM(B2:B3)"]]
 
 
@@ -29,7 +34,7 @@ def line(name, **more):
     return {"op": "add_row", "sheet": "S", "values": [name, 9], **more}
 
 
-@pytest.mark.parametrize("rows,after", [(TWO, 5), (ONE, 2), (ONE, 0), (ONE, -1), (ARABIC, 2)])
+@pytest.mark.parametrize("rows,after", [(TWO, 5), (ONE, 2), (ONE, 0), (ONE, -1), (ARABIC, 2), (TAXED, 3), (PHONES, 7), (PHONES, 8), ([*NOTED, ["Ann", "x"]], 6)])
 def test_a_line_wanted_after_another_row_is_not_put_elsewhere_without_a_word(shared, rows, after):  # noqa: F811
     """"Butter" after the last line of Food stood under Transport, and the reply said "row 9 added to S"."""
     first = {"op": "set_cell", "sheet": "S", "cell": "B3", "value": 11}
@@ -45,12 +50,15 @@ def test_the_way_the_refusal_names_works(shared):  # noqa: F811
 
 
 @pytest.mark.parametrize("rows,after", [
+    *[(rows, [a]) for rows in (TAXED, INVOICE, NOTED) for a in range(4, len(rows) + 3)], (TAXED, [7, 8, 9]), (TAXED, [7, 7]), (PHONES, [5]), (PHONES, [10]),
     (ONE, [4]), (ONE, ["4"]), (ONE, [None]), (ONE, [5]), (ONE, [900000]), (ONE, [4, 5, 6]), (ONE, [4, 4, 4]), (ONE[:4], [4, 5]), (ONE[:4], [30]),
     (ONE[:4] + [[None, None]] + ONE[4:], [4]), (ARABIC, [3]), (TWO, [8])])
 def test_after_the_last_line_of_the_list_goes_on_as_before(shared, rows, after):  # noqa: F811
     _, bad, names, total = edit(shared, rows, *[line(f"new {i}", after=a) for i, a in enumerate(after)])
-    last = max(i for i, r in enumerate(rows) if r[0] and not str(r[1]).startswith("=")) + 1
+    last = 4 if rows in (TAXED, INVOICE, NOTED, PHONES) else max(i for i, r in enumerate(rows) if r[0] and not str(r[1]).startswith("=")) + 1
     assert not bad and names[last:last + len(after)] == [f"new {i}" for i in range(len(after))]
+    if rows is TAXED:
+        total = openpyxl.load_workbook(shared / "b.xlsx")["S"].cell(5 + len(after), 2).value
     assert not str(rows[-1][1]).startswith("=") or total == f"=SUM(B2:B{last + len(after)})"
 
 

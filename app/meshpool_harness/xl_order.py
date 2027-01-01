@@ -55,15 +55,29 @@ class Rows:
         self.plans.pop(id(ws), None)
         self.seen.pop(id(ws), None)
 
-    def _elsewhere(self, ws, after: int, past: bool) -> str:
+    def _closes(self, ws, rows: dict, full: list, cols) -> bool:
+        """The filled rows are only what closes the list over them: its totals, tax and the like, and notes with nothing but notes
+        under them. A heading, or a line of the next list, is not."""
+        new, total = self.places.view(ws).new, False
+        for i, r in enumerate(full):
+            if XE._is_total(ws, r, rows[r]):
+                total = True
+            elif len(rows[r]) == 1:                       # a note: from here on there is nothing else
+                return not any(len(rows[n]) > 1 or _figure(*rows[n].values()) for n in full[i:]) and not any(
+                    sum(1 for x in cols if (c := ws._cells.get((n, x))) and not _blank(c.value)) > 1 for n in range(full[-1] + 1, ws.max_row + 1) if n not in new)
+            elif not (total and any(_figure(v) for v in rows[r].values()) and XE._under_total(ws, r, rows[r])):
+                return False
+        return True
+
+    def _elsewhere(self, ws, after: int) -> str:
         """Why the line just added is not where the step's `after` wants it, or "". It goes into its list, above the total,
-        whatever `after` says, so that must be a row it stands under anyway, or the list's total. past: under everything."""
+        whatever `after` says, so that must be a row it stands under anyway, or one that closes the list."""
         view, at, cols = self.places.view(ws), self.at, range(1, ws.max_column + 1)
-        for a in {after, view.row(after)} if after in view.new else {max(0, after) and (ws.max_row if past else view.row(after))}:
+        for a in {after, view.row(after)} if after in view.new else {max(0, after) and view.row(after)}:
             rows = {r: {x: c.value for x in cols if (c := ws._cells.get((r, x))) and not _blank(c.value)} for r in range(min(a, at) + 1, max(a + 1, at))
                     if a in view.new or r not in view.new}
             full = [r for r in rows if rows[r]]
-            if not full or a > at and len(full) == 1 and XE._is_total(ws, full[0], rows[full[0]]):
+            if not full or a > at and self._closes(ws, rows, full, cols):
                 return ""
         row, there = max(0, after) + 1, f"under row {after}" if after > 0 else "at the top"
         return (f"add_row puts a line at the end of its list, above the total, so this one would have gone to row {at} of {ws.title}, not {there}. If the end of the list is right, "
@@ -76,7 +90,7 @@ class Rows:
         view = self.places.view(ws) if any(ws is w for w in self.held) else self.places.views.get(id(ws))
         past = bool(after is not None and view and after > len(view.rows))
         text = self._put(wb, ws, step)
-        self.astray = self._elsewhere(ws, after, past) if text and after is not None else ""
+        self.astray = self._elsewhere(ws, after) if text and after is not None and not past else ""       # past everything: the end
         return text
 
     def _put(self, wb, ws, step: dict) -> str:
