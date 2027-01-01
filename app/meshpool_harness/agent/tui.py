@@ -1816,10 +1816,10 @@ class Session(SharedCommands, GitCommands):
             box = self.agent._sandboxed()
             says["ask"] = "Files in this folder are written without asking. " + (
                 "Commands run in the sandbox without asking; risky steps are asked first." if box else
-                "Commands are asked the first time, risky steps every time.")
+                "Commands are asked until you allow them for this session, risky steps every time.")
             says["edits"] = "File edits in this folder and local commits are allowed; " + (
                 "commands run in the sandbox without asking, and risky steps are asked first." if box else
-                "commands are still asked the first time, risky steps every time.")
+                "commands are still asked until you allow them for this session, risky steps every time.")
         t.p(st.dim("  " + says[mode]
                    + (" Your organization does not allow more." if mode != want else "")))
 

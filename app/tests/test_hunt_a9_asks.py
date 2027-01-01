@@ -28,13 +28,27 @@ def test_the_notice_says_what_is_asked_without_a_sandbox(tmp_path, monkeypatch, 
     assert len(asked) == 3
 
 
+@pytest.mark.parametrize("mode", ["ask", "edits"])
+def test_a_yes_for_one_command_is_no_yes_for_the_next_and_the_notice_says_so(tmp_path, monkeypatch, mode):
+    """"Asks the first time it wants to run commands here" was untrue for a person who answers "Allow just this": five cards for five."""
+    core._NOTICED.clear()
+    a, asked, said = _agent(tmp_path / "proj", monkeypatch, "linux", ("yes", ""))
+    a.mode = mode
+    for c in ("npm run build", "npm run lint", "mkdir x"):
+        assert a._permit("bash", {"command": c})[0]
+    assert len(asked) == 3
+    notice = next(e for e in said if e.get("type") == "status")
+    assert "until you allow ordinary steps for this chat" in notice["text"] and "until you allow them for the chat" in notice["detail"]
+    assert "first time" not in notice["text"] and "asks once" not in notice["detail"]
+
+
 @pytest.mark.parametrize("mode, box, auto, has, hasnt", [
-    ("ask", False, "1", "Files in this folder are written without asking. Commands are asked the first time", "Edits and commands are asked"),
-    ("ask", True, "1", "Commands run in the sandbox without asking", "the first time"),
+    ("ask", False, "1", "Files in this folder are written without asking. Commands are asked until you allow them for this session", "Edits and commands are asked"),
+    ("ask", True, "1", "Commands run in the sandbox without asking", "until you allow"),
     ("ask", False, "0", "Edits and commands are asked first.", "without asking"),
-    ("edits", False, "1", "commands are still asked the first time", "sandbox"),
+    ("edits", False, "1", "commands are still asked until you allow them", "sandbox"),
     ("edits", True, "1", "commands run in the sandbox without asking", "still asked"),
-    ("edits", False, "0", "File edits are allowed; commands are still asked.", "first time")])
+    ("edits", False, "0", "File edits are allowed; commands are still asked.", "until you")])
 def test_auto_in_the_terminal_says_it_as_it_is(tmp_path, monkeypatch, mode, box, auto, has, hasnt):
     from meshpool_harness.agent import tui
     a, _, _ = _agent(tmp_path / "proj", monkeypatch, "darwin" if box else "linux")
