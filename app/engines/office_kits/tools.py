@@ -18,6 +18,7 @@ import re
 import os
 import shutil
 import subprocess
+import threading
 import time
 import sys
 import tempfile
@@ -157,6 +158,17 @@ def _out_path(src: str, output: str | None, suffix: str, ext: str = "") -> str:
         raise ValueError(f"{o.name} is the input file; pass a different name in `output`. The original is never changed.")
     o.parent.mkdir(parents=True, exist_ok=True)
     return str(_free(o, bool(output), s))
+
+
+_PUT = threading.Lock()
+
+
+def _put(made, name) -> str:
+    """The finished file under the name that name() finds free, looked for and taken in one go: two calls at the same moment get two files."""
+    with _PUT:
+        out = name()
+        shutil.copyfile(made, out)
+    return out
 
 
 def _named(src: str, output: str | None, suffix: str, ext: str = "") -> Path:
@@ -613,7 +625,8 @@ def excel_cases(path: str, cases: list, result: str | None = None, output: str |
         return e, True
     try:
         wanted = _named(path, output, "cases", Path(path).suffix)
-        out = _again(path, wanted) or _out_path(path, output, "cases", Path(path).suffix)
+        name = lambda: _again(path, wanted) or _out_path(path, output, "cases", Path(path).suffix)  # noqa: E731
+        name()                                                          # a name that can't be is said at once
     except ValueError as e:
         return str(e), True
     from meshpool_harness.agent.mcp_stdio import stop_check
@@ -624,7 +637,7 @@ def excel_cases(path: str, cases: list, result: str | None = None, output: str |
             said = _recalc(made)
             if stop_check()():
                 return STOPPED, True
-            shutil.copy(made, out)
+            out = _put(made, name)
             _keep_made(path, wanted, out)
             t += f"\nWritten to {out}. {Path(path).name} itself was not changed.{_stays(out)}" + ("" if not said.startswith("recalc failed") else f" The copy holds no figures until Excel opens it: {said}")
             t += _lost(path, out)
@@ -660,8 +673,7 @@ def excel_template(path: str, values: dict | None = None, sources: dict | None =
             got = F.write(path, values, str(made), sources=sources)
             if not got["placed"]:
                 return "No value found its cell, so nothing was saved.\n" + F.told(got).partition("\n")[2], True
-            out = _out_path(path, output, "filled", made.suffix)
-            shutil.copyfile(made, out)
+            out = _put(made, lambda: _out_path(path, output, "filled", made.suffix))
     except ValueError as e:
         return str(e), True
     return f"Saved: {out}{_stays(out)}\n{F.told(got)}", False

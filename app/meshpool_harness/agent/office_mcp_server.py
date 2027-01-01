@@ -2433,7 +2433,10 @@ def _into_theirs_now(path: str, into: str, at: int = 0, map: dict | None = None,
         fins = [fin, *(getattr(fin, "older_reports", None) or [])]
     dest = _dest(filename, f"{q.stem} filled{q.suffix}", {".xltx": ".xlsx", ".xltm": ".xlsm"}.get(q.suffix.lower(), q.suffix), subject=company)
     try:
-        got = NR.bring_in(fins, str(q), str(dest), map)
+        with _saving(dest) as dest:
+            got = NR.bring_in(fins, str(q), str(dest), map)
+        if not dest.stat().st_size:                         # its name was taken, and nothing was saved
+            dest.unlink()
     except ValueError as e:                             # a file that can't be filled: one sentence for the user
         return str(e), True
     except Exception as e:  # noqa: BLE001
