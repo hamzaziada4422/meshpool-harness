@@ -7966,6 +7966,27 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                 "usage": getattr(self, "_last_usage", None)})
         return reply, flag
 
+    def _add_step_effort(self, body: dict, base: str) -> None:
+        from types import SimpleNamespace
+        from meshpool_harness import providers as PV
+        from meshpool_harness.agent.compaction import _least_effort
+        from meshpool_harness.core import modelcaps as MC
+        from meshpool_harness.profiles import for_model
+        if isinstance(body.get("reasoning_effort"), MC.StepEffort):
+            body.pop("reasoning_effort")
+        if PV.wire_for(base) != "openai":
+            return
+        if ("reasoning_effort" in body or (self.effort or "").strip() or getattr(self, "_less_think", False)
+                or os.environ.get("MH_REASONING_EFFORT", "").strip() or not MC.step_effort(self.messages, "low")):
+            return
+        prof = for_model(self._body_model, os.environ.get("MH_PROFILE"))
+        caps = MC.resolve(base, body["model"], prof)
+        if (str(prof.get("reasoning_effort") or "").strip() or caps.step_effort_refused
+                or "reasoning_effort" in {*caps.refused, *MC.refused(base, body["model"])}):
+            return
+        if _least_effort(SimpleNamespace(base_url=base), body["model"]):
+            body["reasoning_effort"] = MC.StepEffort("low")
+
     def _chat_call_raw(self, turn: dict) -> tuple[dict, bool]:
         body = self._body()
         # The model's provider decides where the call goes (providers.py): the key endpoint in settings or the
@@ -7980,6 +8001,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             raise RuntimeError(f"No API key. Add MESHPOOL_API_KEY to {C.config_path()} or open Settings in the app.")
         if wire != "chatgpt" and PV.key_problem(key):
             raise RuntimeError(PV.key_problem(key))
+        step_effort = os.environ.get("MH_STEP_EFFORT", "0") == "1"  # Ask for low effort on routine tool steps after the main work is written.
         stream = wire == "chat" and os.environ.get("MH_STREAM", "1") != "0"
         self.emit({"type": "model_start"})
         resp, streamed, cleaned, shrunk, last = None, False, False, False, None
@@ -8048,6 +8070,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     if h.is_down() and not self._await_endpoint(h, base, key, body["model"]):
                         why = getattr(h, "last_why", "")         # what its last probe said (DNS, refused ...)
                         raise _EndpointDown("HTTP 0: the model endpoint did not come back" + (f" ({why})" if why else ""))
+                    if step_effort and ("step_effort", base, body["model"]) not in fixed:
+                        self._add_step_effort(body, base)
                     slot = h.acquire(self._check_stop, self.emit)
                     sent = True
                     resp, streamed = self._post_slotted(h, slot, base, key, body, stream)
@@ -8081,6 +8105,12 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 if sent:                                   # QA report: a failed request still counts as a call
                     usage.record_failed(body["model"], base=base, source=self._src(), task=task, reservation=res,
                                         why=usage.failed_why(e))
+                if step_effort:
+                    from meshpool_harness.core import modelcaps as MC
+                    if MC.drop_step_effort(body, msg, base, body["model"]):
+                        fixed.add(("step_effort", base, body["model"]))
+                        attempt -= 1
+                        continue
                 if isinstance(e, _EndpointDown):           # it already waited the whole recovery time
                     raise
                 if type(e).__name__ == "UsageLimit":
