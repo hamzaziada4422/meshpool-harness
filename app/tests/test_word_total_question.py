@@ -83,6 +83,67 @@ def test_the_same_in_a_workbook(tmp_path):
     assert any("904.4" in x for x in said) and not any("1,664" in x for x in said), said
 
 
+def book(*rows):
+    """[(name of the total, the total, what its lines add up to)] of a workbook with these rows."""
+    from openpyxl import Workbook
+
+    from engines.sheets.typed_totals import unexplained
+    wb = Workbook()
+    for r in rows:
+        wb.active.append(r)
+    return [x[2:] for found in unexplained(wb).values() for x in found]
+
+
+NORTH, SOUTH, RIGHT, WRONG = ("North", 100, 110, 120), ("South", 80, 85, 90), ("Total", 180, 195, 210), ("Total", 180, 225, 210)
+HEADS = {"months": [("USD", 2026, 2027, 2028), ("Months", 12, 12, 12)], "days": [("USD", 2026, 2027, 2028), ("Days", 365, 365, 366)],
+         "two rows": [("USD", "FY26", "FY27", "FY28"), ("Days", 365, 365, 366), ("Shops", 4, 4, 5)], "years out of order": [("USD", 2026, 2028, 2027)],
+         "numbered": [("USD", 2026, 2027, 2028), (None, 1, 2, 3)], "shops": [("Store", 101, 102, 105)], "accounts": [("Account no.", 4000, 4100, 4200)],
+         "weeks": [("Week", 10, 20, 30)], "shops under towns": [("USD", "Leeds", "York", "Bath"), ("Store", 101, 102, 105)],
+         "Arabic": [("البند", 2026, 2027, 2028), ("أشهر", 12, 12, 12)]}
+
+
+@pytest.mark.parametrize("heads", HEADS.values(), ids=HEADS)
+def test_a_heading_in_whole_numbers_is_no_line(heads):
+    """Months 12 12 12 under the years was added to the lines, so that three right totals were asked about."""
+    assert book(*heads, NORTH, SOUTH, RIGHT) == []
+    perhaps = {"Shops": 4, "Store": 102, "Account no.": 4100}.get(heads[-1][0], 0)      # by the name alone these may be lines too: they stay in the sum that is told
+    assert book(*heads, NORTH, SOUTH, WRONG) == [("Total", 225, 195 + perhaps)]
+
+
+@pytest.mark.parametrize("first,total,adds", [(("Rent", 1200), 180, 1380), (("Rent", 2026), 2500, 2206), (("Stores", 120), 180, 300), (("Account fees", 120), 180, 300)])
+def test_a_first_line_with_a_like_name_or_figure_stays_a_line(first, total, adds):
+    assert book(("Item", "Amount"), first, NORTH[:2], SOUTH[:2], ("Total", total)) == [("Total", total, adds)]
+
+
+def test_small_counts_that_follow_each_other_stay_lines():
+    assert book(("Item", "May", "June"), ("Chairs", 1, 5), ("Tables", 2, 3), ("Lamps", 3, 4), ("Desks", 30, 50), ("Total", 90, 62)) == [("Total", 90, 36)]
+
+
+@pytest.mark.parametrize("rows,adds", [
+    ([("Ticket", "Sold"), ("Day", 420), ("Week", 130), ("Month", 60), ("Year", 25), ("Total", 672)], 635),
+    ([("Channel", "May", "June"), ("Store", 5200, 5350), ("Online", 3100, 3420), ("Phone", 400, 380), ("Total", 8700, 6405)], 9150),
+    ([("EUR", "May", "June"), ("Sales",), ("Store", 5200, 5350), ("Online", 3100, 3420), ("Phone", 400, 380), ("Total", 8700, 9187)], 9150),
+    ([("Shift", "Plan", "Actual"), ("Days", 30, 42), ("Nights", 25, 27), ("Weekends", 40, 52), ("Total", 95, 158)], 121),
+    ([("Shift", "Hours"), ("Days", 120), ("Nights", 80), ("Weekends", 40), ("Total", 277)], 240),
+    ([("Channel", "May", "June"), ("Store", 5200, 5350), ("Online", 3100, 3420), ("Phone", 400, 380), ("Total", 8700, 9187)], 9150),
+    ([("Cost", "Plan", "Actual"), ("Site", 15000, 15800), ("Materials", 42000, 43100), ("Labour", 38000, 39900), ("Total", 95000, 98837)], 98800)])
+def test_a_first_line_called_like_a_heading_is_in_the_sum_that_is_told(rows, adds):
+    assert [x[2] for x in book(*rows)] == [adds]
+
+
+@pytest.mark.parametrize("rows", [
+    [("EUR", 2026, 2027), ("Months", 12, 12), ("Store", 5201, 5351), ("Phone", 401, 381), ("Events", 903, 870), ("Total", 6505, 6602)],
+    [("Shift", 2026, 2027), ("Months", 12, 12), ("Days", 120, 131), ("Nights", 80, 77), ("Total", 200, 208)]])
+def test_a_line_called_like_a_heading_behind_a_heading(rows):
+    assert book(*rows) == []
+
+
+@pytest.mark.parametrize("total,asked", [("180", False), ("225", True)])
+def test_a_row_of_months_in_a_word_table_is_no_line(total, asked, tmp_path):
+    got = about(checked(tmp_path, ("USD", "FY26"), ("Months", "12"), ("North", "100"), ("South", "80"), ("Total", total)))
+    assert len(got) == asked and all("add up to 180" in x["message"] for x in got)
+
+
 def test_small_lines_that_happen_to_add_up_stay_lines(tmp_path):
     (q,) = about(checked(tmp_path, ("Item", "Pieces"), ("Chairs", "1"), ("Tables", "2"), ("Lamps", "3"), ("Desks", "9"), ("Total", "40")))
     assert "add up to 15" in q["message"], q["message"]
