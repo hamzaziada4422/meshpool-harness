@@ -159,7 +159,7 @@ def _made(w, name, data=None):
 
 
 @pytest.mark.parametrize("name, data", [("plan.xlsx", None), ("plan v2.xlsx", None), ("outputs/plan.pdf", b"%PDF-1.4"), ("chart.png", b"png")])
-def test_a_file_that_is_saved_is_named_and_can_be_opened(turn, name, data):
+def test_a_file_that_is_saved_is_named(turn, name, data):
     w = turn("In plan.xlsx change cell B4 to 120")
     w.look()
     _made(w, name, data)
@@ -409,7 +409,26 @@ def test_where_nobody_can_press_it_stands_in_the_record(turn):
         w.saved("Q3 revenue.pptx")
     assert not w.cards_said()
     assert [e["text"] for e in w.evs if e.get("type") == "status"] == [
-        "Q3 revenue.pptx is saved and can be opened. It has been saved 30 times so far, and the work goes on."]
+        "Q3 revenue.pptx is saved. It has been saved 30 times so far, and the work goes on."]
+
+
+@pytest.mark.parametrize("lang, said, not_said", [("en", "memo.docx is saved.", "open"), ("ar", "حُفظ الملف memo.docx.", "فتح")])
+@pytest.mark.parametrize("saves", [0, 30], ids=["ten minutes", "thirty saves"])
+def test_a_file_that_word_may_not_open_is_only_called_saved(turn, monkeypatch, lang, said, not_said, saves):
+    """A tag left open in the document: it is a zip, and LibreOffice refuses to load it. The line said that it can be opened."""
+    import zipfile
+    monkeypatch.setattr(C, "ui_lang", lambda: lang)
+    w = turn("Correct the rent in memo.docx", headless=True)
+    w.look()
+    p = _made(w, "memo.docx", b"")
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("word/document.xml", "<w:document><w:body><w:p></w:body></w:document>")
+    os.utime(p, (w.clock.now + 60, w.clock.now + 60))
+    for _ in range(saves):
+        w.saved(p)
+    w.work(11)
+    line, = _record(w)
+    assert line.startswith(said) and not_said not in line
 
 
 NOBODY = pytest.mark.parametrize("state", [{"headless": True}, {"interactive": lambda: False}], ids=["headless", "scheduled"])
@@ -437,7 +456,7 @@ def test_the_line_names_the_file_that_is_saved(turn):
     w.look()
     _made(w, "plan.xlsx")
     w.work(60)
-    assert _record(w) == ["plan.xlsx is saved and can be opened. The work goes on, 10 min so far. No step has begun yet."]
+    assert _record(w) == ["plan.xlsx is saved. The work goes on, 10 min so far. No step has begun yet."]
 
 
 @NOBODY
@@ -700,4 +719,4 @@ def test_the_terminal_says_it_too():
     assert "Commands run: 4 (failed: 2)" in said and "Close it there" in said and "ci-1" not in said
     out.seek(0), out.truncate()
     t.emit({"type": "checkin", "id": "ci-2", "mins": 10, "file": "plan.xlsx", "path": "plan.xlsx", "tried": ["Commands run: 4"], "blocked": ""})
-    assert "plan.xlsx is saved and can be opened. 10 min so far. The work goes on" in " ".join(re.sub(r"\x1b\[[0-9;]*m", "", out.getvalue()).split())
+    assert "plan.xlsx is saved. 10 min so far. The work goes on" in " ".join(re.sub(r"\x1b\[[0-9;]*m", "", out.getvalue()).split())

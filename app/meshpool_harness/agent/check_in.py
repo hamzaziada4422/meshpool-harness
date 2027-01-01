@@ -286,7 +286,7 @@ class Watch:
 
     def _saved(self) -> str:
         """The file of this turn that a person would open first, "" when there is none: one that the request names, then an Office
-        file before a PDF or a picture, the newest first. One that is broken, a mere copy of what was there, or a scratch file
+        file before a PDF or a picture, the newest first. One that is half written, a mere copy of what was there, or a scratch file
         (_recalc.xlsx) is not said to be there."""
         from meshpool_harness.core import deliver as DL
         were = self.were or {}

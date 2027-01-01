@@ -717,7 +717,7 @@ class Terminal:
             self.scroll(rows)
         elif t == "checkin":                     # the same card as on the page; the work goes on
             self._flush_text()
-            head = (f"{ev['file']} is saved and can be opened" + (f", {ev['saves']} times so far" if ev.get("saves") else f". {ev.get('mins')} min so far") if ev.get("file") else
+            head = (f"{ev['file']} is saved" + (f", {ev['saves']} times so far" if ev.get("saves") else f". {ev.get('mins')} min so far") if ev.get("file") else
                     f"{ev.get('mins')} min of work so far")
             rows = [f"{head}. The work goes on; press Ctrl+C to stop it.",
                     *[f"  {x}" for x in ev.get("tried") or []], str(ev.get("blocked") or "")]
