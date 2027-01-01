@@ -787,7 +787,7 @@ def page_png(root: str, rel: str, page: int, width: int = PAGE_WIDTH) -> bytes:
         raise ValueError("This file has no pages.")
     width = max(MIN_WIDTH, min(MAX_WIDTH, width))
     d = _dir() / key
-    f = d / f"p{page}_{width}.png"
+    f = d / f"page{page}_{width}.png"                # "p0_900.png", kept up to 0.0.57, is a form without what is filled in
     if 0 <= page < MAX_PAGES and f.exists():       # rendered before from this very file: no need to open the PDF
         try:
             os.utime(d)                            # looked at now: _prune drops the folders nobody has looked at longest

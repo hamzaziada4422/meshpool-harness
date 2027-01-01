@@ -244,6 +244,10 @@ def _pdfium_doc(e: _Entry):
     if e.doc is None:
         import pypdfium2 as pdfium
         e.doc = pdfium.PdfDocument(e.data if e.data else e.key[0])
+        try:                                         # before any page is loaded: else what stands in a form's fields, its tick
+            e.doc.init_forms()                       # boxes and its lists are not drawn, and a filled form is shown empty
+        except Exception as exc:  # noqa: BLE001 - a form PDFium can't set up is drawn without its fields, as before
+            swallowed(exc, "pdfium_lock.init_forms")
     return e.doc
 
 
