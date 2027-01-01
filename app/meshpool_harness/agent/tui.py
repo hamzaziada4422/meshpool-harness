@@ -1533,13 +1533,14 @@ def logo_lines(color: bool) -> list[str]:
     return R.logo(B.depth() if color else 0)
 
 
-def _context(agent=None) -> str:
+def _context(agent=None, text: str = "") -> str:
     """The user's instructions and memory (shared with the app), sent out of sight with a session's first message.
     The same block the app sends (assistant.context_block), so the two never drift apart."""
     try:
         from meshpool_harness import assistant as AS
         style = bool(getattr(agent, "_style", lambda: False)()) if agent is not None else False
-        return AS.context_block(rules=False, data_rule=style) or ""   # the CLI agent carries HONESTY and PLAIN itself
+        names = agent.note_tools(text) if hasattr(agent, "note_tools") else None
+        return AS.context_block(rules=False, data_rule=style, names=names) or ""   # the CLI agent carries HONESTY and PLAIN itself
     except Exception:  # noqa: BLE001
         return ""
 
@@ -1636,7 +1637,7 @@ class Session(SharedCommands, GitCommands):
             return self.front.send(text, images)
         if self.ctx:
             self.ctx = False
-            block = _context(self.agent)
+            block = _context(self.agent, text)
             if block:
                 text += "\n\n\u200b" + block
         term.stopping = term.failed = False

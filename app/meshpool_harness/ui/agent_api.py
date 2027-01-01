@@ -3427,6 +3427,8 @@ class Session:
                             lookup=not m0.get("project_unbound"), rules=outside, tools=tools,
                             chat=m0.get("code_mode") is not True,     # Chat mode: plain outcomes, not code
                             files=files,
+                            names=None if outside or own_text or not hasattr(self.agent, "note_tools") else
+                            self.agent.note_tools(text),
                             data_rule=outside or not own_text and bool(getattr(self.agent, "_style", lambda: False)()),
                             # Pi: the office rules ride on the message that asks for a file (capabilities.note),
                             # not on every chat's first message

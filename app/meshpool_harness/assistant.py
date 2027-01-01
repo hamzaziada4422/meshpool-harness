@@ -552,16 +552,42 @@ def strip_notes(text: str) -> str:
 
 def context_block(task: str = "", root: str = "", project_id: str = "", chat_id: str = "", incognito: bool = False,
                   exclude=(), record: bool = True, lookup: bool = True, rules: bool = True, tools: str = "all",
-                  office: bool = True, data_rule: bool = False, chat: bool = False, files: dict | None = None) -> str:
+                  office: bool = True, data_rule: bool = False, chat: bool = False, files: dict | None = None,
+                  names: set | None = None) -> str:
     """Text the app adds, out of sight, to the first message of a new thread. task and root pick what memory is
     relevant: the user's core facts, the facts that match the task, and the project's notes. project_id adds the
     project's instructions, memory and knowledge files (see project_store). `incognito` reads no memory at all.
     With a chat_id, the facts given are recorded (so a reply can show its sources)."""
     return build_context(task, root, project_id, chat_id, incognito, exclude, record, lookup, rules, tools, office,
-                         data_rule, chat, files)["text"]
+                         data_rule, chat, files, names)["text"]
 
 
-def _notes(tools: str, office, mem_on: bool, incognito: bool) -> str:
+def _listed_notes(names: set, mem_on: bool, incognito: bool) -> str:
+    """The same advice for meshpool's own agent, each part only with its tool in the list: a code chat was told to check pages with
+    view_output and to hand work to delegate_task, and had neither."""
+    def of(*want: str, by: str = " or ") -> str:
+        return by.join(n for n in want if n in names)
+    t = []
+    if web := of("web_search", "web_research", "fetch_url", by=", "):
+        t.append(f"look things up on the web with {web}{', not the browser,' if any('browser' in n for n in names) else ''} and cite "
+                 "sources with links.")
+    if look := of("view_output", "ui_audit"):
+        t.append(f"Check anything visual (a web page, app screen or slide) with {look}, and fix what they show before you say it is done"
+                 + ("; for a page or screen use the build-ui skill." if of("use_skill", "find_skill") else "."))
+    if mem_on and "memory_save" in names:
+        t.append("If the user asks you to remember something or states a lasting fact or preference, save it with memory_save (never "
+                 "tasks, to-dos, bugs or plans)" + ("; a durable fact about this project, such as how to run its tests, goes in "
+                                                    "project_note." if "project_note" in names else "."))
+    if incognito:
+        t.append("This chat is incognito" + (f": do not call {saves}." if (saves := of("memory_save", "project_note")) else "."))
+    if "schedule_task" in names:
+        t.append("Use schedule_task for work that should happen later or on a schedule.")
+    if hand := of("delegate_task", "run_subtasks"):
+        t.append(f"Use {hand} to run independent parts of a large job in parallel.")
+    return "Notes from meshpool: " + " ".join(t) + " " if t else ""
+
+
+def _notes(tools: str, office, mem_on: bool, incognito: bool, names: set | None = None) -> str:
     """The "Notes from Meshpool" paragraph: only the tools the agent has are named. office: it has the office
     tools. tools "chat": meshpool's own Chat agent, whose instructions (chat_text.py) say the rest."""
     if tools == "chat":
@@ -575,6 +601,8 @@ def _notes(tools: str, office, mem_on: bool, incognito: bool) -> str:
         return " ".join(x for x in (ENGINES_LEAN if office else "",
                                     "This chat is incognito: do not call memory_save or project_note." if incognito
                                     else "") if x)
+    if names is not None:
+        return _listed_notes(names, mem_on, incognito) + (ENGINES if office else "")
     t = ("Notes from meshpool: look things up with the web search, research and fetch tools, not the browser, and cite sources with "
          "links. Check anything visual (a web page, app screen or slide) with view_output or ui_audit, and fix what "
          "they show before you say it is done; for a page or screen use the build-ui skill. ")
@@ -591,12 +619,14 @@ def _notes(tools: str, office, mem_on: bool, incognito: bool) -> str:
 
 def build_context(task: str = "", root: str = "", project_id: str = "", chat_id: str = "", incognito: bool = False,
                   exclude=(), record: bool = False, lookup: bool = True, rules: bool = True, tools: str = "all",
-                  office: bool = True, data_rule: bool = False, chat: bool = False, files: dict | None = None) -> dict:
+                  office: bool = True, data_rule: bool = False, chat: bool = False, files: dict | None = None,
+                  names: set | None = None) -> dict:
     """context_block with its parts: {text, facts: [ids given], sections: [{title, text, ids}]} for the X-ray.
     `rules`: add HONESTY and PLAIN (Meshpool's own agents carry them in their system prompt, so their first message
     leaves them out; Pi and Codex get them here, once). `tools`: which Meshpool tools the agent has, "all", "deferred"
     (found through tool_search), "none" (an outside agent started without Meshpool's servers) or "chat" (meshpool's own
-    agent in the Chat tab: its rules are its system prompt, chat_text.py); `office`: it has the office tools."""
+    agent in the Chat tab: its rules are its system prompt, chat_text.py); `office`: it has the office tools.
+    `names`: the tools in the list of meshpool's own agent, where that is known (Agent.note_tools)."""
     st = settings()
     mem_on = st["memory_on"] and not incognito
     MS = _MS()
@@ -668,7 +698,7 @@ def build_context(task: str = "", root: str = "", project_id: str = "", chat_id:
         pf = MS.project_facts(project_id, exclude) if (project_id and mem_on) else []
         sections.append({"title": "This project (instructions, notes, files)", "text": pb, "ids": [f["id"] for f in pf]})
         ids += [f["id"] for f in pf]
-    note = _notes(tools, office, mem_on, incognito)
+    note = _notes(tools, office, mem_on, incognito, names)
     if note:
         parts.append(note)
     text = "\n\n".join(parts)
