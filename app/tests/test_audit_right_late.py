@@ -517,12 +517,20 @@ NORTH, SOUTH, TOTAL = ("North", 100, 110, 120), ("South", 80, 85, 90), ("Total",
     (("USD", 2026, 2027, 2028), NORTH, SOUTH, TOTAL), (("EUR", 2028, 2027, 2026), NORTH, SOUTH, TOTAL), (("Plan for the board",), (None, 2026, 2027, 2028), NORTH, SOUTH, ("الإجمالي", 180, 195, 210)),
     (("USD", 2026), NORTH[:2], SOUTH[:2], TOTAL[:2]), ((None, "Actual", "Actual", "Budget"), ("USD", 2026, 2027, 2028), NORTH, SOUTH, TOTAL), (("Month", 1, 2, 3), NORTH, SOUTH, TOTAL),
     (("EUR", "Note", 2025, 2026), ("North", 4, 100, 110), ("South", 5, 80, 85), ("Total", None, 180, 195)),
-    (("Price", 12), ("Units", 100), ("Total", 1200)), (("EUR", 2026, 2027), ("Staff", 4, 5), ("Cost of one", 100, 110), ("Total", 400, 550)), (("Sales", 100), ("Costs", 80), ("Total", 20))],
-    ids=["years", "the last one first", "a title", "one year", "words over the years", "months", "a column of notes", "price and units", "staff and cost", "what is left"])
+    (("Price", 12), ("Units", 100), ("Total", 1200)), (("EUR", 2026, 2027), ("Staff", 4, 5), ("Cost of one", 100, 110), ("Total", 400, 550)), (("Sales", 100), ("Costs", 80), ("Total", 20)),
+    (("Grade", "Tonnes", "Price", "Sales"), ("Armour", 1200, 31, 37200), ("Gravel", 8800, 11.5, 101200), ("Sand", 15100, 7.2, 108720), ("Total", 25100, 9.84, 247120)),
+    (("Team", "People", "Monthly wage"), ("Kitchen", 6, 2100), ("Floor", 11, 1850), ("Office", 2, 2900), ("Total", 19, 2039.47)), (("Product", "Sales", "Margin %"), ("Tea", 1200, 35), ("Coffee", 5400, 62), ("Cake", 900, 20), ("Total", 7500, 52.6)),
+    (("GBP", 2026), ("Tickets", 800), ("Shop", 200), ("Total", 1000), ("Staff", -600), ("Hall", -150), ("Total costs", -750)), (("EUR", "2026"), ("Rent", 900), ("Service", 120), ("Total", 1020), ("Repairs", 300), ("Insurance", 80), ("Total", 380)),
+    (("Item", "Amount"), ("Timber", 400), ("Nails", 50), ("Subtotal", 450), ("Labour", 700), ("Transport", 90), ("Subtotal", 790), ("VAT 20%", 248), ("Total", 1488)), (("Item", "EUR"), ("Rent", 400), ("Power", 100), ("Subtotal", 500), ("Total (two sites)", 1000)),
+    (("Course", "Members"), ("Swimming", 80), ("Yoga", 45), ("Chess", 20), ("Total", 112)), (("Month", "In", "Stock at the end"), ("Jan", 50, 130), ("Feb", 40, 110), ("Mar", 70, 150), ("Total", 160, 150)),
+    (("EUR m", 2026), ("North", 14), ("South", 24), ("East", 34), ("West", 44), ("Total", 118))],
+    ids=["years", "the last one first", "a title", "one year", "words over the years", "months", "a column of notes", "price and units", "staff and cost", "what is left",
+         "an average price", "an average wage", "a margin", "a second total", "two totals", "subtotals", "two sites", "members counted once", "stock at the end", "rounded"])
 def test_a_right_typed_total_is_not_called_wrong(lines, tmp_path):
     assert totals(tmp_path, *lines) == []
 
 
-def test_a_wrong_typed_total_under_years_is_told_without_the_year_in_the_sum(tmp_path):
-    said = totals(tmp_path, ("USD", 2026, 2027, 2028), NORTH, SOUTH, ("Total", 180, 205, 210))
-    assert len(said) == 1 and "Plan!C4 is 205" in said[0] and "add up to 195." in said[0]
+@pytest.mark.parametrize("head", ["Amount", 2026])
+def test_a_typed_total_that_counts_a_subtotal_twice_is_told(head, tmp_path):
+    said = totals(tmp_path, ("EUR", head), ("Timber", 400), ("Nails", 50), ("Subtotal", 450), ("Labour", 700), ("Total", 1600))
+    assert len(said) == 1 and "Plan!B6 is 1,600" in said[0] and "add up to 1,150:" in said[0]
