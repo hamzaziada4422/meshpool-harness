@@ -102,3 +102,15 @@ def test_export_has_all_that_was_said_and_the_scheduled_tasks(home):
     assert b"the newest line" in z.read(f"chats/{d.name}/session.journal") and f"chats/{d.name}/session.json" in names
     assert f"chats/{old.name}/transcript.json" in names and not [n for n in names if "sub-1" in n or "only-meta" in n]
     assert json.loads(z.read("schedules.json"))[0]["name"] == "Monday report"
+
+
+def test_a_message_taken_back_before_it_was_read_is_not_in_the_export(home):
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.agent.core import SESSIONS
+    d = SESSIONS / "20270101-090000-bbbb"
+    SS.write_snapshot(d, {"id": d.name, "title": "T", "messages": []})
+    SS.TranscriptLog(d).append([{"type": "user", "text": "Write the letter"}, {"type": "user", "text": "to Dana, please", "steer": True},
+                                {"type": "user", "text": "make it short", "steer": True}, {"type": "assistant", "text": "Working"},
+                                {"type": "unsteer", "text": "to Dana, please"}, {"type": "assistant", "text": "Done"}])
+    got = zipfile.ZipFile(io.BytesIO(SV.export_zip())).read(f"chats/{d.name}/transcript.jsonl").decode()
+    assert "Dana" not in got and [json.loads(x)["text"] for x in got.splitlines()] == ["Write the letter", "make it short", "Working", "Done"]
