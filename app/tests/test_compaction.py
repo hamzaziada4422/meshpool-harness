@@ -1,6 +1,7 @@
 """A task that runs for hundreds of steps keeps its thread: older steps become a handoff note, the task and the recent
 messages stay word for word, and the conversation is always valid for the model."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -148,3 +149,72 @@ def test_the_summariser_sees_the_figures_past_a_results_start():
     log = K.render([{"role": "assistant", "content": "", "tool_calls": [_call(1, "web_search", {"q": "x"})]},
                     {"role": "tool", "tool_call_id": "c1", "content": SEARCH}])
     assert "$1.2 billion" in log and "14%" in log
+
+
+# ---- the user's own words in the note ---------------------------------------------------------------------------------
+RULE = "Rule for the whole year: the cap for Berrow Foods is 4,250 EUR a month and Marit signs anything above it."
+PASTES = {
+    "a delivery list": "here is the list, keep it:\n" + "\n".join(f"301-{k:04d} bath towel qty {k % 37 + 1}" for k in range(700)),
+    "one endless line": "x7" * 9000,
+    "Arabic": "احفظ هذه القائمة:\n" + "\n".join(f"صنف {k} منشفة بيضاء الكمية {k % 37}" for k in range(600)),
+}
+
+
+def _said(*texts):
+    return [m for t in texts for m in ({"role": "user", "content": t}, {"role": "assistant", "content": "Noted."})]
+
+
+@pytest.mark.parametrize("name", PASTES)
+def test_one_long_pasted_text_leaves_the_earlier_rules_in_the_note(name):
+    paste = PASTES[name]
+    w = K.user_words(_said(RULE, "Always write amounts in EUR, never in USD.", paste))
+    assert RULE in w and "never in USD" in w and len(w) < 8600
+    flat = paste.replace("\n", " ")
+    assert flat[:200] in w and flat[-200:] in w and "left out" in w            # its beginning and end, and it says so
+    assert "word for word" not in w.splitlines()[0]
+    several = K.user_words(_said(RULE, *[f"{i} {paste}" for i in range(12)], "Send it to Marit."))
+    assert RULE in several and "Send it to Marit." in several and "of 14 messages" in several.splitlines()[0]
+    assert RULE in K.user_words(_said(RULE, paste), budget=1000)               # a model with a small window
+
+
+def test_a_long_brief_and_the_newest_change_request_keep_their_middle():
+    """A brief of 70 rules came down to 7 of them, though 6,800 characters of the note were free."""
+    brief = "Here are the house rules. " + " ".join(
+        f"{i}. Rule {i:02d}: the figure for site {i:02d} is capped at {i * 37 + 100} EUR and needs the owner's signature, else leave it out." for i in range(1, 91))
+    w = K.user_words(_said("start with site 1", brief, "ok, go on"))
+    assert 7500 < len(w) < 8300 and len(set(re.findall(r"Rule (\d\d):", w))) > 60 and "start with site 1" in w and "ok, go on" in w
+    changes = "Changes, please. " + " ".join(f"Page {i}: replace the old wording with the one agreed on Tuesday, and set the figure to {i * 1000 + 417:,} EUR." for i in range(1, 15))
+    small = [f"and now paragraph {i}, make it shorter and keep the tone, then show me the result again before you go on with the next one" for i in range(80)]
+    for after in ([], ["ok, go on"]):
+        w = K.user_words(_said(*small, changes, *after))
+        assert changes in w and "paragraph 79" in w and len(w) < 8300
+    w = K.user_words(_said("y7" * 9000, *small))                                 # an old paste takes a quarter at most from the short ones
+    assert len(re.findall(r"now paragraph", w)) >= 45 and len(w) < 8300
+
+
+@pytest.mark.parametrize("paste, letters", [("y7" * 9000, 155), ("y7" * 1450, 155), ("y7" * 9000, 190), ("y7" * 9000, 195)])
+def test_an_old_paste_takes_nothing_from_short_rules_that_all_fit(paste, letters):
+    """40 rules of 155 letters after a price list: the two oldest were gone, because the list always got a quarter of the note."""
+    rules = [f"rule {i:02d}: ".ljust(letters, "k") for i in range(40)]
+    for said in ([paste, *rules], [*rules[:20], paste, *rules[20:]]):
+        w = K.user_words(_said(*said))
+        assert all(r in w for r in rules) and len(w) < 8300
+        assert ("y7y7" in w) == (letters < 195)                                  # it has what they leave, where that is worth having
+
+
+def test_the_note_says_how_many_of_the_users_messages_are_missing_and_counts_on():
+    first = K.user_words(_said(*[f"weekly spend log, week {i}: Berrow Foods {i * 37}, Aldgate {i * 11}" for i in range(258)]))
+    kept = [x for x in first.splitlines() if x.startswith("- ")]
+    head = first.splitlines()[0]
+    assert f"{len(kept)} of 258 messages" in head and "word for word" not in head and "week 257:" in kept[-1]
+    second = K.user_words(_said("week 258: nothing", "week 259: nothing"), "note\n" + first + "\n[End of summary.]")
+    assert "of 260 messages" in second.splitlines()[0] and "week 259: nothing" in second and "week 257:" in second
+
+
+def test_words_that_fit_stay_word_for_word_also_from_a_note_an_older_version_wrote():
+    old = ("[Earlier steps of this task were summarized to save space.]\nDone: a.\n[What the user said after the task, word for "
+           "word (newest last). These still apply:]\n- " + RULE + "\n- Use revision R2.\n[End of the user's words]\n[End of summary.]")
+    w = K.user_words(_said("And no weekend work. " * 100), old)
+    assert w.splitlines()[0].startswith("[What the user said after the task, word for word (newest last)")
+    assert [x[:20] for x in w.splitlines()[1:-1]] == ["- " + RULE[:18], "- Use revision R2.", "- And no weekend wor"]
+    assert K.note_parts(old.replace(old[old.index("[What"):old.index("[End of summary")], w + "\n"))[0] == "Done: a."

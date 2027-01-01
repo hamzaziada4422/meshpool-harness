@@ -1,7 +1,7 @@
 """While you were away: what finished since the user last looked, and nothing else.
 
 Finished scheduled runs get one line each, and so does a goal that was met, stopped or paused. A task with "Only tell me when something changed" is reported only when
-its result differs from the previous run's. Insight cards (within budget) follow. Everything is read from data Meshpool
+its result says something else than the previous run's (`same`). Insight cards (within budget) follow. Everything is read from data Meshpool
 already keeps; no model call. The last time the user looked is kept in <Meshpool data folder>/insights/away.json.
 """
 from __future__ import annotations
@@ -9,6 +9,9 @@ from __future__ import annotations
 import json
 import re
 import time
+import unicodedata
+from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 from meshpool_harness import config as C
@@ -23,7 +26,8 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 
 
 MAX_RUNS = 6
-SAME = 0.9                      # result similarity at or above which a run "did not change"
+SAME = 0.9                      # this share of two reports' words is the same: the rest is another way to say it
+RUN_S = 900                     # a clock time in a report this soon after its run began is the time of the run
 
 
 def _file() -> Path:
@@ -42,13 +46,96 @@ def _save(d: dict) -> None:
     A._write(_file(), json.dumps(d))
 
 
-def _words(t: str) -> set:
-    return set(re.findall(r"[a-z0-9]+", (t or "").lower()))
+_CLOCK = re.compile(r"(?<![\d:.,])(\d{1,2}):(\d\d)(?::\d\d)?(?!:?\d)(?:\s*(?:([ap])\.?m\b\.?|([صم])(?!\w)))?", re.I)
+_NUMERIC = re.compile(r"(?<![\d/.-])(\d{1,4})([/.-])(\d{1,2})\2(\d{2,4})(?![\d/-]|\.\d)")
+_DAY_YEAR = re.compile(r"(?<![\d/.-])(\d{1,2})[^\W\d_]{0,2}\.?\s+(?:([^\W\d_]{2})\s+)?[^\W\d_]{3,}\.?\s+(?(2)\2\s+)(\d{4})\b")
+_ITEM = re.compile(r"\s*(?:#+|>|([-*+•–]))\s+")
 
 
-def similarity(a: str, b: str) -> float:
-    x, y = _words(a), _words(b)
-    return len(x & y) / len(x | y) if x | y else 1.0
+def _unstamped(line: str, ran: float) -> str:
+    """A line without the date and the time of the run itself."""
+    from engines.review import asked_for as AF
+    began, ended = datetime.fromtimestamp(ran), datetime.fromtimestamp(ran + RUN_S)
+    days = {(d.year, d.month, d.day) for d in (began, ended)}
+    minute = began.hour * 60 + began.minute
+
+    def clock(m):
+        h, noon = int(m.group(1)), (m.group(3) or m.group(4) or "").lower()
+        if noon:
+            h = h % 12 + (12 if noon in ("p", "م") else 0)
+        after = (h * 60 + int(m.group(2)) - minute) % 1440
+        return " " if h < 24 and (after <= RUN_S // 60 or after == 1439) else m.group(0)
+
+    def named(m):
+        g = m.groupdict()
+        mon = g["m3"] or (g["m1"] or g["m2"]).lower()
+        mon, day, year = int(mon) if g["m3"] else AF._MONTHS[mon], int(g["d1"] or g["d2"] or g["d3"]), g["y1"] or g["y2"] or g["y3"]
+        w = (g["w"] or "").lower()
+        w = AF._AR_DAYS.get(w, AF._DAYS.index(w) if w in AF._DAYS else None)
+        ours = any(day == d and mon == mo and int(year or y) == y and w in (None, datetime(y, mo, d).weekday()) for y, mo, d in days)
+        if g["m2"] and not year and re.match(r"\s+[^\W\d_]", m.string[m.end():m.end() + 9]):
+            ours = False                                    # "in December 31 invoices came" is a count
+        return " " if ours else m.group(0)
+
+    def numeric(m):
+        x, y, z = int(m.group(1)), int(m.group(3)), int(m.group(4))
+        ours = any(t in days for t in ((x, y, z), (z, y, x), (z, x, y), (2000 + z, y, x), (2000 + z, x, y)))
+        return " " if ours else m.group(0)
+
+    def worded(m):                                          # "31. Dezember 2026", "31 de dezembro de 2026": the month in any language
+        return " " if any(int(m.group(1)) == d and int(m.group(3)) == y for y, _mo, d in days) else m.group(0)
+    line = AF._DATE.sub(named, re.sub(r"(?<=\d)T(?=\d)", " ", line))
+    return _CLOCK.sub(clock, _NUMERIC.sub(numeric, _DAY_YEAR.sub(worded, line)))
+
+
+def _facts(line: str) -> str:
+    """What may not differ in a line of a report: its figures, its names (a capital letter that does not only begin a sentence) and its
+    marks such as a tick, in their order; of a row of a table every cell. "" when it has none."""
+    if line.count("|") > 1:
+        return " | ".join(" ".join(c.split()) for c in line.casefold().split("|")) if re.search(r"[^\s|:-]", line) else ""
+    lead = _ITEM.match(line)
+    words, out, begins = line[lead.end() if lead else 0:].split(), [], not (lead and lead.group(1))      # "- Marsh: 300": a name
+    for w, after in zip(words, [*words[1:], ""]):
+        core = w.strip(".,;:!?\"'…“”‘’«»„_*،؛؟")
+        if not (core[:1] == "(" and core[-1:] == ")" and any(c.isdecimal() for c in core)):      # (300) may be a minus
+            core = core.strip("()[]")
+        name = any(c.isupper() for c in core[begins:]) and not re.fullmatch(r"I(?:['’]\w+)?", core)
+        if name or any(c.isdigit() or unicodedata.category(c) in ("So", "Sm", "Sc") for c in core) or w == "-" and after[:1].isdigit():
+            out.append(core or w)
+        begins = bool(re.search(r"[.!?؟][\"'”’»)]*$", w))
+    return " ".join(out)
+
+
+def _said(text: str, ran: float) -> tuple[set, Counter]:
+    """(the words of a report, the facts of its lines). ran: the date and time of this run in its first line are no facts; further down
+    they may be the news: "The last payment came in on 31 December 2026"."""
+    t = "".join(str(unicodedata.digit(c)) if c.isdecimal() and not c.isascii() else c for c in unicodedata.normalize("NFC", text or ""))
+    t = re.sub(r"\[([ xX])\]", lambda m: "☐" if m.group(1) == " " else "☑", re.sub(r"\*\*|`", "", t)).strip()
+    first, _, rest = t.partition("\n")
+    bare = _unstamped(first, ran) if ran else first
+    if rest.strip() and not re.search(r"\w", bare):           # nothing but the stamp
+        t = rest
+    return set(re.findall(r"\w+", t.casefold())), Counter(f for x in (bare, *rest.splitlines()) if (f := _facts(x)))
+
+
+def same(a: dict, b: dict) -> bool:
+    """Do two runs ({"text", "ts"}) say the same? A figure, a name or a date more, less or changed is a change, in whatever order the
+    lines stand. Other words may differ a little: no model words a report the same way twice."""
+    for stamped in (True, False):                           # a date in the first line: the same one again, or each time that of the run
+        (x, fx), (y, fy) = (_said(r["text"], 0 if stamped else r.get("ts") or 0) for r in (a, b))
+        if fx == fy and len(x & y) >= SAME * len(x | y):
+            return True
+    return False
+
+
+def _before(prev: dict | None, sid: str) -> dict | None:
+    """The run before the one in chat `sid`; None when it is not known, and then the run is told."""
+    if not prev:
+        return None
+    if prev.get("sid") == sid:                              # looked at before, perhaps while it was still writing
+        return prev.get("before")
+    text = str(prev.get("text") or "")                      # an older version kept the first 4,000 characters only
+    return {"text": text, "ts": prev.get("ts") or 0} if text and ("before" in prev or len(text) < 4000) else None
 
 
 def one_line(text: str, n: int = 160) -> str:
@@ -121,11 +208,9 @@ def report(now: float | None = None, with_cards: bool = True) -> dict:
         text = last_reply(sid)
         if not text:
             continue
-        prev = results.get(t["id"])
-        changed = True
-        if t.get("only_on_change") and prev and prev.get("sid") != sid:
-            changed = similarity(prev.get("text", ""), text) < SAME
-        results[t["id"]] = {"sid": sid, "text": text[:4000], "ts": ran}
+        now_, before = {"text": text, "ts": ran}, _before(results.get(t["id"]), sid)
+        changed = not t.get("only_on_change") or not before or not same(before, now_)
+        results[t["id"]] = {"sid": sid, **now_, "before": before}
         if changed:
             runs.append({"task_id": t["id"], "name": t.get("name", ""), "ts": ran, "line": one_line(text),
                          "chat_id": sid, "changed": True})

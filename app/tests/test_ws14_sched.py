@@ -2,15 +2,19 @@
 import json
 import multiprocessing as mp
 import os
+import subprocess
+import sys
 import time
 import types
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
 from meshpool_harness import assistant as AS
 from meshpool_harness import config as C
 from meshpool_harness.ui import agent_api as A
+from meshpool_harness.ui import hub
 
 
 def _store():
@@ -86,20 +90,73 @@ def test_M18_02_lease_expires_if_the_run_dies():
     assert AS.claim(t["id"]) is not None and tok
 
 
-def _claim_worker(home, tid, barrier, out):
+_TAKE = "import sys; from meshpool_harness import assistant as AS; print(AS.claim(sys.argv[1]), flush=True); sys.stdin.read()"
+
+
+def _other(tid):
+    """Another meshpool that takes the task and goes on working until its input is closed."""
+    p = subprocess.Popen([sys.executable, "-c", _TAKE, tid], cwd=Path(AS.__file__).resolve().parents[1], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, text=True)
+    assert p.stdout.readline().strip()
+    return p
+
+
+def _held(**change):
+    rows = AS.tasks()
+    rows[0]["lease"].update(change)
+    AS._save_tasks(rows)
+    return hub._task_row(rows[0], {})["running"], AS.claim(rows[0]["id"]) is None
+
+
+def test_the_lease_of_a_process_that_is_gone_counts_for_nothing():
+    """meshpool closed in the middle of a scheduled run: the card said "Running now" for 15 minutes, "Run now" was
+    refused and the next run was skipped."""
+    t = AS.add_task("every", "do it", "every", minutes=15)
+    p = _other(t["id"])
+    try:
+        assert _held() == (True, True)                                 # two instances: the other one works on it
+        _due_now(t)
+        assert AS.due() == []
+    finally:
+        p.kill()
+        p.wait()
+    assert hub._task_row(AS.tasks()[0], {})["running"] is False
+    _due_now(t)
+    assert [x["id"] for x in AS.due()] == [t["id"]]                    # the next run is not skipped
+    assert _held() == (True, True)                                     # and holds the task itself
+
+
+def test_a_lease_is_judged_only_where_its_process_can_be_seen():
+    t = AS.add_task("every", "do it", "every", minutes=15)
+    p = _other(t["id"])
+    p.kill()
+    p.wait()
+    gone = dict(AS.tasks()[0]["lease"])
+    assert _held(host="another computer") == (True, True)              # a data folder two computers share
+    assert _held(host=gone["host"], born=0) == (True, True)            # it could not be read when it was taken
+    rows = AS.tasks()
+    rows[0]["lease"] = {k: gone[k] for k in ("token", "until", "pid")}   # taken by an older version
+    AS._save_tasks(rows)
+    assert _held() == (True, True)
+    assert _held(**dict(gone, pid=os.getpid())) == (False, False)      # another program has its number now
+
+
+def _claim_worker(home, tid, barrier, out, answered):
     os.environ["MESHPOOL_HOME"] = home
     from meshpool_harness import assistant as AS2
     barrier.wait(30)
     out.put(bool(AS2.claim(tid)))
+    answered.wait(60)                                                  # a claim is free again once its process has ended
 
 
 def test_M18_02_claim_is_atomic_across_processes():
     t = AS.add_task("x", "p", "daily")
     ctx = mp.get_context("spawn")
-    barrier, out = ctx.Barrier(4), ctx.Queue()
-    ps = [ctx.Process(target=_claim_worker, args=(str(C.home()), t["id"], barrier, out)) for _ in range(4)]
+    barrier, out, answered = ctx.Barrier(4), ctx.Queue(), ctx.Event()
+    ps = [ctx.Process(target=_claim_worker, args=(str(C.home()), t["id"], barrier, out, answered)) for _ in range(4)]
     [p.start() for p in ps]
     got = [out.get(timeout=60) for _ in ps]
+    answered.set()
     [p.join(30) for p in ps]
     assert got.count(True) == 1
 
@@ -115,7 +172,6 @@ def test_M18_03_failed_start_is_recorded_and_kept(tmp_path):
     row = AS.tasks()[0]
     assert "moved or deleted" in row["last_error"]["text"]
     assert row["last_run"] is None and row["next_run"] == nxt and row["enabled"] and "lease" not in row
-    from meshpool_harness.ui import hub
     assert "moved or deleted" in hub.scheduled()["tasks"][0]["error"]          # shown in the app, not only on the desktop
 
 

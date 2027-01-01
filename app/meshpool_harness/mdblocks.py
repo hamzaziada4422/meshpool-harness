@@ -508,12 +508,35 @@ def _point(lines: list[str], i: int) -> bool:
     return not before or not lines[i - 1].strip() or before[-1].rstrip("*_")[-1:] in tuple(".:;!?\u061f\u061b")
 
 
+def _alone(lines: list[str], i: int) -> bool:
+    """Line i has a number but is no point of a list: it doesn't count from 1, no point of its list stands beside it, and
+    the nearest one further off isn't the number before or after ("31. Dezember 2026" on a line of its own)."""
+    n = int(NUMBER.match(lines[i].strip()).group(1))
+    if n == 1:
+        return False
+    ind = len(lines[i]) - len(lines[i].lstrip(" "))
+    for way in (range(i - 1, -1, -1), range(i + 1, len(lines))):
+        text = False                                       # a paragraph of its own stands in between
+        for k in way:
+            s = lines[k].lstrip(" ")
+            if not s or len(lines[k]) - len(s) >= ind + 2:
+                continue
+            if m := NUMBER.match(s):
+                if k > i and int(m.group(1)) == 1 and n > 2:      # a list of its own begins there
+                    break
+                if not text or abs(int(m.group(1)) - n) == 1:
+                    return False
+                break
+            text = text or not lines[k - 1].strip() or k == 0
+    return True
+
+
 def _starts(lines: list[str], i: int, inside: bool = True) -> bool:
     """Line i starts a block of its own, so it does not belong to the paragraph above it."""
     s = lines[i].strip()
     m = NUMBER.match(s)
     return bool(_HEAD.match(s) or _FENCE.match(s) or s.startswith(">") or BULLET.match(s) or _RULE.match(s) or _TOC.match(s)
-                or (m and (inside or int(m.group(1)) < 1000)) or _PAGE.match(s) or IMAGE.fullmatch(s) or _is_table(lines, i) or _clauses(lines, i)
+                or (m and (inside or int(m.group(1)) < 1000) and not _alone(lines, i)) or _PAGE.match(s) or IMAGE.fullmatch(s) or _is_table(lines, i) or _clauses(lines, i)
                 or _point(lines, i))
 
 
@@ -729,7 +752,7 @@ def _blocks(lines: list[str]) -> list[Block]:
                 rest = [x for x in quote[1:]]
                 quote = [f"**{a.group(1).capitalize()}:** {rest[0].strip() if rest else ''}".strip()] + rest[1:]
             add(Block("quote", blocks=_blocks(quote)))
-        elif BULLET.match(s) or NUMBER.match(s) or _clauses(lines, i):
+        elif BULLET.match(s) or (NUMBER.match(s) and not _alone(lines, i)) or _clauses(lines, i):
             b, j = _list(lines, i)
             add(b)
             i = max(j, i + 1)

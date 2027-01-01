@@ -105,6 +105,7 @@ FOREIGN_KEEP = 5000
 FOREIGN_AGE = 24 * 3600
 AMBIGUOUS_NOTE = "another chat was working in this folder at the same time, so it was left as is"
 CHANGED_AFTER = "it changed after the agent's edit (by you or another app), so it was left as is"
+GONE_AFTER = "it was deleted after the agent's edit (by you or another app), so it was not put back"
 
 
 class MissingObject(OSError):
@@ -320,15 +321,18 @@ def _why_untracked(v) -> str:
     return "Undo could not read it, so it was left as is"
 
 
-def _why_unsaved(v) -> str:
-    """Why Undo has no earlier version of a file to put back, in plain words."""
+def _why_unsaved(v, gone: bool = False) -> str:
+    """Why Undo has no earlier version of a file to put back, in plain words. gone: the turn deleted it, so nothing was
+    "left as is"."""
     if _hashed(v) or (isinstance(v, str) and v.startswith("!big")):
-        return "Undo can't put back its earlier version: the file is too large to keep a copy of, so it was left as is"
-    if v == "!ignored":
-        return "your .gitignore left it out, so Undo kept no earlier version and left it as is"
-    if v == "!link":
-        return "it was a link before, so Undo left it as is"
-    return "its earlier version wasn't saved, so it was left as is"
+        why = "Undo can't put back its earlier version: the file is too large to keep a copy of"
+    elif v == "!ignored":
+        return "your .gitignore left it out, so Undo kept no earlier version" + ("" if gone else " and left it as is")
+    elif v == "!link":
+        return "it was a link, and Undo keeps no copy of links" if gone else "it was a link before, so Undo left it as is"
+    else:
+        why = "its earlier version wasn't saved"
+    return why if gone else why + ", so it was left as is"
 
 
 def _unknown(path: str, manifest: dict) -> bool:
@@ -1065,7 +1069,8 @@ class Checkpoints:
         return out
 
     # ---------- turns ------------------------------------------------------------------------------------------------
-    def begin_turn(self, title: str, message_index: int | None = None, event_index: int | None = None) -> dict | None:
+    def begin_turn(self, title: str, message_index: int | None = None, event_index: int | None = None, named: list | None = None) -> dict | None:
+        """named: the files of the folder that the whole message names (the title is only its start)."""
         with self._lk:
             idx = self._load()
             if self.mode == "scan":
@@ -1083,7 +1088,8 @@ class Checkpoints:
             idx["seq"] = n
             idx.pop("refused", None)                   # a new message: the next Undo says again what it cannot do
             t = {"n": n, "title": (title or "")[:120], "time": time.time(), "message_index": message_index,
-                 "event_index": event_index, "pre": {}, "post": {}, "changed": [], "done": False, "mode": self.mode}
+                 "event_index": event_index, "pre": {}, "post": {}, "changed": [], "done": False, "mode": self.mode,
+                 **({} if named is None else {"named": named})}
             head = _git_head(self.root)
             if head:
                 t["git"] = head                        # where the repository's branch was: Undo takes back its commits
@@ -1127,6 +1133,19 @@ class Checkpoints:
             self._flush()
         self._save_cache(True)
         self.gc()
+
+    def close_cut_off(self) -> dict | None:
+        """The app closed in the middle of the last turn: it is closed as it stands, as begin_turn would do at the next message,
+        so the chat can offer its Undo now. Returns the turn when it changed files. Scan mode leaves it to begin_turn: what
+        the turn wrote was never booked there, and a scan now would book what the person has done since."""
+        with self._lk:
+            t = self._open_turn()
+            if t is None or self.mode != "journal":
+                return None
+            t["done"], t["incomplete"] = True, True
+            self._dirty = True
+            self._flush()
+        return self.turns()[-1] if t.get("changed") else None
 
     def to_journal(self, message_index: int | None = None) -> None:
         """The chat moved mid-turn from an outside agent (booked by scanning the folder) to meshpool's own (whose tools
@@ -1195,7 +1214,7 @@ class Checkpoints:
     def turns(self) -> list:
         return [{"n": t.get("n"), "title": t.get("title"), "time": t.get("time"), "changed": t.get("changed"),
                  "done": self._done(t), "pruned": bool(t.get("pruned")), "message_index": t.get("message_index"),
-                 "event_index": t.get("event_index")} for t in self._load()["turns"]]
+                 "event_index": t.get("event_index"), **({"named": t["named"]} if "named" in t else {})} for t in self._load()["turns"]]
 
     # ---------- journal: tool calls ------------------------------------------------------------------------------------
     def _missing_parents(self, rel: str) -> list:
@@ -1223,22 +1242,26 @@ class Checkpoints:
 
     @contextlib.contextmanager
     def tool(self, name: str, args: dict, read_only: bool = False):
-        """Wrap one tool call (journal mode). See the module docstring."""
+        """Wrap one tool call (journal mode). See the module docstring. Yields a list that holds, once a shell command or
+        the like is over, the files that this call itself changed."""
+        did: list = []
         t = None if (self.mode != "journal" or read_only) else self._open_turn()
         if t is None:
-            yield
+            yield did
             return
         args = args if isinstance(args, dict) else {}
         if name in WRITE_TOOLS or name == "apply_patch":
             self._note_outside(t, name, args)
             with self._journal_paths(t, self._targets(name, args)):
-                yield
+                yield did
             return
         w = self._begin_window()
         try:
-            yield
+            yield did
         finally:
-            self._book(t, *self._end_window(w))
+            pre, post, *more = self._end_window(w)
+            did += [p for p in post if pre.get(p) != post[p]]
+            self._book(t, pre, post, *more)
             self._flush()
             self._save_cache()
 
@@ -1290,6 +1313,19 @@ class Checkpoints:
             return None
         return list(dict.fromkeys(out + [p for p, v in after.items()
                                          if not p.endswith("/") and before.get(p) != v and not v.startswith("!")]))
+
+    def turn_changed(self) -> list[tuple] | None:
+        """[(path, "added", "modified" or "deleted")] of what the open turn's own steps did to the folder so far, a shell
+        command's too; not what another chat may have done. None when it cannot tell (no turn open, an outside agent)."""
+        with self._lk:
+            t = self._open_turn()
+            if t is None or self.mode != "journal":
+                return None
+            out = {c["path"]: c["status"] for c in self._changed(t) if not c.get("ambiguous")}
+            if getattr(self, "_bg", None) is not None:             # a background program is booked when it ends
+                for p in self.turn_written() or []:
+                    out.setdefault(p, "modified")
+        return sorted(out.items())
 
     def left_so(self, path) -> bool | None:
         """The file is as the open turn's own writes left it. False: somebody else changed or removed it since (the person, in
@@ -1564,9 +1600,9 @@ class Checkpoints:
                 elif _same(cur, tgt):                           # back already: an Undo that a locked file cut short
                     continue
                 elif not _same(cur, left) and not (path in back and _same(cur, back[path])):   # changed after the agent: not ours to undo
-                    keep(path, CHANGED_AFTER)
+                    keep(path, CHANGED_AFTER if cur is not None else GONE_AFTER)
                 elif tgt is not None and not _stored(tgt):      # its earlier state was never stored
-                    keep(path, _why_unsaved(tgt))
+                    keep(path, _why_unsaved(tgt, cur is None))
                 elif tgt is not None:
                     if not _same(cur, tgt):
                         writes.append(path)
@@ -1580,10 +1616,11 @@ class Checkpoints:
                         writes.remove(path)
                         keep(path, f"{other} now takes its name on this disk (names ignore case here), so it was left as is")
 
+            gone = [p for p in kept if now.get(p, "") is None]      # kept, and no longer there: "stays as it is" is not true of it
             if dry:
                 # QA report: the dialog before Undo listed every file as one that would change, then Undo kept the
                 # ones edited since. The same decisions, made without touching anything, for the dialog to show.
-                return {"restore": sorted(writes), "delete": sorted(unlinks), "kept": list(kept), "notes": list(notes),
+                return {"restore": sorted(writes), "delete": sorted(unlinks), "kept": list(kept), "gone": gone, "notes": list(notes),
                         "outside": list(outside)}
             # Windows: a file open in Word or Excel can be neither replaced nor deleted. Said before anything is touched:
             # Undo used to put the others back, drop the turn from its list and leave this one for good, with no second try
@@ -1741,7 +1778,8 @@ class Checkpoints:
             idx["turns"] = [x for x in turns if x["n"] < turn]
             # the person's version of a file those turns wrote stays, and no turn in the list tells of it any more
             why = set(notes)
-            mine = {p: {"n": turn, "left": agent_left[p]} for p in kept if f"{p}: {CHANGED_AFTER}" in why and _hashed(agent_left.get(p))}
+            mine = {p: {"n": turn, "left": agent_left[p]} for p in kept
+                    if why & {f"{p}: {CHANGED_AFTER}", f"{p}: {GONE_AFTER}"} and _hashed(agent_left.get(p))}
             if mine or idx.get("theirs"):
                 idx["theirs"] = {**(idx.get("theirs") or {}), **mine}
             self._legacy.clear()
@@ -1752,6 +1790,8 @@ class Checkpoints:
             self._trim_backups()
         self.gc()
         out = {"restored": restored, "deleted": deleted, "kept": kept, "message_index": t.get("message_index")}
+        if gone := [p for p in kept if now.get(p, "") is None]:
+            out["gone"] = gone
         if outside:
             out["outside"] = outside
         if removed_dirs:

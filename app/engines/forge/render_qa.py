@@ -128,6 +128,29 @@ def _spans(page, h_pt):
     return out
 
 
+def _only_signs(page, h_pt) -> set:
+    """The boxes of _spans that are drawn with no letter or digit of their own. The brackets of a right-to-left line are
+    one piece of the PDF that spans the words between them: _spans reads those words in it a second time."""
+    import ctypes
+
+    import pypdfium2.raw as raw
+    tp = page.get_textpage()
+    runs, last = [], None                              # the pieces as PDFium makes them: one for each text object in a row
+    box = [ctypes.c_double() for _ in range(4)]        # left, right, bottom, top
+    for i in range(tp.count_chars()):
+        if raw.FPDFText_IsGenerated(tp, i) == 1 or not raw.FPDFText_GetCharBox(tp, i, *box) \
+                or box[1].value - box[0].value < 0.01 or box[3].value - box[2].value < 0.01:
+            continue
+        obj = ctypes.cast(raw.FPDFText_GetTextObject(tp, i), ctypes.c_void_p).value
+        if not runs or obj != last:
+            runs.append(False)
+        last, runs[-1] = obj, runs[-1] or chr(raw.FPDFText_GetUnicode(tp, i)).isalnum()
+    n = tp.count_rects()
+    rects = [tp.get_rect(i) for i in range(n)] if n == len(runs) else []       # else they can't be told apart: none is left out
+    tp.close()
+    return {(l, h_pt - t, r, h_pt - b) for (l, b, r, t), letters in zip(rects, runs) if not letters}
+
+
 def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None = None,
             skip_text: str = "", masked_labels: set | None = None) -> list[dict]:
     """Findings for every page of the PDF. `frames`: per page, [(x, y, w, h, role)] in inches (chart and table
@@ -155,6 +178,8 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
             if not spans:
                 page.close()
                 continue
+            signs = _only_signs(page, h_pt) if any(len(f) > 4 and f[4] == "chart" for f in
+                                                   (frames[pi] if frames and pi < len(frames) else []) or []) else set()
             full = PL.page_array(page, scale=SCALE, rev_byteorder=True)[..., :3]
             pics = []
             for o in list(page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE])):
@@ -286,7 +311,7 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                             boxes_in.append((x0 * k_in, y0 * k_in, x1 * k_in, y1 * k_in))
                             break
             ch = [(t, (a * k_in, b * k_in, c * k_in, d * k_in)) for t, (a, b, c, d) in spans
-                  if any(f[0] <= (a + c) / 2 * k_in <= f[0] + f[2] and f[1] <= (b + d) / 2 * k_in <= f[1] + f[3]
+                  if (a, b, c, d) not in signs and any(f[0] <= (a + c) / 2 * k_in <= f[0] + f[2] and f[1] <= (b + d) / 2 * k_in <= f[1] + f[3]
                          for f in fr if len(f) > 4 and f[4] == "chart")]
             ch = [(t, b) for t, b in ch if any(c.isalnum() for c in t)]     # the "/" of an Arabic unit comes back as a piece of its own
             for i, (ta, a) in enumerate(ch):

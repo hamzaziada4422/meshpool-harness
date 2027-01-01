@@ -11,6 +11,8 @@ FOR_YOU = ("This list is for you, to repair the file; the person does not see it
            "it they should know and what they must fill in or decide. Leave this list and the checking out of it. Only what "
            "you could not put right and they need before they use the file is said there, in their own words and language "
            "(\"the delivery address is still missing\").")
+ASKS = ("Questions, no faults (a total row has empty cells on purpose). If something is missing that you do not have, your reply can "
+        "say so:")
 _HEAD = re.compile(r"(?m)^(?:Nothing|(\d+) things?) to put right(?: in the content)?\.(?: (\d+) from the layout\.)?(?: (\d+) smaller\.)?(?: (\d+) not looked at\.)?$")
 _CODE = r"(?:md:)?(?:[WXP]\d{1,3}|DCF M\d{1,3})"
 
@@ -51,6 +53,8 @@ def report(res: dict, fails: list, limit: int = 40) -> str:
     """The report of a validator: what is wrong in the file whoever reads it. fails: its failures in the order to fix them."""
     rules = res.get("rules") or {}
     from meshpool_harness.office_finish import proved
+    from .own_layout import ASKED
+    asked = list(dict.fromkeys(plain(f["message"], f["rule"]) for f in fails if f.get("check") in ASKED))
     fails = [f for f in fails if proved(f)]          # the rest is an opinion: in the validator's own result, not in this text
     hard = [f for f in fails if rules.get(f.get("rule"), "fail") == "fail" and f.get("severity", "error") == "error"]
     own = [f for f in hard if f.get("fix_scope", "content") == "content"]
@@ -78,4 +82,6 @@ def report(res: dict, fails: list, limit: int = 40) -> str:
             left -= len(group)
     if unseen:
         lines += ["Could not be looked at:"] + [f"- {u}" for u in unseen]
+    if asked:
+        lines += [ASKS] + [f"- {q}" for q in asked[:8]] + ([f"- and {len(asked) - 8} more like these"] if len(asked) > 8 else [])
     return "\n".join(lines)

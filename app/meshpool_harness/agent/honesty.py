@@ -35,9 +35,93 @@ MAX_SOURCE_CHARS = 90000
 
 
 # ---------- the numbers --------------------------------------------------------------------------------------------
-def _numbers(text: str, keep_years: bool = False):
-    from engines.research.library import parse_numbers
-    return parse_numbers(text or "", keep_years=keep_years)
+_CUR = r"(?:[$€£¥]|\b(?:USD|EUR|GBP|JPY|CHF)\b)"
+# thousands set apart by a blank or an apostrophe: 75 854,05 and 1'234.50
+_SPACED = re.compile(r"(?<![\w.,])\d{1,3}(?:(['\u2019\u00a0\u2009\u202f ])\d{3})(?:\1\d{3})*(?:[.,]\d+)?(?!\d|[.,]\d)")
+_POINTED = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)+(?!\d)")
+# what only a text with decimal commas writes: 1.234,50 or 75 854,05, 17,5 beside a currency or a %, and 1.234 € or 1 234 €
+_COMMAS = re.compile(r"(?<![\w.,])\d{1,3}(?:([.'\u2019\u00a0\u2009\u202f ])\d{3})(?:\1\d{3}){0,6},\d{1,2}(?!\d|[.,]\d)|"
+                     rf"(?<![\w.,])\d+,\d{{1,2}}(?!\d|[.,]\d)\s?(?:{_CUR}|%)|{_CUR}\s?-?\d+,\d{{1,2}}(?!\d|[.,]\d)|"
+                     rf"(?<![\w.,])[1-9]\d{{0,2}}(?:([. ])\d{{3}})(?:\2\d{{3}}){{0,6}}\s?{_CUR}")
+_DM = r"(?<![\w.,])(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\."
+_DATE = re.compile(_DM + r"(?:\d{4}|\d\d)(?![\w]|[.,]\d)")
+_DAY = re.compile(_DM + r"(?!\d)")
+
+
+def _digits(text: str) -> str:
+    from meshpool_harness.agent.work_rule import _western
+    return _western(text).replace("\u066a", "%")
+
+
+def _as_read(text: str, commas: bool) -> str:
+    """The text, letter for letter as long, with its figures as parse_numbers reads them (1.234,50 as 01234.50). What can be
+    read two ways (1.234 and 580,690, 12 345) is read with a decimal comma or a decimal point, as `commas` says."""
+    def spaced(m) -> str:
+        if m.group(1) == " " and not commas:
+            return m.group()
+        return re.sub(r"['\u2019\s]", "", m.group()).replace(",", ".").rjust(len(m.group()), "0")
+
+    def pointed(m) -> str:
+        t = m.group()
+        if re.fullmatch(r"\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:\.\d{3}){2,}", t) or (commas and re.fullmatch(r"[1-9]\d{0,2}\.\d{3}", t)):
+            new = t.replace(".", "").replace(",", ".")
+        elif re.fullmatch(r"\d{1,2}(?:,\d\d)+,\d{3}(?:\.\d+)?", t):                  # 1,50,000: a lakh and a half
+            new = t.replace(",", "")
+        elif commas and re.fullmatch(r"\d+,\d+", t):
+            new = t.replace(",", ".")
+        else:
+            return t
+        return new.rjust(len(t), "0")
+    return _POINTED.sub(pointed, _SPACED.sub(spaced, _digits(text)))
+
+
+def _parsed(text: str, read: str, keep_years: bool) -> list:
+    """The figures of `read`, each worded as in `text`; `at` is where it stands."""
+    from engines.research.library import NUM_RE, parse_numbers
+    out = []
+    for m in NUM_RE.finditer(read):
+        for n in parse_numbers(m.group(), keep_years=keep_years):
+            n.raw, n.at = text[m.start():m.end()].strip(), m.span("num")
+            n.context = text[max(0, m.start() - 70):m.end() + 70].replace("\n", " ")
+            out.append(n)
+    return out
+
+
+def _numbers(text: str, keep_years: bool = False) -> list:
+    """The figures of a text in the way it writes them itself. `other`: the other readings of one that has two, each a list of
+    figures that stand in its place."""
+    text = text or ""
+    plain = _digits(text)
+    commas = bool(_COMMAS.search(plain))
+    plain = _DATE.sub(lambda m: " " * len(m.group()), plain)                   # 31.12.2026 holds no figure of 31.12
+    if commas:
+        plain = _DAY.sub(lambda m: " " * len(m.group()), plain)
+    out, others = (_parsed(text, _as_read(plain, c), keep_years) for c in (commas, not commas))
+    k = 0                                                     # both lists run from left to right: one pass over the two, because
+    for n in out:                                             # a pasted list of 20,000 figures held up the end of a turn for 42 s
+        a, b = n.at
+        while k < len(others) and others[k].at[1] <= a:
+            k += 1
+        j = k
+        while j < len(others) and others[j].at[0] < b:
+            j += 1
+        here = others[k:j]
+        whole = [o for o in here if o.at[0] <= a and b <= o.at[1] and o.value != n.value]
+        parts = [o for o in here if a <= o.at[0] and o.at[1] <= b] if " " in text[a:b] else []
+        n.other = [[o] for o in whole] + ([parts] if len(parts) > 1 else [])
+    return out
+
+
+def pool(text: str) -> list:
+    """Every reading of a source's figures: one list, or two where a figure of it can be read two ways."""
+    text = text or ""
+    ways = dict.fromkeys(_as_read(text, c) for c in (False, True))
+    return [_parsed(text, read, True) for read in ways]
+
+
+def fits(n, test) -> list:
+    """The figures a figure stands for in the first of its readings that passes the test, else []."""
+    return next((way for way in [[n], *getattr(n, "other", ())] if all(test(x) for x in way)), [])
 
 
 def _material(n) -> bool:
@@ -45,9 +129,9 @@ def _material(n) -> bool:
     return bool(n.unit or n.scale != 1.0 or n.decimals or abs(n.value) >= 100)
 
 
-def _held(n, pool: list) -> bool:
+def _held(n, known: list) -> bool:
     from engines.research.library import same_number
-    return any(same_number(n, h) for h in pool)
+    return bool(fits(n, lambda x: any(same_number(x, h) for h in known)))
 
 
 # What docread writes in the place of a file, or of a part of one, that it did not read. A sentence of the type Unread says so
@@ -255,6 +339,28 @@ def _unsaved_pictures(messages: list) -> int:
     return n
 
 
+def _by_path(root: Path, sent: list[Path], found: list[Path]) -> list[tuple[Path, str]]:
+    """Every sent file, then the others, each with its label. A file in the folder with the name of a sent one is another file, often the
+    corrected copy: the labels say which is which and which is the newest. The newest such copy comes right after the sent files, older
+    ones (last year's report in its own folder) after everything else, so they take no sent file's place. The same bytes are read once."""
+    first, copies, last = [], [], []
+    for name in dict.fromkeys(p.name for p in sent):
+        same = list({os.path.realpath(p): p for p in sent + found if p.name == name}.values())      # the sent ones first
+        try:
+            when = {p: p.stat().st_mtime for p in same}
+            files = list({p.read_bytes(): p for p in reversed(same)}.values()) if len(same) > 1 else same
+        except OSError:                                          # one can't be opened: each is tried and named as always
+            when, files = {}, same
+        files = sorted(files, key=lambda p: (p not in sent, -when.get(p, 0)))
+        newest, other = max(files, key=lambda p: when.get(p, 0)), [p for p in files if p not in sent]
+        for p in files:
+            old = "" if not when else ", the newest" if p == newest else ", older"
+            label = name if len(files) == 1 else f"{name} (as sent{old})" if p in sent else f"{os.path.relpath(p, root)} (in the chat's folder{old})"
+            (first if p in sent else copies if p == other[0] else last).append((p, label))
+    names = {p.name for p in sent}
+    return first + copies + [(p, p.name) for p in found if p.name not in names] + last
+
+
 def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] | None = None,
                  missed: list | None = None, drawn=()) -> list[tuple[str, str]]:
     """The user's files (not the deliverables), those they sent with a message first, and what the agent read from the
@@ -263,17 +369,16 @@ def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] 
     out, used = [], 0
     skip, drawn = {os.path.realpath(p) for p in skip}, {os.path.realpath(p) for p in drawn}      # by path: last year's Accounts.xlsx is another file
     sent = list(sent or [])
-    have = {p.name for p in sent}
-    found = [p for p in _candidates(Path(root)) if p.name not in have and os.path.realpath(p) not in skip]
+    found = [p for p in _candidates(Path(root)) if os.path.realpath(p) not in skip]
     if missed is not None:                                   # a site's many pages come last
-        more = [p for p in _candidates(Path(root), MORE_EXT) if p.name not in have and os.path.realpath(p) not in skip]
+        more = [p for p in _candidates(Path(root), MORE_EXT) if os.path.realpath(p) not in skip]
         found += sorted(more, key=lambda p: p.suffix.lower() in (".html", ".htm"))
-    cand = sent + found
-    left = [p.name for p in cand[MAX_SOURCES:] if os.path.realpath(p) not in drawn]
-    for p in cand[:MAX_SOURCES]:
+    cand = _by_path(Path(root), sent, found)
+    left = [p.name for p, _label in cand[MAX_SOURCES:] if os.path.realpath(p) not in drawn]
+    for p, label in cand[:MAX_SOURCES]:
         t, whole = read_source(p, 40000)
         if t.strip() and used < MAX_SOURCE_CHARS:
-            out.append((p.name, t))
+            out.append((label, t))
             used += len(t)
         elif t.strip():
             whole = False
@@ -316,10 +421,8 @@ def _chat(system: str, user: str, model: str = "") -> str:
 
 def untraced(figs: list[dict], sources: list[tuple[str, str]]) -> list[dict]:
     """The figures whose numbers no source states in any formatting: the only ones the model has to look at."""
-    pool = []
-    for _, t in sources:
-        pool += _numbers(t, keep_years=True)
-    return [f for f in figs if any(not _held(n, pool) for n in f["nums"])]
+    known = [n for _, t in sources for way in pool(t) for n in way]
+    return [f for f in figs if any(not _held(n, known) for n in f["nums"])]
 
 
 def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
@@ -327,8 +430,8 @@ def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
     to each other in a line, or in the same place of two rows (actual over plan)? "Q3 beat plan by $0.3 million" beside 5.3
     and 5.0 was called untraceable. Small whole numbers
     are left to the model: two numbers three apart are everywhere."""
-    pool = [n for _, t in sources for n in _numbers(t, keep_years=True)]
-    left = [n for n in fig["nums"] if not _held(n, pool)]
+    known = [n for _, t in sources for way in pool(t) for n in way]
+    left = [n for n in fig["nums"] if not _held(n, known)]
 
     def value(n) -> float:
         return round(abs(n.value / (n.scale or 1.0)), 9)      # 0.3 of "$0.3 million": the chart beside it counts in millions
@@ -584,6 +687,8 @@ def _same_scale(a: float, b: float) -> bool:
 def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005) -> list[dict]:
     """[{metric, said, sourced, raw_said, raw_source, file}] where the user's figure differs from every figure the
     sources give for the same metric by more than tol."""
+    def agree(a, b) -> bool:
+        return bool(fits(a, lambda x: fits(b, lambda y: abs(x.value - y.value) <= tol * max(abs(y.value), 1e-9))))
     out = []
     asked = str(asked or "")
     if _OVERRIDE.search(asked):
@@ -601,7 +706,7 @@ def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005) ->
                     continue
                 same_unit = [h for h in have if _kind(h) == "amount" and (h.unit == s.unit or not h.unit or not s.unit)
                              and not _same_scale(s.value, h.value)]
-                if not same_unit or any(abs(s.value - h.value) <= tol * max(abs(h.value), 1e-9) for h in same_unit):
+                if not same_unit or any(agree(s, h) for h in same_unit):
                     continue
                 best = min(same_unit, key=lambda h: abs(h.value - s.value))
                 if abs(best.value) > 0 and abs(s.value - best.value) / abs(best.value) > tol and \

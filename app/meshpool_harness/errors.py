@@ -214,10 +214,12 @@ def unexpected_body(e: BaseException) -> dict:
     return {"error": msg or GENERIC, **({"detail": detail} if detail else {})}
 
 
-# a tool's failure as the agent and its tool card see it: "ERROR: PermissionError: [Errno 13] Permission denied: 'x'"
-# or docread's "Could not read x.docx: PackageNotFoundError: ..."
-_TOOL_EXC = re.compile(r"^(ERROR: |Could not read (?P<file>[^\n:]+): )(?P<type>[A-Z]\w*(?:Error|Exception|Exit))"
+# a tool's failure as the agent and its tool card see it: "ERROR: PermissionError: [Errno 13] Permission denied: 'x'",
+# docread's "Could not read x.docx: PackageNotFoundError: ...", or "ERROR (tool call failed): Could not edit x.docx: OSError: ..."
+_TOOL_EXC = re.compile(r"^(?P<head>ERROR: |ERROR \(tool call failed\): )?(?:Could not (?P<did>read|edit) (?P<file>[^\n:]+): )?(?P<type>[A-Z]\w*(?:Error|Exception|Exit))"
                        r"(?::\s*(?P<msg>[^\n]*))?")
+# the name a file has while it is being written: ".Prices.15769.1404.part.xlsx" and ".List.docx.f50m1hkh.tmp"
+_WRITING = re.compile(r"(?:\.\d+\.\d+)\.part(?=\.\w+$)|(?:\.\d+\.\d+|\.[^.]+)\.(?:tmp|part)$")
 _ERRNO = re.compile(r"\[(?:Errno|WinError) (-?\d+)\]\s*([^:]+)(?::\s*'([^']*)')?")
 
 
@@ -226,32 +228,40 @@ def tool_card(out: str) -> str:
     reads is not changed (the agent keeps its own text); only the card shows this."""
     s = str(out or "")
     m = _TOOL_EXC.match(s)
-    if not m:
+    if not m or not (m.group("head") or m.group("file")):
         return s
     typ, msg, file = m.group("type"), (m.group("msg") or "").strip(), m.group("file")
     rest = s[m.end():]
-    head = "ERROR: " if m.group(1) == "ERROR: " else ""
+    head = "ERROR: " if m.group("head") else ""
     e = _ERRNO.search(msg)
     if e:
         code, path = int(e.group(1)), e.group(3) or file or ""
-        name = _name(path) or "the file"
+        name, folder = _name(path) or "the file", _name(os.path.dirname(path.replace("\\", "/")))
+        meant = _WRITING.sub("", name).removeprefix(".")
+        writing = name.startswith(".") and bool(meant) and meant != name[1:]          # ".cache.tmp" is a name of its own
+        name = file or (meant if writing else name)
         if "WinError" in msg and _windows_reason(code, name, path):
             text = _windows_reason(code, name, path)
         elif code == 5 and "WinError" in msg and typ == "PermissionError":
             text = _PROTECT_TEXT.format(what=name)
         elif code in (32, 33) and "WinError" in msg:
             text = f"{name} is open in another program (for example Word or Excel). Close it there, then try again."
+        elif code == _errno.ENOSPC:
+            text = "The disk is full" + (f", so {name} was not saved" if writing or m.group("did") == "edit" else "") + ". Free some space, then try again."
+        elif (writing or code == _errno.EROFS) and (code in (_errno.EACCES, _errno.EPERM, _errno.EROFS) or typ == "PermissionError"):
+            text = (f"meshpool can't write {name}" + (f" in the folder {folder}" if folder else "") + ". Choose another folder, or change "
+                    "the permissions of this one, then try again.")
+        elif m.group("did") == "edit" and typ == "PermissionError":
+            text = (f"meshpool can't change {name}. Check its permissions, or close the program that has it open, then try again.")
         elif code == _errno.EACCES or code == _errno.EPERM or typ == "PermissionError":
             text = (f"meshpool is not allowed to open {name}. Check its permissions, or close the program that has it "
                     "open, then try again.")
         elif code == _errno.ENOENT or typ == "FileNotFoundError":
             text = f"No file or folder named {name} was found."
-        elif code == _errno.ENOSPC:
-            text = "The disk is full. Free some space, then try again."
         else:
             text = f"{e.group(2).strip()} ({name})."
         return head + text + rest
-    if file:
+    if m.group("did") == "read":
         kind = {".docx": "Word document", ".doc": "Word document", ".xlsx": "Excel workbook", ".xlsm": "Excel workbook",
                 ".xls": "Excel workbook", ".pptx": "PowerPoint deck", ".ppt": "PowerPoint deck", ".pdf": "PDF"}.get(
             os.path.splitext(file)[1].lower(), "file")

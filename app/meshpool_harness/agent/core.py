@@ -2501,6 +2501,22 @@ def _fails_of(c: dict) -> list:
 _FILE_WRITE_CMD = re.compile(r"\bsed\s+(?:-\w+\s+)*-\w*i|\btee\b|\bdd\b[^|;]*\bof=|\binstall\s+-m|\bcp\s|\bmv\s")
 
 
+@functools.lru_cache(maxsize=8)
+def _file_words(cmd: str) -> tuple:
+    """Of a command: (the last part of every word in it, it may copy or move, its patterns). Read once for all the files it wrote."""
+    words = re.findall(r"[^\s'\"`=:;,()<>|&{}]+", cmd)
+    return ({w.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] for w in words}, bool(_FILE_WRITE_CMD.search(cmd)),
+            [w for w in dict.fromkeys(words) if re.search(r"[*?]", w) and re.search(r"\w", w)])
+
+
+def _names_file(cmd: str, path: str) -> bool:
+    """The command says which file it writes: by its name, a pattern (`*.py`), or the folder it copies or moves. A cache, a
+    report or a build's output that a checker leaves behind is named by nobody."""
+    p, (ends, moves, patterns) = Path(path), _file_words(cmd or "")
+    return p.name in ends or moves and not ends.isdisjoint(p.parts[:-1]) or any(
+        fnmatch.fnmatchcase(p.as_posix() if "/" in w else p.name, w.removeprefix("./")) for w in patterns)
+
+
 def _changes_things(call: dict) -> bool:
     """A tool call that may change files, run a command or reach out: anything not in READ_ONLY (office_task writes)."""
     name = str((call.get("function") or {}).get("name") or "")
@@ -3495,6 +3511,8 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
             files = [f for f in files if not cp.was_there(f, unchanged=True)]      # nor one it only copied or renamed
         for f in files[:6]:
             if f.name.startswith("~$"):
+                continue
+            if cp is not None and cp.left_so(f) is False:    # changed by somebody else since: booked here, Undo would take it back
                 continue
             with (cp.own_write(f) if cp is not None else contextlib.nullcontext()):
                 if xl_keep.made_this_turn(cp, f):       # a workbook the person had keeps its charts where they are
@@ -6071,12 +6089,13 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     route = getattr(self, "route", None)
                     after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits]
                     # MH_VERIFY_FINISH: the same check on the c171 lane and when no route was chosen (profile code),
-                    # never on a look-only request (pace.report_only): a report is not pushed into edits
+                    # never on a look-only request (pace.report_only): a report is not pushed into edits. A turn that did
+                    # change the person's code was no such request, whatever it sounded like.
                     if cx:                                   # Codex lanes: a real check only, not a grep with no
                         after = [c for c in after if _is_test_cmd(str(c.get("cmd", "")))]   # match (exit 1)
                     if (((route is not None and route.family == "code" and not cx)
-                         or (self.profile == "code" and _CRITIC.enabled_verify() and not self._look_only(g)
-                             and (cx or route is None)))
+                         or (self.profile == "code" and _CRITIC.enabled_verify() and (cx or route is None)
+                             and (not self._look_only(g) or self._changed_code())))
                             and not self.plan and self.ws.edits > g["edits0"]
                             and after and after[-1]["code"] not in (0, None) and not g.get("verify_nudged")):
                         g["verify_nudged"] = True      # once per request: a failing check is not a finished fix
@@ -6162,7 +6181,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             from meshpool_harness.agent import grader as GR
                             changed = GR.files_changed(self.root, g.get("t0", self.created), self.ws.turn_files)
                             why = _CRITIC.repro_verdict(changed, self.ws.commands[g.get("cmds0", 0):], self.ws.edits,
-                                                        _is_test_cmd, final)
+                                                        _is_test_cmd, final, str(self.root))
                         except Exception:  # noqa: BLE001 - a finish check never breaks a turn
                             why = ""
                         if why:
@@ -7019,7 +7038,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         if getattr(self, "profile", "") != "work" or short != "edit_office_file":
             return ""
         try:
-            from meshpool_harness.agent import tidy as TD
+            from meshpool_harness.agent import sendback as SB, tidy as TD
             if not TD.enabled():
                 return ""
             a = json.loads((c.get("function") or {}).get("arguments") or "{}")
@@ -7030,11 +7049,25 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             out = str(a.get("output") or "")
             if not kind or (out and os.path.basename(out) != os.path.basename(path)):
                 return ""                                   # saved as a copy: the person's file is as it was
-            texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
+            # only this turn's words, with what was added while it runs, say that another kind was asked for: an earlier
+            # "fix the memo" made every later change to the stock list a side job
+            texts = [getattr(self, "_asked_text", "") or (getattr(self, "_user_said", None) or [""])[-1]]
+            for m in reversed(getattr(self, "messages", None) or []):
+                if m.get("role") != "user":
+                    continue
+                t = m.get("content")
+                t = t if isinstance(t, str) else " ".join(str(p.get("text") or "") for p in t or [] if isinstance(p, dict))
+                if t.startswith("[Added by the user"):
+                    texts.append(t.partition("]")[2])
+                elif not SB.is_note(t) and t.split("\u200b")[0].strip() not in self._FOLLOW_UPS:
+                    break                                       # the message this turn, or the one it carries on, began with
             exts, names = TD.asked(texts)
             wanted = {self._OFFICE_KIND[e] for e in exts if e in self._OFFICE_KIND}
             if not wanted or kind in wanted or os.path.basename(path).lower() in names:
                 return ""
+            exts, names = TD.asked(getattr(self, "_user_said", None) or [])
+            if kind in {self._OFFICE_KIND.get(e) for e in exts} or os.path.basename(path).lower() in names:
+                return ""                                   # "raise the price there": the workbook was named before
             return (f"\n[meshpool] The user asked for a {' and a '.join(sorted(wanted))}; this changed "
                     f"{os.path.basename(path)}. If they asked for that change too, go on. If not, make no more changes "
                     f"to it, build the {' and the '.join(sorted(wanted))}, and say in your reply what you changed in "
@@ -7289,7 +7322,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         files = sorted(getattr(self.ws, "turn_files", set()))
         made = Agent._office_made_by_script(self, files, Agent._GATE_EXT + (".pdf",))   # a deck, workbook or PDF a
         # script wrote is still this turn's work (QA report: a PDF the turn made was missing from Changed, 6/6)
-        if not files and not made:
+        # what its shell commands did (sed -i, git rm, printf >), which the edit tools never saw
+        code = (getattr(self, "profile", "") or "code") == "code"
+        shell = {p.replace("/", os.sep): st for p, st in (Agent._shell_changed(self, deleted=True) if code else {}).items()}
+        if not files and not made and not shell:
             return ""
         files = sorted(set(files) | set(made))
         import subprocess
@@ -7299,6 +7335,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 rel.append(os.path.relpath(f, self.root))
             except ValueError:
                 rel.append(f)
+        shell = {p: st for p, st in shell.items() if p not in rel}
+        rel += sorted(shell, key=lambda p: (shell[p] == "added", p))      # the person's own files before new ones
         stats = {k.replace("/", os.sep): v for k, v in Agent._turn_line_stats(self).items()}   # this turn's own lines
         missing = [r for r in rel if r not in stats]     # changed outside the edit tools (a script): git fills them in
         if missing:
@@ -7312,10 +7350,17 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             except Exception:  # noqa: BLE001, S110 - not a git repo, or git missing
                 pass
         created = {os.path.relpath(c, self.root) for c in getattr(self.ws, "turn_new", set()) if os.path.isabs(c)}
+        created |= {p for p, st in shell.items() if st == "added"}
+        stats.update({p: "deleted" for p, st in shell.items() if st == "deleted"})
         stats = {k: v for k, v in stats.items() if k not in created}   # a file this turn made reads "(new)"
         parts = [f"{r} ({stats[r]})" if r in stats else f"{r} (new)" if r in created else r for r in rel[:12]]
         more = f" and {len(rel) - 12} more" if len(rel) > 12 else ""
         after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits and c.get("kind") != "read"]
+        if shell:            # the command that wrote the file is not the check of it, unless it ran a test after writing
+            mine = {r.replace(os.sep, "/") for r in rel}
+            n = max((i for i, c in enumerate(after) if mine & set(c.get("wrote") or ()) and not all(
+                _is_test_cmd(x) or T.read_only(x) for x in PR._segments(c["cmd"]))), default=-1)
+            after = after[n if n >= 0 and _tests_after_own_edit(after[n]["cmd"]) else n + 1:]
         if after:
             real = [c for c in after if not _no_match(c["cmd"], c["code"], c.get("tail", ""))]
             tests = [c for c in real if _is_test_cmd(c["cmd"])]
@@ -7343,6 +7388,28 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             from meshpool_harness.agent import grader as GR
             check += "  \n**Independent check:** " + GR.receipt_line(rv)
         return f"**Changed:** {', '.join(parts)}{more}  \n**Checked:** {check}"
+
+    def _shell_changed(self, deleted: bool = False) -> dict:
+        """{path: "added", "modified" or "deleted"} of what this turn's shell commands did to files they name (sed -i, git rm,
+        printf >), and with `deleted` of every file that is gone. {} when nothing can tell."""
+        try:
+            cp = getattr(self, "checkpoint", None)
+            did = dict(cp.turn_changed() or ()) if cp is not None else {}
+        except Exception:  # noqa: BLE001 - without it, the edit tools' own list decides as before
+            return {}
+        ran = self.ws.commands[getattr(self.ws, "turn_cmd0", 0):] if did else []
+        named = {p for c in ran for p in c.get("wrote") or () if _names_file(c["cmd"], p)}
+        return {p: st for p, st in did.items() if p in named or deleted and st == "deleted"}
+
+    def _changed_code(self) -> bool:
+        """This turn changed or deleted a program file the person had. Whatever the request sounded like, a check that failed
+        after that is not left unsaid ("raise the price to 190 and check the tests" reads as a request to look). What stands in
+        a build's folder is its output, not such a file."""
+        from meshpool_harness.checkpoints import SKIP_DIRS
+        new = getattr(self.ws, "turn_new", ()) or ()
+        did = [f for f in getattr(self.ws, "turn_files", ()) or () if f not in new]
+        did += [p for p, st in self._shell_changed().items() if st != "added" and not set(Path(p).parts[:-1]) & SKIP_DIRS]
+        return any(Path(p).suffix.lower() in _CRITIC._CODE_EXT for p in did)
 
     _GATE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
 
@@ -8574,7 +8641,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         from meshpool_harness import providers as PV
         prov, model = PV.split(self.current_model())
         base, key = PV.endpoint(prov)
-        if not key or PV.key_problem(key) or prov == "chatgpt" or os.environ.get("MH_WIRE", "chat") != "chat":
+        # A model on the person's own computer needs no key here either, as for the chat itself. The judge of commands keeps
+        # asking for one: its answer lets a command run without the card.
+        keyless = not key and source != "command-judge" and PV.keyless_ok(base)
+        if not (key or keyless) or PV.key_problem(key) or prov == "chatgpt" or os.environ.get("MH_WIRE", "chat") != "chat":
             raise RuntimeError("no plain chat endpoint for the reviewer")
         from meshpool_harness.core import modelcaps as _MC
         body = {"model": model, "max_tokens": _MC.output_room(base, model, max_tokens), "temperature": 0,
@@ -10666,7 +10736,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             if allowed and not steer and name != "ask_user":   # an open question is not a step that ran
                 self._begun[cid] = (name, args, is_mcp)    # from here on it may have gone through (agent/outside.py)
             if cp_ctx and allowed and not steer:
-                cp_ctx.__enter__()
+                did = cp_ctx.__enter__()
                 cp_on = True
             if steer:
                 out, ok = steer, False
@@ -10876,6 +10946,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         finally:
             if cp_on:
                 cp_ctx.__exit__(None, None, None)
+                if did and len(self.ws.commands) > n_cmds0:
+                    self.ws.commands[-1]["wrote"] = list(did)      # which files this command itself changed (receipt)
                 if ok and not denied and (name == "bash_start" or (
                         name == "exec_command" and T.exec_session_id(locals().get("out")) is not None)):
                     cp.window_open()                    # the background process may still change files

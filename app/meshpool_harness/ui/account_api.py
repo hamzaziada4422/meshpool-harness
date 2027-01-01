@@ -951,10 +951,11 @@ def clear_chats() -> int:
     n = 0
     ids = [d.name for d in sorted(A.SESSIONS.iterdir()) if d.is_dir() and not d.name.startswith("sub-")
            and (d / "session.json").is_file()] if A.SESSIONS.is_dir() else []
+    ties = A.chat_ties() if ids else None
     for sid in ids:
         try:
             A.thread_action(sid, {"action": "delete"})
-            A._purge(sid)                          # "Clear all chats" has its own confirmation: no Undo window
+            A._purge(sid, ties=ties)               # "Clear all chats" has its own confirmation: no Undo window
             n += 1
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.account_api.clear_chats")

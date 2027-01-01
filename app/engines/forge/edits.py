@@ -135,6 +135,9 @@ def add_chart(pptx: str, slide: int, kind: str, categories: list, series: dict, 
     frame = s.shapes.add_chart(getattr(XL_CHART_TYPE, _KINDS[k]), *_box(left, top, width, height), data)
     ch = frame.chart
     positive_axis_ids(ch)
+    if k in ("bar", "column", "stacked_bar", "stacked_column") and all(
+            v is None or float(v) >= 0 for vals in series.values() for v in vals):
+        ch.value_axis.minimum_scale = 0                    # left to the program, 2.6 beside 3.1 was drawn a third as tall
     frame._element.nvGraphicFramePr.cNvPr.set("descr", str(alt_text or title or (
         f"{k.replace('_', ' ')} chart of {', '.join(map(str, series))}"
         + (f" by {categories[0]} to {categories[-1]}" if categories and k != "scatter" else ""))))

@@ -778,14 +778,16 @@ function devPop(e) {
     {label: own ? "See the chat's files" : "See the files in this folder", icon: ICON.folderopen, fn: () => root && openFolderInApp(root, "")},
   ], {cls: "devmenu"});
 }
-// What the chat says, as Markdown: copied, or saved as a file.
+// What the chat says, as Markdown: copied, or saved as a file. A message added while meshpool worked stands in its place;
+// one taken back does not. The app's own next steps are left out: those it marks, and its two sentences to go on.
 function chatMarkdown() {
-  const out = [`# ${S.cur?.view?.title || "Chat"}`];
+  const out = [`# ${S.cur?.view?.title || "Chat"}`], added = [];
   for (const e of S.cur?.log || []) {
-    if (e.type === "user" && !e.steer && !e.own && !/^Continue (working|where)/.test(e.text || "")) out.push(`**You**\n\n${e.text}`);
+    if (e.type === "user" && !e.own && ![RESUME_NEXT, GOAL_NEXT].includes(String(e.text || "").trim())) { if (e.steer) added.push(out.length); out.push(`**You**\n\n${e.text}`); }
+    else if (e.type === "unsteer") { if (added.length) out[added.pop()] = ""; }
     else if (e.type === "assistant" && e.text && !e.folded) out.push(`**meshpool**\n\n${stripGoal(e.text)}`);
   }
-  return out.join("\n\n---\n\n") + "\n";
+  return out.filter(Boolean).join("\n\n---\n\n") + "\n";
 }
 function exportMenu(e) {
   if (!S.cur) return;

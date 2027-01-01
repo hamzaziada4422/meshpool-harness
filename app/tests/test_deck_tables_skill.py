@@ -532,3 +532,53 @@ def test_grounding_that_takes_out_a_total_row_takes_its_total_mark_too():
     s2["table"]["highlight_rows"] = [2]
     assert scrub([s2], 1, ["406.6"])                      # South goes: East is now row 1
     assert s2["table"]["highlight_rows"] == [1] and s2["table"]["total_row"] is True
+
+
+# ---- a total has no owner --------------------------------------------------------------------------------------------
+_ASKS = [["Step", "Days", "What we ask", "Owner"], ["Desk", "-5", "Two more desks", "Ward A"], ["Lab", "-8", "Night shift", "Lab lead"],
+         ["Nurse", "-7", "Call list", "Matron"]]
+
+
+_QUOTE = [["Item", "Pieces", "Price", "Sum"], ["Towel", "10", "€4", "€40"], ["Sheet", "5", "€8", "€40"], ["Rug", "1", "€30", "€30"]]
+
+
+@pytest.mark.parametrize("rows, named", [
+    (_ASKS + [["Total", "-20", "", ""]], "'Owner' has empty cells in row 4"),
+    ([["البند", "المبلغ", "المسؤول"], ["إيجار", "٥٠٠", "ليلى"], ["كهرباء", "٢٠٠", "عمر"], ["الإجمالي", "٧٠٠", ""]], "'المسؤول'"),
+    (_QUOTE + [["Net", "", "", "€110"], ["VAT 19%", "", "", "€20.90"], ["Total", "", "", "€130.90"]], "'Pieces' has empty cells in rows 4, 5, 6"),
+    (_QUOTE + [["Total incl. VAT", "", "", "€130.90"]], "'Price' has empty cells in row 4"),
+    ([["Region", "Sales", "Lead"], ["Total", "90", ""], ["North", "50", "Ana"], ["South", "40", "Ben"]], "'Lead' has empty cells in row 1"),
+    (_ASKS[:2] + [["Lab", "", "Night shift", "Lab lead"]] + _ASKS[3:], "'Days' has empty cells in row 2"),      # a hole, perhaps
+    ([["Site", "Budget", "Owner"], ["Cairo", "50", "Ana"], ["Giza", "40", "Ben"], ["Luxor", "30", ""]], "'Owner' has empty cells in row 3"),
+])
+def test_empty_cells_of_a_table_are_a_question_and_never_sent_back(tmp_path, rows, named):
+    from engines.forge import visual_check as V
+    from engines.forge.findings import report
+    out = []
+    V._p24(1, Presentation(str(_hand_table(tmp_path / "t.pptx", rows))).slides[0], out)
+    said = [f for f in out if "table column" in f["message"]]
+    assert len(said) == 1 and named in said[0]["message"] and said[0]["message"].endswith("Is that on purpose?") and "Fill it" not in said[0]["message"]
+    assert said[0]["severity"] == "info"
+    told = report({"rules": {"P24": "warn"}, "failures": said}, said)
+    assert told.startswith("Nothing to put right.\nQuestions, no faults") and told.count("Is that on purpose?") == 1 and named in told
+
+
+@pytest.mark.parametrize("any_maker", [True, False])
+def test_the_question_about_an_empty_cell_reaches_the_writer_once_apart_from_the_faults(tmp_path, any_maker):
+    """The last row lacks its owner. Main called it a fault; then it was told to nobody, in a deck a script drew not even found."""
+    from engines.forge import tools as T
+    from engines.forge import validate_pptx as V
+    from engines.forge.findings import ASKS, counts
+    from meshpool_harness import office_finish as OF
+    p = str(_hand_table(tmp_path / "t.pptx", _ASKS[:3] + [["Nurse", "-7", "Call list", ""]]))
+    res = V.validate(p, render=False, any_maker=any_maker)
+    text = V.report_text(res)
+    faults, _, questions = text.partition(ASKS)
+    assert text.count("'Owner'") == 1 and "'Owner' has empty cells in row 3. Is that on purpose?" in questions and counts(text)["failed"] == 0
+    assert res["rules"]["P24"] == "warn"
+    out = {"fails": [], "unchecked": []}
+    OF._forge(res, out)
+    assert not [x for x in out["fails"] if x.get("check") == "empty_cell"]                    # nothing goes back for it at the end of the turn
+    if any_maker:
+        said, _bad = T.check_deck(p, render=False)
+        assert said.startswith("Nothing to put right.\n" + ASKS) and said.count("'Owner'") == 1 and "to repair the file" not in said

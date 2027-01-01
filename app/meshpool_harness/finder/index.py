@@ -157,6 +157,30 @@ def _chat_parts(d: dict) -> list[tuple[str, str]]:
     return out
 
 
+def chat_parts(folder: Path, d: dict) -> list[tuple[str, str]]:
+    """What the chat's page shows (transcript.jsonl), in order: `d`, the saved conversation, holds only a summary of the
+    beginning once a long chat was shortened. What only `d` has is added: the first messages of a chat too long for its
+    transcript, and what was said in the terminal by an older version, also in between."""
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.agent import compaction as K
+    kept = _chat_parts(d)
+    try:
+        shown = _chat_parts(SS.TranscriptLog(folder).read() or {})
+    except OSError:
+        shown = []
+    if not shown:
+        return kept
+    there = {t: i for i, (_, t) in reversed(list(enumerate(shown)))}
+    more: dict = {}                                            # what only `d` has, by the place on the page it stands before
+    at = 0
+    for part in kept:
+        if part[1] in there:
+            at = max(at, there[part[1]] + 1)
+        elif not part[1].startswith(K.MARK):
+            more.setdefault(at, []).append(part)
+    return [p for i in range(len(shown) + 1) for p in (*more.get(i, ()), *shown[i:i + 1])]
+
+
 def _file_text(p: Path) -> str:
     return F.read(p)[0]
 
@@ -233,9 +257,10 @@ def file_key(root: str, rel: str) -> str:
 
 # ---------- what there is to read ---------------------------------------------------------------------------------------
 def _chat_stamp(sessions: str, sid: str, title: str) -> str:
-    """Changes with the messages (session_store.stamp) and with what an Undo did to the files."""
+    """Changes with the messages (session_store.stamp), with what the page shows and with what an Undo did to the files."""
     d = f"{sessions}{os.sep}{sid}{os.sep}"
-    return "|".join((_stat(d + "session.json"), _stat(d + "session.journal"), _stat(f"{d}checkpoints{os.sep}turns.json"), title))
+    return "|".join((_stat(d + "session.json"), _stat(d + "session.journal"), _stat(d + "transcript.jsonl"),
+                     _stat(f"{d}checkpoints{os.sep}turns.json"), title))
 
 
 def _stat(p: str) -> str:
@@ -294,7 +319,7 @@ def _read_one(db, job: tuple, sessions: Path) -> list[tuple]:
     if not isinstance(d, dict):
         d = {}
     made = [[what["workdir"], f["path"]] for f in hub._session_files(what)]
-    _put(db, key, st, what["title"], _chat_parts(d), str(sessions / what["id"]), made)
+    _put(db, key, st, what["title"], chat_parts(sessions / what["id"], d), str(sessions / what["id"]), made)
     return [("file", file_key(*m), s, file_key(*m)[2:]) for m in made if (s := _stat(file_key(*m)[2:]))]
 
 

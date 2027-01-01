@@ -2983,6 +2983,8 @@ function changeWords(rows) {
 // A turn's files are known: its cards, and the row that shows what changed and takes it back.
 function evCheckpoint(ev, cur) {
   const t = (ev.turns || [])[0];
+  // meshpool closed in the middle of this turn, so nothing ended it: its files and its Undo get a line of their own, not the last reply's
+  if (ev.cut_off) { cur.lastFoot = document.createElement("div"); cur.lastFoot.className = "turnfoot"; cur.lastFoot.dataset.ask = cur.askT || ""; colEl().appendChild(cur.lastFoot); }
   if (t && cur.lastFoot) cur.lastFoot._cp = t;                 // this reply's own record, for its "Download all" (bundle.js)
   // files the turn saved and then deleted (a preview PDF): no card, no entry in the outputs list (Daniel, 0.0.18)
   if (ev.removed_files?.length) { const g = new Set(ev.removed_files); ev.removed_files.forEach(p => (cur.gone ||= new Set()).add(p)); cur.tpaths = (cur.tpaths || []).filter(p => !g.has(p)); if (cur.lastFoot) safe(() => pvTurnCards(cur, cur.lastFoot, t ? t.n : 0)); }
@@ -3246,7 +3248,7 @@ async function undoTurn(n) {
   const last = p => turns.flatMap(x => x.changed || []).filter(c => rel(c.path) === rel(p)).pop()?.status;
   const name = p => { const i = p.lastIndexOf("/"); return i < 0 ? ltr(p) : T("undo.in_folder", {name: ltr(p.slice(i + 1)), folder: ltr(p.slice(0, i))}); }, line = (k, p) => T(k, {name: name(p)});
   // Without the server's plan the files themselves are still known: what this reply and the later ones changed. Nobody says yes to an unseen list.
-  const lines = !plan ? turns.flatMap(x => x.changed || []).map(c => rel(c.path)).filter(vis).map(name) : [...(plan?.delete || []).filter(vis).map(p => line("undo.goes", p)), ...(plan?.restore || []).filter(vis).map(p => line(last(p) === "deleted" ? "undo.returns" : "undo.back", p)), ...(plan?.kept || []).filter(vis).map(p => line("undo.stays", p))];
+  const lines = !plan ? turns.flatMap(x => x.changed || []).map(c => rel(c.path)).filter(vis).map(name) : [...(plan?.delete || []).filter(vis).map(p => line("undo.goes", p)), ...(plan?.restore || []).filter(vis).map(p => line(last(p) === "deleted" ? "undo.returns" : "undo.back", p)), ...(plan?.kept || []).filter(vis).map(p => line(plan.words?.[p] ? "undo." + plan.words[p] : "undo.stays", p))];
   if (!await ask({title: T("undo.title"), text: T("undo.text") + " " + (!plan ? T(lines.length ? "undo.no_plan_files" : "undo.no_plan") : lines.length ? T("undo.files") : T("undo.no_files")), list: lines, ok: T("undo.ok"), cancel: T("common.cancel"), danger: true})) return;
   const t = (S.cur.view?.turns || []).find(x => x.n === n) || {};
   const ue = threadLog().find(e => e.type === "user" && (t.message_index != null && e.mi === t.message_index)) ||

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -1852,7 +1853,61 @@ def own_changes(turns: list, root) -> list:
             keep.append(c)
         keep = _one_card_each(keep)
         out.append(dict(t, changed=keep) if len(keep) != len(ch) else t)
+        made = {_plain(str(c.get("path") or "")) for c in ch if c.get("status") == "added"}
+        named = t["named"] if "named" in t else _named_once(str(t.get("title") or ""), root)        # a turn of an older version
+        if there := [n for n in named if _plain(n) not in made]:
+            out[-1] = dict(out[-1], there=there)
     return out
+
+
+_NAMED_MEMO: dict = {}
+
+
+def _named_once(said: str, root) -> list[str]:
+    """named_there for a turn whose record does not say: the page asks again every few seconds, and the files that were there for
+    a message long answered are no others the next time."""
+    if root is None or "." not in said:
+        return []
+    key = (str(root), said)
+    if key not in _NAMED_MEMO:
+        if not os.path.isdir(root):                       # a disk that is not connected may come back
+            return []
+        if len(_NAMED_MEMO) > 5000:
+            _NAMED_MEMO.clear()
+        _NAMED_MEMO[key] = named_there(said, root)
+    return _NAMED_MEMO[key]
+
+
+NAMED_IN = 20000                # letters at each end of a message that are searched for the names of files
+
+
+def named_there(said: str, root) -> list[str]:
+    """The files of the folder that a message names, "Prices.xlsx" at the top or "prices/May.xlsx" with its folder: names, not a
+    kind of file the person wants ("Make a PDF of Prices.xlsx" was followed by "No Excel file was made"). Of a long pasted text the
+    beginning and the end are looked at: the turn waits for this, and every name in the folder is looked up."""
+    if len(said) > 2 * NAMED_IN:
+        said = said[:NAMED_IN] + "\n" + said[-NAMED_IN:]
+    said, found = _plain(said).replace("\\", "/"), []
+
+    def look(folder: str, rel: str) -> None:
+        with os.scandir(folder) as it:
+            for e in it:
+                name = rel + e.name
+                if e.is_dir(follow_symlinks=False):
+                    if _plain(name) + "/" in said:
+                        look(e.path, name + "/")
+                elif "." in e.name[1:] and _plain(name) in said:
+                    found.append(name)
+    if root is not None and "." in said:
+        try:
+            look(str(root), "")
+        except OSError:
+            pass
+    return found[:20]
+
+
+def _plain(name: str) -> str:
+    return unicodedata.normalize("NFC", name).lower()
 
 
 def _exists(root: Path, rel: str) -> bool:

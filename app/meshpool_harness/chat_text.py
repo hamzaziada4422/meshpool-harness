@@ -81,6 +81,9 @@ EDIT = (SEP + "[meshpool] This message changes a file that exists. Change that f
         "ask for is made new. A year, date or label the message names stays as written in a formula, never TODAY() or NOW(). "
         "When figures move, recalculate once, store the values, and say what moved and why. Tracked changes and comments in "
         "Word: edit_office_file.")
+# With a file attached and none named in the words, "Is the total correct?" and "Raise the rate to 8%" can't be told apart for sure.
+EDIT_IF = EDIT.replace("This message changes a file that exists. Change that file",
+                       "If this message only asks something, answer it and change no file. If it asks for a change to a file they have, change that file")
 
 
 LOOK = ("Their company look is set up in meshpool and make_deck draws in it: call it at once with the person's words and "
@@ -112,7 +115,9 @@ def file_note(caps, asked: str = "") -> str:
     """The note for a message that asks for a file; "" for any other. The last sentence is for a request that was read
     wrong (Maya, round 4: "it's the PDF in this folder, how much do I owe?")."""
     if list(caps or []) == ["edit"]:
-        return EDIT
+        from meshpool_harness import capabilities as CAP
+        words = re.sub(r"(?m)^Attached files \(in .*\): .*$", " ", asked)       # the line that lists the attachments names files too
+        return EDIT if not asked or CAP.edits(words) else EDIT_IF
     kinds = [c for c in caps or [] if c in KIND]
     if not kinds:
         return ""

@@ -478,3 +478,65 @@ def test_a_project_file_opens_from_search_and_an_edit_reaches_the_project(seeded
     for bad in (Path(it["root"]).parent, PS.root()):
         with pytest.raises(ValueError):
             W.check_root(str(bad))
+
+
+# ---- a long chat that was shortened ----------------------------------------------------------------------------------
+def _shortened(sid: str, *more: str, **meta) -> None:
+    """A chat whose saved conversation holds a summary of its beginning, while its page still shows all of it."""
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.agent import compaction as K
+    said = ["Track the towel orders.", "Noted.", "The quarry in Penhallow quotes 3700 for slate.", "Kept.",
+            "محجر الرخام في أسوان طلب ١٢٥٠٠ جنيه", "Noted, 12,500.", "Go on.", "All done."]
+    _chat(sid, "Orders", said[0], said[1], *said[-2:], *more, **meta)
+    f = A.SESSIONS / sid / "session.json"
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["messages"][2:2] = [{"role": "user", "content": K.MARK + " to save space.]\nSome sums about a xylophone.\n[End of summary.]"}]
+    f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    SS.TranscriptLog(f.parent).append([{"type": "assistant" if i % 2 else "user", "text": t} for i, t in enumerate(said)])
+    A.list_dirty()
+
+
+def test_what_the_page_of_a_shortened_chat_still_shows_is_found(seeded, monkeypatch):
+    import sqlite3
+    from meshpool_harness import assistant as AS
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.finder import index as I
+    _shortened("c-short", "And the gazebo?", "Ordered in the terminal.")         # the last two were said in the terminal
+    _shortened("c-hidden", incognito=True)
+    _shortened("sub-1")
+
+    def look(asks: tuple) -> None:
+        for q in asks:
+            assert [i["id"] for i in _items(q) if i["id"][:2] in ("c-", "su")] == ["c-short"], q
+        assert not [i for i in _items("xylophone") if i.get("id") == "c-short"]        # meshpool's own summary is nobody's words
+        assert "Penhallow" in AS.search_chats("Penhallow slate") and "xylophone" not in AS.search_chats("Penhallow slate")
+    look(("Penhallow slate", "محجر أسوان", "gazebo"))
+    assert b"Penhallow" in I.file().read_bytes()
+    SS.TranscriptLog(A.SESSIONS / "c-short").append([{"type": "user", "text": "A periwinkle door, please."}])
+    look(("periwinkle", "Penhallow slate"))                                    # the page alone went on
+
+    def broken():
+        raise sqlite3.OperationalError("no such module: fts5")
+    monkeypatch.setattr(I, "_open", broken)
+    look(("Penhallow slate", "periwinkle door", "gazebo"))                     # and word for word, without an index
+
+
+def test_a_chat_too_long_for_its_page_keeps_its_first_messages_in_the_search(seeded):
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.finder import index as I
+    _chat("c-long", "Long", "The first rule is teal.", "Yes.", "More.", "Fine.")
+    SS.TranscriptLog(A.SESSIONS / "c-long").append([{"type": "user", "text": "More."}, {"type": "assistant", "text": "Fine."}])
+    d = A.SESSIONS / "c-long"
+    assert [t for _, t in I.chat_parts(d, SS.read(d))] == ["The first rule is teal.", "Yes.", "More.", "Fine."]
+
+
+def test_what_was_said_in_the_terminal_between_two_messages_of_the_page_stays_in_the_search(seeded):
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.finder import index as I
+    _chat("c-mid", "Mixed", "Page one.", "Ok.", "The terminal says kumquat.", "Ok.", "Page two.", "Done.", "Persimmon too.", "Ok.")
+    d = A.SESSIONS / "c-mid"
+    SS.TranscriptLog(d).append([{"type": t, "text": x} for t, x in (("user", "Page one."), ("assistant", "Ok."), ("user", "Page two."), ("assistant", "Done."))])
+    A.list_dirty()
+    assert [t for _, t in I.chat_parts(d, SS.read(d))] == ["Page one.", "Ok.", "The terminal says kumquat.", "Page two.", "Done.", "Persimmon too."]
+    for q in ("kumquat", "persimmon"):
+        assert [h["id"] for h in A.search(q)] == ["c-mid"]

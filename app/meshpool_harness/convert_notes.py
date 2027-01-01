@@ -77,3 +77,60 @@ def left_out(p: Path, to: str) -> str:
     if to in _PICTURES:
         out.append("A picture holds the first page only.")
     return " ".join(out)
+
+
+_SHEETS = {".xlsx", ".xlsm", ".xltx", ".xltm", ".xlsb", ".xls", ".ods", ".csv", ".tsv"}
+
+
+def _own_hashes(p: Path) -> bool:
+    """The workbook may show ### by itself: as a text, or drawn by a formula such as REPT("#", 5). The #,### of a number
+    format is none of it."""
+    try:
+        with zipfile.ZipFile(p) as z:
+            parts = {n: z.read(n) for n in z.namelist() if n.endswith((".xml", ".bin"))}
+    except (OSError, zipfile.BadZipFile, RuntimeError):
+        parts = {"": p.read_bytes()}
+    for name, b in parts.items():
+        if name.endswith("styles.xml"):
+            b = b"".join(re.findall(rb"&quot;(.*?)&quot;", b))
+        elif name.endswith(".xml"):
+            if re.search(rb"""(?:"|&quot;)#+(?:"|&quot;)""", b):
+                return True
+            b = re.sub(rb"<(f|c:formatCode|formula\d?)\b[^>]*>[^<]*</\1>|\bformatCode=\"[^\"]*\"", b"", b)
+        if b"###" in b or "###".encode("utf-16-le") in b:
+            return True
+    return False
+
+
+def _drawn_hashes(p: Path) -> bool:
+    """A formula without a saved result draws ### (bars of =REPT(A1,C2)), or may do so as its result can't be had here."""
+    from meshpool_harness import xl_values
+    need = xl_values._uncached(p)
+    if not need:
+        return bool(need is None and xl_values._count_reason(p))
+    got = xl_values.values(p) or {}
+    return any(k not in got or "###" in str(got[k]) for k in need)
+
+
+def too_narrow(src: Path, made: Path) -> str:
+    """One sentence when figures of a workbook stand as ### in the PDF made of it. LibreOffice writes ### for a figure its
+    column has no room for; in the workbook a person sees it and widens the column, a PDF goes out as it is."""
+    if src.suffix.lower() not in _SHEETS or made.suffix.lower() != ".pdf":
+        return ""
+    from meshpool_harness.agent.look import _pdf_texts
+    figures, pages = 0, []
+    try:
+        for i, text in enumerate(_pdf_texts(made), 1):
+            if n := sum(len(x) // 3 for x in re.findall(r"#{3,}", text)):
+                figures += n
+                pages.append(i)
+        if not figures or _own_hashes(src) or _drawn_hashes(src):
+            return ""
+    except Exception as e:  # noqa: BLE001 - the file is saved either way
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "convert_notes.too_narrow")
+        return ""
+    at = ", ".join(map(str, pages[:8])) + (" and others" if len(pages) > 8 else "")
+    return (f"{_n(figures, 'figure')} in it can't be read: {'it stands' if figures == 1 else 'they stand'} as ### on page"
+            f"{'' if len(pages) == 1 else 's'} {at}, because the column is too narrow. Widen the columns in the workbook "
+            "and convert it again.")

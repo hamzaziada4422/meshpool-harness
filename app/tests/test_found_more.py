@@ -157,6 +157,14 @@ def test_an_outside_agent_is_told_of_a_file_changed_by_hand(outside, proj, monke
     assert "changed outside" not in " ".join(str(e.get("text")) for e in s.events if e.get("type") == "user")
 
 
+def test_a_turn_knows_the_files_its_whole_message_names(outside, proj):  # noqa: F811
+    """"No Excel file was made" stood under a PDF made of Preise.xlsx: only the first line of the message was looked at."""
+    s, said = outside
+    (proj / "Preise.xlsx").write_bytes(b"x")
+    said("Hello,\n\nplease make a table of what is in Preise.xlsx.")
+    assert s.cp.turns()[-1]["named"] == ["Preise.xlsx"]
+
+
 # ---------- a message that waits ------------------------------------------------------------------------------------------------
 def slow(proj, monkeypatch):  # noqa: F811
     """A chat in the middle of a turn whose agent takes no message while it works, and the switch that lets it go on."""

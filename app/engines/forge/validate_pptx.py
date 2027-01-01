@@ -636,10 +636,16 @@ def _pdf_spans(pdf: str) -> list[tuple[float, list[tuple[str, tuple]]]]:
         for page in doc:
             w, h = page.get_size()
             tp = page.get_textpage()
-            spans = []
+            spans, signs = [], None
             for i in range(tp.count_rects()):
                 l, b, r, t = tp.get_rect(i)
-                txt = tp.get_text_bounded(l, b, r, t).strip()
+                said = tp.get_text_bounded(l, b, r, t)
+                txt = said.strip()
+                if txt and txt != said.strip("\r\n"):    # the space at the end of a broken line hangs out of the box, and no letter does
+                    if signs is None:
+                        signs = [tp.get_charbox(j) for j in range(tp.count_chars()) if not tp.get_text_range(j, 1).isspace()]
+                    mine = [c for c in signs if l <= (c[0] + c[2]) / 2 <= r and b <= (c[1] + c[3]) / 2 <= t]
+                    l, r = (min(c[0] for c in mine), max(c[2] for c in mine)) if mine else (l, r)
                 if txt:
                     spans.append((txt, (l, h - t, r, h - b)))
             tp.close()
@@ -656,6 +662,33 @@ def _within(q: dict, p: dict, share: float) -> bool:
     ix = min(q["x"] + q["w"], p["x"] + p["w"]) - max(q["x"], p["x"])
     iy = min(q["y"] + q["h"], p["y"] + p["h"]) - max(q["y"], p["y"])
     return ix > 0 and iy > 0 and ix * iy >= share * area
+
+
+def _meet(a: tuple, b: tuple, gap: float = 0.03) -> bool:
+    """Two frames (x0, y0, x1, y1) in inches touch, or nearly."""
+    return min(a[2], b[2]) - max(a[0], b[0]) > -gap and min(a[3], b[3]) - max(a[1], b[1]) > 0
+
+
+def _where_powerpoint_puts(own: dict, at: tuple) -> tuple:
+    """LibreOffice draws a line that is longer than its box without wrapping over both sides of it. PowerPoint starts it at the box's
+    own side."""
+    side, ins, wide = own["paras"][0]["algn"], own["insets"], at[2] - at[0]
+    x = own["x"] + own["w"] - ins["rIns"] / 914400 - wide if side == "r" else at[0] if side == "ctr" else own["x"] + ins["lIns"] / 914400
+    return x, at[1], x + wide, at[3]
+
+
+def _stands_free(own: dict, at: tuple, shapes: list, width: float) -> bool:
+    """A line of a box without word wrap, which has no fill or edge that shows, may be longer than the box: that is no fault while the
+    line is on the slide and meets no other shape. What lies behind the whole line is its ground."""
+    if own["filled"] or own["edged"] or at[0] < 0 or at[2] > width:
+        return False
+    for g in shapes:
+        if g is own or g["x"] is None or g["kind"] == "grpSp" or (g["ph_type"] is not None and not g["text"] and g["kind"] == "sp"):
+            continue
+        box = (g["x"], g["y"], g["x"] + g["w"], g["y"] + g["h"])
+        if _meet(at, box) and not (box[0] <= at[0] and box[1] <= at[1] and box[2] >= at[2] and box[3] >= at[3]):
+            return False
+    return True
 
 
 def _unavailable(e: BaseException) -> bool:
@@ -746,7 +779,7 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
             texts = [sh for sh in s["shapes"] if sh["x"] is not None and sh["text"]]
             frames = [sh for sh in s["shapes"] if sh["x"] is not None and sh["role"] in ("chart", "table")]
             norm = lambda t: re.sub(r"\s+", "", t)
-            outside, collide, off = [], [], []
+            outside, collide, off, loose = [], [], [], []
             boxes, tspans = [], []
             for text, (x0, y0, x1, y1) in spans:
                 bx0, by0, bx1, by1 = x0 * k, y0 * k, x1 * k, y1 * k
@@ -786,12 +819,26 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                 own = min(owners, key=lambda sh: abs(sh["x"] - bx0) + abs(sh["y"] - by0))
                 if not inside_own and (by1 > own["y"] + own["h"] + tol or by0 < own["y"] - tol or
                                        bx1 > own["x"] + own["w"] + tol):
-                    outside.append(f"{text[:30]} ({own['name']})")
+                    label = f"{text[:30]} ({own['name']})"
+                    at = (bx0, by0, bx1, by1)
+                    places = [at, _where_powerpoint_puts(own, at)] if own.get("wrap") == "none" else []         # a table has no such word
+                    if places and by0 >= own["y"] - tol and by1 <= own["y"] + own["h"] + tol and all(_stands_free(own, p, s["shapes"], W) for p in places):
+                        loose.append((label, places))
+                    else:
+                        outside.append(label)
                 boxes.append((bx0, by0, bx1, by1, text))
+            drawn = [(x0 * k, y0 * k, x1 * k, y1 * k) for _text, (x0, y0, x1, y1) in spans]
+            outside += [label for label, places in loose if any(_meet(at, b) for at in places for b in drawn if b != places[0])]
             for f in frames:                          # a table must render inside its own frame
                 if f["role"] != "table":
                     continue
-                mine = [t for t in tspans if f["x"] - tol <= (t[0] + t[2]) / 2 <= f["x"] + f["w"] + tol and t[1] >= f["y"] - tol]
+                def holds(sh, t):
+                    return any(norm(p)[:14] in norm(sh["text"] or "").replace("|", "") for p in t[4].splitlines() if norm(p))
+                # what stands in the frame of another table is a row of that one, unless the words are found in this one only
+                mine = [t for t in tspans if f["x"] - tol <= (t[0] + t[2]) / 2 <= f["x"] + f["w"] + tol and t[1] >= f["y"] - tol
+                        and not any(g is not f and g["role"] == "table" and g["x"] - tol <= (t[0] + t[2]) / 2 <= g["x"] + g["w"] + tol
+                                    and g["y"] - tol <= (t[1] + t[3]) / 2 <= g["y"] + g["h"] + tol
+                                    and (holds(g, t) or not holds(f, t)) for g in frames)]
                 if mine and max(t[3] for t in mine) > f["y"] + f["h"] + tol:
                     outside.append(f"table rows run {max(t[3] for t in mine) - f['y'] - f['h']:.2f}in past the table frame")
             for a in boxes:                           # and table text must not collide with any other text
@@ -1763,9 +1810,9 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         failures = [f for f in failures if not _template_owned(f)]
     ran = RULES + _VRULES + _TRULES + ["P42"] + (["P30"] if follows else [])
     if any_maker and provenance is None and storyline is None:
-        from .own_layout import WRONG, past_edge, wrong
+        from .own_layout import ASKED, WRONG, past_edge, wrong
         failures += [F("P1", "off_slide", said, slide=n, shape=name) for n, name, said in past_edge(m)]
-        failures, ran = [f for f in failures if wrong(f)], [r for r in ran if r in WRONG]
+        failures, ran = [f for f in failures if wrong(f) or f.get("check") in ASKED], [r for r in ran if r in WRONG]
     rules_status = summarize(failures, ran)
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks

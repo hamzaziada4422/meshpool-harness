@@ -99,9 +99,11 @@ def check_deck(path: str, slide_count: int | None = None, render: bool = True, d
 
 
 def _reply(report: str, *notes: str) -> str:
-    """What a check answers. A file with nothing wrong gets that one sentence: no advice on how to repair it."""
+    """What a check answers. A file with nothing wrong gets that one sentence, and a question if there is one: no advice on how to
+    repair it."""
+    from .findings import ASKS
     said = report + "".join(notes)
-    return said if said == "Nothing to put right." else said + _for_you()
+    return said if said == "Nothing to put right." or said.startswith("Nothing to put right.\n" + ASKS) and said == report else said + _for_you()
 
 
 def _for_you() -> str:

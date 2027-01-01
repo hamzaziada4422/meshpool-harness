@@ -85,22 +85,35 @@ def _western(text: str) -> str:
     return re.sub(r"(?<=\d)[\u066c\u060c](?=\d{3}(?!\d))", ",", re.sub(r"(?<=\d)\u066b(?=\d)", ".", text))
 
 
+def _failed(agent, start: int) -> set:
+    """Which of _calls(agent, start) ended in an error and wrote nothing. A shell command may have written before it failed."""
+    from meshpool_harness.agent.check_guard import _SHELL
+    said = {m.get("tool_call_id"): str(m.get("content") or "") for m in agent.messages[start:] if m.get("role") == "tool"}
+    calls = [c for m in agent.messages[start:] if m.get("role") == "assistant" for c in m.get("tool_calls") or []]
+    return {k for k, c in enumerate(calls) if said.get(c.get("id"), "").startswith("ERROR")
+            and str((c.get("function") or {}).get("name") or "") not in _SHELL}
+
+
 def left_out(agent, g: dict) -> tuple[list, list]:
     """(quoted words, figures) of the message that no call of this turn holds and no result showed."""
     start = g.get("msg0", 0)
     calls = _calls(agent, start)
+    from meshpool_harness.agent import honesty
     from meshpool_harness.agent.core import PLAN_MCP, _changes_things
     changed = [n for n, a in calls if n.replace("-", "_") not in PLAN_MCP and _changes_things({"function": {"name": n, "arguments": a}})]
     if _off(agent) or not changed or not agent._turn_ask_is_own(g) or not _named(agent):
         return [], []
     ask = own(agent)
+    failed = _failed(agent, start)
     seen = []
-    for _, a in calls:
+    for k, (_, a) in enumerate(calls):
+        if k in failed:                                           # its words were asked for, not written
+            continue
         try:
             seen.append(json.dumps(json.loads(a), ensure_ascii=False).replace("\\n", " "))
         except ValueError:
             seen.append(a)
-    seen += [str(m.get("content") or "") for m in agent.messages[start:] if m.get("role") == "tool"]
+    seen += [str(m.get("content") or "") for m in agent.messages[start:] if m.get("role") == "tool" and not str(m.get("content") or "").startswith("ERROR")]
     text = _flat(" ".join(seen))
     words = [q.strip() for q in _QUOTED.findall(ask) if len(q.split()) > 1 and _flat(q) not in text]
     figures = []
@@ -109,7 +122,9 @@ def left_out(agent, g: dict) -> tuple[list, list]:
         for n in _named(agent):
             bare = re.sub(re.escape(n), " ", bare, flags=re.I)
         have = {x.rstrip(".,").replace(",", "") for x in re.findall(r"\d[\d.,]*", _western(text))}
-        bare = _QUOTED.sub(" ", bare)
+        values = {float(x) for x in have if x.count(".") < 2}
+        bare = _QUOTED.sub(" ", bare)                             # 26,90 and 1 234,50 stand in a cell as 26.9 and 1234.5:
+        written = [n.at for n in honesty._numbers(bare, keep_years=True) if honesty.fits(n, lambda x: {x.value, x.value / x.scale} & values)]
         for m in _FIGURE.finditer(_western(bare)):
             n = m.group().rstrip(".,")
             f = bare[m.start():m.start() + len(n)]                    # as the person wrote it
@@ -118,7 +133,8 @@ def left_out(agent, g: dict) -> tuple[list, list]:
                 share = f"{float(n) / 100:g}"
             except ValueError:
                 share = n
-            if n not in have and share not in have and f not in figures:
+            same = any(a <= m.start() < b for a, b in written)
+            if n not in have and share not in have and not same and f not in figures:
                 figures.append(f)
     return words, figures
 
@@ -214,23 +230,44 @@ def not_there(agent, g: dict, final: str) -> list:
     if not all(whole for _, whole in read):                                                # a photo, a scan, a long file: the figure may well stand there
         return []
     texts += [text for text, _ in read]
-    tables = []
+    tables, size = [], 0
     for text in texts:
-        tables.append([])
-        for line_ in text.splitlines():
-            found = honesty._numbers(line_, keep_years=True)
-            if found:                                         # as written, and in full: "4.2 million" is 4.2 and 4,200,000
-                tables[-1].append([abs(x.value / (x.scale or 1.0)) for x in found])
-                if any(x.scale != 1.0 for x in found):
-                    tables[-1].append([abs(x.value) for x in found])
-    if not any(tables) or sum(len(row) for t in tables for row in t) > 8000:               # nothing to hold it against, or too much to hold it against while someone waits
+        lines = [honesty.pool(line_) for line_ in text.splitlines()]
+        size += sum(len(ways[0]) for ways in lines)
+        for k in range(max(map(len, lines), default=1)):      # a table of its own for each way to read "1.234" and "580,690"
+            tables.append([])
+            for ways in lines:
+                found = ways[min(k, len(ways) - 1)]
+                if found:                                     # as written, and in full: "4.2 million" is 4.2 and 4,200,000
+                    tables[-1].append([abs(x.value / (x.scale or 1.0)) for x in found])
+                    if any(x.scale != 1.0 for x in found):
+                        tables[-1].append([abs(x.value) for x in found])
+    if not any(tables) or size > 8000:                        # nothing to hold it against, or too much to hold it against while someone waits
         return []
     known = Figures(tables)
-    good = [abs(n.value / (n.scale or 1.0)) for n in honesty._numbers(final) if known.holds(n, [])]
+
+    def bare(way: list) -> list:
+        return [abs(x.value / (x.scale or 1.0)) for x in way]
+
+    used: set = set()
+    rates = {x.value / 100 for n in said for way in [[n], *n.other] for x in way if x.unit == "%"}
+
+    def with_a_rate(x) -> bool:                               # "with 20% VAT: 29.88": a held figure and a percentage the answer states
+        if x.unit == "%":                                     # a percentage only when it led to a figure: 43.7 is always 43.7% of a 100
+            return x.value / 100 in used
+        tol, shown = max(0.5 * 10 ** -x.decimals, 1e-9), abs(x.value / (x.scale or 1.0))
+        led = {r for r in rates for f in (1 + r, 1 - r, 1 / (1 + r), r) for have in (known.have, known.made)      # made: a total with its VAT
+               if f > 0 and _near(shown / f, tol / f, have)}
+        used.update(led)
+        return bool(led)
+    good = [v for n in honesty._numbers(final) for v in bare(honesty.fits(n, lambda x: known.holds(x, [])))]
+    for n in said:
+        if n.unit != "%" and not honesty.fits(n, lambda x: known.holds(x, good)):
+            honesty.fits(n, with_a_rate)
     out = []
     for n in said:
-        if known.holds(n, good):
-            good.append(abs(n.value / (n.scale or 1.0)))      # what follows from a figure that follows is fine too
+        if way := honesty.fits(n, lambda x: known.holds(x, good) or with_a_rate(x)):
+            good += bare(way)                                 # what follows from a figure that follows is fine too
         elif n.raw not in out:
             out.append(n.raw)
     return out

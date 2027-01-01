@@ -136,6 +136,30 @@ def test_a_chat_on_a_capable_agent_stays_and_gets_the_tools(chat, monkeypatch):
     assert s._capability_turn("fix the failing test") == []
 
 
+@pytest.mark.parametrize("place", ["meshpool's attachments for this chat", "/home/ana/Invoices (2026)"])
+def test_with_a_file_attached_the_note_is_true_for_a_question_and_for_a_change(chat, place):
+    """54 invoices attached and "Add up all these invoices": the hidden note said "This message changes a file that
+    exists. Change that file". "Raise the growth rate to 8%" still needs it: do not rebuild it, recalculate once."""
+    from meshpool_harness import chat_text as CHAT
+    A, proj = chat
+    s = A.Session(workdir=str(proj), harness="meshpool-code", kind="code")
+    att = f"\n\nAttached files (in {place}): /h/chat-1/ALD-2601.docx, /h/chat-1/BER-2601.xlsx, /h/chat-1/deck.pptx"
+
+    def note(ask):
+        caps = s._capability_turn(ask)
+        assert s.agent.office_on is True
+        return CHAT.file_note(caps, ask)
+    for ask in ("Add up all these invoices by supplier, net and VAT, in a table. How many are there?", "Is the total correct?",
+                "Raise the growth rate to 8% and tell me what moved.", "Shorten the second paragraph with tracked changes",
+                "Change the title to 'Board update'", "Add a slide on pricing"):
+        said = note(ask + att)
+        assert "This message changes a file" not in said and "If this message only asks something, answer it and change no file" in said, ask
+        assert "do not rebuild it" in said and "recalculate once" in said and "Tracked changes" in said
+    assert "This message changes a file that exists" in note("In BER-2601.xlsx add a Value column" + att)          # the person names the file
+    assert "This message changes a file that exists" in note("In BER-2601.xlsx add a Value column")
+    assert note("Which of these offers would you set aside, and why?") == ""
+
+
 def test_when_no_agent_can_the_chat_says_so(chat, monkeypatch):
     A, proj = chat
     from meshpool_harness import harness_router as HRT

@@ -24,6 +24,7 @@ project folder, under its own name.
 from __future__ import annotations
 
 import contextlib
+import glob
 import io
 import json
 import os
@@ -32,6 +33,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
 from meshpool_harness.agent import office_jobs as OJ
@@ -136,8 +138,31 @@ def _resolve(f: str, find: bool = True) -> Path:
     p = Path(f).expanduser()
     p = p if p.is_absolute() else (_project() / p)
     if find and not p.exists() and p.name:
-        return _same_name_in_project(p) or p
+        return _same_letters(p) or _same_name_in_project(p) or p
     return p
+
+
+def _one_form(name: str) -> str:
+    return unicodedata.normalize("NFC", name)
+
+
+def _same_letters(p: Path) -> Path | None:
+    """The one path that reads the same: a name written on a Mac holds "ä" as an a and two dots, a model writes one letter,
+    and Linux and Windows take them for two names."""
+    if str(p).isascii():
+        return None
+    at = Path(p.anchor)
+    try:
+        for part in p.parts[1:]:
+            if not (at / part).exists():
+                same = [n for n in os.listdir(at) if _one_form(n) == _one_form(part)]
+                if len(same) != 1:
+                    return None
+                part = same[0]
+            at /= part
+    except OSError:
+        return None
+    return at
 
 
 def _same_name_in_project(p: Path) -> Path | None:
@@ -145,9 +170,10 @@ def _same_name_in_project(p: Path) -> Path | None:
     long path the model mistyped. Live Apple DCF run (Dec 2026): read_document got .../693909708257/runs/dcf/work/
     Apple_DCF.xlsx with two folders of the real path dropped, and failed with File not found three times."""
     try:
-        root = _project().resolve()
-        hits = [q for pat in (p.name, f"*/{p.name}", f"*/*/{p.name}") for q in root.glob(pat)
-                if q.is_file() and not any(part.startswith(".") for part in q.relative_to(root).parts[:-1])]
+        root, want = _project().resolve(), _one_form(p.name)
+        name = re.sub(r"[^\x00-\x7f]+", "*", glob.escape(want))      # "ä" may be stored as two letters (_same_letters)
+        hits = [q for pat in (name, f"*/{name}", f"*/*/{name}") for q in root.glob(pat)
+                if _one_form(q.name).casefold() == want.casefold() and q.is_file() and not any(part.startswith(".") for part in q.relative_to(root).parts[:-1])]
     except (OSError, ValueError):
         return None
     return hits[0] if len(hits) == 1 else None
@@ -3962,7 +3988,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         scan = _csv_scan(src, Path(dst))
         if scan:
             return _capped(f"Saved: {dst}\n{scan}", src, "convert"), False
-    lost = convert_notes.left_out(src, to)
+    lost = " ".join(x for x in (convert_notes.left_out(src, to), convert_notes.too_narrow(src, Path(dst))) if x)
     return f"Saved: {dst}" + (f"\nTell the user: {lost}" if lost else ""), False
 
 

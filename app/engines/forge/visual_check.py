@@ -280,7 +280,7 @@ def _grid_gaps(sl, texts) -> list[str]:
 
 def _p24(n, sl, out):
     texts = [(sh, _rect(sh)) for sh in _shapes(sl) if sh.has_text_frame and sh.text_frame.text.strip() and _rect(sh)]
-    empty = []
+    empty, holes = [], []
     empty += _grid_gaps(sl, texts)
     for sh, r in texts:                                   # a column heading with nothing under it
         if not _nm(sh).startswith("role_subtitle_Head"):
@@ -305,7 +305,7 @@ def _p24(n, sl, out):
                 elif head and ci and len(full) * 2 >= len(body) and len(full) < len(body):   # a column filled in
                     # most rows, with holes (an actual-year column blank under its forecast rows is by design)
                     gone = [str(ri) for ri in body if ri not in full]
-                    empty.append(f"the table column '{head[:30]}' has empty cells in row"
+                    holes.append(f"the table column '{head[:30]}' has empty cells in row"
                                  f"{'s' if len(gone) > 1 else ''} {', '.join(gone)}")
     for sh in sl.placeholders:                            # an empty placeholder ("Click to add text")
         try:
@@ -319,6 +319,10 @@ def _p24(n, sl, out):
     if empty:
         out.append(F("P24", "empty_box", f"Slide {n}: {'; '.join(empty[:3])}. Fill it or drop it.", slide=n,
                      measured=len(empty), fix_scope="renderer"))
+    if holes:                                             # a net, VAT or total row has no owner and no price for one piece: only a
+        # person can say whether something is missing, so this is a question (own_layout.ASKED), never sent back
+        out.append(F("P24", "empty_cell", f"Slide {n}: {'; '.join(holes[:3])}{f'; and {len(holes) - 3} more columns' if len(holes) > 3 else ''}. Is that on purpose?", slide=n,
+                     measured=len(holes), severity="info", fix_scope="renderer"))
 
 
 def _p24_unfinished(n, sl, out, faces):

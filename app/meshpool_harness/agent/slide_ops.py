@@ -4,7 +4,10 @@ looking at a slide never changes it."""
 from __future__ import annotations
 
 import copy
+import io
 import re
+import zipfile
+from bisect import bisect_right
 
 from lxml import etree
 from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
@@ -19,6 +22,7 @@ from pptx.util import Inches, Pt
 
 from engines.forge import merge as MG
 from meshpool_harness.agent import word_edit
+from meshpool_harness.figures_match import series_values
 
 ALIASES = {"replace": "replace_text", "find_replace": "replace_text"}
 _RTL = {"ar", "he", "fa", "ur"}
@@ -274,30 +278,288 @@ def _set_table_cell(prs, o, ctx):
 
 # ------------------------------------------------------------------------------------------------ charts, pictures
 
+def _free_axis(chart, series: dict):
+    """An axis whose ends were set for the old figures would cut off the new ones: it is left to the program again."""
+    axes = [a for a in chart._chartSpace.iter(qn("c:valAx")) if a.find(qn("c:scaling")) is not None]
+    if len(axes) != 1:                                     # a scatter chart, or a second axis: which figures are whose?
+        return
+    scaling = axes[0].find(qn("c:scaling"))
+    ends = {k: scaling.find(qn(f"c:{k}")) for k in ("min", "max")}
+    low, high = (None if e is None else float(e.get("val")) for e in ends.values())
+    rows = [[float(v) for v in row if v is not None] for row in zip(*series.values())]
+    grouping = next((g.get("val") for g in chart._chartSpace.iter(qn("c:grouping"))), "")
+    if grouping == "percentStacked":
+        return
+    if grouping == "stacked":
+        rows = [[sum(v for v in row if v < 0), sum(v for v in row if v > 0)] for row in rows]
+    flat = [v for row in rows for v in row]
+    if flat and (low is not None and min(flat) < low or high is not None and max(flat) > high):
+        for e in [*ends.values(), axes[0].find(qn("c:majorUnit"))]:
+            if e is not None:
+                e.getparent().remove(e)
+        if min(flat) >= 0 and next(chart._chartSpace.iter(qn("c:barChart")), None) is not None:
+            chart.value_axis.minimum_scale = 0             # columns and bars start at zero
+
+
+def _figures(s, xy: bool):
+    """A series as set_chart_data takes it: its values, or its points. None: they can't all be read."""
+    if not xy:
+        return series_values(s)
+    try:
+        cols = [{int(p.get("idx")): float(p.findtext(qn("c:v"))) for v in s._element.findall(qn(f"c:{tag}")) for p in v.iter(qn("c:pt"))}
+                for tag in ("xVal", "yVal", "bubbleSize")]
+    except (TypeError, ValueError):
+        return None
+    cols = cols if cols[2] else cols[:2]
+    return [[c[i] for c in cols] for i in sorted(cols[0])] if cols[0] and all(c.keys() == cols[0].keys() for c in cols) else None
+
+
+def _old_total(s, now: list, new: dict, was: dict) -> bool:
+    """Whether a series that stays was the sum of the others, as over a stack, and is not that any more. was: {series: its values}."""
+    def total(rows):
+        return [sum(v or 0 for v in col) for col in zip(*rows)]
+
+    def same(a, b):
+        return len(a) == len(b) and all(abs((x or 0) - y) <= 1e-6 * max(1, abs(y)) for x, y in zip(a, b))
+    first, mine = now[0]._element.getparent(), was[s._element]
+    for group in ([x for x in now if x is not s], [x for x in now if x is not s and x._element.getparent() is first]):
+        if len(group) > 1 and any(mine) and same(mine, total([was[x._element] for x in group])):
+            return not same(mine, total([new.get(x.name, was[x._element]) for x in group if new.get(x.name, 0) is not None]))
+    return False
+
+
+_NUMBER = re.compile(r"\d+(?:[.,\u066b\u066c]\d+)*")
+
+
+def _written(text: str) -> list:
+    """The numbers in a text: [(as written, value, decimals)]."""
+    out = []
+    for m in _NUMBER.findall(text):
+        plain = re.sub(r"[,\u066c](?=\d{3}(?!\d))", "", m).replace("\u066b", ".").replace(",", ".")
+        if plain.count(".") < 2:
+            out.append((m, float(plain), len(plain.partition(".")[2])))
+    return out
+
+
+def _is(value: float, shown: float, places: int) -> bool:
+    """Whether a figure is this value, rounded to its decimals, whatever the sign."""
+    return abs(abs(value) - shown) <= 0.500001 * 10 ** -places
+
+
+_UNIT = re.compile(r"[-\u2212(]?\s?(?:[$\u20ac\u00a3\u00a5]|[A-Z]{3}\s)?\s?([0-9][0-9.,]*)\s?(?:%|[^\W\d_]{1,3})?\)?")      # GBP 5.1m, (4.2), 9%
+
+
+def _new_label(text: str, old, new):
+    """What a label written by hand says for its point's new figure: "" where the plain figure does, the same words with the new
+    number ("EUR 5.1m"), or None: the label does not show the figure of its point ("COVID-19", "+4.1", "10 (62%)")."""
+    if old is None or "+" in text or (old < 0) != bool(re.search("[-\u2212(]", text)):
+        return None
+    if [_is(old, x, k) for _m, x, k in _written(text)] == [True] and not re.search(r"[^\W\d]|[%$\u20ac\u00a3\u00a5]", text):
+        return ""
+    unit = _UNIT.fullmatch(text.strip())
+    if unit is None or new is None or (new < 0) != (old < 0):
+        return None
+    [(was, shown, places)] = _written(unit.group(1)) or [("", 0, 0)]
+    by = next((k for k in ((100, 1) if "%" in text else (1,)) if was and _is(old * k, shown, places)), 0)
+    if not by:
+        return None
+    figure = f"{abs(new) * by:{',' if re.search(r',[0-9]{3}(?![0-9])', was) else ''}.{places}f}"
+    return text.replace(was, figure.replace(".", ",") if places and "." not in was else figure)
+
+
+def _labels_in_words(pairs: list, n: int) -> str:
+    """The labels somebody wrote as words over their point's old figure show the new one from now on; others stay, and the answer
+    names them. Over the bars of a bridge, which stand on one that nobody sees, the step is not done. pairs: [(series, new values)]."""
+    hidden = any(s._element.find(f"{qn('c:spPr')}/{qn('a:noFill')}") is not None for s, _new in pairs)
+    found, stay = [], []
+    for s, new in pairs:
+        old, new = series_values(s), [v[1] if isinstance(v, list) else v for v in new or []]
+        if new and old != new and any(re.search(r"\d", v.text or "") for e in s._element.iter() if etree.QName(e).localname == "dlblRangeCache"
+                                      for v in e.iter()):
+            raise NotDone(f"the labels of {s.name} on slide {n} are read from cells and would keep the old figures: {_AGAIN}")
+        for lab in s._element.iter(qn("c:dLbl")):
+            tx = lab.find(qn("c:tx"))
+            text = "" if tx is None else _plain(tx) or "".join(v.text or "" for v in tx.iter(qn("c:v")))
+            if not re.search(r"\d", text):
+                continue
+            at = int(lab.find(qn("c:idx")).get("val"))
+            was, now = (v[at] if at < len(v) else None for v in (old, new))
+            says = _new_label(text, was, now)
+            if hidden and says is None:
+                raise NotDone(f"the labels of the chart on slide {n} are written as words ({text!r}) and would keep the old figures: {_AGAIN}")
+            if says is None and new and old != new:
+                stay.append(text)
+            elif says is not None and was != now:
+                found.append((lab, tx, text, says))
+    for lab, tx, _text, says in found:
+        if says:
+            first, *more = tx.iter(qn("a:t"), qn("c:v"))
+            first.text = says
+            for e in more:
+                e.text = ""
+            continue
+        rpr, show = next(tx.iter(qn("a:rPr")), None), lab.find(qn("c:showVal"))
+        fmt = lab.getparent().find(qn("c:numFmt")) if lab.find(qn("c:numFmt")) is None else None
+        if rpr is not None and lab.find(qn("c:txPr")) is None:       # the words had a look: the figure has it too
+            lab.get_or_add_txPr()
+            old = next(lab.find(qn("c:txPr")).iter(qn("a:defRPr")))
+            new = copy.deepcopy(rpr)
+            new.tag = qn("a:defRPr")
+            old.getparent().replace(old, new)
+        if fmt is not None:
+            tx.addnext(copy.deepcopy(fmt))
+        lab.remove(tx)
+        if show is not None:
+            show.set("val", "1")
+    out = f"; labels that were words show the new figure now: {', '.join(x[2] for x in found)}"[:300] if found else ""
+    return out + (f"; labels left as they are, see whether they still fit: {', '.join(stay)}"[:300] if stay else "")
+
+
+_AGAIN = "run the script that made this page again with the new figures, or make the page anew"
+
+
+def _describe(frame, slide, gone: list, cats: list, rows: list) -> str:
+    """The text for people who can't see the chart: a sentence with a figure the chart no longer has gives way to the new
+    figures, the others stay, a heading that stands on the slide too. Without one (gone: those figures) the text stays as it is."""
+    about = frame._element.nvGraphicFramePr.cNvPr
+    said = re.split(r"(?<=\.)\s+", (about.get("descr") or "").strip())
+    shown = [_plain(p).strip() for p in slide._element.iter(qn("a:p"))]
+
+    def old(sentence):                                     # as exact as it is written: "14 shops" is not 13.6
+        return sentence.rstrip(".") not in shown and (
+            any(_is(v, x, k) and (abs(abs(v) - x) < 1e-9 or len(m.strip("0.,")) > 2) for m, x, k in _written(sentence) for v in gone)
+            or any("e+" in f"{v:g}" and f"{round(v, 2):g}" in sentence for v in gone))        # as the slides kit writes a million
+    keep = [x for x in said if not old(x)]
+    if len(keep) == len(said):
+        return ""
+    chart = frame.chart
+    head = " ".join(keep) or (chart.chart_title.text_frame.text if chart.has_title and chart.chart_title.has_text_frame else "") or "Chart"
+    say = lambda v: "; ".join(f"{x:.10g}" for x in v) if isinstance(v, list) else f"{float(v):.10g}"             # noqa: E731
+    text = f"{head.rstrip('.')}. " + "; ".join(f"{name}: " + ", ".join(
+        f"{c} {say(v)}".strip() for c, v in zip(cats or [""] * len(vs), vs) if v is not None) for name, _own, vs in rows)
+    about.set("descr", text if len(text) <= 900 else text[:900].rpartition(",")[0])
+    return "; the description for people who can't see the chart has the new figures"
+
+
+def _number_categories(chart):
+    """The cache of a category axis that holds dates or numbers, with their format; None for words."""
+    cat = next(chart._chartSpace.iter(qn("c:cat")), None)
+    return next((e for e in cat.iter(qn("c:numCache"), qn("c:numLit"))), None) if cat is not None else None
+
+
+def _category_names(chart, raw: list) -> list:
+    """The categories as a person reads them: a date for 46023.0, 2024 for 2024.0."""
+    from openpyxl.styles.numbers import is_date_format
+    from openpyxl.utils.datetime import CALENDAR_MAC_1904, CALENDAR_WINDOWS_1900, from_excel
+    cache = _number_categories(chart)
+    if cache is None:
+        return raw
+    code = cache.findtext(qn("c:formatCode")) or "General"
+    epoch = CALENDAR_MAC_1904 if chart._chartSpace.date_1904 else CALENDAR_WINDOWS_1900
+    try:
+        return [str(from_excel(float(c), epoch)).removesuffix(" 00:00:00") if is_date_format(code) else f"{float(c):.10g}" for c in raw]
+    except (ValueError, OverflowError):
+        return raw
+
+
+def _same_categories(chart, data, raw: list) -> None:
+    """The chart's own categories again: dates and numbers stay that, in their format, and groups keep their parts."""
+    cache, levels = _number_categories(chart), chart.plots[0].categories.levels
+    data.categories = raw
+    if cache is not None:
+        try:
+            values = [float(c) for c in raw]
+        except ValueError:
+            return
+        data.categories = [int(v) if v.is_integer() else v for v in values]
+        data.categories.number_format = cache.findtext(qn("c:formatCode")) or "General"
+    elif len(levels) > 1:
+        rows = [sorted((p.idx, p.v.text or "") for p in x._element.iter(qn("c:pt"))) for x in reversed(levels)]
+        starts = [[i for i, _label in row] for row in rows]
+        data.categories, made = [], {}
+        for leaf in starts[-1]:
+            node, path = data.categories, ()
+            for row, at in zip(rows, starts):              # from the group down to the part
+                path += (max(0, bisect_right(at, leaf) - 1),)
+                if path not in made:
+                    made[path] = (node.add_sub_category if len(path) > 1 else node.add_category)(row[path[-1]][1])
+                node = made[path]
+
+
 def _set_chart_data(prs, o, ctx):
     slide, n = _slide(prs, o)
-    chart = _named(slide, n, o.get("shape"), lambda s: s.has_chart, "chart").chart
+    frame = _named(slide, n, o.get("shape"), lambda s: s.has_chart, "chart")
+    chart = frame.chart
     series = o.get("series")
-    if not isinstance(series, dict) or not series or not all(isinstance(v, list) for v in series.values()):
+    if not isinstance(series, dict) or not any(series.values()) or not all(v is None or isinstance(v, list) for v in series.values()):
         raise NotDone('set_chart_data needs `series` like {"name": [figures]}')
     fmt = next((e.text for e in chart._chartSpace.iter(qn("c:formatCode")) if e.text), "General")
     kind = chart.chart_type.name
-    if kind.startswith(("XY", "BUBBLE")):
-        data = (BubbleChartData if kind.startswith("BUBBLE") else XyChartData)(number_format=fmt)
-        for name, points in series.items():
-            s = data.add_series(str(name))
-            for p in points:
-                s.add_data_point(*(float(x) for x in p))
+    xy = kind.startswith(("XY", "BUBBLE"))
+    raw = [] if xy else [str(c) for c in chart.plots[0].categories]
+    had = [] if xy else _category_names(chart, raw)
+    cats = [] if xy else o.get("categories") or had
+    kept = [str(c) for c in cats] in (raw, had)
+    cats = had if kept else cats
+    series = {str(k): v if xy or v is None else [None if x is None else float(x) for x in v] for k, v in series.items()}
+    if not xy and any(v is not None and len(v) != len(cats) for v in series.values()):
+        raise NotDone(f"each series needs {len(cats)} figures, one per category")
+    now = every = list(chart.series)
+    names, was = [s.name for s in now], {} if xy else {s._element: series_values(s) for s in now}
+    left, fresh = [s for s in now if s.name not in series], [k for k in series if k not in names]
+    free = [i for i, s in enumerate(now) if series.get(s.name) is None]
+    given = [k for k in fresh if series[k] is not None]
+    place = dict(zip(free, given)) if not left or len(free) == len(given) else {}      # a new name in the place of one that goes: its look
+    stay, said, rows = ", ".join(s.name or "one without a name" for s in left), "", []
+    pairs: list = []                                       # each series of the chart and its new figures (None: it goes)
+    if len(left) == len(now) <= len(fresh):                # none of the old names: other series in their place, as they come
+        said, now = f", in place of {stay}" if stay else "", []
     else:
-        cats = o.get("categories") or list(chart.plots[0].categories)
-        if any(len(v) != len(cats) for v in series.values()):
-            raise NotDone(f"each series needs {len(cats)} figures, one per category")
-        data = CategoryChartData(number_format=fmt)
+        left = [] if place else left
+        ask = f"the chart on slide {n} also has {stay}: give the figures of every series, or null for one to take out"
+        if any(names.count(k) > 1 for k in series):
+            raise NotDone(f"two series of the chart on slide {n} have the same name")
+        if left and fresh:
+            raise NotDone(f"{', '.join(fresh)} is new, and {ask}")
+        if left and [str(c) for c in cats] != had:
+            raise NotDone(f"the categories change, and {ask}")
+        for i, s in enumerate(now):
+            values = series[place[i]] if i in place else series.get(s.name, _figures(s, xy))
+            if s in left and (values is None or not xy and len(values) != len(cats)):
+                raise NotDone(f"the figures of {s.name} can't be read, and {ask}")
+            if s in left and not xy and _old_total(s, now, series, was):
+                raise NotDone(f"{s.name} on slide {n} is the sum of the others: give its new figures too")
+            own = next((e.text for tag in ("c:val", "c:yVal") for v in s._element.findall(qn(tag)) for e in v.iter(qn("c:formatCode")) if e.text), fmt)
+            rows += [] if values is None else [(place.get(i, s.name), own, values)]
+            pairs.append((s, values))
+        said = f"; as before: {stay} (null takes a series out)" if left else ""
+        said += "".join(f"; {k} in place of {now[i].name or 'one without a name'}" for i, k in place.items())
+        now = [s for i, s in enumerate(now) if i not in place]
+    rows += [(k, fmt, series[k]) for k in given if not pairs or k not in place.values()]
+    pairs = pairs or [(s, row[2]) for s, row in zip(every, rows)]
+    data = (BubbleChartData if kind.startswith("BUBBLE") else XyChartData if xy else CategoryChartData)(number_format=fmt)
+    if kept and not xy:
+        _same_categories(chart, data, raw)
+    elif not xy:
         data.categories = cats
-        for name, values in series.items():
-            data.add_series(str(name), [None if v is None else float(v) for v in values])
+    for name, own, values in rows:
+        if not xy:
+            data.add_series(name, values, own)
+            continue
+        one = data.add_series(name, number_format=own)
+        for p in values:
+            one.add_data_point(*(float(x) for x in p))
+    said += _labels_in_words(pairs, n)
+    flat = lambda rows: [x for v in rows or [] for x in (v if isinstance(v, list) else [v])]                       # noqa: E731
+    same = [s.name for s in every] == [name for name, *_ in rows] and had == [str(c) for c in cats]
+    gone = [v for s, new in pairs for was in [flat(_figures(s, xy) or series_values(s))] for v, w in zip(was, flat(new) if same else [None] * len(was))
+            if v is not None and v != w]
+    for s in now:                                          # out by name: replace_data takes the last ones away
+        if series.get(s.name, 0) is None:
+            s._element.getparent().remove(s._element)
     chart.replace_data(data)
-    return f"chart on slide {n} given its new figures"
+    _free_axis(chart, {i: values for i, (_name, _own, values) in enumerate(rows)})
+    return f"chart on slide {n} given its new figures{said}{_describe(frame, slide, gone, cats, rows)}"
 
 
 def _image(o, ctx):
@@ -370,18 +632,38 @@ def _place(prs, el, at: int):
     MG.resection(prs, moved=[el.get("id")])
 
 
+def _new_slide(prs, layout):
+    """A new last slide under a part name of its own. python-pptx names it by how many slides there are: after one
+    was deleted that is the name of another, and the file held two parts of one name."""
+    slide, pkg = prs.slides.add_slide(layout), prs.part.package
+    if [p.partname for p in pkg.iter_parts()].count(slide.part.partname) > 1:
+        slide.part.partname = pkg.next_partname("/ppt/slides/slide%d.xml")
+    return slide
+
+
+def _page_layout(prs, after: int):
+    """The layout of an ordinary page after slide `after`: that slide's own when it holds a title and a body, else the
+    first that does, else that of the closest slide with a title (its body becomes a text box). Never a cover or a
+    divider while there is another: a subtitle is no body."""
+    def holds(x):
+        return {"title" if ph.get("type") == "title" else "body" for _e, ph in _holders(x.shapes._spTree)
+                if ph.get("type", "obj") in ("title", "obj", "body")}
+    pages = [x for x in _layouts(prs) if x._element.get("type") not in ("title", "secHead") and "title" in holds(x)]
+    slides = list(prs.slides)
+    near = [s.slide_layout for s in slides[:after][::-1] + slides[after:]]
+    full = [x for x in pages if {"title", "body"} <= holds(x)]
+    if near and near[0] in full:
+        return near[0]
+    return next(iter(full + [x for x in near if x in pages] + pages + _layouts(prs)))
+
+
 def _add_slide(prs, o, ctx):
     total = len(prs.slides)
     after = total if o.get("after") is None else int(o["after"])
     if not 0 <= after <= total:
         raise NotDone(f"no slide {after}: the deck has {total}")
-    both = lambda x: {"title", "body"} <= {_kind(ph) for _e, ph in _holders(x.shapes._spTree)}   # noqa: E731
-    if o.get("layout"):
-        layout = _find_layout(prs, o["layout"])
-    else:
-        near = prs.slides[max(after - 1, 0)].slide_layout if total else None
-        layout = near if near is not None and both(near) else next((x for x in _layouts(prs) if both(x)), _layouts(prs)[0])
-    slide = prs.slides.add_slide(layout)
+    layout = _find_layout(prs, o["layout"]) if o.get("layout") else _page_layout(prs, after)
+    slide = _new_slide(prs, layout)
     filled = []
     for want, value, top, height in (("title", o.get("title"), 0.05, 0.18), ("body", o.get("body"), 0.27, 0.65)):
         if not value:
@@ -426,7 +708,7 @@ def _delete_slide(prs, o, ctx):
 
 def _duplicate_slide(prs, o, ctx):
     src, n = _slide(prs, o)
-    new = prs.slides.add_slide(src.slide_layout)
+    new = _new_slide(prs, src.slide_layout)
     part, pkg = new.part, prs.part.package
     for c in list(new._element):
         new._element.remove(c)
@@ -514,6 +796,93 @@ def _direction(p, rtl: bool, locale: str):
         rpr.set("lang", locale)
 
 
+def _chart_words(chart) -> list:
+    """The c:v elements of a chart's categories, series names and labels: words, never figures."""
+    figures = tuple(qn(f"c:{k}") for k in ("numCache", "numLit", "numRef"))
+    return [v for v in chart._element.iter(qn("c:v")) if (v.text or "").strip()
+            and not any(a.tag in figures for a in v.iterancestors())]
+
+
+def _twice(tables: list, want: dict) -> set:
+    """The words of `want` to leave as they are, so that no table gets two columns of one name: Excel calls such a
+    workbook damaged."""
+    kept: set = set()
+    while True:
+        for names in tables:
+            now = [(x if x in kept else want.get(x, x)).strip().casefold() for x in names]
+            hit = [x for x, n in zip(names, now) if x in want and x not in kept and n != x.casefold() and now.count(n) > 1]
+            if hit:
+                kept.add(hit[-1])
+                break
+        else:
+            return kept
+
+
+def _translate_chart(chart, want: dict, twice: set) -> int:
+    """The words of `want` changed in one chart and in the workbook behind it, where PowerPoint reads them again when
+    the data is opened. Returns how many. Figures and formats stay; a word the workbook keeps (a link to a file
+    elsewhere, a formula) is not changed in the chart either. twice: gets the words left because another column of the
+    data has that name."""
+    hits = [v for v in _chart_words(chart) if v.text.strip() in want]
+    if hits and chart._element.find(qn("c:externalData")) is not None:
+        found: set = set()
+        try:
+            book = chart.chart_workbook.xlsx_part
+            book.blob, found = _translate_book(book.blob, want, twice)
+        except (KeyError, ValueError, AttributeError, zipfile.BadZipFile, etree.XMLSyntaxError):
+            pass
+        hits = [v for v in hits if v.text.strip() in found or v.getparent().tag != qn("c:pt")]
+    for v in hits:
+        v.text = want[v.text.strip()]
+    return len(hits)
+
+
+def _translate_book(blob: bytes, want: dict, twice: set) -> tuple[bytes, set]:
+    """(the .xlsx with the texts of `want` changed where a whole cell holds one, and the heads of its tables with them;
+    the texts that were there)."""
+    found: set = set()
+    ns, out = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}", io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(blob)) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
+        tables = [[c.get("name", "").strip() for c in etree.fromstring(old.read(n)).iter(f"{ns}tableColumn")]
+                  for n in old.namelist() if re.fullmatch(r"xl/tables/[^/]+\.xml", n)]
+        same = _twice(tables, want)
+        twice |= same
+        want = {k: v for k, v in want.items() if k not in same}
+        for info in old.infolist():
+            data = old.read(info)
+            if re.fullmatch(r"xl/(?:sharedStrings|worksheets/[^/]+|tables/[^/]+)\.xml", info.filename):
+                root, changed = etree.fromstring(data), False
+                for cell in root.iter(f"{ns}si", f"{ns}is"):
+                    parts = [t for t in cell.iter(f"{ns}t") if t.getparent().tag != f"{ns}rPh"]
+                    text = "".join(t.text or "" for t in parts).strip()
+                    if text in want:
+                        for i, t in enumerate(parts):
+                            t.text = "" if i else want[text]
+                        changed = True
+                        found.add(text)
+                for col in root.iter(f"{ns}tableColumn"):
+                    if col.get("name", "").strip() in want:
+                        col.set("name", want[col.get("name").strip()])
+                        changed = True
+                if changed:
+                    data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+            new.writestr(info, data)
+    return out.getvalue(), found
+
+
+def _fixed_words(slide) -> list:
+    """The words of SmartArt and of the newer chart kinds (waterfall, funnel), which no step here can change."""
+    out = []
+    for rel in slide.part.rels.values():
+        if not rel.is_external and rel.reltype.rsplit("/", 1)[-1] in ("diagramData", "chartEx"):
+            root = etree.fromstring(rel.target_part.blob)
+            out += [_plain(p) for p in root.iter(qn("a:p"))]
+            out += [(e.text or "").strip() for e in root.iter() if isinstance(e.tag, str)
+                    and e.tag.endswith(("/chartex}pt", "/chartex}v")) and not e.getparent().tag.endswith("}numDim")
+                    and not any(a.tag.endswith("}numDim") for a in e.iterancestors())]
+    return [x for x in out if x]
+
+
 def _translate(prs, o, ctx):
     texts = o.get("texts")
     lang = str(o.get("language") or "").strip().lower()
@@ -525,16 +894,20 @@ def _translate(prs, o, ctx):
         if s.has_notes_slide and s.notes_slide.notes_text_frame is not None:
             roots.append(s.notes_slide.notes_text_frame._txBody)
         found += [p for root in roots for p in root.iter(qn("a:p")) if _plain(p)]
+    charts = [c for _n, s in scope for c in _charts(s)]
+    in_charts = lambda: [v.text.strip() for c in charts for v in _chart_words(c)]           # noqa: E731
     if not isinstance(texts, dict) or not texts:
         raise NotDone("translate needs `texts` {words as they are: words in the new language}. The deck says: "
-                      + " | ".join(dict.fromkeys(_plain(p) for p in found))[:3000])
+                      + " | ".join(dict.fromkeys([_plain(p) for p in found] + in_charts()))[:3000])
     want = {str(k).strip(): str(v) for k, v in texts.items()}
     rtl, locale = lang.split("-")[0] in _RTL, _LOCALE.get(lang, lang or "en-US")
     done, left = 0, []
+    # a figure is left without a word, but not one in Arabic digits in a deck that now reads from the left
+    names = lambda x: any(ch.isalpha() or (not rtl and ch.isdecimal() and not ch.isascii()) for ch in x)   # noqa: E731
     for p in found:
         old = _plain(p)
         if old not in want:
-            if any(ch.isalpha() for ch in old):
+            if names(old):
                 left.append(old)
             continue
         _para_text(p, want[old])
@@ -543,12 +916,22 @@ def _translate(prs, o, ctx):
         if tbl is not None and tbl.tblPr is not None:
             tbl.tblPr.set("rtl", "1" if rtl else "0")
         done += 1
-    if not done:
+    twice: set = set()
+    in_chart = sum(_translate_chart(c, want, twice) for c in charts)
+    left += [x for x in in_charts() if names(x) and x not in want.values()]
+    fixed = [x for _n, s in scope for x in _fixed_words(s) if names(x)]
+    stuck = list(dict.fromkeys([x for x in left if x in want and x not in twice] + fixed))
+    twice = [x for x in dict.fromkeys(left) if x in twice]
+    left = [x for x in left if x not in want]
+    if not (done or in_chart or twice):
         raise NotDone("translate: none of the words given are on those slides")
     left = list(dict.fromkeys(left))
-    return (f"translated {done} paragraph(s)" + (f"; no translation was given for, so left as they were: "
-            f"{' | '.join(x[:60] for x in left[:15])}" + (f" and {len(left) - 15} more" if len(left) > 15 else "")
-            if left else ""))
+    some = lambda xs: " | ".join(x[:60] for x in xs[:15]) + (f" and {len(xs) - 15} more" if len(xs) > 15 else "")   # noqa: E731
+    return (f"translated {done} paragraph(s)" + (f" and {in_chart} word(s) in charts" if in_chart else "")
+            + (f"; no translation was given for, so left as they were: {some(left)}" if left else "")
+            + (f"; in a diagram or chart whose words can't be changed here, so left as they were: {some(stuck)}" if stuck else "")
+            + (f"; another column of the chart's data would have the same name, so left as they were (give another "
+               f"word): {some(twice)}" if twice else ""))
 
 
 _OPS = {"replace_text": _replace_text, "set_notes": _set_notes, "set_title": _set_title,

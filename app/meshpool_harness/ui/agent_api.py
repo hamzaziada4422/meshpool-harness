@@ -286,16 +286,39 @@ def _redact(text: str) -> str:
     return redact(tool_card(text))
 
 
+def _own_output(out: str) -> str:
+    """What a command printed itself: without the lines its tool puts on top (exec_command's header, the two lines over an
+    output that was cut, bash's "[exit 1]")."""
+    from meshpool_harness.agent.tui_render import exec_output
+    out = re.sub(r"\AWarning: truncated output \(original token count: \d+\)\nTotal output lines: \d+\n", "", exec_output(out))
+    return re.sub(r"\A\[exit[^\]\n]*\]\n?", "", out)
+
+
+_COUNTED = re.compile(r"\b[1-9]\d* (?:failed|failing|passed|passing|errors?)\b|^Ran [1-9]\d* tests?\b", re.M)       # a runner's own result
+
+
+def _exit_answers(cmd: str, out: str) -> bool:
+    """A command that ended with an error code and still did what it was for: a test run that found a failing test, a search
+    without a match. A test run counts only when its output shows that tests ran: failed ones by name, or a count. The name
+    of the runner proves nothing, it may not be installed ("No module named pytest")."""
+    from meshpool_harness.agent import core as C_
+    from meshpool_harness.core import tools as T
+    m = re.match(r"\[exit (?:code )?(-?\d+)\]", out)
+    code = int(m.group(1)) if m else T.exec_exit_code(out)
+    if code in (None, 0):
+        return False
+    own = _own_output(out).replace("(no output)", "")
+    if C_._no_match(cmd, code, own):
+        return True
+    return C_._is_test_cmd(cmd) and bool(T.failed_test_ids(own) or _COUNTED.search(own))
+
+
 def undo_note(r: dict, replies: int = 1, files: bool = True) -> str:
     """The note the model gets after Undo: which of its replies the user undid and what happened to the files.
     "The user undid your previous reply. These files were restored to how they were before it: Bouquet Price
     List.xlsx." Each file is named by its path in the chat's folder."""
     def names(xs):
-        seen = []
-        for x in xs or []:
-            x = re.sub(r"^(\./)+", "", str(x).replace("\\", "/").strip())
-            if x and x not in seen:
-                seen.append(x)
+        seen = list(dict.fromkeys(x for x in (re.sub(r"^(\./)+", "", str(x).replace("\\", "/").strip()) for x in xs or []) if x))
         return ", ".join(seen[:8]) + (f" and {len(seen) - 8} more" if len(seen) > 8 else "")
     n = max(1, int(replies or 1))
     what, it = ("your previous reply", "it") if n == 1 else (f"your last {n} replies", "them")
@@ -303,17 +326,44 @@ def undo_note(r: dict, replies: int = 1, files: bool = True) -> str:
     if not files:
         out.append(f"The files {it} changed were kept as they are now.")
         return " ".join(out)
-    restored, deleted, kept = names(r.get("restored")), names(r.get("deleted")), names(
-        list(r.get("kept") or []) + list(r.get("outside") or []))
+    lost = dict.fromkeys(r.get("gone") or [])
+    restored, deleted, gone, kept = names(r.get("restored")), names(r.get("deleted")), names(lost), names(
+        [p for p in r.get("kept") or [] if p not in lost] + list(r.get("outside") or []))
     if restored:
         out.append(f"These files were restored to how they were before {it}: {restored}.")
     if deleted:
         out.append(f"These files {it} made were removed: {deleted}.")
     if kept:
         out.append(f"These files were not put back and are as they are now: {kept}.")
-    if not (restored or deleted or kept):
+    if gone:
+        out.append(f"These files are gone and could not be brought back: {gone}.")
+    if not (restored or deleted or kept or gone):
         out.append("No files were changed back.")
     return " ".join(out)
+
+
+def _undo_reasons(r: dict) -> dict:
+    """{path: why Undo left it}, from its notes ("data/a.csv: it changed after ..."). A path may hold a colon itself."""
+    out: dict = {}
+    for n in map(str, r.get("notes") or []):
+        for m in re.finditer(": ", n):
+            out.setdefault(n[:m.start()], n[m.end():])
+    return out
+
+
+def undo_words(r: dict) -> dict:
+    """{path: the words of the Undo dialog (undo.<this> in ui/strings)} for the files Undo leaves, from the reasons it gives
+    (checkpoints.revert_to_before): "stays" for one changed after the reply, and only for that; "lost_..." for one that is
+    not there and does not come back."""
+    from meshpool_harness import checkpoints as CP
+    codes = {CP.CHANGED_AFTER: "", CP.GONE_AFTER: "after", CP.AMBIGUOUS_NOTE: "shared"}
+    for mark, code in (("!ignored", "ignored"), ("!link", "link"), ("!big:", "big")):
+        codes.update({x: code for x in (CP._why_untracked(mark), CP._why_unsaved(mark), CP._why_unsaved(mark, True))})
+    reasons, gone, out = _undo_reasons(r), set(r.get("gone") or []), {}
+    for p in r.get("kept") or []:
+        code = codes.get(reasons.get(p, CP.CHANGED_AFTER), "other")
+        out[p] = ("lost" if p in gone else "stays") + (f"_{code}" if code else "")
+    return out
 
 
 def undo_message(r: dict) -> tuple[str, str]:
@@ -353,7 +403,8 @@ def undo_message(r: dict) -> tuple[str, str]:
         return "Nothing to undo: that turn changed no files and is no longer in the conversation.", ""
     from meshpool_harness.checkpoints import CHANGED_AFTER
     notes = [str(n) for n in r.get("notes") or []]
-    why = {p: next((n[len(p) + 2:] for n in notes if n.startswith(f"{p}: ")), "") for p in kept}
+    reasons = _undo_reasons(r)
+    why = {p: reasons.get(p, "") for p in kept}
     # Maya's Flowers: "No files in this chat's folder had changed. Not restored: Bouquet Price List.xlsx" said two
     # things that cannot both be true. A file the turn changed but Undo kept is named as kept, never as unchanged.
     if done:
@@ -362,9 +413,15 @@ def undo_message(r: dict) -> tuple[str, str]:
         msg = "Undone. No files were put back."
     else:
         msg = "Undone. No files in this chat's folder had changed."
+    gone = set(once(r.get("gone") or []))
+    lost, kept = [p for p in kept if p in gone], [p for p in kept if p not in gone]      # not there any more: "kept as it is" is not true of them
+    if lost:
+        same = {why[p].split(", so ")[0] for p in lost}
+        msg += f" Not brought back: {names(lost)}" + (f", because {same.pop()}." if len(same) == 1 and "" not in same
+                                                      else " (see details for why).")
     if kept:
         one = len(kept) == 1
-        if all(not w or w == CHANGED_AFTER for w in why.values()):
+        if all(not why[p] or why[p] == CHANGED_AFTER for p in kept):
             msg += (f" Kept as {'it is' if one else 'they are'}: {names(kept)}, because {'it' if one else 'they'} "
                     "changed after the agent's edit.")
         else:
@@ -500,6 +557,7 @@ def write_meta(sid: str, **kw) -> dict:
         tmp.write_text(json.dumps(m), encoding="utf-8")
         C.replace_file(tmp, _meta_path(sid))
         _METAS.pop(sid, None)
+        _TIED[0] += bool({"forked_from", "uploads_of"} & kw.keys())
         list_dirty()
         return m
 
@@ -1032,6 +1090,8 @@ class Session:
                               seq_floor=int(read_meta(self.id).get("turn_seq") or 0))
         if not outside:
             self.agent.checkpoint = self.cp          # the agent books what its own tools wrote (core._run_tool)
+            if resume_id:
+                self._close_cut_off_turn()
         if self.harness["type"] in ("acp", "pi"):
             self._set_state("idle", expect=("starting",))
         else:
@@ -1565,7 +1625,8 @@ class Session:
 
     def _turn_steps_all_failed(self) -> int:
         """How many steps this turn ran when every one of them failed, else 0. A step the user denied, an ask_user
-        card and a step a later one redid ("retried") are not failures (B9, 0.0.21 audit)."""
+        card and a step a later one redid ("retried") are not failures (B9, 0.0.21 audit). Nor is anything in a turn the
+        person stopped, and a test run or a search whose exit code is the answer worked."""
         with self.lock:
             evs = list(self.events)
         start = max((i for i, e in enumerate(evs) if e.get("type") == "user" and not e.get("steer")), default=0)
@@ -1573,14 +1634,20 @@ class Session:
         ends = [e for e in evs[start:] if e.get("type") == "tool_end" and e.get("name") != "ask_user"]
         if not ends or any(e.get("ok") or e.get("denied") or e.get("id") in retried for e in ends):
             return 0
-        return len(ends)
+        if getattr(self, "_stop_req", False) or any(e.get("type") == "interrupted" for e in evs[start:]):
+            return 0
+        ran = {e.get("id"): str(e.get("summary") or "") for e in evs[start:] if e.get("type") == "tool_start"}
+        return 0 if any(_exit_answers(ran.get(e.get("id"), ""), str(e.get("output") or "")) for e in ends) else len(ends)
 
     def _last_step_error(self) -> str:
-        """The first line of what the last step of this turn answered, without "ERROR:": why it did not work."""
+        """The first line the last step of this turn printed itself, without "ERROR:": why it did not work."""
         with self.lock:
             last = next((e for e in reversed(self.events) if e.get("type") == "tool_end"), None) or {}
-        text = str(last.get("output") or last.get("out") or last.get("text") or "")
-        line = next((x.strip() for x in text.splitlines() if x.strip() and not x.startswith(("[exit", "Traceback"))), "")
+        text = _own_output(str(last.get("output") or last.get("out") or last.get("text") or ""))
+        lines = [x.strip() for x in text.splitlines() if x.strip()]
+        if any(x.startswith("Traceback (most") for x in lines):  # Python says what was wrong in its last line
+            lines = lines[-1:]
+        line = next(iter(lines), "")
         return re.sub(r"^(?:ERROR|Error)\s*:\s*", "", line)[:200]
 
     def _mark_retried_steps(self):
@@ -3153,8 +3220,9 @@ class Session:
                 if self.cp:
                     cp_begun = True
                     try:
+                        from meshpool_harness.ui import workbench as WB
                         t = self.cp.begin_turn(text.strip().splitlines()[0] if text.strip() else "Images", idx,
-                                               event_index=ev0)
+                                               event_index=ev0, named=WB.named_there(text, self.cp.root))
                         self._turn_n = (t or {}).get("n")
                         self._attach_to_turn(self._turn_n)
                         if t is None and self.cp.disabled and not getattr(self, "_cp_noted", False):
@@ -3636,6 +3704,8 @@ class Session:
             p = Path(self.cp.root) / rel
             if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file():
                 continue
+            if self.cp.left_so(p) is False:     # changed by somebody else since: booked here, Undo would take it back
+                continue
             with self.cp.own_write(p):
                 try:                            # a reference typed as text ('Valuation!$B$58') becomes its formula first
                     xl_values.link_text_refs(p)
@@ -3646,6 +3716,19 @@ class Session:
             for text in kept:
                 self.emit({"type": "status", "text": text})
         return n
+
+    def _close_cut_off_turn(self):
+        """A chat reopened after the app closed in the middle of a turn: the files that turn changed get their card and their
+        Undo, as at the end of any turn. Once: the turn is closed then."""
+        try:
+            left = self.cp.close_cut_off()
+            from meshpool_harness.ui import workbench as W
+            turns = W.own_changes([left], self.cp.root) if left else []
+            if turns and turns[0].get("changed"):
+                self.emit({"type": "checkpoint", "turns": turns, "cut_off": True})
+                self._persist(running=False)
+        except Exception as _e:  # noqa: BLE001 - never blocks reopening a chat
+            swallowed(_e, "ui.agent_api.Session._close_cut_off_turn")
 
     def _end_cp_turn(self):
         """Close the open checkpoint turn, remember the turn counter, and tell the page which turn it was."""
@@ -5598,7 +5681,8 @@ def session_action(sid: str, act: str, b: dict) -> dict:
     elif act == "undo_plan":                         # what Undo would do, touching nothing (the dialog before it)
         if not s.cp:
             raise ValueError("No checkpoints for this chat.")
-        return s.cp.revert_to_before(int(b.get("turn", 0)), dry=True)
+        plan = s.cp.revert_to_before(int(b.get("turn", 0)), dry=True)
+        return {**plan, "words": undo_words(plan)}
     elif act == "revert":
         turn, undone = int(b.get("turn", 0)), None
         if str(b.get("what") or "both") == "chat":   # the conversation only: the files stay as they are
@@ -5846,9 +5930,65 @@ def _has_user_message(sid: str) -> bool:
     return any(m.get("role") == "user" for m in (_saved(sid) or {}).get("messages") or [] if isinstance(m, dict))
 
 
-def _purge(sid: str, force: bool = False) -> None:
+def _chats() -> set:
+    """The ids of the chats there are, open or only saved, without the ones that are really deleted."""
+    with LOCK:
+        ids = set(LIVE)
+    if SESSIONS.exists():
+        ids |= {p.name for p in SESSIONS.iterdir() if p.is_dir() and _plain_id(p.name) and not p.name.startswith("sub-")}
+    return ids - DELETED
+
+
+def _also_in(sid: str, folder: str, ties: list | None = None) -> list:
+    """The other chats that work in this private folder, as a fork does. Those waiting to be deleted, which Undo can
+    still bring back, come last. ties: what the chats share, when it was read already."""
+    from meshpool_harness import project_store as PS
+    if not folder or not PS.is_scratch(folder):
+        return []
+    out = [o for o in (ties or chat_ties())[1].get(Path(folder).resolve(), ()) if o != sid and o not in DELETED]
+    return sorted(out, key=lambda o: bool(read_meta(o).get("deleted")))
+
+
+def _uploads_of(sid: str) -> set:
+    """The chats whose attached files this chat's messages name: itself, the chat it was forked from, and the ones a
+    deleted chat in between handed on."""
+    m = read_meta(sid)
+    came = m.get("forked_from") if isinstance(m.get("forked_from"), dict) else {}
+    return {x for x in [sid, came.get("sid"), *(m.get("uploads_of") or [])] if _plain_id(x)}
+
+
+def uploads_in_use() -> set:
+    """The chats, deleted ones too, whose attached files a chat still names."""
+    return set().union(*(_uploads_of(o) for o in _chats()))
+
+
+_TIED = [0]                         # how often a chat was tied to another since the start, as a fork is (write_meta)
+
+
+def chat_ties() -> list:
+    """What the chats share, in one pass over all of them: [_TIED at the time, {private folder: the chats that work in it}, {chat: the
+    chats that name its attached files}]. Who deletes many chats reads this once (_purge), not again for each of them."""
+    from meshpool_harness import project_store as PS
+    tied, folders, names = _TIED[0], {}, {}
+    _disk_rows()                                      # the saved chats are read once, for the list
+    for o in sorted(_chats()):
+        for x in _uploads_of(o):
+            names.setdefault(x, set()).add(o)
+        with LOCK:
+            s = LIVE.get(o)
+        try:
+            row = _ROWS.get(str(SESSIONS / o / "session.json"))
+            wd = getattr(s, "workdir", None) if s is not None else (row[2] if row else SS.read(SESSIONS / o) or {}).get("workdir")
+            if wd:
+                folders.setdefault(Path(wd if s is not None else PS.moved_home(wd)).resolve(), []).append(o)
+        except (OSError, ValueError):
+            continue
+    return [tied, folders, names]
+
+
+def _purge(sid: str, force: bool = False, ties: list | None = None) -> None:
     """Really remove a deleted chat (stop it, its folder, checks records, private folder). Idempotent; a chat that was
-    undeleted meanwhile is left alone."""
+    undeleted meanwhile is left alone. ties: chat_ties(), from who deletes many."""
     import shutil
     with _DEL_LOCK:
         if sid in DELETED and not (SESSIONS / sid).exists():
@@ -5864,13 +6004,24 @@ def _purge(sid: str, force: bool = False) -> None:
             CI.bury(sid)                                  # an imported chat the person deleted stays deleted (M21-02)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api._purge")
+        if ties is None or ties[0] != _TIED[0]:           # a chat was forked since: the fork keeps the folder and the files
+            ties = chat_ties()
         scratch_dir = ""
         if m.get("scratch"):
             scratch_dir = (_saved(sid) or {}).get("workdir") or (LIVE[sid].workdir if sid in LIVE else "")
+            for heir in _also_in(sid, scratch_dir, ties)[:1]:   # a fork still works in it: the folder is its own now, and goes with it
+                write_meta(heir, scratch=True)
+                scratch_dir = ""
+        uploads, names = _uploads_of(sid), ties[2]
+        for o in names.get(sid, set()) - {sid} - DELETED:
+            ties[0] += bool(write_meta(o, uploads_of=sorted((_uploads_of(o) | uploads) - {o})))
+            for x in uploads:
+                names.setdefault(x, set()).add(o)
         with LOCK:
             DELETED.add(sid)
             list_dirty()
             s = LIVE.pop(sid, None)
+        uploads = {x for x in uploads if names.get(x, set()) <= DELETED}
         import sys as _sys                                # the Office panel's token no longer reaches it
         _sv = _sys.modules.get("meshpool_harness.ui.server")
         if _sv is not None and hasattr(_sv, "OFFICE_CHATS"):
@@ -5885,9 +6036,8 @@ def _purge(sid: str, force: bool = False) -> None:
     d = SESSIONS / sid
     if d.is_dir() and d.parent == SESSIONS:
         shutil.rmtree(d, ignore_errors=True)
-    att = C.runs_dir() / "_uploads" / f"chat-{sid}"   # the files dropped into it go with it
-    if att.is_dir() and "/" not in sid and "\\" not in sid and sid not in ("", ".", ".."):
-        shutil.rmtree(att, ignore_errors=True)
+    for x in uploads:                                 # the files dropped into it go with it, once no fork names them
+        shutil.rmtree(C.runs_dir() / "_uploads" / f"chat-{x}", ignore_errors=True)
     list_dirty()
     try:                                              # the look's pictures of its pages go with it
         from meshpool_harness.agent import look as LK
@@ -5917,7 +6067,7 @@ def _purge(sid: str, force: bool = False) -> None:
 
 def purge_due() -> list:
     """Purge every chat whose delete grace has run out (also after a restart: the page need not be open)."""
-    out, now, grace = [], time.time(), _grace()
+    out, now, grace, ties = [], time.time(), _grace(), None
     if not SESSIONS.exists():
         return out
     for p in list(SESSIONS.glob("*/meta.json")):
@@ -5925,7 +6075,8 @@ def purge_due() -> list:
         m = read_meta(sid)
         if m.get("deleted") and now - float(m.get("deleted_at") or 0) >= grace:
             try:
-                _purge(sid)
+                ties = ties or chat_ties()
+                _purge(sid, ties=ties)
                 out.append(sid)
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.purge_due")
@@ -5934,7 +6085,8 @@ def purge_due() -> list:
 
 def _files_of(sid: str) -> dict:
     """The files a chat made or changed that are still there, for the question before it is deleted. own: they are in the
-    chat's private folder, so they go with it (_purge); else they stay in the folder it works in."""
+    chat's private folder, so they go with it (_purge); else they stay in the folder it works in. None are named when
+    another chat works in that private folder too: they stay with that one."""
     from meshpool_harness import project_store as PS
     from meshpool_harness.checkpoints import Checkpoints
     from meshpool_harness.ui import workbench as W
@@ -5943,10 +6095,17 @@ def _files_of(sid: str) -> dict:
         s = LIVE.get(sid)
     root = s.workdir if s else (_saved(sid) or {}).get("workdir") or ""
     out = {"own": bool(m.get("scratch")) and PS.is_scratch(root), "folder": Path(root).name if root else "", "names": []}
+    if any(not read_meta(o).get("deleted") for o in _also_in(sid, root)):
+        return dict(out, own=False)
     if root and Path(root).is_dir():
         with s.lock if s else contextlib.nullcontext():
             evs = list(s.events) if s else (_transcript(sid) or {}).get("events") or []
         turns = s.cp.turns() if s and s.cp else Checkpoints(root, SESSIONS / sid / "checkpoints").turns()
+        for e in evs:                                 # a fork has no record of its own for what the first chat made
+            if e.get("type") == "checkpoint":
+                turns = turns + (e.get("turns") or [])
+            elif e.get("type") == "files":
+                turns = turns + [{"changed": [f for f in e.get("files") or [] if f.get("path") and f.get("inside") and f.get("new", True)]}]
         out["names"] = [Path(o["path"]).name for o in W.outputs_from(evs, turns, Path(root).resolve())]
     return out
 
@@ -6077,13 +6236,15 @@ def search(q: str) -> list:
     words = q.split()
     if not words:
         return []
+    from meshpool_harness.finder import index as FI
     hits = []
     quick = all(32 <= ord(c) < 127 for c in q) and not any(c in q for c in '"\\')     # plain ASCII text is never escaped in the saved JSON
     for p in SESSIONS.glob("*/session.json") if SESSIONS.exists() else []:
         if p.parent.name.startswith("sub-") or read_meta(p.parent.name).get("incognito"):
             continue                                     # a sub-agent's session, or a chat that leaves no trace
         try:
-            key = SS.stamp(p.parent)
+            page = p.with_name("transcript.jsonl")
+            key = (SS.stamp(p.parent), FI._stat(str(page)))
             hit = _RAW.get(str(p))
             if hit and hit[0] == key:
                 raw, low = hit[1], hit[2]
@@ -6093,6 +6254,8 @@ def search(q: str) -> list:
                     try:
                         low0 = p.read_text(encoding="utf-8", errors="replace").lower() + "\n" + \
                             str(read_meta(p.parent.name).get("title") or "").lower()
+                        if page.exists():
+                            low0 += page.read_text(encoding="utf-8", errors="replace").lower()
                         if not all(w in low0 for w in words):
                             continue
                     except OSError:
@@ -6103,6 +6266,8 @@ def search(q: str) -> list:
                     continue
                 if not isinstance(sd, dict):
                     continue
+                sd = {k: sd[k] for k in ("id", "title", "workdir", "updated") if k in sd} | {
+                    "events": [{"type": r, "text": t} for r, t in FI.chat_parts(p.parent, sd)]}      # what the page shows
                 raw = json.dumps(sd, ensure_ascii=False, default=str)
                 low = raw.lower()
                 if _RAW_BYTES[0] + 2 * len(raw) <= _RAW_CAP:      # keep the text of recent searches in memory, up to a cap
@@ -6125,15 +6290,7 @@ def search(q: str) -> list:
         title = read_meta(d["id"]).get("title") or nice_title(d.get("title") or "New chat")
         # Search what the user reads (titles, messages, replies), not the saved JSON around it.
         texts = [title]
-        for m in d.get("messages") or []:
-            c = m.get("content") if isinstance(m, dict) else None
-            if isinstance(c, list):
-                c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
-            if isinstance(c, str) and m.get("role") in ("user", "assistant"):
-                texts.append(c.split("\n\n\u200b")[0])
-        for e in d.get("events") or []:
-            if isinstance(e, dict) and e.get("type") in ("user", "assistant") and isinstance(e.get("text"), str):
-                texts.append(e["text"])
+        texts += [e["text"] for e in d.get("events") or []]
         shown = "\n".join(texts).lower()
         if not all(w in shown for w in words):
             continue
@@ -6435,7 +6592,7 @@ def prune_old_chats(days: float | None = None, now: float | None = None) -> list
     if days < 1 or not SESSIONS.is_dir():
         return []
     cutoff = (now or time.time()) - days * 86400
-    gone = []
+    gone, ties = [], None
     for d in list(SESSIONS.iterdir()):
         if not d.is_dir() or d.name.startswith((".", "_")):
             continue
@@ -6451,7 +6608,8 @@ def prune_old_chats(days: float | None = None, now: float | None = None) -> list
             continue
         if last < cutoff:
             try:
-                _purge(sid, force=True)                  # no undo window: the user asked for chats this old to go
+                ties = ties or chat_ties()
+                _purge(sid, force=True, ties=ties)       # no undo window: the user asked for chats this old to go
                 gone.append(sid)
             except Exception:  # noqa: BLE001
                 continue

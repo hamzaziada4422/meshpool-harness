@@ -58,19 +58,28 @@ def rolling(has_previous: bool = False) -> bool:
         return v == "1"
     return bool(has_previous)
 
-USER_MARK = "[What the user said after the task, word for word (newest last). These still apply:]"
+USER_MARK = "[What the user said after the task"         # how the heading starts, in the notes of older versions too
 USER_END = "[End of the user's words]"
+USER_CUT = " [... the middle of this message is left out ...] "
+
+
+def _words_before(previous: str) -> tuple[list, int]:
+    """(the user's messages an earlier note kept, how many there were by then)."""
+    m = re.search(r"^" + re.escape(USER_MARK) + r"(.*)\n", previous, re.M)
+    if not m:
+        return [], 0
+    kept = [x for x in ("\n" + previous[m.end():].split(USER_END, 1)[0].strip("\n")).split("\n- ") if x.strip()]
+    n = re.search(r"(\d+) of (\d+) messages", m.group(1))
+    return kept, max(len(kept), int(n.group(2)) if n else 0)
 
 
 def user_words(middle: list, previous: str = "", budget: int = 8000) -> str:
     """The user's own messages from the steps being summarized (corrections, added requirements, "use revision R2"),
-    word for word, with those an earlier note kept. The newest are kept first when they do not all fit; one that alone
-    is too long keeps its head and tail. Meshpool's own notes are not the user's words (MP-03)."""
-    old = []
-    if previous and USER_MARK in previous:
-        blk = previous.split(USER_MARK, 1)[1].split(USER_END, 1)[0]
-        old = [x for x in ("\n" + blk.strip("\n")).split("\n- ") if x.strip()]
-    said = []
+    word for word, with those an earlier note kept. When they do not all fit, the long ones share the room the short ones
+    leave, the newest first, each cut to its beginning and end; so a pasted list never takes the room of the short ones. After
+    that the newest are kept, and the heading says how many of how many are there. Meshpool's own notes are not the user's words (MP-03)."""
+    said, before = _words_before(previous)
+    total = before
     for m in middle:
         if m.get("role") != "user":
             continue
@@ -78,17 +87,39 @@ def user_words(middle: list, previous: str = "", budget: int = 8000) -> str:
         if not t or t.lstrip("\u200b").startswith(("[meshpool]", MARK)) or re.match(r"\[\d+ earlier messages", t):
             continue
         said.append(t.split("\n\n\u200b")[0].replace("\n", " "))
-    items, left = [], budget
-    for t in reversed(old + said):
-        if left <= 200:
-            break
-        if len(t) > left:
-            t = t[:left // 2 - 10] + " ... " + t[-(left // 2 - 10):]
-        items.append(t)
-        left -= len(t) + 3
-    if not items:
+        total += 1
+    if not said:
         return ""
-    return USER_MARK + "\n" + "\n".join("- " + t for t in reversed(items)) + "\n" + USER_END
+    share = max(200, budget // 8)                              # the least of a message that is cut
+    size = [len(t) for t in said]
+    long = [i for i in range(len(said) - 1, -1, -1) if size[i] > share]                      # the newest first
+    short = sum(size[i] + 3 for i in range(len(said)) if size[i] <= share)
+    # half for what was asked a moment ago ("ok, go on" may follow it); an old paste gets what the short ones leave, and a quarter
+    # only when they are too many by themselves
+    room = max(budget - short, budget // 2 if long and long[0] >= len(said) - 3 else budget // 4 if short > budget else 0)
+    for i in long:                                             # each its beginning and its end, as far as that goes
+        size[i] = share if room >= share + 3 else room - 3 if room > 200 and i == long[0] else 0
+        room -= size[i] and size[i] + 3
+    for i in long:                                             # what is left is theirs too: a brief, a list of changes
+        more = min(len(said[i]) - size[i], room) if size[i] else 0
+        size[i] += more
+        room -= more
+    left = budget - sum(size[i] + 3 for i in long if size[i])
+    for i in range(len(said) - 1, -1, -1):
+        if i not in long:
+            size[i] = size[i] if size[i] + 3 <= left else 0
+            left -= size[i] and size[i] + 3
+    items = []
+    for t, n in zip(said, size):
+        half = (n - len(USER_CUT)) // 2
+        if n:
+            items.append(t if n == len(t) else t[:half] + USER_CUT + t[-half:])
+    if len(items) == total:
+        head = (", newest last. Long ones are cut where it says so" if any(USER_CUT in t for t in items)
+                else ", word for word (newest last)")
+    else:
+        head = f", newest last: {len(items)} of {total} messages, the others did not fit"
+    return USER_MARK + head + ". These still apply:]\n" + "\n".join("- " + t for t in items) + "\n" + USER_END
 
 
 _FACT_HEADS = ("Files changed: ", "Commands run: ", "Commands that failed: ", "Plan at that point: ", "Figures and sources: ")
