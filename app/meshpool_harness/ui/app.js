@@ -3817,7 +3817,7 @@ async function panelDiff(body) {
 /* The same patch with old and new next to each other: removed lines on the left, added on the right, paired in
    order within each run of changes; unchanged lines on both sides. */
 function splitHTML(p) {
-  const rows = []; let o = 0, n = 0, dels = [], adds = [];
+  const rows = []; let o = 0, n = 0, dels = [], adds = [], long = 0;
   const cell = (num, text, cls) => `<td class="ln">${num ?? ""}</td><td class="tx ${cls}">${text === null ? "" : esc(text) || " "}</td>`;
   const flush = () => {
     for (let i = 0; i < Math.max(dels.length, adds.length); i++) {
@@ -3834,7 +3834,7 @@ function splitHTML(p) {
       rows.push(`<tr class="f" data-file="${esc(f)}"><td colspan="4">${esc(f)}</td></tr>`); continue;
     }
     const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
-    if (h) { flush(); o = +h[1]; n = +h[2]; rows.push(`<tr class="h"><td colspan="4">${esc(l)}</td></tr>`); continue; }
+    if (h) { flush(); long = Math.max(long, String(Math.max(o, n)).length); o = +h[1]; n = +h[2]; rows.push(`<tr class="h"><td colspan="4">${esc(l)}</td></tr>`); continue; }
     if (l.startsWith("-")) { dels.push([o++, l.slice(1)]); continue; }
     if (l.startsWith("+")) { adds.push([n++, l.slice(1)]); continue; }
     flush();
@@ -3842,7 +3842,8 @@ function splitHTML(p) {
     const t = l.slice(1); rows.push(`<tr>${cell(o++, t, "")}${cell(n++, t, "")}</tr>`);
   }
   flush();
-  return `<table class="sbs">${rows.join("")}</table>`;
+  const num = `<col style="width:calc(${Math.max(3, String(Math.max(o, n)).length, long)}ch + 16px)">`;     // the first row goes over all four, so the widths are given here
+  return `<table class="sbs"><colgroup>${num}<col>${num}<col></colgroup>${rows.join("")}</table>`;
 }
 function patchHTML(p) {
   return String(p || "").split("\n").map(l => {

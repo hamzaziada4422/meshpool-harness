@@ -85,3 +85,32 @@ def test_files_and_outputs_leave_out_what_another_chat_wrote(page):  # noqa: F81
     assert outs([], files(book, theirs=[book]), files(book, theirs=[])) == [book]                            # and the other way round
     assert outs([{"n": 1, "changed": [{"path": book, "status": "modified"}]}], files(book, theirs=[book])) == [book]     # both did
     assert outs([], files(book)) == [book] and page.errors == []                                             # a chat of an older version
+
+
+# ---------- code that can be read ------------------------------------------------------------------------------------
+PATCH = """--- a/report.py
++++ b/report.py
+@@ -98,3 +98,3 @@ def total
+ from letters import total
+-def rent(flat, name="Mrs Haddad"):
++def rent(flat, name="Mrs Haddad", months=12):
+ # إيجار السيد حداد في الشقة
+@@ -12345,1 +12345,2 @@
+ a = 1
++b = "%s"
+""" % ("aVeryLongWord" * 9)
+
+
+@pytest.mark.parametrize("patch,digits", [(PATCH, 5), ("--- /dev/null\n+++ b/new.py\n@@ -0,0 +1,2 @@\n+import os\n+import re\n", 3), ("--- a/old.py\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-import os\n-import re\n", 3)])
+def test_side_by_side_gives_the_code_the_room(page, patch, digits):  # noqa: F811
+    """Found in use 5.1-h10: the "@@" row, one cell over all four, set the widths, so a line number had as much room as the code, and words were cut."""
+    r = page.evaluate("""p => { document.body.insertAdjacentHTML('beforeend', `<div class="sbs-wrap" id="sbsT" style="position:fixed;inset-block-start:0;right:0;width:439px;z-index:99;background:var(--bg)">${splitHTML(p)}</div>`);
+        const box = document.querySelector('#sbsT'), row = [...box.querySelectorAll('tr:not(.f, .h)')], r = document.createRange();
+        const lines = t => { r.selectNodeContents(t); return [...new Set([...r.getClientRects()].map(b => Math.round(b.top)))].length; };
+        return {w: [...row[0].children].map(c => c.getBoundingClientRect().width), over: box.scrollWidth - box.clientWidth, num: Math.max(...[...box.querySelectorAll('.ln')].filter(c => c.textContent).map(lines)),
+                cut: row.flatMap(x => [...x.querySelectorAll('.tx')]).filter(c => { const n = c.firstChild, t = c.textContent; if (!n || t.includes('aVery')) return false;
+                  return [...t.matchAll(/[\\p{L}]+/gu)].some(m => { r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); return new Set([...r.getClientRects()].map(b => Math.round(b.top))).size > 1; }); }).length}; }""", patch)
+    _picture(page, f"side-by-side-{digits}")
+    a, code, b, code2 = r["w"]
+    assert a == b and a < 25 + 8 * digits and abs(code - code2) < 1 and code > 160 and r["over"] <= 0
+    assert r["num"] == 1 and r["cut"] == 0 and page.errors == []
