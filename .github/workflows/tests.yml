@@ -17,7 +17,7 @@ on:
         description: "Which tests: all (Linux and Windows), linux, windows, windows-full (the whole suite on Windows, in 6 parts), or windows-perf (timings on Windows)"
         type: choice
         default: all
-        options: [all, linux, windows, windows-full, windows-perf]
+        options: [all, linux, windows, windows-full, windows-perf, mac-install]
       files:
         description: "windows-full only: test files to run in part 1 (space separated); empty runs the whole suite"
         type: string
@@ -28,6 +28,32 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  mac-install:
+    # Only on this branch: install.sh --app on a real Mac with the public release, then the tests of the installer and the
+    # updater with the Mac's own shells. Nothing is published.
+    if: github.event_name == 'workflow_dispatch' && inputs.jobs == 'mac-install'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.sh on this Mac
+        run: bash packaging/mac/try_install.sh
+      - uses: actions/setup-python@v5
+        if: always()
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: packaging/requirements-cli.txt
+      - name: Tests of the installer and the updater, with the shells of this Mac
+        if: always()
+        run: |
+          python -m pip install -q --upgrade pip
+          pip install -q -r packaging/requirements-cli.txt pytest pytest-xdist jsonschema
+          cd app && python -m pytest -q -p no:cacheprovider -W ignore -rfE -n auto tests/test_install*.py tests/test_update*.py tests/test_start_check*.py
   pr-fast:
     # Quick check on every pull request: lint, imports, and the tests listed in app/tests/fast_tests.txt (marked fast).
     # None of them needs LibreOffice or Chromium, so neither is installed here.
