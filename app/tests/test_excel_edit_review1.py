@@ -141,8 +141,9 @@ def test_a_save_made_while_the_results_are_worked_out_stays(tmp_path, monkeypatc
         return {"S": {(2, 2): 10}}, []
     monkeypatch.setattr(office_runtime, "unavailable_reason", lambda: "")
     monkeypatch.setattr(xl_cut, "_calculate", meanwhile)
-    msg = put(p, "B1", 5)
+    msg, err = OM.edit_office_file(str(p), [{"op": "set_cell", "sheet": "S", "cell": "B1", "value": 5}], in_place=True)
     assert at(p, "D9") == "typed by a person" and "Another program saved" in msg
+    assert err and "B1 set" not in msg                    # the other save may have taken the change with it, so it isn't called made
 
 
 def test_a_save_made_while_the_change_is_made_is_not_written_over(tmp_path, monkeypatch):
