@@ -7141,7 +7141,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             for f in getattr(self, "_tidy_before", None) or ():
                 b = os.path.basename(f).lower()
                 if os.path.splitext(b)[1] in exts and any(b == n or b.endswith(" " + n) for n in names) \
-                        and os.path.isfile(at := os.path.join(self.root, f)) and os.path.getmtime(at) >= since - 0.05:
+                        and os.path.isfile(at := os.path.join(self.root, f)) and os.path.getmtime(at) >= since:
                     done.add(self._OFFICE_KIND.get(os.path.splitext(b)[1]))
             wanted = {self._OFFICE_KIND[e] for e in exts if e in self._OFFICE_KIND} - done
             if not wanted or kind in wanted or os.path.basename(path).lower() in names:

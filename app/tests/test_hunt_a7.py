@@ -393,10 +393,9 @@ def test_a_deck_that_was_named_and_changed_is_not_to_be_built(chat, asked, there
     import json
     for n in [*there, "Stock.xlsx"]:
         (chat.root / n).write_text("x")
-        os.utime(chat.root / n, (time.time() - 900,) * 2)
-    chat.a._begin_turn_state()
+    chat.a._begin_turn_state()                                              # the files were saved a moment before the turn
     if changed:
-        (chat.root / changed).write_text("y")
+        os.utime(chat.root / changed, (time.time() + 1,) * 2)
     chat.a._asked_text, chat.a._user_said = asked, [asked]
     chat.a.messages = [{"role": "user", "content": asked}]
     said = chat.a._scope_note("edit_office_file", {"function": {"arguments": json.dumps({"path": "Stock.xlsx"})}})
