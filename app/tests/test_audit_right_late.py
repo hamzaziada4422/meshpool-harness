@@ -501,3 +501,28 @@ def test_a_typed_balance_sheet_that_is_off_is_told_without_a_year_over_it(tmp_pa
 def test_pages_and_notes_beside_a_typed_balance_sheet_need_not_balance(wb, tmp_path):
     wb.save(tmp_path / "b.xlsx")
     assert office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"] == []
+
+
+# ---------------------------------------------------------------- typed totals under a heading in numbers
+def totals(tmp_path, *lines):
+    from engines.review.asked_for import _book_totals
+    book(Plan=rows(1, *lines)).save(tmp_path / "b.xlsx")
+    return [x["message"] for x in _book_totals(tmp_path / "b.xlsx")]
+
+
+NORTH, SOUTH, TOTAL = ("North", 100, 110, 120), ("South", 80, 85, 90), ("Total", 180, 195, 210)
+
+
+@pytest.mark.parametrize("lines", [
+    (("USD", 2026, 2027, 2028), NORTH, SOUTH, TOTAL), (("EUR", 2028, 2027, 2026), NORTH, SOUTH, TOTAL), (("Plan for the board",), (None, 2026, 2027, 2028), NORTH, SOUTH, ("الإجمالي", 180, 195, 210)),
+    (("USD", 2026), NORTH[:2], SOUTH[:2], TOTAL[:2]), ((None, "Actual", "Actual", "Budget"), ("USD", 2026, 2027, 2028), NORTH, SOUTH, TOTAL), (("Month", 1, 2, 3), NORTH, SOUTH, TOTAL),
+    (("EUR", "Note", 2025, 2026), ("North", 4, 100, 110), ("South", 5, 80, 85), ("Total", None, 180, 195)),
+    (("Price", 12), ("Units", 100), ("Total", 1200)), (("EUR", 2026, 2027), ("Staff", 4, 5), ("Cost of one", 100, 110), ("Total", 400, 550)), (("Sales", 100), ("Costs", 80), ("Total", 20))],
+    ids=["years", "the last one first", "a title", "one year", "words over the years", "months", "a column of notes", "price and units", "staff and cost", "what is left"])
+def test_a_right_typed_total_is_not_called_wrong(lines, tmp_path):
+    assert totals(tmp_path, *lines) == []
+
+
+def test_a_wrong_typed_total_under_years_is_told_without_the_year_in_the_sum(tmp_path):
+    said = totals(tmp_path, ("USD", 2026, 2027, 2028), NORTH, SOUTH, ("Total", 180, 205, 210))
+    assert len(said) == 1 and "Plan!C4 is 205" in said[0] and "add up to 195." in said[0]
