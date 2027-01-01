@@ -215,6 +215,8 @@ _FILLERS = frozenset(norm("for of the year period total de du l exercice des jah
 
 def plainly(text) -> bool:
     """Whether a label is the name of its measure and nothing more: "EBIT", "Net profit for the year", and not "Adjusted EBIT"."""
+    if any(re.search(r"[^\W\d_]", x) and unit(x) != "money" for x in re.findall(r"\(([^()]*)\)", str(text))):       # EBIT (before impairment)
+        return False
     n, k = f" {norm(_bare(str(text), 0)).strip()} ", kind(text)
     return any(set(n.replace(f" {p.strip()} ", " ", 1).split()) <= _FILLERS for kind_, ps in _KINDS if kind_ == k for p in ps if f" {p.strip()} " in n)
 
@@ -545,29 +547,6 @@ def money_unit(text) -> tuple | None:
         if w in _SPELT:
             return "", _SPELT[w]
     return None
-
-
-def stated_scale(text) -> float:
-    """The scale that a heading states for amounts, and 1 when none is proved: "EGP thousand", "in millions", "Dollars in thousands", "(000s)". A price "per
-    thousand units" states none."""
-    t = re.sub(r"(?<![a-z])t(?=(?:eur|chf)(?![a-z])|€)", "tausend ", str(text).translate(_DIGITS).lower()).replace("us$", "$")
-    for m in _UNIT.finditer(t):
-        if (s := m.group("s1") or m.group("s2")) and (len(s) > 1 or t[m.end():m.end() + 1] == ")" or re.search(r"[(]\s*(?:in\s*)?$|\bin\s*$", t[:m.start()])) and not _EACH.search(t[:m.start()]):
-            return _SCALE[s]
-    if m := re.search(r"\(\s*(?:[^\W\d_]+\s+)?['\u2019]?(000s?)\s*\)|(?<!\d)['\u2019](000s?)(?!\d)", t):
-        return 1e3
-    ws = t.translate(_SAME).translate(_APART).split()
-    for k, (a, w) in enumerate(zip(["", *ws], ws)):                # "in thousands", "بالمليون"
-        bare = w if a in ("in", "en") or len(ws) == 1 else next((w[len(p):] for p in ("بال", "ب") if w.startswith(p)), "")
-        bare = bare.translate(_BARE_ALEF)
-        if bare in _SPELT_BARE and (len(ws) == k + 1 or ws[k + 1] in ("of", "de") or not ws[k + 1].isalpha() or bare.endswith("s") or a not in ("in", "en")):
-            return _SPELT_BARE[bare]
-    return 1.0
-
-
-_BARE_ALEF = str.maketrans("آأإ", "ااا")
-_SPELT_BARE = {k.translate(_BARE_ALEF): v for k, v in _SPELT.items()}
-_EACH = re.compile(r"(?:(?<![^\W\d_])(?:per|each|every|a|an|je|pro|par|لكل|كل)|/)\s*$")
 
 
 def exchange(text) -> bool:
