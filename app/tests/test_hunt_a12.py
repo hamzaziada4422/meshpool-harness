@@ -1,4 +1,6 @@
 """The standing hunt, round 12, fixer A: dashes in files, a PDF made again, names with a curly apostrophe, @ and the lines of a long output."""
+import re
+
 import pytest
 
 
@@ -49,3 +51,40 @@ def test_a_pdf_made_again_is_no_duplicate_booking(tmp_path, tool, told):
     a = core.Agent(str(tmp_path), mode="auto")
     args = {"path": "Quote.docx", "to": "pdf"}
     assert a._repeat_note(tool, args, True) == "" and a._repeat_note(tool, args, True) == (MA.REPEAT if told else "")
+
+
+# ---- commands: the counts of a long output ---------------------------------------------------------------------------------------------
+@pytest.fixture
+def ws(tmp_path, monkeypatch):
+    from meshpool_harness.core import tools as T
+    monkeypatch.setenv("MH_EXEC_MIN_S", "1")
+    monkeypatch.setenv("MH_SANDBOX", "off")
+    (tmp_path / "proj").mkdir()
+    w = T.Workspace(str(tmp_path / "proj"), str(tmp_path / "run"))
+    yield w
+    T._kill_sessions(w._xs())
+
+
+PRINT = "python3 -u -c \"import sys; [sys.{}.write('line %d ' % i + 'é' * {} + chr(10)) for i in range({})]\""
+
+
+def _counts(out):
+    lines = re.search(r"Total output lines: (\d+)", out)
+    return int(re.search(r"Original token count: (\d+)", out)[1]), int(lines[1]) if lines else None, int(re.search(r"…(\d+) chars truncated…", out)[1])
+
+
+@pytest.mark.parametrize("sessions", ["1", "0"])
+@pytest.mark.parametrize("stream, wide, n", [("stdout", 80, 10002), ("stderr", 80, 10002), ("stdout", 80, 3000), ("stdout", 5, 100000)])
+def test_the_lines_of_a_very_long_output_are_all_counted(ws, monkeypatch, sessions, stream, wide, n):
+    monkeypatch.setenv("MH_EXEC_SESSIONS", sessions)
+    monkeypatch.setenv("MH_EXEC_MIN_S", "60")
+    body = "".join(f"line {i} " + "é" * wide + "\n" for i in range(n))
+    tokens, lines, cut = _counts(ws.exec_command(PRINT.format(stream, wide, n)))
+    assert abs(lines - n) <= 1 and abs(tokens - len(body.encode()) / 4) < 2 and abs(cut + 7500 - len(body)) < 3000     # stderr stands after a line end
+
+
+def test_the_lines_a_running_command_printed_between_two_looks_are_all_counted(ws):
+    ws.exec_command("sleep 1.5; " + PRINT.format("stdout", 80, 30000) + "; sleep 20", yield_time_ms=250)
+    tokens, lines, _ = _counts(ws.write_stdin(1, yield_time_ms=6000))
+    assert lines == 30000 and tokens > 1_200_000
+    assert "Original token count: 0\n" in ws.write_stdin(1, yield_time_ms=1000)              # not counted twice

@@ -83,15 +83,25 @@ def _quiet_close(f) -> None:
 
 _SPILL_NAME = re.compile(r"out_\d{3,}_[\w-]+\.txt")   # a truncated tool output saved in the run folder
 
+def _size(text: str) -> tuple:
+    return len(text), len(text.encode("utf-8", "surrogatepass")), text.count("\n")
+
+
 class _Capped:
     """A command's output kept as its first and last characters only, so a runaway producer cannot fill memory."""
 
     def __init__(self):
         self.head, self.tail, self.total, self.dropped = [], "", 0, 0
         self._hn = 0
+        self.size = (0, 0, 0)                           # of all of it: characters, bytes, line ends
+
+    def missing(self) -> tuple:
+        """What text() leaves out: characters, bytes, line ends."""
+        return tuple(a - b for a, b in zip(self.size, _size(self.text()))) if self.dropped else (0, 0, 0)
 
     def add(self, chunk: str):
         self.total += len(chunk)
+        self.size = tuple(a + b for a, b in zip(self.size, _size(chunk)))
         if self._hn < OUTPUT_HEAD:
             take = chunk[:OUTPUT_HEAD - self._hn]
             self.head.append(take)
@@ -1011,14 +1021,15 @@ EXEC_TOKENS = 10000         # exec_command's default max_output_tokens
 EXEC_POLICY_BYTES = 10000   # the model's truncation policy on top: Codex cut long outputs to 10,000 bytes (outputs.json)
 
 
-def _exec_tokens(text: str) -> int:
+def _exec_tokens(text: str, more: int = 0) -> int:
     """Codex's token estimate: UTF-8 bytes / 4, rounded up (51 for 203 bytes, 7354 for 29,415: outputs.json)."""
-    return -(-len(text.encode("utf-8", "surrogatepass")) // 4)
+    return -(-(len(text.encode("utf-8", "surrogatepass")) + more) // 4)
 
 
-def _exec_truncate(text: str, budget: int) -> str:
+def _exec_truncate(text: str, budget: int, missing=(0, 0, 0)) -> str:
     """Codex's cut of a long output: a warning and the line count, then the first and last budget/2 bytes around
-    "…N chars truncated…" (outputs.json, "long": 29,415 bytes -> 5,000 + 5,000, "…19415 chars truncated…")."""
+    "…N chars truncated…" (outputs.json, "long": 29,415 bytes -> 5,000 + 5,000, "…19415 chars truncated…").
+    missing: the characters, bytes and line ends of a very long output that were not kept (_Capped); they count too."""
     raw = text.encode("utf-8", "surrogatepass")
     if len(raw) <= budget:
         return text
@@ -1028,14 +1039,14 @@ def _exec_truncate(text: str, budget: int) -> str:
     while tail and (tail[0] & 0xC0) == 0x80:                          # never start inside a character
         tail = tail[1:]
     tail = tail.decode("utf-8", "ignore")
-    cut = len(text) - len(head) - len(tail)
-    lines = text.count("\n") + (0 if text.endswith("\n") or not text else 1)
-    return (f"Warning: truncated output (original token count: {_exec_tokens(text)})\nTotal output lines: {lines}\n\n"
+    cut = len(text) - len(head) - len(tail) + missing[0]
+    lines = text.count("\n") + (0 if text.endswith("\n") or not text else 1) + missing[2]
+    return (f"Warning: truncated output (original token count: {_exec_tokens(text, missing[1])})\nTotal output lines: {lines}\n\n"
             f"{head}…{cut} chars truncated…{tail}")
 
 
 def exec_result(output: str, code, wall_s: float, max_output_tokens=None, chunk_id: str | None = None,
-                session_id=None) -> str:
+                session_id=None, missing=(0, 0, 0)) -> str:
     """exec_command's result, byte for byte as Codex 0.171 writes it (docs/results/codex171-request/outputs.json).
     A command still running has no exit code: Codex writes `Process running with session ID N` in that line's place
     (the capture holds only finished commands, so that line is Codex's documented wording, not a byte-checked one)."""
@@ -1050,7 +1061,7 @@ def exec_result(output: str, code, wall_s: float, max_output_tokens=None, chunk_
         parts.append(f"Process exited with code {code}")
     elif session_id is not None:
         parts.append(f"Process running with session ID {session_id}")
-    parts += [f"Original token count: {_exec_tokens(output)}", "Output:", _exec_truncate(output, budget)]
+    parts += [f"Original token count: {_exec_tokens(output, missing[1])}", "Output:", _exec_truncate(output, budget, missing)]
     return "\n".join(parts)
 
 
@@ -2429,7 +2440,8 @@ class Workspace:
         cid, live = getattr(_LIVE, "cid", ""), self.on_output
         live_q = [] if (live and cid) else None           # what came since the last look, for the step's card
         over = threading.Event()
-        pend, plock, pcount = ([], threading.Lock(), [0]) if detach is not None else (None, None, [0])   # unread output
+        _LIVE.missing = (0, 0, 0)
+        pend, plock, pcount = ([], threading.Lock(), [0, (0, 0, 0)]) if detach is not None else (None, None, [0])   # unread output, and what was dropped of it
 
         def drain(stream, buf):
             import codecs
@@ -2454,8 +2466,9 @@ class Workspace:
                             pend.append(chunk)
                             pcount[0] += len(chunk)
                             while pcount[0] > self.EXEC_PENDING and len(pend) > 1:
-                                pcount[0] -= len(pend.pop(0))
-                                box["pend_dropped"] = True
+                                old = pend.pop(0)
+                                pcount[0] -= len(old)
+                                pcount[1] = tuple(a + b for a, b in zip(pcount[1], _size(old)))
                     if bufs["out"].total + bufs["err"].total > OUTPUT_KILL_CHARS:
                         over.set()                       # an endless producer: end it, keep head and tail
                         break
@@ -2526,6 +2539,7 @@ class Workspace:
                 break
         _BG_ALL.discard(p)                              # finished, stopped or timed out: no longer ours to kill
         out, err = box.get("out") or "", box.get("err") or ""
+        _LIVE.missing = tuple(a + b for a, b in zip(bufs["out"].missing(), bufs["err"].missing()))      # for exec_command's counts
         if why == "timeout":
             te = subprocess.TimeoutExpired(args, timeout_s, output=out)
             kind = watch.check() if watch else ""
@@ -2973,7 +2987,7 @@ class Workspace:
             except ToolError as e:
                 out, code = pre + str(e), 1
             return exec_result(out if out.endswith("\n") else out + "\n", code, time.time() - t0, max_output_tokens)
-        secs = None
+        secs, _LIVE.missing = None, (0, 0, 0)
         sessions = os.environ.get("MH_EXEC_SESSIONS", "1") != "0" and not self.container
         want = 0
         if isinstance(yield_time_ms, (int, float)) and not isinstance(yield_time_ms, bool):
@@ -2998,10 +3012,10 @@ class Workspace:
                                    if sessions else None, stdin_pipe=bool(tty) and sessions)
         except _Detached as d:
             sid = self._exec_register(d.sess)
-            return exec_result(pre + self._exec_take(d.sess), None, time.time() - t0, max_output_tokens, session_id=sid) \
+            return exec_result(pre + self._exec_take(d.sess), None, time.time() - t0, max_output_tokens, session_id=sid, missing=_LIVE.missing) \
                 + self._hang_line(d.sess)
         out = text.split("\n", 1)[1] if text.startswith("[exit ") and "\n" in text else text
-        return exec_result(pre + out, code, time.time() - t0, max_output_tokens)
+        return exec_result(pre + out, code, time.time() - t0, max_output_tokens, missing=_LIVE.missing)
 
     # -- exec_command's sessions: a command still running when its wait ends keeps running, and write_stdin reads it
     def _xs(self) -> dict:
@@ -3026,7 +3040,8 @@ class Workspace:
         with sess["plock"]:
             text = "".join(sess["pend"])
             sess["pend"].clear()
-            sess["pcount"][0] = 0
+            _LIVE.missing = sess["pcount"][1]
+            sess["pcount"][:] = [0, (0, 0, 0)]
         return _C.redact_secrets(text)                                 # OSS-29, as for bash
 
     def _exec_log(self, sess: dict) -> None:
@@ -3111,8 +3126,8 @@ class Workspace:
             self._exec_log(x)
             xs.pop(sid, None)
             code = x["p"].returncode
-            return exec_result(out, 137 if code is None else code, time.time() - t0, max_output_tokens)
-        return exec_result(out, None, time.time() - t0, max_output_tokens, session_id=sid) + self._hang_line(x)
+            return exec_result(out, 137 if code is None else code, time.time() - t0, max_output_tokens, missing=_LIVE.missing)
+        return exec_result(out, None, time.time() - t0, max_output_tokens, session_id=sid, missing=_LIVE.missing) + self._hang_line(x)
 
     def _hang_line(self, sess: dict) -> str:
         """MH_HANG_NOTE: one line, once per session, when a running session has printed nothing for a long while and
