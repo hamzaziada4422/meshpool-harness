@@ -29,10 +29,11 @@ HELP = {
     "plugins": "Usage: meshpool plugins list | install SOURCE | remove NAME | enable NAME | disable NAME",
     "mcp": "Usage: meshpool mcp            start the configured MCP servers and show their status\n"
            "       meshpool mcp list | enable NAME | disable NAME | test NAME | library [add ID]",
-    "schedule": "Usage: meshpool schedule list | add --name N --prompt P [--when daily|weekly|once|every] [--time HH:MM]\n"
-                "       [--day mon] [--at ISO] [--minutes N] [--cron \"M H D MON DOW\"] [--folder DIR] [--agent ID]\n"
+    "schedule": "Usage: meshpool schedule list | add --name N --prompt P [--when once|hourly|daily|weekdays|weekly|every|cron]\n"
+                "       [--time HH:MM] [--day mon] [--at ISO] [--minutes N] [--cron \"M H D MON DOW\"] [--folder DIR] [--agent ID]\n"
                 "       | update ID --field VALUE...\n"
                 "       | delete ID | enable ID | disable ID | run ID\n"
+                "--cron, --minutes (15 or more), --at and --day also say how often it runs; --when isn't needed with them.\n"
                 "run ID waits until the task has ended and exits 1 when it failed.",
     "agents": "Usage: meshpool agents list | default ID [--mode code|work]\nThe agents a chat can run on (/agent in a session).",
     "models": "Usage: meshpool models list [--refresh] | default ID | favorite ID [--off]",
@@ -357,6 +358,20 @@ def _mcp(a):
 
 
 # ------------------------------------------------------------------------------------------------ schedule
+def _when(body: dict) -> None:
+    """--cron, --minutes, --at or --day says by itself how often a task runs: `--cron "30 8 * * mon-fri"` alone made a task
+    for every day at 09:00, and the wrong expression was taken too. 5 minutes became 15 without a word."""
+    kinds = {k: w for k, w in (("cron", "cron"), ("minutes", "every"), ("at", "once"), ("day", "weekly")) if k in body}
+    when = body.get("when") or (next(iter(kinds.values())) if kinds else "")
+    for k, w in kinds.items():
+        if w != when:
+            raise ValueError(f"--{k} goes with --when {w}, not with " + (f"--when {when}." if "when" in body else f"--{next(iter(kinds))}."))
+    if when:
+        body["when"] = when
+    if "minutes" in body and not (str(body["minutes"]).isdecimal() and int(body["minutes"]) >= 15):
+        raise ValueError("--minutes takes a whole number of 15 or more: a task runs every 15 minutes at most.")
+
+
 def _schedule(a):
     from meshpool_harness import assistant as AS
     pos, o = _split(a, ("--name", "--prompt", "--when", "--time", "--day", "--at", "--minutes", "--folder", "--agent",
@@ -374,6 +389,7 @@ def _schedule(a):
         body["harness"] = o["--agent"]
     if "--mode" in o:
         body["kind"] = o["--mode"]
+    _when(body)
     if sub == "add":
         r = AS.api_action(dict(body, action="task_add"))
     elif sub == "update":
@@ -393,7 +409,8 @@ def _schedule(a):
         r = AS.api_action({"action": "task_update", "id": _need(pos, 1, "schedule")[0], "enabled": sub == "enable"})
     else:
         raise ValueError(HELP["schedule"].splitlines()[0])
-    _out(r, js, [f"{sub}: ok"])
+    t = r["tasks"][-1:] if sub == "add" else [] if sub == "delete" else [x for x in r["tasks"] if x["id"] == pos[0]]
+    _out(r, js, [f"{sub}: ok"] + [f"{x['id']}  {x.get('name')}: {x['describe']}" for x in t])      # what was set, and when it runs next
     return 0
 
 

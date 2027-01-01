@@ -390,3 +390,26 @@ def test_schedule_run_in_the_terminal_session_neither_waits_nor_makes_it_unatten
     t = AS.add_task("Brief", "write the brief", "daily")
     assert cli_app.run_text(["schedule", "run", t["id"]]) == (0, "run: started\nchat: chat-1")
     assert "MESHPOOL_HEADLESS" not in os.environ
+
+
+def test_schedule_add_sets_what_was_written_and_says_when_it_runs(shared, capsys):
+    from meshpool_harness import assistant as AS
+    code, said = schedule(capsys, "add", "--name", "Brief", "--prompt", "p", "--cron", "30 8 * * mon-fri")
+    t = AS.tasks()[0]
+    assert code == 0 and (t["when"], t["cron"]) == ("cron", "30 8 * * mon-fri")
+    assert t["id"] in said and "30 8 * * mon-fri" in said and ":30" in said.split("next ")[1]
+    for args, when in ((["--minutes", "30"], "every"), (["--at", "2099-11-20 09:00"], "once"), (["--day", "fri"], "weekly"), (["--time", "07:00"], "daily")):
+        assert schedule(capsys, "add", "--name", when, "--prompt", "p", *args)[0] == 0
+        assert AS.tasks()[-1]["when"] == when
+    daily = AS.tasks()[-1]["id"]
+    code, said = schedule(capsys, "update", daily, "--cron", "0 7 * * *")
+    assert code == 0 and AS.tasks()[-1]["when"] == "cron" and "next " in said and "07:00" in said
+
+
+@pytest.mark.parametrize("args", [["--cron", "tomorrow"], ["--cron", "0 7 * * *", "--when", "daily"], ["--when", "every", "--minutes", "5"],
+                                  ["--minutes", "soon"], ["--minutes", "30", "--day", "fri"]])
+def test_schedule_refuses_a_time_it_would_not_keep(shared, capsys, args):
+    from meshpool_harness import assistant as AS
+    assert schedule(capsys, "add", "--name", "X", "--prompt", "p", *args)[0] and not AS.tasks()
+    t = AS.add_task("Brief", "p", "weekly")
+    assert schedule(capsys, "update", t["id"], *args)[0] and AS.tasks()[0]["when"] == "weekly"
