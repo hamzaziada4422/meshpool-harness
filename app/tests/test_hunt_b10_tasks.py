@@ -3,12 +3,15 @@ B10_PICS=folder keeps the pictures; MH_TEST_UI_LANG=ar draws the Arabic page."""
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_ux018 import _chats, app, page, sync_api  # noqa: E402,F401 - fixtures
+
+from meshpool_harness.ui import hub  # noqa: E402
 
 pytest.importorskip("playwright.sync_api")
 ARABIC = os.environ.get("MH_TEST_UI_LANG") == "ar"
@@ -132,3 +135,30 @@ def test_pressed_twice_closed_meanwhile_and_no_server(app, tasks):  # noqa: F811
     page.wait_for_selector("#tkPrompt", state="detached")
     page.wait_for_function("() => /Task created/.test(document.querySelector('#toast, .toast')?.innerText || '')")
     assert len(_tasks(app)) == 3 and page.errors == []
+
+
+def test_a_task_whose_last_run_was_deleted_opens_the_task(app, tasks):  # noqa: F811
+    """Found in use 10.2-h13 (a): the click opened an empty page, 'This chat is gone.'"""
+    page = tasks  # noqa: F811
+    cid = _chats(app, page, 1)[0]
+    _new(page, "daily")
+    page.wait_for_selector(".gcard.task")
+    p = Path(app["log"]).parent / "mh" / "schedules.json"
+
+    def last(tid, **more):
+        p.write_text(json.dumps([{**_tasks(app)[0], "last_thread": tid, "last_run": 1.0, **more}]))
+        page.evaluate("() => goPage('scheduled')")
+        page.wait_for_timeout(400)
+        page.click(".gcard.task")
+        page.wait_for_function("() => $('#tkPrompt') || S.cur")
+        if page.query_selector("#tkPrompt"):
+            return page.input_value("#tkPrompt")
+        return page.evaluate("S.cur.id")
+    assert last("20260101-000000-gone") == "A long description of the work"
+    _cancel(page)
+    assert last(cid) == cid
+    page.evaluate("async id => { await post(`/api/threads/${id}`, {action: 'archive'}); }", cid)
+    assert last(cid) == cid                                                    # archived: still there
+    now = {"id": "x", "when": "daily", "last_thread": "new", "lease": {"until": time.time() + 99}}
+    assert hub._task_row(now, {}, {})["last_thread"] == "new"                     # running: its chat may not be listed yet
+    assert page.errors == []
