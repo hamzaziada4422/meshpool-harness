@@ -1441,22 +1441,14 @@ def _picture(src: str) -> tuple:
         if p.suffix.lower() == ".svg":
             import cairosvg
             data = io.BytesIO(cairosvg.svg2png(url=str(p), output_width=1600))
-        from PIL import Image
-        with Image.open(data or p) as im:
-            w_px, h_px = im.size
-            dpi = float((im.info.get("dpi") or (96, 96))[0] or 96)
-            if data is None and (im.format or "").upper() not in ("PNG", "JPEG", "GIF", "BMP", "TIFF"):
-                buf = io.BytesIO()                 # Word takes PNG, JPEG, GIF, BMP and TIFF: others are saved as PNG
-                im.convert("RGBA").save(buf, "PNG")
-                data = buf
+        from meshpool_harness.agent.doc_word import picture
+        data, w_px, h_px, dpi = picture(p, data)
     except Exception as e:  # noqa: BLE001 - an unreadable picture is skipped, not the whole document
         swallowed(e, "office.picture.read")
         return f"{name} (could not be read: {type(e).__name__})", None, 0, 0, 96.0
     if not w_px or not h_px:
         return f"{name} (could not be read)", None, 0, 0, 96.0
-    if data is not None:
-        data.seek(0)
-    return "", data if data is not None else str(p), w_px, h_px, max(dpi, 1.0)
+    return "", data, w_px, h_px, dpi
 
 
 def _docx_image(doc, alt: str, src: str, max_w_mm: float, max_h_mm: float) -> str:

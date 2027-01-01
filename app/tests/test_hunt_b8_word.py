@@ -1,10 +1,14 @@
 """Faults the standing hunt found in Word files, round 8: each test does what the person did."""
 from __future__ import annotations
 
+import io
+
 import docx
 import pytest
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
+from PIL import Image
+from pptx import Presentation
 from test_hunt_b6 import shared  # noqa: F401
 
 from meshpool_harness.agent import office_mcp_server as S
@@ -139,3 +143,74 @@ def test_the_persons_own_file_keeps_its_language(shared):  # noqa: F811
     was = language(f)
     edit(f, {"op": "append_paragraph", "text": "Die Kündigung ist schriftlich."})
     assert language(f) == was == ["en-US", "en-US", "ar-SA"]
+
+
+# ---------- a photo held upright ----------
+
+def photo(f, mark=None, size=(80, 60), kind="JPEG"):
+    """A photo with red at the top as it was taken, stored the way the camera's turn mark says."""
+    im = Image.new("RGB", size, "blue")
+    im.paste("red", (0, 0, size[0], 12))
+    back = {3: Image.Transpose.ROTATE_180, 6: Image.Transpose.ROTATE_90, 8: Image.Transpose.ROTATE_270}.get(mark)
+    im = im.transpose(back) if back is not None else im
+    ex = Image.Exif()
+    if mark:
+        ex[274] = mark
+    im.save(f, kind, exif=ex, dpi=(200, 200))
+    return f.read_bytes()
+
+
+def upright(blob, shown):
+    """The picture in the file is as it was taken, has no mark left, and its box has its shape."""
+    im = Image.open(io.BytesIO(blob))
+    r, _g, b = im.convert("RGB").getpixel((im.width // 2, 4))
+    return im.size == (60, 80) and r > 200 and b < 60 and im.getexif().get(274, 1) == 1 and abs(shown[0] / shown[1] - 60 / 80) < 0.02
+
+
+def pictures(f):
+    d = docx.Document(f)
+    return [(d.part.related_parts[s._inline.graphic.graphicData.pic.blipFill.blip.embed].blob, (s.width, s.height)) for s in d.inline_shapes]
+
+
+@pytest.mark.parametrize("mark", [3, 6, 8])
+@pytest.mark.parametrize("name,kind", [("Site photo.jpg", "JPEG"), ("Site photo.png", "PNG"), ("Site photo.webp", "WEBP"), ("Site photo.tiff", "TIFF")])
+def test_an_upright_photo_stands_upright(shared, mark, name, kind):  # noqa: F811
+    was = photo(shared / name, mark, (60, 80), kind)
+    said, bad = S.make_document(f"# Site\n\n![Gate]({name.replace(' ', '%20')})", "site.docx")
+    assert not bad, said
+    f = next(shared.glob("*.docx"))
+    edit(f, {"op": "add_picture", "path": name})
+    d = Presentation()
+    s = d.slides.add_slide(d.slide_layouts[6])
+    photo(shared / "flat.jpg")
+    s.shapes.add_picture(str(shared / "flat.jpg"), 0, 0)
+    d.save(shared / "Board.pptx")
+    said, bad = S.edit_office_file(str(shared / "Board.pptx"), [{"op": "add_picture", "slide": 1, "image": name}, {"op": "swap_picture", "slide": 1, "shape": "Picture 1", "image": name}])
+    assert not bad and "Not done" not in said, said
+    got = pictures(f) + [(p.image.blob, (p.width, p.height)) for p in Presentation(shared / "Board.pptx").slides[0].shapes]
+    assert [upright(*x) for x in got] == [True] * 4
+    assert (shared / name).read_bytes() == was
+
+
+@pytest.mark.parametrize("mark", [None, 1])
+def test_a_photo_without_a_turn_mark_keeps_its_bytes(shared, mark):  # noqa: F811
+    was = photo(shared / "a.jpg", mark)
+    assert not S.make_document("![Gate](a.jpg)", "site.docx")[1]
+    assert [b for b, _s in pictures(next(shared.glob("*.docx")))] == [was]
+
+
+def test_a_photo_with_a_broken_mark_is_still_added(shared):  # noqa: F811
+    photo(shared / "a.jpg", 6)
+    (shared / "a.jpg").write_bytes((shared / "a.jpg").read_bytes().replace(b"MM\x00*", b"XX\x00*"))
+    said, bad = S.make_document("![Gate](a.jpg)", "site.docx")
+    assert not bad and len(pictures(next(shared.glob("*.docx")))) == 1, said
+
+
+def test_an_upright_photo_in_a_pdf(shared):  # noqa: F811
+    import pypdfium2
+    photo(shared / "a.jpg", 6, (60, 80))
+    said, bad = S.make_pdf("![Gate](a.jpg)", "site.pdf")
+    assert not bad, said
+    page = pypdfium2.PdfDocument(next(shared.glob("*.pdf")).read_bytes())[0]
+    left, bottom, right, top = next(o for o in page.get_objects() if o.type == 3).get_bounds()
+    assert top - bottom > right - left

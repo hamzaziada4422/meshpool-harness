@@ -671,6 +671,35 @@ def _ordered(rpr):
     return rpr
 
 
+def picture(path, data=None) -> tuple:
+    """(what to read it from, width, height, dots per inch) of a picture file for a Word file, a PDF or a slide. A phone photo
+    held upright is stored on its side with a turn mark, which none of these follow: it is turned here. Of a kind they do not
+    take it becomes PNG. Else the file's own bytes; the file itself is never changed. data: read from this instead."""
+    import io
+    import struct
+    from PIL import Image, ImageOps
+    with Image.open(data or path) as im:
+        kind, dpi = (im.format or "").upper().replace("MPO", "JPEG"), im.info.get("dpi")
+        shown = im
+        try:
+            turned = im.getexif().get(274) in range(2, 9)
+            shown = ImageOps.exif_transpose(im) if turned else im
+        except (SyntaxError, ValueError, OSError, struct.error):    # a broken mark: as it lies, and saved without it
+            turned = True
+        if turned or data is None and kind not in ("PNG", "JPEG", "GIF", "BMP", "TIFF"):
+            keep = {"dpi": dpi} if dpi else {}
+            out, im = io.BytesIO(), shown
+            if kind == "JPEG":
+                im.save(out, "JPEG", quality=92, icc_profile=im.info.get("icc_profile"), **keep)
+            else:
+                (im if im.mode in ("1", "L", "P", "RGB") else im.convert("RGBA")).save(out, "PNG", **keep)
+            data = out
+        w, h = im.size
+    if data is not None:
+        data.seek(0)
+    return data if data is not None else str(path), w, h, max(float((dpi or (96, 96))[0] or 96), 1.0)
+
+
 def cs_size(rpr, arabic: bool = False) -> None:
     """Arabic and Hebrew take their size from w:szCs: where a run has one, or is such text, it follows a new w:sz."""
     from docx.oxml import OxmlElement

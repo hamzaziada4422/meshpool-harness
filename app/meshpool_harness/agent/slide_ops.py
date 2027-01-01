@@ -16,13 +16,13 @@ from pptx.opc.constants import RELATIONSHIP_TARGET_MODE as RTM
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.opc.package import _Relationship
 from pptx.oxml.ns import qn
-from pptx.parts.image import Image
 from pptx.text.text import Font, _Paragraph
 from pptx.util import Inches, Pt
 
 from engines.forge import merge as MG
 from meshpool_harness import rtl as RTL
 from meshpool_harness.agent import word_edit
+from meshpool_harness.agent.doc_word import picture
 from meshpool_harness.figures_match import series_values
 
 ALIASES = {"replace": "replace_text", "find_replace": "replace_text"}
@@ -603,8 +603,8 @@ def _set_chart_data(prs, o, ctx):
 
 def _image(o, ctx):
     path = ctx["image"](str(o.get("image") or o.get("path") or ""))      # raises NotDone outside the project
-    w, h = Image.from_file(str(path)).size
-    return path, w / h
+    data, w, h, _dpi = picture(path)
+    return data, w / h
 
 
 def _swap_picture(prs, o, ctx):
@@ -615,7 +615,7 @@ def _swap_picture(prs, o, ctx):
     nw, nh = (int(h * aspect), h) if w / h > aspect else (w, int(w / aspect))    # whole, inside the old frame
     blip = next(pic._element.iter(qn("a:blip")))
     old = blip.get(qn("r:embed"))
-    _part, rid = slide.part.get_or_add_image_part(str(path))
+    _part, rid = slide.part.get_or_add_image_part(path)
     blip.set(qn("r:embed"), rid)
     for c in list(blip):
         if c.tag == qn("a:extLst"):                            # an SVG twin would still show the old picture
@@ -637,7 +637,7 @@ def _add_picture(prs, o, ctx):
     w, h = w or int(h * aspect), h or int(w / aspect)
     left = Inches(float(o["left_in"])) if o.get("left_in") is not None else (prs.slide_width - w) // 2
     top = Inches(float(o["top_in"])) if o.get("top_in") is not None else (prs.slide_height - h) // 2
-    slide.shapes.add_picture(str(path), left, top, w, h)
+    slide.shapes.add_picture(path, left, top, w, h)
     return f"picture added to slide {n}"
 
 
