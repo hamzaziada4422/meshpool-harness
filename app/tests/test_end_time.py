@@ -136,9 +136,10 @@ def test_one_limit_holds_from_the_last_answer_to_the_file(tmp_path, monkeypatch)
     assert any(e.get("type") == "turn_end" for e in events) and any(e.get("type") == "receipt" and "stores.xlsx" in e["text"] for e in events)
 
 
-def test_stop_goes_through_during_the_last_checks(tmp_path, monkeypatch):
+@pytest.mark.parametrize("large", [1000, ET.LARGE_BYTES], ids=["large", "small"])
+def test_stop_goes_through_during_the_last_checks(large, tmp_path, monkeypatch):
     from engines.forge import validate_xlsx
-    monkeypatch.setattr(ET, "LARGE_BYTES", 1000)
+    monkeypatch.setattr(ET, "LARGE_BYTES", large)
     events: list = []
     agent = _agent(tmp_path, monkeypatch, events)
     pressed = []
@@ -153,10 +154,11 @@ def test_stop_goes_through_during_the_last_checks(tmp_path, monkeypatch):
     assert any(e.get("type") == "interrupted" for e in events) and (tmp_path / "Stores" / "stores.xlsx").is_file()
 
 
-def test_an_outside_agents_turn_has_the_same_limit_and_the_same_stop(tmp_path, monkeypatch):
+@pytest.mark.parametrize("large", [1000, ET.LARGE_BYTES], ids=["large", "small"])
+def test_an_outside_agents_turn_has_the_same_limit_and_the_same_stop(large, tmp_path, monkeypatch):
     """Codex, Hermes and Pi: the gate of office_finish.run."""
     from engines.forge import validate_xlsx
-    monkeypatch.setattr(ET, "LARGE_BYTES", 1000)
+    monkeypatch.setattr(ET, "LARGE_BYTES", large)
     monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
     pressed = []
     monkeypatch.setattr(validate_xlsx, "validate", lambda *a, **k: pressed.append(time.monotonic()) or _slow(40)())
@@ -189,12 +191,30 @@ def test_a_step_that_is_not_done_is_left_and_recorded_and_its_thread_ends(tmp_pa
     assert not any(t.name == "end-check" for t in threading.enumerate())
 
 
-def test_a_small_file_has_no_limit_and_no_thread(tmp_path):
+def test_a_small_file_has_no_limit_and_a_turn_without_one_no_thread(tmp_path):
     import threading
     _book(tmp_path / "stores.xlsx", 20)
-    clock = ET.Clock(lambda: True)
-    clock.begin([tmp_path / "stores.xlsx"])
+    clock = ET.Clock()
+    clock.begin([])
     assert clock.step(threading.get_ident) == threading.get_ident()
+    clock.begin([tmp_path / "stores.xlsx"])
+    clock.first = clock.until = time.monotonic() - 1
+    assert clock.step(lambda: 7, first=True) == 7 and clock.left() == float("inf") and not clock.over()
+
+
+def test_stop_reaches_a_small_file_too_and_its_results_still_have_a_moment(tmp_path, monkeypatch):
+    """24 seconds went by after Stop with 20,000 formulas in 1.5 MB. Counted in what still began, not in seconds."""
+    monkeypatch.setattr(ET, "STOP_GRACE", 0.5)
+    _book(tmp_path / "stores.xlsx", 20)
+    stop, ran = threading.Event(), []
+    clock = ET.Clock(stop.is_set)
+    clock.begin([tmp_path / "stores.xlsx"])
+    assert clock.step(lambda: (stop.set(), _slow(20)(), ran.append("the rest of the step")), "left") == "left"
+    assert clock.over() and clock.step(lambda: ran.append("the next step"), "left") == "left" and ran == []
+    assert clock.step(lambda: 7, 0, grace=ET.STOP_GRACE) == 7 and clock.step(_slow(20), 0, grace=ET.STOP_GRACE) == 0
+    monkeypatch.setattr(ET, "LARGE_BYTES", 1000)
+    clock.begin([tmp_path / "stores.xlsx"])
+    assert clock.step(lambda: 7, 0, grace=ET.STOP_GRACE) == 0
 
 
 @pytest.mark.skipif(os.name == "nt", reason="SIGTERM exists only on Mac and Linux")

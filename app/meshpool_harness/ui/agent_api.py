@@ -3569,7 +3569,7 @@ class Session:
         if not wrote:
             return 0
         from meshpool_harness import xl_keep, xl_values
-        from meshpool_harness.end_time import once_only
+        from meshpool_harness.end_time import STOP_GRACE, once_only
         n = 0
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
@@ -3585,7 +3585,7 @@ class Session:
                 return xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
             clock = getattr(self.agent, "_end_clock", None)          # what is left of the time from the last answer
             with self.cp.own_write(p):
-                n += clock.step(fill, 0, cut=lambda: None) if clock is not None else fill()      # cut again: the answer says what is missing
+                n += clock.step(fill, 0, cut=lambda: None, grace=STOP_GRACE) if clock is not None else fill()      # cut again: the answer says what is missing
             if hasattr(self.agent, "_results_there"):
                 self.agent._results_there(p)
             for text in kept:
