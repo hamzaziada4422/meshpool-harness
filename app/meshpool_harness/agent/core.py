@@ -11061,8 +11061,6 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 self._step_over(book, booked, name, args, locals().get("out"), ok and not denied)
             if cp_on:
                 cp_ctx.__exit__(None, None, None)
-                from meshpool_harness import xl_origin
-                xl_origin.note_step(cp, args)           # what it made a workbook from
                 if ok and not denied and (name == "bash_start" or (
                         name == "exec_command" and T.exec_session_id(locals().get("out")) is not None)):
                     cp.window_open()                    # the background process may still change files

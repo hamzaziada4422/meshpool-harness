@@ -1077,7 +1077,7 @@ class Checkpoints:
                 self._bg_count = 0
                 w, self._bg = self._bg, None
                 self._book(t, *self._end_window(w))
-            t["done"] = True
+            t["done"], t["end"] = True, time.time()
             t["changed"] = self._changed(t)
             if t.get("git"):
                 after = _git_head(self.root)
