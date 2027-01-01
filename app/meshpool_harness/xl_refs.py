@@ -1090,7 +1090,7 @@ def grow_ranges(wb, ws, last: int, starts, cols, skip_rows, by: int = 1, axis: s
             (a, b), (x, y) = ((r1, r2), (c1, c2)) if by_row else ((c1, c2), (r1, r2))
             if not last <= b < last + by or not (cols[0] <= x and y <= cols[1]):
                 return m.group(0)
-            if a not in starts:
+            if a not in starts and which is None:
                 if cell is not None:
                     left[f"{host}!{cell.coordinate}"] = text
                 return m.group(0)

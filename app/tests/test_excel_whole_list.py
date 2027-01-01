@@ -68,3 +68,60 @@ def test_the_last_group_has_its_own_range():
             ["C", 2, "=B5/SUM(B$5:B$6)"], ["D", 2, "=B6/SUM(B$5:B$6)"], ["Subtotal", "=SUM(B5:B6)"]])
     _, _, f, _ = edit({"op": "add_row", "sheet": "M", "values": ["E", 4]})
     assert [f["M", f"C{r}"] for r in (2, 3, 5, 6, 7)] == ["=B2/SUM(B$2:B$3)", "=B3/SUM(B$2:B$3)", *[f"=B{r}/SUM(B$5:B$7)" for r in (5, 6, 7)]]
+
+
+BLOCK = {"rank": "=RANK(B{r},$B${a}:$B${e})", "share": "=B{r}/SUM(B${a}:B${e})", "no dollars": "=B{r}/SUM(B{a}:B{e})"}
+
+
+def years(f, sizes, total=True, once=False):
+    """Years under each other, with no subtotal between them; the formula reads its own year."""
+    rows, r = [["Year", "Sales", "Within the year"]], 2
+    for k, n in enumerate(sizes):
+        rows += [[None if once and i else 2024 + k, 100 * (r + i), f.format(r=r + i, a=r, e=r + n - 1)] for i in range(n)]
+        r += n
+    book(M=rows + ([["Total", f"=SUM(B2:B{r - 1})"]] if total else []))
+    return r - 1, r - n                                # the last line, and the first of its year
+
+
+@pytest.mark.parametrize("once", [False, True], ids=["each line", "first line only"])
+@pytest.mark.parametrize("total", [True, False])
+@pytest.mark.parametrize("sizes", [(3, 2), (2, 3), (1, 4), (2, 2, 4)], ids=str)
+@pytest.mark.parametrize("kind", BLOCK)
+def test_all_lines_of_the_last_year_take_the_new_one_in(kind, sizes, total, once):
+    e, a = years(BLOCK[kind], sizes, total, once)
+    msg, bad, f, _ = edit({"op": "add_row", "sheet": "M", "values": [2023 + len(sizes), 5]})
+    assert not bad and [f["M", f"C{r}"] for r in range(a, e + 2)] == [BLOCK[kind].format(r=r, a=a, e=e + 1) for r in range(a, e + 2)], msg
+    assert f["M", "C2"] == BLOCK[kind].format(r=2, a=2, e=sizes[0] + 1) and "still end" not in words(msg), msg
+
+
+@pytest.mark.parametrize("kind", ["rank", "share"])
+def test_the_first_line_of_the_next_year_leaves_all_of_the_last_one_and_names_it(kind):
+    e, a = years(BLOCK[kind], (3, 3))
+    msg, _, f, _ = edit({"op": "add_row", "sheet": "M", "values": [2026, 5]})
+    assert [f["M", f"C{r}"] for r in range(5, 8)] == [BLOCK[kind].format(r=r, a=5, e=7) for r in range(5, 8)]
+    assert f"C5:C8 ({BLOCK[kind].format(r=5, a=5, e=7)}) still end on row 7" in words(msg), msg
+
+
+def test_lines_of_this_year_and_the_next_in_one_go():
+    e, a = years(BLOCK["rank"], (3, 3))
+    msg, _, f, _ = edit(*[{"op": "add_row", "sheet": "M", "values": [y, 5]} for y in (2025, 2025, 2026, 2026)])
+    assert [f["M", f"C{r}"] for r in range(5, 10)] == [f"=RANK(B{r},$B$5:$B$9)" for r in range(5, 10)] and f["M", "B12"] == "=SUM(B2:B11)", msg
+    assert "C5:C10 (=RANK(B5,$B$5:$B$9)) still end on row 9" in words(msg), msg
+
+
+def test_a_year_of_one_line_is_named():
+    years(BLOCK["rank"], (4, 1))
+    msg, _, f, _ = edit({"op": "add_row", "sheet": "M", "values": [2025, 5]})
+    assert f["M", "C6"] == "=RANK(B6,$B$6:$B$6)" and "C6:C7 (=RANK(B6,$B$6:$B$6)) still end on row 6" in words(msg), msg
+
+
+def test_a_line_typed_over_parts_no_year():
+    e, a = years(BLOCK["rank"], (2, 4))
+    _, _, f, _ = edit({"op": "set_cell", "sheet": "M", "cell": "C5", "value": 3, "replace_formula": True}, {"op": "add_row", "sheet": "M", "values": [2025, 5]})
+    assert [f["M", f"C{r}"] for r in range(4, 9)] == [3 if r == 5 else f"=RANK(B{r},$B$4:$B$8)" for r in range(4, 9)]
+
+
+def test_lines_outside_the_last_two_that_read_them_are_named():
+    shops("=B{r}/SUM($B$4:$B$5)")
+    msg, _, f, _ = edit({"op": "add_row", "sheet": "M", "values": ["Aswan", 1000]})
+    assert f["M", "C4"] == "=B4/SUM($B$4:$B$5)" and "C2:C6 (=B2/SUM($B$4:$B$5)) still end on row 5" in words(msg), msg

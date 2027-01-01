@@ -847,7 +847,8 @@ def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=(), 
     said, more = [], 0
     shift = (busy or pressed or any(merged_at(ws, at, c) for c in span)) and not in_table
     if coming and not below and src and not in_table and (shift or at >= old_end):
-        more = _alike(ws, area, at, old_end, values, coming)
+        from meshpool_harness.xl_whole import in_one_block
+        more = in_one_block(ws, area.first, area.last, span, values, coming[:_alike(ws, area, at, old_end, values, coming)])
     if shift:
         said += R.shift_rows(wb, ws, at, 1 + more)[1]
         for r in range(at, at + 1 + more):
