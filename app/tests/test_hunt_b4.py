@@ -215,6 +215,26 @@ def test_the_last_line_of_unittest_is_read(out, says):
     assert A._test_summary(UT, out) == says
 
 
+RED, GREEN = "Ran 3 tests in 0s\n\nFAILED (failures=1)\n", "Ran 3 tests in 0s\n\nOK\n"
+
+
+@pytest.mark.parametrize(("cmd", "out", "says"), [
+    (f"{UT}; git stash pop; {UT}", RED + "Dropped refs/stash\n" + GREEN, "Verified: unittest, 3 passed"),          # red before the fix
+    (f"git stash\n{UT} 2>&1 | tail -4\ngit stash pop\n{UT} | tail -4", RED + GREEN, "Verified: unittest, 3 passed"),
+    (f"cd app && {UT}; git stash pop; cd app && {UT}", RED + GREEN, "Verified: unittest, 3 passed"),
+    (f"{UT}; git stash; {UT}; git stash pop", GREEN + RED, "Verified: unittest, 3 passed"),                         # green as it is now
+    (f"{UT}; git stash pop; {UT}", "FAILED (failures=1)\n" + GREEN, "Verified: unittest, 3 passed"),
+    (f"{UT}; python3 fix.py; {UT}; git diff", GREEN + RED, "unittest: 1 failed, 2 passed"),                         # the last one is red
+    (f"cd a && {UT}; cd ../b && {UT}; git diff", RED + GREEN, "unittest: 1 failed, 5 passed"),                       # two suites
+    (f"{UT} tests.a; {UT} tests.b; git diff", RED + GREEN, "unittest: 1 failed, 5 passed"),
+    ("python -m pytest -s tests", RED + ".....\n5 passed in 0.1s\n", "Verified: pytest, 5 passed"),                 # a test prints a run
+    ("make test", RED + ".....\n5 passed in 0.1s\n", "Verified: tests, 5 passed"),
+    (f"pytest tests/a; {UT} tests.b; git diff", "5 passed in 0.1s\n" + RED, "pytest: 1 failed, 2 passed"),
+    ("python manage.py test; git diff", RED, "tests: 1 failed, 2 passed")])
+def test_the_last_run_of_the_same_tests_counts_and_a_runner_s_own_summary_stands(cmd, out, says):
+    assert A._check_line(cmd, cmd, 0, out) == says
+
+
 def test_a_failed_unittest_is_not_told_as_passed_because_git_diff_ended_well():
     cmd = f"{UT}; git diff"
     assert A._check_line(cmd, cmd, 0, "Ran 3 tests in 0.001s\n\nFAILED (failures=1)\ndiff --git a/x b/x\n") == "unittest: 1 failed, 2 passed"

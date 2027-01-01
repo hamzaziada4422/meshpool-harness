@@ -2464,21 +2464,47 @@ def _no_match(cmd: str, code: int, tail: str = "") -> bool:
 _UNITTEST_END = re.compile(r"^(?:Ran (\d+) tests?\b.*\n\s*)?(OK|FAILED)(?: \(((?:[a-z ]+=\d+(?:, )?)+)\))?[ \t\r]*$", re.M)
 
 
-def _unittest_counts(out: str) -> list | None:
+# These end a run with a summary of their own: unittest's closing lines in their output are something a test printed.
+_OWN_SUMMARY = {"pytest", "py.test", "jest", "vitest", "mocha", "rspec", "phpunit", "go test", "cargo test", "dotnet test"}
+_PASSED_IN = re.compile(r"\b\d+ (?:passed|failed|errors?|skipped)\b.* in [\d.:]+ ?s", re.I)
+
+
+def _unittest_runs(cmd: str) -> list[tuple]:
+    """(the run, was it made while the change was stashed) for each part of a command that can end with unittest's lines. The same
+    words in the same folder are the same run, whatever stands between them."""
+    out, folder, stashed = [], "", False
+    for seg in PR._segments(cmd or ""):
+        m = _TEST_RUN.search(seg)
+        if re.match(r"cd\s", seg):
+            folder = seg
+        elif _STASH_PUSH.match(seg) or _STASH_BACK.match(seg):
+            stashed = bool(_STASH_PUSH.match(seg))
+        elif m and _is_test_cmd(seg) and " ".join(m.group(1).lower().split()) not in _OWN_SUMMARY:
+            out.append(((folder, " ".join(re.sub(r"\s*\d?>>?\s*&?\S+", "", seg).split())), stashed))
+    return out
+
+
+def _unittest_counts(out: str, runs=()) -> list | None:
     """["1 failed", "2 passed"] from the lines unittest ends a run with ("Ran 3 tests in 0.001s", then "OK" or "FAILED
-    (failures=1, errors=1, skipped=1)"), added up when there were several runs. None when it printed none."""
-    n, seen = dict.fromkeys(("failed", "error", "passed", "skipped"), 0), False
-    for ran, word, more in _UNITTEST_END.findall(out):
-        if not ran and not (word == "FAILED" and more):
-            continue                                      # an "OK" of something else; a FAILED whose first line was cut counts
-        seen = True
+    (failures=1, errors=1, skipped=1)"). Several runs are added up, but of the same one (`runs`, _unittest_runs) only the last
+    counts: red before the change, green after it. None when it printed none."""
+    ends = [x for x in _UNITTEST_END.findall(out)                # not an "OK" of something else; a FAILED whose first line was cut counts
+            if x[0] or (x[1] == "FAILED" and x[2])]
+    if len(ends) == len(runs):
+        last = {run: end for (run, _), end in zip(runs, ends)}
+        last.update({run: end for (run, stashed), end in zip(runs, ends) if not stashed})     # the files as they are now
+        ends = list(last.values())
+    elif ends and len(ends) < len(runs) and len({run for run, _ in runs}) == 1:
+        ends = ends[-1:]                                         # the start of the output was cut
+    n = dict.fromkeys(("failed", "error", "passed", "skipped"), 0)
+    for ran, _, more in ends:
         c = {k.strip(): int(v) for k, v in re.findall(r"([a-z ]+)=(\d+)", more)}
         failed, error, skipped = c.get("failures", 0) + c.get("unexpected successes", 0), c.get("errors", 0), c.get("skipped", 0)
         n["failed"] += failed
         n["error"] += error
         n["skipped"] += skipped
         n["passed"] += max(0, int(ran or 0) - failed - error - skipped)
-    return [f"{v} {w}" + ("s" if w == "error" and v != 1 else "") for w, v in n.items() if v] or ["0 passed"] if seen else None
+    return [f"{v} {w}" + ("s" if w == "error" and v != 1 else "") for w, v in n.items() if v] or ["0 passed"] if ends else None
 
 
 def _test_summary(cmd: str, tail: str) -> str:
@@ -2494,7 +2520,8 @@ def _test_summary(cmd: str, tail: str) -> str:
     nums = [f"{n} {w}" + ("s" if w == "error" and n != "1" else "")           # "1 error" and "2 errors" both count
             for w in ("failed", "error", "passed", "skipped")
             for n in re.findall(r"\b(\d+) " + w + r"s?\b", low)[-1:]]
-    unit = _unittest_counts(low)
+    runs = _unittest_runs(cmd)
+    unit = _unittest_counts(low, runs) if runs and (not _PASSED_IN.search(low) or any("unittest" in run[1] for run, _ in runs)) else None
     if unit and (not nums or any(re.search(r" (?:failed|errors?)$", x) for x in unit)):
         nums = unit                                   # a failure it names stands, whatever else was printed
     return ", ".join([runner] + nums) if nums else ""
