@@ -133,6 +133,11 @@ def _need(pos, n, cmd):
     return pos
 
 
+def _none(what: str, name: str, cmd: str) -> ValueError:
+    """"removed", "delete: ok" and "forgotten" were said of things that were never there."""
+    return ValueError(f"There is no {what} {name}. `meshpool {cmd} list` shows them.")
+
+
 def _turn(opt) -> int | None:
     if "--turn" not in opt:
         return None
@@ -199,7 +204,10 @@ def _chats(a):
         _out(d, js, [d.get("patch") or d.get("note") or "No changes recorded."])
     elif sub == "receipt":
         from meshpool_harness import receipts as RC
-        r = RC.receipt_for(_need(pos, 1, "chats")[0])
+        sid = _need(pos, 1, "chats")[0]
+        r = RC.receipt_for(sid)
+        if not r and not any(c.get("id") == sid for c in chats.listing()):
+            raise KeyError(sid)
         _out(r, js, [RC.line(r) if r else "(no receipt for this chat)"])
     else:
         raise ValueError(HELP["chats"].splitlines()[0])
@@ -269,7 +277,11 @@ def _memory(a):
         r = MA.act({"action": "add", "text": " ".join(_need(pos, 1, "memory")), "scope": o.get("--scope") or "everywhere"})
         _out(r, js, [f"{r['fact']['id']}  {r['fact'].get('text')}"])
     elif sub == "forget":
-        _out(MA.act({"action": "delete", "id": _need(pos, 1, "memory")[0]}), js, ["forgotten"])
+        from meshpool_harness import memstore
+        fid = _need(pos, 1, "memory")[0]
+        if not any(f.get("id") == fid for f in memstore.load()):
+            raise _none("memory", fid, "memory")
+        _out(MA.act({"action": "delete", "id": fid}), js, ["forgotten"])
     else:
         raise ValueError(HELP["memory"].splitlines()[0])
     return 0
@@ -291,15 +303,21 @@ def _skills(a):
             raise KeyError("No such skill.")
         _out(r, js, [r.get("text") or r.get("body") or json.dumps(r, default=str)])
     elif sub in ("enable", "disable"):
-        r = SK.api_action({"action": "toggle", "id": _need(pos, 1, "skills")[0], "on": sub == "enable"})
-        _out(r, js, [f"{sub}d: {pos[0]}"])
+        k = SK.get(_need(pos, 1, "skills")[0])             # by its name too, as show takes it
+        if not k:
+            raise _none("skill", pos[0], "skills")
+        r = SK.api_action({"action": "toggle", "id": k["id"], "on": sub == "enable"})
+        _out(r, js, [f"{sub}d: {k['id']}"])
     elif sub == "new":
         body = open(o["--body-file"], encoding="utf-8").read() if o.get("--body-file") else ""
         r = SK.api_action({"action": "create", "name": " ".join(_need(pos, 1, "skills")),
                            "description": o.get("--description") or "", "body": body})
         _out(r, js, ["created"])
     elif sub == "remove":
-        _out(SK.api_action({"action": "remove", "id": _need(pos, 1, "skills")[0]}), js, ["removed"])
+        k = SK.get(_need(pos, 1, "skills")[0])
+        if not k or not (SK.folder() / k["id"]).is_dir():
+            raise _none("skill", pos[0], "skills")
+        _out(SK.api_action({"action": "remove", "id": k["id"]}), js, ["removed"])
     elif sub == "upload":
         import base64
         from pathlib import Path
@@ -348,7 +366,14 @@ def _mcp(a):
     elif sub == "test":
         r = chats.mcp_test({"workdir": ""})
         rows = [s for s in r.get("status", []) if not pos or s.get("name") == pos[0]]
-        _out(r, js, [f"{s.get('name')}  {s.get('status')}  {s.get('error') or ''}" for s in rows] or [r.get("error") or "(none)"])
+        if pos:
+            r["status"] = rows
+            if not rows and not r.get("error"):
+                r["error"] = str(_none("MCP server", pos[0], "mcp"))
+        said = [f"{s.get('name')}  {s.get('status')}  {s.get('error') or ''}".rstrip() for s in rows]
+        _out(r, js, said + ([r["error"]] if r.get("error") else []) or ["(no MCP servers)"])
+        # a server that is switched off was not tested: a fault only when it is the one asked about
+        return int(bool(r.get("error")) or any(s.get("status") != "connected" and (pos or s.get("status") != "disabled") for s in rows))
     elif sub == "library":
         from meshpool_harness import mcp_library as ML
         if pos[:1] == ["add"]:
@@ -393,6 +418,20 @@ def _where(body: dict) -> None:
             raise ValueError(f"There is no agent {body['harness']}. `meshpool agents list` shows them.")
 
 
+def _task(tid: str) -> str:
+    """The id of the task meant: its id, or its name when one task has it."""
+    from meshpool_harness import assistant as AS
+    rows = AS.tasks()
+    if AS.tasks_problem() or any(t["id"] == tid for t in rows):
+        return tid
+    hit = [t["id"] for t in rows if tid and str(t.get("name", "")).lower() == tid.lower()]
+    if not hit:
+        raise _none("task", tid, "schedule")
+    if len(hit) > 1:
+        raise ValueError(f"{len(hit)} tasks are called {tid}. Say which by its id: {', '.join(hit)}.")
+    return hit[0]
+
+
 def _schedule(a):
     from meshpool_harness import assistant as AS
     pos, o = _split(a, ("--name", "--prompt", "--when", "--time", "--day", "--at", "--minutes", "--folder", "--agent",
@@ -412,6 +451,8 @@ def _schedule(a):
         body["kind"] = o["--mode"]
     _when(body)
     _where(body)
+    if sub in ("update", "delete", "run", "enable", "disable"):
+        pos = [_task(_need(pos, 1, "schedule")[0])]
     if sub == "add":
         r = AS.api_action(dict(body, action="task_add"))
     elif sub == "update":
@@ -604,7 +645,11 @@ def main(argv) -> int:
         return HANDLERS[name](rest)
     except (ValueError, KeyError, OSError) as e:
         from meshpool_harness.errors import plain
+        if name == "chats" and isinstance(e, KeyError) and e.args[:1] and e.args[0] in rest:       # "error: nope"
+            e = _none("chat", e.args[0], name)
         print(f"error: {plain(e)}", file=sys.stderr)
+        if "--json" in rest and not _SESSION:               # a script reads the answer: it stays JSON
+            print(json.dumps({"error": plain(e)}))
         return 1
 
 

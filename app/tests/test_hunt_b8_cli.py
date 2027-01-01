@@ -34,3 +34,76 @@ def test_a_project_is_made_for_a_folder(tmp_path, capsys, monkeypatch):
         rc, out, err = run(capsys, "projects", "new", "Kitchen", "--folder", given)
         assert rc == 1 and not out and ("There is no folder" in err if given else "--folder needs a value" in err)
     assert len(PS.list_projects()) == n
+
+
+# ---------- what isn't there is not "removed" ----------
+
+GONE = [("memory", "forget"), ("skills", "remove"), ("skills", "enable"), ("skills", "disable"), ("schedule", "delete"), ("schedule", "enable"),
+        ("schedule", "disable"), ("schedule", "run"), ("chats", "show"), ("chats", "receipt"), ("plugins", "remove"), ("mcp", "test")]
+
+
+@pytest.mark.parametrize("cmd", GONE, ids="_".join)
+def test_what_is_not_there_is_said_and_fails(capsys, cmd):
+    """"removed", "delete: ok", "forgotten", "enabled: nope" and 0 for a name that is not there."""
+    rc, out, err = run(capsys, *cmd, "nope")
+    said = (out + err).strip()
+    assert rc == 1 and "\n" not in said and " nope" in said and len(said.split()) > 3
+    rc, out, _err = run(capsys, *cmd, "nope", "--json")
+    assert rc == 1 and " nope" in json.loads(out)["error"]
+
+
+def test_skills_and_tasks_by_their_name(capsys, tmp_path):
+    from meshpool_harness import assistant as AS
+    from meshpool_harness import skills as SK
+    (tmp_path / "b.md").write_text("Say hello.")
+    assert run(capsys, "skills", "new", "Morning Greeter", "--description", "greets", "--body-file", str(tmp_path / "b.md"))[0] == 0
+    sid = SK.get("Morning Greeter")["id"]
+    assert run(capsys, "skills", "disable", "Morning Greeter")[0] == 0 and not SK.get(sid)["enabled"]
+    assert run(capsys, "skills", "remove", "Morning Greeter")[0] == 0 and not SK.get(sid)
+    assert run(capsys, "skills", "remove", "Morning Greeter")[0] == 1
+    for name in ("Brief", "Twice", "Twice"):
+        assert run(capsys, "schedule", "add", "--name", name, "--prompt", "x", "--when", "daily", "--time", "08:00")[0] == 0
+    assert run(capsys, "schedule", "disable", "brief")[0] == 0 and not next(t for t in AS.tasks() if t["name"] == "Brief")["enabled"]
+    assert run(capsys, "schedule", "delete", "Brief")[0] == 0
+    rc, _out, err = run(capsys, "schedule", "delete", "Twice")
+    assert rc == 1 and all(t["id"] in err for t in AS.tasks() if t["name"] == "Twice") and "2 tasks" in err
+
+
+@pytest.mark.parametrize("argv,rc,said", [((), 1, "crm  error  no such command"), (("crm",), 1, "crm  error"), (("files",), 0, "files  connected"),
+                                          (("old",), 1, "old  disabled")])
+def test_mcp_test_fails_when_a_server_does(capsys, monkeypatch, argv, rc, said):
+    from meshpool_harness import chats
+    rows = [{"name": "files", "status": "connected", "error": ""}, {"name": "crm", "status": "error", "error": "no such command"},
+            {"name": "old", "status": "disabled", "error": ""}]
+    monkeypatch.setattr(chats, "mcp_test", lambda body: {"status": list(rows), "error": ""})
+    got = run(capsys, "mcp", "test", *argv)
+    assert got[0] == rc and said in got[1]
+    got = run(capsys, "mcp", "test", *argv, "--json")
+    assert got[0] == rc and [r["name"] for r in json.loads(got[1])["status"]] == (list(argv) or ["files", "crm", "old"])
+    rows.pop(1)
+    assert run(capsys, "mcp", "test")[0] == 0                # one that is switched off is no fault
+    monkeypatch.setattr(chats, "mcp_test", lambda body: {"status": [], "error": "mcp.json is not valid JSON"})
+    got = run(capsys, "mcp", "test", *argv)
+    assert got[0] == 1 and "not valid JSON" in got[1] and "There is no" not in got[1]
+
+
+def test_a_rule_that_is_not_there(capsys):
+    from meshpool_harness import cli
+    assert cli._permissions_cmd(["remove", "bash:zzz*"]) == 1
+    assert "There is no rule bash:zzz*" in capsys.readouterr().err
+    assert cli._permissions_cmd(["ask", "bash:zzz*"]) == cli._permissions_cmd(["remove", "bash:zzz*"]) == 0
+
+
+@pytest.mark.parametrize("kw,said", [({"session": "nope"}, "There is no chat nope."), ({"agent": "nobody"}, "There is no agent nobody.")])
+def test_resume_and_agent_say_what_is_missing(capsys, monkeypatch, tmp_path, kw, said):
+    """`--resume nope` and `--agent nobody` answered only "nope" and "nobody"."""
+    from meshpool_harness import harnesses as HR
+    from meshpool_harness.agent import tui
+    monkeypatch.setattr(HR, "ready", lambda *a, **k: True)
+    monkeypatch.setenv("MESHPOOL_FRONTEND", "terminal")        # main sets it: put back after the test
+    assert tui.main(str(tmp_path), "hello", **kw) == 1
+    got = capsys.readouterr()
+    assert said in got.out + got.err
+    assert tui.main(str(tmp_path), "hello", json_out="json", **kw) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False and said in out["error"]

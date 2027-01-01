@@ -2288,7 +2288,14 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
         if sid is None:
             s = chats.get(chats.create(body)["id"], no_mcp=no_mcp)
     except (ValueError, KeyError) as e:           # a missing folder, an agent that cannot run, a chat open elsewhere
-        term.p(st.red(str(e).strip("'\"")))
+        said, key = str(e).strip("'\""), e.args[0] if isinstance(e, KeyError) and e.args else None
+        if key and key == sid:                    # "nope" was all it said
+            said = f"There is no chat {key}. `meshpool chats list` shows them."
+        elif key and key == agent:
+            said = f"There is no agent {key}. `meshpool agents list` shows them."
+        term.p(st.red(said))
+        if json_out:
+            print(json.dumps({"type": "result", "ok": False, "result": "", "error": said}, ensure_ascii=False))
         return 1
     if model:
         s.agent.model_named = True                # --model: a name the endpoint lacks stops the run (OM-04)

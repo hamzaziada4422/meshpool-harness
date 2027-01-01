@@ -524,6 +524,9 @@ def _permissions_cmd(argv) -> int:
         return 2
     try:
         if a.action == "remove":
+            if not any(a.rule.strip() in PR.list_rules(path)[k] for k in ("allow", "ask", "deny")):
+                print(f"There is no rule {a.rule} in {path}. `meshpool permissions list` shows them.", file=sys.stderr)
+                return 1
             for k in ("allow", "ask", "deny"):
                 PR.remove_rule(path, k, a.rule)
         else:
