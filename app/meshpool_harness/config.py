@@ -549,9 +549,14 @@ def _parse(text: str) -> dict:
     out = {}
     for line in text.splitlines():
         line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+        if not line or line.startswith("#"):
             continue
-        k, v = line.split("=", 1)
+        k, sign, v = line.partition("=")
+        if not sign:                                      # a mode with a colon, or a line that was cut off: an unclear mode
+            k = next((m for m in _MODE_KEYS if re.match(m + r"\b", line)), None)
+            if k:
+                out[k] = line[len(k):].strip() + " ?"
+            continue
         v = v.strip()
         if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
             v = v[1:-1]

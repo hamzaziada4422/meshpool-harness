@@ -3,6 +3,8 @@ questions or how to turn on Full access; Daniel could not find Permissions at al
 no model is called. Skipped when no Chromium can start here (outside CI)."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 pytest.importorskip("playwright.sync_api")
@@ -181,6 +183,32 @@ def test_a_mode_saved_in_capabilities_is_the_next_chats(page):
     assert "mode" not in sent and sent["mode_shown"] == "ask"
 
 
+def test_saving_a_mode_says_what_new_chats_start_in(app, page):
+    """An older line in the settings file asks for more than the mode picked here. The page said "New chats start this way"."""
+    cfg = Path(app["work"]).parent / "mh" / "meshpool.config"
+    was = cfg.read_text(encoding="utf-8")
+    _shows(page, "ask")
+    try:
+        cfg.write_text(cfg.read_text(encoding="utf-8") + "MH_PERMISSION_MODE: ask\n", encoding="utf-8")
+        page.evaluate("() => openSettings('caps')")
+        page.wait_for_selector("#capMode")
+        page.select_option("#capMode", "edits")
+        page.wait_for_function("() => document.querySelector('#capRes').textContent")
+        ask = page.evaluate("() => T('access.ask')")
+        assert f"start with: {ask}." in page.inner_text("#capRes")
+        assert page.eval_on_selector("#capMode", "s => s.value") == "ask"
+        page.evaluate("() => openSettings('permissions')")
+        page.wait_for_selector("#permAuto")
+        page.select_option("#permAuto", "edits")
+        page.wait_for_function("t => document.body.textContent.includes(t)", arg=f"start with: {ask}.")
+        page.wait_for_function("() => document.querySelector('#permAuto')?.value === 'ask'")
+        assert "MH_AGENT_PERMISSIONS=edits" in cfg.read_text(encoding="utf-8")
+    finally:
+        cfg.write_text(was, encoding="utf-8")
+    _shows(page, "edits")                                              # the line is gone: the mode picked counts
+    assert page.errors == [], page.errors
+
+
 def test_the_mode_by_the_send_button_follows_a_change_made_elsewhere(page):
     """Another window or a terminal saved another mode: a new chat, and coming back to this window, show it."""
     _shows(page, "skip")
@@ -218,7 +246,7 @@ def test_the_switch_for_every_chat_shows_in_a_chat_that_is_open(page, app):
         page.evaluate("async v => { await post('/api/settings', {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: v}}); }", v)
     body = {"workdir": app["work"], "task": "hello", "harness": "meshpool-work", "kind": "cowork", "mode": "ask"}
     page.evaluate("async b => { openThread((await post('/api/agent', b)).id); }", body)
-    page.wait_for_function("() => S.barMode === 'ask' && S.cur.view.state === 'idle'")
+    page.wait_for_function("() => S.barMode === 'ask' && S.cur.view?.state === 'idle'")
     try:
         switch("1")
         page.evaluate("() => window.dispatchEvent(new Event('focus'))")                 # back from a terminal

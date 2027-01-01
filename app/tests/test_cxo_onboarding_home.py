@@ -246,6 +246,21 @@ def test_the_sentence_about_the_mode_hides_none_of_the_choices(app, page, width,
     assert page.errors == [], page.errors
 
 
+@pytest.mark.parametrize("height", [900, 720])
+def test_the_lines_of_the_last_step_stand_apart_after_signing_in(app, page, height):  # noqa: F811
+    before = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": height})
+    try:
+        page.evaluate("() => { S.settings.new_chat_mode = 'skip'; S.pj = []; permStep(null, {keyOk: true}); }")
+        page.wait_for_selector("#onbPerm #oKeyOk")
+        gap = page.evaluate("() => document.querySelector('#oKeyOk').getBoundingClientRect().top - document.querySelector('#oCap').getBoundingClientRect().bottom")
+        assert gap >= 0, gap
+    finally:
+        _onb_clear(page)
+        page.set_viewport_size(before)
+    assert page.errors == [], page.errors
+
+
 def test_u_ob5_u_ob6_safest_choice_is_selected_and_home_folder_is_last_and_quiet(app, page):  # noqa: F811
     page.evaluate("() => { S.pj = []; permStep(); }")
     page.wait_for_selector("#onbPerm [data-scope]")

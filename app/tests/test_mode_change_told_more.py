@@ -405,3 +405,19 @@ def test_an_empty_older_line_or_plan_leaves_the_saved_mode(env, new, old):
     (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={new}\nMH_PERMISSION_MODE={old}\n", encoding="utf-8")
     C.load_into_env()
     assert C.permission_mode() == new
+
+
+@pytest.mark.parametrize("line", ["MH_PERMISSION_MODE: ask", "MH_PERMISSION_MODE ask", "MH_PERMISSION_MODE", "MH_PERMISSION_MODE: skip"])
+@pytest.mark.parametrize("new", ["edits", "auto", "skip", "bypass"])
+def test_a_mode_line_without_its_sign_is_an_unclear_one(env, new, line):
+    """A colon for the = sign, or a line that was cut off: it was no line at all, and the other one counted alone."""
+    (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={new}\n{line}\n", encoding="utf-8")
+    C.load_into_env()
+    assert C.permission_mode() == "ask"
+    C.write({"MH_TIPS": "0"})                                          # saving something else keeps the line as it was written
+    assert line in (env / "meshpool.config").read_text(encoding="utf-8").splitlines() and C.permission_mode() == "ask"
+
+
+def test_only_a_line_of_the_mode_counts_without_its_sign(env):
+    (env / "meshpool.config").write_text("MH_AGENT_PERMISSIONS=edits\n# MH_PERMISSION_MODE: ask\nMH_TIPS: 0\nMH_PERMISSION_MODEL ask\n", encoding="utf-8")
+    assert C.permission_mode() == "edits" and C.read() == {"MH_AGENT_PERMISSIONS": "edits"}

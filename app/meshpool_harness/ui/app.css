@@ -636,7 +636,7 @@ table.t td.n,table.t th:not(:first-child){text-align:right}
 /* A short window (the browser fallback goes below the app's 620px) keeps the step's text on screen: less space above the
    card, so a line under the choices is not hidden under the fold of the scrolling body (U-OB8). */
 @media (max-height:720px){.onb>.onb-card{margin-top:0}.onb-card img.logo{margin-bottom:16px}
-  #onbPerm>img.logo{margin-bottom:8px}#onbPerm .onb-steps{margin-bottom:8px}#onbPerm #oCap{margin-bottom:8px}
+  #onbPerm>img.logo{margin-bottom:8px}#onbPerm .onb-steps{margin-bottom:8px}#onbPerm #oCap:not(:has(+.credit)){margin-bottom:8px}
   #onbPerm .scope{gap:4px}#onbPerm .scopeopt{padding-block:8px}#onbPerm .scopeopt::before{top:10px}
   .onb>.onb-card:has(>.onb-body){max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px)}}
 
