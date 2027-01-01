@@ -18,7 +18,10 @@ def test_a_right_deck_has_no_fault(name, tmp_path, monkeypatch):
 def test_every_figure_of_a_right_deck_is_traced(name, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _, said = saved(deck_of(name, tmp_path), tmp_path / "right.pptx")
-    assert all_traced(said) >= 3, said
+    if name == "arabic_deck_from_an_english_source":             # no name there can be compared with one of the source
+        assert "8 of 8 figures found in the files. Their names are in another language there" in said and "Look at slide" not in said, said
+    else:
+        assert all_traced(said) >= 3, said
 
 
 def test_the_owners_right_deck_is_traced_in_full(tmp_path):

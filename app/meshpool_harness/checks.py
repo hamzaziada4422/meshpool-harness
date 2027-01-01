@@ -296,15 +296,16 @@ def fact(name: str, value: bool, subject: str = "") -> bool:
     return record("fact", name, None, bool(value), subject)
 
 
-def traced(subject: str, total: int, done: int, slides=(), open_slides=(), source: bool = True, unread=(), partly=(), differ=(), lines=(), passed: bool = False, left_out=()) -> bool:
+def traced(subject: str, total: int, done: int, slides=(), open_slides=(), source: bool = True, unread=(), partly=(), differ=(), lines=(), passed: bool = False, left_out=(), found: int = 0) -> bool:
     """How many figures of a deck were found in its sources (deck_trace.py). slides: those with a figure that was not, open_slides:
     those of them where it was not found; on the others the source has another value. source False: there was nothing to hold the figures against. unread and
     partly: files that could not be read, or not all of them. left_out: files that were not read, to save time. differ: [(slides, the file used, or "" for a sum or an assumption, the file that has another value)].
+    found: how many of the done were found by value and place alone, because their names are in another language in the source: they count as found, not as traced.
     lines: the figures not found, for the details. passed: the slides hold other numbers that are not among the figures. A count and no pass: the line says it as it is. A later record of the same deck
     takes its place. Never raises."""
     d = {"subject": subject, "total": int(total), "done": int(done), "slides": sorted(set(slides)), "open": sorted(set(open_slides)), "source": bool(source),
-         "unread": list(unread), "partly": list(partly), "differ": [[sorted(set(n)), a, b] for n, a, b in differ], "lines": [str(x)[:400] for x in lines][:8], "passed": bool(passed), "left_out": list(left_out)}
-    return record("traced", _traced_said(d), int(total), source and done == total, json.dumps(d, ensure_ascii=False))
+         "unread": list(unread), "partly": list(partly), "differ": [[sorted(set(n)), a, b] for n, a, b in differ], "lines": [str(x)[:400] for x in lines][:8], "passed": bool(passed), "left_out": list(left_out), "found": int(found)}
+    return record("traced", _traced_said(d), int(total), source and done == total and not found, json.dumps(d, ensure_ascii=False))
 
 
 def _slide_list(slides: list) -> str:
@@ -324,7 +325,10 @@ def _traced_said(d: dict) -> str:
     has its string there."""
     if not d["source"]:
         return "The figures were not traced" + ("" if d["unread"] or d.get("left_out") else ": there was no source to compare them with") + "."
-    if d["done"] == d["total"] > 1:
+    if found := d.get("found", 0):
+        out = f"{d['done'] - found} of {d['total']} figures traced. {found} more found in your files." if d["done"] > found else f"{found} of {d['total']} figures found in your files."
+        out += " Their names are in another language there, so check that each stands in the right row." if found > 1 else " Its name is in another language there, so check that it stands in the right row."
+    elif d["done"] == d["total"] > 1:
         out = f"{d['total']} figures traced."
     elif d["total"] == 1:
         out = "The one figure is traced." if d["done"] else "The one figure is not traced."
@@ -373,7 +377,7 @@ def _traced(run_id: str) -> dict:
         look += [f"{x} {what}" for x in names]
     ds = [d for d, _ in last.values()]
     return {"said": " ".join(said), "look": look, "lines": lines, "rows": [r for _, r in last.values()], "none": any(not d["source"] for d in ds),
-            "clean": all(d["source"] and d["done"] == d["total"] and not d["differ"] for d in ds) and not unread and not partly and not left}
+            "clean": all(d["source"] and d["done"] == d["total"] and not d["differ"] and not d.get("found") for d in ds) and not unread and not partly and not left}
 
 
 def _detail(kind: str, subject: str, lines: list) -> None:

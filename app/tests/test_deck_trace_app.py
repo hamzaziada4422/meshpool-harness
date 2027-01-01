@@ -281,6 +281,78 @@ def test_every_sentence_on_the_count_is_said_in_arabic_too():
         assert not re.search(r"[A-Za-z]{3,}", re.sub(r"\b[ab]\.(?:xlsx|csv)", "", said)), (line, said)
 
 
+NAMES = {"en": ("Revenue", "EBITDA", "Net debt"), "ar": ("الإيرادات", "الربح التشغيلي", "صافي الدين"), "fr": ("Chiffre d'affaires", "Résultat d'exploitation", "Dette nette"), "de": ("Umsatz", "Betriebsergebnis", "Nettoverschuldung")}
+TITLES = {"en": "Results of the year", "ar": "النتائج", "fr": "Les résultats de l'année", "de": "Ergebnisse im Überblick"}
+THERE = " Their names are in another language there, so check that each stands in the right row."
+
+
+def _two_languages(home, book, slide, order=(0, 1, 2), names=None):
+    """(the rows of the record, the line) of a slide of three rows in one language beside a file in another."""
+    work, values = home / "work", [("231.4", "247.7"), ("7.1", "8.9"), ("40.0", "35.0")]
+    _csv(work, "EUR m,2025,2026\n" + "".join(f"{n},{a},{b}\n" for n, (a, b) in zip(NAMES[book], values)), "fin.csv")
+    _hand(work / "Year.pptx", [[n, *values[i]] for n, i in zip(names or NAMES[slide], order)], head=["EUR m", "2025", "2026"], title=TITLES[slide])
+    report, _, line = _turn(work, "tl", sent=("fin.csv",), session=home / "session")
+    return report["files"][0]["figures"], line
+
+
+@pytest.mark.parametrize("order", [(0, 1, 2), (0, 2, 1)], ids=["right", "two rows changed places"])
+def test_names_in_another_script_are_found_and_not_proved(home, order):
+    """An English workbook, an Arabic slide, operating profit and net debt in each other's place: "6 figures traced", and nothing had compared the names."""
+    g, line = _two_languages(home, "en", "ar", order)
+    assert line == CLEAN + "6 of 6 figures found in your files." + THERE and not g["fails"] and g["untraced"] == 0, (line, g["rows"])
+    assert g["found"] == 6 and not re.search(r"[A-Za-z]{3,}", re.sub(r"\S+\.pptx|PowerPoint", "", _said_in_arabic(line))), _said_in_arabic(line)
+    import openpyxl
+    states = {c.value for c in openpyxl.load_workbook(home / "session" / "figures" / "Year.xlsx").active["E"][1:]}
+    assert states == {"موجود، واسمه بلغة أخرى"}, states
+
+
+@pytest.mark.parametrize("slide", ["de", "fr"])
+@pytest.mark.parametrize("order", [(0, 1, 2), (0, 2, 1)], ids=["right", "two rows changed places"])
+def test_names_in_another_language_are_found_and_not_proved(home, slide, order):
+    g, line = _two_languages(home, "en", slide, order)
+    assert "figures traced" not in line and f"{g['found']} of 6 figures found in your files.{THERE}" in line and g["found"] >= 4 and not g["fails"], (line, g["rows"])
+
+
+def test_a_name_that_both_have_is_still_proved_in_another_language(home):
+    names = (NAMES["ar"][0], "EBITDA", NAMES["ar"][2])
+    g, line = _two_languages(home, "en", "ar", names=names)
+    assert line == CLEAN + "2 of 6 figures traced. 4 more found in your files." + THERE and not g["fails"], (line, g["rows"])
+    g, line = _two_languages(home, "en", "ar", (0, 2, 1), names)
+    assert len(g["fails"]) == 2 and "4 of 6 figures found in your files." in line, (line, g["rows"])
+
+
+@pytest.mark.parametrize("lang", ["en", "ar", "fr", "de"])
+def test_names_in_the_same_language_are_traced_as_before(home, lang):
+    g, line = _two_languages(home, lang, lang)
+    assert line == CLEAN + "6 figures traced." and g["found"] == 0, (line, g["rows"])
+    g, line = _two_languages(home, lang, lang, (0, 2, 1))
+    assert len(g["fails"]) == 4 and "2 of 6 figures traced." in line, (line, g["rows"])
+
+
+@pytest.mark.parametrize("had, said", [
+    (dict(total=6, done=6, found=6), "6 of 6 figures found in your files." + THERE), (dict(total=9, done=7, found=7, slides=[2], open_slides=[2]), "7 of 9 figures found in your files." + THERE + " Look at slide 2."),
+    (dict(total=9, done=9, found=5), "4 of 9 figures traced. 5 more found in your files." + THERE),
+    (dict(total=9, done=9, found=1), "8 of 9 figures traced. 1 more found in your files. Its name is in another language there, so check that it stands in the right row.")])
+def test_what_was_only_found_is_never_all_good(home, had, said):
+    CK.begin("fo")
+    CK.passed("office_structure", "Year.pptx opens cleanly", 1, "Year.pptx")
+    CK.traced("Year.pptx", **had)
+    short, full = CK.footer("Checked as someone opening this file: found nothing to fix.", CK.summary("fo"))
+    assert said in full and "all good" not in short and "nothing to fix" not in full, (short, full)
+    assert not re.search(r"[A-Za-z]{3,}|[{}]", re.sub(r"Year\.pptx|PowerPoint", "", _said_in_arabic(full))), _said_in_arabic(full)
+
+
+def test_the_writer_is_told_the_same_count(tmp_path):
+    """What save() prints: 6 figures found, and none of them traced."""
+    from meshpool_harness import deck_trace
+    mod = deck_trace.lib()
+    (tmp_path / "fin.csv").write_text("EUR m,2025,2026\nRevenue,231.4,247.7\nEBITDA,7.1,8.9\nNet debt,40.0,35.0\n", encoding="utf-8")
+    for slide, said in (("ar", "6 of 6 figures found in the files." + THERE), ("en", "6 figures traced.")):
+        _hand(tmp_path / "Year.pptx", [[n, *v] for n, v in zip(NAMES[slide], (("231.4", "247.7"), ("7.1", "8.9"), ("40.0", "35.0")))], head=["EUR m", "2025", "2026"], title=TITLES[slide])
+        got = mod._trace(Presentation(str(tmp_path / "Year.pptx")), [mod._Source("fin.csv", str(tmp_path / "fin.csv"))])
+        assert mod._count_said(got, True) == [said], mod._count_said(got, True)
+
+
 @pytest.mark.parametrize("lang", ["en", "ar"])
 def test_the_person_is_told_which_slides_hold_a_wrong_figure(home, lang):
     work = home / "work"
@@ -870,6 +942,18 @@ def test_a_title_that_names_a_part_of_the_year_counts_as_a_heading(home, title, 
     assert report["files"][0]["figures"]["traced"] == 4 * right and not _wrongs(report), report["files"][0]["figures"]["rows"]
 
 
+@pytest.mark.parametrize("words, right", [
+    ("Revenue in S2 2026 was EUR 247.7m", False), ("LTM revenue 2026 was EUR 247.7m", False), ("Half-year revenue 2026: EUR 247.7m", False), ("Revenue 2026 year to date: EUR 247.7m", False),
+    ("Revenue in 2026: EUR 247.7m", True), ("H2 lifted revenue to EUR 247.7m in 2026", True), ("H2 was weak. Revenue 2026: EUR 247.7m", True)])
+def test_a_sentence_that_names_a_part_of_the_year(home, words, right):
+    work = home / "work"
+    _csv(work, "EUR m,2025,2026\nRevenue,231.4,247.7\nEBITDA,31.4,47.7\n", "fin.csv")
+    _hand(work / "Part.pptx", DATED, words=words, head=["EUR m", "2025", "2026"])
+    report, _, _ = _turn(work, "pw", sent=("fin.csv",))
+    said = [r["state"] for r in report["files"][0]["figures"]["rows"] if "table" not in r["where"]]
+    assert said == (["traced"] if right else ["untraced"]) and not _wrongs(report), report["files"][0]["figures"]["rows"]
+
+
 @pytest.mark.parametrize("name, text, traced", [
     ("fin.csv", "EUR m,H2 2025,H2 2026\n", 4), ("fin.csv", "EUR m,S2 2025,S2 2026\n", 4), ("fin.csv", "Second half\nEUR m,2025,2026\n", 4), ("fin.csv", "H2 results\nEUR m,2025,2026\n", 4),
     ("fin_H2.csv", "EUR m,2025,2026\n", 4), ("fin.csv", "EUR m,S1 2025,S1 2026\n", 0), ("fin.csv", "H1 results\nEUR m,2025,2026\n", 0)])
@@ -940,18 +1024,6 @@ def test_an_xls_that_is_something_else_is_read_to_its_end(home):
     os.rename(_shops(work / "new.xlsx"), work / "new.xls")
     (work / "page.xls").write_text("<html><table><tr><th>Shop</th><th>Sales 2025</th><th>Sales 2026</th></tr>" + "".join(
         f"<tr><td>Shop {i}</td><td>{1000 + i * 7}</td><td>{1100 + i * 7}</td></tr>" for i in range(1, 901)) + "</table></html>", encoding="utf-8")
-
-
-@pytest.mark.parametrize("words, right", [
-    ("Revenue in S2 2026 was EUR 247.7m", False), ("LTM revenue 2026 was EUR 247.7m", False), ("Half-year revenue 2026: EUR 247.7m", False), ("Revenue 2026 year to date: EUR 247.7m", False),
-    ("Revenue in 2026: EUR 247.7m", True), ("H2 lifted revenue to EUR 247.7m in 2026", True), ("H2 was weak. Revenue 2026: EUR 247.7m", True)])
-def test_a_sentence_that_names_a_part_of_the_year(home, words, right):
-    work = home / "work"
-    _csv(work, "EUR m,2025,2026\nRevenue,231.4,247.7\nEBITDA,31.4,47.7\n", "fin.csv")
-    _hand(work / "Part.pptx", DATED, words=words, head=["EUR m", "2025", "2026"])
-    report, _, _ = _turn(work, "pw", sent=("fin.csv",))
-    said = [r["state"] for r in report["files"][0]["figures"]["rows"] if "table" not in r["where"]]
-    assert said == (["traced"] if right else ["untraced"]) and not _wrongs(report), report["files"][0]["figures"]["rows"]
     for name in ("new.xls", "page.xls"):
         _old(work / name)
         _hand(work / "Year.pptx", SHOPS, head=["Shop", "Sales 2025", "Sales 2026"])

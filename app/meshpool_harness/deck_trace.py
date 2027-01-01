@@ -697,7 +697,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
         rows.append({"slide": x.item.slide, "where": x.item.where, "figure": x.item.label, "shown": x.item.shown, "value": float(f"{x.item.value:.12g}"),
                      "unit": x.item.unit or x.item.cur, "period": x.item.period, "state": x.state, "by": x.by, "source": (s.path.name if s and s.path else f.file) if f else "",
                      "path": str(s.path) if s and s.path else "", "place": _place(s, f), "quote": f.quote if f else "", "why": differs_said([two]) if two else x.why or x.should,
-                     "others": [f"{o.file}: {o.quote} ({o.place})" for o in others][:4], "kind": s.how if s else ""})
+                     "others": [f"{o.file}: {o.quote} ({o.place})" for o in others][:4], "kind": s.how if s else "", "found": x.unnamed})
         if two:
             rows[-1]["two"] = two
         if said_then:
@@ -730,7 +730,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
     say = [n for n in say if "proves nothing" not in next(w for m, w, _ in unread if m == n)]
     left_out = [n for n in say if n not in some and any(m == n and w.startswith(_LEFT_OUT) for m, w, _ in unread)]
     has_facts = bool(tr.traced or tr.differs) or any(s.how != "chat" for s in usable)
-    return {"total": tr.total, "traced": len(tr.traced), "differs": len(tr.differs), "untraced": len(tr.untraced), "passed": tr.passed, "slides": list(tr.slides),
+    return {"total": tr.total, "traced": len(tr.traced), "found": len(tr.unnamed), "differs": len(tr.differs), "untraced": len(tr.untraced), "passed": tr.passed, "slides": list(tr.slides),
             "open_slides": sorted({x.item.slide for x in tr.untraced}), "source": has_facts, "unread": [n for n in say if n not in some and n not in left_out],
             "left_out": left_out, "partly": [n for n in say if n in some], "why_unread": [[n, w] for n, w, _ in unread], "differ": [[sorted(set(v)), a, b] for (a, b), v in differ.items()],
             "pages": [pages[n] for n in sorted(pages)], "ours": before.chats, "rows": rows, "fails": differs, "tell": tell, "lines": lines, "rel": rel,
@@ -928,8 +928,8 @@ def tell(report: dict) -> str:
 # ---------- the record and the line ----------------------------------------------------------------------------------------
 _HEAD = {"en": ["Slide", "Figure", "On the slide", "Value", "State", "Source file", "Place", "Quoted words", "Note"],
          "ar": ["الشريحة", "الرقم", "كما يظهر", "القيمة", "الحالة", "ملف المصدر", "الموضع", "نص المصدر", "ملاحظة"]}
-_STATE = {"en": {"traced": "traced", "differs": "another value elsewhere", "untraced": "not traced"},
-          "ar": {"traced": "له مصدر", "differs": "له قيمة أخرى في موضع آخر", "untraced": "دون مصدر"}}
+_STATE = {"en": {"traced": "traced", "differs": "another value elsewhere", "untraced": "not traced", "found": "found, its name is in another language"},
+          "ar": {"traced": "له مصدر", "differs": "له قيمة أخرى في موضع آخر", "untraced": "دون مصدر", "found": "موجود، واسمه بلغة أخرى"}}
 
 
 def record_name(rel: str) -> str:
@@ -969,7 +969,7 @@ def _write_record(folder: Path, rel: str, deck: str, g: dict) -> None:
     from meshpool_harness import fsio
     from meshpool_harness.filereply import differs_said, language
     folder.mkdir(parents=True, exist_ok=True)
-    data = {"deck": deck, "at": time.strftime("%Y-%m-%d %H:%M:%S"), **{k: g[k] for k in ("total", "traced", "differs", "untraced", "slides", "sha", "ours", "pages")},
+    data = {"deck": deck, "at": time.strftime("%Y-%m-%d %H:%M:%S"), **{k: g[k] for k in ("total", "traced", "found", "differs", "untraced", "slides", "sha", "ours", "pages")},
             "sources": g["sources"], "not_read": [{"file": n, "why": w} for n, w in g["why_unread"]]}
     # one figure to a line: whoever looks up "14.7" gets the whole of it with that line
     rows = ",\n".join(json.dumps(r, ensure_ascii=False) for r in g["rows"])
@@ -979,7 +979,7 @@ def _write_record(folder: Path, rel: str, deck: str, g: dict) -> None:
     ws = wb.active
     ws.title = "Figures" if lang == "en" else "الأرقام"
     ws.sheet_view.rightToLeft = lang == "ar"
-    rows = [[r["slide"], r["figure"], r["shown"], r["value"], _STATE[lang][r["state"]], r["source"], r["place"], r["quote"], "; ".join(x for x in (differs_said([r["two"]], lang) if r.get("two") else r["why"], *r["others"]) if x)] for r in g["rows"]]
+    rows = [[r["slide"], r["figure"], r["shown"], r["value"], _STATE[lang]["found" if r.get("found") else r["state"]], r["source"], r["place"], r["quote"], "; ".join(x for x in (differs_said([r["two"]], lang) if r.get("two") else r["why"], *r["others"]) if x)] for r in g["rows"]]
     for i, row in enumerate([_HEAD[lang], *rows], 1):
         for j, v in enumerate(row, 1):
             c = ws.cell(i, j)
@@ -1027,4 +1027,4 @@ def close(report: dict, session_dir) -> None:
                 _stop(e)
                 swallowed(e, "deck_trace.record")
         if g["total"]:
-            CK.traced(name, g["total"], g["traced"], g["slides"] if g["source"] else [], g["open_slides"], g["source"], g["unread"], g["partly"], g["differ"], g["lines"], g.get("passed", False), g.get("left_out", ()))
+            CK.traced(name, g["total"], g["traced"], g["slides"] if g["source"] else [], g["open_slides"], g["source"], g["unread"], g["partly"], g["differ"], g["lines"], g.get("passed", False), g.get("left_out", ()), g.get("found", 0))

@@ -3362,6 +3362,7 @@ class _Found:
     whole: str = ""             # what differs, when it is not one figure: "the slices add up to 90%, not 100%"
     seen: "_Fact | None" = None           # the line of a source that why quotes, though it says another value
     remark: bool = False        # not traced, and why says what does not fit: worth a look, and no proof
+    unnamed: bool = False       # traced by its value and its place alone: its name is in another language in the source, and nothing compares the two
     stands: bool = False        # not traced, though its very value stands in a source: under other words, or while another source has another value
 
 
@@ -3380,6 +3381,10 @@ class _Trace:
         return [x for x in self.found if x.state == "differs"]
 
     wrong = differs             # its older name
+
+    @property
+    def unnamed(self):
+        return [x for x in self.traced if x.unnamed]
 
     @property
     def untraced(self):
@@ -6086,6 +6091,7 @@ def _trace(prs, sources, claims=()):
             if twin:                                             # "8 points, gap to close" under "8 points below the US average", which was worked out
                 _prove(t, "page", f"the same figure as in {twin.item.where}")
     _with_a_true_reason(out, known)
+    _by_place_alone(out, known, pages)
     return _Trace(out, unread, _passed_over(prs, items))
 
 
@@ -6605,6 +6611,38 @@ def _with_a_true_reason(out, known):
             t.why = f'{_ELSE_SAID}, but not for sure of the same figure: {_file_said(own[0].file)}, {own[0].place}, "{own[0].quote[:120]}"' if t.doubt else f"no source says it for {x.period}"
 
 
+def _in_another_language(x, f, known, page):
+    """Whether a figure stands in a table that was laid over one of a source in another language, see _laid_over()."""
+    return (x.slide, x.group.rpartition("/")[0]) in known.laid and _tongue(f"{page.title} {_over_of(x)} {x.label} {' '.join(page.sources)}") not in ("", "en", _tongue(f"{f.quote} {f.label}"))
+
+
+def _by_place_alone(out, known, pages):
+    """Marks the figures that are found and not proved: value, year and place fit, and the name of the row or of the column is in another
+    language in the source. Two rows that changed places on the slide fit as well, so a person has to look at the names."""
+    lines, marked = {}, set()
+
+    def name_of(f, by):
+        """The words that only the row, or only the column, of a cell has in its table."""
+        key = _sheet_of(f), by
+        if key not in lines:
+            got = {}
+            for g, words, _ in known.in_sheet(key[0]):
+                at = getattr(g, by)
+                got[at] = got[at] & words if at in got else words
+            common = frozenset.intersection(*got.values()) if len(got) > 1 else frozenset()
+            lines[key] = {at: frozenset(w for w in words - common if re.search(r"[^\W\d_]", w)) for at, words in got.items()}
+        return lines[key].get(getattr(f, by), frozenset())
+    for t in out:
+        x, f = t.item, t.fact
+        if t.state == "traced" and t.by == "source" and f and f.col >= 0 and _in_a_table(x) and _in_another_language(x, f, known, pages[x.slide]):
+            ours = _sense(x.words, 0)[0] | x.words
+            t.unnamed = any(theirs and not theirs & ours for theirs in (name_of(f, "row"), name_of(f, "col")))
+            if t.unnamed:
+                marked.add((f.file, f.place))
+    for t in out:                                                # the title says again what the table under it says
+        t.unnamed |= t.state == "traced" and t.by == "page" and t.fact is not None and (t.fact.file, t.fact.place) in marked
+
+
 def _told_otherwise(x, f, known, page):
     """What the slide says of a figure and the source does not, in words for its writer, or ""."""
     if then := _at_another_time(x, f, known, page):
@@ -6617,7 +6655,7 @@ def _told_otherwise(x, f, known, page):
         return part
     if _in_a_table(x):
         spoken = _spoken_of(f, known) | known.everywhere | known.told
-        if (x.slide, x.group.rpartition("/")[0]) in known.laid and _tongue(f"{page.title} {_over_of(x)} {x.label} {' '.join(page.sources)}") not in ("", "en", _tongue(f"{f.quote} {f.label}")):
+        if _in_another_language(x, f, known, page):
             return ""                                            # its names are in another language, and all its figures tell which row and which column they are
         left = {w for w in _as_written(x.label, x.shown) - spoken - _NEUTRAL if not any(c.isdigit() for c in w)}
         if x.unit == f.unit:
@@ -8231,12 +8269,16 @@ def _count_said(trace, sources):
     """The lines under a saved deck: how many of its figures were traced, and which were not. Never "all": what it did not read as a figure it does not know."""
     if not trace.total:
         return []
-    done, slides = len(trace.traced), trace.slides
-    if done == trace.total:
+    found, slides = len(trace.unnamed), trace.slides
+    done = len(trace.traced) - found
+    where = f" Look at slide {slides[0]}." if len(slides) == 1 else f" Look at slides {', '.join(map(str, slides[:-1]))} and {slides[-1]}." if slides else ""
+    if found:
+        out = [(f"{found} of {trace.total} figures found in the files." if not done else f"{done} of {trace.total} figures traced. {found} more found in the files.")
+               + (" Their names are in another language there, so check that each stands in the right row." if found > 1 else " Its name is in another language there, so check that it stands in the right row.") + where]
+    elif done == trace.total:
         out = [f"{done} figures traced." if done > 1 else "The one figure is traced."]
     else:
-        where = f"slide {slides[0]}" if len(slides) == 1 else f"slides {', '.join(map(str, slides[:-1]))} and {slides[-1]}"
-        out = [f"{done} of {trace.total} figures traced. Look at {where}." if trace.total > 1 else f"The one figure is not traced. Look at {where}."]
+        out = [(f"{done} of {trace.total} figures traced." if trace.total > 1 else "The one figure is not traced.") + where]
     out[0] += " Other numbers on the slides were not compared." * trace.passed
     out += [f"{name} {why}." for name, why in trace.unread]
     if trace.untraced:
