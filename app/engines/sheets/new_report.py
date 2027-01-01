@@ -16,6 +16,7 @@ from pathlib import Path
 from openpyxl import Workbook, load_workbook
 from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, PatternFill
+from openpyxl.worksheet.hyperlink import Hyperlink
 
 from engines.sheets import builder as B, fill_in as F, own_lines as O, scanned as SN, sourced as S, words as W
 from engines.sheets.graph import letters
@@ -414,7 +415,7 @@ def _changes(ws, got: dict, results: list, r: O.Report, clean: bool, folder: Pat
             c = ws.cell(at, 6, f"{cell} on {sh}")
             c.alignment = Alignment(horizontal="left", indent=1)
             if clean:
-                c.hyperlink = O.Hyperlink(ref=c.coordinate, location=place(sh, *F.coordinate_to_tuple(cell)))
+                c.hyperlink = Hyperlink(ref=c.coordinate, location=place(sh, *F.coordinate_to_tuple(cell)))
                 c.font = B.LINK_FONT
             if "file" in x:
                 O.words_in(ws, at, 7, f"{x['file']}, page {x['page']}: {x['printed']}").hyperlink = O._relative(path, folder) if Path(path := x.get("path", r.fin.path)).exists() else None
