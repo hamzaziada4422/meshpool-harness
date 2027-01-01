@@ -175,9 +175,18 @@ def test_a_figure_that_can_be_read_two_ways_is_not_doubted_when_one_fits(tmp_pat
     ("Bergkäse mit 20 % MwSt.: 29,88 €.", []), ("Mountain cheese with 20% VAT: €29.88.", []), ("Bergkäse mit 10 % Rabatt: 22,41 €", []),
     ("Le Bergkäse avec 20 % de TVA : 29,88 €", []), ("جبن الجبل مع ضريبة ٢٠٪: ٢٩٫٨٨ يورو", []), ("Of the 24.90, 20% is €4.98.", []),
     ("Without the 20% VAT the cheese is €20.75.", []), ("Cheese €29.88 and wine €13.80 with 20% VAT, together €43.68.", []),
-    ("Bergkäse mit 20 % MwSt.: 28,99 €.", ["28,99"]), ("Mountain cheese with VAT: €29.88.", ["€29.88"])])
+    ("Bergkäse mit 20 % MwSt.: 28,99 €.", ["20 %", "28,99"]), ("Mountain cheese with VAT: €29.88.", ["€29.88"])])
 def test_a_price_with_a_percentage_the_answer_states_follows_from_the_file(tmp_path, monkeypatch, answer, asked_about):
     assert asked(tmp_path, monkeypatch, answer, (("Bergkäse", 24.9), ("Wein", 11.5))) == asked_about
+
+
+@pytest.mark.parametrize("answer, asked_about", [
+    ("Margin is 43.7% this year.", ["43.7%"]), ("Cairo's share is 61%.", ["61%"]), ("Die Marge liegt bei 43,7 %.", ["43,7 %"]),
+    ("With 20% VAT the Giza rent is €882.", []), ("With 20% VAT the Giza rent is €882, a margin of 83.9%.", ["83.9%"])])
+def test_a_percentage_does_not_follow_from_itself(tmp_path, monkeypatch, answer, asked_about):
+    """With 100 in the workbook every percentage passed: 43.7 is 43.7% of 100."""
+    rows = (("Site", "Rent", "Staff"), ("Cairo", 100, 412.5), ("Giza", 735, 268.4), ("Luxor", 1290, 977.1))
+    assert asked(tmp_path, monkeypatch, answer, rows) == asked_about
 
 
 def test_a_source_written_the_german_or_french_way_holds_the_same_figures(tmp_path, monkeypatch):

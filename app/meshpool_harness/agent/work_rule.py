@@ -249,13 +249,21 @@ def not_there(agent, g: dict, final: str) -> list:
     def bare(way: list) -> list:
         return [abs(x.value / (x.scale or 1.0)) for x in way]
 
+    used: set = set()
     rates = {x.value / 100 for n in said for way in [[n], *n.other] for x in way if x.unit == "%"}
 
     def with_a_rate(x) -> bool:                               # "with 20% VAT: 29.88": a held figure and a percentage the answer states
+        if x.unit == "%":                                     # a percentage only when it led to a figure: 43.7 is always 43.7% of a 100
+            return x.value / 100 in used
         tol, shown = max(0.5 * 10 ** -x.decimals, 1e-9), abs(x.value / (x.scale or 1.0))
-        return any(f > 0 and _near(shown / f, tol / f, have) for r in rates for f in (1 + r, 1 - r, 1 / (1 + r), r)
-                   for have in (known.have, known.made))      # made: a total with its VAT
+        led = {r for r in rates for f in (1 + r, 1 - r, 1 / (1 + r), r) for have in (known.have, known.made)      # made: a total with its VAT
+               if f > 0 and _near(shown / f, tol / f, have)}
+        used.update(led)
+        return bool(led)
     good = [v for n in honesty._numbers(final) for v in bare(honesty.fits(n, lambda x: known.holds(x, [])))]
+    for n in said:
+        if n.unit != "%" and not honesty.fits(n, lambda x: known.holds(x, good)):
+            honesty.fits(n, with_a_rate)
     out = []
     for n in said:
         if way := honesty.fits(n, lambda x: known.holds(x, good) or with_a_rate(x)):
