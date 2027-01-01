@@ -60,8 +60,8 @@ class Beside:
                 images[:] = [x for x in images if not row <= self._row(x[0]) < row + n]
 
     def others(self) -> list[str]:
-        """A line for each sheet with pictures whose row has other words now: the words went to another row, or nothing in the
-        row still says what it was. A new price or a corrected name leaves the row what it is."""
+        """A line for each sheet with pictures whose words went to another row, when no other words of its own (the employee, the item)
+        still stand beside the picture. Words that are only new say nothing: a logo over the next invoice, names in another language."""
         def text(v):
             return isinstance(v, str) and bool(v.strip()) and not R._is_formula(v)
         out = []
@@ -77,7 +77,8 @@ class Beside:
                 r = self._row(image)
                 one = {c: v for c, v in cells.items() if text(v) and len(old[c][v]) == 1}          # what tells this row from the others
                 gone = {c: v for c, v in one.items() if now.get(r, {}).get(c) != v and not XE.reads_as_figure(v)}
-                if gone and (any(v in new.get(c, {}) for c, v in gone.items()) or len(one) == len(gone) and len(cells) > 1 and now.get(r)):
+                stays = any(c not in gone and not XE.reads_as_figure(v) for c, v in one.items())
+                if not stays and any(v in new.get(c, {}) for c, v in gone.items()):
                     rows.append(r)
             if rows:
                 n, lines = len(rows), cell_list([f"A{r}" for r in rows], 6).replace(":A", " to ").replace("A", "")

@@ -54,8 +54,7 @@ def test_a_sheet_without_pictures_reads_as_before(tmp_path, chart, monkeypatch):
 
 @pytest.mark.parametrize("steps, told", [
     ([_range("B2", *reversed(LINES))], "4 pictures on Q & A did not move with the words: rows 2 to 5 have"),
-    ([_range("C2", ["Tray"], ["Mug"])], "2 pictures on Q & A did not move with the words: rows 2 to 3 have"),
-    ([_range("B3", ["0109", "Cup", 7])], "1 picture on Q & A did not move with the words: row 3 has"),
+    ([_range("B2", ["0102", "Tray"], ["0101", "Mug"])], "2 pictures on Q & A did not move with the words: rows 2 to 3 have"),
     ([{"op": "insert_rows", "row": 2}, _range("B2", ["0109", "Cup", 7]), _range("B3", LINES[1], LINES[0])], "rows 3 to 4 have"),
 ])
 def test_photos_beside_other_words_are_told(tmp_path, steps, told):
@@ -67,6 +66,8 @@ def test_photos_beside_other_words_are_told(tmp_path, steps, told):
     [{"op": "set_cell", "cell": "C3", "value": "Brass tray"}], [{"op": "set_cell", "cell": "C1", "value": "Product"}],
     [{"op": "insert_rows", "row": 3}, _range("B3", ["0109", "Cup", 7])], [{"op": "delete_rows", "row": 3}],
     [{"op": "add_row", "values": [None, "0109", "Cup", 7]}],
+    [_range("C2", ["Tray"], ["Mug"])],                                                          # the code still names the row
+    [_range("B3", ["0109", "Cup", 7])], [_range("B2", ["0201", "فنجان"], ["0202", "صينية"], ["0203", "علبة"], ["0204", "مصباح"])],       # other words, none moved
 ])
 def test_photos_that_are_still_right_are_not(tmp_path, steps):
     assert "picture" not in _said(_book(tmp_path), *steps)
@@ -74,6 +75,9 @@ def test_photos_that_are_still_right_are_not(tmp_path, steps):
 
 @pytest.mark.parametrize("rows, photos, chart, steps", [
     (TITLED, ("A1",), False, [{"op": "set_cell", "cell": "A1", "value": "Price list 2027"}, _range("A4", *reversed(LINES))]),     # a logo
+    ([["Invoice 12", "Date: 2 May"], ["Mug", 5]], ("A1",), False, [_range("A1", ["Invoice 13", "Date: 3 May"])]),                    # and one on an invoice
+    ([["Photo", "Employee", "Shift"], [None, "Ali", "Morning"], [None, "Mona", "Night"]], ("A2", "A3"), False, [_range("C2", ["Night"], ["Morning"])]),
+    ([["Photo", "Status", "Item"], [None, "new", "Mug"], [None, "sold", "Tray"]], ("A2", "A3"), False, [_range("B2", ["sold"], ["hold"])]),
     (LIST, (), True, [_range("B2", *reversed(LINES))]), (LIST, ("A3",), False, [_range("B4", LINES[3], LINES[2])])])
 def test_a_logo_a_chart_and_rows_without_a_picture(tmp_path, rows, photos, chart, steps):
     assert "picture" not in _said(_book(tmp_path, rows, photos, chart), *steps)
