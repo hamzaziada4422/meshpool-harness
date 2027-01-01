@@ -831,15 +831,13 @@ class Deck:
             elif p.hole and not _calm(p):
                 share, last, wide = p.hole
                 say(p.n, "empty", f"{share:.0%} of the page is empty under {last.what}, beside what goes on: " + (
-                    "leave the words out, or give the exhibit more of the width with p.body.cols(3, 1)" if last.pane or last.what.startswith("the text")
+                    "say there what caused it and what follows, or give the exhibit more of the width with p.body.cols(3, 1)" if last.pane or last.what.startswith("the text")
                     else "put it over the rest of the page, with p.body.rows(1, 3)" if last.what.startswith("the headline")
                     else "put the two one under the other, with p.body.rows(1, 1), or leave out the one that the title does not need"))
             for what in p.remarks:
                 say(p.n, what, what)
         for n, what in _same_shape_remarks(pages, [p.n for p in self.pages if p.cover]):
             say(n, "shape", what)
-        if len(pages) >= 5 and pages[0].made and all(kind in ("bars", "line", "scatter", "bridge", "table", "picture", "plan") for kind, _, _ in pages[0].made):
-            say(pages[0].n, "first", "the deck begins with a single exhibit: put a page before it with the answer as its title and what proves it, with p.reasons()")
         if len(pages) >= 10 and not any(p.part for p in self.pages):
             say(pages[0].n, "section", "put d.section() before each part: in a deck this long every page then says where the reader is")
         late = _answer_comes_late(self, pages)
@@ -2249,8 +2247,8 @@ class Page:
             if p.what.startswith(("the reasons", "the case")) and self._sums_up(p):
                 self.fault(f"{p.what} stands under the rest of the page as a summary: give it a page of its own, or a column beside, with l, r = p.body.cols(3, 2)")
             if p.pane and self._sums_up(p):
-                self.fault(f"{p.what} stands under the rest of the page as a summary: say it in the title and leave the panel out, "
-                           "or give it a column of its own, with l, r = p.body.cols(3, 2)")
+                self.fault(f"{p.what} stands under the rest of the page as a summary: give it a column of its own beside the exhibit, "
+                           "with l, r = p.body.cols(3, 2), or say it in the title")
         tree = Tree(self.parts)
         over = tree.high(step) - room.h
         if over > 0.04:
@@ -2285,8 +2283,8 @@ class Page:
         for k, part in short:
             chart, figures = any(p.what.startswith("the chart") for p in self.parts), k.parts[0].what.startswith("the headline figures")
             self.fault(f"{k.parts[0].what} {'fill' if figures else 'fills'} only about {max(5, 5 * round(20 * part))}% of the height beside {'them' if figures else 'it'}: "
-                       + ("put them over the rest of the page, with t, b = p.body.rows(1, 3)" if figures else f"leave it out and give {'the chart' if chart else 'the rest of the page'} the whole width"
-                          + ", or say what caused the figures and what follows"))
+                       + ("put them over the rest of the page, with t, b = p.body.rows(1, 3)" if figures else "say what caused the figures and what follows, or give "
+                          + f"{'the chart' if chart else 'the rest of the page'} the whole width"))
 
     def _sums_up(self, p):
         """Whether this panel stands under the page as a summary: something other than panels is above it. What is also above the chart
@@ -2375,8 +2373,8 @@ class Page:
         self._add(f"the text {_plain(head or paras[0])[:40]!r}", box, [*heads, body], high, put, lambda step: high(step, AIR))
 
     def panel(self, box, *points, head=""):
-        """What the chart or table beside it can't say, in one to three points: the cause, what follows. Most pages need none: say it in the title
-        and give the exhibit the whole page. Each claim has its own figure, never one that the exhibit shows. Never under the rest of a page.
+        """What the chart or table beside it can't say, in one to three points: the cause, what follows. Each claim has its own figure, never
+        one that the exhibit shows. Never under the rest of a page.
         Where two marks each need a word of their own, name them: {"Leeds": "Its largest customer left", "Hull": "A third shift since May"}."""
         self._panel(box, *points, head=head)
 
@@ -2434,7 +2432,7 @@ class Page:
         self.points += [(self._said(names[p]), k, number) for k, p in enumerate(points) if p in names]
 
     def reasons(self, box, *items):
-        """Two to four reasons for the title, over the whole first page of a longer deck: (claim, support with its figure, first words of the title of the page that proves it).
+        """Two to four reasons for the title: (claim, support with its figure, first words of the title of the page that proves it).
         save() finds that page, writes its number and links it, so a page can move. Support and page may be left out."""
         example = 'p.reasons(p.body, ("Leeds loses money", "Six years in a row", "Leeds loses"), ("June is cheap", "The lease ends then", "The lease ends"))'
         _in_a_box(box)
@@ -7580,7 +7578,7 @@ def _same_shape_remarks(pages, breaks=()):
         if again:
             again.sort(key=lambda p: p.n)
             remarks.append((again[0].n, f"slides {', '.join(str(p.n) for p in hold)} have the same shape: rebuild {' and '.join(str(p.n) for p in again)} as the "
-                                        "message asks and unlike the pages beside it: words left and chart right, one chart over the whole width, two charts side by side"))
+                                        "message asks and unlike the pages beside it: a wide chart over short p.text() in a row, words left and chart right, two charts side by side"))
     return remarks
 
 

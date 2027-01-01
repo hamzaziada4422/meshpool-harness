@@ -53,7 +53,11 @@ def test_help_answers_for_each_part(cls):
         assert len(inspect.getdoc(getattr(cls, name)) or "") > 25, name
 
 
-def test_the_guide_shows_each_exhibit_over_the_whole_page():
-    """1 Jan 2027: a weak writer copies the examples. Each of them stood in a part of the page with something beside it, so each page had a panel."""
-    for name in ("reasons", "bars", "line", "bridge", "scatter", "table", "compare", "case", "plan"):
-        assert set(re.findall(rf"\bp\.{name}\(([^,]+),", GUIDE)) == {"p.body"}, name
+def test_the_guide_asks_for_the_exhibit_and_for_why():
+    """One exhibit over the whole page, with its reason in the title only, was the usual page of the guide. Thirty pairs of decks were compared blind, and that
+    rule was named in most of those it lost: the page showed, and did not say why. A weak writer copies the examples, so a chart in them has words beside it."""
+    assert "says why and what follows" in GUIDE
+    assert not re.search(r"usual page|one page in four|opens five pages|over all of p\.body|take one thing away", GUIDE, re.I)
+    for name in ("bars", "line", "bridge", "scatter", "compare"):
+        assert set(re.findall(rf"\bp\.{name}\(([^,]+),", GUIDE)) == {"a"}, name
+    assert {"b", "low"} & set(re.findall(r"\bp\.(?:bullets|text|panel)\(([^,]+),", GUIDE))

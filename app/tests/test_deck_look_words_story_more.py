@@ -452,27 +452,16 @@ def test_a_deck_of_one_page_raises_nothing(tmp_path):
     assert save(d, tmp_path / "x.pptx") == ([], [])
 
 
-@pytest.mark.parametrize("first,n,told", [("line", 5, 1), ("table", 7, 1), ("line", 4, 0), ("line and words", 5, 0), ("reasons", 5, 0), ("numbers", 5, 0), ("compare", 5, 0), ("steps", 5, 0)])
-def test_a_deck_that_begins_with_an_exhibit_alone_is_told_what_comes_first(tmp_path, first, n, told):
+@pytest.mark.parametrize("first,n", [("line", 5), ("table", 7)])
+def test_a_deck_may_begin_with_its_exhibit(tmp_path, first, n):
+    """It was told to put a page of reasons before it. That opening earned nothing in the blind comparison, so save() doesn't ask for it."""
     d = Deck()
     p = _page(d, "Leeds has lost more in each of the last four years")
-    if first == "reasons":
-        p.reasons(p.body, *TWO)
-    elif first == "numbers":
-        p.numbers(p.body.rows(1, 3)[0], ("EUR 9.1m", "lost in 2026", "accounts"), ("6", "years of losses", "2021 to 2026"))
-        p.line(p.body.rows(1, 3)[1], YEARS, {"Loss": [2.1, 3.4, 5.2, 9.1]}, title="Loss of Leeds, EUR m")
-    elif first == "compare":
-        p.compare(p.body, ["Close", "Keep"], [("Cost, EUR m", "1.1", "4.0"), ("Drivers", "move", "stay")], pick="Close")
-    elif first == "steps":
-        p.steps(p.body, ("12 May", "Tell the staff", "Head of staff"), ("1 June", "Move the stock", "COO"))
-    elif first == "table":
+    if first == "table":
         p.table(p.body, [["Site", "Result, EUR m"], ["Leeds", "-9.1"], ["Hull", "3.0"]], title="Result by site")
     else:
-        a, b = p.body.cols(3, 2)
-        p.line(a if "words" in first else p.body, YEARS, {"Loss": [2.1, 3.4, 5.2, 9.1]}, title="Loss of Leeds, EUR m")
-        if "words" in first:
-            p.panel(b, "Close Leeds in June", head="What we advise")
+        p.line(p.body, YEARS, {"Loss": [2.1, 3.4, 5.2, 9.1]}, title="Loss of Leeds, EUR m")
     for i in range(n - 1):
         _proof(d, f"Reason {i + 1} shows that Leeds has no future")
     remarks = save(d, tmp_path / "x.pptx")[1]
-    assert sum("begins with a single exhibit" in r for r in remarks) == told, remarks
+    assert not any("begins with" in r or "reasons()" in r for r in remarks), remarks
