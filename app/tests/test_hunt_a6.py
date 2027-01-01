@@ -345,3 +345,15 @@ def test_the_page_says_that_nothing_was_saved_in_both_languages(page):  # noqa: 
         {type: 'steps_failed', n: 1, unsaved: true, text: 'Nothing was saved', why: 'The folder is read-only.'}]) applyEv({...e, i: i++});
         return {warn: document.querySelector('.stepwarn').textContent, all: document.querySelectorAll('[data-allbad]').length, ar: MP_STRINGS.ar?.['chat.nothing_saved']}; }""")
     assert got["warn"] == "Nothing was savedThe folder is read-only." and got["all"] == 0, got
+
+
+def test_adding_a_folder_nothing_can_be_saved_in_says_so(page, tmp_path, monkeypatch):  # noqa: F811
+    from meshpool_harness.ui import server
+    assert server._as_project({}, str(tmp_path)) == {}
+    monkeypatch.setattr(server.os, "access", lambda p, how: False)
+    note = server._as_project({}, str(tmp_path))["note"]
+    assert note.startswith(f"meshpool can't save files in {tmp_path}: it is read-only.")
+    shown = note.replace(str(tmp_path), "/srv/Shared")         # the page shortens a temporary path
+    page.route("**/api/projects", lambda r: r.fulfill(json={"projects": [], "picked": "/r", "note": shown}))
+    page.evaluate("() => pickProject()")
+    assert shown in page.evaluate("() => $('#toasts').textContent")

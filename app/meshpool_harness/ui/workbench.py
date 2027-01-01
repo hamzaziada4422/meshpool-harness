@@ -475,6 +475,11 @@ def find_same(r: Path, name: str, data: bytes, limit: int = 20000) -> str | None
     return None
 
 
+def cant_save(folder) -> str:
+    return say("read.attach_folder", f"meshpool can't save files in {folder}: it is read-only. Choose another folder or change its "
+               "permissions.", path=folder)
+
+
 def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
     """The saving itself, for a folder that is already known to be the chat's own (no check_root). reuse: a file with
     the same name and contents already in the folder is used where it is ({"path", "reused": True})."""
@@ -503,8 +508,7 @@ def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
             made = p
             f.write(data)
     except PermissionError:
-        raise ValueError(say("read.attach_folder", f"meshpool can't save files in {r}: it is read-only. Choose another folder or change its "
-                             "permissions.", path=r))
+        raise ValueError(cant_save(r))
     except OSError as e:
         if made:                                 # half a file on a full disk: no use, and it holds the last space
             with contextlib.suppress(OSError):
