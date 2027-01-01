@@ -41,3 +41,14 @@ def test_two_lines_and_a_later_step_count_from_the_sheet_as_it_was_read():
     book(M=PL)
     msg, _, f, v = edit(row(4, "Grants", 10), row(7), {"op": "set_cell", "sheet": "M", "cell": "B7", "value": 81})
     assert [f["M", f"A{r}"] for r in (5, 9)] == ["Grants", "Airport"] and f["M", "B8"] == 81 and v["M", "B11"] == 1010 - 311, msg
+
+
+def test_on_a_sheet_that_these_steps_fill_it_is_said_too():
+    book(M=PL)
+    sheet, rows = {"op": "add_sheet", "name": "New"}, [["Item", "Cost"], ["Rent", 5], ["Tea", 2]]
+    lines = [{"op": "add_row", "sheet": "New", "values": r, "after": n} for n, r in enumerate(rows)]
+    msg, _, f, _ = edit(sheet, *lines)
+    assert f["New", "A3"] == "Tea" and "not right after" not in words(msg), msg
+    book(M=PL)
+    msg, _, f, _ = edit(sheet, *lines, {"op": "add_row", "sheet": "New", "values": ["Milk", 1], "after": 1})
+    assert f["New", "A4"] == "Milk" and "not right after row 1" in words(msg), msg

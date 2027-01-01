@@ -63,8 +63,9 @@ class Rows:
         probe = next((ws._cells[k] for k in [max(ws._cells, default=None)] if k), None)
         was = probe.row if probe is not None else 0
         after, values = step.get("after"), XE.trimmed(step.get("values"))
-        after = self.places.view(ws).row(after) if isinstance(after, int) and after > 0 and values and any(ws is w for w in self.held) else 0
-        area = XE.list_with(ws, values, after) if after else None
+        after, held = after if isinstance(after, int) and after > 0 and values else 0, any(ws is w for w in self.held)
+        after = self.places.view(ws).row(after) if after and held else after
+        area = XE.list_with(ws, values, after) if after and held else None
         text, at, within = self._add(wb, ws, step, area)
         if at and after and at != after + 1:
             text += f"; not right after row {after}: " + ("a new line goes to the end of that list" if area else "that row is no line of a list this one fits in") + (
