@@ -1016,7 +1016,7 @@ class GuardsMixin:
 
     def _claims_pre(self, asked: str) -> str:
         """Before the turn: a number the user states that differs by more than 0.5 percent from their own file gets a
-        hidden note (use the file's figure, say so in one line); a push-back with no new evidence gets a note not to
+        hidden note (name both in one line and ask); a push-back with no new evidence gets a note not to
         flip a sourced figure. Cheap: files are read only when the message names a metric with a number."""
         self._conflicts = []
         if re.search(r"(?i)\b(deck|slides?|workbook|spreadsheet|excel|model|balance sheet|income statement|valuation|dcf|lbo|"

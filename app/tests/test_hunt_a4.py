@@ -30,6 +30,7 @@ MEMO = "# Board memo.docx\n\nNet debt falls from EUR 9.2m at the end of 2025, an
 BOOK = "# Model.xlsx\n| Line | 2025 | 2026 |\n|---|---|---|\n| Free cash flow | 2922 | 3412.3 [=SUM(C2:C9)] |\n"
 OWN = [("Board deck.pptx", DECK), ("Board memo.docx", MEMO), ("Model.xlsx", BOOK)]
 REPORT = [("report.txt", "## Page 38\nEBITDA was $124m in 2025, up from $110m.")]
+TEXT = [("accounts.txt", "Revenue was $5.2m in 2025.\nStaff costs were $3.1m.")]
 TABLE = [("accounts.csv", "| Item | Amount |\n|---|---|\n| Revenue | $5.2m |\n| Cost of revenue | $3.1m |")]
 
 
@@ -53,11 +54,36 @@ def test_item_year_unit_and_source_have_to_be_certain(asked, sources):
     assert H.conflicts(asked, sources) == []
 
 
+@pytest.mark.parametrize("asked", [
+    "Find me 20 companies like ours to buy:\n- Country: Egypt\n- Revenue: $50m\n- Staff: 200", "Write a goal page for 2030.\nRevenue: $50m.\nStaff: 400.",
+    "Write a page on our new customer Larkfield.\nRevenue: $5.9m.\nStaff: 400.", "The buyer's offer: revenue of $5.9m. Write the memo",
+    "Target for 2030: revenue of $5.9m.", "Revenue is $5.9m at Larkfield's branch.", "Write about Larkfield. Revenue was $5.9m.", "- our revenue: $5.9m",
+    "Our revenue was $50m in 2025."])
+@pytest.mark.parametrize("sources", [TEXT, TABLE], ids=["text", "table"])
+def test_a_list_line_or_a_figure_after_a_colon_is_not_about_their_own_company(asked, sources):
+    """"You said revenue $50m; accounts.csv says $5.2m", and the model was told to search for companies with $5.2m."""
+    assert H.conflicts(asked, sources) == []
+
+
+@pytest.mark.parametrize("asked, sources", [
+    ("Our revenue was $5.4m", [("Q1 update.docx", "# Q1 update.docx\n## First quarter 2026\n\nRevenue: $1.3m.\n")]),
+    ("Our revenue was $1.4m in 2026", [("Q1 update.docx", "# Q1 update.docx\n## First quarter\n\nRevenue was $1.3m in 2026.\n")]),
+    ("Our EBITDA was $142m.", [("Annual report 2024.pdf", "## Page 1\nAnnual report 2024\n## Page 4\nEBITDA was $124m.\n")]),
+    ("Our revenue is $15.4m", [("Rival.docx", "# Rival.docx\nLarkfield Ltd, a competitor\n\nRevenue: $50m in 2025.\n")]),
+    ("Our revenue is $5.4m", [("case.xlsx", "## Sheet Downside\n| Revenue | $5.2m |\n")]), ("Our revenue was $5.4m", TABLE),
+    ("Our EBITDA was $142m", [("notes.txt", "EBITDA was $124m.")])],
+    ids=["a quarter in the heading", "the same, with the year", "the year in the title", "another company", "a case", "a table without a year", "no year at all"])
+def test_what_stands_above_the_figure_or_an_unknown_year_keeps_it_quiet(asked, sources):
+    assert H.conflicts(asked, sources) == []
+
+
 @pytest.mark.parametrize("asked, sources, file_says", [
-    ("Our EBITDA was $142m in 2025, put it on the slide.", REPORT, "$124m"), ("Revenue is $5.4 million", TABLE, "$5.2m"),
-    ("Make a memo: revenue of $5.4m", TABLE, "$5.2m")])
+    ("Our EBITDA was $142m in 2025, put it on the slide.", REPORT, "$124m"), ("Our revenue is $5.4m", TEXT, "$5.2m"),
+    ("Make a memo. Our revenue was $5.4m in 2025.", [("accounts.txt", "# accounts.txt\nRevenue: $5.2m in 2025.")], "$5.2m")])
 def test_a_certain_conflict_is_still_told(asked, sources, file_says):
-    assert [c["sourced"] for c in H.conflicts(asked, sources)] == [file_says]
+    cs = H.conflicts(asked, sources)
+    assert [c["sourced"] for c in cs] == [file_says]
+    assert "ask which one is right" in H.pre_note(cs) and "Use the figure" not in H.pre_note(cs)
 
 
 def _report(tmp_path):

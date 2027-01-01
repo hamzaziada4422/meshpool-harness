@@ -701,31 +701,31 @@ _PUSHBACK = re.compile(r"(?i)\b(are you sure|you(?:'re| are) wrong|that(?:'s| is
                        r"i (?:think|believe) it(?:'s| is)|double[- ]check|really\?|no[,.] it(?:'s| is))\b")
 
 
-# The one form in which a name and its figure are certain to belong together, for the person's sentence as for a file's: the sentence
-# begins with the name, and nothing stands between the two that could make it another item. The rest is not understood, and says nothing.
+# The one form in which a name and its figure are certain to belong together: the sentence begins with the name, and nothing stands
+# between the two that could make it another item. The person's sentence has to say besides that it is about them ("our revenue was"): a
+# line of a list, or a figure after a colon, can be a wish, a goal or another company's. The rest is not understood, and says nothing.
 _SENTENCE = re.compile(r"[^\n]+?(?:[.!?](?=\s)|(?=\n)|\Z)")
-_START = r"(?i)(?:^|[:;]\s)[\s>*\u2022-]*(?:no, )?(?:i told you (?:that )?)?(?:our |the )?"
-_IS = r"\*{0,2}(?::| was| is| of| =)\*{0,2}\s?"
+_START, _IS = r"(?i)^[\s>*\u2022-]*(?:our |the )?", r"\*{0,2}(?::| was| is| of| =)\*{0,2}\s?"
+_OURS, _WAS = r"(?i)^\s*(?:no, )?(?:i told you (?:that )?(?:our )?|our )", r" (?:was|is) "
 _YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 _END = re.compile(r"\*{0,2}(?: in (?:FY ?)?(?:19|20)\d\d)?\s*(?:$|[.,;!)])")
+_PAGE_MARK = re.compile(r"(?mi)^#+ (?:Page \d+|[^\n]*\.\w{2,4})\s*$")
 
 
-def _stated(text: str, metric: str) -> tuple[list, bool]:
+def _stated(text: str, metric: str, start: str = _START, joins: str = _IS) -> tuple[list, bool]:
     """([(figure, the years its sentence names, where it stands)], whether each mention of the metric in the text is one of them).
-    A table row counts when it holds the name and one figure: which of several columns is meant can't be told."""
+    Not a row of a table: for which year and case it holds stands in other cells."""
     out, sure, name = [], True, rf"(?<![\w/&-]){re.escape(metric)}(?![\w/&-])"
     for m in _SENTENCE.finditer(text or ""):
-        line, rest = m.group(), None
-        if line.lstrip().startswith("|"):
-            cells = [c.strip(" *") for c in line.split("|") if c.strip(" *")]
-            if metric not in (c.lower() for c in cells):
-                continue                                             # "EBITDA margin", "Cost of revenue": another item
-            rest = cells[1] if len(cells) == 2 else None
-        elif not re.search(name, line, re.I):
+        line, rest = m.group(), ""
+        if line.lstrip().startswith("|"):                            # "EBITDA margin", "Cost of revenue": another item
+            sure = sure and metric not in (c.strip(" *").lower() for c in line.split("|"))
             continue
-        elif (at := re.search(_START + name + _IS, line)) and not line.rstrip().endswith("?"):
+        if not re.search(name, line, re.I):
+            continue
+        if (at := re.search(start + name + joins, line)) and not line.rstrip().endswith("?"):
             rest = line[at.end():]
-        n = next(iter(_numbers(rest or "")), None)
+        n = next(iter(_numbers(rest)), None)
         # an amount with its currency or its scale in words: 5.2 alone may be in thousands or millions
         if n and rest.startswith(n.raw) and _END.match(rest[len(n.raw):]) and n.unit not in ("%", "pp", "bps", "x") and (n.unit or n.scale != 1.0):
             out.append((n, set(_YEAR.findall(line)), m.start()))
@@ -734,8 +734,12 @@ def _stated(text: str, metric: str) -> tuple[list, bool]:
     return out, sure
 
 
+def _said(asked: str, metric: str) -> list:
+    return _stated(asked, metric, _OURS, _WAS)[0]
+
+
 def states_a_figure(asked: str) -> bool:
-    return any(_stated(asked, m)[0] for m in _METRICS)
+    return any(_said(asked, m) for m in _METRICS)
 
 
 def _stands_in(n, text: str, tol: float) -> bool:
@@ -747,14 +751,15 @@ def _stands_in(n, text: str, tol: float) -> bool:
 
 def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005, others=()) -> list[dict]:
     """[{metric, said, sourced, file, page}] where the person states a figure and their files state another one for the same item, year
-    and unit. Only when all of that is certain: every mention of the item in the files is understood and gives the same figure, and no
-    file (`others`: more of them, which acquit and never accuse) holds the person's figure at all."""
+    and unit. Only when all of that is certain: every mention of the item in the files is understood, names its year and gives the same
+    figure, nothing stands above it that could say it is for a part of the year, another company or a case ("First quarter", "Larkfield
+    Ltd, a competitor", "Downside"), and no file (`others`: more of them, which acquit and never accuse) holds the person's figure at all."""
     out: list[dict] = []
     asked = str(asked or "")
     if _OVERRIDE.search(asked):
         return out
     for metric in _METRICS:
-        said = _stated(asked, metric)[0]
+        said = _said(asked, metric)
         found = [(name, text, *_stated(text, metric)) for name, text in sources] if said else []
         have = [(name, text, *h) for name, text, hs, _ in found for h in hs]
         if len(said) != 1 or not have or not all(sure for *_, sure in found):
@@ -762,9 +767,10 @@ def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005, ot
         (s, years, _), (name, text, h, _, at) = said[0], have[0]
         if any((x.value, x.unit, x.scale) != (h.value, h.unit, h.scale) for _, _, x, _, _ in have) or (h.unit, h.scale) != (s.unit, s.scale):
             continue
-        dated = set().union(*(y for *_, y, _ in have))
-        if len(years | dated) > 1 or (years and any(y != years for *_, y, _ in have)):
+        if any(len(y) != 1 or y != have[0][3] or _PAGE_MARK.sub("", t[:at_]).strip() for _, t, _, y, at_ in have) or years - have[0][3]:
             continue
+        if abs(s.value - h.value) >= 5 * abs(h.value):
+            continue                                                 # too far apart to be the same item, whatever it is called
         if _stands_in(h, asked, tol) or any(_stands_in(s, t, tol) for _, t in [*sources, *others]):
             continue                                                 # they know what the file says, or one of the files says what they say
         page = re.findall(r"(?m)^#+ Page (\d+)", text[:at])
@@ -773,14 +779,13 @@ def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005, ot
 
 
 def pre_note(cs: list[dict]) -> str:
-    """The hidden line added to the request: use the sourced figure, tell the user in one line."""
+    """The hidden line added to the request: name both figures. Not "use the file's": whose file it is, its name alone may say."""
     if not cs:
         return ""
     bits = "; ".join(f"the user said {c['metric']} {c['said']}, but {c['file']} says {c['sourced']}"
                      + (f" on page {c['page']}" if c['page'] else "") for c in cs)
-    return ("\n\n\u200b[meshpool] A figure the user gave does not match their own file: " + bits + ". Use the figure from the "
-            "file in the work, and say so in one plain line in your reply naming both. Change it only if the user, "
-            "told this, says to use theirs.")
+    return ("\n\n\u200b[meshpool] A figure the user gave does not match their own file: " + bits + ". Name both in one plain line in "
+            "your reply and ask which one is right. Do not put the file's figure in place of theirs unless they say so.")
 
 
 def conflict_line(cs: list[dict], final: str = "") -> str:
