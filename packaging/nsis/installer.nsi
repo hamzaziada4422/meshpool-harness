@@ -63,10 +63,19 @@ Function MpRename
     Pop $2
 FunctionEnd
 
+; <name>.old can also be left over from an update that was cut off while it cleaned up. It is removed before anything is
+; moved. Where the folder itself is missing, <name>.old is the only copy there is: it stays, and is put back when a swap fails.
+!macro MP_CLEAR_OLD N
+  ${If} ${FileExists} "$INSTDIR\${N}\*.*"
+    RMDir /r "$INSTDIR\${N}.old"
+    ${If} ${FileExists} "$INSTDIR\${N}.old\*.*"
+      StrCpy $R9 "1"
+    ${EndIf}
+  ${EndIf}
+!macroend
 ; once one swap failed, the rest are not tried (each would wait out its retries); swap_failed puts back what moved
 !macro MP_SWAP N
   ${If} $R9 != "1"
-    RMDir /r "$INSTDIR\${N}.old"
     ${If} ${FileExists} "$INSTDIR\${N}\*.*"
       StrCpy $0 "$INSTDIR\${N}"
       StrCpy $1 "$INSTDIR\${N}.old"
@@ -88,10 +97,33 @@ FunctionEnd
 !macro MP_DROP_OLD N
   RMDir /r "$INSTDIR\${N}.old"
 !macroend
+; <name>.old is the version that was there when the folder is missing, or when its new one has left the staging folder after
+; the moving began ("moving" stands there from then on; before that a folder can be missing because it is not unpacked yet).
+; In every other case <name>.old is an older leftover.
 !macro MP_ROLLBACK N
-  IfFileExists "$INSTDIR\${N}.old\*.*" 0 +3
-    RMDir /r "$INSTDIR\${N}"
-    Rename "$INSTDIR\${N}.old" "$INSTDIR\${N}"
+  StrCpy $0 "0"
+  ${If} ${FileExists} "$INSTDIR\${N}.old\*.*"
+    ${IfNot} ${FileExists} "$INSTDIR\${N}\*.*"
+      StrCpy $0 "1"
+    ${ElseIf} ${FileExists} "$INSTDIR.new\moving"
+    ${AndIfNot} ${FileExists} "$INSTDIR.new\${N}\*.*"
+      StrCpy $0 "1"
+    ${EndIf}
+  ${EndIf}
+  ${If} $0 == "1"
+    ; moved away whole, not deleted in place: a file that is open would leave half a folder in the way
+    ${If} ${FileExists} "$INSTDIR\${N}\*.*"
+      StrCpy $0 "$INSTDIR\${N}"
+      StrCpy $1 "$INSTDIR.new\${N}"
+      Call MpRename
+    ${EndIf}
+    StrCpy $0 "$INSTDIR\${N}.old"
+    StrCpy $1 "$INSTDIR\${N}"
+    Call MpRename
+    ${If} ${Errors}
+      StrCpy $R8 "1"
+    ${EndIf}
+  ${EndIf}
 !macroend
 
 Section "meshpool" SecMain
@@ -108,6 +140,26 @@ Section "meshpool" SecMain
   ; Stage the new program files beside the install folder first, then swap folder by folder (the old one is kept as
   ; <name>.old until every swap worked, and put back if one fails). A failure halfway (power loss, a locked file, a full
   ; disk) therefore leaves a working install instead of a half-deleted one. The user's settings live in %APPDATA%\Meshpool.
+  StrCpy $R9 "0"     ; 1: this update cannot go on
+  StrCpy $R8 "0"     ; 1: a folder could not be put back
+  ; Put back first what an update that was cut off had moved aside, so that this one starts from a whole version and
+  ; leaves one when it fails too.
+  !insertmacro MP_ROLLBACK app
+  !insertmacro MP_ROLLBACK runtime
+  !insertmacro MP_ROLLBACK git
+  !insertmacro MP_ROLLBACK node
+  !insertmacro MP_ROLLBACK harness-docs
+  !insertmacro MP_ROLLBACK bin
+  !insertmacro MP_ROLLBACK uv
+  StrCmp $R8 "1" nothing_moved
+  !insertmacro MP_CLEAR_OLD app
+  !insertmacro MP_CLEAR_OLD runtime
+  !insertmacro MP_CLEAR_OLD git
+  !insertmacro MP_CLEAR_OLD node
+  !insertmacro MP_CLEAR_OLD harness-docs
+  !insertmacro MP_CLEAR_OLD bin
+  !insertmacro MP_CLEAR_OLD uv
+  StrCmp $R9 "1" nothing_moved
   RMDir /r "$INSTDIR.new"
   SetOutPath "$INSTDIR.new"
   !if /FileExists "7zr.exe"
@@ -130,7 +182,12 @@ Section "meshpool" SecMain
     File /r "Meshpool\*.*"
   !endif
   SetOutPath "$INSTDIR"
-  StrCpy $R9 "0"
+  ClearErrors
+  FileOpen $0 "$INSTDIR.new\moving" w
+  ${If} ${Errors}
+    Goto nothing_moved
+  ${EndIf}
+  FileClose $0
   !insertmacro MP_SWAP app
   !insertmacro MP_SWAP runtime
   !insertmacro MP_SWAP git
@@ -148,7 +205,13 @@ Section "meshpool" SecMain
   Rename "$INSTDIR.new\Meshpool.ico" "$INSTDIR\Meshpool.ico"
   IfFileExists "$INSTDIR.new\LICENSE.txt" 0 +2
     Rename "$INSTDIR.new\LICENSE.txt" "$INSTDIR\LICENSE.txt"
+  ; All is in place. Without the mark a <name>.old is a leftover and can go; while the mark cannot be taken away (a virus
+  ; scanner has it open), the next install would put each <name>.old back, so they stay whole until then.
+  StrCpy $0 "$INSTDIR.new\moving"
+  StrCpy $1 "$INSTDIR.new\moved"
+  Call MpRename
   RMDir /r "$INSTDIR.new"
+  IfFileExists "$INSTDIR.new\moving" swap_done
   !insertmacro MP_DROP_OLD app
   !insertmacro MP_DROP_OLD runtime
   !insertmacro MP_DROP_OLD git
@@ -165,6 +228,11 @@ Section "meshpool" SecMain
     !insertmacro MP_ROLLBACK harness-docs
     !insertmacro MP_ROLLBACK bin
     !insertmacro MP_ROLLBACK uv
+  nothing_moved:
+    ${If} $R8 == "1"            ; the staging folder stays: the next try sees from it what has to be put back
+      MessageBox MB_OK|MB_ICONSTOP "meshpool could not be updated, and a part of the previous version could not be put back: a file in $INSTDIR is in use. Restart the computer and run this installer again." /SD IDOK
+      Abort
+    ${EndIf}
     RMDir /r "$INSTDIR.new"
     MessageBox MB_OK|MB_ICONSTOP "meshpool could not be updated: a file in $INSTDIR is in use or the disk is full. The previous version was kept." /SD IDOK
     Abort

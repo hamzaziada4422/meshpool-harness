@@ -171,6 +171,97 @@ jobs:
           done
           [ $fail = 0 ] && echo "v1 and v2 installed every file"
           exit $fail
+      - name: An update that fails halfway leaves the version that was there
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set +e; set -uo pipefail          # the failing installs are meant to fail
+          T="$PWD/installer-test-work"; I="$PWD/inst-v1"; fail=0
+          ALL="app runtime git node harness-docs bin uv"
+          say() { echo "  $1"; fail=1; }
+          install() { MSYS2_ARG_CONV_EXCL="*" "$T/v1.exe" /S "/D=$(cygpath -w "$I")"; }
+          hold() {        # hold FILE [ReadWrite]: another program has it open until let_go; with ReadWrite others can write to it, but not remove it
+            rm -f "$T/held" "$T/go"
+            MP_FILE="$(cygpath -w "$1")" MP_HELD="$(cygpath -w "$T/held")" MP_GO="$(cygpath -w "$T/go")" MP_SHARE="${2-None}" powershell -NoProfile -Command \
+              '$f = [IO.File]::Open($env:MP_FILE, "Open", "Read", $env:MP_SHARE); Set-Content $env:MP_HELD 1; while (-not (Test-Path $env:MP_GO)) { Start-Sleep -Milliseconds 200 }; $f.Close()' &
+            for i in $(seq 1 100); do [ -e "$T/held" ] && return 0; sleep 0.2; done
+            echo "the file could not be held open"; exit 1
+          }
+          let_go() { touch "$T/go"; wait; }
+          mark() { for d in $ALL; do rm -rf "$I/$d.old"; echo mine > "$I/$d/mine.txt"; done; }
+          leftover() { mkdir -p "$I/$1.old"; echo half > "$I/$1.old/half.txt"; }     # what an update that was cut off left behind
+          move() { mv "$1" "$2" || say "could not prepare the case: $1"; }
+          cut_off() {     # the power went after app and runtime were replaced: what the installer leaves then
+            for d in app runtime; do move "$I/$d" "$I/$d.old"; mkdir "$I/$d"; echo half > "$I/$d/half.txt"; done
+            for d in git node harness-docs bin uv; do mkdir -p "$I.new/$d"; echo new > "$I.new/$d/new.txt"; done
+            echo > "$I.new/moving"
+          }
+          kept() {      # name [folder whose locked leftover may stay]
+            for d in $ALL; do
+              [ -e "$I/$d/mine.txt" ] || say "$1: $d of the version that was there is gone"
+              [ ! -e "$I/$d/half.txt" ] || say "$1: $d holds the leftover of an earlier update"
+              [ "$d" = "${2-}" ] || [ ! -e "$I/$d.old" ] || say "$1: $d.old was left"
+            done
+            "$I/runtime/python.exe" > /dev/null || say "$1: the program in runtime does not run"
+            [ ! -e "$I.new" ] || say "$1: the staging folder was left"
+          }
+          echo "== a file in node is open, and bin has a leftover"
+          mark; leftover bin; hold "$I/node/mine.txt"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          kept "file open"
+          echo "== a leftover of runtime cannot be removed"
+          mark; leftover runtime; hold "$I/runtime.old/half.txt"; before=$(stat -c %y "$I")
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          [ "$(stat -c %y "$I")" = "$before" ] || say "leftover open: a folder was moved all the same"
+          kept "leftover open" runtime
+          echo "== an update was cut off after it moved app aside, and a file in node is open"
+          mark; move "$I/app" "$I/app.old"; hold "$I/node/mine.txt"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          kept "cut off"
+          echo "== the power went between two folders, and an older leftover of bin cannot be removed"
+          mark; cut_off; leftover bin; rm -rf "$I/runtime"; mkdir "$I.new/runtime"
+          hold "$I/bin.old/half.txt"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          kept "power cut" bin
+          echo "== the power went while the files were unpacked, runtime has an older leftover, and a file in node is open"
+          mark; leftover runtime; mkdir -p "$I.new/app"; hold "$I/node/mine.txt"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          kept "cut off while unpacking"
+          echo "== the power went after runtime was replaced, and at the first try the new runtime is in use"
+          mark; cut_off; hold "$I/runtime/half.txt"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          [ -e "$I/runtime.old/mine.txt" ] || say "first try: runtime of the version that was there is gone"
+          hold "$I/node/mine.txt"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          kept "second try"
+          echo "== the mark of a good update cannot be removed, and the next try fails"
+          mark; mkdir "$I.new"; echo > "$I.new/moving"; hold "$I.new/moving" ReadWrite
+          install; rc=$?; let_go
+          [ $rc = 0 ] || say "exit code $rc, not 0"
+          for d in $ALL; do [ -e "$I/$d.old/mine.txt" ] || say "mark in use: $d.old was removed while the mark says that it is needed"; done
+          hold "$I.new/moving"
+          install; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          rm -rf "$I.new"                            # the open mark kept it there
+          kept "mark in use"
+          echo "== nothing is open any more"
+          install; rc=$?
+          [ $rc = 0 ] || say "exit code $rc, not 0"
+          for f in app/f0299.txt runtime/python.exe git/stand-in.txt node/stand-in.txt harness-docs/stand-in.txt bin/stand-in.txt uv/stand-in.txt; do
+            [ -s "$I/$f" ] || say "the new $f is missing"
+          done
+          for d in $ALL; do
+            [ -d "$I/$d" ] && [ ! -e "$I/$d/mine.txt" ] && [ ! -e "$I/$d.old" ] || say "the new $d is not in its place alone"
+          done
+          [ $fail = 0 ] && echo "the version that was there is kept, and the next try installs"
+          exit $fail
 
   mac-probe:
     # Which GitHub-hosted macOS runners this repository is actually given (a job no runner takes is cancelled after

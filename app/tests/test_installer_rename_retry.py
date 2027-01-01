@@ -30,3 +30,38 @@ def test_every_folder_swap_goes_through_the_retrying_rename():
     assert swap.count("Call MpRename") == 2
     assert not re.search(r"^\s*Rename ", swap, re.M)
     assert '${If} $R9 != "1"' in swap.splitlines()[1]          # after one failure the rest are not tried
+
+
+FOLDERS = ("app", "runtime", "git", "node", "harness-docs", "bin", "uv")
+
+
+def test_only_what_this_update_moved_aside_is_put_back():
+    """A <name>.old left by an update that was cut off was taken for the version that was there: the rollback deleted the
+    working folder and put the leftover in its place. Run for real in release.yml, job installer-test."""
+    section = _block('Section "meshpool" SecMain', "SectionEnd")
+    first_swap = section.index("!insertmacro MP_SWAP app\n")
+    for folder in FOLDERS:
+        clear, back = f"!insertmacro MP_CLEAR_OLD {folder}\n", f"!insertmacro MP_ROLLBACK {folder}\n"
+        # an update that was cut off is taken back first, then leftovers go, then the new files are unpacked
+        assert section.index(back) < section.index('StrCmp $R8 "1" nothing_moved') < section.index(clear)
+        assert section.index(clear) < section.index('StrCmp $R9 "1" nothing_moved') < section.index('SetOutPath "$INSTDIR.new"') < first_swap
+        assert section.index("  swap_failed:\n") < section.rindex(back) < section.index("  nothing_moved:\n")
+    # the mark that the moving began is set when everything is unpacked, and nothing moves without it
+    marked = section.index('FileOpen $0 "$INSTDIR.new\\moving" w\n  ${If} ${Errors}\n    Goto nothing_moved\n')
+    assert section.index("unpacked:") < marked < first_swap
+    gone = section.index('  Call MpRename\n  RMDir /r "$INSTDIR.new"\n  IfFileExists "$INSTDIR.new\\moving" swap_done\n')
+    assert section.index("MP_SWAP uv\n") < gone < section.index("MP_DROP_OLD app\n")     # each .old stays as long as the mark
+    assert '${ElseIf} ${FileExists} "$INSTDIR.new\\moving"\n' in _block("!macro MP_ROLLBACK N", "!macroend")
+    assert "RMDir" not in _block("!macro MP_SWAP N", "!macroend")
+    clear = _block("!macro MP_CLEAR_OLD N", "!macroend")       # a <name>.old beside no <name> is the only copy: it stays
+    assert clear.index('${If} ${FileExists} "$INSTDIR\\${N}\\*.*"') < clear.index("RMDir /r")
+
+
+def test_the_way_back_never_deletes_the_folder_and_says_when_it_failed():
+    back = _block("!macro MP_ROLLBACK N", "!macroend")
+    assert "RMDir" not in back and not re.search(r"^\s*Rename ", back, re.M)
+    assert back.count("Call MpRename") == 2
+    assert '    Call MpRename\n    ${If} ${Errors}\n      StrCpy $R8 "1"\n    ${EndIf}\n' in back
+    failed = _block("  nothing_moved:\n", "  swap_done:")
+    assert failed.index('${If} $R8 == "1"') < failed.index("could not be put back") < failed.index("The previous version was kept")
+    assert failed.index("could not be put back") < failed.index('RMDir /r "$INSTDIR.new"')     # the next try needs it
