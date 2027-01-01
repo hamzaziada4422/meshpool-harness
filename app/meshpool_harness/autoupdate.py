@@ -292,6 +292,9 @@ def _load() -> None:
         if migrated:
             _persist()
         st = dict(_ST)
+    r = _read_result() or {}
+    if r.get("rolled_back"):                        # also when the new version, which had opened, already ended the entry
+        _put_back(r.get("sha256"), r.get("message") or "")
     if st["state"] == "installing":
         _resolve_installing(st)
     elif st["state"] == "ready" and not _intact(st):
@@ -310,8 +313,7 @@ def _resolve_installing(st: dict) -> None:
     msg = (r.get("message") or "").strip() or "The update did not finish."
     n = int(st.get("install_failures") or 0) + 1
     if r.get("rolled_back"):
-        # The files that did not start, by their own hash. Kept whatever happens to the entry: see _did_not_start.
-        _note(put_back={"sha256": st.get("sha256"), "error": msg})
+        _put_back(st.get("sha256"), msg)
     if r.get("rolled_back") or not _intact(st):
         _cleanup(st)
         _fail(tag, st.get("latest") or tag.lstrip("v"), st.get("url") or "", msg, sums_fp=st.get("sums_fp"),
@@ -320,11 +322,18 @@ def _resolve_installing(st: dict) -> None:
     _go("ready", install_failures=n, error=msg, attempt=None)
 
 
+def _put_back(sha, why: str) -> None:
+    """Remember files that did not start, by their own hash, so that the old app was put back. It stays whatever happens
+    to the entry or the release: a quit tries files without a window on an empty data folder, so these would pass and
+    stay. Only "Restart to update" installs them, which puts the old app back again when they do not start."""
+    with _LOCK:
+        seen = {k: v for k, v in (_ST.get("put_back") or {}).items() if k != sha}
+        if sha and (_ST.get("put_back") or {}).get(sha) != why:
+            _note(put_back=dict([*seen.items(), (sha, why)][-50:]))
+
+
 def _did_not_start(sha) -> bool:
-    """Whether these files are the ones that did not start once, so that the old app was put back. A quit tries them
-    without a window on an empty data folder, so they would pass and stay: only "Restart to update" installs them, which
-    puts the old app back again when they do not start."""
-    return bool(sha) and sha == (_ST.get("put_back") or {}).get("sha256")
+    return bool(sha) and sha in (_ST.get("put_back") or {})
 
 
 def _read_settings() -> dict:
@@ -761,7 +770,7 @@ def _check_mac_stage(staged: Path) -> None:
 
 def mac_helper_script(pid: int, old_app: str, new_app: str, stage_root: str, backup: str, log: str, result: str,
                       needs_admin: bool, started: str = "", reopen: bool = True, version: str = "",
-                      helper_pid: str = "") -> str:
+                      helper_pid: str = "", sha256: str = "") -> str:
     """The bash script that finishes a Mac update after the app quits. Every value is shell-quoted. Nothing in the
     script is run as root except the few mv/rm commands passed inline to osascript when the app's folder is
     protected, so a script a user process could rewrite never runs with privileges."""
@@ -795,6 +804,7 @@ BAK={q(backup)}
 LOCK={q(lock_file)}
 LOG={q(log)}
 RESULT={q(result)}
+SHA256={q(sha256)}
 STARTED={q(started)}
 # Only a helper that might roll back needs to guard the old copy.
 HELPER_PID={q(helper_pid if reopen else "")}
@@ -821,7 +831,7 @@ finish() {{
   local msg
   msg="$(esc "$2")"
   if [ "${{3:-}}" = rolled_back ]; then
-    printf '{{"ok": %s, "message": "%s", "rolled_back": true}}\\n' "$1" "$msg" > "$RESULT"
+    printf '{{"ok": %s, "message": "%s", "rolled_back": true, "sha256": "%s"}}\\n' "$1" "$msg" "$SHA256" > "$RESULT"
   else
     printf '{{"ok": %s, "message": "%s"}}\\n' "$1" "$msg" > "$RESULT"
   fi
@@ -1209,7 +1219,7 @@ def _pipeline(v: dict, download: bool, manual: bool, ctx: dict) -> None:
         _go("staging")
         st = dict(mode="mac-swap", file=str(dst), sha256=got, **stage_mac(dst, v, mac_bundle(), work))
     if _did_not_start(got):
-        base.update(error=_ST["put_back"].get("error") or "")
+        base.update(error=_ST["put_back"][got])
         st["install_failures"] = 1
     _go("ready", **{**base, "confirmed_at": time.time(), "fail": None, "install_failures": 0, "attempt": None, "stage": None,
                     "sums_fp": ctx.get("sums_fp"), **st})
@@ -1307,7 +1317,10 @@ def tick(force: bool = True, manual: bool = False) -> dict:
         if tag == v["tag"]:
             if _intact(s) and not _mended(s, v):
                 return status()
-            _drop(s)                                            # M10-04: its files are gone, or were mended: download again
+            with _LOCK:
+                if _ST.get("state") != "ready":                 # "Restart to update" was pressed meanwhile
+                    return status()
+                _drop(s)                                        # M10-04: its files are gone, or were mended: download again
         elif U._key(v["tag"]) <= U._key(tag):
             return status()                                     # a ready update newer than the offer: keep it
     if v["kind"] == "dev":
@@ -1392,7 +1405,8 @@ def launch_helper(st: dict, reopen: bool | None = None) -> dict:
             text = mac_helper_script(os.getpid(), str(bundle), str(staged), st["stage_root"],
                                      str(bundle.with_name(bundle.name + ".previous")), str(log), str(result),
                                      bool(st.get("needs_admin")), started=str(started_path()), reopen=reopen,
-                                     version=(st.get("tag") or "").lstrip("v"), helper_pid=str(helper_pid_path()))
+                                     version=(st.get("tag") or "").lstrip("v"), helper_pid=str(helper_pid_path()),
+                                     sha256=st.get("sha256") or "")
         except UpdateError as e:
             return {"ok": False, "error": str(e)}
         script = d / "apply-mac.sh"

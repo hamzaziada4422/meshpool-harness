@@ -293,6 +293,7 @@ def test_helper_rejects_started_mark_from_another_bundle(monkeypatch, tmp_path):
     assert not (apps / "Meshpool.app.previous").exists()
     res = json.loads((AU.udir() / "result.json").read_text(encoding="utf-8"))
     assert res["ok"] is False and res.get("rolled_back") is True
+    assert res["sha256"] == hashlib.sha256(b"dmg bytes").hexdigest()       # which files it was
 
 
 # ------------------------------------------------------------------ keep backup on full disk
@@ -664,6 +665,60 @@ def test_a_version_that_was_put_back_is_known_again_by_its_files(monkeypatch, tm
     _started_again()
     AU.on_quit()
     assert len(launched) == 1 and "the old one was put back" in AU._ST["error"]
+
+
+def test_an_older_version_that_was_put_back_is_not_forgotten_for_a_newer_one(monkeypatch, tmp_path):
+    """The first did not start, the next did not either and was taken off the page: the first is the newest again."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    now = [1_700_000_000.0]
+    monkeypatch.setattr(AU.time, "time", lambda: now[0])
+    first = (state["payload"], state["sha"])
+    assert AU.begin_apply()["ok"]
+    _put_back()
+    state["payload"] = b"the next version"
+    state["sha"] = hashlib.sha256(state["payload"]).hexdigest()
+    state["tags"], state["newest"] = ["v0.2.0", "v0.3.0"], "v0.3.0"
+    AU.tick()
+    assert AU._ST["tag"] == "v0.3.0" and AU.begin_apply()["ok"] and len(launched) == 2
+    _put_back()
+    state["payload"], state["sha"] = first
+    state["tags"], state["newest"] = ["v0.2.0"], "v0.2.0"
+    for _ in range(3):
+        now[0] += AU.BACKOFF_MAX + 1
+        AU.tick()
+    assert AU._ST["state"] == "ready" and AU._ST["tag"] == "v0.2.0"
+    AU.on_quit()
+    assert len(launched) == 2
+
+
+def test_a_version_that_ended_the_entry_before_it_was_put_back_is_known_too(monkeypatch, tmp_path):
+    """The new version opened far enough to note that it is installed, then gave no sign of life."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    with monkeypatch.context() as m:
+        m.setattr(AU.MH, "__version__", "0.2.0")
+        _started_again()
+    assert AU._ST["state"] == "idle"
+    (AU.udir() / "result.json").write_text(json.dumps({"ok": False, "message": "the old one was put back", "rolled_back": True,
+                                                       "sha256": state["sha"]}), encoding="utf-8")
+    _started_again()
+    AU.tick()
+    assert AU._ST["state"] == "ready"
+    AU.on_quit()
+    assert len(launched) == 1 and AU.begin_apply()["ok"] and len(launched) == 2
+
+
+def test_a_press_on_the_button_during_a_check_keeps_the_files(monkeypatch, tmp_path):
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    AU._note(put_back={state["sha"]: "the old one was put back"})
+    staged = Path(AU._ST["staged"])
+
+    def sums(v):                                                       # mended meanwhile, and the button is pressed
+        assert AU.begin_apply()["ok"]
+        return {"Meshpool.dmg": "0" * 64}
+    monkeypatch.setattr(U, "_sums", sums)
+    AU.tick()
+    assert AU._ST["state"] == "installing" and staged.exists() and len(launched) == 1
 
 
 def test_a_mended_release_is_offered_while_the_bad_one_waits(monkeypatch, tmp_path):
