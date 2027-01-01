@@ -105,6 +105,7 @@ class Clock:
     def __init__(self, stopped=lambda: False):
         self.stopped, self.on, self.limit, self.used, self.cut, self._files = stopped, False, False, 0.0, False, []      # _files: what the turn made
         self.first = self.until = 0.0
+        self.found: dict = {}                            # what the workbook rules said of a file, by its bytes, for the next check of this turn that asks
 
     def begin(self, files) -> None:
         """The last answer is there, and these files with it: every document of the turn, as the last checks look at each of them."""

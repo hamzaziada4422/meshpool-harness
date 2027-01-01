@@ -397,3 +397,58 @@ def test_a_cut_check_names_the_word_file_too(tmp_path, monkeypatch):
     finally:
         CK.end(f"{agent.id}:1")
     assert ET._names(["a", "b", "c", "d", "e"]) == "a, b, c and 2 more" and ET._names(["a", "b", "c"]) == "a, b and c" and ET._names(["a"]) == "a"
+
+
+@pytest.fixture()
+def ruled(monkeypatch):
+    """The workbooks that the workbook rules are run on."""
+    from engines.forge import validate_xlsx as V
+    got, real = [], V._opens_cleanly
+    monkeypatch.setattr(V, "_opens_cleanly", lambda path, failures: got.append(Path(path).name) or real(path, failures))
+    return got
+
+
+def test_the_workbook_rules_run_once_on_a_file_that_stays_as_it_is(tmp_path, monkeypatch, ruled):
+    from engines.forge import integrity
+    gates, real = [], integrity.final_gate
+    monkeypatch.setattr(integrity, "final_gate", lambda *a, **k: gates.append(real(*a, **k)) or gates[-1])
+    _turn(_agent(tmp_path, monkeypatch, []))
+    assert ruled == ["stores.xlsx"]                          # the check of the file and the receipt's: 2 before 1 Jan 2027
+    assert len(gates) == 1
+    clock = ET.NOW.set(None)
+    try:
+        assert gates == [real(tmp_path / "Stores" / "stores.xlsx")]      # what the receipt says is what its own look would have said
+    finally:
+        ET.NOW.reset(clock)
+    assert len(ruled) == 2
+
+
+def test_what_the_rules_said_holds_for_the_same_bytes_only_and_never_when_something_was_not_checked(tmp_path, monkeypatch, ruled):
+    from engines.forge import validate_xlsx as V
+    from meshpool_harness import checks
+    p, booked = tmp_path / "stores.xlsx", []
+    _book(p)
+    alone = V.validate(str(p))
+    monkeypatch.setattr(checks, "rules_ran", lambda kind, label, statuses, **k: booked.append(statuses))
+    here = ET.NOW.set(ET.Clock())
+    try:
+        ruled.clear()
+        first = V.validate(str(p))
+        assert first == alone
+        first["failures"].clear()                               # own_layout.leave_out takes findings out
+        assert V.validate(str(p)) == alone and ruled == ["stores.xlsx"]
+        assert len(booked) == 2 and booked[0] == booked[1]          # each look is on record
+        V.validate(str(p), recompute={"checks": [{"cell": "Stores!B2", "expected": 1}]})
+        assert len(ruled) == 2
+        _book(p, rows=20)
+        V.validate(str(p))
+        assert len(ruled) == 3
+        _book(p, rows=21)
+        with monkeypatch.context() as m:
+            def no(*a, **k):
+                raise TimeoutError("it did not finish in time")
+            m.setattr(V, "recalc", no)
+            assert any(f.get("unchecked") for f in V.validate(str(p))["failures"])
+        assert not any(f.get("unchecked") for f in V.validate(str(p))["failures"]) and len(ruled) == 5
+    finally:
+        ET.NOW.reset(here)
