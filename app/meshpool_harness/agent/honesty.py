@@ -14,6 +14,7 @@ Four small, structural safeguards. None of them is a prompt that asks the agent 
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -195,6 +196,36 @@ def _read(path: Path, ext: str, cap: int) -> tuple[str, bool]:
     if ext in ARCHIVE or ext in (".eml", ".msg") and _IN_THE_MAIL.search(text):          # only the list of what is in it is read
         return text, False
     return text, not (_PART_NOT_READ.search(text) or _CUT.search(text))
+
+
+# tables are read to their 200th or 300th row: the whole of one, for a check that says what is not in it
+WHOLE_ROWS, WHOLE_BYTES, WHOLE_FIGURES = 8000, 1_500_000, 24_000          # about 2 seconds for the longest
+
+
+def read_whole(path: Path, cap: int) -> tuple[str, bool]:
+    """read_source, and a list or a workbook of up to WHOLE_ROWS rows in a sheet to its last row. From 300 rows on the figures of an
+    answer were not checked, and an invented price went out like a right one (1 Jan 2027)."""
+    text, whole = read_source(path, cap)
+    ext = path.suffix.lower()
+    if whole or ext not in (".csv", ".tsv", ".xlsx", ".xlsm") or not _CUT.search(text) or "\n[first " not in text:
+        return text, whole
+    try:
+        st = path.stat()
+        if st.st_size > WHOLE_BYTES or any(int(n) > WHOLE_ROWS for n in re.findall(r"(?m)^\[first \d+ of (\d+) rows; ", text)):
+            return text, False
+        every = _all_rows(str(path), st.st_mtime_ns, st.st_size)
+        if len(re.findall(r"\d[\d.,]*", every)) > WHOLE_FIGURES:
+            return text, False
+        text = every
+        return text, not (_PART_NOT_READ.search(text) or _CUT.search(text))
+    except Exception:  # noqa: BLE001 - as far as it was read before
+        return text, False
+
+
+@functools.lru_cache(maxsize=2)
+def _all_rows(path: str, _mtime: int, _size: int) -> str:
+    from meshpool_harness import docread
+    return (docread._csv if path.lower().endswith(("csv", "tsv")) else docread._xlsx)(Path(path), rows=WHOLE_ROWS)
 
 
 def read_text(path: Path, cap: int = 60000) -> str:

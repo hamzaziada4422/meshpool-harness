@@ -226,8 +226,8 @@ def not_there(agent, g: dict, final: str) -> list:
         return []
     texts = [_given(t) if m["role"] == "user" else t for m in agent.messages if m.get("role") in ("user", "tool")
              for t in [str(m.get("content") or "")] if not t.startswith("[meshpool]")]             # what the app sent back names the figure too
-    read = [honesty.read_source(Path(agent.root) / n, 200000) for n in names[:5]]
-    if not all(whole for _, whole in read):                                                # a photo, a scan, a long file: the figure may well stand there
+    read = [honesty.read_whole(Path(agent.root) / n, 200000) for n in names[:5]]
+    if len(names) > 5 or not all(whole for _, whole in read):                                                # a photo, a scan, a long file: the figure may well stand there
         return []
     texts += [text for text, _ in read]
     tables, size = [], 0
@@ -236,12 +236,19 @@ def not_there(agent, g: dict, final: str) -> list:
         size += sum(len(ways[0]) for ways in lines)
         for k in range(max(map(len, lines), default=1)):      # a table of its own for each way to read "1.234" and "580,690"
             tables.append([])
-            for ways in lines:
+            columns, sheet = {}, 0
+            for raw, ways in zip(text.splitlines(), lines):
                 found = ways[min(k, len(ways) - 1)]
+                sheet += raw.startswith("#")
+                if raw.startswith("|"):
+                    for x in found:
+                        columns.setdefault((sheet, raw.count("|", 0, x.at[0])), []).append(x.value)
                 if found:                                     # as written, and in full: "4.2 million" is 4.2 and 4,200,000
                     tables[-1].append([abs(x.value / (x.scale or 1.0)) for x in found])
                     if any(x.scale != 1.0 for x in found):
                         tables[-1].append([abs(x.value) for x in found])
+            tables.append([[abs(sum(c)), abs(sum(c) / len(c))] for c in columns.values() if len(c) > 60])      # shorter: Figures adds them up
+    tables.append([[int(n) - 1.0] for t in texts for n in re.findall(r"\b(\d{2,9}) rows x \d", t)])     # "600 items" in a table of 601 rows
     if not any(tables) or size > 8000:                        # nothing to hold it against, or too much to hold it against while someone waits
         return []
     known = Figures(tables)

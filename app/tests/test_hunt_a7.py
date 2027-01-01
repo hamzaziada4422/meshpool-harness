@@ -121,3 +121,64 @@ def test_two_hundred_files_and_no_record_cost_nothing(chat):
     assert "and 195 more" in chat.note() and time.monotonic() - t < 1.5
     (chat.a.dir / "seen.json").write_text("{broken")
     assert chat.note() == ""
+
+
+# ---------- the figures of a long table ----------------------------------------------------------------------------------------------------------
+def _table(path, prices):
+    rows = [["item", "note", "price"], *(["Oak", f"row\n{i}", v] for i, v in enumerate(prices))]
+    if path.suffix == ".xlsx":
+        import openpyxl
+        wb = openpyxl.Workbook()
+        two = wb.create_sheet("Two")
+        for i, r in enumerate(rows):
+            (wb.active if i < 300 else two).append(r)
+        wb.save(path)
+        return
+    import csv
+    import io
+    out = io.StringIO()
+    german = path.stem == "Preise"
+    csv.writer(out, delimiter=";" if german else ",").writerows([[x if not german or isinstance(x, str) else f"{x:.2f}".replace(".", ",") for x in r] for r in rows])
+    path.write_bytes(("الصنف من المخزن\n" * path.stem.startswith("ar") + out.getvalue()).encode({"ar1256": "cp1256", "ar16": "utf-16"}.get(path.stem, "utf-8")))
+
+
+def _asked(root, name, answer, monkeypatch):
+    import types
+
+    from meshpool_harness.agent import work_rule as WR
+    monkeypatch.setattr(WR, "_off", lambda a: False)
+    monkeypatch.setattr(WR, "_named", lambda a: [name])
+    monkeypatch.setattr(WR, "_calls", lambda a, s: [1])
+    a = types.SimpleNamespace(messages=[{"role": "user", "content": "Prices?"}], root=str(root), ws=types.SimpleNamespace(turn_files=None),
+                              _turn_ask_is_own=lambda g: True)
+    return WR.not_there(a, {}, answer)
+
+
+@pytest.mark.parametrize("name", ["prices.csv", "Preise.csv", "ar1256.csv", "ar16.csv", "prices.xlsx", "prices.tsv"])
+def test_the_figures_of_a_table_of_600_rows_are_checked_to_its_last_row(tmp_path, monkeypatch, name):
+    prices = [round(1000 + (i * 7919 % 6000) + (i % 97) / 100, 2) for i in range(600)]
+    if name.endswith(".tsv"):
+        (tmp_path / name).write_text("item\tprice\n" + "\n".join(f"Oak\t{v}" for v in prices))
+    else:
+        _table(tmp_path / name, prices)
+    say = (lambda v: f"{v:,.2f} €".translate(str.maketrans(",.", ".,"))) if name == "Preise.csv" else (lambda v: f"EUR {v:,.2f}")
+    assert _asked(tmp_path, name, "\n".join(f"- Oak: {say(v)}" for v in prices[-40:]), monkeypatch) == []
+    assert _asked(tmp_path, name, "- Oak: " + say(8123.45), monkeypatch) == [say(8123.45).removesuffix(" €")]
+
+
+def test_all_600_items_is_no_invented_figure(tmp_path, monkeypatch):
+    _table(tmp_path / "prices.csv", [5000 + i for i in range(600)])
+    assert _asked(tmp_path, "prices.csv", "The list has 600 items.", monkeypatch) == []
+
+
+def test_a_table_too_long_to_check_costs_no_time_and_doubts_nothing(tmp_path, monkeypatch):
+    (tmp_path / "prices.csv").write_text("item,price\n" + "\n".join(f"Oak,{i}.5" for i in range(20000)))
+    t = time.monotonic()
+    assert _asked(tmp_path, "prices.csv", "- Oak: EUR 987,654.32", monkeypatch) == [] and time.monotonic() - t < 2
+
+
+def test_the_total_and_the_mean_of_a_long_column_follow_from_it(tmp_path, monkeypatch):
+    prices = [round(1900 + i / 7, 2) for i in range(600)]                # some look like years
+    _table(tmp_path / "prices.csv", prices)
+    said = f"- Total: EUR {sum(prices):,.2f}\n- On average: EUR {sum(prices) / 600:,.2f}"
+    assert _asked(tmp_path, "prices.csv", said, monkeypatch) == []
