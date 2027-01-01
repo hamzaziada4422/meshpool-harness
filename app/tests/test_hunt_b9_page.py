@@ -114,3 +114,28 @@ def test_side_by_side_gives_the_code_the_room(page, patch, digits):  # noqa: F81
     a, code, b, code2 = r["w"]
     assert a == b and a < 25 + 8 * digits and abs(code - code2) < 1 and code > 160 and r["over"] <= 0
     assert r["num"] == 1 and r["cut"] == 0 and page.errors == []
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_the_word_found_in_a_file_can_be_read(page, dark):  # noqa: F811
+    """Found in use 5.1-h9: the current hit was a strong orange patch over its letters, 1.5 to 1."""
+    page.emulate_media(color_scheme="dark" if dark else "light")
+    work = Path(page.app["work"]) / "alpha"
+    (work / "find.py").write_text('def rent(flat):  # the default rent\n    return "def"\n\naaa = 1\n', encoding="utf-8")
+    cid = _code_chat(page, str(work))
+    page.wait_for_function("id => S.cur?.id === id && S.cur.view", arg=cid)
+    page.evaluate("() => openPreview(curRoot(), 'find.py')")
+    page.wait_for_selector("#edTa")
+    page.click("#edFindBtn")
+    page.fill("#edFq", "def")
+    page.wait_for_selector("#edFm mark.cur")
+    got = page.evaluate("""() => { const c = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+        const rgba = v => { c.clearRect(0, 0, 1, 1); c.fillStyle = v; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
+        const lum = a => { const f = a.slice(0, 3).map(x => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
+        return [...document.querySelectorAll('#edFm mark')].map(m => { const s = getComputedStyle(m), ink = rgba(s.color), on = rgba(s.backgroundColor), [x, y] = [lum(ink), lum(on)].sort((p, q) => q - p);
+          return {ratio: (x + .05) / (y + .05), full: ink[3] === 255 && on[3] === 255, on: on.join()}; }); }""")
+    _picture(page, f"find-{'dark' if dark else 'light'}")
+    assert len(got) == 3 and all(m["full"] and m["ratio"] >= 4.5 for m in got)
+    assert got[0]["on"] != got[1]["on"] == got[2]["on"]      # the one the arrows stand on is told apart
+    page.fill("#edFq", "aa")                                 # hits never overlap: the letters of the layer are those of the file
+    assert page.evaluate("document.querySelector('#edFm').textContent === document.querySelector('#edTa').value + '\\n'") and page.errors == []
