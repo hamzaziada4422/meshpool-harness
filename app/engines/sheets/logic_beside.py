@@ -234,6 +234,8 @@ class Beside:
             return z.sheet == x.sheet and (z.r == x.r if down else z.c == x.c)
         inside = all(map(at_home, want)) and len({z.key for z in want}) >= 2
         left = [z for z in want if at_home(z) and z.key not in took and z.num and z.v]
+        if x.tree is not None and took:
+            left = [z for z in left if not self._moved_on(x, z, g["peers"])]
         if x.tree is None and n >= 3 and both_sides and self._line_agrees(x, tree, down):
             return "less"                                          # the lines above and below and the period before it all use this formula
         if x.tree is None:                                         # a subtotal typed in one of two columns

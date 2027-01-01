@@ -285,6 +285,7 @@ function renderSel() {
 }
 function renderBar() {
   const c = cfg();
+  S.barMode = c.mode;                              // what the person sees: a new chat never asks less than this
   $("#app").classList.toggle("planning", !!c.plan);
   const barHTML = `
     <button class="pill icon" id="attBtn" aria-haspopup="menu" data-tip="${T('composer.add_files_turn_on_plan')}" data-kbd="${MOD}U" data-tip-pos="above" aria-label="${T('composer.add_files_turn_on_plan')}">${ICON.plus}</button>

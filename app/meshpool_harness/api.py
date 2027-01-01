@@ -124,7 +124,8 @@ def _run_agent_in(task: str, workdir: str, profile: str, max_steps: int, model: 
         a.lane = "chat" if route.lane == "chat" and PACE.classify(task) == "quick" else \
             (route.lane if route.lane != "chat" else "task")
     from meshpool_harness import checks as CK
-    run, own = CK.current(), f"{a.id}:{int(t_start)}"
+    run = CK.current()
+    own = f"{getattr(a, 'id', '') or 'api'}:{int(t_start)}"        # the record of the checks: no reason to stop a run
     if not run:                                    # started from no chat whose record it would end
         CK.begin(own)
     try:

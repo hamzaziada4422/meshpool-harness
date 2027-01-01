@@ -396,3 +396,133 @@ def test_a_formula_that_could_not_be_worked_out_is_named(tmp_path):
     book(Plan=rows(1, ("Case", 1), ("Growth", "=OFFSET(B2,$B$1,0)", "=OFFSET(C2,$B$1,0)"), ("Base", .03, .04), ("Low", .01, .02), ("Sales", "=100*(1+B2)", "=B5*(1+C2)"))).save(tmp_path / "b.xlsx")
     left = [x["why"] for x in audit.report(str(tmp_path / "b.xlsx"))["not_checked"] if x["what"] == "part of the logic"]
     assert len(left) == 1 and "2 of 4 formulas could not be worked out" in left[0] and left[0].endswith("Plan!B2:C2"), left
+
+
+# ---------------------------------------------------------------- a result that stands under a check line
+TO_LEDGER = '=IF(B2=Ledger!B2,"OK","ERROR")'
+LEDGER = rows(1, (None, "EUR"), ("Cash", 900))
+
+
+@pytest.mark.parametrize("lines", [
+    (("EUR", 2026), ("Cash", 900), ("Loan", 610), (), ("Check: cash against the bank", TO_LEDGER), ("Cash less loan", "=B2-B3")),
+    (("EUR", 2026), ("Cash", 900), ("Loan", 610), (), ("Check: cash against the bank", TO_LEDGER), (), ("Open amount after expected loss", "=B2-B3")),
+    (("EUR", "Total"), ("Cash", 900), ("Loan", 610), (), ("Check", TO_LEDGER), ("Likely to be collected", "=B2-B3")),
+    (("EUR", 2026), ("Cash", 900), ("Costs", 610), ("Checks",), ("Cash against the bank", TO_LEDGER), (), ("Results",), ("Profit after tax", "=B2-B3"))],
+    ids=["right under it", "a blank row between", "the word alone", "a block of checks"])
+def test_a_result_under_a_check_line_is_no_check(lines, tmp_path):
+    assert told(tmp_path, book(Plan=rows(1, *lines), Ledger=LEDGER)) == []
+
+
+def test_a_difference_named_a_check_still_fails(tmp_path):
+    got = told(tmp_path, book(Plan=rows(1, ("EUR", 2026), ("Cash", 900), ("Loan", 610), (), ("Check: cash against the bank", "=B2-Ledger!B2"), ("Cash less loan", "=B2-B3")), Ledger=LEDGER | {"B2": 880}))
+    assert faults(got) == [("check_fails", "Plan!B5")], got
+
+
+# ---------------------------------------------------------------- results typed as references
+VALUATION = rows(1, ("USD m", 2026), ("EBITDA", 120), ("Multiple", 8), ("Enterprise value", "=B2*B3"), ("Debt", -200), ("Equity value", "=B4+B5"), ("Shares", 50), ("Value per share", "=B6/B7"))
+OUT = ("Equity value", "Valuation!$B$6"), ("Value per share", "Valuation!$B$8")
+
+
+@pytest.mark.parametrize("head", [("Result", "Value"), ("Result", "Value (USD m)"), ("Result", "USD m"), ("USD m", 2026), ("USD m", "2026"), ("البند", "القيمة"), ("Résultat", "Valeur")])
+def test_the_results_of_a_cover_typed_as_references_are_linked_again(head, tmp_path):
+    from meshpool_harness.xl_values import link_text_refs
+    wb = book(Cover=rows(1, head, *OUT), Valuation=VALUATION)
+    assert [w for _, w in faults(told(tmp_path, wb))] == ["Cover!B2"]                      # and B3 with it, before the turn links them
+    assert link_text_refs(tmp_path / "b.xlsx") == ["Cover!B2", "Cover!B3"]
+    assert openpyxl.load_workbook(tmp_path / "b.xlsx")["Cover"]["B3"].value == "=Valuation!$B$8"
+
+
+@pytest.mark.parametrize("lines", [(("Output", "Result"), *OUT), (("Output", "Goes to"), *OUT), (("Where each figure stands",), ("Line", 2026), *OUT)], ids=["results", "a list", "a title that says where"])
+@pytest.mark.parametrize("model", [VALUATION, {k: 9 if str(v).startswith("=") else v for k, v in VALUATION.items()}], ids=["formulas", "no formulas"])
+def test_references_that_may_be_a_list_or_results_stay_and_are_asked_about(lines, model, tmp_path):
+    from meshpool_harness.xl_values import link_text_refs
+    wb = book(Cover=rows(1, *lines), Valuation=model)
+    wb.save(tmp_path / "b.xlsx")
+    assert link_text_refs(tmp_path / "b.xlsx") == []
+    got = told(tmp_path, wb)
+    assert [(r, level, fix) for r, _, level, fix in got] == [("text_reference", "question", None)], got
+    asked = office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")
+    assert any("Valuation!$B$6" in str(v) for k, v in asked.items() if k != "fails"), asked
+
+
+@pytest.mark.parametrize("lines, name", [((("Output", "Cell"), *OUT), "Guide"), ((("Output", "Where it stands"), *OUT), "Guide"), ((("Output", "Goes to"), *OUT), "Map")])
+def test_a_list_that_says_it_names_cells_is_not_asked_about(lines, name, tmp_path):
+    assert told(tmp_path, book(**{name: rows(1, *lines)}, Valuation=VALUATION)) == []
+
+
+# ---------------------------------------------------------------- a purchase among the sales of a stock ledger
+def stock(moves, cost="=G{p}", amount=False):
+    w = rows(1, ("Date", "What", "Units", "Amount" if amount else "Cost per unit", "Units after", "Value after", "Average cost"))
+    for k, (day, what, units, price) in enumerate(moves, 2):
+        p = k - 1
+        d = price * units if amount and price else price or (f"=C{k}*G{p}" if amount else cost.format(p=p))
+        v = f"D{k}" if amount else f"C{k}*D{k}"
+        w |= rows(k, (day, what, units, d, f"=C{k}" if k == 2 else f"=E{p}+C{k}", f"={v}" if k == 2 else f"=F{p}+{v}", f"=F{k}/E{k}"))
+    return book(Stock=w)
+
+
+DAYS = [f"2025-{m:02d}-28" for m in range(1, 13)]
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+MANY = [400, 300, -260, 240, -310, -120, 360, -330, -50]
+ONCE = [400, -30, -30, -30, 240, -30, -30, -30, -30]
+
+
+@pytest.mark.parametrize("days", [DAYS, [f"{m} 2025" for m in MONTHS]], ids=["days", "months"])
+@pytest.mark.parametrize("units", [MANY, ONCE], ids=["many purchases", "one purchase"])
+@pytest.mark.parametrize("more", [{}, {"cost": "=F{p}/E{p}"}, {"amount": True}], ids=["the average before", "value over units", "the amount"])
+def test_a_price_paid_in_a_stock_ledger_is_no_fault(days, units, more, tmp_path):
+    got = told(tmp_path, stock([(d, "Bought" if u > 0 else "Sold", u, 7 + k / 10 if u > 0 else None) for k, (d, u) in enumerate(zip(days, units))], **more))
+    assert faults(got) == [] and all(fix is None for *_, fix in got), got
+
+
+@pytest.mark.parametrize("cells, at", [
+    (rows(1, ("Item", "Units", "Price", "Amount"), *[(f"Item {k}", k + 1, 9 + k, f"=B{k}*C{k}") for k in range(2, 11)]), "D6"),
+    (rows(1, ("Entry", "In", "Out", "Balance"), *[(f"Entry {k}", 100 + k, 40 + k, f"=B{k}-C{k}" if k == 2 else f"=D{k - 1}+B{k}-C{k}") for k in range(2, 11)]), "D6"),
+    (rows(1, ("Month", "Opening", "In", "Out", "Closing"), *[(f"{m} 2026", 50 if k == 2 else f"=E{k - 1}", 100 + k, 40 + k, f"=B{k}+C{k}-D{k}") for k, m in enumerate(MONTHS, 2)]), "B6")],
+    ids=["an invoice", "a running balance", "an opening balance"])
+def test_a_figure_typed_over_the_formula_of_its_list_is_still_a_fault(cells, at, tmp_path):
+    got = told(tmp_path, book(List=cells | {at: 5000}))
+    assert ("typed", f"List!{at}") in faults(got), got
+
+
+# ---------------------------------------------------------------- a typed balance sheet without years
+def two_dates(closing=(655, 262, 373, 635), heads=("Opening", "Closing")):
+    return book(Balance=rows(1, ("USD thousand", *heads), *[(n, a, c) for n, a, c in zip(("Total assets", "Total liabilities", "Total equity", "Total liabilities and equity"), (610, 250, 360, 610), closing)]))
+
+
+def test_a_typed_balance_sheet_that_is_off_is_told_without_a_year_over_it(tmp_path):
+    two_dates().save(tmp_path / "b.xlsx")
+    said = [x["message"] for x in office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"]]
+    assert len(said) == 1 and "655" in said[0] and "635" in said[0], said
+
+
+@pytest.mark.parametrize("wb", [two_dates((635, 262, 373, 635)), two_dates((3, 4, 5, 6), ("Amount", "Page")), two_dates((12, 14, 15, 16), ("USD", "Note")), two_dates((112, 114, 115, 116), ("USD", "Page"))],
+                         ids=["it balances", "pages", "notes", "high page numbers"])
+def test_pages_and_notes_beside_a_typed_balance_sheet_need_not_balance(wb, tmp_path):
+    wb.save(tmp_path / "b.xlsx")
+    assert office_finish.check_file(tmp_path, "b.xlsx", request="a workbook")["fails"] == []
+
+
+# ---------------------------------------------------------------- typed totals under a heading in numbers
+def totals(tmp_path, *lines):
+    from engines.review.asked_for import _book_totals
+    book(Plan=rows(1, *lines)).save(tmp_path / "b.xlsx")
+    return [x["message"] for x in _book_totals(tmp_path / "b.xlsx")]
+
+
+NORTH, SOUTH, TOTAL = ("North", 100, 110, 120), ("South", 80, 85, 90), ("Total", 180, 195, 210)
+
+
+@pytest.mark.parametrize("lines", [
+    (("USD", 2026, 2027, 2028), NORTH, SOUTH, TOTAL), (("EUR", 2028, 2027, 2026), NORTH, SOUTH, TOTAL), (("Plan for the board",), (None, 2026, 2027, 2028), NORTH, SOUTH, ("الإجمالي", 180, 195, 210)),
+    (("USD", 2026), NORTH[:2], SOUTH[:2], TOTAL[:2]), ((None, "Actual", "Actual", "Budget"), ("USD", 2026, 2027, 2028), NORTH, SOUTH, TOTAL), (("Month", 1, 2, 3), NORTH, SOUTH, TOTAL),
+    (("EUR", "Note", 2025, 2026), ("North", 4, 100, 110), ("South", 5, 80, 85), ("Total", None, 180, 195)),
+    (("Price", 12), ("Units", 100), ("Total", 1200)), (("EUR", 2026, 2027), ("Staff", 4, 5), ("Cost of one", 100, 110), ("Total", 400, 550)), (("Sales", 100), ("Costs", 80), ("Total", 20))],
+    ids=["years", "the last one first", "a title", "one year", "words over the years", "months", "a column of notes", "price and units", "staff and cost", "what is left"])
+def test_a_right_typed_total_is_not_called_wrong(lines, tmp_path):
+    assert totals(tmp_path, *lines) == []
+
+
+def test_a_wrong_typed_total_under_years_is_told_without_the_year_in_the_sum(tmp_path):
+    said = totals(tmp_path, ("USD", 2026, 2027, 2028), NORTH, SOUTH, ("Total", 180, 205, 210))
+    assert len(said) == 1 and "Plan!C4 is 205" in said[0] and "add up to 195." in said[0]

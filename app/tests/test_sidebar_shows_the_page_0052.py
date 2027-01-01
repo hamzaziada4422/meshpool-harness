@@ -87,6 +87,31 @@ def test_going_from_page_to_page_and_back_moves_the_light(page):
     assert page.errors == [], page.errors
 
 
+@pytest.mark.parametrize("path", ["import-context", "memory/learned"])
+def test_an_answer_for_the_memory_page_does_not_draw_over_the_page_opened_after_it(page, path):
+    held = []
+    _mode(page, "chat")
+    page.route(f"**/api/{path}*", lambda route: held.append(route))
+    try:
+        page.evaluate("t => { MIMP.hist = null; MIMP.loading = false; MEM.tab = t; goPage('memory'); }",
+                      "learned" if path == "memory/learned" else "memory")
+        for _ in range(100):
+            if held:
+                break
+            page.wait_for_timeout(50)
+        assert held
+        page.evaluate("() => goPage('plugins')")
+        page.wait_for_selector(".gh h1")
+        with page.expect_response(f"**/api/{path}*"):
+            held[0].continue_()
+        page.wait_for_function("() => !MIMP.loading")
+        page.wait_for_timeout(200)
+        assert (page.evaluate("S.page"), page.inner_text(".gh h1")) == ("plugins", "Plugins")
+    finally:
+        page.unroute(f"**/api/{path}*")
+        page.evaluate("() => { MEM.tab = 'memory'; }")
+
+
 def test_the_plugins_heading_uses_the_sidebar_word_in_arabic_too():
     src = (UI / "pages.js").read_text(encoding="utf-8")
     assert "<h1>Plugins</h1>" not in src

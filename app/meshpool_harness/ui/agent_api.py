@@ -2817,7 +2817,7 @@ class Session:
                     # Lina, Priya (round 3): "Checked as ...: found nothing to fix." read as noise in the answer. One
                     # short muted line in the turn's footer ("Checked · all good"), the sentence and items in its fold.
                     # Something still to look at, or a check that could not run, gets the warning mark (0.0.23).
-                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked|^Stopped", short, re.I))
+                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked|^Checked in part|^Stopped", short, re.I))
                     self.emit(Session._checks_line(short, full, sm, look, warn))
                     self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look,
                                       said, warn)
@@ -3569,20 +3569,27 @@ class Session:
         if not wrote:
             return 0
         from meshpool_harness import xl_keep, xl_origin, xl_values
+        from meshpool_harness.end_time import once_only
         n = 0
         box = self.attachments_dir()
         sent = [x for x in box.iterdir() if x.is_file()] if box.is_dir() else []
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
-            if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file():
+            if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file() or once_only(p):
                 continue
-            with self.cp.own_write(p):
+            kept: list = []
+
+            def fill(p=p, kept=kept) -> int:
                 try:                            # a reference typed as text ('Valuation!$B$58') becomes its formula first
                     xl_values.link_text_refs(p, lambda p=p: xl_origin.words_before(self.cp, p, sent))
                 except Exception as _e:  # noqa: BLE001 - the fill still runs
                     swallowed(_e, "ui.agent_api.Session._finish_values.link")
-                kept: list = []
-                n += xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
+                return xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
+            clock = getattr(self.agent, "_end_clock", None)          # what is left of the time from the last answer
+            with self.cp.own_write(p):
+                n += clock.step(fill, 0, cut=lambda: None) if clock is not None else fill()      # cut again: the answer says what is missing
+            if hasattr(self.agent, "_results_there"):
+                self.agent._results_there(p)
             for text in kept:
                 self.emit({"type": "status", "text": text})
         return n
@@ -5074,7 +5081,7 @@ def _create(body: dict, made: list) -> dict:
     if wt:
         wd = wt["workdir"]                          # the chat works in its own isolated copy of the folder
     try:
-        s = Session(workdir=wd, mode=body.get("mode"), harness=harness,
+        s = Session(workdir=wd, mode=C.normalize_mode(body.get("mode"), None) or C.new_chat_mode(body.get("mode_shown")), harness=harness,
                     kind=kind, model=model, plan=bool(plan), no_mcp=bool(body.get("no_mcp")), no_internet=no_net)
     except BaseException as e:
         if scratch:                                 # the private folder made above must not be left behind

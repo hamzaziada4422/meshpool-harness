@@ -484,8 +484,9 @@ def file_facts(root, files) -> set:
     out: set = set()
     try:
         from meshpool_harness import docread
-        for f in list(files or ())[:4]:
-            out |= facts(docread.extract(os.path.join(str(root), str(f)), max_chars=200_000))
+        from meshpool_harness.end_time import others
+        for f in others(os.path.join(str(root), str(f)) for f in files or ())[:4]:
+            out |= facts(docread.extract(f, max_chars=200_000))
     except Exception as e:  # noqa: BLE001 - nothing to compare with
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "filereply.file_facts")
@@ -688,15 +689,15 @@ _SAY = {
     "large": ("{f} was checked in part: the logic of each formula was not tested after this change, because it is a large workbook.{ok} Ask me to audit it if you want that too.",
               "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق كل معادلة بعد هذا التعديل لأن الملف كبير.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
               "{f} n'a été vérifié qu'en partie : la logique de chaque formule n'a pas été testée après cette modification, car le classeur est grand.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
-    "late": ("{f} was checked in part: the logic of its formulas was not fully tested, because it is a large workbook and the time for it ran out.{ok} Ask me to audit it if you want that too.",
-             "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق معادلاته بالكامل لأن الملف كبير وانتهى الوقت المخصص لذلك.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
-             "{f} n'a été vérifié qu'en partie : la logique de ses formules n'a pas été testée en entier, car le classeur est grand et le temps prévu est écoulé.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
-    "late all": ("{f} was checked in part: its results and the logic of its formulas were not tested, because it is a large workbook and the time for it ran out.{ok} Ask me to audit it if you want that too.",
-             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته لأن الملف كبير وانتهى الوقت المخصص لذلك.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
-             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés, car le classeur est grand et le temps prévu est écoulé.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
-    "huge": ("{f} was checked in part: its results and the logic of its formulas were not tested, because it has too many cells.{ok}",
-             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته لأن عدد خلاياه كبير جدًا.{ok}",
-             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés, car il contient trop de cellules.{ok}"),
+    "late": ("{f} was checked in part: the logic of its formulas was not fully tested{why}.{ok} Ask me to audit it if you want that too.",
+             "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق معادلاته بالكامل{why}.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+             "{f} n'a été vérifié qu'en partie : la logique de ses formules n'a pas été testée en entier{why}.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
+    "late all": ("{f} was checked in part: its results and the logic of its formulas were not tested{why}.{ok} Ask me to audit it if you want that too.",
+             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته{why}.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés{why}.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
+    "huge": ("{f} was checked in part: its results and the logic of its formulas were not tested, because it has {cells}.{ok}",
+             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته لأن {cells}.{ok}",
+             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés, car il contient {cells}.{ok}"),
     "seen": ("I could not look at how {f} turned out on this computer. Look through it before you send it.",
              "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله.",
              "Je n'ai pas pu voir le rendu de {f} sur cet ordinateur. Parcourez-le avant de l'envoyer."),
@@ -1096,7 +1097,24 @@ def spelled(groups: list) -> list[str]:
     return [re.sub("`", "", x) for g in groups for x in [*([g["lead"], *(f"- {p}" for p in g["points"])] if g.get("points") else []), *(g.get("lines") or [])]]
 
 
+_MANY = ("too many cells", "عدد خلاياه كبير جدًا", "trop de cellules")
+_FORMATTED = ("{n} cells, {k} of them empty but formatted", "عدد خلاياه {n}، منها {k} فارغة لكنها منسّقة", "{n} cellules, dont {k} vides mais mises en forme")
+# why the time ran out: a small workbook on a slow computer is not called large
+_LATE = {True: (", because it is a large workbook and the time for it ran out", " لأن الملف كبير وانتهى الوقت المخصص لذلك", ", car le classeur est grand et le temps prévu est écoulé"),
+         False: (", because the time for it ran out", " لأن الوقت المخصص لذلك انتهى", ", car le temps prévu est écoulé")}
 _REST_OK = (" No fault was found in the rest.", " ولم يُعثر على خطأ في بقية ما فُحص.", " Aucune erreur n'a été trouvée dans le reste.")
+# after a check that was cut: no word on a rest that nobody looked at to the end, only what was looked at
+_LOOKED_AT = (" What was looked at: whether it opens, its totals and its error values.", " ما فُحص هو: هل يُفتح الملف، ومجاميعه، وقيم الخطأ فيه.",
+              " Ce qui a été regardé : s'il s'ouvre, ses totaux et ses valeurs d'erreur.")
+
+
+_NO_RESULTS = (("1 formula in {f} has no stored result yet; Excel works it out when you open it.", "{n} formulas in {f} have no stored result yet; Excel works them out when you open it."),
+               ("في «{f}» معادلة واحدة بلا نتيجة محفوظة بعد؛ يحسبها Excel عند فتح الملف.", "عدد المعادلات التي ليست لها نتيجة محفوظة بعد في «{f}»: {n}؛ يحسبها Excel عند فتح الملف."),
+               ("1 formule de {f} n'a pas encore de résultat enregistré ; Excel la calcule à l'ouverture.", "{n} formules de {f} n'ont pas encore de résultat enregistré ; Excel les calcule à l'ouverture."))
+
+
+def no_results(n: int, name: str, lang: str = "en") -> str:
+    return _NO_RESULTS[_IN.get(lang, 0)][n > 1].format(n=_number(n, lang), f=name)
 
 
 def _in_part(unchecked: str) -> str:
@@ -1132,8 +1150,9 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
         for k in dict.fromkeys(k for k in kinds if k):
             if k == "calc" and re.search(r"(?i)\bnot (?:be )?recalculat|n['’]t (?:be )?recalculat|تعذّ?ر[^.\n]{0,20}حساب|pas pu (?:être )?recalcul", said):
                 continue
-            ok = "" if fails or any(x.get("level") != "question" for x in f.get("points") or []) else _REST_OK[i]
-            line = _SAY[k][i].format(f=name, at="; ".join(dict.fromkeys(where.get(k, []))), ok=ok)
+            ok = "" if k == "late all" or fails or any(x.get("level") != "question" for x in f.get("points") or []) else (_LOOKED_AT if k == "late" else _REST_OK)[i]
+            cells = _FORMATTED[i].format(n=_number(f["formatted"][0], lang), k=_number(f["formatted"][1], lang)) if f.get("formatted") else _MANY[i]
+            line = _SAY[k][i].format(cells=cells, f=name, at="; ".join(dict.fromkeys(where.get(k, []))), ok=ok, why=_LATE[bool(f.get("large"))][i])
             if line not in said:
                 out.append(line)
     return "\n\n".join(x for x in (" ".join(out[:4]), points(at_cells, lang, said)[0]) if x)

@@ -33,6 +33,8 @@ import sys
 import time
 from pathlib import Path
 
+from meshpool_harness import end_time
+
 PER_FILE = 8                       # failures listed per file in one fix message (the rest are counted)
 OFFICE = (".pptx", ".xlsx", ".xlsm", ".docx")
 TOOL = {".pptx": "check_deck", ".xlsx": "check_workbook", ".xlsm": "check_workbook", ".docx": "check_document"}
@@ -287,23 +289,24 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
     _engines()
     p, looked = Path(root) / rel, {} if looked is None else looked
     if p.suffix.lower() not in (".xlsx", ".xlsm"):
-        return _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked)
+        return _bare(_check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked))
     state = _state(p)
     if rel not in looked or looked[rel][0] != state:
         from meshpool_harness.checks import stage
         stage(f"Checking {p.name}")                         # the chat's working line: the file is there to open meanwhile
         began, spent = time.monotonic(), looked.get("seconds", 0.0)
         out = _in_time(lambda out: _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked, out), _blank(p, rel, light), max(CHECK_SECONDS - spent, AGAIN_SECONDS))
-        took = time.monotonic() - began
+        _proved_before(p, rel, out, looked)
+        if set(_IN_PART) & set(out["unchecked"]):
+            out["large"] = end_time.large(p)            # else the time ran out for another reason: a slow computer, a slow LibreOffice
+        out, took = _bare(out), time.monotonic() - began
         looked["seconds"] = spent + took
+        if (clock := end_time.NOW.get()) is not None:
+            clock.spent(took)
         if state is None or (out["error"] or set(out["unchecked"]) - set(_IN_PART)) and took < AGAIN_SECONDS:   # what could not be checked is tried again
             return out
         looked[rel] = state, out
     return copy.deepcopy(looked[rel][1])
-
-
-class _TimeIsUp(BaseException):
-    """Ends the thread of a check that nobody waits for any more."""
 
 
 def _blank(p: Path, rel: str, light: bool) -> dict:
@@ -311,34 +314,21 @@ def _blank(p: Path, rel: str, light: bool) -> dict:
 
 
 def _in_time(check, out: dict, seconds: float) -> dict:
-    """What check(out) wrote into `out` within `seconds`. It runs in a thread of its own: no part of it, a file read by openpyxl or LibreOffice, can then keep
-    the answer waiting. When the time is up, what was found so far counts, and the thread is stopped."""
-    import contextvars
-    import ctypes
-    import threading
-
+    """What check(out) wrote into `out` within `seconds`, and within what the turn has left (end_time). It runs in a thread of its own: no part of it, a file
+    read by openpyxl or LibreOffice, can then keep the answer waiting. When the time is up, or on Stop, what was found so far counts."""
     from engines.sheets import qa
     from engines.sheets.graph import once
-    failed: list = []
+    clock = end_time.NOW.get()
+    if clock is not None:
+        seconds = min(seconds, max(clock.left(), 1.0))
 
     def run() -> None:
-        try:
-            qa.UNTIL.set(time.monotonic() + seconds)
-            with once():
-                check(out)
-        except _TimeIsUp:
-            pass
-        except BaseException as e:  # noqa: BLE001 - raised again below, where the caller waits
-            failed.append(e)
-    t = threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True, name="end-check")
-    t.start()
-    t.join(seconds)
-    if not t.is_alive():
-        if failed:
-            raise failed[0]
+        qa.UNTIL.set(time.monotonic() + seconds)
+        with once():
+            check(out)
+    if end_time.apart(run, seconds, clock.over if clock is not None else lambda: False)[0]:
         return out
     got = {k: list(v) if isinstance(v, list) else v for k, v in out.items() if k != "results"}
-    ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(t.ident), ctypes.py_object(_TimeIsUp))
     got["unchecked"] = [u for u in got["unchecked"] if u not in _IN_PART] + [LATE if out.get("results") else OVER]
     return _levels(got)
 
@@ -346,16 +336,56 @@ def _in_time(check, out: dict, seconds: float) -> dict:
 def _levels(out: dict) -> dict:
     out.pop("results", None)
     out["unchecked"] = list(dict.fromkeys(out["unchecked"]))
-    out["fails"], out["tell"] = ([{**{k: v for k, v in x.items() if k != "cells"}, "level": level(x)} for x in out[q]] for q in ("fails", "tell"))
+    out["fails"], out["tell"] = ([{**x, "level": level(x)} for x in out[q]] for q in ("fails", "tell"))
     return out
+
+
+def _bare(out: dict) -> dict:
+    """What a look found, without what only the looks of the same turn need."""
+    for q in ("fails", "tell"):
+        out[q] = [{k: v for k, v in x.items() if k != "cells"} for x in out[q]]
+    return out
+
+
+def _proved_before(p: Path, rel: str, out: dict, looked: dict) -> None:
+    """The faults an earlier look of this turn proved stay told when this look ran out of time and nothing they rest on has changed since: a slip the first
+    look had sent back was followed by "No fault was found in the rest", because the second look was cut (1 Jan 2027)."""
+    from engines.sheets.still import standing
+    proved = looked.setdefault("proved", {})
+    was, had = proved.get(rel) or (b"", [])
+    if had and {LATE, OVER} & set(out["unchecked"]):
+        clock = end_time.NOW.get()
+        known = {(x["rule"], x.get("where") or x["message"]) for q in ("fails", "tell") for x in out[q]}
+        had = [(q, x) for q, x in had if (x["rule"], x.get("where") or x["message"]) not in known]
+        try:
+            kept, moved = end_time.apart(lambda: standing(was, p, [(_cells_of(x), bool((x.get("fix") or {}).get("formula"))) for _, x in had]), min(AGAIN_SECONDS, max(clock.left(), 1.0) if clock else AGAIN_SECONDS),
+                                         clock.over if clock else lambda: False)[1] or ([], True)
+        except Exception as e:  # noqa: BLE001 - what can't be compared is not claimed; the answer says what was not tested
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "office_finish.proved_before")
+            kept, moved = [], True
+        for q, x in (had[i] for i in kept):             # another figure may have changed: what the repair does to the results is then not known
+            out[q].append({k: v for k, v in x.items() if not moved or k not in ("effect", "effect_why", "pct", "weight", "amount")})
+    faults = [(q, dict(x)) for q in ("fails", "tell") for x in out[q] if x["level"] == "fault" and _cells_of(x)]
+    proved[rel] = (p.read_bytes() if faults else b"", faults)
+
+
+def _cells_of(x: dict) -> list:
+    """The cells a finding is about, with their sheet; of one that only says them, those its words name."""
+    from meshpool_harness.filereply import _cells_in
+    at = [x["where"]] if x.get("where") else []
+    return list(dict.fromkeys([*at, *(x.get("cells") or ([] if at else [f"{s}!{c}" for s, c, _ in _cells_in(x["message"]) if s]))]))
 
 
 def _huge(p: Path, out: dict) -> None:
     """A workbook with too many cells to open here: whether Excel opens it, and the error values it was saved with."""
     from engines.forge.ooxml_check import check
     from engines.forge.tools import _problem_words
+    from engines.sheets.graph import formatted_in
     from meshpool_harness.xl_values import saved_errors
     out["unchecked"].append(HUGE)
+    if only := formatted_in(p):
+        out["formatted"] = only                             # too many with the empty ones, not with what is filled in
     for x in check(str(p)).get("problems") or []:
         out["fails"].append(_fail(x.get("check") or "opens", _problem_words(x)))
     if out["fails"]:
@@ -377,7 +407,6 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
             _huge(p, out)
         elif light:
             formulas = _light(p, ext, out)
-            out["results"] = True
             if ext == ".pptx" and not out["fails"]:
                 _broken_pages(p, out, bool(render), sent, was, bool(there))
             if formulas > EDIT_FORMULAS and _before(p, sent, was, there) != b"":
@@ -385,6 +414,7 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
             elif ext in (".xlsx", ".xlsm") and not any(x["rule"] in ("opens", "zip", "xml_syntax") for x in out["fails"]):
                 from engines.forge.validate_xlsx import validate
                 old, broken = _before(p, sent, was, there), validate(str(p)).get("failures") or []
+                out["results"] = True                       # its error values are looked at here, not in _light
                 _logic(p, out, broken, sent, light=True, old=old, request=request, looked=looked, end=end)
                 _cells_of_an_edit(p, out, broken, old, request, looked)
         elif ext == ".pptx":
@@ -1105,6 +1135,8 @@ def to_footer(report: dict) -> None:
     has in full is counted and not said again. A fault of an earlier turn that is still there is named. A question is no point that failed: it
     stands apart (to_confirm)."""
     from meshpool_harness import checks as CK
+    if (part := any(set(_IN_PART) & set(f.get("unchecked") or []) for f in _there(report))) or CK.in_part(CK.current()):
+        CK.fact("in_part", part)
     for f in _there(report):
         left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit()) and x not in points_of(f)]
         open_ = [x for x in points_of(f) + [x for x in f.get("tell") or [] if x.get("heard")] if x.get("level") != "question"]
@@ -1360,7 +1392,10 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
     if not enabled():
         return ""
     g = Gate(root, since, session_dir, render, request, before, scope=scope, read=read)
+    clock = end_time.Clock(stopped)
+    end_time.NOW.set(clock)
     while True:
+        clock.begin([g.root / rel for rel in changed(root, since)])
         msg = g.step()
         if not msg or stopped():
             break

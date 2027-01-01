@@ -127,6 +127,39 @@ def _uncached(path) -> dict | None:
     return out
 
 
+_NO_RESULT = re.compile(rb"(?:</f>|<f\b[^>]*/>)\s*(?:<v\s*/>|<v>\s*</v>|</c>)")
+
+
+def without_result(path) -> int:
+    """How many formulas of a workbook have no stored result, read from the file as a stream. What fill() stored as an empty text is a result."""
+    n = 0
+    try:
+        with zipfile.ZipFile(path) as z:
+            for i in z.infolist():
+                if i.filename.startswith("xl/worksheets/") and i.filename.endswith(".xml"):
+                    n += len(_NO_RESULT.findall(z.read(i)))
+    except (OSError, zipfile.BadZipFile):
+        return 0
+    return max(n - len(_EMPTY.get(_key(path), ())), 0)
+
+
+def some_without_result(path) -> bool:
+    """Whether a formula of a very large workbook has no stored result, read from the file as a stream."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            for i in z.infolist():
+                if i.filename.startswith("xl/worksheets/") and i.filename.endswith(".xml"):
+                    with z.open(i) as src:
+                        end = b""
+                        while part := src.read(1 << 20):
+                            if _NO_RESULT.search(end + part):
+                                return True
+                            end = part[-200:]
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return False
+
+
 def _size_reason(path) -> str:
     try:
         size = Path(path).stat().st_size
@@ -406,7 +439,7 @@ _TYPE = re.compile(r'\st="([^"]*)"')
 
 
 def _shared_strings(z: zipfile.ZipFile) -> list[str]:
-    from xml.sax.saxutils import unescape
+    from html import unescape                      # openpyxl writes Arabic as &#1575;
     try:
         xml = z.read("xl/sharedStrings.xml").decode("utf-8", "replace")
     except KeyError:
@@ -415,7 +448,7 @@ def _shared_strings(z: zipfile.ZipFile) -> list[str]:
 
 
 def _cell_text(attrs: str, inner: str | None, shared: list[str]):
-    from xml.sax.saxutils import unescape
+    from html import unescape                      # openpyxl writes Arabic as &#1575;
     t = _TYPE.search(attrs or "")
     kind = t.group(1) if t else ""
     if inner is None or "<f" in inner:

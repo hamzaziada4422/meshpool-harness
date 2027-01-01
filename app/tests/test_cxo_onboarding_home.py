@@ -159,6 +159,108 @@ def test_u_ob3_an_accepted_meshpool_key_says_where_to_add_credit(app, page):  # 
     assert page.errors == [], page.errors
 
 
+def test_the_first_start_says_in_which_mode_new_chats_start(app, page):  # noqa: F811
+    """A new person reads on the last set-up step that agents work without asking, and where to change that."""
+    page.evaluate("() => { S.settings.new_chat_mode = 'skip'; permStep(); }")
+    page.wait_for_selector("#onbPerm")
+    said = page.locator("#oMode").text_content()
+    assert "Skip permissions" in said and "does not catch every command, or what goes out by email or a connected app" in said and "Asks before risky steps" in said and "Settings, Permissions" in said, said
+    assert page.locator("#oMode").is_visible()
+    _onb_clear(page)
+    page.evaluate("() => { S.settings.new_chat_mode = 'ask'; permStep(); }")          # a saved mode, or a company's limit
+    page.wait_for_selector("#onbPerm")
+    assert page.locator("#oMode").count() == 0
+    _onb_clear(page)
+    assert page.errors == [], page.errors
+
+
+def test_the_first_start_does_not_promise_that_the_folder_is_a_limit(app, page):  # noqa: F811
+    """In Skip permissions agents may work outside the folder, so the step does not say that they never do."""
+    said = {}
+    for mode in ("skip", "ask"):
+        page.evaluate("(m) => { S.settings.new_chat_mode = m; permStep(); }", mode)
+        page.wait_for_selector("#onbPerm")
+        said[mode] = page.locator("#onbPerm .onb-body > p").first.text_content()
+        _onb_clear(page)
+    assert "only works in the places you allow" in said["ask"] and "only works" not in said["skip"], said
+    assert "outside" in said["skip"], said
+    assert page.errors == [], page.errors
+
+
+def test_the_start_of_the_page_shows_the_notice(app, page):  # noqa: F811
+    """The page itself starts the notices, not only a test."""
+    page.route("**/api/settings", lambda r: r.fulfill(json={**r.fetch().json(), "ready": True, "mode_notice": {"old": "ask", "new": "skip", "text": "New chats now start in Skip."}})
+               if r.request.method == "GET" else r.continue_())
+    try:
+        page.reload()
+        page.wait_for_function("() => (document.querySelector('.scrim')?.textContent || '').includes('New chats now start in Skip.')")
+        page.locator(".scrim button", has_text="OK").click()
+    finally:
+        page.unroute("**/api/settings")
+        page.reload()
+        page.wait_for_function("() => typeof S !== 'undefined' && S.settings")
+
+
+def test_the_notice_about_the_mode_waits_for_an_open_dialog(app, page):  # noqa: F811
+    """Another dialog is open when the notice is due: it comes when that one is closed, and the one about storage after it."""
+    page.evaluate("""() => { S.settings.mode_notice = {old: "ask", new: "skip", text: "New chats now start in Skip."};
+        S.settings.storage_notice = {bytes: 9e9}; window.__other = ask({title: "Something else", text: "first", ok: "Fine", cancel: "No"}); startNotices(20); }""")
+    page.wait_for_timeout(300)
+    assert "Something else" in page.locator(".scrim").text_content() and page.locator(".scrim").count() == 1
+    page.locator(".scrim button", has_text="Fine").click()
+    page.wait_for_function("() => (document.querySelector('.scrim')?.textContent || '').includes('New chats now start in Skip.')")
+    page.locator(".scrim button", has_text="OK").click()
+    page.wait_for_function("() => { const t = document.querySelector('.scrim')?.textContent || ''; return t && !t.includes('Skip.'); }")
+    page.evaluate("() => { S.settings.storage_notice = null; document.querySelectorAll('.scrim').forEach(x => x.remove()); }")
+    assert page.errors == [], page.errors
+
+
+def choices_in_view(page):
+    """The three choices of the last set-up step, with the list Windows shows below them: how far the last one ends above the
+    lower edge of what is in view. The list itself may scroll."""
+    said = json.dumps({"platform": "win32", "note": "", "asking": False, "rows": [
+        {"id": "shell", "name": "Bash shell", "ok": True, "why": "Agents run commands with Git Bash. " * 4}]})
+    page.route("**/api/permissions", lambda r: r.fulfill(status=200, content_type="application/json", body=said))
+    try:
+        page.evaluate("() => { document.querySelector('#onb')?.remove(); S.settings.new_chat_mode = 'skip'; S.pj = []; permStep(); }")
+        page.wait_for_selector("#oPermH:not([hidden])", state="attached")
+        page.wait_for_function("() => document.querySelector('.onb-card').getAnimations({subtree: true}).every(a => a.playState !== 'running')")
+        assert page.locator("#onbPerm #oMode").count() == 1 and page.locator("#onbPerm [data-scope]").count() == 3
+        return page.evaluate("""() => document.querySelector('.onb-body').getBoundingClientRect().bottom
+            - Math.max(...[...document.querySelectorAll('#onbPerm [data-scope]')].map(b => b.getBoundingClientRect().bottom))""")
+    finally:
+        page.unroute("**/api/permissions")
+
+
+@pytest.mark.parametrize("width,height", [(1440, 900), (1280, 720)])
+def test_the_sentence_about_the_mode_hides_none_of_the_choices(app, page, width, height):  # noqa: F811
+    """The notes above the choices leave room for all three of them, so nobody has to find out that the list goes on."""
+    before = page.viewport_size
+    page.set_viewport_size({"width": width, "height": height})
+    try:
+        left = choices_in_view(page)
+        assert left >= 16, left                    # the last 16 px of the list fade out
+    finally:
+        _onb_clear(page)
+        page.set_viewport_size(before)
+    assert page.errors == [], page.errors
+
+
+@pytest.mark.parametrize("height", [900, 720])
+def test_the_lines_of_the_last_step_stand_apart_after_signing_in(app, page, height):  # noqa: F811
+    before = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": height})
+    try:
+        page.evaluate("() => { S.settings.new_chat_mode = 'skip'; S.pj = []; permStep(null, {keyOk: true}); }")
+        page.wait_for_selector("#onbPerm #oKeyOk")
+        gap = page.evaluate("() => document.querySelector('#oKeyOk').getBoundingClientRect().top - document.querySelector('#oCap').getBoundingClientRect().bottom")
+        assert gap >= 0, gap
+    finally:
+        _onb_clear(page)
+        page.set_viewport_size(before)
+    assert page.errors == [], page.errors
+
+
 def test_u_ob5_u_ob6_safest_choice_is_selected_and_home_folder_is_last_and_quiet(app, page):  # noqa: F811
     page.evaluate("() => { S.pj = []; permStep(); }")
     page.wait_for_selector("#onbPerm [data-scope]")

@@ -88,7 +88,7 @@ class Rows:
             return []
         a, c = self._added(x.tree), self._added(full)
         left = [self.b.cells[k] for k in c if k not in a] if a and c else []
-        left = [z for z in left if z.num and z.v]
+        left = [z for z in left if z.num and z.v and not self._moved_on(x, z, [y])]
         if not left or len(c) < 2 or any(c.get(k) != s for k, s in a.items()):
             return []
         sure = len(rest) >= 2
@@ -147,7 +147,7 @@ class Rows:
             moves = down and held >= 4 and held >= 0.6 * len(run) and way.get(id(a)) == most       # C28 =G27, C29 =G28, C30 =G28: the same cell twice, where every line moves on
             unlike = lambda x: not self._alike_cells(x, a, down) or self._further_back(x, a, down)  # noqa: E731 - asked of each cell beside this one
             if moves and k + 1 < len(run) and way.get(id(run[k])) not in (None, most) and way.get(id(run[k + 1])) == most and self._form_of(run[k][1]) == self._form_of(a[1]) and not unlike(run[k]):
-                hit = self._between_hit(run[k:k + 1], a, run[k + 1], held, down, what, True)
+                hit = self._between_hit(run[k:k + 1], a, run[k + 1], held, down, what, True, run)
                 out += [hit] if hit else []
                 k += 1
                 continue
@@ -164,7 +164,7 @@ class Rows:
                     if what == "line" and not (k >= 2 and not unlike(run[k - 2]) or k + n + 1 < len(run) and not unlike(run[k + n + 1])):
                         break                                      # the lines of a statement: two sums with the tax between them
                     if like >= (2 if back else 3) and like >= n:
-                        hit = self._between_hit(odd, a, c, like, down, what, back)
+                        hit = self._between_hit(odd, a, c, like, down, what, back, run)
                         out += [hit] if hit else []
                     step = n
                     break
@@ -182,7 +182,7 @@ class Rows:
         p, q = back(x), back(a)
         return bool(p) and q == [-1] * len(q) and len(p) == len(q) and all(v < -1 for v in p) and self._form_of(x[1]) == self._form_of(a[1])
 
-    def _between_hit(self, odd: list, a: tuple, c: tuple, like: int, down: bool, what: str, back: bool) -> dict | None:
+    def _between_hit(self, odd: list, a: tuple, c: tuple, like: int, down: bool, what: str, back: bool, run: list = ()) -> dict | None:
         i, x = odd[0]
         others = [y for _, y in odd[1:]]
         if any(y.tree is None and not (y.typed and y.v and not W.period(y.v)) for _, y in odd) or is_check(x) or W.total(self.b.name(x)) != W.total(self.b.name(a[1])):
@@ -200,7 +200,7 @@ class Rows:
             why = f"{a[1].at} is {_neat(a[1].f)}, so this {what} no longer follows its own figures"
             return {"x": x, "i": i, "of": "typed", "said": f"{self.show(x.v, x)} is typed between formulas that are alike, {sides}{more}", "fix": fix, "kind": None,
                     "why": f"{'A note says' if note != _COLOUR else 'It has'} {note}. {why}" if note else why, "should": "Say whether it is meant to stay" if note else f"Put the formula back: {fix}",
-                    "level": "question" if note or others or like < 4 and what != "period" or self._carries(a[1]) else "fault"}
+                    "level": "question" if note or others or like < 4 and what != "period" or self._carries(a[1]) or self._two_kinds(a[1], run, odd, down) else "fault"}
         if others and what != "period":
             return None                                            # two lines next to each other that are worked out alike are a group of their own: costs under sales
         flips = unsigned(x.tree) == unsigned(a[1].tree) and [s for s, _ in signed(x.tree)] != [s for s, _ in signed(a[1].tree)]
@@ -377,7 +377,7 @@ class Rows:
             steps = self._carries(a[1])
             if steps and self._noted_step(x):
                 continue
-            sure = not alone and not steps and (after or len(others) > by_hand)
+            sure = not alone and not steps and not self._two_kinds(a[1], cells, [(i, x)], t.down) and (after or len(others) > by_hand)
             out.append(self._typed_hit(x, i, a[1], c[1], "between formulas" if after else "at the end of a row of formulas", "fault" if sure else "question"))
         return out + self._typed_first(t, ln, order, cells, fs)
 
@@ -385,6 +385,23 @@ class Rows:
     def _carries(y: Cell) -> bool:
         """=F2 in every month: the figure is carried on, and a new price is typed in the month it begins."""
         return y.tree[0] == "r" and y.tree[1] == y.sheet and (y.tree[2] == y.r and y.tree[3] == y.c - 1 or y.tree[3] == y.c and y.tree[2] == y.r - 1)
+
+    def _two_kinds(self, y: Cell, run: list, odd: list, down: bool) -> bool:
+        """A figure that is typed on some lines and worked out on others, as the lines are of two kinds: in a stock ledger a sale takes the average cost of the
+        line before (=G6), and a purchase has the price that was paid. Another figure typed among the formulas of the column shows such a list, or a formula that
+        takes another figure of the line before. Nothing proves then that a typed one took the place of a formula. An opening balance that is the closing one
+        of the line before, and is in it, runs on from line to line, and one typed in between breaks it."""
+        first = next((k for k, p in enumerate(run) if p[1].tree is not None), len(run))
+        if down and any(x.typed and x.v and all(x is not q for _, q in odd) for _, x in run[first:]):
+            return True
+        own, line, fixed = (y.c, y.r, 0) if down else (y.r, y.c, 1)
+        for n in walk(y.tree):
+            if n[0] == "r" and not n[7] and n[1] == y.sheet and not n[6][fixed] and (n[2] if down else n[3]) == line - 1 and (n[3] if down else n[2]) != own:
+                z = self.b.cells.get(n[1:4])
+                before = (y.sheet, line - 1, own) if down else (y.sheet, own, line - 1)
+                if z is None or z.tree is None or not any(m[0] == "r" and before in {q.key for q in self.b.inside(m)} for _, m in terms(z.tree)):
+                    return True
+        return False
 
     def _typed_beside(self, t: Table, ln: Line, order: list, cells: list, one: tuple) -> list:
         """A forecast of two years: one formula and one typed figure where the other lines have two formulas."""
