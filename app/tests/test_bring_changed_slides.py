@@ -713,3 +713,26 @@ def test_when_the_pdf_fails_all_the_same_the_answer_is_true_and_asking_again_mak
     assert "Nothing to add" in _add(alone)               # and then there is nothing left to do
     _add({**B, "title": "One more", "after": 0})
     assert sorted(_files(proj)) == sorted(was)
+
+
+def test_the_pdf_made_while_the_deck_is_open_keeps_its_name(proj, monkeypatch):
+    """The open deck can't be marked with it: asked again, a second and a third PDF came beside the first."""
+    import os
+    _add({**A, "after": 2}, name="deck.pdf")
+    was, real = sorted(_files(proj)), os.replace
+
+    def held(a, b, **k):
+        if str(b).endswith(".pdf"):
+            raise PermissionError(13, "in use", str(b))
+        return real(a, b, **k)
+    monkeypatch.setattr(os, "replace", held)
+    alone = _alone(_add({**B, "after": 6}))
+    monkeypatch.setattr(os, "replace", real)
+    lock = proj / ".~lock.deck.pptx#"
+    lock.write_text(",mona,pc,31.12.2026 20:00,file:///x;")
+    for _ in range(2):
+        assert "deck (updated).pdf is the same as a PDF" in _add(alone)
+        assert sorted(_files(proj)) == sorted([*was, lock.name])
+    lock.unlink()
+    _right_pages(proj, _add({**B, "title": "One more", "after": 7}), [])
+    assert sorted(_files(proj)) == was

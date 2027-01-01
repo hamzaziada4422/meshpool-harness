@@ -4448,7 +4448,8 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
             out = _dest(None, f"{stem} (updated).pptx", ".pptx", False, exact=True)
         else:
             out = deck or _dest(None, f"{stem}.pptx", ".pptx", False, exact=True)
-        old_pdf = _pdf_of(deck) if deck else None        # as the deck was before
+        beside = (_chat(), str(deck), "its pdf")         # the PDF made alone while the deck was open, which could not be marked with it
+        old_pdf = _pdf_of(deck) or _own_conversion(beside) if deck else None      # as the deck was before
         mine = old_pdf if not busy or only_pdf else None
         page_out = (mine or _dest(None, f"{stem} (updated).pdf", ".pdf", False, exact=True)) if has_pdf else None
         older, unmarked, no_pdf = DA.sha_of(mine) if mine else "", part.read_bytes(), None
@@ -4474,6 +4475,8 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                         raise
                     swallowed(e, "office_mcp_server.add_slides")
                     no_pdf, page_out = page_out, None
+            if only_pdf and busy and page_out:
+                _remember_conversion(beside, page_out)
             if no_pdf and out in waits:              # the deck is saved: it must not say that it has this PDF
                 part.write_bytes(unmarked)
                 DA.remember(part, sha, "", _chat(), older)
