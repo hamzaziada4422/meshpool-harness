@@ -141,6 +141,7 @@ class Editor:
         self.errors: list[str] = []
         self.links: list[str] = []                         # links that go elsewhere now, to be said
         self.after: dict = {}                              # (table, place): the row that `after` named, the last one added under it
+        self.first = ""                                    # said when a step that names one place took the first of several
         self.closed: dict = {}                             # a table: the last row this edit added among those that close it
         self.coming: list = []                             # the steps after the one that runs
 
@@ -216,7 +217,20 @@ class Editor:
         if sure and len(whole) != 1 and len(hits) > 1:
             raise NotDone(f"{find[:60]!r} is in {len(hits)} paragraphs, so nothing was removed. Quote more of the one that is "
                           "meant: " + "; ".join(repr(t.strip()[:70]) for _, t in hits[:4]))
+        self._several(hunt, [WT.text_of(p._p) for p in whole] or texts, "paragraphs", bool(whole))
         return whole[0] if whole else hits[0][0]
+
+    def _several(self, hunt, texts: list[str], what: str, whole: bool = False) -> None:
+        """Words that stand in several places, and the first of them is taken: how many, and how to name another. One that is a longer word
+        ("boots" in "bootstrap") doesn't count, and neither do mentions of the one paragraph that is only these words, a heading."""
+        found = [[(bool(WT.cut_word(t, *hit)), hit) for hit in hunt.all(t)] for t in texts]
+        if not next((cut for x in found for cut, _ in x), False):
+            found = [[hit for cut, hit in x if not cut] for x in found]
+        alone = [i for i, t in enumerate(texts) if found[i] and WT.even(t, True)[0].strip(" :") == WT.even(hunt.what, True)[0].strip(" :")]
+        first = next((i for i, x in enumerate(found) if x), None)
+        n = sum(map(len, found)) if what == "places" else sum(map(bool, found))
+        self.first = (f". These words stand in {n} {what}, and this is the first. For another one, quote words that stand only there, or the line next to it"
+                      if n > 1 and (whole or alone != [first]) else "")
 
     # ---- what a paragraph is -----------------------------------------------------------------------------------
     def _is_head(self, p) -> bool:
@@ -468,6 +482,9 @@ class Editor:
         at = None
         if op == "tracked_insert_after" and rest:
             at = self._anchor({"find": find})
+        elif op == "tracked_insert_after" and find:
+            texts = [WT.text_of(p._p) for p in ps]
+            self._several(WT.Finder(find, texts), texts, "places")
         n, mine, cut = 0, set(), None if op == "tracked_insert_after" or o.get("whole_word") in FALSE else []
         if head or op != "tracked_insert_after":
             while n < 1000 and tracked(ps, op, find, head, author, mine, cut):     # every place, like replace_text
@@ -487,7 +504,7 @@ class Editor:
             for p in ps:
                 if not WT.text_of(p._p).strip() and next(p._p.iter(_tag("del")), None) is not None and not WT.holds(p._p):
                     _mark_para(p._p, "w:del", author)      # accepting it leaves no empty line
-        reads = f". {_reads(mine)}" if op == "tracked_insert_after" and mine else ""
+        reads = (f". {_reads(mine)}" if mine else "") + self.first if op == "tracked_insert_after" else ""
         return f"{op} {find[:30]!r}: tracked change in {n} place(s){left_alone(cut)}{reads}"
 
     def _op_tracked_replace(self, o):
@@ -507,7 +524,7 @@ class Editor:
             raise NotDone(self._no_style(o["style"]))
         new = self._write(o.get("text") or o.get("replace") or "", at, before, model,
                           at if item and not head and not o.get("style") else None, o.get("style"), _flag(o, "tracked"), o.get("author") or "meshpool")
-        return f"added {len(new)} paragraph(s) {'before' if before else 'after'} {WT.text_of(at._p).strip()[:40]!r}"
+        return f"added {len(new)} paragraph(s) {'before' if before else 'after'} {WT.text_of(at._p).strip()[:40]!r}{self.first}"
 
     def _op_insert_after(self, o):
         return self._insert(o, False)
@@ -675,7 +692,7 @@ class Editor:
         cap = " ".join(str(o.get("text") or o.get("caption") or "").split())
         self._write(f"![{cap}](<{src}>)" + (f"\n\n*{cap}*" if cap else ""), at, model=self._body_like(at),
                     tracked=_flag(o, "tracked"), author=o.get("author") or "meshpool")
-        return f"added the picture {src} " + (f"after {WT.text_of(at._p).strip()[:40]!r}" if at is not None else "at the end")
+        return f"added the picture {src} " + (f"after {WT.text_of(at._p).strip()[:40]!r}{self.first}" if at is not None else "at the end")
 
     def _op_add_comment(self, o: dict) -> str:
         from docx.oxml import OxmlElement
@@ -686,6 +703,7 @@ class Editor:
         hit = next(((p, x) for p, t in zip(ps, texts) if hunt and (x := hunt.next(t))), None)
         if not hit:
             raise NotDone(self._missing(find, "comment anchor not found"))
+        self._several(hunt, texts, "places")
         p, (a, b) = hit
         rs = WT.isolate(p._p, a, b)
         c = self.doc.part._comments_part.comments.add_comment(text=str(o.get("text") or ""), author=o.get("author") or "meshpool")
@@ -705,7 +723,7 @@ class Editor:
         first.addprevious(els[0])
         last.addnext(els[1])
         els[1].addnext(r)
-        return "added a comment"
+        return f"added a comment{self.first}"
 
     # ---- the steps: tables -------------------------------------------------------------------------------------
     def _tables(self) -> list:
