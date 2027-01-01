@@ -63,9 +63,8 @@ Function MpRename
     Pop $2
 FunctionEnd
 
-; <name>.old can also be left over from an update that was cut off. It is removed before anything is moved, so that a
-; <name>.old found after a failed swap is always the version this run moved aside. Where the folder itself is missing,
-; <name>.old is the only copy there is: it stays, and is put back when a swap fails.
+; <name>.old can also be left over from an update that was cut off while it cleaned up. It is removed before anything is
+; moved. Where the folder itself is missing, <name>.old is the only copy there is: it stays, and is put back when a swap fails.
 !macro MP_CLEAR_OLD N
   ${If} ${FileExists} "$INSTDIR\${N}\*.*"
     RMDir /r "$INSTDIR\${N}.old"
@@ -98,8 +97,18 @@ FunctionEnd
 !macro MP_DROP_OLD N
   RMDir /r "$INSTDIR\${N}.old"
 !macroend
+; <name>.old is the version that was there once the new folder has left the staging folder, or the folder is missing. With
+; both still in their places this folder was not replaced yet, and <name>.old is an older leftover.
 !macro MP_ROLLBACK N
+  StrCpy $0 "0"
   ${If} ${FileExists} "$INSTDIR\${N}.old\*.*"
+    StrCpy $0 "1"
+    ${If} ${FileExists} "$INSTDIR\${N}\*.*"
+    ${AndIf} ${FileExists} "$INSTDIR.new\${N}\*.*"
+      StrCpy $0 "0"
+    ${EndIf}
+  ${EndIf}
+  ${If} $0 == "1"
     ; moved away whole, not deleted in place: a file that is open would leave half a folder in the way
     ${If} ${FileExists} "$INSTDIR\${N}\*.*"
       StrCpy $0 "$INSTDIR\${N}"
@@ -129,6 +138,28 @@ Section "meshpool" SecMain
   ; Stage the new program files beside the install folder first, then swap folder by folder (the old one is kept as
   ; <name>.old until every swap worked, and put back if one fails). A failure halfway (power loss, a locked file, a full
   ; disk) therefore leaves a working install instead of a half-deleted one. The user's settings live in %APPDATA%\Meshpool.
+  StrCpy $R9 "0"     ; 1: this update cannot go on
+  StrCpy $R8 "0"     ; 1: a folder could not be put back
+  ; A staging folder that is still there: an update was cut off before every folder was replaced. Put back what it moved
+  ; aside first, so that this one starts from a whole version and leaves one when it fails too.
+  ${If} ${FileExists} "$INSTDIR.new\*.*"
+    !insertmacro MP_ROLLBACK app
+    !insertmacro MP_ROLLBACK runtime
+    !insertmacro MP_ROLLBACK git
+    !insertmacro MP_ROLLBACK node
+    !insertmacro MP_ROLLBACK harness-docs
+    !insertmacro MP_ROLLBACK bin
+    !insertmacro MP_ROLLBACK uv
+  ${EndIf}
+  StrCmp $R8 "1" nothing_moved
+  !insertmacro MP_CLEAR_OLD app
+  !insertmacro MP_CLEAR_OLD runtime
+  !insertmacro MP_CLEAR_OLD git
+  !insertmacro MP_CLEAR_OLD node
+  !insertmacro MP_CLEAR_OLD harness-docs
+  !insertmacro MP_CLEAR_OLD bin
+  !insertmacro MP_CLEAR_OLD uv
+  StrCmp $R9 "1" nothing_moved
   RMDir /r "$INSTDIR.new"
   SetOutPath "$INSTDIR.new"
   !if /FileExists "7zr.exe"
@@ -151,16 +182,6 @@ Section "meshpool" SecMain
     File /r "Meshpool\*.*"
   !endif
   SetOutPath "$INSTDIR"
-  StrCpy $R9 "0"     ; 1: this update cannot go on
-  StrCpy $R8 "0"     ; 1: a folder could not be put back
-  !insertmacro MP_CLEAR_OLD app
-  !insertmacro MP_CLEAR_OLD runtime
-  !insertmacro MP_CLEAR_OLD git
-  !insertmacro MP_CLEAR_OLD node
-  !insertmacro MP_CLEAR_OLD harness-docs
-  !insertmacro MP_CLEAR_OLD bin
-  !insertmacro MP_CLEAR_OLD uv
-  StrCmp $R9 "1" nothing_moved
   !insertmacro MP_SWAP app
   !insertmacro MP_SWAP runtime
   !insertmacro MP_SWAP git

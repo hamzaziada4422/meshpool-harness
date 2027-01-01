@@ -41,8 +41,11 @@ def test_only_what_this_update_moved_aside_is_put_back():
     section = _block('Section "meshpool" SecMain', "SectionEnd")
     first_swap = section.index("!insertmacro MP_SWAP app\n")
     for folder in FOLDERS:
-        assert section.index(f"!insertmacro MP_CLEAR_OLD {folder}\n") < section.index('StrCmp $R9 "1" nothing_moved') < first_swap
-        assert section.index(f"!insertmacro MP_ROLLBACK {folder}\n") < section.index("  nothing_moved:\n")
+        clear, back = f"!insertmacro MP_CLEAR_OLD {folder}\n", f"!insertmacro MP_ROLLBACK {folder}\n"
+        # an update that was cut off is taken back first, then leftovers go, then the new files are unpacked
+        assert section.index(back) < section.index('StrCmp $R8 "1" nothing_moved') < section.index(clear)
+        assert section.index(clear) < section.index('StrCmp $R9 "1" nothing_moved') < section.index('SetOutPath "$INSTDIR.new"') < first_swap
+        assert section.index("  swap_failed:\n") < section.rindex(back) < section.index("  nothing_moved:\n")
     assert "RMDir" not in _block("!macro MP_SWAP N", "!macroend")
     clear = _block("!macro MP_CLEAR_OLD N", "!macroend")       # a <name>.old beside no <name> is the only copy: it stays
     assert clear.index('${If} ${FileExists} "$INSTDIR\\${N}\\*.*"') < clear.index("RMDir /r")
@@ -51,6 +54,7 @@ def test_only_what_this_update_moved_aside_is_put_back():
 def test_the_way_back_never_deletes_the_folder_and_says_when_it_failed():
     back = _block("!macro MP_ROLLBACK N", "!macroend")
     assert "RMDir" not in back and not re.search(r"^\s*Rename ", back, re.M)
-    assert back.count("Call MpRename") == 2 and 'StrCpy $R8 "1"' in back
+    assert back.count("Call MpRename") == 2
+    assert '    Call MpRename\n    ${If} ${Errors}\n      StrCpy $R8 "1"\n    ${EndIf}\n' in back
     failed = _block("  nothing_moved:\n", "  swap_done:")
     assert failed.index('${If} $R8 == "1"') < failed.index("could not be put back") < failed.index("The previous version was kept")
