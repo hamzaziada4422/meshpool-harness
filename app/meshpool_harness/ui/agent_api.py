@@ -5980,7 +5980,7 @@ def _disk_rows() -> tuple:
                     continue
                 row = {"id": d["id"], "title": nice_title(d.get("title") or "New chat"),
                        "workdir": PS.moved_home(d.get("workdir")) if d.get("workdir") else d.get("workdir"),
-                       "updated": d.get("updated", 0), "created": d.get("created") or 0, "state": "saved",
+                       "updated": d.get("updated") or 0, "created": d.get("created") or 0, "state": "saved",
                        "kind": d.get("kind") or "code",
                        "harness": HR.retired(d.get("harness") or "") or d.get("harness") or "meshpool-code",
                        "model": d.get("model"),
@@ -6478,7 +6478,7 @@ def search(q: str) -> list:
         hit = next((s for s in body if q in s.lower()), None) or \
             max(body, key=lambda s: sum(w in s.lower() for w in words))
         snippet = _plain_snippet(hit, q, words)
-        hits.append({"id": d["id"], "title": title, "workdir": d.get("workdir"), "updated": d.get("updated", 0),
+        hits.append({"id": d["id"], "title": title, "workdir": d.get("workdir"), "updated": d.get("updated") or 0,
                      "snippet": snippet})
     return sorted(hits, key=lambda r: -r["updated"])[:50]
 

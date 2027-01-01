@@ -1,6 +1,7 @@
 """The pages new in the regrouped Settings: profile, capability switches, key spend (never the key), data export."""
 import io
 import json
+import shutil
 import zipfile
 
 import pytest
@@ -17,7 +18,11 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_MCP", str(tmp_path / "mcp.json"))
     C.ensure_home()
     (tmp_path / "mcp.json").write_text(json.dumps({"mcpServers": {"meshpool-web": {"command": "x"}, "browser": {"command": "y", "disabled": True}}}))
-    return tmp_path
+    from meshpool_harness.agent.core import SESSIONS             # one folder for all tests of a run: what a test here puts in goes again
+    before = set(SESSIONS.iterdir()) if SESSIONS.is_dir() else set()
+    yield tmp_path
+    for d in set(SESSIONS.iterdir()) - before if SESSIONS.is_dir() else ():
+        shutil.rmtree(d)
 
 
 def test_profile_goes_into_the_first_message(home):
@@ -114,3 +119,17 @@ def test_a_message_taken_back_before_it_was_read_is_not_in_the_export(home):
                                 {"type": "unsteer", "text": "to Dana, please"}, {"type": "assistant", "text": "Done"}])
     got = zipfile.ZipFile(io.BytesIO(SV.export_zip())).read(f"chats/{d.name}/transcript.jsonl").decode()
     assert "Dana" not in got and [json.loads(x)["text"] for x in got.splitlines()] == ["Write the letter", "make it short", "Working", "Done"]
+
+
+def test_a_chat_without_a_time_does_not_empty_the_list_of_chats(home):
+    """One saved chat whose record holds no time of its last change: the whole list failed, and with it the page of your data."""
+    from meshpool_harness import session_store as SS
+    from meshpool_harness.agent.core import SESSIONS
+    from meshpool_harness.ui import agent_api as A
+    for name, when in (("20270101-090000-cccc", None), ("20270101-090000-dddd", 5.0)):
+        SS.write_snapshot(SESSIONS / name, {"id": name, "title": name, "messages": [{"role": "user", "content": "marmalade"}], **({"updated": when} if when else {})})
+    A._LIST_CACHE[:] = [0.0, None, ""]
+    assert [r["id"][-4:] for r in A.listing() if r["id"][-4:] in ("cccc", "dddd")] == ["dddd", "cccc"]
+    assert SV.data_info()["folder"] == str(C.home())
+    assert [r["id"][-4:] for r in A.search("marmalade") if r["id"][-4:] in ("cccc", "dddd")] == ["dddd", "cccc"]
+    A._LIST_CACHE[:] = [0.0, None, ""]
