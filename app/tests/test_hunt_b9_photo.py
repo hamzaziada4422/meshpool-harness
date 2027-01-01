@@ -93,6 +93,9 @@ def test_a_photo_opens_and_is_one_attachment(page):  # noqa: F811
     assert shown("IMG_2232.HEIC, scan.tif", ["IMG_2232.png", "scan.png"]) == ["IMG_2232.HEIC scan.tif"]
     assert shown("photo.heic", ["photo.png", "photo.png"]) == ["photo.heic", "photo.png"]      # both attached by the person
     assert shown("notes.pdf", ["notes.png"]) == ["notes.pdf", "notes.png"]
+    assert shown("huge.tif", ["huge.jpg"]) == ["huge.tif", "huge.jpg"]                         # no picture could be made of it; this is theirs
+    assert shown("logo.jpg", ["logo.png"]) == ["logo.jpg", "logo.png"] and shown("logo.jpg", ["logo.png", "logo.jpg"]) == ["logo.jpg", "logo.png"]
+    assert shown("site.v2.HEIC", ["site.v2.jpg", "site.v2.png"]) == ["site.v2.HEIC", "site.v2.jpg"]
     cid = _code_chat(page, str(work))
     page.wait_for_function("id => S.cur?.id === id && S.cur.view", arg=cid)
     page.evaluate("() => openPreview(curRoot(), 'IMG_2232.HEIC')")
