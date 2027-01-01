@@ -52,3 +52,15 @@ def test_a_report_fills_and_compares_them(tmp_path):
 def test_the_template_names_the_year(tmp_path):
     places = {p["cell"]: p.get("period") for p in F.read(_wb(tmp_path / "a.xlsx", (2025, 2024, 2023), ROWS))["fill"]}
     assert places["P&L!B4"] == "2025" and places["P&L!C4"] == "2024", places
+
+
+@pytest.mark.parametrize("years", [("FY2025", "FY2024", "FY2023"), (2025, 2024, 2023)])
+@pytest.mark.parametrize("counts", [(2012, 2011, 2010), (2026, 2025, 2024)])
+@pytest.mark.parametrize("name", ["Employees", "Stores", "عدد الفروع"])
+def test_a_count_in_the_first_row_is_a_line(years, counts, name, tmp_path):
+    assert list(_heads(_wb(tmp_path / "a.xlsx", years, [[name, *counts], ["Revenue", 900, 800, 700]]))) == [3]
+
+
+@pytest.mark.parametrize("first", ["Revenue by year", "Cash flow"])
+def test_the_first_row_may_name_what_stands_under_the_years(first, tmp_path):
+    assert list(_heads(_wb(tmp_path / "a.xlsx", (2025, 2024, 2023), [["Egypt", 9, 8, 7], ["Oman", 5, 4, 3]], first=first))) == [3]

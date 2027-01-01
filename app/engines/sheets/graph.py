@@ -1129,9 +1129,9 @@ class Book:
             named = first.c < runs[0][0] and W.kind(self._text(first)) and not self._text(first).lower().startswith(("year", "fy", "ann", "exercice", "سن"))
             if (min(steps) > 0 and (not years or (max(steps) <= 10 and (len(runs) >= 3 or not named)))) or (not years and len(steps) == 1):
                 return _in_years(_between({c: self._head(c, x) for c, x in cells.items()}))
-            if years and max(steps) < 0 and not named and W.counts(o, [cells[c].fmt for c, _ in runs]):       # 2025 | 2024 | 2023, and not a line of figures in a table
+            if years and max(steps) < 0 and (not named or not got and not any(x.num for r in order[:k] for c, x in rows[r].items() if c in cells and c > min(cells))) and W.counts(o, [cells[c].fmt for c, _ in runs]):       # 2025 | 2024 | 2023, and not a line of figures in a table
                 over = rows.get(order[k] - 1, {})
-                if not any(x.num and not W.period(x.v) for c, x in over.items() if c in cells and c > min(cells)):
+                if not any(x.num and not W.period(x.v) for c, x in over.items() if c in cells and c > min(cells)) and not any(h.period for h in got.get(order[k] - 1, {}).values()):
                     return _in_years(_between({c: self._head(c, x) for c, x in cells.items()}))
         days = [p[1] for _, p in runs if p[0] == "D"]                              # 28 Jan 2026 | ... | 28 Dec 2026 | 2026: months with their year behind them
         if len(days) >= 3 and not nums and len(cells) - len(runs) <= 1 and all(a < b for a, b in zip(days, days[1:])) and \
