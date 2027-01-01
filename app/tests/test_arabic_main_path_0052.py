@@ -11,6 +11,7 @@ import pytest
 
 from f1_support import App, new_page, sync_api
 from test_arabic_approval_0052 import UI, _ar
+from tests.test_cxo_onboarding_home import choices_in_view
 
 AR = json.loads((UI / "strings" / "ar.json").read_text(encoding="utf-8"))
 ENGLISH = re.compile(r"[A-Za-z]{3,}")
@@ -190,15 +191,16 @@ def test_the_other_ways_a_turn_gives_up_have_an_arabic_sentence():
         assert re.split(r" \(|\. |\d", en)[0].split(" the model service")[0].split(" api.")[0] in src, en     # still what the agent says
 
 
-def test_the_last_set_up_step_shows_all_its_choices(page):
+@pytest.mark.parametrize("width,height", [(1440, 900), (1280, 720)])
+def test_the_last_set_up_step_shows_all_its_choices(page, width, height):
     """The Arabic sentence about the mode leaves room for the three choices too."""
-    page.evaluate("() => { S.settings.new_chat_mode = 'skip'; permStep(); }")
-    page.wait_for_selector("#onbPerm #oMode")
+    before = page.viewport_size
+    page.set_viewport_size({"width": width, "height": height})
     try:
+        left = choices_in_view(page)
         said = page.locator("#oMode").text_content()
         assert "{" not in said and "الإعدادات" in said, said
-        room = page.evaluate("() => { const b = document.querySelector('.onb-body'); return [b.scrollHeight, b.clientHeight]; }")
-        assert room[0] <= room[1], room
-        assert page.locator("#onbPerm [data-scope]").count() == 3
+        assert left >= 16, left                    # the last 16 px of the list fade out
     finally:
         page.evaluate("() => { document.querySelector('#onb')?.remove(); }")
+        page.set_viewport_size(before)
