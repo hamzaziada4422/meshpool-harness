@@ -442,7 +442,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_ROUTER_HINT_S` | `20` | `router/router.py` | Seconds the router waits for its optional model hint when unsure which engine to use (default 20). |
 | `MH_ROUTE_CARD` | `1` | `agent/core.py` | 0: the route's method card is not added to the first message. |
 | `MH_ROUTING_LOG` | `1` | `hrouter/harness_select.py` | 0 turns off the log of harness routing decisions. |
-| `MH_RUNS_DIR` |  | `config.py` | Folder for runs. Default: runs in the data folder. |
+| `MH_RUNS_DIR` |  | `autoupdate.py`, `config.py`, `updater.py` | Folder for runs. Default: runs in the data folder. |
 | `MH_RUN_LOG` | `1` | `core/runtrace.py` | 0: the readable log.md is not written to the session folder at the end of each run (the trace itself stays on). |
 | `MH_RUN_SESSIONS` |  | `api.py` | Folder where a scripted agent run keeps its session files, instead of a temporary folder that is removed. |
 | `MH_RUN_TRACE` | `1` | `core/runtrace.py` | 0 stops the per-chat run trace (trace.jsonl in the session folder: input, model calls, tool calls with tracebacks, files with hashes). |
