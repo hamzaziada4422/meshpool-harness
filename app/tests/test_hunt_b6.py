@@ -301,6 +301,22 @@ def test_two_edits_of_an_open_workbook_are_in_one_copy(shared, second):
     assert copies(shared) == {"Budget 2027 (edited).xlsx": (900, 2000)} and f.read_bytes() == before
 
 
+NO_CELL = [*cell("B3", 900), {"op": "set_cell", "sheet": "Costs", "value": 77}, "B4=1"]
+
+
+def test_steps_left_out_are_named_also_in_the_copy_and_after_a_save_meanwhile(shared, monkeypatch):
+    f = opened(shared)
+    for _ in range(2):                                               # the first makes the copy, the second goes on in it
+        said, bad = S.edit_office_file(str(f), NO_CELL)
+        assert not bad and "step 2 (set_cell) not run: it needs `cell`" in said and "step 3 is not an object" in said
+    assert copies(shared) == {"Budget 2027 (edited).xlsx": (900, 1900)}
+    f = budget(shared, "Other.xlsx")
+    n = while_written(monkeypatch, "save", lambda: colleague(f, drinks))
+    said, bad = S.edit_office_file(str(f), NO_CELL)
+    assert n and not bad and "step 2 (set_cell) not run: it needs `cell`" in said and "step 3 is not an object" in said
+    assert openpyxl.load_workbook(f)["Guests"]["B2"].value == 99 and rows(f)["Staff"][0] == 900
+
+
 def test_a_copy_the_person_changed_or_deleted_or_of_another_chat_is_not_taken(shared):
     f = opened(shared)
     S.edit_office_file(str(f), cell("B5", 2000))

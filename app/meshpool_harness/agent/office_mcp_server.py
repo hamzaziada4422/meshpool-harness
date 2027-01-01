@@ -3128,10 +3128,11 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 "insert_rows{sheet,row,count}, delete_rows{sheet,row,count}, set_format{sheet,range,format?,font?,size?,bold?,color?,fill?,align?,vertical?,wrap?}, add_sheet{name}, "
                 "rename_sheet{sheet,name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}, set_row_height{sheet,row,height}. " + SLIDE_STEPS), operations != []
+    given = copy.deepcopy(operations)                        # as they came in: a second try, or the edit of the copy, names what can't run too
     operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
-    found, given = SF.stamp(p), copy.deepcopy(operations)
+    found = SF.stamp(p)
     other = _not_as_read(p)
     if other and any(_by_address(o, ext) for o in operations):
         return other, True
