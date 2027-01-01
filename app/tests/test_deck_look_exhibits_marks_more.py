@@ -48,6 +48,19 @@ def test_a_mark_that_is_clear_is_taken(tmp_path, mark, at):
     assert [m[3] for m in p.marks] == [(at, None)] and save(d, tmp_path / "m.pptx") == ([], [])
 
 
+@pytest.mark.parametrize("mark,at", [("Price free", 3), ("paid", 5), ("EBITDA", None), ("Pri", None), ("EBITDA 20", None)])
+def test_a_mark_by_the_first_words_of_one_row_is_taken(tmp_path, mark, at):
+    """Scripts written before marks had numbers say "Price free" for "Price free of debt". Words that begin two rows, or half a word, name none."""
+    d = Deck()
+    p = d.page("The price for the owners falls by EUR 10m", source="Accounts 2026")
+    p.table(p.body, [["EUR m", "2025", "2026"], ["EBITDA 2024", "6.7", "5.5"], ["EBITDA 2025", "6.1", "5.0"], ["Price free of debt", "58.0", "47.6"], ["Net debt", "10.2", "10.2"],
+                     ["Paid to the owners", "47.8", "37.4"]], mark=[mark])
+    faults, _ = save(d, tmp_path / "m.pptx")
+    rows = tables(opened(tmp_path / "m.pptx").slides[0])[0].rows
+    assert [i for i, r in enumerate(rows) if i and r.cells[1].text_frame.paragraphs[0].runs[0].font.bold] == ([at] if at else [])
+    assert not faults if at else len(faults) == 1 and "no such row" in faults[0], faults
+
+
 def test_the_same_mark_twice_is_one_mark_and_a_pair_goes_both_ways(tmp_path):
     prs, faults, _ = _page(tmp_path, lambda p, a: p.bars(a, YEARS, {"Rent": [1, 2, 3, 4], "Staff": [2, 2, 3, 3]}, title="Cost, EUR m", stacked=True,
                                                          mark=[("2024", "Rent"), ("Rent", "2024"), ("Staff", "2023")]))

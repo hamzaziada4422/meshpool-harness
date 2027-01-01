@@ -3832,7 +3832,8 @@ class Page:
                 hits = [i for i, n in enumerate(among) if same(str(n)) == same(str(x))]
                 if hits and (len(hits) == 1 or same is like):
                     return hits[0]
-            return None
+            begin = [i for i, n in enumerate(among) if like(str(x)) and re.match(re.escape(like(str(x))) + r"(?![\w.,%]*\d|\w)", like(str(n)))]          # its first words, "Price free" for "Price free of debt", when one name alone begins so
+            return begin[0] if len(begin) == 1 and not isinstance(x, (int, float)) else None
 
         def pair(x):
             if isinstance(x, (list, tuple)) and len(x) == 2 and series:
