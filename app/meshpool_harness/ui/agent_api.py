@@ -3585,11 +3585,12 @@ class Session:
                 except Exception as _e:  # noqa: BLE001 - the fill still runs
                     swallowed(_e, "ui.agent_api.Session._finish_values.link")
                 return xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
-            clock = getattr(self.agent, "_end_clock", None)          # what is left of the time from the last answer
+            agent = getattr(self, "agent", None)
+            clock = getattr(agent, "_end_clock", None)               # what is left of the time from the last answer
             with self.cp.own_write(p):
                 n += clock.step(fill, 0, cut=lambda: None) if clock is not None else fill()      # cut again: the answer says what is missing
-            if hasattr(self.agent, "_results_there"):
-                self.agent._results_there(p)
+            if hasattr(agent, "_results_there"):
+                agent._results_there(p)
             for text in kept:
                 self.emit({"type": "status", "text": text})
         return n
