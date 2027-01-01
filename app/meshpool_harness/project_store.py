@@ -672,22 +672,60 @@ def new_scratch(pid: str = "") -> str:
     return str(d.resolve())
 
 
-def chat_files(pid: str, workdir: str, box) -> dict:
-    """{name: path} of the project's files as this chat can open them. A chat in a private folder has them in knowledge/
-    there (new_scratch). A chat that works in a linked folder gets its copies in `box`, where its attachments are:
-    nothing is put in the person's folder, and no other chat may read them."""
+def _sha(p: Path) -> str:
+    try:
+        return hashlib.sha1(p.read_bytes()).hexdigest()[:16]
+    except OSError:
+        return ""
+
+
+def chat_files(pid: str, workdir: str, box, had: dict | None = None) -> tuple[dict, dict, str]:
+    """({name: path} of the project's files as this chat can open them, what it was given, what to tell the model). A chat in
+    a private folder has its copies in knowledge/ there (new_scratch). A chat that works in a linked folder gets them in
+    `box`, where its attachments are: nothing is put in the person's folder, and no other chat may read them.
+    `had`: what this gave back at the last message, {name: [the versions the chat was given]}. A file that changed in the
+    project since is copied again and a new one is added; a copy the chat itself changed, or removed, stays so."""
     own = is_scratch(workdir)
     to = (Path(workdir) if own else Path(box)) / "knowledge"
+    had = had if had and had.get("at") == str(to) else {}
+    if had and not own and had.get("pid") != pid:          # it left that project: what it was given goes (rebind_chat does the private folders)
+        for n, was in had["files"].items():
+            if _sha(to / n) in was:
+                (to / n).unlink(missing_ok=True)
+    given = had["files"] if had.get("pid") == pid else None
     try:
-        k, names = _kdir(pid), list(_index(_exists(pid)))
+        k, idx = _kdir(pid), _index(_exists(pid))
     except (KeyError, ValueError):
-        return {}
-    for n in names:
-        if not own and (k / n).is_file() and not (to / n).exists():
-            with contextlib.suppress(OSError):
+        return {}, {}, ""
+    try:                                                   # no record: a copy is as old as its original, so older than the mark
+        begun = (Path(workdir) / ".project").stat().st_mtime_ns if own else time.time_ns()
+    except OSError:
+        begun = 0
+    files, changed, new, kept = dict(given or {}), [], [], []
+    for n, e in idx.items():
+        src, dst, was, h = k / n, to / n, files.get(n) or [], e.get("hash", "")
+        try:
+            a, b = src.stat(), dst.stat() if dst.is_file() else None
+            last, same = was[-1:] == [h], b is not None and (a.st_size, a.st_mtime_ns) == (b.st_size, b.st_mtime_ns)
+            if last and (b is None or same):
+                continue
+            here = h if same else _sha(dst)
+            if here and here != h and here not in was and (given is not None or b.st_mtime_ns > begun):
+                kept += [n] if given is not None and not last else []
+            elif here != h:
                 to.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(k / n, to / n)
-    return {n: f"knowledge/{n}" if own else str(to / n) for n in names if (to / n).is_file()}
+                shutil.copy2(src, dst)
+                (changed if here or was else new).append(n)
+            elif given is not None and not last:           # copied for a message that never went out
+                (changed if was else new).append(n)
+            files[n] = was if last else [*was, h][-8:]
+        except OSError:                                    # open in another program: the next message tries again
+            continue
+    said = " ".join(t + ", ".join(ns) + "." for t, ns in (
+        ("Changed since this chat was last given them, so what you read of them before is out of date: ", changed), ("New: ", new),
+        ("Changed in the project too, but left here as this chat made them: ", kept)) if ns)
+    return ({n: f"knowledge/{n}" if own else str(to / n) for n in idx if (to / n).is_file()}, {"at": str(to), "pid": pid, "files": files},
+            f"[meshpool] The files of this chat's project, in {'knowledge' if own else to}: {said}" if said else "")
 
 
 def rebind_chat(path: str, pid: str) -> None:

@@ -2336,12 +2336,20 @@ class Session:
         (runs/_uploads, which the agent, the office tools and outside agents may read)."""
         return C.runs_dir() / "_uploads" / f"chat-{self.id}"
 
-    def _project_files(self) -> dict:
-        """{name: path} of the files of this chat's project as the chat can open them (project_store.chat_files)."""
+    def _project_files(self) -> tuple[dict, str, dict]:
+        """({name: path} of the files of this chat's project as the chat can open them, what changed there since its last
+        message, what to keep of it in the chat's record once the message goes): project_store.chat_files."""
         from meshpool_harness import project_store as PS
         m = read_meta(self.id)
-        pid = m.get("project_id") or ("" if m.get("project_unbound") else PS.for_root(self.workdir))
-        return PS.chat_files(pid, self.workdir, self.attachments_dir()) if pid and not self.incognito else {}
+        had = m.get("project_files") or {}
+        pid = m.get("project_id") or ("" if m.get("project_unbound") else PS.for_root(self.workdir) if self.ctx_pending else had.get("pid") or "")
+        if self.incognito or not (pid or had):
+            return {}, "", had
+        files, rec, note = PS.chat_files(pid, self.workdir, self.attachments_dir(), had)
+        n, (at, told) = sum(e.get("type") == "user" for e in list(self.events)), had.get("told") or (0, "")
+        if told and n <= at and not note:                # Try again on the message that said it
+            note = told
+        return files, note, dict(rec, told=[n, note]) if note else dict(rec, told=had["told"]) if told else rec
 
     def _about_files(self) -> bool:
         """This chat has files, attached or made in it, so a short question is about that work and gets the full time and
@@ -3252,9 +3260,9 @@ class Session:
                     if changed and hasattr(self.agent, "apply_mode"):
                         self.agent.apply_mode()      # an agent with its own modes (Codex): the mode the turn runs in
                 idx = len(self.agent.messages) if self.harness["type"] not in ("acp", "pi") else None
-                files = {}
+                files, files_note, files_rec = {}, "", None
                 try:                                     # before the checkpoint: these copies are no change of the turn
-                    files = self._project_files()
+                    files, files_note, files_rec = self._project_files()
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 if self.cp:
@@ -3373,12 +3381,17 @@ class Session:
                         pid = m.get("project_id") or ""
                         if pid and m.get("project_ctx") != pid:
                             from meshpool_harness import assistant as AS
+                            files_note = ""          # the list says it all
                             pb = AS.project_block(pid, text, m.get("memory_exclude") or [], files)
                             if pb:
                                 body += "\n\n\u200b" + pb
                             commits.append(lambda pid=pid: write_meta(self.id, project_ctx=pid))
+                        if files_note:              # a file of the project was replaced or added since the last message
+                            body += "\n\n\u200b" + files_note
                     except Exception as _e:  # noqa: BLE001
                         swallowed(_e, "ui.agent_api.Session._start_turn.go")
+                if files_rec is not None and files_rec != (read_meta(self.id).get("project_files") or {}):
+                    commits.append(lambda: write_meta(self.id, project_files=files_rec))
                 try:                                    # what Undo did since the last message (note_undo)
                     un = str(read_meta(self.id).get("undo_note") or "")
                     if un:

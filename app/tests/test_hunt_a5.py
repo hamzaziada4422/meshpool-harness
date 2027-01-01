@@ -138,3 +138,81 @@ def test_a_file_that_has_the_whole_answer_keeps_its_passages(office):
     PS.knowledge_add(pid, "Diary.txt", "\n\n".join(f"Day {i}: read the lease. " + "Plain words here. " * 60 for i in range(20)).encode())
     got = PS.knowledge_context(pid, "what are the dilapidations under the lease?")
     assert got.count("[Lease.txt, passage") >= 3
+
+
+# ---------- a project's file that was replaced or added later ------------------------------------------------------------------------------
+def _copy(s, linked, name) -> Path:
+    return (s.attachments_dir() if linked else Path(s.workdir)) / "knowledge" / name
+
+
+@pytest.mark.parametrize("linked", [True, False], ids=["a linked folder", "a private folder"])
+@pytest.mark.parametrize("old_chat", [False, True], ids=["", "begun before this was kept"])
+def test_a_replaced_and_an_added_file_reach_a_chat_already_begun(office, linked, old_chat):
+    pid = office.project(linked)
+    PS.knowledge_add(pid, "Minutes.txt", b"old paper")
+    PS.knowledge_add(pid, "Lease.txt", b"the lease")
+    s = office.chat(pid)
+    assert "[meshpool] The files of this chat's project" not in office.say(s, "read the minutes please, all of them")
+    if old_chat:
+        A.write_meta(s.id, project_files={})
+    assert "The files of this chat's project" not in office.say(s, "and now the second page of the minutes")          # nothing changed
+    PS.knowledge_add(pid, "Minutes.txt", b"new paper")
+    PS.knowledge_add(pid, "Later.txt", b"later")
+    said = office.say(s, "i put newer minutes in the project just now. what does item 30 say there?").split("The files of this chat's project", 1)[1]
+    assert "out of date: Minutes.txt. New: Later.txt." in said and "Lease" not in said.split("New: Later.txt.")[0]
+    assert _copy(s, linked, "Minutes.txt").read_text() == "new paper" and _copy(s, linked, "Later.txt").read_text() == "later"
+    shown = [e["text"] for e in s.events if e["type"] == "user"][-1]
+    assert shown == "i put newer minutes in the project just now. what does item 30 say there?"                     # hidden from the person
+    assert "The files of this chat's project" not in office.say(s, "thanks, and item 31 of the minutes?")             # said once
+    s.rewind([i for i, e in enumerate(s.events) if e["type"] == "user"][2])
+    assert "out of date: Minutes.txt" in office.say(s, "what does item 30 say?")                                     # Try again says it again
+    assert {p.name for p in office.folder.rglob("*")} == {"rents.csv"}
+
+
+@pytest.mark.parametrize("old_chat", [False, True], ids=["", "begun before this was kept"])
+def test_a_copy_the_chat_changed_itself_stays(office, old_chat):
+    pid = office.project(linked=False)
+    for n in ("Budget.txt", "Notes.txt", "Gone.txt"):
+        PS.knowledge_add(pid, n, b"first")
+    s = office.chat(pid)
+
+    def work(agent):
+        (Path(s.workdir) / "knowledge" / "Budget.txt").write_text("the chat's own figures")
+        (Path(s.workdir) / "knowledge" / "Gone.txt").unlink()
+    office.act = work
+    office.say(s, "put my figures into the budget and remove gone.txt")
+    office.act = lambda agent: None
+    if old_chat:
+        A.write_meta(s.id, project_files={})
+    PS.knowledge_add(pid, "Budget.txt", b"second")
+    said = office.say(s, "what is the budget for the roof now?")
+    assert _copy(s, False, "Budget.txt").read_text() == "the chat's own figures" and "out of date" not in said
+    if not old_chat:
+        assert "left here as this chat made them: Budget.txt." in said and not _copy(s, False, "Gone.txt").exists()
+    assert "The files of this chat's project" not in office.say(s, "and the budget for the stairs?")
+
+
+def test_undo_or_a_move_to_another_project_leaves_no_old_paper(office):
+    pid, other = office.project(), office.project()
+    PS.knowledge_add(pid, "Minutes.txt", b"old paper")
+    PS.knowledge_add(other, "Rules.txt", b"rules")
+    s = office.chat(pid)
+    office.say(s, "read the minutes please, all of them")
+    PS.knowledge_add(pid, "Minutes.txt", b"new paper")
+    office.say(s, "read the minutes again, all of them")
+    mine = _copy(s, True, "Minutes.txt")
+    mine.write_text("old paper")                                                    # Undo put the version before back
+    assert "out of date: Minutes.txt" in office.say(s, "what do the minutes say now?") and mine.read_text() == "new paper"
+    A.thread_action(s.id, {"action": "move", "project_id": other})
+    said = office.say(s, "what do the rules say about bins?")
+    assert not mine.exists() and "- Rules.txt (" in said and "The files of this chat's project" not in said
+
+
+def test_a_fork_gets_copies_of_its_own(office):
+    pid = office.project()
+    PS.knowledge_add(pid, "Minutes.txt", b"old paper")
+    s = office.chat(pid)
+    office.say(s, "read the minutes please, all of them")
+    f = chats.get(s.fork([i for i, e in enumerate(s.events) if e["type"] == "user"][0]), no_mcp=True)
+    said = office.say(f, "and what do the minutes say about bins?")
+    assert f"- Minutes.txt ({_copy(f, True, 'Minutes.txt')}): " in said and _reads(f, _copy(f, True, "Minutes.txt"))
