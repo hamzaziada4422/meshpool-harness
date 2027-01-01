@@ -460,3 +460,11 @@ def test_a_deck_with_a_chart_saved_again_is_no_change_and_a_line_taken_out_is(tm
              "1,234", "1,811", "Cairo", "1")
     p.save(tmp_path / "x.pptx")
     assert bool(_stale(tmp_path)) is bool(gone)
+
+
+@pytest.mark.parametrize("price", ["١٫٥", "١٬٠٠٠", "١٢٬٥٠٠٫٧٥", "۱٬۲۰۰٫۵", "1,250.50"])
+@pytest.mark.parametrize("line,rtl", [("السعر {} جنيه", True), ("{}", True), ("Price {} today", False), ("iPhone {} جديد", True), ("({})", True)])
+def test_an_arabic_price_keeps_its_order_on_a_page(price, line, rtl):
+    from meshpool_harness import rtl as R
+    shown = [(c, i) for c, i in R.visual_from(line.format(price), rtl) if c in price]
+    assert "".join(c for c, _ in shown).strip() == price
