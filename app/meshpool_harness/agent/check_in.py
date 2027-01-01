@@ -192,6 +192,8 @@ class Watch:
         self.were: dict | None = None                    # the files as they were at the first look
         self.looked = False
         self.read: dict[str, float] = {}                 # the files its steps have opened, by name, and when first
+        self.theirs: set | None = None                   # the names of the person's files,
+        self.known, self.opened = 0, 0.0                 # how many of the opened names were looked up in it, and when the last of theirs was
         self.wrote: list[str] = []                       # files outside the folder that its commands name
         self.steps: list[list] = []                      # [kind, it worked, when it began, call id, the files it names]
         self.ask, self.down = "", False
@@ -292,9 +294,15 @@ class Watch:
 
     def _opened(self) -> float:
         """When it last opened one more of the person's files, other than those the request names; 0.0: never."""
-        mine = set(map(str.lower, names(self.ask)))
-        theirs = {os.path.basename(p).lower() for p in self.were or ()}
-        return max((t for n, t in self.read.items() if n not in mine and any(x == n or x.endswith(" " + n) for x in theirs)), default=0.0)
+        if self.theirs is None:                          # once: "q3 plan.xlsx" is also found as plan.xlsx
+            low = [os.path.basename(p).lower() for p in self.were or ()]
+            self.theirs = {*low, *(x[i + 1:] for x in low for i, c in enumerate(x) if c == " ")}
+        new = list(self.read.items())[self.known:]       # and each name once, not at every look
+        if new:
+            mine = set(map(str.lower, names(self.ask)))
+            self.known += len(new)
+            self.opened = max([self.opened, *(t for n, t in new if n in self.theirs and n not in mine)])
+        return self.opened
 
     def _saved(self) -> str:
         """The file of this turn that a person would open first, "" when there is none: one that the request names, then an Office

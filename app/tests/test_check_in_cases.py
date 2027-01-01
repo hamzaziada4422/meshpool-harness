@@ -577,6 +577,36 @@ def test_in_arabic(turn, monkeypatch):
 
 
 # ---- the choices ------------------------------------------------------------------------------------------------------------
+def _calls(f) -> int:
+    """How many calls f makes, C ones too: the same number on every computer."""
+    import sys
+    n = [0]
+    sys.setprofile(lambda *_: n.__setitem__(0, n[0] + 1))
+    try:
+        f()
+    finally:
+        sys.setprofile(None)
+    return n[0]
+
+
+def test_a_look_in_a_large_folder_costs_next_to_nothing(turn):
+    """Every 15 s each file opened was compared with each file of the folder: 10 s of work a look with 50,000 files."""
+    w = turn("Put the totals of the invoices into plan.xlsx")
+    w.were = {f"{w.folder}/Q3 Invoice {i:05d}.pdf": (1, 1) for i in range(2000)}
+    for i in range(0, 2000, 10):
+        w._names(f"pdftotext 'Q3 Invoice {i:05d}.pdf' -", "look")
+    assert _calls(w._opened) < 20 * 2200                                             # one pass over the folder, and one over what was opened
+    assert _calls(w._opened) < 50                                                    # nothing new was opened: nothing to do
+    first = w._opened()
+    w.clock.now += 60
+    w._names("pdftotext 'Invoice 00001.pdf' -", "look")
+    w._names("cat notes.md 'plan.xlsx'", "look")
+    assert _calls(w._opened) < 100 and w._opened() == first + 60                     # a new one is found, also by the last words of its name
+    w.clock.now += 60
+    w._names("pdftotext 'Invoice 00001.pdf' 'Someone else.pdf' plan.xlsx", "look")
+    assert w._opened() == first + 60                                                 # again, not theirs, and the one that is asked for
+
+
 def test_keep_going_is_twenty_more_minutes_each_time(turn):
     w = turn("In plan.xlsx change cell B4 to 120")
     w.work(11)
