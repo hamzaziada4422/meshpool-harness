@@ -63,3 +63,67 @@ def test_a_figure_stands_under_the_nearest_words_above_it_and_beside_the_nearest
                                 next((words[s, i, c] for i in range(r - 1, 0, -1) if (s, i, c) in words), None))
                 for (s, r, c), v in figures.items()}
         assert LB._heads("one.xlsx") == want and list(LB._heads("one.xlsx")) == list(want)
+
+
+# --------------------------------------------------------------------------------------------- new figures for a long chart
+
+def _chart(points: int, series: int, parts: int = 1):
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    data = CategoryChartData()
+    for i in range(points // parts):
+        top = data.add_category(f"Week {i}")
+        for day in range(parts if parts > 1 else 0):
+            top.add_sub_category(f"Day {day}")
+    for k in range(series):
+        data.add_series(f"Line {k}", [None if i == 1 else i + k + 0.5 for i in range(points)])
+    deck = Presentation()
+    frame = deck.slides.add_slide(deck.slide_layouts[6]).shapes.add_chart(XL_CHART_TYPE.LINE, 0, 0, 5000000, 3000000, data)
+    return deck, frame.chart
+
+
+@pytest.mark.parametrize("small, large", [((40, 2), (80, 2)), ((40, 2, 2), (80, 2, 2))])
+def test_new_figures_for_one_line_take_no_look_through_the_chart_for_every_point(monkeypatch, small, large):
+    """Two lines of 1,250 days took 5 s: each point was looked up in the whole line again."""
+    from pptx.oxml.chart.series import CT_NumDataSource
+
+    from meshpool_harness.agent import slide_ops as SO
+    asked, real = [0], CT_NumDataSource.pt_v
+    monkeypatch.setattr(CT_NumDataSource, "pt_v", lambda self, i: asked.__setitem__(0, asked[0] + 1) or real(self, i))
+
+    def work(points, series, parts=1):
+        deck, chart = _chart(points, series, parts)
+        kept = chart.plots[0].series[1].values
+        asked[0] = 0
+        n = steps(SO, lambda: SO._set_chart_data(deck, {"slide": 1, "series": {"Line 0": [7] * points}}, {}))
+        assert asked == [0]
+        got = [s.values for s in chart.plots[0].series]
+        assert got[:2] == [(7.0,) * points, kept] and len(got) == series
+        assert [c.label for c in chart.plots[0].categories] == (
+            [f"Week {i}" for i in range(points)] if parts == 1 else [f"Day {i % parts}" for i in range(points)])
+        return n
+    assert work(*large) < 2.5 * work(*small)
+
+
+def test_each_line_of_a_chart_is_read_a_few_times_however_many_there_are(monkeypatch):
+    from meshpool_harness.agent import slide_ops as SO
+    read, real = [], SO.series_values
+    monkeypatch.setattr(SO, "series_values", lambda s: read.append(s.name) or real(s))
+    SO._set_chart_data(_chart(12, 15)[0], {"slide": 1, "series": {"Line 0": [7] * 12}}, {})
+    assert len(read) <= 4 * 15
+
+
+def test_the_values_of_a_series_are_the_ones_python_pptx_gives():
+    from pptx import Presentation
+    from pptx.chart.data import XyChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+
+    from meshpool_harness.figures_match import series_values
+    data = XyChartData()
+    for x, y in ((1, 2.5), (2, -4), (5, 0)):
+        (data[0] if len(data) else data.add_series("S")).add_data_point(x, y)
+    deck = Presentation()
+    dots = deck.slides.add_slide(deck.slide_layouts[6]).shapes.add_chart(XL_CHART_TYPE.XY_SCATTER, 0, 0, 5000000, 3000000, data).chart
+    for s in [*_chart(6, 2)[1].plots[0].series, *dots.plots[0].series]:
+        assert series_values(s) == list(s.values) and len(s.values) > 2

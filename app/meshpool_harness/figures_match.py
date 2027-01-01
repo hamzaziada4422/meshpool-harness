@@ -105,6 +105,17 @@ def shown_series(plot) -> list:
             or (pr := s._element.find(qn("c:spPr"))) is None or pr.find(qn("a:noFill")) is None]
 
 
+def series_values(series) -> list:
+    """What python-pptx gives as series.values, read in one go: it looks through the whole series again for every point."""
+    from pptx.chart.series import XySeries
+    from pptx.oxml.ns import qn
+    val = series._element.yVal if isinstance(series, XySeries) else series._element.val
+    points: dict = {}
+    for p in val.iter(qn("c:pt")) if val is not None else ():
+        points.setdefault(p.get("idx"), p.findtext(qn("c:v")))
+    return [float(points[str(i)]) if str(i) in points else None for i in range(val.ptCount_val)] if val is not None else []
+
+
 def _matches(val: float, pct: bool, pool: set[float]) -> bool:
     cands = [val, abs(val)] + ([val / 100, abs(val) / 100] if pct else [])
     for c in cands:

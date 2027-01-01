@@ -134,7 +134,7 @@ def _places(path) -> dict:
             table(sh.table)
         elif getattr(sh, "has_chart", False) and sh.has_chart:
             for plot in sh.chart.plots:
-                for s, name, v in ((s, c, v) for s in FM.shown_series(plot) for c, v in zip(plot.categories, s.values) if v is not None and abs(v) >= 1000):
+                for s, name, v in ((s, c, v) for s in FM.shown_series(plot) for c, v in zip(plot.categories, FM.series_values(s)) if v is not None and abs(v) >= 1000):
                     out.setdefault((s.name, str(name)), []).append([(f"{v:,.10g}", v, 1e-9, "")])
     return out
 

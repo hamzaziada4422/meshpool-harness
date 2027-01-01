@@ -7,6 +7,7 @@ import copy
 import io
 import re
 import zipfile
+from bisect import bisect_right
 
 from lxml import etree
 from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
@@ -21,6 +22,7 @@ from pptx.util import Inches, Pt
 
 from engines.forge import merge as MG
 from meshpool_harness.agent import word_edit
+from meshpool_harness.figures_match import series_values
 
 ALIASES = {"replace": "replace_text", "find_replace": "replace_text"}
 _RTL = {"ar", "he", "fa", "ur"}
@@ -302,7 +304,7 @@ def _free_axis(chart, series: dict):
 def _figures(s, xy: bool):
     """A series as set_chart_data takes it: its values, or its points. None: they can't all be read."""
     if not xy:
-        return list(s.values)
+        return series_values(s)
     try:
         cols = [{int(p.get("idx")): float(p.findtext(qn("c:v"))) for v in s._element.findall(qn(f"c:{tag}")) for p in v.iter(qn("c:pt"))}
                 for tag in ("xVal", "yVal", "bubbleSize")]
@@ -312,17 +314,17 @@ def _figures(s, xy: bool):
     return [[c[i] for c in cols] for i in sorted(cols[0])] if cols[0] and all(c.keys() == cols[0].keys() for c in cols) else None
 
 
-def _old_total(s, now: list, new: dict) -> bool:
-    """Whether a series that stays was the sum of the others, as over a stack, and is not that any more."""
+def _old_total(s, now: list, new: dict, was: dict) -> bool:
+    """Whether a series that stays was the sum of the others, as over a stack, and is not that any more. was: {series: its values}."""
     def total(rows):
         return [sum(v or 0 for v in col) for col in zip(*rows)]
 
     def same(a, b):
         return len(a) == len(b) and all(abs((x or 0) - y) <= 1e-6 * max(1, abs(y)) for x, y in zip(a, b))
-    first, mine = now[0]._element.getparent(), list(s.values)
+    first, mine = now[0]._element.getparent(), was[s._element]
     for group in ([x for x in now if x is not s], [x for x in now if x is not s and x._element.getparent() is first]):
-        if len(group) > 1 and any(mine) and same(mine, total([x.values for x in group])):
-            return not same(mine, total([new.get(x.name, x.values) for x in group if new.get(x.name, 0) is not None]))
+        if len(group) > 1 and any(mine) and same(mine, total([was[x._element] for x in group])):
+            return not same(mine, total([new.get(x.name, was[x._element]) for x in group if new.get(x.name, 0) is not None]))
     return False
 
 
@@ -371,7 +373,7 @@ def _labels_in_words(pairs: list, n: int) -> str:
     hidden = any(s._element.find(f"{qn('c:spPr')}/{qn('a:noFill')}") is not None for s, _new in pairs)
     found, stay = [], []
     for s, new in pairs:
-        old, new = list(s.values), [v[1] if isinstance(v, list) else v for v in new or []]
+        old, new = series_values(s), [v[1] if isinstance(v, list) else v for v in new or []]
         if new and old != new and any(re.search(r"\d", v.text or "") for e in s._element.iter() if etree.QName(e).localname == "dlblRangeCache"
                                       for v in e.iter()):
             raise NotDone(f"the labels of {s.name} on slide {n} are read from cells and would keep the old figures: {_AGAIN}")
@@ -472,14 +474,15 @@ def _same_categories(chart, data, raw: list) -> None:
         data.categories = [int(v) if v.is_integer() else v for v in values]
         data.categories.number_format = cache.findtext(qn("c:formatCode")) or "General"
     elif len(levels) > 1:
+        rows = [sorted((p.idx, p.v.text or "") for p in x._element.iter(qn("c:pt"))) for x in reversed(levels)]
+        starts = [[i for i, _label in row] for row in rows]
         data.categories, made = [], {}
-        for leaf in levels[0]:
+        for leaf in starts[-1]:
             node, path = data.categories, ()
-            for level in reversed(levels):                 # from the group down to the part
-                here = [c for c in level if c.idx <= leaf.idx] or list(level)[:1]
-                path += (here[-1].idx,)
+            for row, at in zip(rows, starts):              # from the group down to the part
+                path += (max(0, bisect_right(at, leaf) - 1),)
                 if path not in made:
-                    made[path] = (node.add_sub_category if len(path) > 1 else node.add_category)(here[-1].label)
+                    made[path] = (node.add_sub_category if len(path) > 1 else node.add_category)(row[path[-1]][1])
                 node = made[path]
 
 
@@ -502,7 +505,7 @@ def _set_chart_data(prs, o, ctx):
     if not xy and any(v is not None and len(v) != len(cats) for v in series.values()):
         raise NotDone(f"each series needs {len(cats)} figures, one per category")
     now = every = list(chart.series)
-    names = [s.name for s in now]
+    names, was = [s.name for s in now], {} if xy else {s._element: series_values(s) for s in now}
     left, fresh = [s for s in now if s.name not in series], [k for k in series if k not in names]
     free = [i for i, s in enumerate(now) if series.get(s.name) is None]
     given = [k for k in fresh if series[k] is not None]
@@ -524,7 +527,7 @@ def _set_chart_data(prs, o, ctx):
             values = series[place[i]] if i in place else series.get(s.name, _figures(s, xy))
             if s in left and (values is None or not xy and len(values) != len(cats)):
                 raise NotDone(f"the figures of {s.name} can't be read, and {ask}")
-            if s in left and not xy and _old_total(s, now, series):
+            if s in left and not xy and _old_total(s, now, series, was):
                 raise NotDone(f"{s.name} on slide {n} is the sum of the others: give its new figures too")
             own = next((e.text for tag in ("c:val", "c:yVal") for v in s._element.findall(qn(tag)) for e in v.iter(qn("c:formatCode")) if e.text), fmt)
             rows += [] if values is None else [(place.get(i, s.name), own, values)]
@@ -549,7 +552,7 @@ def _set_chart_data(prs, o, ctx):
     said += _labels_in_words(pairs, n)
     flat = lambda rows: [x for v in rows or [] for x in (v if isinstance(v, list) else [v])]                       # noqa: E731
     same = [s.name for s in every] == [name for name, *_ in rows] and had == [str(c) for c in cats]
-    gone = [v for s, new in pairs for was in [flat(_figures(s, xy) or s.values)] for v, w in zip(was, flat(new) if same else [None] * len(was))
+    gone = [v for s, new in pairs for was in [flat(_figures(s, xy) or series_values(s))] for v, w in zip(was, flat(new) if same else [None] * len(was))
             if v is not None and v != w]
     for s in now:                                          # out by name: replace_data takes the last ones away
         if series.get(s.name, 0) is None:
