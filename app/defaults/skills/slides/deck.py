@@ -3224,6 +3224,8 @@ class Page:
         last = {(None, len(asked) - 1): (max(j for j, v in enumerate(total[1]) if v is not None), None)} if total else {}               # the total as a whole: at its last figure
         brought = [m for m in marks if m not in last]
         marks, brought = ([(m[0], None) if total and m[1] == len(asked) - 1 and m[0] is not None else last.get(m, m) for m in ms] for ms in (marks, brought))
+        if across:
+            self._room_for_names(ch, names)
         plot, beside = ch.plots[0], ([], [])                 # the numbers of lying bars, and where each stands
         each = 1 if stacked else k                           # bars beside each other. Two of them over a whole page are no wider than they need be
         gap = min(450, max(45 if each == 1 else 60, round(100 * (0.9 * (box.h if across else box.w) / len(names) / ((0.11 if across else 0.2) * min(W, H)) - each))))
@@ -3413,6 +3415,7 @@ class Page:
         if limits:
             told = frame._element.nvGraphicFramePr.cNvPr
             told.set("descr", (told.get("descr") + "; " + "; ".join(f"{n}: {v:g}" for n, v in limits.items()))[:900])
+        self._room_for_names(ch, names)
         marks = self._marked(mark, names, [what, *limits], [highs])
         plot.gap_width, plot.overlap = 70, 100
         va.visible, va.crosses = False, XL_AXIS_CROSSES.MINIMUM
@@ -3962,6 +3965,17 @@ class Page:
             return got
         part.put = both
         place(Box(*(Emu(v).inches for v in (frame.left, frame.top, frame.width, frame.height))))          # also in a deck that is never saved
+
+    def _room_for_names(self, ch, names):
+        """Beside bars that lie down the programs leave out every second name when the rows are lower than a line, and say nothing."""
+        told = (f"{len(names)} rows leave no room for a name beside each bar, and every second one is left out: give the chart more height, show fewer rows, "
+                "or put them on two pages or in a table")
+
+        def place(b):
+            self.remarks[:] = [r for r in self.remarks if r != told]                       # of the layout before this one
+            if len(names) > 2 and sum(str(n).count("\n") + 1 for n in names) * 1.15 * LABEL / 72 > b.h:
+                self._remark(told)
+        self._after(self._part_of(ch), place)
 
     def _clear_of_limits(self, ch, names, series, k, inks, fmt, b):
         """A figure over a column goes inside it where the line of a limit would run through it."""
@@ -4536,6 +4550,8 @@ class Page:
         speaks = range(len(names))
         if len(names) > 25:                                  # a cloud: the points that the page speaks of and those furthest out
             speaks = sorted({*marks, *(pick(speaks, key=lambda j: at[j][k]) for pick in (min, max) for k in (0, 1))})
+            if not marks:                                    # who marks some has chosen which ones speak
+                self._remark(f"{len(names) - len(speaks)} of the {len(names)} points stand without their name, as there is no room for all: mark= the ones the page speaks of, or give the names in a table")
         dots = list(ch.plots[0].series)
         for s, hue in zip(dots, hues):
             look = s.format if sized else s.marker.format

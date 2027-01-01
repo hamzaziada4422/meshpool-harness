@@ -3,6 +3,7 @@
 import contextlib
 import io
 import itertools
+import re
 
 import pytest
 
@@ -111,6 +112,25 @@ def test_nothing_in_a_stack_is_ever_a_line(tmp_path, look, name, across):
     chart = charts(slide)[0]
     assert [plain(s.name) for s in chart.plots[0].series] == [name, "Turnover rent"] and not named(slide, "Limit")
     assert across or dict(real_series(chart))["Total"] == [120, 160]
+
+
+# ------------------------------------------------------------------------------------------------ names that have no room
+@pytest.mark.parametrize("rtl", [False, True])
+def test_names_that_are_left_out_are_said(tmp_path, rtl):
+    """Of thirty ranges every second name was missing, and of thirty points 27, without a word."""
+    def said(draw):
+        d = Deck(rtl=rtl)
+        draw(d.page("Leeds sells more than the plan for 2026 allows", source="Accounts 2026"))
+        faults, remarks = save(d, tmp_path / "n.pptx")
+        assert faults == []
+        return [r for r in remarks if "name" in r and ("left out" in r or "without" in r)]
+    few, many = ([f"{'الموقع' if rtl else 'Site'} {i}" for i in range(1, n + 1)] for n in (20, 30))
+    for names in (few, many):
+        ranges = said(lambda p: p.bars(p.body, names, {"Value": [(i, i + 9) for i in range(len(names))]}, title="EUR m"))
+        lying = said(lambda p: p.bars(p.body, names, {"Value": [i + 9 for i in range(len(names))]}, title="EUR m", across=True))
+        points = said(lambda p: p.scatter(p.body, {n: (i % 7, i * 1.3) for i, n in enumerate(names)}, x="Ease", y="Saving"))
+        assert [len(x) for x in (ranges, lying, points)] == ([1, 1, 1] if names is many else [0, 0, 0])
+    assert "30 rows" in ranges[0] and re.search(r" 2\d of the 30 points", points[0])
 
 
 # ------------------------------------------------------------------------------------------------ a marker of a plan
