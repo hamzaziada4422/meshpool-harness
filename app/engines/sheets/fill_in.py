@@ -223,9 +223,9 @@ class Template:
         if here is None and x is None and isinstance(value, str) and value.strip() and not N.looks_like_number(value):
             what = self._what(Cell(*k, None, None, "General"))
             if what["heading"] and not self.b.wb[k[0]].protection.sheet:
-                return self._day(k, value) or (k, value, "")                            # words in a column for words: remarks, an explanation
+                return self._day(k, value, words=True) or (k, value, "")                            # words in a column for words: remarks, an explanation
         if here is None and x is None and self._beside_label(k):
-            return self._day(k, value) or (k, value, "")
+            return self._day(k, value, words=True) or (k, value, "")
         if here is None:
             if x is None:
                 what = self._what(Cell(*k, None, None, "General"))
@@ -261,16 +261,18 @@ class Template:
         return k, value, ""
 
 
-    def _day(self, k: tuple, value, look=None) -> tuple | None:
+    def _day(self, k: tuple, value, look=None, words: bool = False) -> tuple | None:
         """What takes() gives for a cell that shows dates; None for another cell, and for a value that is stored as it is."""
         look = str(look or getattr(self.b.wb[k[0]]._cells.get(k[1:]), "number_format", "") or "")
         plain = N.digits(str(value)).strip()
         if not is_date_format(look) or not re.search(r"[dy]", re.sub(r"\[[^\]]*\]|\"[^\"]*\"", "", look), re.I) or not plain or isinstance(value, (_dt.date, _dt.time, _dt.timedelta)) \
                 or re.fullmatch(r"\d+(\.\d+)?", plain) and not 1900 <= float(plain) <= 2100:       # 46477 is how Excel counts a day, 2027 is a year
             return None
-        got = days(str(value))
+        got = days(str(value), "d" not in re.sub(r"\[[^\]]*\]|\"[^\"]*\"", "", look).lower())
         if len(got) == 1:
             return k, got[0], ""
+        if not got and words and not re.search(r"\d", plain):        # "to be agreed" on a line that nothing reads
+            return None
         return None, None, (f"{value} can be {' or '.join(f'{d.day} {d:%B %Y}' for d in got)}: give it as {' or '.join(map(str, got))}" if got else
                             f"a date belongs there, not \"{str(value)[:40]}\": give it as 2027-03-31")
 
@@ -333,15 +335,28 @@ def two_ways(text: str) -> bool:
     return num is not None and (not num.clean or "," in t and not re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", t) or not num.percent and re.fullmatch(r"[1-9]\d{0,2}\.\d{3}", t) is not None)
 
 
-def days(text: str) -> list:
-    """The days that a date written out can be: one for 2027-03-31, 31/03/2027 and 31 March 2027, two for 03/04/2027, none when it is no date."""
-    from engines.review.asked_for import _dates
-    t = N.digits(text).strip()
-    if m := re.fullmatch(r"(\d{1,2})([./-])(\d{1,2})\2(\d{4})", t):
-        a, b, y = int(m[1]), int(m[3]), int(m[4])
+def days(text: str, months: bool = False) -> list:
+    """The days that a date written out can be: one for 2027-03-31, 31/03/2027, 31.3.27, 31 March 2027 and "31. März 2027", two for 03/04/2027, none when it is
+    no date. months: for a cell that shows no day, "March 2027" is a date too, the first of the month."""
+    t = re.sub(r"[T ]+(?:\d{1,2}:\d\d(?::\d\d)?)(?:\.\d+)?Z?$", "", N.digits(text).strip())
+    full = lambda y: int(y) + (2000 if len(y) == 2 else 0)
+    ws = [w for w in re.split(r"[\s,./-]+", t) if w]
+    names = [W._MONTHS.get(W.norm(w).strip()) if not w[:1].isdigit() else None for w in ws]
+    said: set = set()
+    if m := re.fullmatch(r"(\d{4})([./-])(\d{1,2})\2(\d{1,2})", t):
+        said = {(int(m[1]), int(m[3]), int(m[4]))}
+    elif m := re.fullmatch(r"(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d\d)", t):
+        a, b, y = int(m[1]), int(m[3]), full(m[4])
         said = {(y, b, a), (y, a, b)} if m[2] != "." else {(y, b, a)}        # 03.04.2027 is the third of April wherever it is written so
-    else:
-        said = {(y, m, d) for d, m, y, _, start, end, _ in _dates(t) if y and (start, end) == (0, len(t))}
+    elif len(ws) == 3 and sum(n is not None for n in names) == 1:
+        k = next(k for k, n in enumerate(names) if n is not None)
+        a, z = [re.sub(r"(?i)(?<=\d)(?:st|nd|rd|th|er)$", "", w) for h, w in enumerate(ws) if h != k]
+        if k == 1 and len(a) == 4:                                         # 2027 March 31
+            a, z = z, a
+        if k < 2 and re.fullmatch(r"\d{1,2}", a) and re.fullmatch(r"\d{4}|\d\d", z):
+            said = {(full(z), names[k], int(a))}
+    elif months and len(ws) == 2 and names[0] and re.fullmatch(r"\d{4}|\d\d", ws[1]):
+        said = {(full(ws[1]), names[0], 1)}
     out = []
     for y, m, d in said:
         with contextlib.suppress(ValueError):

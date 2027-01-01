@@ -505,7 +505,8 @@ def _dated_form(path):
     return str(path)
 
 
-@pytest.mark.parametrize("said", ["2027-03-31", "31/03/2027", "31-03-2027", "31.3.2027", "31 March 2027", "March 31, 2027", "٣١ مارس ٢٠٢٧", "٣١/٠٣/٢٠٢٧", 46477, "46477"])
+@pytest.mark.parametrize("said", ["2027-03-31", "31/03/2027", "31-03-2027", "31.3.2027", "31 March 2027", "March 31, 2027", "٣١ مارس ٢٠٢٧", "٣١/٠٣/٢٠٢٧", 46477, "46477",
+                                  "31. März 2027", "31 mars 2027", "31-Mar-2027", "31/3/27", "2027/03/31", "2027-03-31T00:00:00", "2027-03-31 14:30", "31st March 2027"])
 def test_a_date_goes_into_a_cell_for_dates_however_it_is_written(said, tmp_path):
     """Review of 1 Jan 2027: only 46477 was taken."""
     from engines.sheets import fill_in as F
@@ -527,7 +528,7 @@ def test_the_same_day_and_month_has_one_reading(tmp_path):
     assert [str(d) for d in F.days("04/04/2027")] == ["2027-04-04"] and len(F.days("03/04/2027")) == 2
 
 
-@pytest.mark.parametrize("value, stored, why", [("31/03/2027", "2027-03-31", ""), ("31 March 2027", "2027-03-31", ""), ("03/04/2027", None, "3 April 2027"), ("2027", None, "a date belongs there"), ("soon", None, "a date belongs there")])
+@pytest.mark.parametrize("value, stored, why", [("31/03/2027", "2027-03-31", ""), ("31 March 2027", "2027-03-31", ""), ("03/04/2027", None, "3 April 2027"), ("2027", None, "a date belongs there"), ("27 or 28 March", None, "a date belongs there"), ("to be agreed", "to be agre", "")])
 def test_a_date_beside_a_label_that_no_formula_reads_is_a_date_too(value, stored, why, tmp_path):
     from engines.sheets import fill_in as F
     wb = Workbook()
@@ -541,3 +542,8 @@ def test_a_date_beside_a_label_that_no_formula_reads_is_a_date_too(value, stored
     at = load_workbook(tmp_path / "o.xlsx")["Sheet"]
     assert str(at["B2"].value)[:10] == str(stored) and at["B1"].value == "Harbour 2027", got
     assert why in " ".join(x["why"] for x in got["not_placed"]), got
+
+
+def test_a_cell_that_shows_months_takes_a_month():
+    from engines.sheets import fill_in as F
+    assert [str(d) for t in ("Mar-27", "March 2027") for d in F.days(t, True)] == ["2027-03-01"] * 2 and F.days("March 2027") == []
