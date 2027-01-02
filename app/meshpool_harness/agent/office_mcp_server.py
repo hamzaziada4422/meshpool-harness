@@ -3451,7 +3451,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             if str(APP) not in sys.path:
                 sys.path.insert(0, str(APP))
             from meshpool_harness.agent import slide_ops
-            did, not_did, slides_now = slide_ops.run(p, part, operations, _step_image, _notes_text)
+            did, not_did, slides_now = slide_ops.run(p, part, operations, _step_image, _notes_text, gone)
             done, errors = done + did, errors + not_did
             # a saved copy without every slide the steps left is not kept (owner's Copilot deck, 15 Dec 2026: after
             # a set_notes call the delivered deck showed one slide less)
