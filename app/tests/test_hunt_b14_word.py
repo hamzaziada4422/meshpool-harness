@@ -37,3 +37,32 @@ def test_a_total_added_to_a_quote_goes_under_its_vat(tmp_path, rows, new):
     ([*QUOTE, TOTAL], VAT, ["VAT 20%", "Total"]), ([*QUOTE, SUB, VAT], ["Tent", "2", "80"], ["Tent", "Subtotal", "VAT 20%"])])
 def test_other_rows_keep_their_place(tmp_path, rows, new, want):
     assert _names(tmp_path, rows, [new])[0] == ["Desk", "Lamp", *want]
+
+
+TENT, CHAIR, STAFF, KIT = ["Tent", "2", "80"], ["Chair", "1", "20"], ["Total staff", "", "250"], ["Total equipment", "", "80"]
+SUBSTAFF, SUBKIT, ALL = ["Subtotal staff", "", "250"], ["Subtotal equipment", "", "80"], ["Total", "", "330"]
+FURNITURE, EQUIPMENT = ["إجمالي الأثاث", "", "250"], ["إجمالي المعدات", "", "80"]
+
+
+@pytest.mark.parametrize("one", [False, True])
+@pytest.mark.parametrize("top, end, new", [
+    ([STAFF], [TOTAL], [TENT, KIT]), ([STAFF], [TOTAL], [TENT, CHAIR, ["Total equipment", "", "100"]]), ([STAFF], [TOTAL], [TENT, ["Total equipment", "", ""]]),
+    ([STAFF], [TOTAL], [TENT, KIT, ["Van", "1", "40"], ["Total transport", "", "40"]]), ([STAFF], [VAT, DUE], [TENT, KIT]),
+    ([SUBSTAFF], [], [TENT, SUBKIT, ALL]), ([SUBSTAFF], [], [TENT, SUBKIT]), ([STAFF], [], [TENT, KIT, VAT, ALL]),
+    ([SUBSTAFF], [], [["Tent", "", "80"], SUBKIT]), ([SUB], [], [TENT, ["Subtotal", "", "80"], ALL]), ([SUB], [VAT, DUE], [TENT, SUBKIT]),
+    ([["Total excl. VAT", "", "250"]], [["VAT", "", "50"], ["Total incl. VAT", "", "300"]], [TENT, KIT]),
+    ([STAFF], [TOTAL], [["Equipment", "", ""], TENT, KIT]), ([STAFF], [TOTAL, ["Prices hold for 30 days", "", ""]], [TENT, KIT]), ([FURNITURE], [["الإجمالي", "", "250"]], [TENT, EQUIPMENT])])
+def test_an_item_with_a_total_of_its_own_starts_a_group_under_the_total_before(tmp_path, top, end, new, one):
+    names, bold = _names(tmp_path, [*QUOTE, *top, *end], new, one)
+    assert names == [r[0] for r in [*QUOTE[1:], *top, *new, *end]] and not {"Tent", "Chair", "Van"} & set(bold)
+
+
+@pytest.mark.parametrize("rows, new, want", [
+    ([*QUOTE, SUB], [TENT, ["Subtotal", "", "330"]], ["Tent", "Subtotal", "Subtotal"]),                         # the new total counts them all
+    ([*QUOTE, ["Total HT", "", "250"], ["TVA 20%", "", "50"]], [TENT, ["Total TTC", "", "396"]], ["Tent", "Total HT", "TVA 20%", "Total TTC"]),
+    ([*QUOTE, ["Total project", "", "250"]], [TENT, KIT], ["Tent", "Total equipment", "Total project"]),         # can't be told: main's place
+    ([*QUOTE, STAFF, ["Hall", "", "50"], ["Total", "", "300"]], [TENT, KIT], ["Total staff", "Hall", "Tent", "Total equipment", "Total"]),
+    ([*QUOTE, TOTAL], [TENT, KIT], ["Tent", "Total equipment", "Total"]),
+    ([*QUOTE, SUB, VAT, DUE], [TENT, CHAIR], ["Tent", "Chair", "Subtotal", "VAT 20%", "Total due"])])
+def test_without_a_total_of_its_own_an_item_stays_where_it_went(tmp_path, rows, new, want):
+    assert _names(tmp_path, rows, new)[0] == ["Desk", "Lamp", *want]

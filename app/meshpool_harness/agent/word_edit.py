@@ -144,6 +144,7 @@ class Editor:
         self.after: dict = {}                              # (table, place): the row that `after` named, the last one added under it
         self.first = ""                                    # said when a step that names one place took the first of several
         self.closed: dict = {}                             # a table: the last row this edit added among those that close it
+        self.group: dict = {}                              # a table: the last line of a group of its own whose total is still to come
         self.coming: list = []                             # the steps after the one that runs
 
     def run(self, operations: list, gone: dict | None = None) -> None:
@@ -900,10 +901,17 @@ class Editor:
             live = [tr for tr in rows if tr.find(f"{_tag('trPr')}/{_tag('del')}") is None]
             first, sure, closes = _closing([_spread(tr, words(tr)) for tr in live], [[str("" if c is None else c).strip() for c in v] for v in (vals, *many[n + 1:], *later)],
                                            next((i for i, tr in enumerate(live, 1) if tr is self.closed.get(k)), 0))
+            line, own, items = str(next((x for x in vals if x), "")), not at and self.group.get(k) in live, live[:first]
+            if own:
+                first, sure = live.index(self.group[k]) + 1, True
+            elif not at and (top := _own_group([_spread(tr, words(tr)) for tr in live], first, [vals, *many[n + 1:], *later])):
+                first, sure, own = top + 1, True, True
+            if own:                                        # its lines look like lines, not like the total they stand under
+                closes, items = bool(_TOTAL.match(line)), [tr for tr in live[:first] if not _TOTAL.match(next((x for x in words(tr) if x), ""))]
             shut = live[first:]                            # the total and what else closes the table
-            data = [tr for tr in live[:first] if tr is not rows[0]]
+            data = [tr for tr in items if tr is not rows[0]]
             vals = [*vals, *[""] * (width - len(vals))]
-            blank = next((tr for tr in data if not any(words(tr)) and len(tcs(tr)) == width), None) if not at else None
+            blank = next((tr for tr in data if not any(words(tr)) and len(tcs(tr)) == width), None) if not at and not own else None
             full = [tr for tr in data if any(words(tr)) and len(tcs(tr)) == width]
             if blank is not None:                          # a form with rows waiting to be filled
                 for c, v, m in zip(tcs(blank), vals, tcs(full[-1]) if full else [None] * width):
@@ -935,6 +943,10 @@ class Editor:
             rows.insert(i, new)
             if place:
                 self.after[place] = (over, new)
+            if own and not closes:
+                self.group[k] = new
+            elif own:
+                self.group.pop(k, None)
             under = self.closed.get(k) in rows[:i]
             if closes and (under or not at):
                 self.closed[k] = new
@@ -1266,6 +1278,37 @@ def _spread(tr, words: list) -> list[str]:
     return out
 
 
+def _figure(row: list[str]):
+    from meshpool_harness import xl_edit as XE
+    return next((n[0] for x in reversed(row) if (n := XE._as_number(str(x or "").translate(XE._DIGITS), "", True))), None)
+
+
+def _own_group(rows: list[list[str]], first: int, added: list[list]) -> int:
+    """The total that the new row (the first of `added`) goes under, 0 when it starts no group. "Tent", then "Total equipment",
+    added to a table with "Total staff": the new total counts Tent, and the old one doesn't. Their figures tell it from the total of all.
+    first: where the rows that close the table begin."""
+    from engines.review import doc_words as DW
+    from meshpool_harness import xl_edit as XE
+
+    def label(row):
+        return str(next((x for x in row if x), "")).strip(" :").casefold()
+
+    def named(x):                                          # "Total staff", "Subtotal"; not "Total", "Total due"
+        return bool(_TOTAL.match(x) and (DW._SUB.match(x) or not XE._TOTAL.fullmatch(x) or re.match(r"(?:إجمالي|اجمالي|مجموع)\s+\S", x)))
+
+    to = next((i for i, x in enumerate(added) if _TOTAL.match(label(x))), 0)
+    if not to or not named(label(added[to])) or not 0 < first < len(rows) or not _TOTAL.match(label(rows[first])):
+        return 0
+    end = next((i for i in range(len(rows) - 1, first, -1) if _figure(rows[i]) is not None), len(rows) - 1)
+    of_all = any(_TOTAL.match(label(x)) and not named(label(x)) for x in [*rows[end:end + 1], *added[to + 1:]])
+    top = next((i for i in range(end, first - 1, -1) if _TOTAL.match(label(rows[i])) and (
+        i < end or named(label(rows[i])) and (of_all or DW._SUB.match(label(rows[i]))))), 0)
+    parts, whole, old = [_figure(x) for x in added[:to] if sum(map(bool, x)) > 1], _figure(added[to]), _figure(rows[top])
+    if None in (*parts, whole, old):
+        return top if (of_all or DW._SUB.match(label(added[to]))) and label(added[to]) != label(rows[top]) else 0
+    return top if abs(whole - sum(parts)) < abs(whole - sum(parts) - old) else 0
+
+
 def _closing(rows: list[list[str]], added: list[list[str]] = (), under: int = 0) -> tuple[int, bool, bool]:
     """(the first of the rows that close a table, len(rows) when none does; False: the new row may belong elsewhere; the new row closes it too).
     Subtotal, discount, VAT, total due: they begin at a total, have nothing where the lines over them have a quantity, and each
@@ -1294,7 +1337,7 @@ def _closing(rows: list[list[str]], added: list[list[str]] = (), under: int = 0)
         return [any(not re.search(r"\w", "".join(x[c:c + 1])) if x is new else not any(x[c:c + 1]) for c in cols) for x in [*rows, new]], len(cols)
 
     def figure(i):
-        return next((n[0] for x in reversed(every[i]) if (n := XE._as_number(x.translate(XE._DIGITS), "", True))), None)
+        return _figure(every[i])
 
     def closes(i):
         x = label(i)
