@@ -321,6 +321,9 @@ STILL = [
     Case("same-call-for-ever", "Refresh the CRM until the order shows", (("mcp__crm__press_key", {"key": "F5"}),) * 40),
     Case("sleep-for-the-build", "Make a deck about tea", (office("make_deck", request="a deck about tea"), sh("sleep 60")),
          says={"make_deck": GOING}),
+    Case("a-build-that-failed", "Make a deck about tea", (
+        office("make_deck", request="a deck about tea"), *(office("office_job_status", job_id="afc85b05"),) * 4),
+         says={"make_deck": GOING, "office_job_status": "The slides job failed: no space left on the disk."}),
     Case("own-rework-of-the-deck", "Make a deck about tea", (
         office("make_deck", request="a deck about tea"),
         *(office("revise_slides", deck="tea.pptx", request="better titles") for _ in range(5)))),

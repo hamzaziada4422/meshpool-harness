@@ -547,7 +547,7 @@ class GuardsMixin:
         import hashlib
         h = hashlib.md5(str(out).encode("utf-8", "replace")).hexdigest()
         failed = bool(re.search(r"\[exit (?!0\b)\d+\]|Process exited with code (?!0\b)-?\d+|timed out|Traceback|Error|"
-                                r"failed|not found", str(out)))
+                                r"(?<!nothing )failed|not found", str(out)))   # "nothing failed": a build that goes on
         if os.environ.get("MH_FAILURE_HINT") == "1" and failed and \
                 any(r[0] == key and r[1] == h and r[2] == edits for r in runs):
             out = str(out) + ("\n[meshpool] The same call failed the same way again. Do not repeat it: narrow it (one "
