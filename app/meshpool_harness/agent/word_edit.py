@@ -28,6 +28,7 @@ TRUE = (True, "true", "yes", 1, "1")
 FALSE = (False, "false", "no", 0, "0")
 _TRACKS = {"insert_after", "insert_before", "append_paragraph", "delete_paragraph", "delete_section", "add_picture", "set_table_cell",
            "add_row", "delete_rows"}
+_PAID = re.compile(r"(?i)\b(?:paid|deposit)\b|مدفوع")
 _TOTAL = re.compile(r"(?i)^\s*(?:sub-?total|grand total|total|totals|sum|الإجمالي|الاجمالي|إجمالي|اجمالي|المجموع|مجموع)\b")
 
 
@@ -1300,9 +1301,9 @@ def _closing(rows: list[list[str]], added: list[list[str]] = (), under: int = 0)
         return total(i) or "%" in x or "٪" in x or bool(XE._TOTAL.fullmatch(x) or XB._ONLY.fullmatch(x) or DW._LESS.match(x))
 
     def ends(i):
-        """Nothing is added up under this row: the total, the balance; not a subtotal, "Total staff" or VAT."""
+        """Nothing is added up under this row: the total, the balance; not a subtotal, "Total staff", VAT or what was paid."""
         x = label(i)
-        return bool(XE._TOTAL.fullmatch(x) and not DW._SUB.match(x) or XB._ONLY.fullmatch(x) and not XB._CHARGE.search(x))
+        return bool(XE._TOTAL.fullmatch(x) and not DW._SUB.match(x) or XB._ONLY.fullmatch(x) and not XB._CHARGE.search(x) and not _PAID.search(x))
 
     def adds_up(i):
         over = [figure(j) for j in range(i, last + 1)]
@@ -1324,7 +1325,8 @@ def _closing(rows: list[list[str]], added: list[list[str]] = (), under: int = 0)
                                     and abs(sum(sums[:i - n + 1]) - sums[i - n + 1]) < 0.02) for i in range(n + 1, len(every)))
         if mine and under:
             return under, True, True
-        if mine and then and closes(end) or known and DW._SUB.match(label(end)):
+        if mine and then and closes(end) or known and DW._SUB.match(label(end)) or (
+                known or total(n)) and closes(end) and not total(end) and not ends(end):  # no total of it all yet: under the VAT, not between
             return end + 1, True, True
     for i in tops:
         short, _ = shorter(i)
