@@ -185,13 +185,14 @@ def _heading_scale(quote: str) -> float:
 def _in_its_label(answer: str, quote: str, question: str) -> bool:
     """Whether the label right before the very figure gives the scale of an amount of money that the answer leaves out: "Deposit (EGP thousand) | 125". That is
     proof. A heading over many lines is none: EUR 1.25 under "In EUR million" may be a figure a share."""
-    asked, got = W.money_unit(question), parse_numbers(digits(answer), keep_years=True)
-    if len(got) != 1 or got[0].scale != 1 or got[0].unit in ("%", "x", "bps") or not (asked or W.money_unit(answer)):
+    figure, words = re.fullmatch(rf"(?:(?:{W._CODE})\s?)?(\d(?:[\d.,]*\d)?)\s?(?:{W._CODE})?[.\s]*", digits(answer).strip(), re.I), digits(quote)      # the figure and its money, no word more
+    asked = W.money_unit(question)
+    if not figure or not figure[1].strip("0.,") or not (asked or W.money_unit(answer)):
         return False
-    raw = re.search(r"\d(?:[\d.,]*\d)?", digits(answer))
-    at = raw and re.search(rf"\(([^()]{{1,30}})\)\s*[|:]?\s*(?:(?:{W._CODE})\s?)?{re.escape(raw[0])}(?![\d.,]*\d|\s*%)", digits(quote), re.I)
-    unit = at and W.money_unit(at[1])
-    return bool(unit and unit[1] != 1 and not (asked and asked[1] == unit[1]))
+    here = rf"{re.escape(figure[1])}(?![\d.,]*\d|\s*%)"
+    at = re.search(rf"\(([^()]{{1,30}})\)\s*[|:]?\s*(?:(?:{W._CODE})\s?)?{here}", words, re.I)
+    unit = at and len(at[1].split()) < 4 and W.money_unit(at[1])
+    return bool(unit and unit[1] != 1 and not (asked and asked[1] == unit[1]) and len(re.findall(rf"(?<![\d.,]){here}", words)) == 1)
 
 
 def _against(answer: str, quote: str, question: str = "") -> str | None:
@@ -738,7 +739,7 @@ def _result_unit(formula: str, units: dict[str, _Unit]) -> _Unit | None:
         if t in ("ABS", "ROUND", "ROUNDUP", "ROUNDDOWN", "TRUNC", "INT", "CEILING", "FLOOR"):
             return args[0] if args else None
         if t == "SUM" and any(a and a.kind == "date" for a in args):       # a date taken off another: days
-            return _add(args[0], args[1], "-") if len(args) == 2 else None
+            return args[0] if len(args) == 1 else _add(args[0], args[1], "-") if len(args) == 2 else None
         if t in ("SUM", "MIN", "MAX", "AVERAGE", "MEDIAN", "IF", "IFERROR"):
             out = None
             for a in args[t == "IF":]:

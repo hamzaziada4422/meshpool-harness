@@ -48,3 +48,11 @@ def test_what_is_no_amount_or_has_no_scale_is_taken_as_it_is(tmp_path, quote, qu
     text, _ = _said(tmp_path, quote, question, answer)
     assert "refused" not in text and f"{answer} (page 1)" in text, text
 
+
+@pytest.mark.parametrize("quote, answer", [
+    ("Umsatz (Mio. EUR) 48", "48 Mio. EUR"), ("Umsatz (Mio. EUR) 48", "48 Millionen Euro"), ("Kaution (TEUR) 125", "125 TEUR"), ("Kaution (TEUR) 125", "125 T€"), ("Kaution (TEUR) 125", "TEUR 125"), ("Umsatz (Mrd. EUR) 3", "3 Mrd. EUR"), ("CA (M€) 48", "48 M€"),
+    ("CA (Md€) 3", "3 milliards d'euros"), ("Dépôt (k€) 125", "125 k€"), ("الإيرادات (مليون جنيه) 48", "48 مليون جنيه"), ("Deposit (INR crore) 5", "INR 5 crore"), ("Deposit (EGP thousand) 125", "EGP thousand 125"), ("Deposit (EGP thousand) 125", "125, in EGP thousand"),
+    ("Deposit (EGP thousand) 125", "125 (EGP thousand)"), ("Deposit (EGP thousand) 0", "EGP 0"), ("Deposit (EGP thousand) 125 in all, per shop EGP 125", "EGP 125"), ("Earnings per share (net income in EUR thousand) EUR 1.25", "EUR 1.25")])
+def test_an_answer_that_gives_its_scale_in_any_language_is_taken(quote, answer):
+    from engines.research import grid as G
+    assert G._against(answer, quote, "Deposit") is None
