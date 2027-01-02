@@ -189,6 +189,14 @@ def group_members(pgid: int) -> list[int]:
     return out
 
 
+def outlived(p) -> bool:
+    """What the command p started still runs although its shell has ended ("server &"; POSIX). While that is so the system gives
+    p's number to no one else, so a process that has the number now is a stranger and its group is not p's."""
+    if os.name == "nt" or _psutil is None or p.poll() is None:
+        return False
+    return not _psutil.pid_exists(p.pid) and bool(group_members(p.pid))
+
+
 def kill_group(pid: int, grace: float = 0.5) -> None:
     """End a process group and what its leader started, by the leader's pid alone (no Popen object: another meshpool
     process started it). POSIX only: SIGTERM, then SIGKILL after `grace` seconds."""

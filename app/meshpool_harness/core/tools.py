@@ -2540,6 +2540,8 @@ class Workspace:
                 th.join(5)
                 break
         _BG_ALL.discard(p)                              # finished, stopped or timed out: no longer ours to kill
+        if detach is not None:
+            self._note_left({"p": p, "cmd": detach["cmd"], "t0": t0_proc})
         out, err = box.get("out") or "", box.get("err") or ""
         _LIVE.missing = tuple(a + b for a, b in zip(bufs["out"].missing(), bufs["err"].missing()))      # for exec_command's counts
         if why == "timeout":
@@ -3023,6 +3025,11 @@ class Workspace:
     def _xs(self) -> dict:
         return self.__dict__.setdefault("_xs_map", {})
 
+    def _note_left(self, x: dict) -> None:
+        """A command that has ended and left a program running ("server &"): kept for the list of what runs, with its Stop."""
+        if _proctree.outlived(x["p"]):
+            self.__dict__["_left"] = [e for e in self.__dict__.get("_left", []) if _proctree.outlived(e["p"])] + [x]
+
     def _exec_register(self, sess: dict) -> int:
         xs = self._xs()
         if not self.__dict__.get("_xs_fin"):                         # killed with the workspace, or at exit at the latest
@@ -3130,6 +3137,7 @@ class Workspace:
         if ended:
             self._exec_log(x)
             xs.pop(sid, None)
+            self._note_left({k: x[k] for k in ("p", "cmd", "t0")})
             code = x["p"].returncode
             return exec_result(out, 137 if code is None else code, time.time() - t0, max_output_tokens, missing=_LIVE.missing)
         return exec_result(out, None, time.time() - t0, max_output_tokens, session_id=sid, missing=_LIVE.missing) + self._hang_line(x)

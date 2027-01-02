@@ -2041,6 +2041,7 @@ def session_connectors(s) -> dict:
 def _left_running(agent) -> dict[str, dict]:
     """The commands the agent and its sub-agents started and did not wait for (exec_command's sessions, bash_start), by an id of
     their own: {"p", "title", "t0", "on"}. A web server the agent had left running was in no list, so nobody could stop it."""
+    from meshpool_harness import proctree
     out, todo, seen = {}, [agent], set()
     while todo:
         a = todo.pop()
@@ -2048,9 +2049,9 @@ def _left_running(agent) -> dict[str, dict]:
             continue
         seen.add(id(a))
         kept = getattr(getattr(a, "ws", None), "__dict__", {})
-        for x in [*list(kept.get("_xs_map", {}).values()), *list(kept.get("_bg", {}).values())]:
-            # the shell may be gone while what it started runs on ("server &"): its output is still open, or no end is noted
-            on = x["th"].is_alive() if "th" in x else "end" not in x
+        for x in [*list(kept.get("_xs_map", {}).values()), *list(kept.get("_bg", {}).values()), *kept.get("_left", [])]:
+            # the shell may be gone while what it started runs on ("server &"): its output is read no more, and it is still there
+            on = "end" not in x if "lock" in x else "th" in x and x["th"].is_alive() or proctree.outlived(x["p"])
             out[f"agent-{x['p'].pid}"] = {"p": x["p"], "t0": x["t0"], "on": on, "title":
                                           " ".join(C.redact_secrets(x.get("cmd") or x.get("command") or "").split())[:120]}
         for d in list((getattr(a, "_delegations", None) or {}).values()):

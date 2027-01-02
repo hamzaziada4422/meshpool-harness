@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -37,7 +38,7 @@ def shop(env, monkeypatch):  # noqa: F811
         return s, ws
     yield SimpleNamespace(chat=chat, dir=env / "shop", prog=env / "serve.py")
     for ws in made:
-        for x in [*ws._xs().values(), *ws.__dict__.get("_bg", {}).values()]:
+        for x in [*ws._xs().values(), *ws.__dict__.get("_bg", {}).values(), *ws.__dict__.get("_left", [])]:
             end_group(x["p"].pid)
 
 
@@ -93,16 +94,47 @@ def test_a_program_the_agent_left_running_is_listed_and_stop_ends_it_with_its_ch
             W.session_bg_stop("s1", "terminal", row["id"])
 
 
+def until(what, secs=20):
+    """What `what` gives once it gives something, waited for with a limit."""
+    end = time.time() + secs
+    while not what() and time.time() < end:
+        time.sleep(0.05)
+    return what()
+
+
 def test_one_that_ended_by_itself_is_gone_and_one_whose_shell_ended_is_not(shop):
     s, ws = shop.chat()
-    assert "running with session ID" in ws.exec_command("sleep 1.6", yield_time_ms=1000)
+    assert "running with session ID" in ws.exec_command("sleep 4", yield_time_ms=1000)
     assert len(rows()) == 1
-    time.sleep(1.2)
-    assert rows() == []
-    pids = serve(shop, ws, "b.pids", tail=" & sleep 1.3")                                    # the shell ends, the server stays
-    time.sleep(1)
+    assert until(lambda: rows() == [])
+    pids = serve(shop, ws, "b.pids", tail=" & sleep 4")                                      # the shell ends, the server stays
+    x = ws._xs()[2]
+    assert until(lambda: not x["th"].is_alive()) and x["p"].poll() == 0                      # nobody reads its output any more
     row, = rows()
+    assert "exited with code 0" in ws.write_stdin(2, yield_time_ms=1000) and rows()[0]["id"] == row["id"]      # the agent was told
     assert W.session_bg_stop("s1", "terminal", row["id"])["running"] == [] and not alive(pids)
+
+
+@pytest.mark.parametrize("tail", [" &", " > /dev/null 2>&1 &"])
+def test_a_server_started_with_an_ampersand_is_listed_when_the_command_itself_ends_at_once(shop, monkeypatch, tail):
+    monkeypatch.setenv("MH_EXEC_MIN_S", "60")
+    _, ws = shop.chat()
+    assert "exited with code 0" in ws.exec_command("echo done") and rows() == []
+    assert "exited with code 0" in ws.exec_command(command(shop, "e.pids", tail))
+    pids = [int(x) for x in until(lambda: (shop.dir / "e.pids").is_file() and (shop.dir / "e.pids").read_text()).split()]
+    row, = rows()
+    assert row["title"].startswith(sys.executable[:60])
+    assert W.session_bg_stop("s1", "terminal", row["id"])["running"] == [] and not alive(pids)
+
+
+def test_a_program_that_got_the_number_of_an_ended_command_is_not_taken_for_it():
+    from meshpool_harness import proctree
+    other = subprocess.Popen(["sleep", "60"], start_new_session=True)
+    try:
+        assert not proctree.outlived(SimpleNamespace(pid=other.pid, poll=lambda: 0))
+    finally:
+        other.kill()
+        other.wait()
 
 
 def test_another_chat_in_the_folder_neither_lists_nor_stops_it(shop):
