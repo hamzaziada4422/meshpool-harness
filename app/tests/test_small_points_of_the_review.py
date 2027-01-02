@@ -106,6 +106,20 @@ def test_only_the_days_between_two_dates_are_called_days(formula, unit, tmp_path
     assert ("days" in f"{c.value} {row}") == (unit == "days") and "yyyy" not in load_workbook(tmp_path / "o.xlsx")["Grid"]["F2"].number_format, (c.value, row)
 
 
+@pytest.mark.parametrize("formula, unit", [("[Price]*([Notice]/30)+[Rate]", "apart"), ("[Notice]/30+[Price]", "apart"), ("[Start]+[Term]/12", "apart"), ("[End]-[Weeks]*7", "apart"), ("[Notice]/7+[Notice]", ""),
+                                           ("[Start]+[Notice]*2", "date"), ("[Start]+([End]-[Start])/2", "date"), ("MAX([Start]+[Notice]*2,[End])", "date"), ("[Notice]*2", "")])
+def test_a_time_that_was_divided_still_goes_with_no_money_and_a_date_stays_one(formula, unit):
+    """A fresh pair of eyes, 2 Jan 2027: USD and EGP were added up, and dates came out as 46,508."""
+    from engines.research import grid as R
+    units = {n: R._unit_of(u, "", "")._replace(name=n) for n, u in {"notice": "days", "term": "months", "weeks": "weeks", "rate": "EGP", "price": "USD"}.items()} | {n: R._Unit(kind="date", name=n) for n in ("start", "end")}
+    if unit == "apart":
+        with pytest.raises(R._Apart):
+            R._result_unit(formula, units)
+    else:
+        got = R._result_unit(formula, units)
+        assert got.kind == "date" if unit == "date" else not got.label, got
+
+
 @pytest.mark.parametrize("formula", ["=[Deadline]-TODAY()", "=[Deadline]-[End]", "=MAX([Deadline],[End])"])
 def test_days_less_a_date_are_not_worked_out(formula, tmp_path):
     """Review of 2 Jan 2027: "60 days" in a column of dates gave 24 February 1773."""

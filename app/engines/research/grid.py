@@ -576,7 +576,7 @@ def _figures(g: Grid, j: int, read: dict) -> dict[int, tuple] | None:
 # ------------------------------------------------------------------------------------------ the units of a column that is worked out
 class _Unit(NamedTuple):
     """What a figure is measured in. bases: ((money or thing, power), ...); scale: how many of them one stands for; kind says it for a figure without a
-    base: "%", "bare" (it came without a unit), "const" (typed in the formula), "date", "between" (two dates apart), "?" (nobody can tell); label: the unit as it was written, "" when none is known."""
+    base: "%", "bare" (it came without a unit), "const" (typed in the formula), "date", "between" (the days from one date to another); label: the unit as it was written, "" when none is known."""
     bases: tuple = ()
     scale: float = 1.0
     kind: str = ""
@@ -592,8 +592,11 @@ class _Scales(ValueError):
     """The scales meet in a way that needs every figure in ones."""
 
 
-_ANY = _Unit(kind="?")
 _TIMES = frozenset(("day", "week", "month", "year", "hour", "minute", "يوم", "ايام", "أيام", "اسبوع", "أسبوع", "شهر", "اشهر", "أشهر", "سنة"))
+
+
+def _only_time(u: _Unit) -> bool:
+    return len(u.bases) == 1 and u.bases[0][0] in _TIMES and u.bases[0][1] == 1
 
 
 def _unit_of(unit: str, question: str, name: str, date: bool = False) -> _Unit:
@@ -631,8 +634,8 @@ def _ones(unit: str) -> str:
 def _add(a: _Unit | None, b: _Unit | None, sign: str = "+") -> _Unit | None:
     if a is None or b is None:
         return a or b
-    if "?" in (a.kind, b.kind) or sign != "<" and "between" in (a.kind, b.kind) and {"const", "bare"} & {a.kind, b.kind}:      # the days between two dates, and a number on top
-        return _ANY
+    if sign != "<" and "between" in (a.kind, b.kind) and {"const", "bare"} & {a.kind, b.kind}:      # the days between two dates, and a number on top
+        return (a if a.kind == "between" else b)._replace(label="")
     if "date" in (a.kind, b.kind):
         if a.kind == b.kind and sign == "<":                       # the later of two dates is a date
             return a
@@ -649,14 +652,16 @@ def _add(a: _Unit | None, b: _Unit | None, sign: str = "+") -> _Unit | None:
         raise _Apart(" and ".join(said))
     if abs(a.scale - b.scale) > 1e-9 * a.scale:
         raise _Scales
+    if a.bases == b.bases and _only_time(a) and not (a.label and b.label):
+        return a._replace(label="")
     return a if a.bases == b.bases else a._replace(bases=(*a.bases, *(x for x in b.bases if x not in a.bases)), label="")
 
 
 def _times(a: _Unit | None, b: _Unit | None, power: int = 1) -> _Unit | None:
     if a is None or b is None or "date" in (a.kind, b.kind):
         return None
-    if "?" in (a.kind, b.kind) or any(x.bases and y.kind in ("const", "bare") and all(t in _TIMES for t, _ in x.bases) for x, y in ((a, b), (b, a))):
-        return _ANY                                            # days divided by 7 or 30 are weeks or months, and the formula doesn't say so
+    if x := next((x for x, y in ((a, b), (b, a)) if _only_time(x) and y.kind in ("const", "bare") and (power == 1 or x is a)), None):
+        return x._replace(kind="", label="")                   # days divided by 7 or 30 are weeks or months, and the formula doesn't say so
     total = dict(a.bases)
     for x, p in b.bases:
         total[x] = total.get(x, 0) + power * p
@@ -756,7 +761,7 @@ def _result_unit(formula: str, units: dict[str, _Unit]) -> _Unit | None:
         return None
     try:
         out = compared()
-        return out if ts == [""] and (out is None or out.kind != "?") else None
+        return out if ts == [""] else None
     except (SyntaxError, IndexError):
         return None
 
