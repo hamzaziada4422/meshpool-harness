@@ -1,4 +1,7 @@
 """Round 14, the terminal: a project by its name, and what to do about a chat the app has open. No model call, no network."""
+import json
+import os
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -65,3 +68,24 @@ def test_a_name_no_project_has_or_two_have_is_an_error(tmp_path, capsys):
             got = capsys.readouterr()
             assert all(x in " ".join((got.out + got.err).split()) for x in says), (argv, got)
     assert not _of(sid) and {r["id"] for r in chats.listing()} == before
+
+
+@pytest.mark.parametrize("who, idle, has, not_in", [
+    ("app", None, ["open in the meshpool app", "Quit meshpool, or open another chat there and wait about 15 minutes."], ["/exit"]),
+    ("app", "120", ["wait about 2 minutes."], []), ("app", "0", ["Quit meshpool."], ["wait"]),
+    ("terminal", None, ["open in the terminal", "Type /exit there."], ["Quit", "wait"])])
+def test_a_chat_that_is_open_elsewhere_says_what_helps(tmp_path, monkeypatch, capsys, who, idle, has, not_in):
+    from meshpool_harness import lowmem
+    monkeypatch.setattr(lowmem, "level", lambda: 0)
+    monkeypatch.delenv("MH_IDLE_CLOSE_S", raising=False)
+    if idle:
+        monkeypatch.setenv("MH_IDLE_CLOSE_S", idle)
+    sid = _chat(tmp_path)
+    A.LIVE.pop(sid).close()
+    (A.SESSIONS / sid / "live.json").write_text(json.dumps({"pid": os.getppid(), "frontend": who, "t": time.time()}))
+    for argv in (["chats", "undo", sid, "--turn", "1"], ["--dir", str(tmp_path / "w"), "--no-mcp", "--resume", sid, "-p", "hello"]):
+        assert cli.main(argv) == 1
+        got = capsys.readouterr()
+        said = " ".join((got.out + got.err).split())
+        assert all(x in said for x in [*has, f"Or work in a copy: meshpool chats fork {sid}"]), said
+        assert not [x for x in ["Close it there", *not_in] if x in said], said
