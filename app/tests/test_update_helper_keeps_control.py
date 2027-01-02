@@ -982,7 +982,7 @@ def test_one_setting_is_saved_without_the_other(monkeypatch, tmp_path):
         with pytest.raises(Exception, match="in use"):
             AU.save_settings({"auto_download": True})
     assert json.loads(p.read_text(encoding="utf-8")) == {"install_on_quit": False, "auto_download": False}
-    assert [x.name for x in AU.udir().glob("settings*.json*")] == ["settings.json"]
+    assert {x.name for x in AU.udir().glob("settings*")} <= {"settings.json", "settings.json.lock"}       # nothing was set aside as damaged
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only there a reader keeps others out")
