@@ -6,11 +6,13 @@ print area and row heights all stayed where the rows used to be. Every place tha
 
 - ``each_formula(wb, fn)``: cell formulas, defined names, charts, conditional formats, drop-downs, tables, links
 - ``shift_rows(wb, ws, at, n)``: insert (n > 0) or delete (n < 0) rows, everything below and every reference with them
+- ``not_taken_in``: the totals that stop right above or below rows that were put in
 - ``rename_sheet`` and ``remove_sheet``: the same for a sheet's name
 - ``grow_ranges``: ranges that ended on a list's last row now end on the row added under it"""
 from __future__ import annotations
 
 import copy
+import functools
 import re
 
 BROKEN = "#REF!"
@@ -275,6 +277,7 @@ def shift_rows(wb, ws, at: int, n: int) -> tuple[int, list[str]]:
                 tops = (old, min(int(re.search(r"\d+", p).group()) for p in new.split() if re.search(r"\d", p))
                         if re.search(r"\d", new) else old)
         return _move(text, host, title, rows, tops)
+    ws.new_rows = {r for r in map(rows.one, getattr(ws, "new_rows", ())) if r}      # see not_taken_in
     names = {k for k, d in wb.defined_names.items() if BROKEN not in str(d.attr_text)}
     changed = each_formula(wb, fn)
     lost = [k for k in names if BROKEN in str(wb.defined_names[k].attr_text)]
@@ -366,6 +369,111 @@ def shift_rows(wb, ws, at: int, n: int) -> tuple[int, list[str]]:
         _move_drawing(d, rows)
     _move_pivots(wb, ws, rows)
     return changed, said + _drop_broken(wb)
+
+
+def not_taken_in(wb) -> list[str]:
+    """The formulas with a range that ends right above the rows an edit put in (ws.new_rows), or begins right below them, and how each
+    would read with them: a line put in under the last one of a group is not in the group's total, as in Excel, and nobody said so. Only
+    said, never changed: whether the line belongs there is not known. Rows nothing was written to yet count, a new total does not."""
+    from openpyxl.utils import column_index_from_string as N
+    out = []
+    for ws in wb.worksheets:
+        new, cells = getattr(ws, "new_rows", None) or set(), ws._cells
+        if not new:
+            continue
+
+        def line(r, edge, c0, c1):
+            """Is row r like the row at the edge of the range: a figure where that has one, and not worked out from the rows there or their total?"""
+            like = False
+            for c in range(c0, c1 + 1):
+                v, old = (getattr(cells.get((x, c)), "value", None) for x in (r, edge))
+                if _is_formula(v) and any(_same(s or ws.title, ws.title) and N(k) <= c <= N(k2 or k) and (a, b or a) != (r, r) for s, k, a, k2, b, _ in refs(v)):
+                    return False                          # worked out from the lines or their total: VAT, an average. In the sum it would read itself
+                like = like or v is not None and (not isinstance(v, str) or _is_formula(v) or isinstance(old, str) and not _is_formula(old))
+            return like
+        written = {r for (r, _c), x in cells.items() if r in new and getattr(x, "value", None) is not None}
+
+        @functools.lru_cache(None)
+        def reach(r, step, c0, c1):
+            """The last of the new rows next to row r that belong to its range."""
+            edge, run = r, []
+            while r + step in new:
+                r += step
+                run.append(r)
+            if run and not written.isdisjoint(run):
+                run = run[:next((i for i, x in enumerate(run) if not line(x, edge, c0, c1)), len(run))]
+            return run[-1] if run else edge
+        found, missed = [], set()
+
+        def with_them(text, host, cell):
+            def sub(m):
+                if m.group("skip") or not m.group("r2") or not _same(_sheet_of(m) or host or "", ws.title):
+                    return m.group(0)
+                (a, b), (c0, c1) = sorted((int(m.group("r1")), int(m.group("r2")))), sorted(N(m.group(k).replace("$", "")) for k in ("c1", "c2"))
+                here = cell is not None and _same(host, ws.title)
+                if a == b and c0 != c1 or here and (cell.row in new or cell.row == b and not m.group("a2")):      # across; or a running total
+                    return m.group(0)
+                first, last = reach(a, -1, c0, c1), reach(b, 1, c0, c1)
+                missed.update(range(first, a), range(b + 1, last + 1))
+                return m.group(0) if (first, last) == (a, b) else \
+                    f"{m.group('sheet') or ''}{m.group('c1')}{m.group('a1')}{first}:{m.group('c2')}{m.group('a2')}{last}"
+            return _REFS.sub(sub, text)
+        for w in wb.worksheets:
+            for c in list(w._cells.values()):
+                v = getattr(c, "value", None)
+                v = v if isinstance(v, str) else getattr(v, "text", None)
+                if _is_formula(v) and ":" in v and (got := with_them(v, w.title, c)) != v:
+                    found.append(f"{'' if w is ws else quoted(w.title) + '!'}{c.coordinate} {v}, with {{}} {got}")
+        for k, d in wb.defined_names.items():
+            if (got := with_them(str(d.attr_text or ""), None, None)) != str(d.attr_text or ""):
+                found.append(f"the name {k} {d.attr_text}, with {{}} {got}")
+        if found:
+            rows = sorted(missed)
+            them = f"row {rows[0]}" if len(rows) == 1 else f"rows {rows[0]} to {rows[-1]}" if rows[-1] - rows[0] == len(rows) - 1 \
+                else "rows " + ", ".join(map(str, rows[:10]))
+            out.append(f"{them[0].upper()}{them[1:]} on {ws.title} {'is' if len(rows) == 1 else 'are'} outside the range of: "
+                       + "; ".join(x.replace("{}", "it" if len(rows) == 1 else "them", 1) for x in found[:6])
+                       + (f"; and {len(found) - 6} more" if len(found) > 6 else "")
+                       + f". Nothing was changed there. If {them} belong{'s' if len(rows) == 1 else ''} to that group, set those formulas so with set_cell")
+    return out
+
+
+def formulas_left_out(wb) -> list[str]:
+    """Cells left empty in a line that an edit put between two others (ws.new_rows), where both of those have the same formula: a product
+    put into a stock list had no balance, and the total left it out. Said, never filled: it may be empty on purpose. A running balance under
+    the line that still goes on from the row above it is named too."""
+    from openpyxl.formula.translate import Translator
+    from openpyxl.utils import get_column_letter as L
+
+    from meshpool_harness import xl_edit as XE
+    out = []
+    for ws in wb.worksheets:
+        new = set(getattr(ws, "new_rows", None) or ())
+        runs = [[r] for r in sorted(new) if r - 1 not in new]
+        for run in runs:
+            while run[-1] + 1 in new:
+                run.append(run[-1] + 1)
+            a, b = run[0], run[-1]
+            if a < 2:
+                continue
+            up, down = (XE._row_values(ws, r, range(1, ws.max_column + 1)) for r in (a - 1, b + 1))
+            before = RowMap(a, a - b - 1)                   # as they read without the new rows
+            same = [c for c, v in up.items() if isinstance(v, str) and isinstance(w := down.get(c), str) and _is_formula(v) and _is_formula(w) and
+                    Translator(_move(v, ws.title, ws.title, before), f"{L(c)}{a - 1}").translate_formula(f"{L(c)}{a}") == _move(w, ws.title, ws.title, before)]
+            lines = [r for r in run if XE._has_figure(got := XE._row_values(ws, r, range(1, ws.max_column + 1))) and not XE._is_total(ws, r, got)]
+            past = [f"{L(c)}{b + 1}" for c in same if any(
+                not m.group("skip") and m.group("r1") == str(a - 1) and not m.group("a1") and not m.group("r2") and _same(_sheet_of(m) or ws.title, ws.title)
+                for m in _REFS.finditer(down[c]))]
+            if past and lines:
+                out.append(f"{', '.join(past[:12])}{' and more' if len(past) > 12 else ''} on {ws.title} still read{'s' if len(past) == 1 else ''} row {a - 1}, the row "
+                           f"above the new one{'' if a == b else 's'}: if the sum goes on through row {lines[-1]}, set_cell {'it' if len(past) == 1 else 'them'} to read that")
+            for r in run if same else ():
+                cells = XE._row_values(ws, r, range(1, ws.max_column + 1))
+                empty = [f"{L(c)}{r}" for c in same if c not in cells and type(ws._cells.get((r, c))).__name__ != "MergedCell"]
+                if empty and XE._has_figure(cells) and not XE._is_total(ws, r, cells):
+                    out.append(f"{', '.join(empty[:12])}{' and more' if len(empty) > 12 else ''} on {ws.title} {'is' if len(empty) == 1 else 'are'} empty; "
+                               f"rows {a - 1} and {b + 1} have a formula there. If row {r} is a line like those, set_cell them too")
+    return out[:6]
 
 
 def _first_row(ws) -> int:

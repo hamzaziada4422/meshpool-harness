@@ -204,14 +204,15 @@ def _new_words(shape, lines: list) -> None:
 
 
 def _replace_text(prs, o, ctx):
-    paras = [_Paragraph(p, None) for _n, s in _scope(prs, o)
+    paras = [_Paragraph(p, s) for _n, s in _scope(prs, o)
              for root in [s._element, *(c._element for c in _charts(s))] for p in root.iter(qn("a:p"))]
     cut = None if o.get("whole_word") in word_edit.FALSE else []
-    n = word_edit.replace(paras, o.get("find", ""), o.get("replace", ""), cut)
+    links: list[str] = []
+    n = word_edit.replace(paras, o.get("find", ""), o.get("replace", ""), cut, links)
     if not n:
         raise NotDone(word_edit.in_longer("replace_text", str(o.get("find", "")), cut) if cut
                       else f"text not found: {str(o.get('find', ''))[:40]!r}")
-    return f"replace_text {str(o.get('find', ''))[:30]!r}: {n} place(s){word_edit.left_alone(cut)}"
+    return f"replace_text {str(o.get('find', ''))[:30]!r}: {n} place(s){word_edit.left_alone(cut)}{''.join(f'; {x}' for x in dict.fromkeys(links))}"
 
 
 def _set_notes(prs, o, ctx):

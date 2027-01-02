@@ -37,6 +37,13 @@ FILES = (".xlsx", ".xlsm", ".xls", ".ods", ".docx", ".doc", ".odt", ".rtf", ".pp
 CHANGED = ("[meshpool] {names} {was} saved or changed outside this chat after you last wrote {it}, or by a program this chat left running. "
            "Unless this message says otherwise, keep that change: read the file as it is now and work in it. Don't run an earlier "
            "script over it, that would lose the change.")
+TORN = ("[meshpool] {names} {was} damaged when this chat last wrote {it}, for example by a step that was stopped while it saved: no program "
+        "opens {it} now. Don't name {it} as ready or to be sent. ")
+TORN_KEPT = ("The version from before is kept. The person brings it back with Undo under the reply that damaged it: say so in your answer, "
+             "also when this message is about something else, unless you have said it already.")
+TORN_LOST = "No earlier version is kept. If this message needs {it}, make {it} again."
+MOVED = ("[meshpool] {names}. Most likely the person renamed or moved {it} after you last wrote {it}: work on {it} under the new name, and do "
+         "not make the old one again unless they ask for it.")
 OLD_READ = ("[meshpool] {names} {was} changed since you last read {it}, so what was read earlier in this chat may be out of date. Read {it} "
             "again before you use figures or words from {it}, unless you have done so since with a command.")
 OWN_RESULT = " A result that the project's own program wrote again is not meant."
@@ -107,6 +114,18 @@ def changed(files, code: bool = False) -> str:
     if not files:
         return ""
     return SEP + _fill(CHANGED, files) + (OWN_RESULT if code else "")
+
+
+def torn(files) -> str:
+    """The hidden line about files this chat wrote that no program opens (checkpoints.torn: [(path, kept)]), "" for none."""
+    kept, lost = [p for p, k in files if k], [p for p, k in files if not k]
+    return (SEP + _fill(TORN + TORN_KEPT, kept) if kept else "") + (SEP + _fill(TORN + TORN_LOST, lost) if lost else "")
+
+
+def moved(files) -> str:
+    """The hidden line about files this chat wrote that have another name or place now (checkpoints.moved: [(path, now)]), "" for none."""
+    names = [[re.sub(r"[\s\u200b]", " ", str(x)) for x in pair] for pair in files[:5]]
+    return SEP + MOVED.format(names="; ".join(f'"{a}" is not there any more, and "{b}" holds the same' for a, b in names), it="it" if len(names) == 1 else "them") if names else ""
 
 
 def read_before(files) -> str:

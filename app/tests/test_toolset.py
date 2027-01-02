@@ -263,8 +263,8 @@ def test_a_conversion_is_told_to_convert_and_nothing_else():
 def test_a_long_text_with_a_correction_further_down_is_not_the_same_call(tmp_path):
     """Fault 7: only the first 600 characters were compared, so the corrected memo was called a repeat."""
     a = chat(tmp_path)
-    text = "# Move\n\n" + "The office moves in March. " * 60
-    say(a, "Write a memo about the move", *[(O + "make_document", {"markdown": text + end, "filename": "Move.docx"})
+    text = "The office moves in March. " * 60                                # a connected app: meshpool's own office tools get no such note
+    say(a, "Close the ticket about the move", *[("mcp__crm__close_ticket", {"note": text + end})
                                             for end in ("Crates come on Monday.", "Crates come on Tuesday.", "Crates come on Tuesday.")])
     first, second, third = results(a)
     assert MA.REPEAT.strip() not in second and MA.REPEAT.strip() in third
@@ -474,3 +474,33 @@ def test_a_workbook_that_was_only_read_or_named_brings_none(step):
 
 def test_a_chat_without_files_keeps_its_short_list():
     assert not _reopened("and in French?", "what is a lease?", {"role": "assistant", "content": "A contract."})
+
+
+# ---- a chat in the person's folder after a restart: it has the office tools only once it made or changed such a file (1 Jan 2027)
+SCRIPT = "import openpyxl\nwb = openpyxl.Workbook()\nwb.save('{}')\n"
+
+
+@pytest.mark.parametrize("there, step, on", [
+    ("Jobs 2026.xlsx", _call("exec_command", cmd="python - <<'EOF'\n" + SCRIPT.format("Jobs 2026.xlsx") + "EOF"), True),
+    ("الأعمال.xlsx", _call("exec_command", cmd="cat > /tmp/j.py <<'EOF'\n" + SCRIPT.format("الأعمال.xlsx") + "EOF\npython /tmp/j.py"), True),
+    ("out/Jobs.xlsx", _call("write_file", path="make.py", content=SCRIPT.format("out/Jobs.xlsx")), True),
+    ("", _call(O + "edit_office_file", path="Letter.docx", operations=[]), True),
+    ("Jobs.xlsx", "[Earlier steps of this task were summarized ...]\nBuilt Jobs.xlsx with five firms.", True),
+    ("", "[Earlier steps of this task were summarized ...]\nAdded an export that writes report.xlsx.", False),
+    ("", _call("write_file", path="export.py", content=SCRIPT.format("report.xlsx")), False),
+    ("tests/fixtures/report.xlsx", _call("write_file", path="export.py", content=SCRIPT.format("report.xlsx")), False),
+    ("out/5/report.xlsx", _call("write_file", path="make.py", content="from pathlib import Path\nOUT = Path('out') / '5'\nwb.save(OUT / 'report.xlsx')"), True),
+    ("", _call("exec_command", cmd="cat > export.py <<'EOF'\n" + SCRIPT.format("report.xlsx") + "EOF"), False),
+    ("Costs.xlsx", _call(O + "read_document", path="Costs.xlsx"), False),
+    ("Costs.xlsx", _call("exec_command", cmd="python -c 'import pandas as pd; print(pd.read_excel(\"Costs.xlsx\"))'"), False),
+    ("Costs.xlsx", _call("exec_command", cmd="pytest -q"), False)])
+def test_a_folder_chat_has_the_office_tools_again_only_for_a_file_it_made(tmp_path, monkeypatch, there, step, on):
+    if there:
+        (tmp_path / there).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / there).write_bytes(b"x")
+    a = core.Agent(str(tmp_path), profile="code")
+    monkeypatch.setattr(core.Agent, "_turn", lambda *x, **k: "")
+    a.messages += [{"role": "user", "content": "go on"} if not isinstance(step, str) else {"role": "user", "content": step},
+                   *([step] if not isinstance(step, str) else []), {"role": "assistant", "content": "Done."}]
+    a.send("make me a second sheet with the totals per firm, sorted by cost")
+    assert bool(a.office_on) is on

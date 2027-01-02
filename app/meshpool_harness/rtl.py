@@ -122,6 +122,8 @@ _MIRROR = {"(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{", "<": ">",
 
 
 def _kind(c: str) -> str:
+    if c in "٫٬":                               # the Arabic decimal and thousands marks belong to their number: ١٢٬٥٠٠٫٧٥
+        return "EN"
     if _RTL.match(c):
         return "R" if not ("٠" <= c <= "٩" or "۰" <= c <= "۹") else "EN"
     if c.isdigit():

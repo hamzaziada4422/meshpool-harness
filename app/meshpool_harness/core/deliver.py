@@ -180,6 +180,19 @@ def _prose(cand: str) -> bool:
     return "," in c and "/" not in c and "\\" not in c and len(c.split()) > 3
 
 
+def _step_of(end: dict, evs) -> tuple[int, dict]:
+    """(where it stands, the start of the step) of a step's end: by its id, else the last start before it."""
+    at = next((i for i, e in enumerate(evs) if e is end), len(evs))
+    starts = [(i, e) for i, e in enumerate(evs[:at]) if e.get("type") == "tool_start"]
+    return next((x for x in reversed(starts) if end.get("id") and x[1].get("id") == end["id"]), starts[-1] if starts else (at, {}))
+
+
+def _only_looked(end: dict, evs) -> bool:
+    """A step of view_output: "Pictures saved: Form-p01.png" are the pages it drew for the model to look at, in a folder for
+    temporary files. They counted as files of the reply: "Download all" stood under one file, and its zip held them."""
+    return str(end.get("name") or _step_of(end, evs)[1].get("name") or "").endswith("view_output")
+
+
 def paths_in_events(evs, root) -> list[str]:
     """Paths a turn's tool events say they wrote (write_file/edit starts, "Saved X" outputs), as given. Order kept."""
     out: list[str] = []
@@ -189,7 +202,7 @@ def paths_in_events(evs, root) -> list[str]:
             s = str(e.get("summary") or "").strip()
             if s:
                 out.append(s)
-        elif t == "tool_end" and e.get("ok") and e.get("output"):
+        elif t == "tool_end" and e.get("ok") and e.get("output") and not _only_looked(e, evs):
             out += [_best(m.group(1).strip(), Path(root)) for m in _written(e["output"])
                     if not _prose(m.group(1))]
     return list(dict.fromkeys(out))
@@ -198,17 +211,18 @@ def paths_in_events(evs, root) -> list[str]:
 _WROTE = re.compile(r"\b(?:saved|wrote|created|exported|generated|built|written)\b", re.I)
 
 
-def _written_names(evs) -> set[str]:
-    """The names a step said it wrote ("Saved x.docx", write_file), not only named ("File: x.docx", "Output: x.docx",
-    which a script prints about a file it read)."""
-    out = {_base(e.get("summary") or "") for e in evs if e.get("type") == "tool_start"
-           and e.get("name") in ("write_file", "edit", "write", "append_file")}
-    for e in evs:
-        if e.get("type") == "tool_end" and e.get("ok") and e.get("output"):
+def _written_names(evs) -> dict[str, int]:
+    """{name: the step that wrote it last} of the files a step said it wrote ("Saved x.docx", write_file), not of those it only
+    named ("File: x.docx", "Output: x.docx", which a script prints about a file it read)."""
+    out = {}
+    for i, e in enumerate(evs):
+        if e.get("type") == "tool_start" and e.get("name") in ("write_file", "edit", "write", "append_file"):
+            out[_base(e.get("summary") or "")] = i
+        elif e.get("type") == "tool_end" and e.get("ok") and e.get("output") and not _only_looked(e, evs):
             for m in _written(e["output"]):
                 name = _base(m.group(1)).split(" ")[-1]
                 if _WROTE.search(m.group(0)[:len(m.group(0)) - len(name)]):
-                    out |= {_base(m.group(1)), name}
+                    out[_base(m.group(1))] = out[name] = _step_of(e, evs)[0]
     return out
 
 
@@ -490,10 +504,10 @@ def _exists_somewhere(name: str, root: Path, known: set, since: float = 0.0, ear
             return True
     except OSError:
         pass
-    home = Path.home()
+    home, own = Path.home(), Path(name.replace("\\", "/")).name      # its own letters: capitals count on Linux
     for d in (home / "Downloads", home / "Desktop"):
         try:
-            if (d / base).is_file() and (not since or base in earlier or fresh(d / base, since)):
+            if any((d / b).is_file() and (not since or base in earlier or fresh(d / b, since)) for b in {own, base}):
                 return True
         except OSError:
             pass
@@ -573,6 +587,19 @@ def _reported_gone(name: str, what: str, asked: str) -> bool:
                               and not _asked_name(name, str(asked or "").lower()))
 
 
+def _unmarked(name: str) -> str:
+    """The name without what touches its first word and is no part of it: "\u00abPrice list 2026.xlsx", "list\u2014Price list 2026.xlsx",
+    "memo:Price list 2026.xlsx". What is no letter or digit in front of it goes, whatever mark it is."""
+    return re.sub(r"^[\W_]+", "", re.sub(r"^\S*(?:[^\w\s.,'\u2019&+#@%()\[\]-]|\.\.)", "", name))
+
+
+def _as_written(name: str, reply: str) -> list[str]:
+    """The ways a name of _claims can stand on disk: with the apostrophe that the reply, or a program for letters, gave it ("O\u2019Brien.xlsx"),
+    and with the marks in front that _claims takes off ("#1 offer.xlsx")."""
+    rx = r"(['\u2018\u2019=#>|:-]{0,3})(" + re.escape(name).replace("'", "['\u2018\u2019]") + ")"
+    return [name.replace("'", "\u2019"), *dict.fromkeys(m[1][i:] + m[2] for m in re.finditer(rx, _MD_ESCAPE.sub(r"\1", reply)) for i in range(len(m[1]) + 1))]
+
+
 def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=(),
                    past=(), given=(), calls: str = "", turn=None) -> list[str]:
     """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files; `asked`: the
@@ -589,7 +616,7 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
     how = {_loose(p): h for p, h in sorted((turn or {}).items(), key=lambda x: x[1] == "there")}
     try:
         out, looked, rows = [], set(), _whole_names(list(_claims(reply)))
-        done = [next((how[x] for c in (shown, *longer, nm) if (x := _loose(c)) in how), "") for nm, longer, shown in rows]
+        done = [next((how[x] for n in (shown, *longer, nm) for c in (n, *_as_written(n, reply)) if (x := _loose(c)) in how), "") for nm, longer, shown in rows]
         for (nm, longer, shown), what in zip(rows, done):
             if _internal(nm) or (Path(nm).suffix.lower() in _WORKING_EXT and not _asked_for(nm, asked)):
                 continue
@@ -598,8 +625,10 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
             looked.add(shown.lower())
             if "there" in done and _reported_gone(shown, what, asked):
                 continue
-            if not (any(_exists_somewhere(c, root, known, since, earlier) for c in (nm, *longer))
-                    or _theirs((nm, *longer, shown), given, calls, since)):
+            # "(Price list 2026.xlsx)": the mark before the first word is the sentence's, not the name's
+            names = list(dict.fromkeys((nm, *longer, *map(_unmarked, longer), shown)))
+            names = list(dict.fromkeys([*names, *(w for n in names for w in _as_written(n, reply))]))
+            if not (any(_exists_somewhere(c, root, known, since, earlier) for c in names) or _theirs(names, given, calls, since)):
                 out.append(shown)
         out = _without_drafts(out, reply, made, asked)
         then = [r for r in past if Path(str(r.get("abs") or "")).is_file()]
@@ -759,25 +788,109 @@ def _without_drafts(missing: list, reply: str, made: list[dict], asked: str, ear
 _MOVED = re.compile(r"\b(?:mv|move|move-item|ren|rename|rename-item|rm|del|remove|remove-item|unlink|replace)\b", re.I)
 
 
+# the same by a pattern or a loop, which names no file: "rm Flu*.pdf", os.remove(f) over a glob. Not df.rename(...)
+_VERB = r"(?:rm|rmdir|mv|move|move-item|ren|rename|rename-item|del|erase|remove-item|unlink)"
+_CODE = r"(?:\bos\.(?:remove|unlink|rename|replace)|\bshutil\.(?:move|rmtree)|\.unlink)\("
+_REMOVES = re.compile(rf"(?:^|[;&|(\"'{{]|\b(?:do|then|sudo|xargs\b[^|;&\n]*?)|\s-exec|\s/c)\s*{_VERB}(?=\s|$)|{_CODE}|\s-delete\b", re.I | re.M)
+# ... and of those, one that takes what a variable or a pipe holds
+_BLIND = re.compile(rf"\b{_VERB}\s[^;|&\n]*[$%]\w|\bxargs\b|(?<![\"']\)){_CODE}(?!\s*[rf]?[\"'])", re.I)
+
+
+_TO = re.compile(r"\b(?:mv|move|move-item|ren|rename|rename-item)\s|\bos\.(?:rename|replace)\(|\bshutil\.move\(", re.I)
+
+
+@lru_cache(64)
+def _taken(command: str) -> tuple[set, set, set]:
+    """What a command moves or deletes without a file's name: (its patterns as (folder, name), its other words, the words piped into
+    xargs). Where it goes through a variable, the patterns of the whole command: for f in Flu*.pdf; do rm "$f"."""
+    def args(text: str) -> tuple[list, list]:
+        text = re.sub(r"\.startswith\(\s*([\"'])([^\"'\n]+)\1", r' "\2*" ', re.sub(r"\.endswith\(\s*([\"'])([^\"'\n]+)\1", r' "*\2" ', text.replace("\\ ", "\1")))
+        text = re.sub(r"\{[^{}\s]*(?:,|\.\.)[^{}]*\}", "*", text).lower()                      # {A,B} and {1..9}
+        text = re.sub(r"\$\{?\w+\}?|\{[^{}\s]+\}", "\0", text)                                # p$i.png, f"p{i}.png"
+        quoted = re.split(r"[\"']", re.sub(r"\0[\"'](?=/)", "\0", text))                        # "$TMP"/* is one word
+        words = [re.sub(r"[\"']", "", w) for w in re.findall(r"(?:\"[^\"]*\"|'[^']*'|[^\s\"';|&()])+", text)]
+        last = {x.replace("\\", "/").rstrip("/") for x in (words[-1:] + [q for q in quoted if re.search(r"\w", q)][-1:] + re.split(r"[\s\"'(),]+", text.strip(" \"'(),"))[-1:])}
+        words += quoted + [w for q in quoted if (m := re.match(rf"\s*{_VERB}\s", q)) for w in q[m.end():].split()]                  # bash -lc 'rm *.png'
+        words = [w.replace("\1", " ").replace("\\", "/").rstrip("/") for w in words]
+        globs = [w.replace("\0", "*").rpartition("/")[::2] for w in words if re.search(r"[*?]|\[[^\]]+\]", w) or "\0" in w and re.search(r"\w", w.rsplit("/", 1)[-1].rsplit(".", 1)[0])]
+        if re.search(_CODE, text):
+            words = quoted                                                                    # os.unlink(tmp) takes no folder "tmp"
+        return globs, [w for w in words if not (_TO.search(text) and w in last)]                # the target of a move was not removed
+    globs, rest, piped, blind = set(), set(), set(), False
+    for part in filter(_REMOVES.search, re.split(r"&&|\|\||[;\n]", command)):
+        got = args(part)
+        globs.update(got[0])
+        rest.update(got[1])
+        blind = blind or bool(_BLIND.search(part))
+        piped.update(got[1] if re.search(r"\bxargs\b", part) else ())
+    if blind:
+        globs.update(x for x in args(command)[0] if re.search(r"\w", x[1]))
+    return globs, rest, piped
+
+
+def _names_folder(word: str, folders: list[str], above: list[str]) -> bool:
+    """Is this word of a command one of the folders a file lies in? By its path as far as it is given: "tmp/out" is not the "out" of the chat's
+    folder. `above`: the folders that one lies in. Nobody knows what a variable, "~" or ".." stands for."""
+    at, above, folders = word.replace(":", "").split("/"), [x for x in above if x], [x for x in folders if x]
+    full = above + folders
+    for i in range(len(above), len(full)):
+        if full[i] != at[-1]:
+            continue
+        up, left = full[:i], at[:-1]
+        while left and (x := left.pop()) != ".." and not re.search(r"[*?~\0]", x):
+            if x and x != "." and (not up or up.pop() != x) or not x and up:      # "/out" begins at the top
+                break
+        else:
+            return True
+    return False
+
+
+def _removed(path: str, command: str, root="") -> bool:
+    """Did this command move or delete the file without naming it: by a pattern that fits its name, or with its folder? One that names
+    other files ("mv notes.txt old.txt") did not, and of one that only says "$TMP" nobody knows."""
+    from fnmatch import fnmatchcase
+    at = path.replace("\\", "/").lower()
+    folders, name = at.split("/")[:-1], at.rsplit("/", 1)[-1]                 # of a path in the chat's folder (root), from there on
+    above = [] if Path(path).is_absolute() else str(root).replace("\\", "/").replace(":", "").lower().split("/")
+    globs, rest, piped = _taken(command)
+    return any(fnmatchcase(name, last) and (re.search(r"\w", last.rsplit(".", 1)[0]) or folder in ("", ".") or _names_folder(folder, folders, above))      # "build/*.pdf"
+               for folder, last in globs) or bool(any(_names_folder(w, folders, above) for w in rest) or {w for w in piped if len(w) > 2} & set(re.split(r"[\W_]+", name.rsplit(".", 1)[0])))
+
+
+def _said(path: str, words: str) -> bool:
+    """Is this file named in `words` (_loose): by its name, or by its name without the ending when that is more than one word?"""
+    name = _loose(path)
+    stem = name.rsplit(".", 1)[0]
+    return name in words or " " in stem and stem in words
+
+
 def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked: str = "",
                  since: float = 0.0, given=(), calls: str = "") -> list[dict]:
     """The rows of verified()'s `bad` the person should hear about. `given`, `calls`: as in claims_missing, for a file no
     step said it wrote. A file that is there but empty or damaged always is.
     One a step said it wrote and that does not exist now is not when it was put elsewhere since the turn began
-    (`since`; a script ran in a subfolder), when a step only named it and it is somewhere, when a step moved or deleted it, or when it is a working name a delivered
-    file stands for. Never raises."""
+    (`since`; a script ran in a subfolder), when a step only named it and it is somewhere, when a step moved or deleted it (by its name, or by a pattern after it was
+    made, and neither the reply nor the request names it), or when it is a working name a delivered file stands for. Never raises."""
     try:
         root, known = Path(root), {str(m.get("name", "")).lower() for m in made if m.get("new", True)}
         steps = [part.lower() for e in evs if e.get("type") == "tool_start"
                  for part in re.split(r"&&|[;|\n]", str(e.get("summary") or "")) if _MOVED.search(part)]
         out, gone, wrote = [], [], _written_names(evs)
+        ran = [(i, str(e.get("summary") or "")) for i, e in enumerate(evs) if e.get("type") == "tool_start"]
+        words = re.sub(r"[\s_-]+", " ", f"{reply} {asked}".lower())
+
+        def inside(p: str) -> str:
+            f = Path(p)
+            return next((str(f.relative_to(r)) for r in (root, root.resolve()) if f.is_relative_to(r)), p)
         for b in bad:
-            t0 = since if {_base(b["path"]), _base(b["path"]).split(" ")[-1]} & wrote else 0.0
+            at = [wrote[n] for n in (_base(b["path"]), _base(b["path"]).split(" ")[-1]) if n in wrote]
+            t0 = since if at else 0.0
             if b.get("why") != "it does not exist":
                 out.append(b)
             elif not (_exists_somewhere(str(b["path"]), root, known, t0, inside_since=t0)
                       or (not t0 and _theirs((str(b["path"]),), given, calls, since))
-                      or any(_base(b["path"]) in s for s in steps)):
+                      or any(_base(b["path"]) in s for s in steps)
+                      or (at and not _said(str(b["path"]), words) and any(i >= max(at) and any(_removed(inside(str(b["path"])), c, r) for r in {root, root.resolve()}) for i, c in ran))):
                 gone.append(b)
         keep = _without_drafts([str(b["path"]) for b in gone], reply, made, asked)
         return out + [b for b in gone if str(b["path"]) in keep]

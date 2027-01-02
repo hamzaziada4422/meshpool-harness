@@ -202,16 +202,16 @@ def test_a_damaged_pdf_is_an_error_not_a_crash(proj, http):
 def test_png_cache_is_reused_and_a_changed_file_is_rendered_again(proj):
     make_pdf(proj / "c.pdf", 2)
     a = P.page_png(str(proj), "c.pdf", 0, 600)
-    files = list(P._dir().rglob("p0_600.png"))
+    files = list(P._dir().rglob("page0_600.png"))
     assert len(files) == 1
     stamp = files[0].stat().st_mtime_ns
     time.sleep(0.02)
     assert P.page_png(str(proj), "c.pdf", 0, 600) == a
-    assert list(P._dir().rglob("p0_600.png"))[0].read_bytes() == a
+    assert list(P._dir().rglob("page0_600.png"))[0].read_bytes() == a
     make_pdf(proj / "c.pdf", 4)                                              # edited: new size and mtime, new key
     assert P.meta(str(proj), "c.pdf")["pages"] == 4
     P.page_png(str(proj), "c.pdf", 0, 600)
-    assert len(list(P._dir().rglob("p0_600.png"))) == 2 and stamp
+    assert len(list(P._dir().rglob("page0_600.png"))) == 2 and stamp
 
 
 # ------------------------------------------------------------------ Office

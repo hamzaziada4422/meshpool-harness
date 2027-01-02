@@ -1150,8 +1150,9 @@ function menuFromInput() {
   const before = v.slice(0, pos);
   const slash = /^\/(\w*)$/.exec(before);
   const skill = /(^|\s)\$([\w-]*)$/.exec(before);
-  const at = /(^|\s)@([\w./-]*)$/.exec(before);
+  const at = /(^|\s)@([\p{L}\p{M}\p{N}_./-]*)$/u.exec(before);
   if (at && !slash && !skill) return mentionPop(inp, v, pos, at[2]);
+  MENTION_Q = null;                     // a search still on its way has nothing to list any more
   if (slash) {
     const q = slash[1].toLowerCase();
     const items = byUse(slashShown().filter(s => s[0].slice(1).startsWith(q)).map(s => ({label: s[0], desc: s[1], fn: () => { used(s[0]); if (ARG_CMDS.has(s[0])) { inp.value = s[0] + " "; inp.focus(); inp.dispatchEvent(new Event("input")); return; } inp.value = ""; s[2](); }})));
@@ -2333,6 +2334,15 @@ function steadyHistory(conv, col) {
   new MutationObserver(rs => { for (const r of rs) r.addedNodes.forEach(watch); }).observe(col, {childList: true});
 }
 
+// Back in the message box: its words first, then what was typed meanwhile; its pictures and files go the same way. The box is no
+// filled-in message of Undo (S.filled): a second Take back, or an Undo, adds to it and never puts another message in its place.
+function putBefore(text, images, gap) {
+  const inp = $("#input"), typed = inp.value, had = S.attachments.length;
+  inp.value = ""; S.filled = null; fillInput(text, {images});
+  S.attachments.unshift(...S.attachments.splice(had)); S.attachments.forEach(a => { delete a.filled; }); renderAttach();
+  if (typed) { inp.value += (inp.value ? gap : "") + typed; inp.dispatchEvent(new Event("input")); }
+  S.filled = null;
+}
 document.addEventListener("click", async e => {              // Take back: a message sent while the agent worked
   const b = e.target.closest?.("[data-takeback]"); if (!b || !S.cur) return;
   b.disabled = true;
@@ -2340,13 +2350,7 @@ document.addEventListener("click", async e => {              // Take back: a mes
     const r = await post(`/api/agent/${S.cur.id}/take_back`, {since: 1e9});
     const t = r.taken?.text;
     if (t == null) { toast("The agent has already read it."); b.remove(); return; }
-    // Its words first, then what was typed meanwhile; its pictures and files go the same way. The box is no filled-in message
-    // of Undo (S.filled): a second Take back, or an Undo, adds to it and never puts another message in its place.
-    const inp = $("#input"), typed = inp.value, had = S.attachments.length;
-    inp.value = ""; S.filled = null; fillInput(t, {images: r.taken.images});
-    S.attachments.unshift(...S.attachments.splice(had)); S.attachments.forEach(a => { delete a.filled; }); renderAttach();
-    if (typed) { inp.value += (inp.value ? "\n" : "") + typed; inp.dispatchEvent(new Event("input")); }
-    S.filled = null;
+    putBefore(t, r.taken.images, "\n");
     clearTimeout(S.cur.pollT); poll();
   } catch (err) { toast(err.message); b.disabled = false; }
 });
@@ -2723,11 +2727,19 @@ function evInterrupted(ev, cur, add) {
     + (ev.restarted ? btn("cont", "chat.continue") : "") + (ev.resend ? btn("resend", "chat.put_back") : "")
     + (ev.restarted || ev.resend || next || added ? "" : btn("again", "chat.try_again")), "note warn");
   n.dataset.stopped = "1"; cur.stopped = ev.restarted ? "closed" : "stopped"; cur.stopTook = cur.askT && ev.t && !ev.restarted ? Math.round(ev.t - cur.askT) : 0;
-  const on = (k, fn) => $(`[data-${k}]`, n)?.addEventListener("click", e => { if (!e.currentTarget.isConnected || k !== "resend" && cfg().busy) return; dropStopLinks(n); fn(); });
-  const fill = t => { const inp = $("#input"); inp.value = t; inp.dispatchEvent(new Event("input")); return inp; };
-  on("cont", () => { fill(RESUME_NEXT); sendNow(false); });
-  on("resend", () => fill(ev.resend).focus());
-  on("again", () => retryLast());
+  const on = (k, fn) => $(`[data-${k}]`, n)?.addEventListener("click", e => { if (!e.currentTarget.isConnected || k !== "resend" && cfg().busy) return; fn(e.currentTarget); });
+  on("cont", b => goOn(b));                                 // what stands in the message box stays there
+  on("resend", b => { b.remove(); putBefore(ev.resend, [], "\n\n"); $("#input").focus(); });      // Continue stays until something is sent
+  on("again", () => { dropStopLinks(n); retryLast(); });
+}
+// Continue: the app's own words are sent past the message box. The links go with the message that arrives (evUser).
+async function goOn(b) {
+  if (!S.settings?.ready) { showOnboarding(); return; }
+  const cur = S.cur; b.disabled = true; S.sendHold = Date.now() + 2500; setWorking("Sending");
+  try { await post(`/api/agent/${cur.id}/send`, {text: RESUME_NEXT, since: 1e9}); if (cur.view) cur.view.state = "working"; }
+  catch (e) { b.disabled = false; toast(e.message, 5000); if (S.cur === cur) { S.sendHold = 0; setWorking(null); } }
+  if (S.cur !== cur) return;
+  renderBar(); clearTimeout(cur.pollT); poll(); setTimeout(loadThreads, 500);
 }
 function evTurnEnd(ev, cur, add) {
   const col = colEl();
@@ -2962,7 +2974,8 @@ function applyEvRaw(ev) {
       if (cur.lostNote && cur.lostNote.names.every(n => here.has(n))) { cur.lostNote.el.remove(); cur.lostNote = null; }      // the agent went back and saved it
       const none = "it does not exist", bad = (ev.broken || []).filter(b => b.why !== none).map(b => `${last(b.path)} (${b.why})`);
       const lost = [...(ev.broken || []).filter(b => b.why === none).map(b => last(b.path)), ...(ev.missing || []).map(last)].filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n));   // the app's own saved tool results are never a file to deliver
-      if (bad.length) add(esc(`This did not come out right: ${bad.join(", ")}.`), "note warn");
+      const kept = (ev.broken || []).filter(b => b.kept).map(b => last(b.path)).join(", ");
+      if (bad.length) add(esc(`This did not come out right: ${bad.join(", ")}.` + (kept ? " " + T("chat.torn_kept", {names: kept}) : "")), "note warn");
       if (lost.length && !cur.turnPlan) {                // a plan names the file it will make. The owner, 0.0.55: the old line told the person to ask for it again
         const el = add(esc(`The answer names ${lost.map(n => `"${n}"`).join(", ")}, but no such file was saved.`), "note warn"), b = document.createElement("button");
         b.className = "linkbtn"; b.textContent = lost.length === 1 ? "Make it now" : "Make them now";
@@ -3186,8 +3199,20 @@ function userText(mu) {
 // A message can carry two such lines (files used where they are, and files kept with the chat): all of them go.
 const ATT_LINE = /\n*Attached files \((in [^)\n]*)\): ([^\n]*)/g;
 const OWN_LINE = /\n*The user's own files? (?:is|are) at: [^\n]*do not search for it\./g;      // for the agent; chats saved before 0.0.52 show it
-function splitAtt(text) {
+// The text of the files named with @, which the server writes after the words for the model (extras.expand_mentions): the last such block
+// with a name that stands after an @ in the words before it. What a person typed or pasted that only looks like one stays.
+const AT_FILE = /(?:^|\n\n)\[@([^\n]+?)\](?=\n| binary file, | text in an encoding | folder contents: |$)( folder)?/g;
+function splitAt(text) {
   text = String(text ?? "");
+  const begin = "\n\n<attached_files>\n";
+  if (text.trimEnd().endsWith("\n</attached_files>")) for (let i = text.lastIndexOf(begin); i > 0; i = text.lastIndexOf(begin, i - 1)) {
+    const words = text.slice(0, i), named = [...text.slice(i + begin.length).matchAll(AT_FILE)].filter(m => ["@", '@"', "@'", "@“", "@«"].some(q => words.includes(q + m[1])));
+    if (named.length) return {text: words, at: [...new Set(named.filter(m => !m[2]).map(m => m[1]))]};      // a folder is not a file to open
+  }
+  return {text, at: []};
+}
+function splitAtt(text) {
+  text = splitAt(text).text;
   const files = [], wheres = [];
   const rest = text.replace(ATT_LINE, (m, where, list) => {
     for (const f of list.split(", ").map(x => x.trim()).filter(Boolean)) { files.push(f); wheres.push(where); }
@@ -3239,10 +3264,10 @@ document.addEventListener("click", e => {
   const on = b.previousElementSibling.classList.toggle("open"); b.setAttribute("aria-expanded", String(on)); b.textContent = T(on ? "chat.show_less" : "chat.show_all");
 });
 function userBody(text, pics) {
-  const a = splitAtt(text), pastes = [];
+  const a = splitAtt(text), pastes = [], shown = [...a.files, ...splitAt(text).at];
   pics = pics010(pics, refs010(a)).map(p => p.name);      // the picture made of a HEIC photo for the model is not a second attachment
   a.text = a.text.replace(PASTE_RX, (m, name, body) => { pastes.push([name, body]); return ""; }).trim();
-  return longText(a.text) + pastes.map(([name, body]) => `<details class="upaste"><summary>${esc(name)}</summary><pre>${esc(body)}</pre></details>`).join("") + (a.files.length ? `<span class="att">${a.files.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "")
+  return longText(a.text) + pastes.map(([name, body]) => `<details class="upaste"><summary>${esc(name)}</summary><pre>${esc(body)}</pre></details>`).join("") + (shown.length ? `<span class="att">${shown.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "")
     + (pics?.length ? `<span class="att">${ICON.clip} ${pics.map(esc).join(", ")}</span>` : "");
 }
 // opts.back: Undo or Rewind put the message back. The box is focused with the caret at the end, so Enter sends it again
@@ -3291,7 +3316,7 @@ async function undoTurn(n) {
   let plan = null; try { plan = await post(`/api/agent/${S.cur.id}/undo_plan`, {turn: n}); } catch (e) { plan = null; }
   const turns = (S.cur.view?.turns || []).filter(x => x.n >= n), rel = p => String(p || "").replace(/\\/g, "/").replace(/^\.\//, ""), vis = p => p && !pvBuildFile(p);
   const last = p => turns.flatMap(x => x.changed || []).filter(c => rel(c.path) === rel(p)).pop()?.status;
-  const name = p => { const i = p.lastIndexOf("/"); return i < 0 ? ltr(p) : T("undo.in_folder", {name: ltr(p.slice(i + 1)), folder: ltr(p.slice(0, i))}); }, line = (k, p) => T(k, {name: name(p)});
+  const name = p => { const i = p.lastIndexOf("/"); return i < 0 ? ltr(p) : T("undo.in_folder", {name: ltr(p.slice(i + 1)), folder: ltr(p.slice(0, i))}); }, line = (k, p) => T(k, {name: name(p)}) + (plan?.moved?.[p] ? ". " + T("undo.same_now", {now: name(plan.moved[p])}) : "");
   // Without the server's plan the files themselves are still known: what this reply and the later ones changed. Nobody says yes to an unseen list.
   const lines = !plan ? turns.flatMap(x => x.changed || []).map(c => rel(c.path)).filter(vis).map(name) : undoLines(plan, vis, line, last);
   if (!await ask({title: T("undo.title"), text: T("undo.text") + " " + (!plan ? T(lines.length ? "undo.no_plan_files" : "undo.no_plan") : lines.length ? T("undo.files") : T("undo.no_files")), list: lines, ok: T("undo.ok"), cancel: T("common.cancel"), danger: true})) return;

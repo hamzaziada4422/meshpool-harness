@@ -82,7 +82,7 @@ class Rows:
         row = max(0, after) + 1
         there = f"in row {row}" if key == "row" else f"under row {after}" if after > 0 else "at the top"
         return (f"add_row puts a line at the end of its list, above the total, so this one would have gone to row {at} of {ws.title}, not {there}. If the end of the list is right, "
-                f"leave `{key}` out. For a line {there}: insert_rows{{row: {row}}}, then set_range{{start: \"A{row}\"}}"
+                f"leave `{key}` out. For a line {there}: insert_rows{{row: {row}}}, then set_range{{start: \"A{row}\"}}, with the formulas that the lines around it have"
                 + (f". A total over rows that end at row {after} does not take the new row in by itself: set_cell its formula too, one row lower than now" if after > 1 else ""))
 
     def add(self, wb, ws, step: dict) -> str:
@@ -102,6 +102,7 @@ class Rows:
         plan = self.plans.get(id(ws))
         if self.next and self.next[0] is step:
             return self._go_on(ws, plan)
+        self.places.before(ws)
         probe = next((ws._cells[k] for k in [max(ws._cells, default=None)] if k), None)
         was = probe.row if probe is not None else 0
         text, at, within = self._add(wb, ws, step)

@@ -18,12 +18,15 @@ _REF = re.compile(r"(\$?[A-Za-z]{1,3})?(\$?)([1-9]\d*)?(?::(\$?[A-Za-z]{1,3})?(\
 class _View:
     """One sheet: rows[v - 1] is the row that row v of the view is in now; past its end the two are the same."""
 
-    def __init__(self, ws):
+    def __init__(self, ws, first):
         self.old = set(XE._values_by_row(ws))             # rows that held something, where they are now
+        self.first = set(first)                           # those of the sheet as it was read
+        self.given = None                                 # rows of a list's sheet that steps wrote before the first new line, if not in `old`
         self.new = set()                                  # the lines this edit added, where they are now
         self.within = set()                               # those of them that went into the list, above its total
         self.rows = list(range(1, max(self.old, default=0) + 1))
         self.next = 0                                     # the view's row for the next new line; 0: right after the last
+        self.wrote = 0                                    # the last row that a step wrote after the first new line
 
     def moved(self) -> bool:
         return any(r != v for v, r in enumerate(self.rows, 1))
@@ -40,7 +43,8 @@ class _View:
         def to(r):
             return r if r < at else r + n if r >= at - min(n, 0) else None
         self.rows = [to(r) or at for r in self.rows]
-        self.old, self.new, self.within = ({x for r in s if (x := to(r))} for s in (self.old, self.new, self.within))
+        self.old, self.new, self.within, self.first, given = ({x for r in s if (x := to(r))} for s in (self.old, self.new, self.within, self.first, self.given or ()))
+        self.given = self.given and given
 
     def as_given(self) -> None:
         self.rows, self.next = list(range(1, max(self.old | self.new | {0}) + 1)), 0
@@ -49,19 +53,36 @@ class _View:
 class Places:
     def __init__(self, wb, steps: list, op_of):
         self.wb, self.steps, self.op_of, self.views, self.settled = wb, steps, op_of, {}, set()
+        self.first = {id(ws): set(XE._values_by_row(ws)) for ws in wb.worksheets}
 
     def view(self, ws) -> _View:
         if id(ws) not in self.views:
-            self.views[id(ws)] = _View(ws)
+            self.views[id(ws)] = _View(ws, self.first.get(id(ws), ()))
         return self.views[id(ws)]
 
     # ------------------------------------------------------------------ rows that go in and out
+    def before(self, ws) -> None:
+        """A row is about to be added. The view is that of the sheet without it, an empty one too, and has the rows that other steps wrote
+        between two new lines. What they wrote under a list before the first is where they say: the new line is counted in front of it."""
+        view = self.view(ws)
+        wrote = set(XE._values_by_row(ws)) - view.old - view.new
+        if view.given is None:
+            view.given = wrote if self.first.get(id(ws)) else set()
+        for r in wrote - view.given:
+            view.upto(r)
+            view.old.add(r)
+            view.wrote = max(view.wrote, r)
+        while 0 < view.next <= len(view.rows) and view.rows[view.next - 1] in view.old | view.new:
+            view.next += 1
+
     def landed(self, ws, at: int, shifted: int, within: bool, base: int = 0) -> None:
         """A new line went into row `at`. shifted: how far what was under it moved. within: it is a line of the list.
         base: the row the lines are counted from when their formulas show it."""
         view = self.view(ws)
         if not view.next:
             view.next = base or max((v for v, r in enumerate(view.rows, 1) if r in view.old or r in view.new), default=0) + 1
+        if not shifted and (view.next <= view.wrote < at or not base and not view.moved() and at > max(view.first, default=0)):
+            view.next = at                                # it went under what a step wrote further down, or nothing of the sheet is under it and nothing moved
         v, view.next = view.next, view.next + 1
         view.upto(v)
         free = view.rows[v - 1] not in view.old | view.new

@@ -54,6 +54,7 @@ import re
 import shutil
 import socket
 import stat
+import tempfile
 import threading
 import time
 import zlib
@@ -105,7 +106,7 @@ FOREIGN_KEEP = 5000
 FOREIGN_AGE = 24 * 3600
 AMBIGUOUS_NOTE = "another chat was working in this folder at the same time, so it was left as is"
 CHANGED_AFTER = "it changed after the agent's edit (by you or another app), so it was left as is"
-GONE_AFTER = "it was deleted after the agent's edit (by you or another app), so it was not put back"
+GONE_AFTER = "it was renamed, moved or deleted after the agent's edit (by you or another app), so it was not put back"
 
 
 class MissingObject(OSError):
@@ -817,6 +818,99 @@ class Checkpoints:
                 look(path, x["left"], True)
         return out
 
+    def moved(self, kinds: tuple) -> list[tuple[str, str]]:
+        """The files of these kinds that this chat made or changed, that are not there under their name any more, and where a file with the
+        same content is: [(path, now)], the latest turn first. The person renamed "Year plan.docx", and "the year plan" was made again."""
+        with self._lk:
+            left, seen = {}, set()
+            for t in reversed([t for t in self._load()["turns"] if self._done(t)]):
+                try:
+                    post = self._pre_post(t)[1]
+                except ValueError:
+                    break
+                for c in t.get("changed") or []:
+                    if c["path"] not in seen and c["path"].lower().endswith(kinds) and not c.get("ambiguous"):
+                        left[c["path"]] = post.get(c["path"])
+                    seen.add(c["path"])
+            return list(self._same_now({p: v for p, v in left.items() if not os.path.lexists(self.root / p)}).items())
+
+    def _same_now(self, lost: dict, secs: float = 1.5) -> dict:
+        """{path: the same file under its new name}, of lost ({path: its value}): on the disk a renamed file stays the file it was. One
+        that only holds the same is not it: the letter of last year that the chat had copied. Nothing of a path when two files hold the
+        same, when another lost file did, or when the folder is too big to look through in secs."""
+        held = [h for v in lost.values() if (h := _hashed(v))]
+        want = {h: p for p, v in lost.items() if (h := _hashed(v)) and held.count(h) == 1 and h != hashlib.sha1(b"").hexdigest()}
+        ends, own, ids, found, end = {Path(p).suffix.lower() for p in want.values()}, set(), {}, {}, time.monotonic() + secs
+        if not want:
+            return {}
+        for t in self._load()["turns"]:                    # the chat's own copy of it, is not the renamed file
+            own |= {p for p, v in {**(t.get("pre") or {}), **(t.get("post") or {})}.items() if v}
+            ids.update(t.get("ids") or {})
+        size = {}
+        for h in want:
+            with contextlib.suppress(OSError):
+                size[h] = len(self._get(h))
+        ignored = _ignorer(_ignore_rules(self.root))
+        for d, subs, names in os.walk(self.root):
+            at = Path(d).relative_to(self.root).as_posix()
+            at = "" if at == "." else at + "/"
+            subs[:] = [x for x in subs if not left_out(Path(d, x)) and not ignored(at + x, True)]
+            for n in names:
+                if time.monotonic() > end:
+                    return {}
+                if Path(n).suffix.lower() not in ends or at + n in own or n.startswith("~$"):
+                    continue
+                with contextlib.suppress(OSError):
+                    st = os.lstat(os.path.join(d, n))
+                    if stat.S_ISREG(st.st_mode) and (len(size) < len(want) or st.st_size in size.values()) and (
+                            h := _hash_file(Path(d, n))) in want:
+                        found.setdefault(h, []).append((at + n, st.st_ino))
+        return {want[h]: at[0][0] for h, at in found.items() if len(at) == 1 and at[0][1] and at[0][1] == ids.get(want[h])}
+
+    def torn(self, turns: int = 1) -> list[tuple[str, bool]]:
+        """The Office files and PDFs that the last turns damaged, as no program opens them now: [(path, kept)]. kept: a version that
+        opens was there before, and Undo of the turn that replaced it brings it back. Stop while a script saves over a good workbook
+        left half of it, and nobody said that the whole one is still kept (1 Jan 2027). Without such a version only a turn that was
+        stopped or cut off counts: an empty placeholder is as it should be. So is a pointer file of Git LFS, whatever was there before."""
+        from meshpool_harness.core import deliver as DL
+
+        def opens(v, path: str) -> bool:
+            try:
+                with tempfile.TemporaryDirectory() as d:
+                    f = Path(d) / ("x" + Path(path).suffix)
+                    f.write_bytes(self._get(_sha(v)))
+                    return DL.check_file(f)["ok"]
+            except OSError:
+                return False
+
+        def pointer(f: Path) -> bool:
+            with f.open("rb") as fh:
+                return fh.read(23) == b"version https://git-lfs"
+        with self._lk:
+            if self.disabled:
+                return []
+            rows, rules, seen, out = [], _ignore_rules(self.root), set(), []
+            for t in reversed(self._load()["turns"][-turns:]):
+                try:
+                    rows.append((t, *self._pre_post(t, live=turns == 1)))
+                except (OSError, ValueError):          # the record is damaged: of this turn and the older ones nothing is said
+                    break
+            for i, (by, _pre, post) in enumerate(rows):
+                for path in [p for p in post if p not in seen and Path(p).suffix.lower() in DL._ZIPPED | {".pdf"}
+                             and not any(x.startswith(("~$", ".")) for x in p.split("/"))][:50]:       # Excel's own "~$Plan.xlsx" is none
+                    seen.add(path)
+                    f = self.root / path
+                    if not f.is_file() or DL.check_file(f)["ok"] or pointer(f) or not _same(self._value_of(path, rules, store=False), post[path]):
+                        continue
+                    kept = False
+                    for t, pre, _post in rows[i:]:
+                        if kept or any(c["path"] == path and c.get("ambiguous") for c in t.get("changed") or []):
+                            break                      # Undo leaves a file that may be another chat's
+                        kept = _stored(pre.get(path)) and opens(pre[path], path)
+                    if kept or by.get("stopped") or by.get("incomplete"):
+                        out.append((path, kept))
+        return out
+
     def _has(self, sha: str) -> bool:
         return (self.objects / sha[:2] / sha[2:]).exists()
 
@@ -1054,6 +1148,9 @@ class Checkpoints:
             if gone:                                   # also one the turn made itself: its record is None, None then
                 t["removed"] = sorted({*(t.get("removed") or []), *gone})
             t["post"].update(post)
+            for p in post:                             # the file itself, whatever its name: _same_now
+                with contextlib.suppress(OSError):
+                    t.setdefault("ids", {})[p] = os.lstat(self.root / p).st_ino
             t["changed"] = self._changed(t, set(amb))
             self._dirty = True
 
@@ -1107,11 +1204,14 @@ class Checkpoints:
             self._save_cache(True)
             return dict(t)
 
-    def end_turn(self):
+    def end_turn(self, stopped: bool = False):
+        """stopped: Stop ended it, maybe in the middle of a save (torn)."""
         with self._lk:
             t = self._open_turn()
             if t is None:
                 return
+            if stopped:
+                t["stopped"] = True
             if self.mode == "scan":
                 w = self._win
                 if w is None:
@@ -1185,7 +1285,7 @@ class Checkpoints:
         turns = self._load()["turns"]
         live = [t for t in turns if not t.get("pruned") and self._done(t)]
         for t in live[:max(0, len(live) - undo_turns())]:
-            for k in ("pre", "post", "before", "after", "dirs"):
+            for k in ("pre", "post", "before", "after", "dirs", "ids"):
                 t.pop(k, None)
             t["pruned"] = True
             t["done"] = True
@@ -1704,6 +1804,7 @@ class Checkpoints:
                         writes.remove(path)
                         keep(path, f"{other} now takes its name on this disk (names ignore case here), so it was left as is")
 
+            moved = self._same_now({p: agent_left[p] for p in kept if f"{p}: {GONE_AFTER}" in notes})
             gone = [p for p in kept if now.get(p, "") is None]      # kept, and no longer there: "stays as it is" is not true of it
             # Mac and Linux put a file back under an open window, and that window's next save brings the change back: said, never refused,
             # because a lock file a crash left behind would stop Undo for good
@@ -1713,7 +1814,7 @@ class Checkpoints:
                 # QA report: the dialog before Undo listed every file as one that would change, then Undo kept the
                 # ones edited since. The same decisions, made without touching anything, for the dialog to show.
                 return {"restore": sorted(writes), "delete": sorted(unlinks), "kept": list(kept), "gone": gone, "notes": list(notes),
-                        "outside": list(outside), "open": opened}
+                        "outside": list(outside), "open": opened, "moved": moved}
             # Windows: a file open in Word or Excel can be neither replaced nor deleted. Said before anything is touched:
             # Undo used to put the others back, drop the turn from its list and leave this one for good, with no second try
             from meshpool_harness import winlock
@@ -1886,6 +1987,8 @@ class Checkpoints:
         out = {"restored": restored, "deleted": deleted, "kept": kept, "message_index": t.get("message_index")}
         if gone := [p for p in kept if now.get(p, "") is None]:
             out["gone"] = gone
+        if moved:
+            out["moved"] = moved
         if outside:
             out["outside"] = outside
         if opened := [p for p in opened if p in restored or p in deleted]:

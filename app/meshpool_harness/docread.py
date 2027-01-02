@@ -61,7 +61,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 22
+READER_VERSION = 23
 
 
 def _cache_dir() -> Path:
@@ -761,8 +761,8 @@ def _sheet_state(ws) -> str:
 
 
 def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
-    from meshpool_harness import xl_notes
-    notes = _comments(p)
+    from meshpool_harness import xl_notes, xl_pictures
+    notes, photos = _comments(p), _pictures(p)
     names = vals.sheetnames
     listed = [n + (f" ({_sheet_state(vals[n])})" if _sheet_state(vals[n]) else "") for n in names]
     out = [f"# {p.name}\nSheets: " + ", ".join(listed)]
@@ -810,8 +810,17 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
             out.append(f"[first {rows}{total} rows; ask for a sheet or use analyze_data for the rest]")
         if nform:
             out.append(f"[{nform} formulas shown in brackets after their values]")
-        out += [x for x in (seen.line(), xl_notes.comment_lines(notes.get(name, []))) if x]
+        out += [x for x in (seen.line(), xl_pictures.line(photos.get(name, [])), xl_notes.comment_lines(notes.get(name, []))) if x]
     return "\n".join(out)
+
+
+def _pictures(p: Path) -> dict:
+    from meshpool_harness import xl_pictures
+    try:
+        return xl_pictures.places(p)
+    except Exception as e:  # noqa: BLE001 - the cells stand without them
+        swallowed(e, "docread._pictures")
+        return {}
 
 
 def _comments(p: Path) -> dict:

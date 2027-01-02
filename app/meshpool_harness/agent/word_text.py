@@ -293,7 +293,166 @@ def drop_run(r) -> None:
         box.getparent().remove(box)
 
 
-def put(p, a: int, b: int, new: str) -> None:
+# a mail or web address, whole
+_ADDRESS = re.compile(r"(?i)(?:https?://|www\.)[^\s<>()\"',;]*[\w/]|[\w.+-]+@[\w.-]*\w")
+# one of these, a word or a whole figure (9:00, 12.5, 4/5/2027, O'Brien, with the marks over its letters), a blank, or one sign
+_PIECE = re.compile(rf"{_ADDRESS.pattern[4:]}|" r"\s|(?:[\w\u0300-\u036f\u0640\u064b-\u065f\u0670\u200b-\u200f]|(?<=\w)[.,:/'\u2019\u066b\u066c\-\u2010-\u2013](?=\w))+|.", re.S)
+
+
+def link_for(old: str, new: str, target: str) -> str:
+    """Where a link goes whose words were `old` and are `new` now: to the new address when that is what it shows, else where it went.
+    "mona@nile.example" still wrote to ali. A mail or telephone link that showed its own address and shows none now goes nowhere (""),
+    as another person may be meant; a web link keeps its page under words ("booking form") and under its own address cut short."""
+    way = re.match(r"(?i)mailto:|tel:|https?://", target)
+    if not way or old == new or not new.strip():
+        return target
+    way = way.group().lower()
+    if way == "tel:":
+        to, was, now = (re.sub(r"\D", "", t).lstrip("0") for t in (target, old, new))
+        return "" if len(was) > 4 and to.endswith(was) and not (now and to.endswith(now)) else target
+    web, dots = way != "mailto:", ("\u2026", "...")
+
+    def bare(t):
+        t = t if web else t.partition("?")[0]
+        return re.sub(r"(?i)^(?:mailto:|https?://)?(?:www\.)?", "", t).rstrip("/").casefold()
+
+    def shown(t):
+        """The addresses in t. One word without http or www is one when it starts as they do: not "Booking.", "12.5" or "offer.pdf"."""
+        from meshpool_harness.agent.honesty import MORE_EXT, SOURCE_EXT
+        one = t.strip().rstrip(".,;:!?")
+        return _ADDRESS.findall(t) or [one] * bool(re.fullmatch(r"(?:[\w-]+\.)+[^\W\d_]{2,}(?::\d+)?(?:[/?#]\S*)?", one)
+                                                   and not ("/" not in one and one.lower().endswith(SOURCE_EXT + MORE_EXT)))
+
+    def begins(t, x):                                      # nile.example is not the beginning of nile.example.org
+        return t.startswith(x) and ("/" in x or t[len(x):len(x) + 1] in ("", "/", "?", "#", ":"))
+    now, was = shown(new), [bare(x).rstrip("\u2026.") for x in shown(old)]
+    own = any(begins(bare(target), x) if web else bare(target) == x for x in was)
+    if bare(target) in map(bare, now):
+        return target
+    if web and (new.rstrip().endswith(dots) or any(d in x and shown(x) for x in new.split() for d in dots)
+                or any(begins(x, bare(y)) for x in (bare(target), *was) for y in now)):
+        return target
+    if len(now) == 1 and (own or _ADDRESS.fullmatch(new.strip())):
+        to = now[0]
+        if re.match(r"(?i)https?://", to):
+            return to
+        if "@" in to and "/" not in to:
+            return f"mailto:{to}{''.join(target.partition('?')[1:]) if not web else ''}"
+        return (way if web else "http://") + to
+    return "" if own and not web else target
+
+
+def link_note(now: str, was: str, to: str) -> str:
+    return f"the link of {now[:60]!r} goes to {to} now" if to else f"{now[:60]!r} is no link any more: it went to {was}"
+
+
+def pieces(old: str, new: str, looks: list) -> list[tuple[int, int, str]]:
+    """What to write where, so that `old` reads `new` and the words both have keep their own look: a letter sent "again with
+    another date" lost its bold date, or went bold from end to end. looks: of each character of `old`, (its look, whether it
+    is in a link, whether it is raised or lowered). Whole words only. New words take the look of those they stand for, most of them; words put in between
+    take that of the word they lean on."""
+    from difflib import SequenceMatcher
+    a, b, n = _PIECE.findall(old), _PIECE.findall(new), 0
+    if not any(t[0].isalnum() for t in {*a} & {*b}):
+        return [(0, len(old), new)]                        # no word in common: in the look of its first letter
+    while n < min(len(a), len(b)) and a[n] == b[n]:
+        n += 1
+    e = 0
+    while e < min(len(a), len(b)) - n and a[-1 - e] == b[-1 - e]:
+        e += 1
+    x, y = a[n:len(a) - e], b[n:len(b) - e]
+    def kind(t):
+        return t if not t[0].isalnum() else any(ch.isdigit() for ch in t)
+    ops = [("replace", 0, len(x), 0, len(y))]
+    if list(map(kind, x)) == list(map(kind, y)):           # Monday 4 May, 9:00 to Friday 8 June, 10:00: word for word
+        ops = [("replace", i, i + 1, i, i + 1) for i in range(len(x)) if x[i] != y[i]]
+    elif max(len(x), len(y)) < 1000:
+        m = SequenceMatcher(None, x, y, autojunk=False)
+        same = a[:n] + a[len(a) - e:] + [t for k in m.get_matching_blocks() for t in x[k.a:k.a + k.size]]
+        if 2 * sum(not t.isspace() for t in same) > max(sum(not t.isspace() for t in z) for z in (a, b)):       # the same sentence, changed
+            ops = [o for o in m.get_opcodes() if o[0] != "equal"]
+    at, out = [0], []                                      # where each piece begins; the changes
+    for t in a:
+        at.append(at[-1] + len(t))
+    for _, i, j, k, m in ops:
+        i, j, text = at[n + i], at[n + j], "".join(y[k:m])
+        if i < j and text:
+            low = [x for x in looks[i:j] if not x[2]] or looks[i:j]         # "1st" with its st raised: "2nd" is not raised as a whole
+            of = [x[0] for x in low]
+            first = next(k for k in range(i, j) if looks[k][0] == max(dict.fromkeys(of), key=of.count))
+            out += [(i, first, "")] * (first > i) + [(first, j, text)]
+        elif i < j:                                        # "**Monday 4 May** from" without " 4 May": the plain blank stays, not the bold one
+            back = i > 0 and old[i - 1] == old[j - 1] and old[j - 1].isspace() and looks[i - 1] == looks[j - 2] != looks[j - 1]
+            out.append((i - back, j - back, ""))
+        elif text:                                         # put in between: " morning" leans on what is before it, "all of " on what follows
+            back = i == len(old) or i > 0 and (text[0].isspace() or not text[-1].isspace())
+            if 0 < i < len(old) and looks[i - back][1] and not looks[i - (not back)][1]:
+                back = not back                            # not into a link
+            elif 0 < i < len(old) and looks[i - back][2] and not looks[i - (not back)][2] and not looks[i - (not back)][1]:
+                back = not back                            # nor up beside the st of "1st"
+            k = i
+            while back and k and looks[k - 1][2]:
+                k -= 1
+            if 0 < k < i and not looks[i - 1][1]:          # at the very end: with the word, in the look of its first part
+                out.append((k - 1, i, old[k - 1:i] + text))
+                continue
+            out.append((i - 1, i, old[i - 1] + text) if back else (i, i + 1, text + old[i]))
+    return out
+
+
+def raised(look: bytes) -> bool:
+    """Superscript or subscript, in Word or on a slide."""
+    return bool(re.search(rb'vertAlign [^>]*"(?:super|sub)script"|baseline="-?[1-9]', look))
+
+
+def put(p, a: int, b: int, new: str, part=None, links: list | None = None) -> None:
+    """Write `new` over the characters [a, b). What stays the same keeps its look (pieces); the rest is written in the look of
+    what was there. **Bold** in it is made bold, and then all of it is in the look of the first character. part: what the paragraph
+    belongs to, so that a link that shows an address goes where it says; links: takes a line for each that changed."""
+    from docx.oxml.ns import qn
+
+    def shows(h):
+        return "".join(run_text(r) for r in h.iter(*_q("r")))
+    was = {h: shows(h) for h in p.iter(*_q("hyperlink")) if part is not None and h.get(qn("r:id")) in part.rels}
+    _put(p, a, b, new)
+    for h, old in was.items():
+        now, goes = shows(h), part.rels[h.get(qn("r:id"))].target_ref
+        if h.getparent() is None or (to := link_for(old, now, goes)) == goes:
+            continue
+        if to:
+            h.set(qn("r:id"), part.relate_to(to, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink", is_external=True))
+            h.attrib.pop(qn("w:tooltip"), None)
+        else:
+            for x in list(h):
+                h.addprevious(x)
+                for st in list(x.iter(*_q("rStyle"))):     # the blue and the line under it
+                    st.getparent().remove(st)
+            h.getparent().remove(h)
+        if links is not None:
+            links.append(link_note(now, goes, to))
+
+
+def _put(p, a: int, b: int, new: str) -> None:
+    from docx.oxml.ns import qn
+    from lxml.etree import tostring
+    looks, pos = [], 0
+    for r in runs(p):
+        t = run_text(r)
+        if t and pos < b and pos + len(t) > a:
+            rpr, link = r.find(qn("w:rPr")), next(r.iterancestors(qn("w:hyperlink")), None)
+            look = b"" if rpr is None else tostring(rpr)
+            looks.append(((look, link), link is not None, raised(look), t[max(0, a - pos):b - pos]))
+        pos += len(t)
+    parts = [(0, b - a, new)]
+    old_link = any(re.search(r'(?i)HYPERLINK\s+"?(?:mailto:|tel:|https?:)', x) for el in p.iter(*_q("instrText", "fldSimple"))
+                   for x in (el.text, el.get(qn("w:instr"))) if x)                          # a link made with a field: no word of it is kept
+    if len(looks) > 1 and new and "**" not in new and not old_link:
+        parts = pieces("".join(x[3] for x in looks), new, [x[:3] for x in looks for _ in x[3]])
+    for i, j, text in reversed(parts):
+        _write(p, a + i, a + j, text)
+
+
+def _write(p, a: int, b: int, new: str) -> None:
     """Write `new` over the characters [a, b), in the look of the first of them. **Bold** in it is made bold."""
     from meshpool_harness import mdblocks as M
     pos = 0

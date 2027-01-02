@@ -4308,6 +4308,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self.ws.visible = self._text_visible        # re-read pointers only while the text is really there
         self.ws.should_stop = lambda: self._stop
         self.ws.get_mode = lambda: self.mode
+        self.ws.has_read_file = lambda: "read_file" in (PLAN_TOOLS if self.plan else self._tool_names())
         self.ws.net_off = lambda: self._net_off()   # commands get no network while the internet is off
         self.mcp = mcp
         self.emit = emit or (lambda ev: None)       # the property below: every event counts as activity
@@ -4584,7 +4585,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 got = [(p, sure) for p, sure in got if sure or Path(p).name in said or json.dumps(Path(p).name)[1:-1] in said]
             named = {SF._path(self.root / p) for p, _ in got}
             read = [DS._shown(p, self.root) for p in SF.read_before(self.id, DS.FILES) if SF._path(p) not in named]
-            return DS.changed([p for p, _ in got], code=self.profile == "code") + DS.read_before(read)
+            return DS.changed([p for p, _ in got], code=self.profile == "code") + DS.read_before(read) + (DS.torn(cp.torn(30)) + DS.moved(cp.moved(DS.FILES)) if hasattr(cp, "moved") else "")
         except Exception as e:  # noqa: BLE001 - a note never blocks a message
             swallowed(e, "agent.core._changed_outside")
             return ""
@@ -5429,12 +5430,13 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         else:
             self._plan, self._plan_next = bool(v), None
 
-    def _take_inbox(self) -> bool:
-        with self._inbox_lock:
-            items, self._inbox = self._inbox, []
-        if items:
+    def _take_inbox(self, items: list | None = None) -> bool:
+        """What was added goes into the history. items: what was added before meshpool closed (ui/waiting.give), not the inbox."""
+        if given := items is None:
+            with self._inbox_lock:
+                items, self._inbox = self._inbox, []
+        if items and given:
             self._added_n = getattr(self, "_added_n", 0) + len(items)     # more was asked for (agent/after_build.py)
-            self.emit({"type": "steer_read", "n": len(items)})
         for text, images in items:
             if self.pace_deadline and PACE.classify(text, bool(images)) != "quick":
                 self.pace_deadline = 0.0             # a real task joined a quick turn: the quick budget ends
@@ -5450,6 +5452,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 self.messages.append({"role": "user", "content": parts})
             else:
                 self.messages.append({"role": "user", "content": body})
+        if items or not given:
+            self.save()                              # on disk before the chat says it was read: closed in between, it is neither lost nor sent twice
+            self.emit({"type": "steer_read", "n": len(items)})
         return bool(items)
 
     def reset(self):
@@ -5468,6 +5473,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self.ws.visible = self._text_visible
         self.ws.should_stop = lambda: self._stop
         self.ws.get_mode = lambda: self.mode
+        self.ws.has_read_file = lambda: "read_file" in (PLAN_TOOLS if self.plan else self._tool_names())
         self.title = ""
 
     def send(self, text: str, images: list | None = None) -> str:
@@ -5612,8 +5618,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             pass
         self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: the slide guard (phase 2)
         deck, how = self.deck_now(text)                      # a chat with a deck: its tools, whatever the words are
-        if deck:
-            self.office_on = True
+        if deck or self.profile == "code" and not self.office_on and TS.made_here(self.messages, self.root):
+            self.office_on = True                            # "a second sheet" after a restart: no word of it names a file
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn
             from meshpool_harness.office_intent import adds_slides, wants_revisions
             if TS.engines(asked) or deck or adds_slides(asked):  # a new deck, report or model: the engines join, and stay

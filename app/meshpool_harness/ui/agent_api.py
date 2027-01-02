@@ -337,6 +337,8 @@ def undo_note(r: dict, replies: int = 1, files: bool = True) -> str:
         out.append(f"These files were not put back and are as they are now: {kept}.")
     if gone:
         out.append(f"These files are gone and could not be brought back: {gone}.")
+        if at := "; ".join(f"{now} holds the same as {p}" for p, now in list((r.get("moved") or {}).items())[:8]):
+            out.append(f"They may only have been renamed or moved: {at}.")
     if not (restored or deleted or kept or gone):
         out.append("No files were changed back.")
     return " ".join(out) + _old_scripts(r)
@@ -450,6 +452,7 @@ def undo_message(r: dict) -> tuple[str, str]:
         same = {why[p].split(", so ")[0] for p in lost}
         msg += f" Not brought back: {names(lost)}" + (f", because {same.pop()}." if len(same) == 1 and "" not in same
                                                       else " (see details for why).")
+        msg += "".join(f" {named(now)} holds the same as {named(p)}." for p, now in list((r.get("moved") or {}).items())[:4])
     if kept:
         one = len(kept) == 1
         if all(not why[p] or why[p] == CHANGED_AFTER for p in kept):
@@ -965,6 +968,7 @@ class Session:
     listeners = ()             # front ends that watch the events (the terminal): callables taking the stored event
     _saved_mtime = 0.0
     _ck_run, _ck_n, _ck_stop = "", 0, None
+    _opened_n = 0              # a chat opened again: how many events it had, until its next turn starts
     _turn_id = 0               # the token of the current turn (see _claim_turn / _end_turn)
     _stop_req = False          # Stop was pressed for the current turn
     _interrupting = None       # the token of the turn a "send now" message is stopping
@@ -1087,10 +1091,10 @@ class Session:
             if tr and tr.get("events"):
                 with self.lock:
                     self.events = [dict(e, i=i) for i, e in enumerate(tr["events"])]
+                self._opened_n = len(self.events)        # what was added before that and not read goes along (ui/waiting.unread)
                 if tr.get("running"):
-                    last = next((e.get("text") for e in reversed(tr["events"]) if e.get("type") == "user"), "")
                     kept = self._restore_partial()
-                    self.emit({"type": "interrupted", "restarted": True, "resend": last,
+                    self.emit({"type": "interrupted", "restarted": True, "resend": WAIT.behind(tr["events"], self.attachments_dir()),
                                "text": "meshpool closed while this was running, so it stopped. "
                                        + ("The reply so far is above. " if kept else "")
                                        + "Press Continue to pick it up, or send your message again."})
@@ -1512,7 +1516,7 @@ class Session:
             self._turn_open = True                   # a turn is running until its turn_end arrives
         elif ev.get("type") == "turn_end":
             self._turn_open = False
-        if ev.get("type") in ("user", "turn_end", "interrupted", "error", "approval"):
+        if ev.get("type") in ("user", "turn_end", "interrupted", "error", "approval", "steer_read", "unsteer"):
             self._persist()                          # moments a restart must not lose: write now
         elif ev.get("type") in _KEEP or ev.get("type") == "text_delta":   # a streaming reply: kept as partial.txt
             self._persist_soon()
@@ -1619,6 +1623,12 @@ class Session:
                 missing = []                         # a plan names the file it will make
             if getattr(getattr(self, "agent", None), "_folder_gone", False):
                 bad = missing = []                   # the folder's drive went away: the reply says it, and nothing is to be made again
+            elif self.__dict__.get("cp") and (bad or any(e.get("type") == "interrupted" for e in turn)):
+                for rel in [p for p, kept in self.cp.torn() if kept]:       # Undo brings back the one from before: the line says so
+                    row = next((b for b in bad if os.path.normpath(root / str(b["path"])) == os.path.normpath(root / rel)), None)
+                    if row is None:
+                        bad.append(row := {"path": rel, "why": DL.check_file(root / rel)["why"]})
+                    row["kept"] = True
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
                 from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
                 said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")
@@ -2173,7 +2183,7 @@ class Session:
                 with self.lock:
                     said = "\n".join(json.dumps(e, ensure_ascii=False, default=str) for e in self.events if e.get("type") in ("assistant", "tool_start"))
                 got = [(p, sure) for p, sure in got if sure or Path(p).name in said]
-            return DS.changed([p for p, _ in got], code=self.kind == "code")
+            return DS.changed([p for p, _ in got], code=self.kind == "code") + (DS.torn(self.cp.torn(30)) + DS.moved(self.cp.moved(DS.FILES)) if self.cp else "")
         except Exception as e:  # noqa: BLE001 - a note never blocks a message
             swallowed(e, "ui.agent_api.Session._changed_outside")
             return ""
@@ -2249,6 +2259,7 @@ class Session:
         if not getattr(self, "_system_send", False):
             self._away = False                       # the user typed: back, so cards wait in full again
         typed = text                                 # what the user wrote, before attachments are added (auto goals)
+        long = [] if getattr(self, "_system_send", False) else self._save_texts(text)
         if images:                                   # the composer's pictures: kept with the chat and named
             images = [im for im in images if isinstance(im, dict)]
             text = self._save_images(text, images)
@@ -2259,6 +2270,10 @@ class Session:
             images = [*(images or []), *getattr(self, "_file_images", [])] or None   # BMP, TIFF, HEIC...: as PNG
             with contextlib.suppress(AttributeError):             # the run trace lists the attachments (core/runtrace.py)
                 self.agent._trace_files = [n.get("path") for n in (getattr(self, "_attached", None) or []) if n.get("path")]
+        if long:
+            text += ("\n\n" if "\n\n\u200b" in text else "\n\n\u200b") + "\n\n".join(long)
+            if getattr(self, "state", "idle") in _BUSY and hasattr(self.agent, "fit_notes"):
+                text = self.agent.fit_notes(text)
         if images:
             self._last_images = [dict(im) for im in images if isinstance(im, dict)]     # Try again sends them again
         self.touched = time.time()
@@ -2372,10 +2387,15 @@ class Session:
                     self.emit({"type": "queued", "n": len(waits), "text": MF.unhidden(waits[-1][0]) if waits else "",
                                **({"after_stop": True} if place == "after" else {})})
                     return self._taken(MF.unhidden(text), images)
-        if hasattr(self.agent, "take_back"):
-            images = []
-            return self._taken(self.agent.take_back(images), images)
-        return {"text": None}
+        if not hasattr(self.agent, "take_back"):
+            return {"text": None}
+        images = []
+        text = self.agent.take_back(images)
+        if text is None and (left := WAIT.unread(self)):     # added before meshpool closed, and still not read
+            text = str(self.events[left[-1]].get("text") or "")
+            images = MF.kept_pictures(self, self.events[left[-1]])
+            self.emit({"type": "unsteer", "text": text})
+        return self._taken(text, images)
 
     @staticmethod
     def _taken(text: str | None, images: list | None) -> dict:
@@ -2556,6 +2576,24 @@ class Session:
                 said.append(f"[The user attached an image, '{name}', that is not shown with this message: only "
                             f"{AN.SHOWN_IMAGES} images go at once. Ask for it again if you need it.]")
         return text + ("\n\n\u200b" + "\n\n".join(said) if said else "")
+
+    def _save_texts(self, text: str) -> list[str]:
+        """A very long text in a message stood nowhere but there: no command could reach it, and a sum over 9,000 pasted lines was
+        guessed. It is kept with the chat's attachments too. Returns the notes that say where."""
+        from meshpool_harness import attach_notes as AN
+        from meshpool_harness.ui import workbench as W
+        said = []
+        for name, words in AN.long_texts(text) if len(text) > AN.LONG_PASTE else []:
+            try:
+                box = self.attachments_dir()
+                box.mkdir(parents=True, exist_ok=True)
+                data, stem = words.encode("utf-8", "replace"), name[:-4]
+                had = next((p for p in box.iterdir() if re.fullmatch(re.escape(stem) + r"(?: \(\d+\))?\.txt", p.name)
+                            and p.stat().st_size == len(data) and p.read_bytes() == data), None)        # Try again: the same file
+                said.append(AN.text_note(name, str(had or box / W.attach_to(box, name, data)["path"])))
+            except (ValueError, OSError) as _e:      # the disk is full: the message itself goes all the same
+                swallowed(_e, "ui.agent_api.Session._save_texts")
+        return said
 
     def _office_ready(self, edit_only: bool = False):
         """The office tools for this chat from this message on: an outside agent (Pi, Codex) gets its office server at
@@ -3338,6 +3376,7 @@ class Session:
                     self.agent.plan = self.plan
                     if changed and hasattr(self.agent, "apply_mode"):
                         self.agent.apply_mode()      # an agent with its own modes (Codex): the mode the turn runs in
+                WAIT.give(self, text)                    # what was added before meshpool closed and never read
                 idx = len(self.agent.messages) if self.harness["type"] not in ("acp", "pi") else None
                 files, files_note, files_rec = {}, "", None
                 try:                                     # before the checkpoint: these copies are no change of the turn
@@ -3888,7 +3927,10 @@ class Session:
         if not self.cp:
             return
         try:
-            self.cp.end_turn()
+            with self.lock:
+                last = next((i for i in range(len(self.events) - 1, -1, -1) if self.events[i].get("type") == "user"), 0)
+                stopped = any(e.get("type") == "interrupted" for e in self.events[last:])
+            self.cp.end_turn(stopped)
             write_meta(self.id, turn_seq=self.cp.seq)
             from meshpool_harness.ui import workbench as W
             turns = self.cp.turns()

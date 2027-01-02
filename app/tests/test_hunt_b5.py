@@ -357,6 +357,7 @@ def test_a_document_saved_again_is_held_against_its_pdf(tmp_path, amount, want):
     import docx
     d = docx.Document()
     d.add_paragraph(f"Total billed: ${amount}, due on 14 March 2027. The counter-proposal stands.")
+    d.sections[0].footer.paragraphs[0].text = "Page 1 of 1"
     _printed(tmp_path / "x.pdf", "Total billed: $2,462.75, due on 14", "March 2027. The counter-", "proposal stands.", "Page 1 of 1")
     d.save(tmp_path / "x.docx")
     assert "; ".join(_stale(tmp_path)) == want
@@ -379,3 +380,91 @@ def test_a_figure_in_groups_and_a_date_field_are_read_as_the_page_shows_them(tmp
     _printed(tmp_path / "x.pdf", "Montant total", *(["1284560 €"] if "284" in amount else ["37,037,", "034"]), "Printed on 1 January 2027")
     d.save(tmp_path / "x.docx")
     assert _stale(tmp_path) == []
+
+
+# ---- what was taken out of the document after its PDF was made ------------------------------------------------------------------
+PLAN_MD = {"en": "# Annual plan\n\n[TOC]\n\n## Market\n\nRevenue grew 12.5% to 1,284.50 in 2026.[^1]\n\n1. First step\n2. Second step\n\n- One more\n\n"
+                 "## Costs\n\n| Item | Cost |\n|---|---|\n| Rent | 1,200.00 |\n| Discount | -96.00 |\n| Total | 1,104.00 |\n\n"
+                 "Free delivery if paid by 5 January.\n\n[^1]: The annual report of 2026.\n",
+           "ar": "# عرض سعر\n\n[TOC]\n\n## الأسعار\n\nالإيجار زاد إلى 1,284.50 في ٢٠٢٦.[^1]\n\n1. التوصيل مجاني\n2. الدفع خلال شهر\n\n- الضمان سنة\n\n"
+                 "## التكاليف\n\n| البند | المبلغ |\n|---|---|\n| إيجار | 1,200.00 |\n| خصم | 96.00 |\n| الإجمالي | 1,104.00 |\n\n"
+                 "توصيل مجاني عند السداد قبل ٥ يناير.\n\n[^1]: التقرير السنوي.\n"}
+
+
+@pytest.mark.parametrize("lang", ["en", "ar"])
+def test_what_was_taken_out_of_a_document_after_its_pdf_is_asked_about(tmp_path, monkeypatch, lang):
+    import os
+    import time
+
+    import docx
+    from meshpool_harness import figures_match as FM
+    from meshpool_harness.agent import office_mcp_server as OM
+    monkeypatch.chdir(tmp_path)
+    for make, name in ((OM.make_pdf, "x.pdf"), (OM.make_document, "x.docx")):
+        assert not make(PLAN_MD[lang], name)[1]
+    word = tmp_path / "x.docx"
+    os.utime(tmp_path / "x.pdf", (time.time() - 60,) * 2)
+    assert _stale(tmp_path) == []                         # a contents list, a note, numbers of a list: only saved again
+    for what in (lambda d: d.tables[0].rows[2]._tr, lambda d: d.paragraphs[-1]._p, lambda d: d.tables[0].cell(2, 1).paragraphs[0]._p.r_lst[0]):
+        d = docx.Document(word)
+        gone = what(d)
+        gone.getparent().remove(gone)
+        d.save(tmp_path / "y.docx")
+        (tmp_path / "y.pdf").write_bytes((tmp_path / "x.pdf").read_bytes())
+        os.utime(tmp_path / "y.pdf", (time.time() - 60,) * 2)
+        assert "y.docx was saved after y.pdf was made" in str(FM.stale_pdfs([tmp_path / "y.pdf"]))
+
+
+@pytest.mark.parametrize("promise", [True, False])
+def test_headers_page_numbers_and_the_date_of_the_page_are_no_change(tmp_path, promise):
+    import docx
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+    d = docx.Document()
+    d.sections[0].header.paragraphs[0].text = "Nile Ceramics trading"
+    foot = d.sections[0].footer.paragraphs[0]
+    for code, now in (("PAGE", "1"), ("NUMPAGES", "1"), ('DATE \\@ "d MMMM yyyy"', "14 November 2026")):
+        foot.add_run(" of " if code == "NUMPAGES" else "Page " if code == "PAGE" else " ")
+        foot._p.append(parse_xml(f"<w:fldSimple {nsdecls('w')} w:instr='{code}'><w:r><w:t>{now}</w:t></w:r></w:fldSimple>"))
+    t = d.add_table(rows=3, cols=2)
+    for row, vals in zip(t.rows, (("Internationalisation", "Amount"), ("Trays", "3,920.00"), ("Total", "3,920.00"))):
+        for cell, v in zip(row.cells, vals):
+            cell.text = v
+    t.rows[0]._tr.get_or_add_trPr().append(parse_xml(f"<w:tblHeader {nsdecls('w')}/>"))
+    if promise:
+        d.add_paragraph("Free delivery until 5 January.")
+    top, foot = ["Nile Ceramics trading", "Internationalisation Amount"], "Page {} of 2 1 January 2027"
+    _printed(tmp_path / "x.pdf", *top, "Trays 3,920.00", foot.format(1), *top, "Total 3,920.00", "Free delivery until 5 January.", foot.format(2))
+    d.save(tmp_path / "x.docx")
+    assert bool(_stale(tmp_path)) is not promise
+
+
+@pytest.mark.parametrize("gone", [None, 1, 2])
+def test_a_deck_with_a_chart_saved_again_is_no_change_and_a_line_taken_out_is(tmp_path, gone):
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+    p = Presentation()
+    s = p.slides.add_slide(p.slide_layouts[1])
+    s.shapes.title.text = "Sales"
+    s.placeholders[1].text = "Growth of 12.5%\nDiscount for shops\n596.00 a tray"
+    data = CategoryChartData(number_format="#,##0")
+    data.categories = ["January", "February"]
+    data.add_series("Cairo", (1234, 1810.6))
+    s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(4), Inches(6), Inches(3), data)
+    if gone:
+        line = s.placeholders[1].text_frame.paragraphs[gone]._p
+        line.getparent().remove(line)
+    _printed(tmp_path / "x.pdf", "Sales", "Growth of 12.5%", "Discount for shops", "596.00 a tray", "January February", "0", "500", "1,000", "1,500", "2,000",
+             "1,234", "1,811", "Cairo", "1")
+    p.save(tmp_path / "x.pptx")
+    assert bool(_stale(tmp_path)) is bool(gone)
+
+
+@pytest.mark.parametrize("price", ["١٫٥", "١٬٠٠٠", "١٢٬٥٠٠٫٧٥", "۱٬۲۰۰٫۵", "1,250.50"])
+@pytest.mark.parametrize("line,rtl", [("السعر {} جنيه", True), ("{}", True), ("Price {} today", False), ("iPhone {} جديد", True), ("({})", True)])
+def test_an_arabic_price_keeps_its_order_on_a_page(price, line, rtl):
+    from meshpool_harness import rtl as R
+    shown = [(c, i) for c, i in R.visual_from(line.format(price), rtl) if c in price]
+    assert "".join(c for c, _ in shown).strip() == price
