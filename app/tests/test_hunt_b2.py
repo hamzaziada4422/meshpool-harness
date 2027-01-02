@@ -573,12 +573,13 @@ def test_a_line_without_wrapping_may_be_longer_than_its_box(folder):
     for width in (4.0, 3.6, 3.2):
         assert boxes_said(note(width), folder) == []
     assert boxes_said(note(3.6, beside=(0.2, 2.8, 8, 1)), folder) == []           # on a card that holds all of it
+    assert boxes_said(note(2.0, wrap=True), folder) == []                         # two lines further down than its box, with nothing there
 
 
 @needs_office
 def test_a_line_that_runs_into_something_or_off_the_slide_is_still_named(folder):
     for prs in (note(3.6, beside="text"), note(3.6, beside=(5.4, 2.8, 2, 1)), note(3.6, beside=(0.2, 2.8, 5.2, 1)),
-                note(3.6, left=5.8), note(2.0, wrap=True)):
+                note(3.6, left=5.8), note(2.0, wrap=True, beside=(1, 3.9, 2, 0.5))):
         assert boxes_said(prs, folder)
     prs = note(3.6)
     prs.slides[0].shapes[-1].line.color.rgb = RGBColor(0, 0, 0)                   # the edge of its box goes through the words

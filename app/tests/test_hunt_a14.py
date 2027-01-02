@@ -3,6 +3,7 @@ grows by a line, an Office file named without its ending, what the terminal says
 from __future__ import annotations
 
 import datetime as dt
+import shutil
 
 import pytest
 
@@ -138,3 +139,53 @@ def test_a_formula_has_the_date_format_of_the_cell_it_reads(tmp_path, formulas, 
 def test_days_between_a_date_and_one_still_to_be_known_stay_a_number_and_a_format_is_kept(tmp_path):
     _, ws = _edit(tmp_path, [_range("H2", ["=A3-H3", "=A2+7"], ["=A2+1", "=A3"])], WEEKS, {**DATED, "I2": (None, "0"), "I3": (None, "d mmm")}, table=None)
     assert [ws[c].number_format for c in ("H2", "H3", "I2", "I3")] == ["General", "dd/mm/yyyy", "0", "d mmm"]
+
+
+# ---- a point on a slide that has grown by a line ----------------------------------------------------------------------------------------
+GROWN = "Each subject had one child absent this term, one of them in maths and another one in science"
+AR_GROWN = "في كل مادة غاب طفل واحد هذا الفصل، واحد منهم في الرياضيات وآخر في العلوم والقراءة والكتابة والرسم"
+
+
+def _slide(folder, text=GROWN, top=2.0, under=None, rule=None, fill=False, edge=False, card=None, wide=4):
+    """What the check of the drawn slide says of a box .55 in high with more lines than it holds. LibreOffice draws it."""
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.util import Inches, Pt
+
+    from engines.forge import validate_pptx as V
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    s = p.slides.add_slide(p.slide_layouts[6])
+
+    def box(y, w, h, words, size):
+        b = s.shapes.add_textbox(Inches(1), Inches(y), Inches(w), Inches(h))
+        b.text_frame.word_wrap, b.text_frame.text = True, words
+        b.text_frame.paragraphs[0].runs[0].font.size, b.text_frame.paragraphs[0].runs[0].font.name = Pt(size), "Arial"
+        return b
+    if card:                                                                                  # a panel behind the text
+        c = s.shapes.add_shape(1, Inches(.9), Inches(1.9), Inches(4.3), Inches(card))
+        c.fill.solid()
+        c.fill.fore_color.rgb = RGBColor(0xEE, 0xEE, 0xEE)
+    b = box(top, wide, .55, text, 16)
+    if fill:
+        b.fill.solid()
+        b.fill.fore_color.rgb = RGBColor(0xDD, 0xE6, 0xF0)
+    if edge:
+        b.line.color.rgb = RGBColor(0, 0, 0)
+    if under:
+        box(under, 4, .4, "Source: the school's own count", 11)
+    if rule:
+        s.shapes.add_connector(1, Inches(1), Inches(rule), Inches(5), Inches(rule))
+    p.save(folder / "d.pptx")
+    found = V.validate(str(folder / "d.pptx"), render=True)["failures"]
+    assert not [f for f in found if f["check"] == "render"], found
+    return [f["check"] for f in found if f["check"] in ("render_outside_box", "render_off_slide", "render_collision")]
+
+
+@pytest.mark.skipif(not (shutil.which("soffice") or shutil.which("libreoffice")), reason="LibreOffice is not installed")
+def test_text_below_a_box_nobody_sees_is_told_only_where_it_meets_something(tmp_path):
+    free = [{}, {"text": f"{GROWN}. {GROWN}"}, {"under": 4}, {"card": 2}, {"text": AR_GROWN}]
+    assert [_slide(tmp_path, **k) for k in free] == [[]] * len(free)
+    told = [{"fill": True}, {"edge": True}, {"under": 2.6}, {"rule": 2.75}, {"card": .75}, {"top": 6.6}, {"top": 7.0}]
+    got = [_slide(tmp_path, **k) for k in told]
+    assert all("render_outside_box" in g for g in got) and "render_off_slide" in got[-1], got
