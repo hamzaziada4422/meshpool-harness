@@ -1321,7 +1321,7 @@ def _figure(row: list[str]):
 
 def _own_group(rows: list[list[str]], first: int, added: list[list]) -> int:
     """The total that the new row (the first of `added`) goes under, 0 when it starts no group. "Tent", then "Total equipment",
-    added to a table with "Total staff": the new total counts Tent, and the old one doesn't. Their figures tell it from the total of all.
+    added to a table with "Total staff": the new total is the sum of the new lines, or has no figure yet. Any other figure: not a group.
     first: where the rows that close the table begin."""
     from engines.review import doc_words as DW
     from meshpool_harness import xl_edit as XE
@@ -1339,10 +1339,13 @@ def _own_group(rows: list[list[str]], first: int, added: list[list]) -> int:
     of_all = any(_TOTAL.match(label(x)) and not named(label(x)) for x in [*rows[end:end + 1], *added[to + 1:]])
     top = next((i for i in range(end, first - 1, -1) if _TOTAL.match(label(rows[i])) and (
         i < end or named(label(rows[i])) and (of_all or DW._SUB.match(label(rows[i]))))), 0)
-    parts, whole, old = [_figure(x) for x in added[:to] if sum(map(bool, x)) > 1], _figure(added[to]), _figure(rows[top])
-    if None in (*parts, whole, old):
-        return top if (of_all or DW._SUB.match(label(added[to]))) and label(added[to]) != label(rows[top]) else 0
-    return top if abs(whole - sum(parts)) < abs(whole - sum(parts) - old) else 0
+    def figure(row, c):
+        return _figure(row[c:c + 1])
+    c = next((c for c in reversed(range(len(added[to]))) if figure(added[to], c) is not None), None)
+    if c is None:
+        return top if sum(map(bool, added[to])) < 2 and (of_all or DW._SUB.match(label(added[to]))) and label(added[to]) != label(rows[top]) else 0
+    parts = [figure(x, c) for x in added[:to] if sum(map(bool, x)) > 1]      # only what adds up to them is theirs: not a count of all, VAT or a discount
+    return top if None not in parts and abs(figure(added[to], c) - sum(parts)) < 0.02 else 0
 
 
 def _closing(rows: list[list[str]], added: list[list[str]] = (), under: int = 0) -> tuple[int, bool, bool]:

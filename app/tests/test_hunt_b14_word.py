@@ -63,6 +63,11 @@ def test_an_item_with_a_total_of_its_own_starts_a_group_under_the_total_before(t
     ([*QUOTE, ["Total project", "", "250"]], [TENT, KIT], ["Tent", "Total equipment", "Total project"]),         # can't be told: main's place
     ([*QUOTE, STAFF, ["Hall", "", "50"], ["Total", "", "300"]], [TENT, KIT], ["Total staff", "Hall", "Tent", "Total equipment", "Total"]),
     ([*QUOTE, TOTAL], [TENT, KIT], ["Tent", "Total equipment", "Total"]),
+    ([*QUOTE, SUB], [TENT, ["Total items", "4", ""]], ["Tent", "Total items", "Subtotal"]), ([*QUOTE, SUB], [TENT, ["Total quantity", "4", ""]], ["Tent", "Total quantity", "Subtotal"]),
+    ([*QUOTE, SUB, TOTAL], [TENT, ["Total weight", "", "45 kg"]], ["Tent", "Subtotal", "Total weight", "Total"]),
+    ([*QUOTE, SUB], [TENT, ["Total VAT", "", "66"], ["Total", "", "396"]], ["Tent", "Subtotal", "Total VAT", "Total"]),
+    ([*QUOTE, SUB], [TENT, ["Total delivery", "", "30"], ["Total", "", "360"]], ["Tent", "Subtotal", "Total delivery", "Total"]),
+    ([*QUOTE, ["Total HT", "", "250"]], [TENT, ["Total tax", "", "66"], ["Total due", "", "396"]], ["Tent", "Total HT", "Total tax", "Total due"]),
     ([*QUOTE, SUB, VAT, DUE], [TENT, CHAIR], ["Tent", "Chair", "Subtotal", "VAT 20%", "Total due"])])
 def test_without_a_total_of_its_own_an_item_stays_where_it_went(tmp_path, rows, new, want):
     assert _names(tmp_path, rows, new)[0] == ["Desk", "Lamp", *want]
