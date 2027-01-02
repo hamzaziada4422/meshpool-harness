@@ -404,6 +404,9 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
     last = {kind: max((k for k, x in enumerate(r.lines) if x.line.kind == kind and id(x) in used), default=-1) for kind in {x.line.kind for x in r.lines}}
     for n in {n for n, _ in off} | {n for ns in right.values() for n in ns}:
         last[r.lines[at_[n]].line.kind] = max(last[r.lines[at_[n]].line.kind], at_[n])      # what is printed after the last line they have is none of their statement
+    for kind, k in last.items():                               # where no total of theirs could be set against the print, it goes on to the next printed one
+        if k >= 0 and not r.lines[k].line.total and (lone or not right and not off):
+            last[kind] = next((q for q, x in enumerate(r.lines) if q > k and x.line.kind == kind and x.line.total), k)
     asked = {n for y in sorted(years) for n in O._unused(lines, [r], {y})[0] if n in beside and n not in right.get(y, ()) and at_[n] < last[r.lines[at_[n]].line.kind]}
     if left := [x.name for x in r.lines if x.name in asked]:
         out.append(f"Printed and used in none of the lines: {_first(left)}. Should {'it' if len(left) == 1 else 'they'} go into one?")

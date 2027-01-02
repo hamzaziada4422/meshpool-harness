@@ -340,6 +340,7 @@ def days(text: str, months: bool = False) -> list:
     no date. months: for a cell that shows no day, "March 2027" is a date too, the first of the month."""
     from engines.review.asked_for import _dates
     t = re.sub(r"[T ]+0?0:00(?::00)?(?:\.0+)?Z?$", "", N.digits(text).strip())         # a time of day is never dropped: it is no date alone
+    t = re.sub(r"^[^\W\d_]+,\s*(?=\d)", "", t)                 # Sonntag, 31. Januar 2027
     full = lambda y: [int(y)] if len(y) == 4 else [2000 + int(y)] if int(y) < 30 else [1900 + int(y), 2000 + int(y)]
     ws = [w for w in re.split(r"[\s,./-]+", t) if w]
     names = [W._MONTHS.get(W.norm(w).strip()) if not w[:1].isdigit() else None for w in ws]

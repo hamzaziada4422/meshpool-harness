@@ -203,3 +203,15 @@ def test_it_is_named_beside_a_restated_figure_too(tmp_path):
 def test_what_stands_in_brackets_makes_another_measure(name, tmp_path):
     src = _plain(tmp_path / "m.xlsx", "", None, [*TOP, (name, "SUM(#6:#8)"), ("Impairment of goodwill", 0, 0), ("Operating profit", "#9+#10")])
     assert "works out to" not in " ".join(N.update(src, _report(), str(tmp_path / "o.xlsx"))["notes"])
+
+
+@pytest.mark.parametrize("last", [[("EBITDA", "SUM(#6:#8)")], [("Adjusted EBIT", "SUM(#6:#8)")], [("EBIT (adjusted)", "SUM(#6:#8)")]])
+def test_it_is_named_too_where_the_workbook_ends_at_one_such_total(last, tmp_path):
+    said = " ".join(N.update(_plain(tmp_path / "m.xlsx", "", None, [*TOP, *last]), _report(), str(tmp_path / "o.xlsx"))["notes"])
+    assert "none of the lines: Impairment of goodwill." in said, said
+
+
+def test_a_workbook_without_any_total_hears_of_the_lines_up_to_the_next_printed_one(tmp_path):
+    src = _plain(tmp_path / "m.xlsx", "", None, [("Revenue", 36000, 39000), ("Cost of sales", -22000, -23600), ("Selling and distribution expenses", -4700, -5000)])
+    said = " ".join(N.update(src, _report(), str(tmp_path / "o.xlsx"))["notes"])
+    assert "Administrative expenses; Impairment of goodwill" in said and "Finance costs" not in said, said
