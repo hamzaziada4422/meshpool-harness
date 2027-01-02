@@ -89,3 +89,22 @@ def test_a_second_table_with_years_of_its_own_is_left_alone(first, tmp_path):
 def test_a_count_after_an_empty_row_or_under_cases_is_a_line(heads, gap, tmp_path):
     rows = [["Revenue", 900, 800, 700], []] if gap else []
     assert list(_heads(_wb(tmp_path / "a.xlsx", heads, [*rows, ["Employees", 2012, 2011, 2010], ["Selling expenses", 90, 80, 70]]))) == [3]
+
+
+@pytest.mark.skipif(not find_soffice(), reason="LibreOffice not installed")
+@pytest.mark.parametrize("newest", [False, True])
+@pytest.mark.parametrize("name, years", [("Balance sheet", (2022, 2023, 2024)), ("Employees", (2024, 2025, 2026))])
+def test_below_another_row_of_years_nothing_is_written_over(name, years, newest, tmp_path):
+    """Review of 2 Jan 2027: 5,000 of 2023 became 5,480 of 2024, because "Balance sheet | 2024 | 2023 | 2022" was no heading. The report has two of the lines below, and they don't agree."""
+    turn = (lambda row: [row[0], *row[:0:-1]]) if newest else list
+    wb = Workbook()
+    ws = wb.active
+    for row in (["Results", None, None, None], ["EGP thousand", None, None, None], ["Line", 2023, 2024, 2025], ["Net sales", 10100, 11300, None], ["Cost of sales", -6100, -6900, None], [None] * 4,
+                [name, *years], ["Inventories", 4800, 5000, 5300], ["Trade receivables", 1900, 2000, 2200]):
+        ws.append(turn(row))
+    wb.save(tmp_path / "a.xlsx")
+    fin = P.report("AR 2025.pdf", (2025, 2024), [("Net sales", 12900, 11300), ("Cost of sales", -7900, -6900), ("Gross profit", 5000, 4400)], [("Inventories", 5900, 5480), ("Trade receivables", 2300, 2100), ("Total assets", 8200, 7580)])
+    got = N.bring_in([fin], str(tmp_path / "a.xlsx"), str(tmp_path / "o.xlsx"))
+    col = "B" if newest else "D"
+    assert {x["cell"] for x in got["fill"]} == {f"Sheet!{col}4", f"Sheet!{col}5"} and not got["changes"] and not got["ask"], got
+    assert f"Sheet, rows 7 to 9: {name}" in " ".join(got["notes"]), got["notes"]

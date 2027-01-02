@@ -35,12 +35,11 @@ def _own(t: F.Template, rep: O.Report, prints: dict | None = None) -> tuple:
     for sh in b.sheets:
         if W.budget(sh):
             continue
-        rows = O._headings(b, sh)
-        for r0, heads in rows.items():
+        found, open_ = O.year_tables(b, sh, rep)
+        asked += open_
+        for r0, heads, down in found:
             ycol, other = O._years(heads, rep)
             years.setdefault(sh, set()).update(ycol.values())
-            end = min((r for r in rows if r > r0), default=10 ** 9)
-            down = range(r0 + 1, min(end, max(b.by_sheet[sh], default=0) + 1))
             asked += O.left_columns(b, sh, heads, down, ycol, other, rep)
             gone = O.replaced(b, sh, prints[sh]) if prints and sh in prints else None
             for r in down:
@@ -56,7 +55,7 @@ def _own(t: F.Template, rep: O.Report, prints: dict | None = None) -> tuple:
                     label = b.row_name(sh, r, c)[0]
                     if label and (x is not None and (x.num or x.f) and not b.is_ratio(x) or x is None and (known or k in t.places) and not isinstance(b.wb[sh]._cells.get((r, c)), F.MergedCell)):
                         out.append((label, y, k, x))
-    return out, years, tables, asked
+    return out, years, tables, list(dict.fromkeys(asked))
 
 
 def _taken(b, x) -> float | None:

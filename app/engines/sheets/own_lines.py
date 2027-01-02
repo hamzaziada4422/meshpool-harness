@@ -149,6 +149,55 @@ def _headings(b, sh: str) -> dict:
     return dict(sorted(out.items()))
 
 
+def year_tables(b, sh: str, rep: Report) -> tuple:
+    """([(the row that a table of theirs begins with, its heads, its rows)], questions). Every row of figures that look like years cuts a table, for what
+    stands below it may belong to those years: the figures of the report prove the one or the other, and where they don't, nothing below is read or
+    written, and it is said. Who writes into their cells takes the years from here."""
+    rows, maybe = _headings(b, sh), b.maybe_years.get(sh, {})
+    marks, last, out, asked, now = sorted({*rows, *maybe}), max(b.by_sheet[sh], default=0), [], [], None
+    for r0, end in zip(marks, [*marks[1:], last + 1]):
+        down, mine = range(r0 + 1, min(end, last + 1)), maybe.get(r0)
+        if not mine or now is None:
+            now = r0, rows[r0]
+            out.append((*now, down))
+            continue
+        heads = rows.get(r0) or {c: b._head(c, x) for c, x in b.by_sheet[sh][r0].items()}
+        before = _years(now[1], rep)[0]
+        if all(before.get(c) == y for c, y in mine.items()):   # the same years again, for the columns that it names
+            now = now[0], {c: h for c, h in now[1].items() if c in heads}
+            out.append((*now, down))
+            continue
+        here, there = _fits(b, sh, down, mine, rep), _fits(b, sh, down, before, rep)
+        if len(here - there) > 1 and not there - here:
+            now = r0, heads
+            out.append((*now, down))
+        elif len(there - here) > 1 and not here - there:
+            out.append((*now, range(r0, down.stop)))
+        else:
+            if any(rep.find(name) or rep.near(name) for r in down if (name := b.row_name(sh, r, min(mine))[0])):
+                name = b._text(b.by_sheet[sh][r0].get(min(b.by_sheet[sh][r0])))
+                asked.append(f"{sh}, rows {r0} to {down.stop - 1}: {' | '.join(w for w in (name, *(str(mine[c]) for c in sorted(mine))) if w)} in row {r0} may be the years of another table or a line of figures, so nothing was read or "
+                             f"changed there. If they are years, write them as FY{mine[min(mine)]} and give the report again.")
+            now = None if r0 not in rows else now
+            if now is None:                                    # the next row of years is measured by the last heading that is sure
+                now = out[-1][:2] if out else None
+    return out, asked
+
+
+def _fits(b, sh: str, down, years: dict, rep: Report) -> set:
+    """The rows whose figures are the printed ones of these years, whatever the unit: a figure that is too small to tell counts for nothing."""
+    out = set()
+    for r in down:
+        for c, y in years.items():
+            x = b.cells.get((sh, r, c))
+            if x is None or not x.num or not x.v:
+                continue
+            for p in (q.line.values.get(y) for q in rep.find(b.row_name(sh, r, c)[0])):
+                if p and abs(p) > 20 * rep.step and any(SN.same_print(abs(x.v), abs(p) * f, (rep.step * f + SN._step([x.v])) / 2, False) for f in (1.0, 1e3, 1e-3, 1e6, 1e-6)):
+                    out.add(r)
+    return out
+
+
 _SPLIT = re.compile(r"(?:19|20)\d\d\s*/\s*(?:\d\d){1,2}")
 _DATE = re.compile(r"(?<!\d)(?:(\d{4})[./-](\d{1,2})[./-]\d{1,2}|(\d{1,2})[./-](\d{1,2})[./-](?:\d\d){1,2})(?!\d)")
 _STEPS = {**{w: k for w, k in W._STEP.items() if k in "MQW"}, "اشهر": "M", "شهور": "M", "اسابيع": "W", "h1": "H", "h2": "H", "half": "H", "halbjahr": "H", "semester": "H", "semestre": "H", "نصف": "H"}
@@ -239,12 +288,11 @@ def own(t: F.Template, rep: Report) -> tuple:
     """(their lines, the years of their columns, the cells that hold a figure already, questions about columns of another period)."""
     b, lines, years, held, asked = t.b, {}, set(), [], []
     for sh in b.sheets:
-        rows = _headings(b, sh)
-        for r0, heads in rows.items():
+        tables, open_ = year_tables(b, sh, rep)
+        asked += open_
+        for _, heads, down in tables:
             ycol, other = _years(heads, rep)
             years |= set(ycol.values())
-            end = min((r for r in rows if r > r0), default=10 ** 9)
-            down = range(r0 + 1, min(end, max(b.by_sheet[sh], default=0) + 1))
             asked += left_columns(b, sh, heads, down, ycol, other, rep)
             for r in down:
                 for c, y in ycol.items():
@@ -259,7 +307,7 @@ def own(t: F.Template, rep: Report) -> tuple:
                         continue
                     ln = lines.setdefault((sh, r), Own(label, {}, x is not None, (place or t._what(x))["unit"]))
                     ln.cells[y] = k
-    return list(lines.values()), years, held, asked
+    return list(lines.values()), years, held, list(dict.fromkeys(asked))
 
 
 def unit_of(text: str) -> tuple:

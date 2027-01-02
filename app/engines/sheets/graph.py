@@ -1098,17 +1098,57 @@ class Book:
 
     def _find_heads(self) -> None:
         """The heading rows of each sheet: {row: {column: Head}}, and the heading columns of tables that lie on their side."""
-        self.head_rows, self.head_cols = {}, {}
+        self.head_rows, self.head_cols, self.maybe_years = {}, {}, {}
         for sh in self.sheets:
             rows = self.by_sheet[sh]
             order = list(rows)
             got: dict = {}
+            maybe = self.maybe_years[sh] = {}
             for k, r in enumerate(order):
                 h = self._head_row(sh, rows, order, k, got)
+                if years := self._years_again(rows, r, got, h):
+                    h = self._line_of_years(rows, r, got, h)
+                    if h or r - 1 not in got:
+                        maybe[r] = years
                 if h:
                     got[r] = h
             self.head_rows[sh] = got
             self.head_cols[sh] = self._head_col(sh, rows, got)
+
+    def _years_again(self, rows, r, got, h) -> dict:
+        """{column: year} of a row of plain figures that look like years, under a heading that has years already: "Balance sheet | 2024 | 2023" heads a
+        table of its own, "Employees | 2024 | 2023" is a line, and the cells don't tell which. Empty where it is told: the row has the name of the
+        heading before, a unit or no name, and was read as a heading."""
+        cells = {c: x for c, x in rows[r].items() if x.v is not None and x.v != ""}
+        years = {c: p[1] for c, x in cells.items() if x.num and (p := W.period(x.v)) and p[0] == "Y" and "," not in str(x.fmt)}
+        before = self._years_over(got, r, years)
+        if len(years) < 2 or before is None or any(x.num and c not in years for c, x in cells.items()):
+            return {}
+        o = [years[c] for c in sorted(years)]
+        steps = [b - a for a, b in zip(o, o[1:])]
+        if not (all(0 < d <= 10 for d in steps) or all(-10 <= d < 0 for d in steps)) or h and (self._same_head(rows, r, before) or all(c in got[before] and got[before][c].period == ("Y", y) for c, y in years.items()) or self._no_figures(rows, years)):
+            return {}
+        return years
+
+    @staticmethod
+    def _no_figures(rows, cols) -> bool:
+        """An empty template: a row of years in it is no count."""
+        return not any(x.typed and not W.period(x.v) for row in rows.values() for c, x in row.items() if c in cols)
+
+    @staticmethod
+    def _years_over(got, r, years) -> int | None:
+        """The last heading above a row that has periods in two of its columns."""
+        return next((q for q in reversed(list(got)) if q < r and sum(c in got[q] and got[q][c].period is not None for c in years) > 1), None)
+
+    def _same_head(self, rows, r, q) -> bool:
+        first = rows[r][min(rows[r])]
+        name, over = self._text(first) if not W.period(first.v) else "", rows[q].get(min(rows[r]))
+        return not name or bool(W.unit(name)) or over is not None and self._text(over) == name
+
+    def _line_of_years(self, rows, r, got, h):
+        """No heading where figures or other years stand right above it."""
+        over = rows.get(r - 1, {})
+        return None if r - 1 in got or any(x.num and not W.period(x.v) for c, x in over.items() if c in rows[r] and c > min(rows[r])) else h
 
     def _head(self, i, x) -> Head:
         text = self._text(x) if isinstance(x.v, str) else x.v.strftime("%b %Y") if isinstance(x.v, (_dt.date, _dt.datetime)) else f"{x.v:g}" if x.num else ""
@@ -1130,11 +1170,12 @@ class Book:
             if (min(steps) > 0 and (not years or (max(steps) <= 10 and (len(runs) >= 3 or not named)))) or (not years and len(steps) == 1):
                 return _in_years(_between({c: self._head(c, x) for c, x in cells.items()}))
             if years and max(steps) < 0 and not named and W.counts(o, [cells[c].fmt for c, _ in runs]):       # 2025 | 2024 | 2023, and no line of a table
-                over = rows.get(order[k] - 1, {})               # under a heading or under figures it is a line, also after an empty row: unless it is headed as the table before
-                near = any(x.num and not W.period(x.v) for c, x in over.items() if c in cells and c > min(cells)) or order[k] - 1 in got
-                label = self._text(first) if not W.period(first.v) else ""
-                before = [q for q, hs in got.items() if sum(c in hs and bool(hs[c].text) for c, _ in runs) > 1]
-                if not near and (not before or not label or W.unit(label) or any((z := rows[q].get(min(cells))) is not None and self._text(z) == label for q in before)):
+                over, q = rows.get(order[k] - 1, {}), order[k] - 1      # under a heading or under figures it is a line: "Audited | Audited | Audited" heads nothing
+                words = [got[q][c].text for c, _ in runs if c in got[q]] if q in got else []
+                near = any(x.num and not W.period(x.v) for c, x in over.items() if c in cells and c > min(cells)) or words and (any(h.period for h in got[q].values()) or len(set(words)) == len(words))
+                before = self._years_over(got, order[k], dict(runs)) or next((q for q in reversed(list(got)) if sum(c in got[q] and bool(got[q][c].text) for c, _ in runs) > 1 and not set(words) & {h.text for h in got[q].values()}), None)
+                again = before is not None and all(c in got[before] and got[before][c].period == p for c, p in runs)       # the same years over the next table: both readings say the same
+                if again or not near and (before is None or self._same_head(rows, order[k], before) or self._no_figures(rows, dict(runs))):
                     return _in_years(_between({c: self._head(c, x) for c, x in cells.items()}))
         days = [p[1] for _, p in runs if p[0] == "D"]                              # 28 Jan 2026 | ... | 28 Dec 2026 | 2026: months with their year behind them
         if len(days) >= 3 and not nums and len(cells) - len(runs) <= 1 and all(a < b for a, b in zip(days, days[1:])) and \
@@ -1195,6 +1236,8 @@ class Book:
         """The heading above a cell."""
         at = self._heads_over.get((sh, c), ())
         k = bisect_left(at, r)
+        if k and any(at[k - 1] < q < r and c in ys and q not in self.head_rows[sh] and self.head_rows[sh][at[k - 1]][c].period != ("Y", ys[c]) for q, ys in self.maybe_years[sh].items()):
+            return None                                            # another row of years may stand between: no year is better than a wrong one
         return self.head_rows[sh][at[k - 1]][c] if k else None
 
     @cached_property
