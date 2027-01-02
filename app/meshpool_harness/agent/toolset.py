@@ -367,6 +367,7 @@ def _papers(root, asked: str, least: int = 2) -> bool:
 # A file that is there is pointed at: "this model", "our budget", "the leases", "each of these contracts", "العقود". "Which AI model are you?" and "letters to
 # my bank" point at none.
 _THIS = re.compile(r"\b(?:this|my|our) (?:\w+ )?$|(?<!\w)(?:هذا|هذه|هال) ?(?:ال)?$", re.I)
+_THE = re.compile(r"\bthe (?:\w+|p&l)$", re.I)                     # "the budget", and not "the budget of France" or "the business model"
 _THESE = re.compile(r"\b(?:the|these|those|my|our|all|both) (?:\w+ )?$", re.I)
 _EACH = re.compile(r"\b(?:each|every|which) (?:\w+ )?$", re.I)
 _MODEL = re.compile(r"\bmodel\b|(?:نموذج|موديل)(?!\w)", re.I)
@@ -376,7 +377,8 @@ _AR_PAPERS = re.compile(r"(?<!\w)[وفبك]?(?:ال|لل)(?:عقود|عقدين|
 
 def _pointed(t: str, rxs: list, how, many: bool = False) -> bool:
     """Whether one of these nouns stands in the text with a word before it that points at a thing that is there."""
-    return any(how.search(t[:m.start()]) and (not many or m[0].lower().endswith("s")) for rx in rxs for m in rx.finditer(t))
+    return any((how.search(t[:m.start()]) or not many and _THE.search(t[:m.start()] + m[0]) and not re.match(r" (?:of|for)\b", t[m.end():])) and (not many or m[0].lower().endswith("s"))
+               for rx in rxs for m in rx.finditer(t))
 
 
 def _about(root, asked: str) -> set:
