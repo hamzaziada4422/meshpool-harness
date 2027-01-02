@@ -39,12 +39,18 @@ _MOST_AFTER = re.compile(r"(?i)^\s*\)?\s*(?:max(?:imum)?\b|at most|or (?:fewer|l
 # "add 2 slides", "the last 3 slides", "our 40-page report": a length of something else than the new file
 _NOT_NEW = re.compile(r"(?i)\b(?:add|adds?ing|insert|append|remove|delete|drop|cut|merge|move|first|last|next|other|more|extra|these|those|this|our|my|their|its|his|her|attached|existing|current|"
                       r"see|on|from|previous|old)\s+(?:the\s+|a\s+|an\s+|last\s+|first\s+|attached\s+)*$|\b(?:summari[sz]e|read|review|translate|shorten|check)\s+(?:the|this|that|my|our|a|an)\s+(?:attached\s+)?$")
+# "one page for each job", "3 slides per company": a share of the file, not its length. "2 pages per memo" is a length again
+_EACH = re.compile(r"(?i)^[\s,:(\u2013-]*(?P<of>(?:for|on|to|in)\s+)?(?P<word>each|every|per|\u0644\u0643\u0644)\b\s*")
+_ONE_PAGE = re.compile(r"(?i)(?<![\w.,$\u20ac\u00a3-])(?:one|1|single)[- \u2010\u2011]page\b|\bone[- ]pager\b|\u0635\u0641\u062d\u0629 \u0648\u0627\u062d\u062f\u0629")
+# "two on one page", "start each house on one page", "add one page", "every single page", "more than one page"
+_NOT_WHOLE = re.compile(r"(?i)(?:\b(?:" + "|".join(_ONES[1:]) + r")|(?:^|[,;:(]|\band|\bwith)\s*\d{1,2})\s+(?:on|to|in)\s+(?:a\s+)?$|\b(?:each|every)\s+(?:[^\s,.;:]+\s+){0,4}$|"
+                        r"\b(?:add|insert|append|remove|delete)\s+(?:a\s+)?$|(?<!\bno )(?<!\bnot )\b(?:more|longer) than\s+(?:a\s+)?$|\bat least\s+(?:a\s+)?$")
 _ITEM = re.compile(r"\n|;|\u2022|(?<=[a-z)])\.\s+(?=[A-Z])")
 
 
 @dataclass(frozen=True)
 class Ask:
-    kind: str                       # deck, document, model
+    kind: str                       # deck, document, model; pdf for one that nothing else is said of ("a one page pdf of it")
     n: int | None                   # its length, None when only the file is asked for
     unit: str                       # slide, page, word
     most: bool                      # the most it may have, not the number asked for
@@ -74,7 +80,24 @@ def _kind_of(item: str, m: re.Match, unit: str) -> str:
         return min(hits)[1]
     before = item[max(0, m.start() - 90):m.start()]
     hits = [(x.end(), k) for k, rx in _KIND.items() for x in rx.finditer(before)]
-    return max(hits)[1] if hits else ""
+    return max(hits)[1] if hits else "pdf" if re.search(r"(?i)\bpdfs?\b", f"{before} | {after}") and not re.search(r"(?i)\bthe\s+$", before) else ""
+
+
+def _shared(before: str, after: str) -> bool:
+    """The number between them is what each part of the file gets ("one page per room"), not the length of a file ("one page per letter", "five letters, one page each")."""
+    m = _EACH.match(after)
+    if not m:
+        return False
+    if m["word"].lower() == "each" and not m["of"]:
+        files = [x for k in _KIND.values() for x in k.finditer(before)]
+        return not files or not max(files, key=lambda x: x.end()).group(0).lower().endswith("s")
+    named = re.split(r"[,:;(.\n]", after[m.end():m.end() + 30])[0]
+    return not any(k.search(named) for k in _KIND.values())
+
+
+def one_page(text: str) -> bool:
+    """Is the whole file to have one page? "Keep it on one page", "a one page summary"; not "one page for each job", "two on one page"."""
+    return any(not _shared(text[:m.start()], text[m.end():]) and not _NOT_WHOLE.search(text[:m.start()]) for m in _ONE_PAGE.finditer(text))
 
 
 def counts_files(text: str, start: int, end: int, n: int) -> bool:
@@ -104,6 +127,8 @@ def read(text: str, source: str = "") -> list[Ask]:
             before = item[:m.start()]
             # "slide 2 pages"? no: a number that names a place ("page 4 of 10 pages") or a thing that is there already
             if not n or counts_files(item, m.start("n"), m.end(), n) or _NOT_NEW.search(before) and not _MOST.search(before) or re.search(r"(?i)\b(?:slides?|pages?)\s*$", before):
+                continue
+            if _shared(before, item[m.end():]):
                 continue
             kind = "" if m.group("unit")[:1] == "\u0634" and _SEGMENTS.match(item[m.end():]) else _kind_of(item, m, unit)
             if not kind:

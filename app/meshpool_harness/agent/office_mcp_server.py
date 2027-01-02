@@ -1331,14 +1331,12 @@ def _chat_brief() -> str:
 _MD_SENT: dict = {}               # (chat, the turn's ask, file) -> the version that was sent back (one_review.Kept)
 
 
-_ONE_PAGE = re.compile(r"\b(?:one|1|single|a)[- ]page\b(?!s)|\b(?:on|in|to) (?:one|1|a single) page\b|\bone[- ]pager\b|\u0635\u0641\u062d\u0629 \u0648\u0627\u062d\u062f\u0629", re.I)
-
-
 def _one_page_note(path) -> str:
     """The user asked for one page and the document has more: said at once, with how much to cut, so nobody is told "please
     check it still fits one page when you open it" (24 December 2026). "" when it fits, or when nothing can draw it."""
     from engines.forge.units import latest_of
-    if not _ONE_PAGE.search(latest_of(str(getattr(_CALL, "asked", None) or "")).split("\u200b")[0]):
+    from engines.review.asks import one_page
+    if not one_page(latest_of(str(getattr(_CALL, "asked", None) or "")).split("\u200b")[0]):
         return ""
     try:
         import tempfile
