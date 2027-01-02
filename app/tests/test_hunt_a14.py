@@ -39,23 +39,23 @@ def _range(at, *rows):
     return {"op": "set_range", "start": at, "values": [*rows]}
 
 
-@pytest.mark.parametrize("ops, which, clear", [
-    ([_range("A5", ["Tent", 1, 80])], "row 5 is", "A5:C5"),
-    ([_range("A5", ["Tent", "1", "80.00"], ["Rope", 1, 8])], "rows 5 to 6 are", "A5:C6"),
-    ([{"op": "set_cell", "cell": c, "value": v} for c, v in (("A5", "Tent"), ("B5", 1), ("C5", 80))], "row 5 is", "A5:C5"),
-    ([_range("A5", ["Tent", 1, 80], ["Total", None, None, "=SUM(D2:D5)"])], "row 5 is", "A5:C5"),
-    ([{"op": "add_row", "values": ["Tent", 1, 80]}, _range("A6", ["Rope", 1, 8])], "row 6 is", "A6:C6")])
-def test_a_line_written_under_an_excel_table_is_said_not_to_be_in_it(tmp_path, ops, which, clear):
+@pytest.mark.parametrize("ops, which", [
+    ([_range("A5", ["Tent", 1, 80])], "row 5 is"),
+    ([_range("A5", ["Tent", "1", "80.00"], ["Rope", 1, 8])], "rows 5 to 6 are"),
+    ([{"op": "set_cell", "cell": c, "value": v} for c, v in (("A5", "Tent"), ("B5", 1), ("C5", 80))], "row 5 is"),
+    ([_range("A5", ["Tent", 1, 80], ["Total", None, None, "=SUM(D2:D5)"])], "row 5 is"),
+    ([{"op": "add_row", "values": ["Tent", 1, 80]}, _range("A6", ["Rope", 1, 8])], "row 6 is")])
+def test_a_line_written_under_an_excel_table_is_said_not_to_be_in_it(tmp_path, ops, which):
     said, _ = _edit(tmp_path, ops)
-    assert f"{which} not in the table tbl" in said and f'clear_cell{{range: "{clear}"}}' in said and "formulas of its columns are missing" in said
+    assert f"{which} not in the table tbl" in said and "clear_cell" not in said and "formulas of its columns are missing" in said
 
 
-def test_what_the_line_says_puts_the_row_into_the_table(tmp_path):
+def test_add_row_puts_the_row_into_the_table(tmp_path):
     said, ws = _edit(tmp_path, [_range("A5", ["Tent", 1, 80, "=B5*C5"]), {"op": "clear_cell", "range": "A5:D5", "replace_formula": True},
                                 {"op": "add_row", "values": ["Tent", 1, 80]}])
     assert ws.tables["tbl"].ref == "A1:D5" and ws["D5"].value == "=B5*C5" and ws.max_row == 5 and "not in the table" not in said
     said, _ = _edit(tmp_path, [_range("A5", ["Tent", 1, 80, "=B5*C5"])], name="again.xlsx")
-    assert 'clear_cell{range: "A5:D5", replace_formula: true}' in said and "are missing" not in said
+    assert "row 5 is not in the table" in said and "goes in with add_row" in said and "are missing" not in said
 
 
 @pytest.mark.parametrize("ops, more, total", [
@@ -65,6 +65,7 @@ def test_what_the_line_says_puts_the_row_into_the_table(tmp_path):
     ([_range("A5", ["Total", None, None, "=SUM(D2:D4)"])], {}, False), ([_range("A5", ["Total", 9, None, 460])], {}, False),
     ([_range("A5", ["All of it", 9, None, "=SUM(tbl[Sum])"])], {}, False), ([_range("A5", ["VAT 20%", None, None, 170])], {}, False),
     ([_range("A5", ["Tent", 1, 80])], {}, True),                                              # under the table's own total row
+    ([_range("A5", ["Markup", 0.15], ["Exchange rate", 48.5])], {}, False),                  # every row has a price, these have none
     ([_range("A6", ["Tent", 1, 80])], {}, False), ([_range("F5", ["Tent", 1, 80])], {}, False), ([_range("A3", ["Lamps", 3, 21])], {}, False),
     ([_range("A10", ["June", 5])], {"A8": ("Month", "General"), "B8": ("Cost", "General"), "A9": ("May", "General"), "B9": (4, "General")}, False),
     ([{"op": "add_row", "values": ["Tent", 1, 80]}, _range("A5", ["Tents", 2, 80])], {}, False),
@@ -73,6 +74,12 @@ def test_other_things_near_a_table_are_left_alone(tmp_path, ops, more, total):
     rows = [*ROWS[:3], ["Total", None, None, "=SUM(D2:D3)"]] if total else ROWS
     said, _ = _edit(tmp_path, ops, rows, more, total)
     assert "not in the table" not in said
+
+
+def test_a_target_or_a_highest_value_under_a_table_gets_the_fact_and_no_steps(tmp_path):
+    for i, (rows, line) in enumerate(((ROWS, ["Max", 4, 100, 200]), ([["Month", "Sales"], ["May", 10], ["June", 12]], ["Target", 20]))):
+        said, _ = _edit(tmp_path, [_range(f"A{len(rows) + 1}", line)], rows, name=f"m{i}.xlsx")
+        assert "That is right for a figure beside the table, such as a target" in said and "clear_cell" not in said and "same values" not in said
 
 
 # ---- 7.30 and 16.15 in a column of times ------------------------------------------------------------------------------------------------

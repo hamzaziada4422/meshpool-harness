@@ -893,8 +893,9 @@ def list_for(ws, filled: dict, values: list):
 
 def _under_table(ws) -> list[str]:
     """The lines written with set_range or set_cell right under an Excel table, which Excel would have taken into it as they are typed: what
-    adds the table up leaves them out, and its worked-out columns stay empty there. Only said. A total, a note, a heading and what stood
-    there before are none, nor is anything under the table's own total row."""
+    adds the table up leaves them out, and its worked-out columns stay empty there. Only the fact is said: a highest value or a target under it is
+    right where it is. A total, a note, a heading, a line that leaves a column empty which every row has, and what stood there before are none,
+    nor is anything under the table's own total row."""
     from openpyxl.utils.cell import range_boundaries
     new, said = ws.__dict__.pop("_put", {}), []
     rows = {}
@@ -908,22 +909,22 @@ def _under_table(ws) -> list[str]:
         cols = range(c0, c1 + 1)
         head = [_row_values(ws, r, cols) for r in range(max(r0 + (tab.headerRowCount != 0), r1 - 19), r1 + 1)]
         kinds = {c: {_kind(v) for h in head if (v := h.get(c)) is not None} for c in cols}
+        full = {c for c in cols if kinds[c] - {"formula"} and all(h.get(c) not in (None, "") for h in head)}
         at, like = r1 + 1, 0
         while at in rows and not any(b[1] <= at <= b[3] and b[0] <= c1 and c0 <= b[2] for b, _ in areas):
             line = {c: v for c, v in _row_values(ws, at, cols).items() if v != ""}
             held = {c: v for c, v in line.items() if kinds[c] == {_kind(v)}}
-            if len(line) < 2 or line.keys() - rows[at].keys() or 2 * len(held) < len(line) or all(_kind(v) != "figure" or re.fullmatch(r"(?:19|20)\d\d", str(v)) for v in held.values()) \
+            if len(line) < 2 or full - line.keys() or line.keys() - rows[at].keys() or 2 * len(held) < len(line) or all(_kind(v) != "figure" or re.fullmatch(r"(?:19|20)\d\d", str(v)) for v in held.values()) \
                     or _is_total(ws, at, line) or _under_total(ws, at, line) or any("[" in str(getattr(v, "text", v)) for v in line.values() if _kind(v) == "formula"):
                 break
             at, like = at + 1, like + 1
         if like:
             lines = [_row_values(ws, r, cols) for r in range(r1 + 1, at)]
-            one, last = like == 1, _letter(max(c for h in lines for c, v in h.items() if v != ""))
+            one = like == 1
             empty = any(_kind(v) == "formula" and h.get(c) in (None, "") for h in lines for c, v in head[-1].items())
-            own = ", replace_formula: true" if any(_kind(v) == "formula" for h in lines for v in h.values()) else ""
             said.append(f"{ws.title}: {f'row {at - 1} is' if one else f'rows {r1 + 1} to {at - 1} are'} not in the table {tab.displayName}, which ends at row {r1}: a "
-                        f"formula over {tab.displayName} leaves {'it' if one else 'them'} out{' and the formulas of its columns are missing there' if empty else ''}. If {'it belongs' if one else 'they belong'} "
-                        f"in the table: clear_cell{{range: \"{_letter(c0)}{r1 + 1}:{last}{at - 1}\"{own}}}, then add_row with the same values")
+                        f"formula over {tab.displayName} leaves {'it' if one else 'them'} out{' and the formulas of its columns are missing there' if empty else ''}. "
+                        "That is right for a figure beside the table, such as a target; a new line of the table goes in with add_row instead, and not under it as well")
     return said
 
 
