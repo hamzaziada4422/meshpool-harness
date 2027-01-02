@@ -103,7 +103,8 @@ def test_om10_a_long_line_in_the_changes_diff_wraps_instead_of_being_cut(page):
     _fake_diff(page, cid)
     page.evaluate("() => togglePanel('diff', true)")
     page.wait_for_selector("#patch .l.a")
-    page.wait_for_timeout(300)                  # the panel finishes sliding in (its edge is past the window until then)
+    # the panel finishes sliding in: its edge is past the window until then
+    page.wait_for_function("() => [...document.querySelectorAll('#patch')].every(el => Math.round(el.getBoundingClientRect().right) <= innerWidth)")
     got = _fits(page, "#patch")
     assert got
     for el in got:
