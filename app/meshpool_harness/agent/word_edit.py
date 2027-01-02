@@ -911,7 +911,8 @@ class Editor:
             shut = live[first:]                            # the total and what else closes the table
             data = [tr for tr in items if tr is not rows[0]]
             vals = [*vals, *[""] * (width - len(vals))]
-            blank = next((tr for tr in data if not any(words(tr)) and len(tcs(tr)) == width), None) if not at and not own else None
+            blank = next((tr for tr in data if not any(words(tr)) and len(tcs(tr)) == width
+                          and next(tr.iter(*_tags("drawing", "pict", "object")), None) is None), None) if not at and not own else None
             full = [tr for tr in data if any(words(tr)) and len(tcs(tr)) == width]
             if blank is not None:                          # a form with rows waiting to be filled
                 for c, v, m in zip(tcs(blank), vals, tcs(full[-1]) if full else [None] * width):
