@@ -105,6 +105,8 @@ jobs:
           echo "27cbe3d5804ad09e90bbcaa916da0d5c3b0be9462d0e0fb6cb54be5ed9030875  $T/v2/7zr.exe" | sha256sum -c -
           (cd $T/v2/Meshpool && "$SEVEN/7z.exe" a -t7z -mx=5 -bso0 -bsp0 ../payload.7z '*')
           (cd $T/v2 && "$MAKENSIS" -V1 installer.nsi && cat "Meshpool Setup.exe" payload.7z > ../v2.exe && "$SEVEN/7z.exe" t -t7z -bso0 -bsp0 ../v2.exe)
+          # v3: as v2, and it cannot be unpacked: half of the archive is missing, as on a full disk
+          (cd $T/v2 && { cat "Meshpool Setup.exe"; head -c $(( $(stat -c %s payload.7z) / 2 )) payload.7z; } > ../v3.exe)
           ls -la $T/*.exe
       - name: Run each one silently, with diagnostics when it hangs
         timeout-minutes: 15
@@ -179,7 +181,7 @@ jobs:
           T="$PWD/installer-test-work"; I="$PWD/inst-v1"; fail=0
           ALL="app runtime git node harness-docs bin uv"
           say() { echo "  $1"; fail=1; }
-          install() { MSYS2_ARG_CONV_EXCL="*" "$T/v1.exe" /S "/D=$(cygpath -w "$I")"; }
+          install() { MSYS2_ARG_CONV_EXCL="*" "$T/${1-v1}.exe" /S "/D=$(cygpath -w "$I")"; }
           hold() {        # hold FILE [ReadWrite]: another program has it open until let_go; with ReadWrite others can write to it, but not remove it
             rm -f "$T/held" "$T/go"
             MP_FILE="$(cygpath -w "$1")" MP_HELD="$(cygpath -w "$T/held")" MP_GO="$(cygpath -w "$T/go")" MP_SHARE="${2-None}" powershell -NoProfile -Command \
@@ -241,6 +243,29 @@ jobs:
           install; rc=$?; let_go
           [ $rc = 2 ] || say "exit code $rc, not 2"
           kept "second try"
+          for at in "before its new one took its place" "after everything was replaced"; do
+            echo "== the power went $at, and the old runtime is in use"
+            mark; cut_off
+            if [ "$at" = "after everything was replaced" ]; then
+              for d in git node harness-docs bin uv; do move "$I/$d" "$I/$d.old"; move "$I.new/$d" "$I/$d"; done
+            else
+              move "$I/runtime" "$I.new/runtime"
+            fi
+            hold "$I/runtime.old/mine.txt"
+            install v3; rc=$?; let_go
+            [ $rc = 2 ] || say "exit code $rc, not 2"
+            [ -e "$I/runtime/half.txt" ] || say "old one in use: there is no runtime at all"
+            [ -e "$I/runtime.old/mine.txt" ] || say "old one in use: runtime of the version that was there is gone"
+            hold "$I/node/mine.txt"
+            install; rc=$?; let_go
+            [ $rc = 2 ] || say "exit code $rc, not 2"
+            kept "old one in use"
+          done
+          echo "== an update was cut off after it moved app aside, without a mark, and the next one cannot be unpacked"
+          mark; move "$I/app" "$I/app.old"
+          install v3; rc=$?
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          kept "not unpacked"
           echo "== the mark of a good update cannot be removed, and the next try fails"
           mark; mkdir "$I.new"; echo > "$I.new/moving"; hold "$I.new/moving" ReadWrite
           install; rc=$?; let_go
