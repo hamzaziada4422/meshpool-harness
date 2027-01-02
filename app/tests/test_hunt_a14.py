@@ -72,3 +72,48 @@ def test_other_things_near_a_table_are_left_alone(tmp_path, ops, more, total):
     rows = [*ROWS[:3], ["Total", None, None, "=SUM(D2:D3)"]] if total else ROWS
     said, _ = _edit(tmp_path, ops, rows, more, total)
     assert "not in the table" not in said
+
+
+# ---- 7.30 and 16.15 in a column of times ------------------------------------------------------------------------------------------------
+def _hours(*more):
+    """The rows of a list of hours with From and To as times, and their number formats."""
+    rows = [["Name", "From", "To", "Hours"], ["Gaz", dt.time(7, 30), dt.time(16), "=(C2-B2)*24"], ["Ade", dt.time(7, 30), dt.time(16), "=(C3-B3)*24"], *more]
+    return {f"{c}{r}": (rows[r - 1]["ABCD".index(c)], "hh:mm") for c in "BC" for r in range(2, len(rows) + 1)}, rows
+
+
+def _times(tmp_path, ops, more=(), **kw):
+    cells, rows = _hours(*more)
+    return _edit(tmp_path, ops, rows, cells, table=None, **kw)
+
+
+@pytest.mark.parametrize("ops, told", [
+    ([{"op": "add_row", "values": ["Kemal", "7.30", "16.15"]}], ["B4 is the number 7.3", 'C4 is the text "16.15"', "times like 07:30"]),
+    ([{"op": "add_row", "values": ["Kemal", "7:30", "1615"]}], ['C4 is the text "1615"', "times like 16:00"]),
+    ([{"op": "add_row", "values": ["Kemal", 7.5, 16.25]}], ["B4 is the number 7.5", "C4 is the number 16.25"]),
+    ([{"op": "set_cell", "cell": "B3", "value": "7.30"}], ["B3 is the number 7.3"]),
+    ([{"op": "set_range", "start": "A4", "values": [["Kemal", "7h30", "16:15"]]}], ['B4 is the text "7h30"'])])
+def test_a_figure_or_a_word_in_a_column_of_times_is_said(tmp_path, ops, told):
+    said, _ = _times(tmp_path, ops)
+    assert all(t in said for t in told) and ("B4 is" in said) == any("B4 is" in t for t in told) and ("C4 is" in said) == any("C4 is" in t for t in told)
+
+
+def test_a_time_under_one_that_is_none_is_a_time(tmp_path):
+    said, ws = _times(tmp_path, [_range("A4", ["Kemal", "7.30", "16:15"], ["Col", "7:30", "16:15"])])
+    assert ws["B5"].value == dt.time(7, 30) and ws["B5"].number_format == "hh:mm" and "B4 is the number 7.3, but" in said
+
+
+@pytest.mark.parametrize("ops, more", [
+    ([{"op": "add_row", "values": ["Kemal", "7:30", "16:15"]}], ()), ([_range("A4", ["Total", 2, 2, 17])], ()), ([{"op": "add_row", "values": ["Kemal", "off", "off", 0]}], ()),
+    ([{"op": "set_cell", "cell": "B1", "value": "Start"}], ()), ([{"op": "set_cell", "cell": "B3", "value": 0.3125}], ()),
+    ([{"op": "add_row", "values": ["Kemal", 7.5, 16]}], (["Bo", 7.5, 16, 8.5],))])                                       # figures stand there already
+def test_what_belongs_in_a_column_of_times_is_not_remarked_on(tmp_path, ops, more):
+    assert "times like" not in _times(tmp_path, ops, more)[0]
+
+
+def test_durations_plain_hours_and_times_as_headings_are_not_remarked_on(tmp_path):
+    long = [["Name", "Worked"], ["Gaz", dt.timedelta(hours=8.5)], ["Ade", dt.timedelta(hours=30)]]
+    add = {"op": "add_row", "values": ["Kemal", "8.5"]}
+    assert "times like" not in _edit(tmp_path, [add], long, {"B2": (long[1][1], "[h]:mm"), "B3": (long[2][1], "[h]:mm")}, table=None)[0]
+    assert "times like" not in _edit(tmp_path, [add], [["Name", "Hours"], ["Gaz", 8.5], ["Ade", 9]], table=None, name="plain.xlsx")[0]
+    days = [["From", dt.time(9), dt.time(10)], ["To", dt.time(10), dt.time(11)]]
+    assert "times like" not in _edit(tmp_path, [{"op": "add_row", "values": ["Mon", 5, 7]}, {"op": "add_row", "values": ["Tue", 4, 6]}], days, table=None, name="days.xlsx")[0]

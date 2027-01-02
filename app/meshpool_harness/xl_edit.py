@@ -201,6 +201,8 @@ def typed(value, cell, like=None, coming: dict | None = None):
     given when a year over a column is to stay a label."""
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
     was = forget_day(cell)
+    if cell.parent is not None:
+        cell.parent.__dict__.setdefault("_typed", {}).setdefault(id(cell), (cell, cell.number_format))
     if not isinstance(value, str) or value.startswith("="):
         return value, None
     value = ILLEGAL_CHARACTERS_RE.sub("", value)
@@ -278,7 +280,7 @@ def settle(wb) -> list[str]:
     """The dates written in this edit, read by their column: 01/12/2026 above 13/12/2026 is the first of December. Read cell by cell, the
     first twelve days of a month stayed text and the others became dates. Where no date of a column says it, they stay text, and the
     sentence for that is returned."""
-    said = [x for ws in wb.worksheets for x in _under_table(ws)]
+    said = [x for ws in wb.worksheets for x in _no_time(ws) + _under_table(ws)]
     for ws in wb.worksheets:
         cols: dict = {}
         for e in ws.__dict__.pop("_days", {}).values():
@@ -334,6 +336,49 @@ def settle(wb) -> list[str]:
                     continue
                 said.append(f"{ws.title}: {_list(old)} above hold{'s' if len(old) == 1 else ''} dates as text from before")
     return said
+
+
+def _no_time(ws) -> list[str]:
+    """What this edit wrote into a column of times that is no time: 7.30 is the number 7.3 there, and 16.15 a word. What was meant isn't
+    guessed. A column of times has words at its top, two times or more (one, where the cell itself was formatted as a time), and no figure but
+    those of this edit. 7:30 under such a cell is a time all the same."""
+    from itertools import groupby
+    off, timed = {}, set()
+    for c, fmt in ws.__dict__.pop("_typed", {}).values():
+        v = c.value
+        if ws._cells.get((c.row, c.column)) is c and (isinstance(v, (int, float)) and not isinstance(v, bool) and not (0 <= v <= 1 and _is_date_format(c.number_format))
+                or isinstance(v, str) and len(v) < 9 and v.strip().translate(_DIGITS)[:1].isdigit()):
+            off.setdefault(c.column, {})[c.row] = c
+            if "h" in _bare(fmt).lower() and "[h" not in str(fmt).lower():
+                timed.add(c.coordinate)
+    if not off or not any(isinstance(c.value, _dt.time) for c in ws._cells.values()):
+        return []
+    rows, found, like = _values_by_row(ws), [], None
+    for col, new in sorted(off.items()):
+        for _, run in groupby(sorted(new), key=lambda r, n=iter(range(1 << 30)): r - next(n)):
+            run = list(run)
+            ends, held = [run[0] - 1, run[-1] + 1], []
+            for i, step in enumerate((-1, 1)):                        # up and down to an empty row
+                while ends[i] in rows and len(held) < 2000:
+                    if ends[i] not in new and not R._is_formula(v := rows[ends[i]].get(col)) and v is not None:
+                        held.append((ends[i], v))
+                    ends[i] += step
+            times = [(r, v) for r, v in held if isinstance(v, _dt.time)]
+            words = [(r, v) for r, v in held if isinstance(v, str) and not any(x.isdigit() for x in v)]
+            if len(times) < 2 - any(new[r].coordinate in timed for r in run) or len(times) + len(words) < len(held) or min(words, default=(1 << 30,))[0] > min(times)[0]:
+                continue
+            for r in list(run):
+                if isinstance(v := new[r].value, str) and (m := re.fullmatch(r"(\d{1,2}):(\d{2})", v.strip().translate(_DIGITS))) and int(m[1]) < 24 and int(m[2]) < 60:
+                    new[r].value, new[r].number_format = _dt.time(int(m[1]), int(m[2])), ws.cell(times[0][0], col).number_format
+                    run.remove(r)
+            like = like or times[0][1]
+            found += [f"{new[r].coordinate} is " + (f'the text "{new[r].value}"' if isinstance(new[r].value, str) else f"the number {new[r].value:g}")
+                      for r in run if not is_total_name(rows[r])]
+    if not found:
+        return []
+    more = f" and {len(found) - 6} more" if len(found) > 6 else ""
+    return [f"{ws.title}: {', '.join(found[:6])}{more}, but the other cells of {'that column' if len(found) == 1 else 'those columns'} are times like {like:%H:%M}. "
+            "What counts with them comes out wrong: write a time with a colon"]
 
 
 def _list(refs: list) -> str:
