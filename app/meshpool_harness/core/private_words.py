@@ -19,7 +19,7 @@ _PARTIAL = re.compile(r"(?i)\[(?:e(?:m(?:a(?:i)?)?)?|ss?|(?:email|ssn)(?:-\d{0,6
 PIECE = re.compile(r"(?i)\[(?:email|ssn)-\d{0,6}\Z")      # what a reply cut off inside a placeholder ends on ("row[c" is code)
 # Nothing is guessed about these: "\\nsara@..." may be a new line or a folder, "o'brien@..." and "sara@corp\\u002etest" are cut
 # in two by redact.py's rule, and "sara@corp.test.csv" is a file. Such an address gets no word of its own and goes out the way it did before there were any
-_BEFORE = re.compile(r"(?:\\|%|\w['\u2019]|[\u0300-\u036f]|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;]*)\Z")
+_BEFORE = re.compile(r"(?:\\|%|\w['\u2019]|[\u0300-\u036f]|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;:]*)\Z")
 _AFTER = re.compile(r"\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2})|[.-]\w")
 # ... but a sign in front ("-sara@..." in a list of changes) and a word of another script written against it are no part of it
 _LEAD = re.compile(r"(?:.*[^\x00-\u024f\u1e00-\u1eff])?[+.-]*")
@@ -28,14 +28,17 @@ _FILE = frozenset("csv tsv pdf doc docx xls xlsx xlsm xlsb ppt pptx odt ods odp 
                   "webp avif svg tif tiff gz tar rar bak tmp tgz xz zst asc sig gpg pgp key pem crt cer csr pfx ovpn conf cfg ini env jsonl ndjson parquet sql "
                   "sqlite db dat old orig lock heic bmp wav avi pages numbers js ts css exe dmg pkg msi".split())
 _FILE_OR_DOMAIN = frozenset(("zip", "md", "pub", "mov"))         # "ana@acme.md" is an address, "ana@acme.io.md" may be a file
-_SPELLED_MARK = re.compile(r"\\u005b((?:email|ssn)-\d{1,6})(?:\\u005d|\])|\[((?:email|ssn)-\d{1,6})\\u005d", re.I)
+_SPELLED_MARK = re.compile(r"(?<!\\)((?:\\\\)*)(?:\\u005b((?:email|ssn)-\d{1,6})(?:\\u005d|\])|\[((?:email|ssn)-\d{1,6})\\u005d)", re.I)
+# A value the chat knows, with something written against it that redact.py's rules take for a part of it: "[email-1]2" shown and sent again
+_RUNS_ON = re.compile(r"(?<![\w.+-])([\w.+-]+)@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?![A-Za-z])(?=\w)")
+_ANY_SSN = re.compile(r"\d{3}-\d{2}-\d{4}")
 _LONGEST = len("[email-999999]")
 # row[EMAIL-1], f()[EMAIL-1] and rows[0][EMAIL-1] are code; [email-1], spelled as we write it, always stands for the value.
-# What only looks like code: the end of "\\n", "\\x0a", "%3A" or a colour code
+# What only looks like code: the end of "\\n", "\\x0a", "%3A" or a colour code ("\\Cafe" is a folder)
 _CODE = re.compile(r"(?:[A-Za-z0-9]_*|[)\]}])\Z")           # not "_[email-1]_": that is text in italics
-_NO_CODE = re.compile(r"(?:\\(?:c?[A-Za-z]|[xuU]?[0-9a-fA-F]{1,8}|[xu]\{[0-9a-fA-F]+\}|N\{[^{}]*\})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;]*[A-Za-z])\Z")
+_NO_CODE = re.compile(r"(?:\\(?:c?[A-Za-z]|[xuU][0-9a-fA-F]{1,8}|\d[0-9a-fA-F]{0,7}|[xu]\{[0-9a-fA-F]+\}|N\{[^{}]*\})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;:]*[A-Za-z])\Z")
 _IN_JSON = re.compile(r'\\.|(")', re.S)
-_NEAR = 60                                               # characters in front of a placeholder that are looked at
+_NEAR = 120                                              # characters in front of a placeholder that are looked at
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
 
 
@@ -62,7 +65,7 @@ def _unclear(m, lead: str, address: str) -> bool:
     return not re.match(r"[A-Za-z0-9_]", address) or not address.isascii() or labels[-1] in _FILE or \
         labels[-1] in _FILE_OR_DOMAIN and len(labels) > 2 or \
         _AFTER.match(m.string, m.end()) is not None or \
-        lead.isascii() and _BEFORE.search(m.string, max(0, m.start() - 60), m.start()) is not None
+        lead.isascii() and _BEFORE.search(m.string, max(0, m.start() - _NEAR), m.start()) is not None
 
 
 def _before(text: str, i: int) -> str:
@@ -72,8 +75,9 @@ def _before(text: str, i: int) -> str:
 def _before_in_json(text: str, i: int) -> str:
     """What stands in front of text[i] inside a JSON string, read as the text it stands for."""
     a = b = max(0, i - 6 * _NEAR)                        # one character may be written as six: \u005f
-    while b and text[b - 1] == "\\":
-        b -= 1
+    while b and text[b - 1] == "\\":                     # in big steps: a run can be as long as the text
+        some = text[max(0, b - 4096):b]
+        b -= len(some) - len(some.rstrip("\\"))
     a -= (a - b) % 2                                     # never begin in the middle of an escape
     raw = text[a:i]
     raw = raw[max((m.end() for m in _IN_JSON.finditer(raw) if m.group(1)), default=0):]
@@ -154,9 +158,20 @@ class PrivateWords:
             lead = _LEAD.match(m.group(1)).group(0)
             address = m.group(0)[len(lead):]
             return m.group(0) if _unclear(m, lead, address) else lead + self._assign("email", address)
+
+        def known(m):
+            whole, name = m.group(0), len(m.group(1))
+            for i in range(max(0, name - 64), name):
+                mark = self._mark.get(("email", whole[i:]))
+                if mark:
+                    return whole[:i] + mark
+            return whole
         if self.level == "all":
             s = R._EMAIL.sub(one, s)
-        return R._SSN.sub(lambda m: self._assign("ssn", m.group(0)), s)
+            if self._value:
+                s = _RUNS_ON.sub(known, s)
+        s = R._SSN.sub(lambda m: self._assign("ssn", m.group(0)), s)
+        return _ANY_SSN.sub(lambda m: self._mark.get(("ssn", m.group(0)), m.group(0)), s) if self._value else s
 
     def hide(self, text: str) -> str:
         """text with each personal value as its placeholder. The same value gets the same one for the whole chat: what was
@@ -298,7 +313,7 @@ class PrivateWords:
                 return self._put(t, before=_before_in_json, write=lambda v: json.dumps(v, ensure_ascii=False)[1:-1])
 
             def spelled():
-                return put(_SPELLED_MARK.sub(lambda m: mark if (mark := f"[{m.group(1) or m.group(2)}]").lower() in self._value
+                return put(_SPELLED_MARK.sub(lambda m: m.group(1) + mark if (mark := f"[{m.group(2) or m.group(3)}]").lower() in self._value
                                              else m.group(0), text))
             raw = put(text) if "[" in text else text
             if "\\u" not in text:

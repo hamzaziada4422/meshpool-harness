@@ -24,13 +24,15 @@ def _words():
 
 
 CODE = ["x = row[EMAIL-1]", "x = row[Email-1]", "a = d2[SSN-1]", "b = rows_[EMAIL-1]", "b = rows__[EMAIL-1]", "c = rows()[EMAIL-1]",
-        "d = rows[0][EMAIL-1]", "d = [EMAIL]" + "[EMAIL-1]" * 20, "e = rows[EMAIL-1][SSN-1]", "f = {}\ng = f.get(k)[SSN-1] + 1", 'x = {0: "ok"}[EMAIL-1]']
+        "d = rows[0][EMAIL-1]", "d = [EMAIL]" + "[EMAIL-1]" * 20, "e = rows[EMAIL-1][SSN-1]", "f = {}\ng = f.get(k)[SSN-1] + 1", 'x = {0: "ok"}[EMAIL-1]',
+        r"C:\reports\Cafe[EMAIL-1].txt", r"D:\bad[SSN-1]", "x" + "_" * 70 + "[EMAIL-1]"]
 TEXT = ["[email-1]", "Write to [email-1].", "mailto:[email-1]", "<[email-1]>", "'[email-1]'", "To:\n[email-1]", "a=[email-1],[ssn-1]",
         "\u0625\u0644\u0649[email-1]", "alex\u674e[email-1]", r'print("To:\n[email-1]")', r'print("a\t[ssn-1]")',
         r"echo -e '\033[1m[email-1]\033[0m'", "\x1b[1m[email-1]", "?to%3A[email-1]", "[email-1][ssn-1]", "{name}[email-1]",
         "See _[email-1]_ now", "__[email-1]__ or *[ssn-1]*", "_[email-1]", "x[email-1]", "7[ssn-1]", "(1)[email-1]", "Mail [EMAIL-1] or [Ssn-1].", r'print("To:\n[EMAIL-1]")',
         r'print("To:\012[EMAIL-1]")', r'print("To:\U0000000A[EMAIL-1]")', r'print("To:\N{LINE FEED}[EMAIL-1]")', r'"To:\u{a}[EMAIL-1]"',
-        r'"To:\x{0a}[EMAIL-1]"', r'content: "To:\00000a[EMAIL-1]"', r'"To:\cJ[EMAIL-1]"', "[email-1]" + "[ssn-1]" * 20]
+        r'"To:\x{0a}[EMAIL-1]"', r'content: "To:\00000a[EMAIL-1]"', r'"To:\cJ[EMAIL-1]"', r'print("\x1b[38:2::255:0:0m[EMAIL-1]\x1b[0m")', "\x1b[4:3m[EMAIL-1]",
+        "\x1b[" + "1;" * 40 + "31m[EMAIL-1]", r'content: "To:\a[EMAIL-1]"', "[email-1]" + "[ssn-1]" * 20]
 
 
 @pytest.mark.parametrize("code", CODE)
@@ -58,6 +60,47 @@ def test_a_line_that_begins_with_a_placeholder_in_the_json_of_a_call():
     assert w.show_arguments(r'{"text": "To:\n[email-1]\t[ssn-1]"}') == r'{"text": "To:\n' + MAIL + r'\t' + SSN + '"}'
     assert w.show_arguments(r'{"text": "x = row[EMAIL-1]\n[email-1]') == r'{"text": "x = row[EMAIL-1]\n' + MAIL      # cut off
     assert json.loads(w.show_arguments(r'{"text": "row\u005bEMAIL-1\u005d \u005bemail-1\u005d"}')) == {"text": f"row[EMAIL-1] {MAIL}"}
+
+
+def test_a_bracket_the_code_itself_spells_out_stays_in_a_call_that_was_cut_off():
+    text = r's = r"\u005bEMAIL-1]"' + "\n"                 # in the JSON: \\u005b, a backslash and five characters
+    cut = json.dumps({"text": text})[:-2]
+    got = _words().show_arguments(cut)
+    assert got == cut and json.loads(got + '"}') == {"text": text}
+    assert _words().show_arguments(r'{"text": "C:\\\u005bemail-1]') == r'{"text": "C:\\' + MAIL
+
+
+@pytest.mark.parametrize("reply", ["[email-1]2[EMAIL-2]", "x[email-1]2", "[email-1]_old", "[email-1]\u0648[ssn-1]", "7[ssn-1]", "[ssn-1]5", "no-[ssn-1]-b"])
+def test_a_value_the_chat_knows_goes_out_hidden_with_anything_against_it(reply):
+    w = _words()
+    w.hide("and ops.team@corp.test")
+    shown = w.show(reply)
+    assert MAIL in shown or SSN in shown
+    sent = w.hide(shown)
+    assert MAIL not in sent and SSN not in sent and w.show(sent) == shown
+    assert json.loads(w.hide_arguments(json.dumps({"t": shown}))) == {"t": sent}
+
+
+def test_part_of_another_address_is_not_taken_for_the_known_one():
+    w = PW.PrivateWords()
+    w.hide("ana@acme.co")
+    for text in (r"C:\ana@acme.com", "ana@acme.co.csv", "ana@acme.co2.csv"):
+        assert w.hide(text) == text
+
+
+def test_many_placeholders_behind_a_long_run_of_backslashes_cost_no_time():
+    w, t = _words(), time.perf_counter()
+    text = "\\" * 1_000_000 + "[SSN-1] " * 50
+    assert json.loads(w.show_arguments(json.dumps({"text": text})))["text"].count(SSN) == 50
+    assert time.perf_counter() - t < 2
+
+
+def test_a_long_word_or_many_addresses_cost_no_time():
+    w = _words()
+    t = time.perf_counter()
+    for text in ("a" * 200_000, ("a" * 300 + "@") * 2_000, "ab@corp.test2 " * 20_000, "1-" * 100_000):
+        assert w.show(w.hide(text)) == text
+    assert time.perf_counter() - t < 4
 
 
 @pytest.mark.parametrize("mark", ["[email-1]", "[EMAIL-1]"])
