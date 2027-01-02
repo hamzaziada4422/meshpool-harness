@@ -1,0 +1,74 @@
+"""Faults the standing hunt found, round 14: a line written right under an Excel table, times with a dot, dates by formula, a point that
+grows by a line, an Office file named without its ending, what the terminal says."""
+from __future__ import annotations
+
+import datetime as dt
+
+import pytest
+
+# ---- a line written right under an Excel table is not in it -----------------------------------------------------------------------------
+ROWS = [["Item", "Qty", "Price", "Sum"], ["Desk", 2, 100, "=B2*C2"], ["Lamp", 3, 20, "=B3*C3"], ["Chair", 4, 50, "=B4*C4"]]
+
+
+def _edit(tmp_path, ops, rows=ROWS, more=(), total=False, table="tbl", name="b.xlsx"):
+    """What edit_office_file says about a workbook whose sheet S holds the rows, and the sheet after it."""
+    import openpyxl
+    from openpyxl.worksheet.table import Table
+
+    from meshpool_harness.agent import office_mcp_server as O
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "S"
+    for row in rows:
+        ws.append(row)
+    if table:
+        tab = Table(displayName=table, ref=f"A1:{chr(64 + len(rows[0]))}{len(rows)}")
+        tab.totalsRowCount = 1 if total else None
+        ws.add_table(tab)
+    for ref, (v, fmt) in dict(more).items():
+        ws[ref], ws[ref].number_format = v, fmt
+    f = tmp_path / name
+    wb.save(f)
+    said, bad = O.edit_office_file(str(f), [{"sheet": "S", **o} for o in ops], in_place=True)
+    assert not bad, said
+    return said, openpyxl.load_workbook(f)["S"]
+
+
+def _range(at, *rows):
+    return {"op": "set_range", "start": at, "values": [*rows]}
+
+
+@pytest.mark.parametrize("ops, which, clear", [
+    ([_range("A5", ["Tent", 1, 80])], "row 5 is", "A5:C5"),
+    ([_range("A5", ["Tent", "1", "80.00"], ["Rope", 1, 8])], "rows 5 to 6 are", "A5:C6"),
+    ([{"op": "set_cell", "cell": c, "value": v} for c, v in (("A5", "Tent"), ("B5", 1), ("C5", 80))], "row 5 is", "A5:C5"),
+    ([_range("A5", ["Tent", 1, 80], ["Total", None, None, "=SUM(D2:D5)"])], "row 5 is", "A5:C5"),
+    ([{"op": "add_row", "values": ["Tent", 1, 80]}, _range("A6", ["Rope", 1, 8])], "row 6 is", "A6:C6")])
+def test_a_line_written_under_an_excel_table_is_said_not_to_be_in_it(tmp_path, ops, which, clear):
+    said, _ = _edit(tmp_path, ops)
+    assert f"{which} not in the table tbl" in said and f'clear_cell{{range: "{clear}"}}' in said and "formulas of its columns are missing" in said
+
+
+def test_what_the_line_says_puts_the_row_into_the_table(tmp_path):
+    said, ws = _edit(tmp_path, [_range("A5", ["Tent", 1, 80, "=B5*C5"]), {"op": "clear_cell", "range": "A5:D5", "replace_formula": True},
+                                {"op": "add_row", "values": ["Tent", 1, 80]}])
+    assert ws.tables["tbl"].ref == "A1:D5" and ws["D5"].value == "=B5*C5" and ws.max_row == 5 and "not in the table" not in said
+    said, _ = _edit(tmp_path, [_range("A5", ["Tent", 1, 80, "=B5*C5"])], name="again.xlsx")
+    assert 'clear_cell{range: "A5:D5", replace_formula: true}' in said and "are missing" not in said
+
+
+@pytest.mark.parametrize("ops, more, total", [
+    ([_range("A5", ["Prices without VAT"])], {}, False), ([_range("A5", ["Prices as of", "1 March"])], {}, False),
+    ([_range("A5", ["Supplier", "Phone", "City"], ["Ana", "0100", "Cairo"])], {}, False),
+    ([_range("A5", ["Month", "Cost"], ["May", 5])], {}, False), ([_range("A5", ["Year", 2026, 2027], ["Sales", 5, 6])], {}, False),
+    ([_range("A5", ["Total", None, None, "=SUM(D2:D4)"])], {}, False), ([_range("A5", ["Total", 9, None, 460])], {}, False),
+    ([_range("A5", ["All of it", 9, None, "=SUM(tbl[Sum])"])], {}, False), ([_range("A5", ["VAT 20%", None, None, 170])], {}, False),
+    ([_range("A5", ["Tent", 1, 80])], {}, True),                                              # under the table's own total row
+    ([_range("A6", ["Tent", 1, 80])], {}, False), ([_range("F5", ["Tent", 1, 80])], {}, False), ([_range("A3", ["Lamps", 3, 21])], {}, False),
+    ([_range("A10", ["June", 5])], {"A8": ("Month", "General"), "B8": ("Cost", "General"), "A9": ("May", "General"), "B9": (4, "General")}, False),
+    ([{"op": "add_row", "values": ["Tent", 1, 80]}, _range("A5", ["Tents", 2, 80])], {}, False),
+    ([{"op": "set_cell", "cell": "C5", "value": 90}], {"A5": ("Tent", "General"), "B5": (1, "General"), "C5": (80, "General")}, False)])
+def test_other_things_near_a_table_are_left_alone(tmp_path, ops, more, total):
+    rows = [*ROWS[:3], ["Total", None, None, "=SUM(D2:D3)"]] if total else ROWS
+    said, _ = _edit(tmp_path, ops, rows, more, total)
+    assert "not in the table" not in said

@@ -278,7 +278,7 @@ def settle(wb) -> list[str]:
     """The dates written in this edit, read by their column: 01/12/2026 above 13/12/2026 is the first of December. Read cell by cell, the
     first twelve days of a month stayed text and the others became dates. Where no date of a column says it, they stay text, and the
     sentence for that is returned."""
-    said = []
+    said = [x for ws in wb.worksheets for x in _under_table(ws)]
     for ws in wb.worksheets:
         cols: dict = {}
         for e in ws.__dict__.pop("_days", {}).values():
@@ -356,6 +356,7 @@ def above(ws, cell):
 
 
 def put(ws, cell, value) -> None:
+    ws.__dict__.setdefault("_put", {})[id(cell)] = cell
     v, fmt = typed(value, cell, above(ws, cell))
     cell.value = v
     if fmt:
@@ -826,6 +827,46 @@ def list_for(ws, filled: dict, values: list):
     first = r0 + 1 if head else r0
     last = max((r for r in range(first, end + 1) if any(c in filled.get(r, {}) for c in range(c0, c1 + 1))), default=first - 1)
     return _List(c0, c1, head, first, last, end + 1 if tab.totalsRowCount else 0, sure=len(ws.tables) == 1), tab
+
+
+def _under_table(ws) -> list[str]:
+    """The lines written with set_range or set_cell right under an Excel table, which Excel would have taken into it as they are typed: what
+    adds the table up leaves them out, and its worked-out columns stay empty there. Only said. A total, a note, a heading and what stood
+    there before are none, nor is anything under the table's own total row."""
+    from openpyxl.utils.cell import range_boundaries
+    new, said = ws.__dict__.pop("_put", {}), []
+    rows = {}
+    for c in new.values():
+        if c.value not in (None, "") and ws._cells.get((c.row, c.column)) is c:
+            rows.setdefault(c.row, {})[c.column] = c.value
+    areas = [(range_boundaries(t.ref), t) for t in ws.tables.values()] if rows else []
+    for (c0, r0, c1, r1), tab in areas:
+        if tab.totalsRowCount or r1 + 1 not in rows:
+            continue
+        cols = range(c0, c1 + 1)
+        head = [_row_values(ws, r, cols) for r in range(max(r0 + (tab.headerRowCount != 0), r1 - 19), r1 + 1)]
+        kinds = {c: {_kind(v) for h in head if (v := h.get(c)) is not None} for c in cols}
+        at, like = r1 + 1, 0
+        while at in rows and not any(b[1] <= at <= b[3] and b[0] <= c1 and c0 <= b[2] for b, _ in areas):
+            line = {c: v for c, v in _row_values(ws, at, cols).items() if v != ""}
+            held = {c: v for c, v in line.items() if kinds[c] == {_kind(v)}}
+            if len(line) < 2 or line.keys() - rows[at].keys() or 2 * len(held) < len(line) or all(_kind(v) != "figure" or re.fullmatch(r"(?:19|20)\d\d", str(v)) for v in held.values()) \
+                    or _is_total(ws, at, line) or _under_total(ws, at, line) or any("[" in str(getattr(v, "text", v)) for v in line.values() if _kind(v) == "formula"):
+                break
+            at, like = at + 1, like + 1
+        if like:
+            lines = [_row_values(ws, r, cols) for r in range(r1 + 1, at)]
+            one, last = like == 1, _letter(max(c for h in lines for c, v in h.items() if v != ""))
+            empty = any(_kind(v) == "formula" and h.get(c) in (None, "") for h in lines for c, v in head[-1].items())
+            own = ", replace_formula: true" if any(_kind(v) == "formula" for h in lines for v in h.values()) else ""
+            said.append(f"{ws.title}: {f'row {at - 1} is' if one else f'rows {r1 + 1} to {at - 1} are'} not in the table {tab.displayName}, which ends at row {r1}: a "
+                        f"formula over {tab.displayName} leaves {'it' if one else 'them'} out{' and the formulas of its columns are missing there' if empty else ''}. If {'it belongs' if one else 'they belong'} "
+                        f"in the table: clear_cell{{range: \"{_letter(c0)}{r1 + 1}:{last}{at - 1}\"{own}}}, then add_row with the same values")
+    return said
+
+
+def _kind(v) -> str:
+    return "formula" if R._is_formula(getattr(v, "text", v)) else "word" if isinstance(v, (str, bool)) else "figure"
 
 
 def table_end(tab) -> int:
