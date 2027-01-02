@@ -82,3 +82,10 @@ def test_a_second_table_with_years_of_its_own_is_left_alone(first, tmp_path):
     except ValueError:
         got = {"changes": [], "ask": [], "fill": []}                            # read as no table of years: nothing is touched
     assert not got["changes"] and not got["ask"] and {x["cell"] for x in got["fill"]} <= {"P&L!B4", "P&L!B5"}, got
+
+
+@pytest.mark.parametrize("heads", [("FY2025", "FY2024", "FY2023"), ("Cairo", "Giza", "Alexandria"), ("Low", "Base", "High"), (2025, 2024, 2023)])
+@pytest.mark.parametrize("gap", [False, True])
+def test_a_count_after_an_empty_row_or_under_cases_is_a_line(heads, gap, tmp_path):
+    rows = [["Revenue", 900, 800, 700], []] if gap else []
+    assert list(_heads(_wb(tmp_path / "a.xlsx", heads, [*rows, ["Employees", 2012, 2011, 2010], ["Selling expenses", 90, 80, 70]]))) == [3]
