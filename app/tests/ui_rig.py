@@ -94,6 +94,18 @@ class Rig:
         pg.wait_for_timeout(400)                                   # its checkpoint event follows
         return cid
 
+    def running(self, pg, cid: str) -> None:
+        """Until the turn's own command runs. The page says "working" before the server has begun the turn, and a record of the
+        chat written in between counts as the turn's before."""
+        pg.wait_for_selector("#working")
+        for _ in range(200):
+            kinds = pg.evaluate("async id => (await api(`/api/agent/${id}?since=0`)).events.map(e => e.type)", cid)
+            turn = kinds[len(kinds) - kinds[::-1].index("user"):] if "user" in kinds else []
+            if "tool_start" in turn:
+                return
+            pg.wait_for_timeout(100)
+        pytest.fail(f"the command of the turn did not start: {kinds[-10:]}")
+
     @staticmethod
     def tools(steps: list, say: str = "Please do this.") -> str:
         return f"{say} TOOLS:{json.dumps(steps)}"

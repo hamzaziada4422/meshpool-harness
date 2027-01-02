@@ -21,7 +21,7 @@ CONV = "() => document.querySelector('#conv').scrollTop"
 def _work(rig, pg, seconds=25):
     rig.new(pg)
     cid = rig.send(pg, rig.tools([rig.sh(f"sleep {seconds}")], "Memo, slide and model."))
-    pg.wait_for_selector("#working")
+    rig.running(pg, cid)
     write_job(rig.mh, cid, files=FILES, decisions=[decision("d1", "Lend the $40m?")])
     try:
         pg.wait_for_selector(".sheet")
@@ -397,8 +397,7 @@ def _figures(rig, pg):
     cid = rig.say(pg, "markdown demo")
     n = pg.locator(".turnfoot").count()
     rig.send(pg, rig.tools([rig.sh("sleep 3")], "What if the revenue is higher?"))
-    pg.wait_for_selector("#working")
-    pg.wait_for_timeout(600)
+    rig.running(pg, cid)
     moved = [{"id": f"Sales!B{i}", "name": f"Figure {i}", "case": "Base", "old": "1.0", "new": "2.0", "files": ["Memo.docx"]} for i in range(4, 12)]
     write_book(rig.mh, cid, figures=[figure("Sales!B4", "Revenue", 4.2, "$M", format="0.0")], change={"inputs": [{"id": "Sales!B4", "name": "Revenue", "old": "$4.0M", "new": "$4.2M"}], "moved": moved, "words": []})
     pg.wait_for_function("n => document.querySelectorAll('.turnfoot').length > n", arg=n, timeout=60000)

@@ -18,8 +18,7 @@ WORDS = [{"file": "Memo.docx", "place": "Page 1", "old": "Lend, with conditions.
 def _what_if(rig, pg, **change) -> str:
     n = pg.locator(".turnfoot").count()
     cid = rig.send(pg, rig.tools([rig.sh("sleep 3")], "What if the rate is 9%?"))
-    pg.wait_for_selector("#working")
-    pg.wait_for_timeout(800)
+    rig.running(pg, cid)
     write_book(rig.mh, cid, figures=FIGS, change={"inputs": INPUTS, "moved": MOVED, "words": WORDS, **change})
     pg.wait_for_function("n => document.querySelectorAll('.turnfoot').length > n", arg=n, timeout=60000)
     pg.wait_for_function(IDLE)
