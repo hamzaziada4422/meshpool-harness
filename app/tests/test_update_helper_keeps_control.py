@@ -648,7 +648,10 @@ def test_a_version_that_was_put_back_is_known_again_by_its_files(monkeypatch, tm
         assert AU._ST["state"] == "ready"
     assert AU.begin_apply()["ok"] and len(launched) == 1
     _put_back()
-    if between != "replaced while it came":
+    if between == "replaced while it came":
+        AU.tick()
+        assert AU._ST["state"] == "failed"                              # the same files are still published, so they wait too
+    else:
         now[0] += AU.BACKOFF_MAX + 1
         with monkeypatch.context() as m:
             if between == "a day without a network":
@@ -659,7 +662,7 @@ def test_a_version_that_was_put_back_is_known_again_by_its_files(monkeypatch, tm
                 m.setattr(AU, "settings", lambda: {"auto_download": False, "install_on_quit": True})
             AU.tick()
         assert AU._ST["state"] in ("failed", "available")
-        now[0] += AU.BACKOFF_MAX + 1
+    now[0] += AU.BACKOFF_MAX + 1
     AU.tick()
     assert AU._ST["state"] == "ready"
     _started_again()
