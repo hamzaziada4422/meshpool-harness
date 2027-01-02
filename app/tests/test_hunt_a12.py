@@ -1,6 +1,7 @@
 """The standing hunt, round 12, fixer A: dashes in files, a PDF made again, names with a curly apostrophe, @ and the lines of a long output."""
 import os
 import re
+import time
 
 import pytest
 
@@ -107,17 +108,26 @@ def test_the_lines_a_running_command_printed_between_two_looks_are_all_counted(w
 
 
 # ---- Ctrl+C in a running command -------------------------------------------------------------------------------------------------------
+def _ready(ws, n):
+    """Until the program itself says so: a shell that still reads its start files, or a Python that starts, loses the signal."""
+    end = time.time() + 30
+    while "ready" not in ws._xs()[n]["bufs"]["out"].text():
+        assert time.time() < end, "it did not start"
+        time.sleep(0.02)
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
 @pytest.mark.parametrize("tty", [True, False])
 @pytest.mark.parametrize("cmd", [
-    "python3 -u -c \"import time\nwhile 1: time.sleep(.2)\"",
-    "sleep 300 & sleep 301",                                                                # a child in the background doesn't hear it
-    "python3 -u -c \"import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN)\nwhile 1: time.sleep(.2)\""])
+    "python3 -u -c \"import time; print('ready')\nwhile 1: time.sleep(.2)\"",
+    "sleep 300 & echo ready; sleep 301",                                                                # a child in the background doesn't hear it
+    "python3 -u -c \"import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); print('ready')\nwhile 1: time.sleep(.2)\""])
 def test_ctrl_c_ends_the_command_and_nothing_else(ws, monkeypatch, tty, cmd):
     from meshpool_harness import proctree
     monkeypatch.setattr(type(ws)._interrupt, "__defaults__", (1.0,))
     ws.exec_command("sleep 300", yield_time_ms=250, tty=True)
     ws.exec_command(cmd, yield_time_ms=250, tty=tty)
+    _ready(ws, 2)
     first, second = ws._xs()[1]["p"], ws._xs()[2]["p"]
     out = ws.write_stdin(2, "\x03")
     assert "Process exited with code" in out and "running with session ID" not in out
@@ -126,8 +136,24 @@ def test_ctrl_c_ends_the_command_and_nothing_else(ws, monkeypatch, tty, cmd):
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
 def test_ctrl_c_lets_a_server_close_and_shows_what_it_said(ws):
-    ws.exec_command("python3 -u -c \"import time\ntry:\n  while 1: time.sleep(.2)\nexcept KeyboardInterrupt: time.sleep(1); print('saved and closed')\"", yield_time_ms=250)
+    ws.exec_command("python3 -u -c \"import time\ntry:\n  print('ready')\n  while 1: time.sleep(.2)\nexcept KeyboardInterrupt: time.sleep(1); print('saved and closed')\"", yield_time_ms=250)
+    _ready(ws, 1)
     assert "saved and closed" in ws.write_stdin(1, "\x03")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_ctrl_c_is_answered_when_all_of_it_has_ended(ws, monkeypatch):
+    import threading
+
+    from meshpool_harness import proctree
+    from meshpool_harness.core import tools as T
+    monkeypatch.setattr(type(ws)._interrupt, "__defaults__", (0.3,))
+    ws.exec_command("sleep 300 & echo ready; sleep 301", yield_time_ms=250)
+    _ready(ws, 1)
+    p, end_it = ws._xs()[1]["p"], T._kill_tree
+    monkeypatch.setattr(T, "_kill_tree", lambda p: threading.Timer(0.5, end_it, [p]).start())      # the system takes its time over it
+    assert "Process exited with code" in ws.write_stdin(1, "\x03")
+    assert not proctree.group_members(p.pid)
 
 
 def test_other_text_is_typed_as_it_is(ws):

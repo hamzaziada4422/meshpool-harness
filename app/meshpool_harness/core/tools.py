@@ -3155,6 +3155,9 @@ class Workspace:
         if runs():
             _kill_tree(p)
             th.join(5)
+            end = time.time() + 5                                      # the kill is sent, not done: the child still holds its port
+            while runs() and time.time() < end:
+                time.sleep(0.02)
 
     def _hang_line(self, sess: dict) -> str:
         """MH_HANG_NOTE: one line, once per session, when a running session has printed nothing for a long while and
