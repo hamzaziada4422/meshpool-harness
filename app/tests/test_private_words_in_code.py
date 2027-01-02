@@ -25,7 +25,7 @@ def _words():
 
 CODE = ["x = row[EMAIL-1]", "x = row[Email-1]", "a = d2[SSN-1]", "b = rows_[EMAIL-1]", "b = rows__[EMAIL-1]", "c = rows()[EMAIL-1]",
         "d = rows[0][EMAIL-1]", "d = [EMAIL]" + "[EMAIL-1]" * 20, "e = rows[EMAIL-1][SSN-1]", "f = {}\ng = f.get(k)[SSN-1] + 1", 'x = {0: "ok"}[EMAIL-1]',
-        r"C:\reports\Cafe[EMAIL-1].txt", r"D:\bad[SSN-1]", "x" + "_" * 70 + "[EMAIL-1]"]
+        r"C:\reports\Cafe[EMAIL-1].txt", r"D:\bad[SSN-1]", r"D:\db[EMAIL-1]", "x" + "_" * 70 + "[EMAIL-1]"]
 TEXT = ["[email-1]", "Write to [email-1].", "mailto:[email-1]", "<[email-1]>", "'[email-1]'", "To:\n[email-1]", "a=[email-1],[ssn-1]",
         "\u0625\u0644\u0649[email-1]", "alex\u674e[email-1]", r'print("To:\n[email-1]")', r'print("a\t[ssn-1]")',
         r"echo -e '\033[1m[email-1]\033[0m'", "\x1b[1m[email-1]", "?to%3A[email-1]", "[email-1][ssn-1]", "{name}[email-1]",
@@ -33,7 +33,7 @@ TEXT = ["[email-1]", "Write to [email-1].", "mailto:[email-1]", "<[email-1]>", "
         r'print("To:\012[EMAIL-1]")', r'print("To:\U0000000A[EMAIL-1]")', r'print("To:\N{LINE FEED}[EMAIL-1]")', r'"To:\u{a}[EMAIL-1]"',
         r'"To:\x{0a}[EMAIL-1]"', r'content: "To:\00000a[EMAIL-1]"', r'"To:\cJ[EMAIL-1]"', r'print("\x1b[38:2::255:0:0m[EMAIL-1]\x1b[0m")', "\x1b[4:3m[EMAIL-1]",
         "\x1b[" + "1;" * 40 + "31m[EMAIL-1]", r'content: "To:\a[EMAIL-1]"',
-        r'content: "\A0[EMAIL-1]";', r'content: "\c3\A9[EMAIL-1]";', "[email-1]" + "[ssn-1]" * 20]
+        r'content: "\A0[EMAIL-1]";', r'content: "\AE[EMAIL-1]";', r"content: '\ab[EMAIL-1]'", r'content: "\c3\A9[EMAIL-1]";', "[email-1]" + "[ssn-1]" * 20]
 
 
 @pytest.mark.parametrize("code", CODE)
@@ -93,8 +93,17 @@ def test_brackets_a_text_itself_has_behind_an_address_stay_brackets():
     """With the address hidden, the brackets no longer stood behind a letter, and another person's address took their place."""
     w = _words()
     w.hide("and ben@corp.test")
-    for text in (f"reports/{MAIL}_[EMAIL-2].txt", f"reports/{MAIL}2[Email-2].txt"):
-        assert w.show(w.hide(text)) == text
+    for text in (f"reports/{MAIL}_[EMAIL-2].txt", f"reports/{MAIL}2[Email-2].txt", f"reports/{SSN}_[EMAIL-2].txt", f"{MAIL}__[EMAIL-2FA]"):
+        sent = w.hide(text)
+        assert w.show(sent) == text and MAIL not in sent and SSN not in sent
+        assert json.loads(w.show_arguments(json.dumps({"path": sent}))) == {"path": text}
+
+
+def test_an_address_of_one_digit_does_not_cut_a_number_in_two():
+    w = PW.PrivateWords()
+    w.hide("9@corp.test")
+    assert w.hide(SSN + "@corp.test2") == "[ssn-1]@corp.test2"
+    assert w.hide("19@corp.test2") == "1[email-1]2"
 
 
 def test_part_of_another_address_is_not_taken_for_the_known_one():

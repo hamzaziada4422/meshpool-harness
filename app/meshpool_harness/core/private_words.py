@@ -31,14 +31,14 @@ _FILE_OR_DOMAIN = frozenset(("zip", "md", "pub", "mov"))         # "ana@acme.md"
 _SPELLED_MARK = re.compile(r"(?<!\\)((?:\\\\)*)(?:\\u005b((?:email|ssn)-\d{1,6})(?:\\u005d|\])|\[((?:email|ssn)-\d{1,6})\\u005d)", re.I)
 # A value the chat knows, with something written against it that redact.py's rules take for a part of it: "[email-1]2" shown and sent again.
 _RUNS_ON = re.compile(r"(?<![\w.+-])([\w.+-]+)@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?![A-Za-z])(?=\w)")
-# ... but "ana@acme.co2.csv" is another name, and no value with something against it. In "ana@acme.co_[EMAIL-2].txt" the brackets are the text's own
-_LONGER = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z][\w.+-]*(?!@|[\w.+-])|_+\[(?!email|ssn)(?i:email|ssn)-\d")
+_LONGER = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z][\w.+-]*(?!@|[\w.+-])")        # ... but "ana@acme.co2.csv" is another name, and no value with something against it
 _ANY_SSN = re.compile(r"\d{3}-\d{2}-\d{4}")
 _LONGEST = len("[email-999999]")
 # row[EMAIL-1], f()[EMAIL-1] and rows[0][EMAIL-1] are code; [email-1], spelled as we write it, always stands for the value.
 # What only looks like code: the end of "\\n", "\\x0a", "%3A" or a colour code ("\\Cafe" is a folder)
-_CODE = re.compile(r"(?:[A-Za-z0-9]_*|[)\]}])\Z")           # not "_[email-1]_": that is text in italics
-_NO_CODE = re.compile(r"(?:\\(?:c?[A-Za-z]|[xuU][0-9a-fA-F]{1,8}|(?=[a-fA-F]*\d)[0-9a-fA-F]{1,8}|[xu]\{[0-9a-fA-F]+\}|N\{[^{}]*\})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;:]*[A-Za-z])\Z")
+# Behind a value and "_" too: "sara@corp.test_[EMAIL-2].txt" goes out as "[email-1]_[EMAIL-2].txt", and these brackets are the text's own
+_CODE = re.compile(r"(?:[A-Za-z0-9]_*|[)\]}]|\[(?:email|ssn)-\d{1,6}\]_+)\Z")           # not "_[email-1]_": that is text in italics
+_NO_CODE = re.compile(r"(?:(?<=[\"'])\\[a-fA-F]{2,8}|\\(?:c?[A-Za-z]|[xuU][0-9a-fA-F]{1,8}|(?=[a-fA-F]*\d)[0-9a-fA-F]{1,8}|[xu]\{[0-9a-fA-F]+\}|N\{[^{}]*\})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;:]*[A-Za-z])\Z")
 _IN_JSON = re.compile(r'\\.|(")', re.S)
 _NEAR = 120                                              # characters in front of a placeholder that are looked at
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
@@ -167,7 +167,7 @@ class PrivateWords:
                 return whole
             for i in range(max(0, name - 64), name):
                 mark = self._mark.get(("email", whole[i:]))
-                if mark:
+                if mark and not any(n.start() < i < n.end() for n in _ANY_SSN.finditer(whole)):        # "9@corp.test" is no part of "123-45-6789@corp.test2"
                     return whole[:i] + mark
             return whole
         if self.level == "all":
