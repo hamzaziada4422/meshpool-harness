@@ -2,6 +2,17 @@ meshpool change log
 What changed for people who use the app, newest first. In short: the exceptions stand in the full notes, named at the end.
 
 Next release (not out yet)
+- When the disk runs full while a recording is prepared, the text says where it ends and is not taken for the whole. The next try reads the rest. A part that came back without words is named, and after a change of the model a recording is read again.
+
+0.0.58
+- Settings shows the amount spent and the amount left again, read from the service's new usage pages. Sending messages and the costs counted on your computer already worked.
+- Plan and billing shows what is left to spend and which limit is used up. Usage shows what was billed on each of the newest seven days with a cost, and recordings turned into text are listed there and keep to your spending limit. A reached limit stops the chat at once and says which limit it is and what helps.
+- Sign-in no longer refuses a good key because one model is not available, and a refused sign-in names the reason.
+- With a model that has a large window, the agent reads up to 16,000 characters of a result at once instead of 8,000. A file read with a part missing in the middle is no longer taken for a whole one.
+- A date given as a limit for a deck is asked about instead of being worked out as a sum. On Windows, formulas in a workbook without stored results are worked out.
+- The details of an error are cleaned up the same way, whether they come from a chat, another agent or the picture service.
+- A version that did not start and was put back is no longer installed again when you quit; it waits for Restart to update.
+- The text of a recording that breaks off says so and is not kept as a finished one.
 - Decks look better: pages use their room, and there are new page parts for comparing options and for dates. Figures and advice in a deck can still be wrong, so read it before you send it.
 - When meshpool opens a whole PowerPoint deck to look at it, it gets small pictures of up to 32 slides, not only the first few.
 - On Windows the app could end while a deck was being built. The reading behind it, which could also have damaged a page, is now kept apart from the deck.
@@ -11,7 +22,6 @@ Next release (not out yet)
 - An install or an update on a Mac keeps the app that works until the new one has started. If the new one does not start, the old one is put back and the app says so. The installer was tried on two real Macs. An update from inside the app was so far tested with stand-ins for the Mac programs, not yet on a real Mac. An update put in while you quit is started once in its place, without a window and with an empty data folder. If that start fails, the old app is put back. One that fails only with your own data is not noticed then; the old app stays beside it, with ".previous" at the end of its name.
 - Earlier messages stay on the screen after Try again, Edit, Undo and Rewind. In rare cases they went out of sight, though they were still saved.
 - A long recording is sent in parts. When one part fails, the next try sends only that part, not the whole recording again. The parts that were read are kept on your computer until the text is whole, or for 30 days.
-- When the disk runs full while a recording is prepared, the text says where it ends and is not taken for the whole. The next try reads the rest. A part that came back without words is named, and after a change of the model a recording is read again.
 - Shorter waits: Undo needs about half the time to look at the folder around a command, and with some models of the meshpool service the summary of a long chat comes much sooner.
 - New installs start in Skip permissions: agents work without stopping you, and still ask before real destruction and before something private leaves the computer. The checks do not catch every case. If you have a saved mode, it stays.
 - On Windows an update that could not replace a file which was in use could take away a part of the app that worked, when an earlier update had been cut off. Now the version that was there is put back. If that is not possible, the installer says so when you run it yourself.
@@ -30,7 +40,7 @@ Next release (not out yet)
 - Slide titles no longer break inside an amount.
 
 Being worked on, not in the app yet
-- Longer results read in one go, and a switch for less thinking on routine steps, which is off unless you turn it on.
+- A switch for less thinking on routine steps, which is off unless you turn it on. It was not measured with a live model yet.
 - Slides of one deck made side by side, for the new way decks are written. Designed, not built.
 
 The full notes with the known issues: packaging/release-notes.md for the newest release, docs/RELEASE_HISTORY.md for the ones before it.
