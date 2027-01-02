@@ -146,6 +146,8 @@ class Editor:
         self.closed: dict = {}                             # a table: the last row this edit added among those that close it
         self.group: dict = {}                              # a table: the last line of a group of its own whose total is still to come
         self.coming: list = []                             # the steps after the one that runs
+        self.was: dict = {}                                # the element of a paragraph replace_text changed: (the paragraph, what it said before this call)
+        self.entire: list = []                             # those of them whose whole text it replaced
 
     def run(self, operations: list, gone: dict | None = None) -> None:
         """gone: {a place in `operations`: the steps that were turned away right before it}"""
@@ -191,6 +193,7 @@ class Editor:
                 if op in ("add_row", "delete_rows"):
                     off.add(table(o))
                 self.errors.append(f"{op}: {e}" if not str(e).startswith((op, "text not found", "comment anchor")) else str(e))
+        self._turn(list(self.was), self.entire, names=True)
 
     # ---- finding -----------------------------------------------------------------------------------------------
     @staticmethod
@@ -416,6 +419,32 @@ class Editor:
                     self.DS.rtl_table(t)
             elif RTL.is_rtl(WT.text_of(el)):
                 self.DS.rtl_paragraph(Paragraph(el, self.doc._body))
+            elif len(WT.text_of(el).split()) > 3 and RTL._STRONG_L.search(WT.text_of(el)):
+                self.DS.ltr_paragraph(Paragraph(el, self.doc._body))      # an English sentence after an Arabic one; a name goes with it
+
+    def _turn(self, els: list, whole: list = (), names: bool = False) -> None:
+        """A paragraph replace_text put from English into Arabic reads from the right, as insert_after writes it, and one put into
+        English from the left. whole: those whose whole text was replaced; in the others no letter of the old script may be left.
+        A name alone goes with the rest of the document, which is known only after the last step (names)."""
+        from meshpool_harness import rtl as RTL
+
+        def side(t: str):                                  # from the right, from the left, or only figures
+            return True if RTL.is_rtl(t) else False if any(c.isalpha() for c in t) else None
+        rest = None
+        for el in els if self.DS else ():
+            p, was = self.was[el]
+            text = WT.text_of(el).strip()
+            right = side(text)
+            if right is None or right == side(was) or el not in whole and (RTL._STRONG_L.search(text) if right else RTL.has_rtl(text)):
+                continue
+            if len(text.split()) <= 3 and all(c.isalpha() or c in " -'&" for c in text):
+                if not names:
+                    continue
+                if rest is None:
+                    rest = side(" ".join(WT.text_of(q._p) for q in self.paragraphs() if q._p not in self.was or len(WT.text_of(q._p).split()) > 3))
+                if rest is not None and rest != right:
+                    continue
+            (self.DS.rtl_paragraph if right else self.DS.ltr_paragraph)(p)
 
     # ---- the steps: text ---------------------------------------------------------------------------------------
     def _marks(self, ps: list) -> list[str]:
@@ -470,6 +499,11 @@ class Editor:
                     kept += has
                 else:
                     self._remove(p._p)                     # no empty bullet or line where the text was
+        for p, t in zip(ps, texts):
+            if WT.text_of(p._p) != t:
+                self.was.setdefault(p._p, (p, t))
+                self.entire += [p._p] if any(p is x for x in whole) else []
+                self._turn([p._p], self.entire)
         near = WT.Finder(WT.even(find)[0], [WT.even(t)[0] for t in texts]) if hunt.way == "exact" else None
         more = sum(len(near.all(WT.even(t)[0])) for t in texts) - sum(len(hunt.all(t)) for t in texts) if near else 0
         return (f"replace_text {find[:30]!r}: {n} place(s)" + self._stays + left_alone(cut) + (f" (what stood beside the text was kept: {_count(kept)})" if kept else "") +
