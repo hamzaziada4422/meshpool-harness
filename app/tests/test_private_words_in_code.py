@@ -33,7 +33,7 @@ TEXT = ["[email-1]", "Write to [email-1].", "mailto:[email-1]", "<[email-1]>", "
         r'print("To:\012[EMAIL-1]")', r'print("To:\U0000000A[EMAIL-1]")', r'print("To:\N{LINE FEED}[EMAIL-1]")', r'"To:\u{a}[EMAIL-1]"',
         r'"To:\x{0a}[EMAIL-1]"', r'content: "To:\00000a[EMAIL-1]"', r'"To:\cJ[EMAIL-1]"', r'print("\x1b[38:2::255:0:0m[EMAIL-1]\x1b[0m")', "\x1b[4:3m[EMAIL-1]",
         "\x1b[" + "1;" * 40 + "31m[EMAIL-1]", r'content: "To:\a[EMAIL-1]"',
-        r'content: "\A0[EMAIL-1]";', r'content: "\AE[EMAIL-1]";', r"content: '\ab[EMAIL-1]'", r'content: "\c3\A9[EMAIL-1]";', "[email-1]" + "[ssn-1]" * 20]
+        r'content: "\A0[EMAIL-1]";', r'content: "\AE[EMAIL-1]";', r'content: "prefix \AE[EMAIL-1]"', "Recipients: [email-9]_[EMAIL-1]", r"content: '\ab[EMAIL-1]'", r'content: "\c3\A9[EMAIL-1]";', "[email-1]" + "[ssn-1]" * 20]
 
 
 @pytest.mark.parametrize("code", CODE)
@@ -93,7 +93,8 @@ def test_brackets_a_text_itself_has_behind_an_address_stay_brackets():
     """With the address hidden, the brackets no longer stood behind a letter, and another person's address took their place."""
     w = _words()
     w.hide("and ben@corp.test")
-    for text in (f"reports/{MAIL}_[EMAIL-2].txt", f"reports/{MAIL}2[Email-2].txt", f"reports/{SSN}_[EMAIL-2].txt", f"{MAIL}__[EMAIL-2FA]"):
+    for text in (f"reports/{MAIL}_[EMAIL-2].txt", f"reports/{MAIL}2[Email-2].txt", f"reports/{SSN}_[EMAIL-2].txt", f"{MAIL}__[EMAIL-2FA]",
+                 *(f"reports/{v}{'_' * n}[EMAIL-2].txt" for v in (SSN, MAIL) for n in (0, 105, 106, 113, 114, 119, 120, 121, 5000))):
         sent = w.hide(text)
         assert w.show(sent) == text and MAIL not in sent and SSN not in sent
         assert json.loads(w.show_arguments(json.dumps({"path": sent}))) == {"path": text}

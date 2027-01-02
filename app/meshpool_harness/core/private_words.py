@@ -33,12 +33,12 @@ _SPELLED_MARK = re.compile(r"(?<!\\)((?:\\\\)*)(?:\\u005b((?:email|ssn)-\d{1,6})
 _RUNS_ON = re.compile(r"(?<![\w.+-])([\w.+-]+)@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?![A-Za-z])(?=\w)")
 _LONGER = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z][\w.+-]*(?!@|[\w.+-])")        # ... but "ana@acme.co2.csv" is another name, and no value with something against it
 _ANY_SSN = re.compile(r"\d{3}-\d{2}-\d{4}")
+_VALUE_ENDS = re.compile(r"(?:@[\w.-]+|\d{3}-\d{2}-\d{4})\Z")
 _LONGEST = len("[email-999999]")
 # row[EMAIL-1], f()[EMAIL-1] and rows[0][EMAIL-1] are code; [email-1], spelled as we write it, always stands for the value.
 # What only looks like code: the end of "\\n", "\\x0a", "%3A" or a colour code ("\\Cafe" is a folder)
-# Behind a value and "_" too: "sara@corp.test_[EMAIL-2].txt" goes out as "[email-1]_[EMAIL-2].txt", and these brackets are the text's own
-_CODE = re.compile(r"(?:[A-Za-z0-9]_*|[)\]}]|\[(?:email|ssn)-\d{1,6}\]_+)\Z")           # not "_[email-1]_": that is text in italics
-_NO_CODE = re.compile(r"(?:(?<=[\"'])\\[a-fA-F]{2,8}|\\(?:c?[A-Za-z]|[xuU][0-9a-fA-F]{1,8}|(?=[a-fA-F]*\d)[0-9a-fA-F]{1,8}|[xu]\{[0-9a-fA-F]+\}|N\{[^{}]*\})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;:]*[A-Za-z])\Z")
+_CODE = re.compile(r"(?:[A-Za-z0-9]_*|[)\]}])\Z")           # not "_[email-1]_": that is text in italics
+_NO_CODE = re.compile(r"(?:(?<=[\"'\s])\\[a-fA-F]{2,8}|\\(?:c?[A-Za-z]|[xuU][0-9a-fA-F]{1,8}|(?=[a-fA-F]*\d)[0-9a-fA-F]{1,8}|[xu]\{[0-9a-fA-F]+\}|N\{[^{}]*\})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;:]*[A-Za-z])\Z")
 _IN_JSON = re.compile(r'\\.|(")', re.S)
 _NEAR = 120                                              # characters in front of a placeholder that are looked at
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
@@ -148,7 +148,13 @@ class PrivateWords:
             return text
 
         def one(m):
-            if m.group(0).lower() not in self._value or self._is_code(text, m):
+            if m.group(0).lower() not in self._value:
+                return m.group(0)
+            at = m.start()
+            while text[at - 1:at] == "_":
+                at -= 1
+            # "sara@corp.test_[EMAIL-2].txt" looks like code only until the address in front is a placeholder
+            if self._is_code(text, m) and not _VALUE_ENDS.search(text[max(0, at - 320):at]):
                 return m.group(0)
             return self._assign(m.group(1).lower(), m.group(0))
         return _MARK.sub(one, text)
