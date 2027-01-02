@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 NSI = (Path(__file__).resolve().parents[2] / "packaging" / "nsis" / "installer.nsi").read_text(encoding="utf-8")
+NSI_UN = (Path(__file__).resolve().parents[2] / "packaging" / "nsis" / "uninstaller.nsi").read_text(encoding="utf-8")
 
 
 def _block(start: str, end: str) -> str:
@@ -32,7 +33,7 @@ def test_every_folder_swap_goes_through_the_retrying_rename():
     assert '${If} $R9 != "1"' in swap.splitlines()[1]          # after one failure the rest are not tried
 
 
-FOLDERS = ("app", "runtime", "git", "node", "harness-docs", "bin", "uv")
+FOLDERS = ("app", "runtime", "git", "node", "harness-docs", "bin", "uv", "Meshpool.exe")
 
 
 def test_only_what_this_update_moved_aside_is_put_back():
@@ -50,11 +51,11 @@ def test_only_what_this_update_moved_aside_is_put_back():
     marked = section.index('FileOpen $0 "$INSTDIR.new\\moving" w\n  ${If} ${Errors}\n    Goto nothing_moved\n')
     assert section.index("unpacked:") < marked < first_swap
     gone = section.index('  Call MpRename\n  RMDir /r "$INSTDIR.new"\n  IfFileExists "$INSTDIR.new\\moving" swap_done\n')
-    assert section.index("MP_SWAP uv\n") < gone < section.index("MP_DROP_OLD app\n")     # each .old stays as long as the mark
+    assert section.index("MP_SWAP Meshpool.exe\n") < section.index('StrCmp $R9 "1" swap_failed') < gone < section.index("MP_DROP_OLD app\n")     # each .old stays as long as the mark
     assert '${ElseIf} ${FileExists} "$INSTDIR.new\\moving"\n' in _block("!macro MP_ROLLBACK N", "!macroend")
     assert "RMDir" not in _block("!macro MP_SWAP N", "!macroend")
     clear = _block("!macro MP_CLEAR_OLD N", "!macroend")       # a <name>.old beside no <name> is the only copy: it stays
-    assert clear.index('${If} ${FileExists} "$INSTDIR\\${N}\\*.*"') < clear.index("RMDir /r")
+    assert clear.index('${If} ${FileExists} "$INSTDIR\\${N}"') < clear.index("RMDir /r")
 
 
 def test_the_way_back_never_deletes_the_folder_and_says_when_it_failed():
@@ -69,17 +70,18 @@ def test_the_way_back_never_deletes_the_folder_and_says_when_it_failed():
     assert failed.index("could not be put back") < failed.index('RMDir /r "$INSTDIR.new"')     # the next try needs it
 
 
-def test_the_launcher_is_moved_like_the_folders_and_comes_back_when_an_install_fails():
-    """It was deleted first and the new one renamed without a look: a scanner that held the new one left no Meshpool.exe."""
-    section, back = _block('Section "meshpool" SecMain', "SectionEnd"), _block("!macro MP_LAUNCHER_BACK", "!macroend")
-    assert 'Delete "$INSTDIR\\Meshpool.exe"' not in section and not re.search(r'^\s*Rename "[^"]*Meshpool\.exe"', section, re.M)
-    aside, new = section.index('StrCpy $1 "$INSTDIR.new\\launcher.old"'), section.index('StrCpy $0 "$INSTDIR.new\\Meshpool.exe"')
-    assert section.index("MP_SWAP uv\n") < aside < new < section.index('StrCpy $0 "$INSTDIR.new\\moving"')
-    assert section[aside:].count("    Call MpRename\n    IfErrors swap_failed\n") == 1
-    assert section[new:].count("\n  Call MpRename\n  IfErrors swap_failed\n") == 1
-    assert section.count("!insertmacro MP_LAUNCHER_BACK\n") == 2 and 'StrCpy $R8 "1"' in back
-    for start in (section.index("!insertmacro MP_LAUNCHER_BACK"), section.rindex("!insertmacro MP_LAUNCHER_BACK")):
-        assert section[:start].rstrip().endswith("!insertmacro MP_ROLLBACK uv")
+def test_the_launcher_goes_through_the_same_steps_as_the_folders():
+    """It was deleted first and the new one renamed without a look: a scanner that held the new one left no Meshpool.exe.
+    It is a file, so what is meant for both may not ask for what is inside a folder."""
+    section = _block('Section "meshpool" SecMain', "SectionEnd")
+    assert not re.findall(r'^\s*(?:Rename|Delete|StrCpy \$[01]) .*[\\]Meshpool\.exe"', section, re.M)
+    for name in ("MP_CLEAR_OLD", "MP_SWAP", "MP_ROLLBACK"):
+        assert "*.*" not in _block(f"!macro {name} N", "!macroend")
+        assert section.index(f"!insertmacro {name} uv\n") < section.index(f"!insertmacro {name} Meshpool.exe\n")
+    for name in ("MP_CLEAR_OLD", "MP_DROP_OLD"):
+        assert 'Delete "$INSTDIR\\${N}.old"' in _block(f"!macro {name} N", "!macroend")
+    for text in (NSI, NSI_UN):
+        assert text.count('Delete "$INSTDIR\\Meshpool.exe.old"') == 1
 
 
 def test_an_install_that_failed_says_whether_there_is_a_version():

@@ -63,12 +63,14 @@ Function MpRename
     Pop $2
 FunctionEnd
 
+; Each name is a folder or, for the launcher, a file: FileExists finds both, and each is removed in its own way.
 ; <name>.old can also be left over from an update that was cut off while it cleaned up. It is removed before anything is
 ; moved. Where the folder itself is missing, <name>.old is the only copy there is: it stays, and is put back when a swap fails.
 !macro MP_CLEAR_OLD N
-  ${If} ${FileExists} "$INSTDIR\${N}\*.*"
+  ${If} ${FileExists} "$INSTDIR\${N}"
     RMDir /r "$INSTDIR\${N}.old"
-    ${If} ${FileExists} "$INSTDIR\${N}.old\*.*"
+    Delete "$INSTDIR\${N}.old"
+    ${If} ${FileExists} "$INSTDIR\${N}.old"
       StrCpy $R9 "1"
     ${EndIf}
   ${EndIf}
@@ -76,7 +78,7 @@ FunctionEnd
 ; once one swap failed, the rest are not tried (each would wait out its retries); swap_failed puts back what moved
 !macro MP_SWAP N
   ${If} $R9 != "1"
-    ${If} ${FileExists} "$INSTDIR\${N}\*.*"
+    ${If} ${FileExists} "$INSTDIR\${N}"
       StrCpy $0 "$INSTDIR\${N}"
       StrCpy $1 "$INSTDIR\${N}.old"
       Call MpRename
@@ -96,23 +98,24 @@ FunctionEnd
 !macroend
 !macro MP_DROP_OLD N
   RMDir /r "$INSTDIR\${N}.old"
+  Delete "$INSTDIR\${N}.old"
 !macroend
 ; <name>.old is the version that was there when the folder is missing, or when its new one has left the staging folder after
 ; the moving began ("moving" stands there from then on; before that a folder can be missing because it is not unpacked yet).
 ; In every other case <name>.old is an older leftover.
 !macro MP_ROLLBACK N
   StrCpy $0 "0"
-  ${If} ${FileExists} "$INSTDIR\${N}.old\*.*"
-    ${IfNot} ${FileExists} "$INSTDIR\${N}\*.*"
+  ${If} ${FileExists} "$INSTDIR\${N}.old"
+    ${IfNot} ${FileExists} "$INSTDIR\${N}"
       StrCpy $0 "1"
     ${ElseIf} ${FileExists} "$INSTDIR.new\moving"
-    ${AndIfNot} ${FileExists} "$INSTDIR.new\${N}\*.*"
+    ${AndIfNot} ${FileExists} "$INSTDIR.new\${N}"
       StrCpy $0 "1"
     ${EndIf}
   ${EndIf}
   ${If} $0 == "1"
     ; moved away whole, not deleted in place: a file that is open would leave half a folder in the way
-    ${If} ${FileExists} "$INSTDIR\${N}\*.*"
+    ${If} ${FileExists} "$INSTDIR\${N}"
       StrCpy $0 "$INSTDIR\${N}"
       StrCpy $1 "$INSTDIR.new\${N}"
       Call MpRename
@@ -125,24 +128,11 @@ FunctionEnd
       ; the old one cannot be moved now: the new one takes the free place, so that there is always one. The mark and the
       ; empty place in the staging folder tell the next try to put the old one back.
       ${If} ${FileExists} "$INSTDIR.new\moving"
-      ${AndIf} ${FileExists} "$INSTDIR.new\${N}\*.*"
+      ${AndIf} ${FileExists} "$INSTDIR.new\${N}"
         StrCpy $0 "$INSTDIR.new\${N}"
         StrCpy $1 "$INSTDIR\${N}"
         Call MpRename
       ${EndIf}
-    ${EndIf}
-  ${EndIf}
-!macroend
-
-; the launcher that was moved aside, when there is none in its place
-!macro MP_LAUNCHER_BACK
-  ${If} ${FileExists} "$INSTDIR.new\launcher.old"
-  ${AndIfNot} ${FileExists} "$INSTDIR\Meshpool.exe"
-    StrCpy $0 "$INSTDIR.new\launcher.old"
-    StrCpy $1 "$INSTDIR\Meshpool.exe"
-    Call MpRename
-    ${If} ${Errors}
-      StrCpy $R8 "1"
     ${EndIf}
   ${EndIf}
 !macroend
@@ -172,7 +162,7 @@ Section "meshpool" SecMain
   !insertmacro MP_ROLLBACK harness-docs
   !insertmacro MP_ROLLBACK bin
   !insertmacro MP_ROLLBACK uv
-  !insertmacro MP_LAUNCHER_BACK
+  !insertmacro MP_ROLLBACK Meshpool.exe
   StrCmp $R8 "1" nothing_moved
   ${If} ${FileExists} "$INSTDIR\app\*.*"
   ${AndIf} ${FileExists} "$INSTDIR\Meshpool.exe"          ; it comes last: without it a first install was cut off
@@ -187,6 +177,7 @@ Section "meshpool" SecMain
   !insertmacro MP_CLEAR_OLD harness-docs
   !insertmacro MP_CLEAR_OLD bin
   !insertmacro MP_CLEAR_OLD uv
+  !insertmacro MP_CLEAR_OLD Meshpool.exe
   StrCmp $R9 "1" nothing_moved
   RMDir /r "$INSTDIR.new"
   SetOutPath "$INSTDIR.new"
@@ -224,17 +215,8 @@ Section "meshpool" SecMain
   !insertmacro MP_SWAP harness-docs
   !insertmacro MP_SWAP bin
   !insertmacro MP_SWAP uv
+  !insertmacro MP_SWAP Meshpool.exe
   StrCmp $R9 "1" swap_failed
-  ${If} ${FileExists} "$INSTDIR\Meshpool.exe"
-    StrCpy $0 "$INSTDIR\Meshpool.exe"
-    StrCpy $1 "$INSTDIR.new\launcher.old"
-    Call MpRename
-    IfErrors swap_failed
-  ${EndIf}
-  StrCpy $0 "$INSTDIR.new\Meshpool.exe"
-  StrCpy $1 "$INSTDIR\Meshpool.exe"
-  Call MpRename
-  IfErrors swap_failed
   ; older installs had the terminal command next to Meshpool.exe; it now lives in bin
   Delete "$INSTDIR\meshpool.cmd"
   Delete "$INSTDIR\Meshpool.ico"
@@ -257,6 +239,7 @@ Section "meshpool" SecMain
   !insertmacro MP_DROP_OLD harness-docs
   !insertmacro MP_DROP_OLD bin
   !insertmacro MP_DROP_OLD uv
+  !insertmacro MP_DROP_OLD Meshpool.exe
   Goto swap_done
   swap_failed:
     !insertmacro MP_ROLLBACK app
@@ -266,7 +249,7 @@ Section "meshpool" SecMain
     !insertmacro MP_ROLLBACK harness-docs
     !insertmacro MP_ROLLBACK bin
     !insertmacro MP_ROLLBACK uv
-    !insertmacro MP_LAUNCHER_BACK
+    !insertmacro MP_ROLLBACK Meshpool.exe
   nothing_moved:
     ${If} $R8 == "1"            ; the staging folder stays: the next try sees from it what has to be put back
       MessageBox MB_OK|MB_ICONSTOP "meshpool could not be updated, and a part of the previous version could not be put back: a file in $INSTDIR is in use. Restart the computer and run this installer again." /SD IDOK
@@ -349,6 +332,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\bin.old"
   RMDir /r "$INSTDIR\uv.old"
   Delete "$INSTDIR\Meshpool.exe"
+  Delete "$INSTDIR\Meshpool.exe.old"
   Delete "$INSTDIR\meshpool.cmd"
   Delete "$INSTDIR\Meshpool.ico"
   Delete "$INSTDIR\LICENSE.txt"
