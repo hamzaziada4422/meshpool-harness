@@ -21,7 +21,7 @@ from pptx import Presentation
 from pptx.util import Inches, Pt
 p = Presentation()
 p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
-for title, lines in (("Revenue grew 12.5% to EUR 4,200,000 in 2025", ["Two new regions brought EUR 310,000", "Price brought EUR 157,000"]),
+for title, lines in (("Revenue grew 12.5% to EUR 4,200,000 in 2025", ["Two new regions brought most of it", "The rest came from the new price list"]),
                      ("We value the company at a discount rate of RATE", ["The rate is the cost of capital the board approved", "The lender accepts it"])):
     s = p.slides.add_slide(p.slide_layouts[5])
     s.shapes.title.text = title
@@ -126,7 +126,7 @@ def _three(a):
 
 # ---------------------------------------------------------------- correct work gets no message at all
 @pytest.mark.parametrize("ask,script,reply", [
-    ("Make a two-slide deck on our revenue and valuation", DECK, "The deck is in deck.pptx: two slides."),
+    ("Make a two-slide deck on our revenue and valuation. Revenue grew 12.5% to EUR 4,200,000 in 2025, the discount rate is 8%.", DECK, "The deck is in deck.pptx: two slides."),
     ("Make a small valuation workbook", BOOK, "The model is in model.xlsx, with the discount rate in B6."),
     ("Write a short memo on the valuation", MEMO, "The memo is in memo.docx."),
 ])

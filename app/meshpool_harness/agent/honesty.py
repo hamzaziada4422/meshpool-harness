@@ -333,7 +333,12 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: 
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
     wrote = [("what the person wrote", said[:20000])] if any(_material(n) for n in _numbers(said)) else []      # the 3 of "a 3-slide deck" is no source
-    res = blind_verify(figs, source_texts(root, ds, messages, sent) + _as_it_was(ds, before) + wrote, chat)
+    from meshpool_harness import deck_trace
+    found = [x for d in ds if d.suffix.lower() == ".pptx" for x in deck_trace.traced_figures(d)]          # the trace of the deck knows where these come from
+    sources = source_texts(root, ds, messages, sent) + _as_it_was(ds, before) + wrote
+    if sources and found:                                        # they are no source of their own: without one there is nothing to ask a model about
+        sources.append(("figures found in the sources", "\n".join(found)))
+    res = blind_verify(figs, sources, chat)
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 

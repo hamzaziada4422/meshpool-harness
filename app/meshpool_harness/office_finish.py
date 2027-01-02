@@ -515,7 +515,7 @@ def stage_of(fail: dict) -> str:
     if str(fail.get("rule", "")).startswith("logic:"):
         return "integrity"
     return _stage(fail.get("rule", ""), fail.get("message", ""),
-                  "substance" if str(fail.get("rule", "")).startswith("asked:") else "hygiene")
+                  "substance" if str(fail.get("rule", "")).startswith(("asked:", "figure:")) else "hygiene")
 
 
 def by_stage(report: dict) -> dict:
@@ -536,17 +536,29 @@ def fix_message(report: dict) -> str:
     todo = fixable(report)
     if not todo:
         return ""
-    lines = ["[meshpool] Before you finish: these points in the office files you wrote or changed in this turn are not "
-             "right yet. Fix each one in the file and save it under the same name. The most important come first. Change "
-             "nothing else. For a deck "
-             "the slides engine built in this chat, use revise_slides; "
-             "for a workbook or deck it built, call the engine again with the fix in the request."]
+    how = ("For a deck the slides engine built in this chat, use revise_slides; "
+           "for a workbook or deck it built, call the engine again with the fix in the request.")
+    lines = []
+    if any("differs" not in x for f in todo for x in f["fails"]):
+        lines.append("[meshpool] Before you finish: these points in the office files you wrote or changed in this turn are not "
+                     "right yet. Fix each one in the file and save it under the same name. The most important come first. Change "
+                     f"nothing else. {how}")
     for f in todo:
+        fails = sorted((x for x in f["fails"] if "differs" not in x), key=lambda x: STAGES.index(stage_of(x)))
+        if not fails:
+            continue
         lines.append(f"{f['file']}:")
-        fails = sorted(f["fails"], key=lambda x: STAGES.index(stage_of(x)))
         lines += [f"- {plain(x['message'], x['rule'])}" for x in fails[:PER_FILE]]
         if len(fails) > PER_FILE:
             lines.append(f"- and {len(fails) - PER_FILE} more")
+    if other := [(f["file"], x) for f in todo for x in f["fails"] if "differs" in x]:          # two values, and nobody here knows whether they are meant to be one figure: that is asked first
+        from meshpool_harness import deck_trace
+        alone = not lines
+        lines += [f"{'[meshpool] Before you finish. ' if alone else ''}{'This figure has' if len(other) == 1 else 'These figures have'} another value elsewhere:",
+                  *(f"- {name}, {x['message'][:1].lower()}{x['message'][1:]}." for name, x in other[:PER_FILE])]
+        if len(other) > PER_FILE:
+            lines.append(f"- and {len(other) - PER_FILE} more")
+        lines.append(deck_trace.lib()._same_figure(len(other), {bool(x["differs"].get("file")) for _, x in other}) + f" Save a changed file under the same name.{' ' + how if alone else ''}")
     return "\n".join(lines + [REPLY_AGAIN])
 
 
@@ -567,6 +579,11 @@ def score(f: dict) -> tuple:
         return (99, 99, 99)
     bad = [x for x in f["fails"] if ours(f, x)]        # what a repair is asked for is what it is measured by
     return (sum(stage_of(x) in ("substance", "integrity") for x in bad), len(bad), sum(x.get("n", 1) for x in bad))
+
+
+def _not_found(f: dict) -> int:
+    """Less than nought by the figures of a deck that were traced, so that a repair that loses some is a worse one. Lowest when nobody looked."""
+    return -f["figures"].get("traced", 0) if f.get("figures") else -10 ** 9
 
 
 def said(f: dict) -> list[str]:
@@ -604,7 +621,7 @@ def to_footer(report: dict) -> None:
     that does not open (the light look at an edit books nothing: "all good" stood under a broken deck)."""
     from meshpool_harness import checks as CK
     for f in report.get("files") or []:
-        left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit())]
+        left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit()) and "differs" not in x]          # the count of the figures says those
         if left:
             name = Path(f["file"]).name
             CK.failed("file_points", "points in the file", len(left), name)
@@ -643,7 +660,9 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None,
-                 told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None, read=None):
+                 told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None, read=None,
+                 said: str = "", heard=(), turn=None, stopped=None, temp: str = ""):
+        self.said, self.heard, self.turn, self.stopped, self.temp = said, heard, turn, stopped, temp     # for the trace of a deck's figures (deck_trace.look)
         self.printed = printed or {}       # the figures the app read from the pictures of this chat (photo_figures.seen)
         self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
         self.sent = sent                   # the files the person sent in this chat
@@ -661,7 +680,9 @@ class Gate:
         self.report: dict | None = None
         self.checked = False     # the free checks had their round
         self.again = True        # a page that is still broken after it goes back once more
+        self.only: set = set()   # the files of it that were asked about for figures that differ from their source, and for nothing else
         self.keep = None         # the files before the repair that is being made (one_review.Kept)
+        self.back: list = []     # the files that the last settle() put back
         self.done = False
         self.note = ""
 
@@ -683,38 +704,64 @@ class Gate:
 
     def _look(self) -> dict:
         self._mend()
-        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent, self.was,
-                      read=self._reader)
+        return self._trace(review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent, self.was,
+                                  read=self._reader))
+
+    def _trace(self, report: dict) -> dict:
+        """Every figure of the decks, looked up in the files of the chat."""
+        from meshpool_harness import deck_trace
+        deck_trace.look(report, self.root, self.since, sent=self.sent, words=self.said or self.words or _words(self.scope, self.request),
+                        heard=self.heard, scope=self.scope, was=self.was, there=self.before or (), kept=self.session_dir, turn=self.turn, stopped=self.stopped,
+                        temp=self.temp)
+        return report
 
     def hold(self, must: list, asked: str) -> None:
         """Keep the files as they are now: a repair starts, asked for in the message `asked`, by the checks for the files
         of `must`."""
         from meshpool_harness.one_review import Kept
         now = {str(self.root / f["file"]): f for f in self.report["files"]}
-        self.keep = Kept(now, lambda p: score(now[str(p)]), [self.root / m for m in must], self.own,
+        self.only = only = {str(self.root / f["file"]) for f in self.report["files"] if all("differs" in x for x in f["fails"] if ours(f, x))}
+        self.keep = Kept(now, lambda p: self._score(now[str(p)], p),          # the writer may keep such a figure and say why on the slide
+                         [self.root / m for m in must if str(self.root / m) not in only], self.own,
                          said=lambda p: said(now[str(p)]), asked=asked, request=self.request)
+
+    def _score(self, f: dict, path) -> tuple:
+        return (*score(f), _not_found(f) if str(path) in self.only else 0)
 
     def settle(self) -> list:
         """After a repair: check again, and put back each file it did not make better. Returns the files put back."""
-        keep, self.keep = self.keep, None
+        keep = self.keep
         old = {f["file"] for f in (self.report or {}).get("files") or []}
         same = {str(p) for p, was in (keep.was if keep else {}).items() if p.is_file() and p.read_bytes() == was[0]}
         kept = list((self.report or {}).get("kept") or [])
+        self.back = []
         self.report = self._look()
+        self.keep = None         # only now: Stop can end the look, and the files from before the repair are still wanted then
         if keep is None:
-            return []
+            return self._booked([])
         by = {str(self.root / f["file"]): f for f in self.report["files"]}
         none = {"fails": []}
-        back = keep.settle(lambda p: score(by.get(str(p), none)), any(f["file"] not in old for f in self.report["files"]),
+        back = keep.settle(lambda p: self._score(by.get(str(p), none), p), any(f["file"] not in old for f in self.report["files"]),
                            said=lambda p: said(by.get(str(p), none)))
+        self.back = back
         if back:
             self.report = self._look()
         # put back now, or earlier and still so: a later repair that was kept makes the earlier note untrue
         self.report["kept"] = [k for k in kept if k not in {str(p) for p in back} and k in same] + [str(p) for p in back]
+        return self._booked(back)
+
+    def _booked(self, back: list) -> list:
+        """After the end another check can have a file changed or put back (agent/look.py): the line counts the deck that is there."""
+        if self.done:
+            from meshpool_harness import deck_trace
+            deck_trace.close(self.report, self.session_dir)
         return back
 
     def step(self, reply: str | None = None) -> str:
+        from meshpool_harness import deck_trace
         if self.done:
+            if deck_trace.recheck(self.report, self.root, self._trace, self.session_dir):     # another check had the deck changed
+                self.note = answer_note(self.report, self.lang)
             return ""
         self.settle()
         if not self.report["files"]:
@@ -726,6 +773,8 @@ class Gate:
                              if self.told(Path(f["file"]).name) else f for f in self.report["files"]]}
             from meshpool_harness.photo_figures import look_again
             tell = tell_message(self.report, reply) + look_again(self.report, self.root, self.printed)
+            untraced = deck_trace.tell(self.report)
+            tell += "\n" + untraced if untraced else ""
             stages = by_stage(ask)
             first = next(iter(stages), "")              # by_stage keeps review order: the earliest failing stage
             if first and (self.allow is None or self.allow(first, [x for v in stages.values() for x in v], stages)):
@@ -753,6 +802,7 @@ class Gate:
         self.done = True
         self.note = answer_note(self.report, self.lang)
         to_footer(self.report)
+        deck_trace.close(self.report, self.session_dir)
         if self.session_dir:
             record(self.session_dir, self.report, self.rounds)
         return ""
@@ -767,18 +817,31 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
     undone gets the files whose last repair was put back, for closing()."""
     if not enabled():
         return ""
-    g = Gate(root, since, session_dir, render, request, before, scope=scope, read=read)
+    from meshpool_harness import deck_trace
+    from meshpool_harness.agent.core import Interrupted
+    g = Gate(root, since, session_dir, render, request, before, scope=scope, read=read, stopped=stopped)
     while True:
-        msg = g.step()
+        try:
+            msg = g.step()
+        except Interrupted:             # Stop while the figures were looked up
+            break
         if not msg or stopped():
             break
         ask(msg)
         if stopped():
             break
     if not g.done:                      # stopped mid-way: a half-made repair is not kept, what is known is recorded
-        g.done = True
-        if g.keep is not None:
-            g.settle()
+        g.done, g.stopped = True, deck_trace.a_moment()
+        try:
+            if g.keep is not None:
+                g.settle()
+        except Interrupted:             # more to read than somebody who pressed Stop waits for: nobody knows if the repair is better
+            g.stopped = False
+            back = g.back if g.keep is None else g.keep.settle(lambda p: (99, 99, 99))          # None: put back already, and the look after that was ended
+            g.keep = None
+            g.report = g._look()
+            g.report["kept"] = [str(p) for p in back]
+        deck_trace.close(g.report or {}, g.session_dir)
         if g.report and g.session_dir:
             record(g.session_dir, g.report, g.rounds)
         g.note = answer_note(g.report or {}, g.lang)

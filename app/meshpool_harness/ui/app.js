@@ -2029,7 +2029,9 @@ function setWorking(text, secs) {
 const WK = s => TW("work.", s) ?? s;
 // chkSay: the line on a file's checks (checks.py puts it together from whole phrases), phrase by phrase in the chosen language.
 const CHK_KEYS = Object.keys(window.MP_STRINGS?.en || {}).filter(k => k.startsWith("chk.")).sort((a, b) => MP_STRINGS.en[b].length - MP_STRINGS.en[a].length);
-const chkSay = s => MP_LANG === "en" || !s ? s : CHK_KEYS.reduce((x, k) => x.split(MP_STRINGS.en[k]).join(T(k)), String(s)).replace(/, and (?=[\u0600-\u06ff])/g, "، و").replace(/, (?=[\u0600-\u06ff])/g, "، ").replace(/; /g, "؛ ").replace(/(\d) and (\d)/g, "$1 و$2");
+// A phrase with a number in it ("{n} of {all} figures traced") is found with any number and said with the same ones.
+const chkPart = (x, en, k) => en.includes("{") ? x.replace(RegExp(en.replace(/\{(\w+)\}/g, "(?<$1>\\d+)"), "g"), (...m) => T(k, m.at(-1))) : x.split(en).join(T(k));
+const chkSay = s => MP_LANG === "en" || !s ? s : CHK_KEYS.reduce((x, k) => chkPart(x, MP_STRINGS.en[k], k), String(s)).replace(/, and (?=[\u0600-\u06ff])/g, "، و").replace(/, (?=[\u0600-\u06ff])/g, "، ").replace(/; /g, "؛ ").replace(/(\d) and (\d)/g, "$1 و$2").replace(/(\d), (?=\d)/g, "$1، ");
 const STATUS_TOOL = [
   [/^(read_document|read_file|read_financials|excel_map|read_pdf|read_spreadsheet|docread|view_output|read_range)$/, "Reading your file"],
   [/^(web_search|search_web)$|web_search$/, "Searching the web"], [/(^|_)(web_fetch|fetch_url|browser_open)$/, "Reading a page"],

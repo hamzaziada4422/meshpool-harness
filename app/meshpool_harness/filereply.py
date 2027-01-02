@@ -620,6 +620,7 @@ _SAY = {
               "شريحتان في «{f}» تذكران قيمتين مختلفتين لما يبدو أنه الرقم نفسه ({at}). راجعهما قبل إرسال الملف."),
     "against": ("Two statements in {f} may contradict each other ({at}). Look at both before you send it.",
                 "قد توجد عبارتان في «{f}» تناقض إحداهما الأخرى ({at}). راجعهما قبل إرسال الملف."),
+    "figure": ("In {f}, {at}", "في «{f}»: {at}"),          # differs_said()
     "text": ("Some text on the slides of {f} runs past its box.", "بعض النصوص في شرائح «{f}» تتجاوز إطارها."),
     "over": ("On a slide of {f}, some words are printed over others. Move them apart before you send it.",
              "في إحدى شرائح «{f}» كلمات مطبوعة فوق كلمات أخرى. باعد بينها قبل إرسال الملف."),
@@ -645,7 +646,7 @@ _SAY = {
              "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله."),
 }
 _BY_RULE = {"X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6": "loop", "X7": "total", "X13": "links", "X14": "total",
-            "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "P38": "total", "P42": "maybe", "P43": "against", "md:W6": "two", "md:W7": "total", "md:W14": "part",
+            "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "P38": "total", "P42": "maybe", "P43": "against", "figure:differs": "figure", "md:W6": "two", "md:W7": "total", "md:W14": "part",
             "md:W16": "part", "sheets:error_literal": "errors", "sheets:formula_no_value": "errors", "dcf:assumption_unexplained": "why",
             **dict.fromkeys(("opens", "zip", "xml_syntax", "schema", "content_type", "broken_relationship", "duplicate_shape_id",
                              "slide_ids", "table_grid", "office_value"), "opens")}
@@ -675,6 +676,24 @@ def _kind(rule: str, message: str) -> str:
     return ""
 
 
+_DIFFERS = (("slide {slide} has {shown} for {name}; {file} has {has}", "في الشريحة {slide} القيمة {shown} ({name})، وفي {file} القيمة {has}"),
+            ("slide {slide} has {shown} for {name}; working it out gives {has}", "في الشريحة {slide} القيمة {shown} ({name})، وناتج حسابها {has}"))
+_IF_ONE = (("If both are meant to be the same figure, one of them needs changing.", "إذا كان المقصود بالقيمتين الرقم نفسه، فيجب تغيير إحداهما."),
+           ("Where both values are meant to be the same figure, one of them needs changing.", "حيثما كان المقصود بالقيمتين الرقم نفسه، فيجب تغيير إحداهما."))
+
+
+def differs_said(differs: list, lang: str = "en", most: int = 3) -> str:
+    """The figures of a deck that have another value elsewhere: both values, the place, and what follows if they are meant to be one figure. Nobody here
+    knows whether they are, so it says no word on who is right. differs: deck_trace's {"slide", "shown", "name", "file", "place", "has"}."""
+    i = 1 if lang == "ar" else 0
+    said = [_DIFFERS[not d["file"]][i].format(**{**d, "file": d["file"] + (f"{',،'[i]} {d['place']}" if d["place"] else "")}) for d in differs]
+    said, many = list(dict.fromkeys(said)), len(set(said))          # the same figure in a chart and in a table is said once
+    if (more := many - most) > 0:
+        said[most:] = [("{} more figures have another value elsewhere", "وهناك أرقام أخرى لها قيمة مختلفة في موضع آخر ({})")[i].format(more) if more > 1
+                       else ("one more figure has another value elsewhere", "وهناك رقم آخر له قيمة مختلفة في موضع آخر")[i]]
+    return ". ".join([said[0], *(x[:1].upper() + x[1:] for x in said[1:])]) + ". " + _IF_ONE[many > 1][i]
+
+
 def problems(report: dict, lang: str = "en", said: str = "") -> str:
     """The real problems left in the files of a turn, one plain sentence each, in the person's language ("" for none).
     said: the reply; what it says already is not said again."""
@@ -688,6 +707,8 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
             if x.get("rule") in ("P42", "P43") and (m := re.match(r"Slides? (\d+)(?: and (\d+))?", str(x.get("message") or ""))):
                 two = ("slides {} and {}", "الشريحتان {} و{}") if m[2] else ("slide {}", "الشريحة {}")
                 where.setdefault(_BY_RULE[x["rule"]], []).append(two[i].format(*m.groups()))
+        if differs := [x["differs"] for x in fails if x.get("differs")]:
+            where["figure"] = [differs_said(differs, lang)]
         for u in f.get("unchecked") or []:                # a check of ours that broke (f["error"]) is in the log and the footer
             kinds.append("apart" if re.search(r"slides agree with each other|one value on every slide", str(u))
                          else "calc" if re.search(r"(?i)recalcul|formula|values", str(u)) else "seen")
