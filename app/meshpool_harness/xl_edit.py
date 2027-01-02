@@ -204,6 +204,8 @@ def typed(value, cell, like=None, coming: dict | None = None):
     if cell.parent is not None:
         cell.parent.__dict__.setdefault("_typed", {}).setdefault(id(cell), (cell, cell.number_format))
     if not isinstance(value, str) or value.startswith("="):
+        if isinstance(value, str) and cell.parent is not None:
+            cell.parent.__dict__.setdefault("_formulas", {})[id(cell)] = cell
         return value, None
     value = ILLEGAL_CHARACTERS_RE.sub("", value)
     t = re.sub(r"[\u200e\u200f\u061c\u00a0\u202f]", " ", value).strip().translate(_DIGITS)
@@ -335,6 +337,8 @@ def settle(wb) -> list[str]:
                 if not old:
                     continue
                 said.append(f"{ws.title}: {_list(old)} above hold{'s' if len(old) == 1 else ''} dates as text from before")
+    from meshpool_harness.xl_date_formats import show_dates
+    show_dates(wb)
     return said
 
 
@@ -1232,6 +1236,7 @@ def _write(ws, area, at: int, values: list, src, old_end: int, moved=None, taken
             elif old_end != at and not any(r1 == at for s, _, r1, _, _, _ in R.refs(v) if s is None):
                 v = re.sub(rf"(?<![\w.!'\"$])(\$?[A-Za-z]{{1,3}}){old_end}(?![\w(.!])", rf"\g<1>{at}", v)   # the row it was thought to land in
             cell.value = v
+            ws.__dict__.setdefault("_formulas", {})[id(cell)] = cell
             continue
         if isinstance(v, str) and v.strip().endswith(("%", "٪")) and "%" not in cell.number_format and reads_as_figure(v):
             cell.number_format = "General"                # a rate among amounts is not $0.14
@@ -1247,15 +1252,16 @@ def _write(ws, area, at: int, values: list, src, old_end: int, moved=None, taken
 
 
 # ------------------------------------------------------------------------------------------------ column widths
-def make_room(ws, cell) -> None:
+def make_room(ws, cell, shows=None) -> None:
     """A date or a formatted figure that its column is too narrow for shows as ####: Excel widens the column as it is
-    typed, and so does this."""
+    typed, and so does this. shows: a value like the one a formula will give."""
     from openpyxl.utils import get_column_letter
     from engines.sheets.look import shown_len
-    v = cell.value
+    v = cell.value if shows is None else shows
     if isinstance(v, (str, bool)) or v is None or cell.number_format == "General" or merged_at(ws, cell.row, cell.column):
         return
-    need, col = shown_len(v, cell.number_format) + 1.5, get_column_letter(cell.column)
+    from meshpool_harness.xl_dates import show_date         # "September 2026" is longer than its format, mmmm yyyy
+    need, col = max(shown_len(v, cell.number_format), len(show_date(v, cell.number_format) or "")) + 1.5, get_column_letter(cell.column)
     dim = next((d for k, d in ws.column_dimensions.items() if d.min and d.max and d.min <= cell.column <= d.max), None)
     if dim is None:
         if need > (ws.sheet_format.defaultColWidth or 8.43):

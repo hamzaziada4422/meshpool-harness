@@ -117,3 +117,24 @@ def test_durations_plain_hours_and_times_as_headings_are_not_remarked_on(tmp_pat
     assert "times like" not in _edit(tmp_path, [add], [["Name", "Hours"], ["Gaz", 8.5], ["Ade", 9]], table=None, name="plain.xlsx")[0]
     days = [["From", dt.time(9), dt.time(10)], ["To", dt.time(10), dt.time(11)]]
     assert "times like" not in _edit(tmp_path, [{"op": "add_row", "values": ["Mon", 5, 7]}, {"op": "add_row", "values": ["Tue", 4, 6]}], days, table=None, name="days.xlsx")[0]
+
+
+# ---- a formula that gives a date is shown as one ----------------------------------------------------------------------------------------
+WEEKS = [["Week", "Cost", "Days"], [dt.date(2026, 11, 2), 5, 14], [dt.date(2026, 11, 9), 6, 3]]
+DATED = {"A2": (WEEKS[1][0], "dd/mm/yyyy"), "A3": (WEEKS[2][0], "dd/mm/yyyy"), "E2": (dt.date(2027, 9, 1), "mmmm yyyy"), "F2": (dt.time(7, 30), "hh:mm")}
+
+
+@pytest.mark.parametrize("formulas, shown", [
+    (["=A2+7", "=H2+7", "=EDATE(A2,1)", "=MAX(A2:A3)", "=S!A2", "=EOMONTH(A3,0)+1", "=MIN(A2,A3)+C2*7-1", '=IF(B2="","",A2+1)'], "dd/mm/yyyy"),
+    (["=H3+1", "=A2"], "dd/mm/yyyy"),                                                        # the one it reads stands under it
+    (["=E2"], "mmmm yyyy"),
+    (["=A3-A2", "=YEAR(A2)", "=DAY(A2)", "=COUNT(A2:A3)", "=(A3-A2)/7", "=B2+1", '=A2&""', "=C2", "=F2", "=MAX(A2:B3)", "=A3-A2+1", "=A1", "=NETWORKDAYS(A2,A3)"], "General")])
+def test_a_formula_has_the_date_format_of_the_cell_it_reads(tmp_path, formulas, shown):
+    _, ws = _edit(tmp_path, [{"op": "set_cell", "cell": f"H{i}", "value": f} for i, f in enumerate(formulas, 2)], WEEKS, DATED, table=None)
+    assert [(ws[f"H{i}"].value, ws[f"H{i}"].number_format) for i, _ in enumerate(formulas, 2)] == [(f, shown) for f in formulas]
+    assert shown != "mmmm yyyy" or ws.column_dimensions["H"].width > 14                     # room for September 2026
+
+
+def test_days_between_a_date_and_one_still_to_be_known_stay_a_number_and_a_format_is_kept(tmp_path):
+    _, ws = _edit(tmp_path, [_range("H2", ["=A3-H3", "=A2+7"], ["=A2+1", "=A3"])], WEEKS, {**DATED, "I2": (None, "0"), "I3": (None, "d mmm")}, table=None)
+    assert [ws[c].number_format for c in ("H2", "H3", "I2", "I3")] == ["General", "dd/mm/yyyy", "0", "d mmm"]
