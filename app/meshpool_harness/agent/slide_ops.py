@@ -1017,9 +1017,15 @@ def _unsure_from(prs, o: dict, op) -> int:
         named = [i for i, s in enumerate(prs.slides, 1) if (t := _title_of(s)) is not None and _plain(t._element).casefold() == str(v).strip().casefold()]
         n = min(_numbers(v) or named, default=0)
         return n if n <= total else total if last else 0       # a slide that isn't there: any other may have been meant
-    if op == "add_slide":
-        after = o.get("after")
-        return total + 1 if after is None else 1 if str(after).strip() == "0" else at(after) + 1 if at(after) else 1
+    if op.lower().startswith(("add_", "append_", "insert_")):
+        ends, after = ("end", "last", str(total + 1)), str(o.get("after") if o.get("after") is not None else "").strip().lower()
+        if after:
+            return total + 1 if after in ends[:2] else 1 if after == "0" else at(after) + 1 if at(after) else 1
+        where = next((o[k] for k in ("before", "at", "position", "index", "slide", "slides", "to") if o.get(k) is not None), None)
+        if where is not None:
+            return total + 1 if str(where).strip().lower() in ends else max(1, at(where))
+        # no place: behind the last slide; a step nobody knows may give it in a field nobody knows
+        return total + 1 if op == "add_slide" or not set(o) - {"op", "title", "subtitle", "body", "text", "bullets", "content", "layout", "notes", "image", "after"} else 1
     n = at(o["slide"] if o.get("slide") is not None else o.get("slides") or "")
     if op == "move_slide" and o.get("to") is not None:
         n = min(n, at(o["to"], last=True))
