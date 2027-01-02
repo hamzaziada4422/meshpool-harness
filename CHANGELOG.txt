@@ -14,6 +14,8 @@ Next release (not out yet)
 - Shorter waits: Undo needs about half the time to look at the folder around a command, and with some models of the meshpool service the summary of a long chat comes much sooner.
 - New installs start in Skip permissions: agents work without stopping you, and still ask before real destruction and before something private leaves the computer. The checks do not catch every case. If you have a saved mode, it stays.
 - On Windows an update that could not replace a file which was in use could take away a part of the app that worked, when an earlier update had been cut off. Now the version that was there is put back. If that is not possible, the installer says so when you run it yourself.
+- When the old version cannot be put back at once after a power cut on Windows, the new files stay in use until it can, so the app still starts. An install that fails says whether a version is there.
+- On a Mac a version that did not start is not put in again by quitting, also when the old one had to be put back by hand. Settings says so.
 - The settings file: an older line `MH_PERMISSION_MODE` with a word the app does not know, with a comment behind the mode or without its `=` sign, now means Ask, also beside a clear `MH_AGENT_PERMISSIONS` line. Until now it was passed over. Take the line out, or write a plain mode, to get your saved mode back.
 - The effort you chose stays when a chat moves to another agent. Off is the exception: an outside agent then uses its own.
 

@@ -252,7 +252,14 @@ def read_json(path, default: Any = None) -> Any:
     """Missing file -> ``default``. Unreadable or damaged file -> ``CorruptFile`` (never silently ``default``)."""
     p = Path(path)
     try:
-        raw = p.read_bytes()
+        for i in range(20 if os.name == "nt" else 1, 0, -1):      # Windows: in use for a moment, as in _replace
+            try:
+                raw = p.read_bytes()
+                break
+            except PermissionError:
+                if i == 1:
+                    raise
+                time.sleep(0.05)
     except FileNotFoundError:
         return default
     except OSError as e:          # sharing violation, permission: not the same as "no data"

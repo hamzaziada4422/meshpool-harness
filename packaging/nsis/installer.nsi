@@ -122,6 +122,14 @@ FunctionEnd
     Call MpRename
     ${If} ${Errors}
       StrCpy $R8 "1"
+      ; the old one cannot be moved now: the new one takes the free place, so that there is always one. The mark and the
+      ; empty place in the staging folder tell the next try to put the old one back.
+      ${If} ${FileExists} "$INSTDIR.new\moving"
+      ${AndIf} ${FileExists} "$INSTDIR.new\${N}\*.*"
+        StrCpy $0 "$INSTDIR.new\${N}"
+        StrCpy $1 "$INSTDIR\${N}"
+        Call MpRename
+      ${EndIf}
     ${EndIf}
   ${EndIf}
 !macroend
@@ -152,6 +160,11 @@ Section "meshpool" SecMain
   !insertmacro MP_ROLLBACK bin
   !insertmacro MP_ROLLBACK uv
   StrCmp $R8 "1" nothing_moved
+  ${If} ${FileExists} "$INSTDIR\app\*.*"
+    StrCpy $R7 "The previous version was kept."
+  ${Else}
+    StrCpy $R7 "meshpool is not installed."
+  ${EndIf}
   !insertmacro MP_CLEAR_OLD app
   !insertmacro MP_CLEAR_OLD runtime
   !insertmacro MP_CLEAR_OLD git
@@ -174,8 +187,9 @@ Section "meshpool" SecMain
     Pop $0
     StrCmp $0 "0" unpacked
     StrCmp $0 "1" unpacked        ; 1 is a warning only, for example the signature a signed installer carries after the archive
+      SetOutPath "$PLUGINSDIR"         ; Windows keeps the folder a program works in
       RMDir /r "$INSTDIR.new"
-      MessageBox MB_OK|MB_ICONSTOP "meshpool could not be unpacked (code $0). The disk may be full. Nothing was changed." /SD IDOK
+      MessageBox MB_OK|MB_ICONSTOP "meshpool could not be unpacked (code $0). The disk may be full. $R7" /SD IDOK
       Abort
     unpacked:
   !else
@@ -208,7 +222,8 @@ Section "meshpool" SecMain
   ; All is in place. Without the mark a <name>.old is a leftover and can go; while the mark cannot be taken away (a virus
   ; scanner has it open), the next install would put each <name>.old back, so they stay whole until then.
   StrCpy $0 "$INSTDIR.new\moving"
-  StrCpy $1 "$INSTDIR.new\moved"
+  GetTempFileName $1 "$INSTDIR.new"      ; a name that is free: the one an earlier update used may still be open
+  Delete $1
   Call MpRename
   RMDir /r "$INSTDIR.new"
   IfFileExists "$INSTDIR.new\moving" swap_done
@@ -234,7 +249,7 @@ Section "meshpool" SecMain
       Abort
     ${EndIf}
     RMDir /r "$INSTDIR.new"
-    MessageBox MB_OK|MB_ICONSTOP "meshpool could not be updated: a file in $INSTDIR is in use or the disk is full. The previous version was kept." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "meshpool could not be installed: a file in $INSTDIR is in use or the disk is full. $R7" /SD IDOK
     Abort
   swap_done:
   ; The uninstaller is written and signed on the build machine (packaging/nsis/uninstaller.nsi) and shipped here, so

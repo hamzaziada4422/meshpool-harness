@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+import tempfile
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -117,7 +118,7 @@ def use_soffice(required: bool = False) -> str | None:
     os.environ["SOFFICE"] = p
     d = str(Path(p).parent)
     if Path(p).name.lower() not in ("soffice", "soffice.exe"):          # e.g. libreoffice: expose it as soffice
-        shim = Path(os.environ.get("TMPDIR") or "/tmp") / "kit-soffice-bin"
+        shim = Path(tempfile.gettempdir()) / "kit-soffice-bin"
         shim.mkdir(exist_ok=True)
         link = shim / "soffice"
         if not link.exists():

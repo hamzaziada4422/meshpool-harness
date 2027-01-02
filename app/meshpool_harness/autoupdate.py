@@ -312,7 +312,8 @@ def _resolve_installing(st: dict) -> None:
         r = {}
     msg = (r.get("message") or "").strip() or "The update did not finish."
     n = int(st.get("install_failures") or 0) + 1
-    if not r and not _files_ok(st):                 # the power went while the helper, done with the new files, put the old back
+    # the power went while the helper, done with the new app, put the old one back. A download deleted by hand says nothing
+    if not r and st.get("mode") == "mac-swap" and st.get("staged") and not Path(st["staged"]).exists():
         _put_back(st.get("sha256"), msg)
     if r.get("rolled_back") or not _intact(st):
         _cleanup(st)
@@ -341,8 +342,9 @@ def _read_settings() -> dict:
     p = udir() / "settings.json"
     try:
         saved = fsio.read_json(p, {})
-    except fsio.CorruptFile:
-        fsio.quarantine(p)
+    except fsio.CorruptFile as e:
+        if not isinstance(e.cause, OSError):        # one that is in use is not damaged
+            fsio.quarantine(p)
         saved = {}
     return saved if isinstance(saved, dict) else {}
 
@@ -383,7 +385,7 @@ def _last_result(consume: bool = False) -> dict | None:
     p = udir() / "result.json"
     with _LOCK:                                     # or a result that an install removes meanwhile is written back
         r = _read_result()
-        if (r or {}).get("rolled_back"):
+        if (r or {}).get("did_not_start") or (r or {}).get("rolled_back"):        # also when the old one could not be put back
             _put_back(r.get("sha256"), r.get("message") or "")
         if r is None or r.get("seen"):
             return None
@@ -394,6 +396,17 @@ def _last_result(consume: bool = False) -> dict | None:
             except OSError:
                 pass
     return r
+
+
+def _forget_result() -> None:
+    """Before the state says installing: the result is about the last install. What it says about files that did not start is
+    kept first, it may be the only record of them."""
+    with _LOCK:
+        _last_result()
+        try:
+            (udir() / "result.json").unlink(missing_ok=True)
+        except OSError as e:
+            swallowed(e, "autoupdate._forget_result")
 
 
 def _ready() -> dict | None:
@@ -417,6 +430,8 @@ def status(consume: bool = False) -> dict:
         s["check"] = None
     s["check_error"] = s.get("check_error") or ""
     s["checked_at"] = s.get("checked_at") or (s["check"] or {}).get("checked_at")
+    if s.get("state") == "ready" and not s.get("install_failures") and _did_not_start(s.get("sha256")):       # a quit skips it
+        s.update(install_failures=1, error=_ST["put_back"][s["sha256"]])
     s["install_failures"] = int(s.get("install_failures") or 0)
     s["fail"] = s.get("fail") or None
     s["manual"] = bool(s.get("manual"))
@@ -596,12 +611,16 @@ def download_resumable(url: str, dst: Path, expected_size: int | None = None, pr
     return dst
 
 
-def _checked(path: Path, name: str, v: dict, sums: dict) -> str:
+def _checked(path: Path, name: str, v: dict, sums: dict, ctx: dict | None = None) -> str:
     """The file's SHA-256 must be the one in SHA256SUMS.txt (read again once: a release being re-uploaded may have
     new sums). A file that does not match is deleted. Returns the hash that was accepted: it is what the Windows
-    helper compares the installer with, so it is the one recorded."""
+    helper compares the installer with, so it is the one recorded, and ctx gets the sums it stands in."""
     got = U._sha256(path)
-    if got != sums[name] and got != (U._fresh_sums(v) or {}).get(name):
+    if got != sums[name]:
+        sums = U._fresh_sums(v) or {}
+        if ctx is not None and got == sums.get(name):
+            ctx["sums_fp"] = _fp(sums)
+    if got != sums.get(name):
         path.unlink(missing_ok=True)
         path.with_name(path.name + ".part").unlink(missing_ok=True)
         raise UpdateError(f"The download of {name} did not match the release's checksum, so it was deleted. "
@@ -848,8 +867,8 @@ esc() {{ printf '%s' "$1" | sed 's/\\\\/\\\\\\\\/g; s/"/\\\\"/g'; }}
 finish() {{
   local msg
   msg="$(esc "$2")"
-  if [ "${{3:-}}" = rolled_back ]; then
-    printf '{{"ok": %s, "message": "%s", "rolled_back": true, "sha256": "%s"}}\\n' "$1" "$msg" "$SHA256" > "$RESULT"
+  if [ -n "${{3:-}}" ]; then
+    printf '{{"ok": %s, "message": "%s", "%s": true, "sha256": "%s"}}\\n' "$1" "$msg" "$3" "$SHA256" > "$RESULT"
   else
     printf '{{"ok": %s, "message": "%s"}}\\n' "$1" "$msg" > "$RESULT"
   fi
@@ -966,7 +985,7 @@ starts() {{
   rc=0; wait "$pid" 2>/dev/null || rc=$?
   if [ "$rc" = 0 ] && grep -qx {q(_CHECK_OK)} "$home/out"; then rm -rf "$home"; return 0; fi
   say "start check: exit $rc: $(tail -c 400 "$home/err" 2>/dev/null)"
-  printf x 2>/dev/null > "$home/room" && rc=1 || rc=2         # a full disk says nothing about the app
+  head -c 20000000 /dev/zero 2>/dev/null > "$home/room" && rc=1 || rc=2         # a full disk says nothing about the app
   rm -rf "$home"
   return "$rc"
 }}
@@ -995,13 +1014,16 @@ if [ -n "$HELPER_PID" ]; then
   printf '%s\\n' "$$" > "$HELPER_PID" 2>/dev/null || true
 fi
 
-if [ "$REOPEN" = 1 ]; then
-  # Record existing processes before the swap so an early launch of the new app is seen.
-  [ -n "$STARTED" ] && rm -f "$STARTED"
-  PRE_PIDS=$(ps -ww -eo pid=,args= 2>/dev/null | N1="$OLD_PREFIX" N2="$OLD_REAL_PREFIX" awk '
+if [ "$REOPEN" = 1 ] && [ -n "$STARTED" ]; then rm -f "$STARTED"; fi
+# Record existing processes before the swap so an early launch of the new app is seen, and one of the old app is not taken for it.
+PRE_PIDS=$(ps -ww -eo pid=,args= 2>/dev/null | N1="$OLD_PREFIX" N2="$OLD_REAL_PREFIX" awk '
   {{ pid = $1; sub(/^[ \\t]*[0-9]+[ \\t]+/, ""); if (index($0, ENVIRON["N1"]) > 0 || index($0, ENVIRON["N2"]) > 0) print pid }}
 ' || true)
-fi
+new_one_runs() {{
+  local p
+  for p in $(pgrep -f "^$OLD_PAT" 2>/dev/null || true); do in_list "$p" "$PRE_PIDS" || return 0; done
+  return 1
+}}
 
 say "swapping $OLD"
 # an install that was cut off may have left the app itself in .previous: it goes back first. Then the old app is renamed
@@ -1020,14 +1042,14 @@ if [ "$REOPEN" != 1 ]; then
   rm -rf "$STAGE"
   rc=0; starts || rc=$?
   # somebody opened the new app meanwhile (not a program that only names it, such as a virus scanner): it is not taken away while it runs, or once it ran and removed the old copy
-  if [ "$rc" = 1 ] && {{ [ ! -d "$BAK" ] || [ -n "$(pgrep -f "^$OLD_PAT" 2>/dev/null || true)" ]; }}; then rc=3; fi
+  if [ "$rc" = 1 ] && {{ [ ! -d "$BAK" ] || new_one_runs; }}; then rc=3; fi
   if [ "$rc" = 1 ]; then
     say "new app does not start; rolling back to the old one"
     if rollback_files; then
       finish false "The new meshpool did not start, so the old one was put back." rolled_back
     else
       say "rollback failed; kept copy at $BAK"
-      finish false "$(rollback_failed_msg)"
+      finish false "$(rollback_failed_msg)" did_not_start
     fi
     exit 6
   fi
@@ -1099,7 +1121,7 @@ if rollback_files; then
   open "$OLD"
 else
   say "rollback failed; kept copy at $BAK"
-  finish false "$(rollback_failed_msg)"
+  finish false "$(rollback_failed_msg)" did_not_start
 fi
 exit 6
 """
@@ -1271,7 +1293,7 @@ def _pipeline(v: dict, download: bool, manual: bool, ctx: dict) -> None:
     if not dst.exists():
         download_resumable(a["url"], dst, size or None, lambda n: _set(done=n, total=size))
     _go("verifying")
-    got = _checked(dst, a["name"], v, sums)                      # the hash that was accepted is the one recorded
+    got = _checked(dst, a["name"], v, sums, ctx)                      # the hash that was accepted is the one recorded
     if k == "win-app":
         st = dict(mode="win-installer", file=str(dst), sha256=got)
     else:
@@ -1338,10 +1360,13 @@ def tick(force: bool = True, manual: bool = False) -> dict:
         prev = _ST.get("state")
     if prev in ("idle", "uptodate", "withdrawn"):
         _go("checking")
+    began = time.time()
     try:
         v = U.check(force=force)
     except Exception as e:  # noqa: BLE001
         v = {"ok": False, "error": f"The update check failed. {_why(e)}"}
+    if isinstance(v.get("checked_at"), (int, float)):
+        began = min(began, v["checked_at"])                     # an answer that was kept is as old as it is
     now = time.time()
     with _LOCK:
         if _ST.get("state") == "checking":
@@ -1356,6 +1381,8 @@ def tick(force: bool = True, manual: bool = False) -> dict:
     tags = v.get("tags")
     if state in ("ready", "failed", "available") and tag and tags is not None and tag not in tags \
             and tag != v.get("tag"):
+        if state == "ready" and float(s.get("confirmed_at") or 0) > began:
+            return status()                                     # another check found it after this list was asked for
         _withdraw(s)                                            # M10-02: no longer published
         with _LOCK:
             s = dict(_ST)
@@ -1490,10 +1517,7 @@ def _start_install(st: dict, reopen: bool = True) -> dict:
     with _LOCK:
         if _ST.get("state") != "ready" or any(_ST.get(k) != st.get(k) for k in ("tag", "sha256")):    # a check replaced it
             return {"ok": False, "error": "The downloaded update has just changed. Try again in a moment."}
-        try:                                                     # before the state says installing: it is about the last install
-            (udir() / "result.json").unlink(missing_ok=True)
-        except OSError as e:
-            swallowed(e, "autoupdate._start_install")
+        _forget_result()
         _go("installing", attempt={"tag": st.get("tag"), "started": time.time(), "pid": os.getpid(), "reopen": reopen},
             error="")
     try:
@@ -1514,6 +1538,7 @@ def apply_code(st: dict) -> dict:
     installer, the next tick downloads that."""
     try:
         with U.install_lock():
+            _forget_result()
             _go("installing", attempt={"tag": st.get("tag"), "started": time.time(), "pid": os.getpid()}, error="")
             try:
                 r = U.apply_staged(st)
@@ -1549,6 +1574,8 @@ def _reconfirm(st: dict) -> str:
     if tags is not None:
         with _LOCK:
             now = dict(_ST)
+        if now.get("tag") != tag:                               # another check has a newer one ready meanwhile
+            return "unknown"
         if now.get("state") == "ready":
             _withdraw(now)
         return "withdrawn"
@@ -1631,6 +1658,7 @@ def mark_installing(tag: str, latest: str, mode: str) -> bool:
         s = dict(_ST)
     if s.get("state") == "ready":
         _cleanup(s)
+    _forget_result()
     try:
         _go("installing", **{**_ENTRY, "tag": tag, "latest": latest, "mode": mode,
                              "attempt": {"tag": tag, "started": time.time(), "pid": os.getpid()}})

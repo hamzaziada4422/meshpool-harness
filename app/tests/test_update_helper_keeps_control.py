@@ -762,19 +762,164 @@ def test_an_open_settings_page_does_not_bring_back_the_last_result(monkeypatch, 
     (AU.udir() / "result.json").write_text(json.dumps({"ok": False, "message": "old", "rolled_back": True}), encoding="utf-8")
     real, was_read, go_on = AU._read_result, threading.Event(), threading.Event()
 
+    class Lock:                                          # lets the page go on once the install waits for it
+        def __init__(self, inner):
+            self.inner = inner
+
+        def __enter__(self):
+            if threading.current_thread() is page or not self.inner.acquire(blocking=False):
+                if threading.current_thread() is not page:
+                    go_on.set()
+                self.inner.acquire()
+            return self
+
+        def __exit__(self, *a):
+            self.inner.release()
+
     def slow():
         r = real()
         if threading.current_thread() is page and not was_read.is_set():
             was_read.set()
-            go_on.wait(1)
+            go_on.wait(10)
         return r
     page = threading.Thread(target=lambda: AU.status(consume=True), daemon=True)
     monkeypatch.setattr(AU, "_read_result", slow)
+    monkeypatch.setattr(AU, "_LOCK", Lock(AU._LOCK))
     page.start()
     assert was_read.wait(10) and AU.begin_apply()["ok"]
-    go_on.set()
+    assert go_on.is_set()                                # the install did wait
     page.join(10)
     assert not page.is_alive() and not (AU.udir() / "result.json").exists()
+
+
+def _result(**more):
+    (AU.udir() / "result.json").write_text(json.dumps({"ok": False, "message": "it did not start", **more}), encoding="utf-8")
+
+
+def test_the_next_install_keeps_what_the_last_result_says_about_the_files(monkeypatch, tmp_path):
+    """Nobody had read it: the next version was ready and its button pressed before."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    for start in (AU.begin_apply, lambda: AU.mark_installing("v0.4.0", "0.4.0", "code")):
+        bad = f"{len(AU._ST.get('put_back') or {}):064d}"
+        _result(rolled_back=True, sha256=bad)
+        assert start()
+        assert bad in AU._ST["put_back"] and not (AU.udir() / "result.json").exists()
+        AU._ST["state"] = "ready"
+
+
+def test_an_install_in_place_is_not_told_the_result_of_an_older_one(monkeypatch, tmp_path):
+    _setup_mac(monkeypatch, tmp_path)
+    _result()
+    assert AU.mark_installing("v0.4.0", "0.4.0", "code")
+    _started_again()
+    assert "it did not start" not in AU._ST["error"]
+
+
+def test_files_that_could_not_be_taken_back_are_not_put_in_by_a_quit(monkeypatch, tmp_path):
+    """The old app was put in its place by hand, as the message says."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    shutil.rmtree(AU._ST["stage_root"])
+    _result(did_not_start=True, sha256=state["sha"])
+    now = time.time() + 2 * AU.BACKOFF_MAX
+    _started_again()
+    monkeypatch.setattr(AU.time, "time", lambda: now)
+    AU.tick()
+    assert AU._ST["state"] == "ready"
+    AU.on_quit()
+    assert len(launched) == 1
+
+
+def test_a_download_deleted_by_hand_is_not_called_one_that_did_not_start(monkeypatch, tmp_path):
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    Path(AU._ST["file"]).unlink()
+    _started_again()
+    assert not AU._ST.get("put_back")
+    now = time.time() + 2 * AU.BACKOFF_MAX
+    monkeypatch.setattr(AU.time, "time", lambda: now)
+    AU.tick()
+    AU.on_quit()
+    assert len(launched) == 2
+
+
+@pytest.mark.parametrize("asks", ["check", "button"])
+def test_a_list_from_before_a_version_came_out_does_not_withdraw_it(monkeypatch, tmp_path, asks):
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    fresh, old_list = U.check, []
+
+    def check(force=False, timeout=None):
+        got = fresh(force)
+        if not old_list:                                 # this answer is on its way while another check is done
+            old_list.append(got)
+            state["tags"], state["newest"] = ["v0.2.0", "v0.3.0"], "v0.3.0"
+            state["payload"] = b"the next version"
+            state["sha"] = hashlib.sha256(state["payload"]).hexdigest()
+            time.sleep(0.02)
+            AU.tick()
+            assert AU._ST["state"] == "ready" and AU._ST["tag"] == "v0.3.0"
+            if asks == "button":                         # what was ready is not published any more, the newer one is
+                got = {**got, "tag": "v0.1.5", "tags": ["v0.1.5"]}
+        return got
+    monkeypatch.setattr(U, "check", check)
+    if asks == "check":
+        AU.tick()
+    else:
+        assert not AU.begin_apply()["ok"] and not launched
+    assert AU._ST["state"] == "ready" and AU._ST["tag"] == "v0.3.0" and Path(AU._ST["staged"]).exists()
+
+
+def test_the_wait_ends_when_other_files_are_published_than_the_ones_that_were_tried(monkeypatch, tmp_path):
+    """The sums changed while the file came, so the one that was tried stands in the second list."""
+    good, tried = {"Meshpool.dmg": "a" * 64}, {"Meshpool.dmg": hashlib.sha256(b"x").hexdigest()}
+    f = tmp_path / "Meshpool.dmg"
+    f.write_bytes(b"x")
+    monkeypatch.setattr(U, "_fresh_sums", lambda v: tried)
+    ctx = {"sums_fp": AU._fp(good)}
+    assert AU._checked(f, f.name, {}, good, ctx) == tried[f.name] and ctx["sums_fp"] == AU._fp(tried)
+    ctx = {"sums_fp": "as it was"}
+    assert AU._checked(f, f.name, {}, tried, ctx) and ctx["sums_fp"] == "as it was"
+
+
+def test_settings_say_that_files_which_did_not_start_wait_for_the_button(monkeypatch, tmp_path):
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    assert AU.status()["install_failures"] == 0
+    _result(rolled_back=True, sha256=state["sha"])
+    for _ in range(2):
+        s = AU.status(consume=True)
+        assert s["state"] == "ready" and s["install_failures"] == 1 and s["error"] == "it did not start"
+
+
+def test_settings_that_are_in_use_are_not_moved_aside(monkeypatch, tmp_path):
+    AU.udir().mkdir(parents=True, exist_ok=True)
+    p = AU.udir() / "settings.json"
+    p.write_text('{"auto_download": false}', encoding="utf-8")
+    real = Path.read_bytes
+
+    def busy(self):
+        if self.name == p.name:
+            raise PermissionError(13, "in use")
+        return real(self)
+    with monkeypatch.context() as m:
+        m.setattr(Path, "read_bytes", busy)
+        AU.settings()
+    assert AU.settings()["auto_download"] is False and [x.name for x in AU.udir().glob("settings*")] == ["settings.json"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only there a reader keeps others out")
+def test_a_file_in_use_for_a_moment_is_read_a_moment_later(monkeypatch, tmp_path):
+    from meshpool_harness import fsio
+    p = tmp_path / "a.json"
+    p.write_text("[1]", encoding="utf-8")
+    real, left = Path.read_bytes, [1, 1]
+
+    def busy(self):
+        if left:
+            left.pop()
+            raise PermissionError(13, "in use")
+        return real(self)
+    monkeypatch.setattr(Path, "read_bytes", busy)
+    assert fsio.read_json(p) == [1]
 
 
 def test_an_install_cut_off_at_its_start_is_not_blamed_for_an_older_one(monkeypatch, tmp_path):
