@@ -1,6 +1,9 @@
 meshpool change log
 What changed for people who use the app, newest first. In short: the exceptions stand in the full notes, named at the end.
 
+Next release (not out yet)
+- When the disk runs full while a recording is prepared, the text says where it ends and is not taken for the whole. The next try reads the rest. A part that came back without words is named, and after a change of the model a recording is read again.
+
 0.0.58
 - Settings shows the amount spent and the amount left again, read from the service's new usage pages. Sending messages and the costs counted on your computer already worked.
 - Plan and billing shows what is left to spend and which limit is used up. Usage shows what was billed on each of the newest seven days with a cost, and recordings turned into text are listed there and keep to your spending limit. A reached limit stops the chat at once and says which limit it is and what helps.

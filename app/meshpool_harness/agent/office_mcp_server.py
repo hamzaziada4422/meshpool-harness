@@ -1570,18 +1570,19 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
         except KeyError as e:                            # xlsx_range words a missing sheet itself: this is a fault
             return _err(e, "read_document", f"Could not read {ref} in {p.name}: "), True
         return _with_pending((_capped(text, p, ref), False), p)
-    key = _memo_key("read_document", p, sheet=sheet, pages=pages, language=language, ocr=ocr)
+    from meshpool_harness import transcribe as TX
+    who = TX.asked_of() if TX.is_media(p) else ""            # another model, another text
+    key = _memo_key("read_document", p, sheet=sheet, pages=pages, language=language, ocr=ocr, who=who)
     hit = _memo_get(key)
     if hit is not None:
         return hit, False
     if p.suffix.lower() == ".pdf":
         _read_ahead_beside(p)
-    from meshpool_harness import transcribe as TX
     if p.suffix.lower() == ".pdf" or p.suffix.lower() in docread.IMAGE_EXT or p.suffix.lower() in TX.MEDIA_EXT:
         # A scanned report can take longer than the client waits (330 s): the 0.0.35 DCF run lost five calls of 5.5
         # minutes each to that and asked again from the start. The read runs on in this server; the same call again
         # waits on it, never a second read.
-        out = _slow("read_document", _read_document_now, str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
+        out = _slow("read_document", _read_document_now, str(p), sheet=sheet, pages=pages, language=language, ocr=ocr, who=who)
     else:
         out = _read_document_now(str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
     _memo_put(key, out)
@@ -1709,7 +1710,7 @@ def _read_ahead_beside(p: Path, financial: bool = False) -> None:
 
 
 def _read_document_now(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
-                       ocr: str | None = None):
+                       ocr: str | None = None, who=""):          # who: _slow tells one read from another by it
     from meshpool_harness import docread
     p = Path(path)
     text = docread.MORE.for_model(docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto"))

@@ -124,7 +124,9 @@ def extract(path: str | Path, max_chars: int = MAX, sheet: str | None = None, pa
     if os.environ.get("MH_DOC_CACHE", "1") == "0":
         return _extract(p, max_chars, sheet, pages, lang, ocr)
     try:
-        key = _cache_key(p, max_chars, sheet, pages, lang, ocr)
+        from meshpool_harness import transcribe as TX
+        who = TX.asked_of() if TX.is_media(p) else ()            # another model, another text
+        key = _cache_key(p, max_chars, sheet, pages, lang, ocr, *who)
     except OSError:
         return _extract(p, max_chars, sheet, pages, lang, ocr)
     hit = _cache_get(key)
