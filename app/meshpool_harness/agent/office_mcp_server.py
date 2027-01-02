@@ -1582,7 +1582,7 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
         # A scanned report can take longer than the client waits (330 s): the 0.0.35 DCF run lost five calls of 5.5
         # minutes each to that and asked again from the start. The read runs on in this server; the same call again
         # waits on it, never a second read.
-        out = _slow("read_document", _read_document_now, str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
+        out = _slow("read_document", _read_document_now, str(p), sheet=sheet, pages=pages, language=language, ocr=ocr, who=who)
     else:
         out = _read_document_now(str(p), sheet=sheet, pages=pages, language=language, ocr=ocr)
     _memo_put(key, out)
@@ -1710,7 +1710,7 @@ def _read_ahead_beside(p: Path, financial: bool = False) -> None:
 
 
 def _read_document_now(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
-                       ocr: str | None = None):
+                       ocr: str | None = None, who=""):          # who: _slow tells one read from another by it
     from meshpool_harness import docread
     p = Path(path)
     text = docread.MORE.for_model(docread.extract(p, sheet=sheet, pages=pages, lang=language or "auto", ocr=ocr or "auto"))

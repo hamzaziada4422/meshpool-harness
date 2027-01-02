@@ -2,6 +2,7 @@
 # ruff: noqa: F811 (a fixture of another file is an argument here)
 import os
 import subprocess
+import threading
 import time
 from types import SimpleNamespace
 
@@ -87,6 +88,27 @@ def test_a_disk_without_any_room_is_not_a_recording_without_sound(service, monke
     with pytest.raises(RuntimeError, match="No space left on device"):
         TX.transcribe(path)
     assert "no sound could be read" not in docread.extract(path) and calls == []
+
+
+def test_what_was_paid_for_on_a_full_disk_is_kept(service, monkeypatch):
+    """The sound made ready for it filled the disk: there is room for a part's text once its sound is gone."""
+    from meshpool_harness import fsio
+    path, calls, _ = service
+    _ffmpeg(monkeypatch, 300, 48, code=228, says=FULL)
+    made, real, sound = TX.subprocess.run, fsio.atomic_write_json, []
+
+    def run(cmd, **k):
+        sound[:] = [cmd[-1]]
+        return made(cmd, **k)
+
+    def write(p, *a, **k):
+        if os.path.exists(sound[0] % int(p.name[:4])):
+            raise OSError(28, "No space left on device")
+        return real(p, *a, **k)
+    monkeypatch.setattr(TX.subprocess, "run", run)
+    monkeypatch.setattr(fsio, "atomic_write_json", write)
+    first = TX.transcribe(path)
+    assert TX.transcribe(path) == first and len(calls) == 2
 
 
 def test_half_of_what_was_said_is_not_put_in_the_message_box(service, monkeypatch):
@@ -220,6 +242,32 @@ def test_a_recording_is_read_again_with_another_model(service, monkeypatch, what
     else:
         base[0] = "https://b.example.com/v1"
     assert "transcribed with model-b" in read(path) and len(calls) == 6
+
+
+def test_a_read_that_goes_on_is_not_taken_for_one_with_another_model(monkeypatch, tmp_path):
+    """The chat asked again after a change of the model, and the first read was still at work: its text was given and kept as
+    the new model's."""
+    from meshpool_harness.agent import office_mcp_server as OM
+    path = tmp_path / "call.mp3"
+    path.write_bytes(b"sound")
+    model, go_on = ["model-a"], threading.Event()
+
+    def read(p, **k):
+        now = model[0]
+        if now == "model-a":
+            go_on.wait(30)
+        return f"read with {now}", False
+    for name, value in {"_MEMO": {}, "_SLOW": {}, "_resolve": lambda p: path, "_readable": lambda p: True, "_project": lambda: tmp_path,
+                        "_read_document_now": read}.items():
+        monkeypatch.setattr(OM, name, value)
+    monkeypatch.setenv("MH_SLOW_WAIT_S", "0.5")
+    monkeypatch.setattr(TX, "asked_of", lambda: ("https://a.example.com/v1", model[0]))
+    try:
+        assert "read with" not in OM.read_document(str(path))[0]
+        model[0] = "model-b"
+        assert OM.read_document(str(path))[0] == "read with model-b"
+    finally:
+        go_on.set()
 
 
 def test_another_recording_of_the_same_second_is_read(service):

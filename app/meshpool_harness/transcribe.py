@@ -702,6 +702,8 @@ def transcribe(path, language: str = "", progress=None) -> str:
                     t = _post_chat(model, data, language)
                 else:
                     t = _local(parts[i], language)
+                with contextlib.suppress(OSError):       # its sound may be what fills the disk, and the text needs a little room
+                    parts[i].unlink()
                 if t or how == "stt":            # silence; a model that is asked writes "[no speech]", and is asked again when it wrote nothing
                     kept.keep(i, data, t, False)
             except SpendingLimit:
@@ -710,6 +712,8 @@ def transcribe(path, language: str = "", progress=None) -> str:
                 if isinstance(e, CutOff) and e.text:
                     cut.append(i)
                     t = e.text + " [the rest of this part is missing]"
+                    with contextlib.suppress(OSError):
+                        parts[i].unlink()
                     kept.keep(i, data, t, True)
                 else:
                     errors.append(f"{stamp(i * PIECE_SECONDS)}: {e}")
