@@ -279,18 +279,46 @@ def test_another_recording_of_the_same_second_is_read(service):
     assert len(calls) == 6
 
 
-@pytest.mark.parametrize("text, good", [
-    ("# call.mp3\n\nOld words.", True),
-    ("# call.mp3\nAudio, 04:10 long, transcribed with m.\n\n[no speech]", True),
-    ("# call.mp3\nAudio, 10:01 long, transcribed with m.\n\n[00:00] Old words.\n\n[05:00] More.", True),
-    ("# call.mp3\nAudio, 1:04:10 long, transcribed with m.\n\n[00:00] Old words.\n\n[1:00:00] More.", True),
-    ("# call.mp3\nAudio, 09:30 long, transcribed with m.\n\n[00:00] Old words.", False)])
-def test_a_text_an_older_version_kept_is_used_when_it_reaches_the_end(service, folder, text, good):
+@pytest.mark.parametrize("text, nothing_at", [
+    ("# call.mp3\n\nOld words.", ""),
+    ("# call.mp3\nAudio, 04:10 long, transcribed with m.\n\n[no speech]", ""),
+    ("# call.mp3\nAudio, 10:01 long, transcribed with m.\n\n[00:00] Old words.\n\n[05:00] More.", ""),
+    ("# call.mp3\nAudio, 1:04:10 long, transcribed with m.\n\n[00:00] Old words.\n\n[1:00:00] More.", ""),
+    ("# call.mp3\nAudio, 10:20 long, transcribed with m.\n\n[00:00] Old words.\n\n[05:00] More.", "10:00"),      # its end is silent
+    ("# film.mp4\nVideo, 12:00 long, transcribed with m.\n\n[00:00] Old words.\n\n[05:00] More.", "10:00"),     # its sound ends before it
+    ("# call.mp3\nAudio, 09:30 long, transcribed with m.\n\n[00:00] Old words.", "05:00")])                       # or it was not read
+def test_a_text_an_older_version_kept_is_used_and_says_when_its_end_has_no_words(service, folder, text, nothing_at):
+    """It was paid for. Whether its end is silent or was not read cannot be told, so it is not read again by itself."""
     import hashlib
     path, calls, _ = service
     st = path.stat()
     key = hashlib.sha256(f"{path.resolve()}|{st.st_size}|{int(st.st_mtime)}|chat|test-chat||{TX.PROMPT}|v1".encode()).hexdigest()
     folder.mkdir(parents=True)
     (folder / f"{key[:40]}.md").write_text(text, encoding="utf-8")
+    head, body = text.split("\n\n", 1)
     for _ in range(2):
-        assert (TX.transcribe(path) == text) is good and len(calls) == (0 if good else 3)
+        got = TX.transcribe(path)
+        assert not calls and not isinstance(got, TX.PartialTranscript) and got.startswith(head) and got.endswith("\n\n" + body)
+        assert (got == text) if not nothing_at else f"Nothing is written here for the part at {nothing_at}:" in got.split("\n\n", 1)[0]
+
+
+@pytest.mark.parametrize("seconds", [(300, 300), (300, 300, 120)])
+def test_a_text_read_now_is_given_again_as_it_was(service, monkeypatch, seconds):
+    """A video of 12:00 whose sound ends at 10:00, or a silent end: this version read all of it, so nothing is added."""
+    path, calls, answers = service
+    answers[3] = _reply("[no speech]", prompt_tokens=10)
+    _ffmpeg(monkeypatch, *seconds)
+    first = TX.transcribe(path)
+    assert "12:00 long" in first and "[10:00]" not in first and not isinstance(first, TX.PartialTranscript)
+    assert TX.transcribe(path) == first and len(calls) == len(seconds)
+
+
+def test_a_recording_is_read_on_this_computer_whatever_the_service_address_is(service, monkeypatch):
+    path, _, _ = service
+    monkeypatch.setattr(TX, "route", lambda: ("local", "faster-whisper"))
+    monkeypatch.setattr(TX, "_local", lambda *a: "Words.")
+
+    def broken():
+        raise ValueError("Invalid IPv6 URL")
+    monkeypatch.setattr(TX, "_endpoint", broken)
+    assert "Words." in docread.extract(path)

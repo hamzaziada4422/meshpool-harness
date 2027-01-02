@@ -540,28 +540,36 @@ def _folder() -> Path:
     return C.home() / "cache" / "transcripts"
 
 
-def _cache_file(p: Path, how: str, model: str, language: str) -> Path:
-    """Where the file's text is kept. One that a version before this kept under the time in whole seconds is used as it is."""
+def _cache_file(p: Path, how: str, model: str, language: str) -> tuple[Path, bool]:
+    """Where the file's text is kept, and whether a version before this kept it, under the time in whole seconds."""
     st = p.stat()
     new, old = (_folder() / (hashlib.sha256(f"{p.resolve()}|{st.st_size}|{when}|{how}|{model}|{language}|{PROMPT}|v1".encode()).hexdigest()[:40]
                              + ".md") for when in (st.st_mtime_ns, int(st.st_mtime)))
-    return old if old.is_file() and not new.is_file() and not _ends_early(old.read_text(encoding="utf-8")) else new
+    return (old, True) if old.is_file() and not new.is_file() else (new, False)
 
 
-def _ends_early(text: str) -> bool:
-    """Whether a kept text has nothing for the last part of its recording. A version before this kept one that ffmpeg had not
-    finished as if it were whole."""
-    long = re.search(r"^(?:Audio|Video), (?:(\d+):)?(\d\d):(\d\d) long, transcribed", text, re.M)
+def _with_its_end(text: str) -> str:
+    """A text that a version before this kept, and a line in its head when it has nothing for the last part of its recording:
+    one that ffmpeg had not finished was kept as if it were whole. A silent end looks the same: it is said, not paid for again."""
+    head, gap, body = text.partition("\n\n")
+    long = re.search(r"^(?:Audio|Video), (?:(\d+):)?(\d\d):(\d\d) long, transcribed", head, re.M)
     if not long:
-        return False
+        return text
     secs = min(MAX_SECONDS, sum(int(n or 0) * m for n, m in zip(long.groups(), (3600, 60, 1), strict=True)))
     last = max(0, secs - 2) // PIECE_SECONDS * PIECE_SECONDS             # a part of a second or two may hold nothing
-    return last > 0 and f"\n[{stamp(last)}] " not in text
+    at = stamp(last)
+    if not last or f"\n[{at}] " in text:
+        return text
+    return (f"{head}\nNothing is written here for the part at {at}: it is silent, or an earlier version of the app did not read it. "
+            f"To have the recording read from the start, save it under another name.{gap}{body}")
 
 
 def asked_of() -> tuple[str, str]:
     """What the settings say about who transcribes, without asking the service: another choice gives another text."""
-    return _endpoint()[0], _chosen()
+    base = ""
+    with contextlib.suppress(ValueError):        # an address that is none does not keep a recording from being read on this computer
+        base = _endpoint()[0]
+    return base, _chosen()
 
 
 class _Parts:
@@ -660,11 +668,11 @@ def transcribe(path, language: str = "", progress=None) -> str:
     cache = None
     if os.environ.get("MH_DOC_CACHE", "1") != "0" and not (_TRANSPORT["chat"] or _TRANSPORT["stt"]):
         try:
-            cache = _cache_file(p, how, model, language)
+            cache, before = _cache_file(p, how, model, language)
             if cache.is_file():
                 STATS["cached"] += 1
                 text = cache.read_text(encoding="utf-8")
-                return PartialTranscript(text) if text.startswith(PART_MARK) else text
+                return PartialTranscript(text) if text.startswith(PART_MARK) else _with_its_end(text) if before else text
         except OSError:
             cache = None
     kept = _Parts(cache if how != "local" else None)         # read here it costs nothing, and the model's size may change
