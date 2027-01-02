@@ -1,6 +1,7 @@
 """A recording's text counts as whole only when all of its sound was read, and a text that was paid for is not lost."""
 # ruff: noqa: F811 (a fixture of another file is an argument here)
 import os
+import subprocess
 import time
 from types import SimpleNamespace
 
@@ -9,6 +10,7 @@ import pytest
 from meshpool_harness import docread
 from meshpool_harness import transcribe as TX
 from tests.test_recording_parts_kept import NO_WORDS, _left, _setup, service  # noqa: F401 (fixtures)
+from tests.test_recordings_counted import _reply
 
 CUT = TX.pieces                                          # the real one: the fixture puts another in its place
 FULL = "[out#0/segment @ 0x40] Error writing trailer: No space left on device"
@@ -50,6 +52,35 @@ def test_sound_that_ffmpeg_was_stopped_in_says_so_without_a_reason(service, monk
     assert "The sound after 05:00 could not be read, so the text ends there." in TX.transcribe(path)
 
 
+def test_sound_that_took_ffmpeg_too_long_is_used_as_far_as_it_came(service, monkeypatch):
+    path, _, _ = service
+    _ffmpeg(monkeypatch, 300)
+    made = TX.subprocess.run
+
+    def slow(cmd, **k):
+        made(cmd, **k)
+        raise subprocess.TimeoutExpired(cmd, k["timeout"])
+    monkeypatch.setattr(TX.subprocess, "run", slow)
+    text = TX.transcribe(path)
+    assert "Words 1." in text and "The sound after 05:00 could not be read (it took too long), so the text ends there." in text
+    assert isinstance(text, TX.PartialTranscript)
+
+
+def test_a_part_the_speech_service_heard_nothing_in_is_paid_for_once(service, monkeypatch):
+    path, calls, answers = service
+    monkeypatch.setattr(TX, "route", lambda: ("stt", "test-stt"))
+    answers.update({1: {"text": ""}, 2: {"text": "Words 2."}})
+    _ffmpeg(monkeypatch, 300, 48, code=228, says=FULL)
+    first = TX.transcribe(path)
+    assert "No words came back for the part at 00:00" in first and TX.transcribe(path) == first and len(calls) == 2
+
+
+def test_a_part_the_model_calls_silent_is_named(service):
+    path, _, answers = service
+    answers[1] = _reply("[no speech]", prompt_tokens=10)
+    assert "No words came back for the part at 00:00: it is silent, or the model wrote nothing." in TX.transcribe(path)
+
+
 def test_a_disk_without_any_room_is_not_a_recording_without_sound(service, monkeypatch):
     path, calls, _ = service
     _ffmpeg(monkeypatch, 0, code=228, says=FULL)
@@ -69,7 +100,7 @@ def test_half_of_what_was_said_is_not_put_in_the_message_box(service, monkeypatc
 def test_a_speech_answer_without_a_text_is_a_part_that_was_not_read(service, monkeypatch):
     path, calls, answers = service
     monkeypatch.setattr(TX, "route", lambda: ("stt", "test-stt"))
-    answers.update({1: {"text": "Words 1."}, 2: {"status": "ok"}, 3: {"text": ""}, 4: {"text": "Words 4."}, 5: {"text": ""}})
+    answers.update({1: {"text": "Words 1."}, 2: {"status": "ok"}, 3: {"text": ""}, 4: {"text": "Words 4."}})
     text = TX.transcribe(path)
     assert isinstance(text, TX.PartialTranscript) and "1 of 3 parts could not be transcribed" in text
     text = TX.transcribe(path)
@@ -162,20 +193,33 @@ def test_a_part_whose_writing_was_cut_off_goes_too(service, folder):
 
 
 @pytest.mark.parametrize("what", ["model", "service"])
-def test_the_file_reader_reads_again_with_another_model(service, monkeypatch, what):
+@pytest.mark.parametrize("where", ["file reader", "chat"])
+def test_a_recording_is_read_again_with_another_model(service, monkeypatch, what, where):
     path, calls, _ = service
+    read = docread.extract
+    if where == "chat":
+        from meshpool_harness.agent import office_mcp_server as OM
+        monkeypatch.setattr(OM, "_MEMO", {})
+        monkeypatch.setattr(OM, "_resolve", lambda p: path)
+        monkeypatch.setattr(OM, "_readable", lambda p: True)
+        monkeypatch.setattr(OM, "_project", lambda: path.parent)
+
+        def read(p):
+            text, failed = OM.read_document(str(p))
+            assert not failed
+            return text.removeprefix(OM.SAME_READ + "\n")
     model, base = ["model-a"], ["https://a.example.com/v1"]
     monkeypatch.setattr(TX, "route", lambda: ("chat", model[0]))
     monkeypatch.setattr(TX, "_endpoint", lambda: (base[0], "key"))
     monkeypatch.setenv("MH_TRANSCRIBE_MODEL", model[0])
-    first = docread.extract(path)
-    assert docread.extract(path) == first and len(calls) == 3
+    first = read(path)
+    assert read(path) == first and len(calls) == 3
     model[0] = "model-b"
     if what == "model":
         monkeypatch.setenv("MH_TRANSCRIBE_MODEL", model[0])
     else:
         base[0] = "https://b.example.com/v1"
-    assert "transcribed with model-b" in docread.extract(path) and len(calls) == 6
+    assert "transcribed with model-b" in read(path) and len(calls) == 6
 
 
 def test_another_recording_of_the_same_second_is_read(service):
@@ -187,11 +231,18 @@ def test_another_recording_of_the_same_second_is_read(service):
     assert len(calls) == 6
 
 
-def test_a_text_an_older_version_kept_is_not_paid_for_again(service, folder):
+@pytest.mark.parametrize("text, good", [
+    ("# call.mp3\n\nOld words.", True),
+    ("# call.mp3\nAudio, 04:10 long, transcribed with m.\n\n[no speech]", True),
+    ("# call.mp3\nAudio, 10:01 long, transcribed with m.\n\n[00:00] Old words.\n\n[05:00] More.", True),
+    ("# call.mp3\nAudio, 1:04:10 long, transcribed with m.\n\n[00:00] Old words.\n\n[1:00:00] More.", True),
+    ("# call.mp3\nAudio, 09:30 long, transcribed with m.\n\n[00:00] Old words.", False)])
+def test_a_text_an_older_version_kept_is_used_when_it_reaches_the_end(service, folder, text, good):
     import hashlib
     path, calls, _ = service
     st = path.stat()
     key = hashlib.sha256(f"{path.resolve()}|{st.st_size}|{int(st.st_mtime)}|chat|test-chat||{TX.PROMPT}|v1".encode()).hexdigest()
     folder.mkdir(parents=True)
-    (folder / f"{key[:40]}.md").write_text("# call.mp3\n\nOld words.", encoding="utf-8")
-    assert "Old words." in TX.transcribe(path) and calls == []
+    (folder / f"{key[:40]}.md").write_text(text, encoding="utf-8")
+    for _ in range(2):
+        assert (TX.transcribe(path) == text) is good and len(calls) == (0 if good else 3)

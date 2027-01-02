@@ -171,8 +171,11 @@ def pieces(path: Path, out: Path, seconds: float, exe: str | None = None) -> lis
     if seconds > MAX_SECONDS:
         cmd += ["-t", str(MAX_SECONDS)]
     cmd += ["-f", "segment", "-segment_time", str(PIECE_SECONDS), "-reset_timestamps", "1", str(out / "p%04d.mp3")]
-    r = subprocess.run(cmd, capture_output=True, text=True,
-                       encoding="utf-8", timeout=max(600, int(seconds // 4)), errors="replace")
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True,
+                           encoding="utf-8", timeout=max(600, int(seconds // 4)), errors="replace")
+    except subprocess.TimeoutExpired:
+        r = subprocess.CompletedProcess(cmd, 1, "", "it took too long")
     got = [p for p in sorted(out.glob("p*.mp3")) if p.stat().st_size > 1024]
     if r.returncode != 0:
         why = (r.stderr or "").strip()
@@ -542,7 +545,18 @@ def _cache_file(p: Path, how: str, model: str, language: str) -> Path:
     st = p.stat()
     new, old = (_folder() / (hashlib.sha256(f"{p.resolve()}|{st.st_size}|{when}|{how}|{model}|{language}|{PROMPT}|v1".encode()).hexdigest()[:40]
                              + ".md") for when in (st.st_mtime_ns, int(st.st_mtime)))
-    return old if old.is_file() and not new.is_file() else new
+    return old if old.is_file() and not new.is_file() and not _ends_early(old.read_text(encoding="utf-8")) else new
+
+
+def _ends_early(text: str) -> bool:
+    """Whether a kept text has nothing for the last part of its recording. A version before this kept one that ffmpeg had not
+    finished as if it were whole."""
+    long = re.search(r"^(?:Audio|Video), (?:(\d+):)?(\d\d):(\d\d) long, transcribed", text, re.M)
+    if not long:
+        return False
+    secs = min(MAX_SECONDS, sum(int(n or 0) * m for n, m in zip(long.groups(), (3600, 60, 1), strict=True)))
+    last = max(0, secs - 2) // PIECE_SECONDS * PIECE_SECONDS             # a part of a second or two may hold nothing
+    return last > 0 and f"\n[{stamp(last)}] " not in text
 
 
 def asked_of() -> tuple[str, str]:
@@ -688,7 +702,7 @@ def transcribe(path, language: str = "", progress=None) -> str:
                     t = _post_chat(model, data, language)
                 else:
                     t = _local(parts[i], language)
-                if t:                            # silence is "[no speech]" or asked for again
+                if t or how == "stt":            # silence; a model that is asked writes "[no speech]", and is asked again when it wrote nothing
                     kept.keep(i, data, t, False)
             except SpendingLimit:
                 raise
@@ -742,7 +756,7 @@ def transcribe(path, language: str = "", progress=None) -> str:
         head.append(f"The end of {len(cut)} of {len(parts)} parts is missing: the model stopped at its longest answer.")
     if ends:
         head.append(ends)
-    silent = [stamp(i * PIECE_SECONDS) for i, t in enumerate(texts) if not t]
+    silent = [stamp(i * PIECE_SECONDS) for i, t in enumerate(texts) if t in ("", "[no speech]")]
     if 0 < len(silent) < len(parts):
         one_part = len(silent) == 1
         head.append(f"No words came back for the part{'' if one_part else 's'} at {', '.join(silent)}: {'it is' if one_part else 'they are'} silent, "
