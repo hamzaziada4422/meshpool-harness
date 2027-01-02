@@ -10,9 +10,11 @@ import json
 import os
 from pathlib import Path
 import re
+import threading
 import time
 
 from meshpool_harness import config
+from meshpool_harness.agent import file_looks as FL
 from meshpool_harness.agent import mcp_assist as MA
 from meshpool_harness.agent import repeats as RP
 from meshpool_harness.core import usage
@@ -21,6 +23,7 @@ from meshpool_harness.core.swallowed import swallowed
 
 
 
+ROW = 12                     # looks at one file in a row that show nothing new, before the first word of advice (_same_file_looks)
 _STILL = re.compile(r"\s*(?:Still working|Still reading the pages|The same request is already being built)")
 
 
@@ -82,15 +85,23 @@ class GuardsMixin:
         """Per turn, independent of V3: steps since a file changed or a new non-read-only command succeeded, and the
         step's signature (its calls plus a hash of what they returned)."""
         import hashlib
-        # steps in a row whose every call (tool and arguments) was already made this turn: going over old ground. A
-        # step that reads a new file or runs a new command is exploring, not stuck (_budget_escalation)
-        keys = [str(c.get("function", {}).get("name", "")) + ":" + str(c.get("function", {}).get("arguments", ""))[:2000]
-                for c in calls]
-        made = g.setdefault("call_keys", set())
-        fresh = any(k not in made for k in keys) or any(
-            _waiting(c, o) for c, o in zip(calls, outs))   # polling a long build is not circling
-        made.update(keys)
+        # steps in a row whose every call (tool and arguments) was already made this turn, with this answer: going over old
+        # ground. A step that reads a new file or runs a new command is exploring, not stuck (_budget_escalation), and one that is
+        # answered something new is waiting for it: an upload, a build log (other times and hashes alone are nothing new)
+        keys = [RP.call_key(c.get("function", {}).get("name", ""), c.get("function", {}).get("arguments", "")) for c in calls]
+        made = g.setdefault("call_keys", {})               # the call -> the answers it got, without meshpool's own words
+        said = [RP.same_but_for_time(str(o).partition("[meshpool]")[0].strip()) if not str(o).startswith("[meshpool]") else ""
+                for o in outs]
+        waits = [_waiting(c, o) for c, o in zip(calls, outs)]   # polling a long build is not circling
+        fresh = any(k not in made or s and s not in made[k] for k, s in zip(keys, said)) or any(waits)
+        for k, s in zip(keys, said):
+            made.setdefault(k, set()).add(s)
         g["np_x"] = 0 if fresh else g.get("np_x", 0) + 1
+        for c, o in zip(calls, outs):
+            # a clause that is not in the contract, two lists that differ: an answer with exit code 1, counted as a failure by core.py
+            f = c.get("function", {})
+            if g.get("fseq") and FL.answered(f.get("name", ""), FL.said(f.get("name", ""), f.get("arguments", ""))[0], o):
+                g["fseq"] -= 1
         seen = g.setdefault("b_seen", set())
         new = [c for c in self.ws.commands if c.get("code") == 0 and c["cmd"] not in seen and not _c.T.read_only(c["cmd"])]
         g["b_seen"].update(c["cmd"] for c in self.ws.commands)
@@ -102,11 +113,13 @@ class GuardsMixin:
                                      str(o or ""))
                     for c, o in zip(calls, outs))
         if new or wrote or self.ws.edits != g.get("b_edits", g["edits0"]):
-            g["np"], g["sigs"], g["b_edits"] = 0, [], self.ws.edits
+            g["np"], g["np_x"], g["sigs"], g["b_edits"] = 0, 0, [], self.ws.edits
+            made.clear()                             # a page read again after the file changed is a check, not old ground
+            return
+        if waits and all(waits):
             return
         g["np"] = g.get("np", 0) + 1
-        sig = "|".join(str(c.get("function", {}).get("name", "")) + ":" + str(c.get("function", {}).get("arguments", ""))[:2000]
-                       for c in calls) + "#" + hashlib.md5("\x00".join(map(str, outs)).encode("utf-8", "replace")).hexdigest()
+        sig = "|".join(keys) + "#" + hashlib.md5("\x00".join(map(str, outs)).encode("utf-8", "replace")).hexdigest()
         g["sigs"] = (g.get("sigs", []) + [sig])[-12:]
 
     def _break_loop(self, calls: list, g: dict, turn: dict) -> str:
@@ -137,32 +150,43 @@ class GuardsMixin:
                 files.append(os.path.relpath(f, self.root))
             except ValueError:
                 files.append(str(f))
-        text = text or "I stopped because I was repeating the same steps without making progress."
+        from meshpool_harness.filereply import language
+        arabic = language(self._user_texts()) == "ar"            # the model said nothing: the app does, in the person's language
+        # the line below says why it ended and what to do next: not here too
+        text = text or ("ليس لدي جواب على هذا بعد." if arabic else "I don't have an answer to this yet.")
         if files:
-            text += "\n\nFiles changed this turn: " + ", ".join(files)
+            text += ("\n\nملفات تغيرت في هذا الرد: " if arabic else "\n\nFiles changed this turn: ") + ", ".join(files)
         self.emit({"type": "assistant", "text": text, "streamed": False, "has_tools": False})
         self.emit({"type": "error", "loop": True,
-                   "text": "Stopped: the agent kept repeating the same steps without progress. What it "
-                           "did so far is kept; send a message to steer it."})
+                   "text": "توقف العمل لأن الخطوات نفسها كانت تتكرر. اكتب ما الأهم وسيستمر العمل من هنا." if arabic else
+                           "The work stopped because the same steps kept repeating. Say what matters most and it goes on from here."})
         return text
 
     # ---------- independent grader (agent/grader.py) -----------------------------------------------------------
     def _repeat_note(self, name: str, args: dict, ok: bool) -> str:
         """E2E-AUTONOMY: the same connected-app call that already succeeded this turn, made again, and not a read:
-        say it may have been done twice. Reads are never flagged."""
+        say it may have been done twice. Reads are never flagged, and neither is the same work on a file that was changed in
+        between: the page made again as a PDF after it was shortened. Such a file also starts the count of equal answers
+        again: "no error cells" after each of eight typed rows is eight good answers, and the eighth was kept from the model."""
         if not (_c.E2E and MA.assist_on()):
             return ""
         done = self.__dict__.setdefault("_done_calls", {})
         if self._turn_no != done.get("_turn"):
             done.clear()
             done["_turn"] = self._turn_no
+        before = dict(self.__dict__.get("_named_before", {}).pop(threading.get_ident(), ()))
+        after = dict(RP.named_files(self.root, args))
+        last = self.__dict__.setdefault("_named_after", {})
+        if before and before != last.get(name):
+            self.__dict__.get("_same_out", {}).pop(name, None)
+        last[name] = after
         if not ok or MA.read_like(name):
             return ""
         key = name + ":" + json.dumps(args, sort_keys=True, default=str)     # all of it: a correction may stand far down
-        if key in done:
-            return MA.REPEAT
-        done[key] = True
-        return ""
+        # a file it reads was changed since the last such call. Not the file it writes: a row added twice is there twice
+        other = key in done and any(before.get(f) != s and before.get(f) == after.get(f) for f, s in done[key].items())
+        again, done[key] = key in done and not other, after
+        return MA.REPEAT if again else ""
 
     def _engine_built(self, p, since: float) -> bool:
         """A file an engine job of this chat delivered this turn: it ran its own sourcing and checks."""
@@ -388,7 +412,7 @@ class GuardsMixin:
         MH_REPEAT_SHAPE=1   a shell command that differs only in its numbers counts as the same call;
         MH_FAILURE_HINT=1   the second identical failure gets a note to change approach."""
         f = c.get("function", {})
-        key = str(f.get("name", "")) + ":" + str(f.get("arguments", ""))[:2000]
+        key = RP.call_key(f.get("name", ""), f.get("arguments", ""))
         if os.environ.get("MH_REPEAT_SHAPE") == "1" and f.get("name") in ("shell", "exec_command", "bash", "bash_many"):
             key = re.sub(r"\d+", "#", key)
         if f.get("name") in ("shell", "exec_command", "bash", "bash_many"):
@@ -506,6 +530,8 @@ class GuardsMixin:
         # walks of up to 4,000 files per command. The guard's walk is handed to _run_tool and _run_tool's back.
         self.__dict__.pop("_sig_post", None)
         self._sig_pre = (id(c), sig) if sh else None
+        if nm.startswith("mcp__"):
+            self.__dict__.setdefault("_named_before", {})[threading.get_ident()] = RP.named_files(self.root, FL.said(nm, f.get("arguments", ""))[1])
         count[key] = count.get(key, 0) + 1
         try:
             out = self._run_tool(c, cut=cut)
@@ -539,12 +565,20 @@ class GuardsMixin:
         if sh:
             post = self.__dict__.pop("_sig_post", None)
             sig2 = post[1] if post and post[0] == id(c) and post[1] is not None else self._tree_sig()
+            words = FL.said(nm, f.get("arguments", ""))[0]
+            # the same answer to another command about a file is not the same answer again
+            asked, q = g.setdefault("asked", set()), (key, self.ws.edits, self._tree_own)
+            looks = RP.looks_at_file(self.root, words)
+            asks = looks and q not in asked
+            asked.add(q)
             sq = g.get("sseq") or {}
-            sq = {"sig": sig2, "h": h, "n": sq["n"] + 1} if sq and sq.get("sig") == sig2 and sq.get("h") == h and sig2 is not None \
+            sq = {"sig": sig2, "h": h, "n": sq["n"] + (not asks)} if sq and sq.get("sig") == sig2 and sq.get("h") == h and sig2 is not None \
                 else {"sig": sig2, "h": h, "n": 1}
             g["sseq"] = sq
-            RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, self._tree_own), out)
-            if sq["n"] in (6, 12, 24) and RP.says_something(out):     # a note only: ten files converted all say "Done"
+            RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, self._tree_own), out, looks)
+            wnote += RP.row_note(g["long"], RP.many(getattr(self, "_asked_text", "")))
+            # a note only: ten files converted all say "Done"
+            if sq["n"] in (6, 12, 24) and not asks and RP.says_something(out):
                 wnote += ("\n[meshpool] Your last " + str(sq["n"]) + " commands gave the same result. If they are checks, they "
                           "keep giving the same result: change approach or answer. If each did its own part of the work, go on.")
             sig = sig2
@@ -637,10 +671,11 @@ class GuardsMixin:
             wrap = int(os.environ.get("MH_SHAPE_WRAP", "20") or 0)
         except ValueError:
             nudge, wrap = 4, 20
-        if not RP.is_timing(out):                      # page 9 of a report, or the figures of 2019: each run is new work
+        # page 9 of a report, or the figures of 2019: each run is new work. So is a line of a file that speaks of seconds
+        if not RP.is_timing(out) or RP.looks_at_file(self.root, FL.said(f.get("name", ""), f.get("arguments", ""))[0]):
             g.pop("shape_key", None)
             return ""
-        shape = re.sub(r"\d+", "#", str(f.get("arguments", ""))[:2000])
+        shape = re.sub(r"\d+", "#", RP.call_key("", f.get("arguments", "")))
         key = (shape, getattr(self.ws, "edits", 0))
         if g.get("shape_key") == key:
             fp = self._tree_fingerprint()              # a command that writes files (touch f1, f2 ...) is progress
@@ -699,7 +734,9 @@ class GuardsMixin:
         # only checks count: a read or an assert, never a script that may itself write (`python make_letter.py 3`)
         looks = [c for c in after if re.search(r"\bassert\b|\bcheck|\bverify|load_workbook|Document\(|Presentation\(|"
                                                r"\bunzip\b|\bgrep\b|\bcat\b|\bhead\b", str(c.get("cmd", "")), re.I)]
-        if len(looks) < cap or len(looks) != len(after) or any(c.get("code") not in (0, None) for c in after):
+        # slide 1, slide 2, slide 3 are three checks: only the same one, word for word, made again and again since the save counts
+        again = max(map([str(c.get("cmd", "")) for c in looks].count, (str(c.get("cmd", "")) for c in looks)), default=0)
+        if again < cap or len(looks) != len(after) or any(c.get("code") not in (0, None) for c in after):
             return ""
         g["verify_capped"] = True
         return (f"\n[meshpool] The file is saved and your last {len(after)} checks passed. Stop checking: answer now, "
@@ -848,51 +885,92 @@ class GuardsMixin:
                     "once more, and answer. Do not write new probe scripts.")
         return ""
 
-    _LOOKED_FILE = re.compile(r"([^\\/\"'\n=(]*\.(?:pptx|docx|xlsx|xlsm))\b", re.I)
+    def _step_said(self, calls: list) -> list:
+        """The answer to each call of this step, in the order of the calls (a call that was held back has one too)."""
+        said = {m.get("tool_call_id"): m.get("content") for m in self.messages[-(len(calls) + 40):] if m.get("role") == "tool"}
+        return [str(said.get(c.get("id")) or "") for c in calls]
 
-    def _same_file_looks(self, calls: list, g: dict) -> str:
-        """Step after step that only looks at the same Office file. "Slide 3 has too much text, make it lighter" on a slide
+    _LOOKED_FILE = FL.ENDS
+
+    def _same_file_looks(self, calls: list, g: dict, outputs: list | None = None) -> str:
+        """Step after step that only looks at the same Office or PDF file. "Slide 3 has too much text, make it lighter" on a slide
         with four words: a real model read the file 25 times in seven minutes, each time with a new command, changed
         nothing and said nothing (24 December 2026). New files and new commands are exploring, so no other guard saw it.
-        After six looks the model is told to change it or say what it found; much later tools go off and it answers."""
-        import json as _json
+        The same look again and again, with nothing new in its answer: after six the model is told to change the file or to say what
+        it found, and much later tools go off and it answers. Other looks that bring nothing new, one after the other, get a word
+        of advice and no more (file_looks.py). outputs: what each call showed."""
+        looked: dict = {}                                       # file -> what this step was: 2 new text, 1 a few words or shown once, 0 nothing new, -1 the same look
+        opened: dict = {}                                       # the files this step opened for certain, by their real path: did it show new text, more than a few words
         try:
-            named = set()
-            for c in calls:
-                raw = str(c.get("function", {}).get("arguments", "") or "")
-                try:
-                    vals = _json.loads(raw)
-                    raw = "\n".join(str(v) for v in vals.values()) if isinstance(vals, dict) else raw
-                except ValueError:
-                    pass
-                if self._SAVES.search(raw):              # a script that writes the file, also one that stopped half way: that is
-                    g["looks"] = {}                         # work ("you looked in 6 steps" came for a deck that was not made yet)
+            files = None
+            for i, c in enumerate(calls):
+                f = c.get("function", {})
+                tool = str(f.get("name", "")).rsplit("__", 1)[-1]
+                raw, args = FL.said(tool, str(f.get("arguments", "") or ""))
+                out = outputs[i] if outputs is not None and i < len(outputs) else None
+                if _waiting(c, out) or not FL.ENDS.search(raw):
                     continue
-                named |= {m.group(1).strip().lower() for m in self._LOOKED_FILE.finditer(raw)}
-            now = tuple(sorted((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in Path(self.root).iterdir()
-                               if p.suffix.lower() in (".pptx", ".docx", ".xlsx", ".xlsm") and not p.name.startswith("~$")))
-        except OSError:
+                if self._SAVES.search(raw):                     # a script that writes the file, also one that stopped half way: that is
+                    g["looks"], g["look_row"], g["look_all"] = {}, {}, {}          # work ("you looked in 6 steps" came for a deck that was not made yet)
+                    continue
+                if files is None:
+                    files = FL.there(self.root)
+                    now = (tuple(sorted(x for v in files.values() for x in v)), self.ws.edits)
+                    if g.get("look_sig", now) != now:           # a file was made or changed: that is work, not looking
+                        g["looks"], g["look_row"], g["look_all"], g["look_asked"], g["look_seen"], g["look_told"] = {}, {}, {}, {}, {}, {}
+                    g["look_sig"] = now
+                asked, q = g.setdefault("look_asked", {}), RP.call_key(tool, str(f.get("arguments", "") or ""))
+                times, last = asked.get(q, (0, ""))
+                asked[q] = (times + 1, str(c.get("id") or ""))
+                # meshpool itself shortened the answer the model had: it may ask once more, not for ever
+                gone = last and times < 4 and last not in RP.whole_answers(getattr(self, "messages", None) or [])
+                n = FL.name_in(raw, files)
+                # what was seen of this file: the second version of a lease is read for the few words that differ
+                new = FL.news(g.setdefault("look_seen", {}).setdefault(n, {}), raw, out or "")
+                what = 2 if new == 2 else -1 if times and not gone else 1 if new or FL.short(out or "") else 0
+                looked[n] = max(looked.get(n, -1), what)
+                if at := FL.opened(self.root, args, out):
+                    opened[at] = opened.get(at, False) or new == 2 and not FL.short(out)
+        except Exception as e:  # noqa: BLE001 - it reads whatever a model wrote: a command it can't read must not end the turn
+            swallowed(e, "agent.agent_guards._same_file_looks")
             return ""
-        edits = self.ws.edits
-        if g.get("look_sig") != (now, edits):                  # a file was made or changed: that is work, not looking
-            g["look_sig"], g["looks"] = (now, edits), {}
+        if not looked:
             return ""
-        looks = g.setdefault("looks", {})
-        for n in named:
-            looks[n] = looks.get(n, 0) + 1
-        if not named or g.get("hard_wrap"):
+        looks, row, told = g.setdefault("looks", {}), g.setdefault("look_row", {}), g.setdefault("look_told", {})
+        every = g.setdefault("look_all", {})                    # every look that brought at most a few new words, for the person (agent/check_in.py)
+        for p, fresh in opened.items():
+            every[p] = 0 if fresh else every.get(p, 0) + 1
+            if getattr(self, "check_in", None):
+                self.check_in.looked_at(p, every[p])
+        for n, d in looked.items():
+            looks[n] = max(0, looks.get(n, 0) + (1 if d == -1 else -1 if d == 2 else 0))
+            row[n] = 0 if d == 2 else row.get(n, 0) + (d == 0)
+            if not looks[n]:
+                told.pop(n, None)
+        if g.get("hard_wrap"):
             return ""
-        name = max(named, key=lambda n: looks[n])
-        n, book = looks[name], name.endswith(("xlsx", "xlsm"))      # a workbook is also read to answer questions about it
+        name = max(looked, key=lambda n: looks[n])
+        n, book = looks[name], name.endswith((".xlsx", ".xlsm", ".xls", ".xlsb", ".ods"))      # a workbook is also read to answer questions about it
         first, last = (12, 30) if book else (6, 14)
-        if n == last:
+        if n >= last:
             g["hard_wrap"] = True
-            return (f"You have looked at {name} in {n} steps and changed nothing. Tools are off now. Answer the user: what the file "
-                    "really has where they pointed, what you would change, and one short question if you need their choice.")
-        if n in (first, first + 4):
-            return (f"You have looked at {name} in {n} steps and changed nothing. You know enough. Make the smallest change that does "
-                    "what the user asked, now. If the file is not as they describe it (the slide they call crowded has four words), "
-                    "do not look further: tell them what is there, say what you suggest, and ask one short question.")
+            looks[name] = last - 4                              # if the turn goes on after its answer, it ends again a little later
+            return (f"You have looked at {name} the same way {n} times more, it showed nothing new, and you changed nothing. Tools are off now. "
+                    "Answer the user: what the file really has where they pointed, what you would change, and one short question if you need "
+                    "their choice.")
+        due = 2 if n >= first + 4 else 1 if n >= first else 0
+        if due > told.get(name, 0):
+            told[name] = due
+            return (f"You have looked at {name} the same way {n} times more, it showed nothing new, and you changed nothing. If they asked a "
+                    "question, answer it now; if they asked for a change, make the smallest one that does it. If the file is not as they "
+                    "describe it (the slide they call crowded has four words), do not look further: tell them what is there, say what you "
+                    "suggest, and ask one short question.")
+        name = max(looked, key=lambda n: row[n])
+        n = row[name]
+        if looked[name] == 0 and n >= ROW and n % ROW == 0 and (n // ROW).bit_count() == 1:      # 12, 24, 48, 96
+            return (f"The last {n} looks at {name} showed nothing that was not shown before. If each is about another item, go on, best with all "
+                    "the rest in one script, and tell the user what you did not check. If not, make the change or answer. If the file is not as "
+                    "they describe it, tell them what is there and ask one short question.")
         return ""
 
     def _step_budget(self, g: dict) -> str:
@@ -962,7 +1040,7 @@ class GuardsMixin:
         for c in calls:
             f = c.get("function", {})
             if not _waiting(c):                          # polling a long command or build is waiting, not repeating
-                g["hist"].append(f.get("name", "") + ":" + str(f.get("arguments", ""))[:500])
+                g["hist"].append(RP.call_key(f.get("name", ""), f.get("arguments", ""), 500))
         if _c.E2E:                                          # the same lookup over and over, spread among other calls
             seen = g.setdefault("dups", {})
             for c in calls:
@@ -971,7 +1049,9 @@ class GuardsMixin:
                                      "update_plan", "edit", "write_file", "apply_patch", "shell", "exec_command",
                                      "write_stdin", "probe", "trace"):
                     continue
-                k = f.get("name", "") + ":" + str(f.get("arguments", ""))[:500]
+                # recalculated after each change of the workbook: another question each time
+                k = RP.call_key(f.get("name", ""), f.get("arguments", ""), 500) + str(
+                    RP.named_files(self.root, FL.said(f.get("name", ""), f.get("arguments", ""))[1]) or "")
                 seen[k] = seen.get(k, 0) + 1
                 if seen[k] == 3:
                     notes.append(f"You have made the same {f.get('name')} call three times; the result does not "

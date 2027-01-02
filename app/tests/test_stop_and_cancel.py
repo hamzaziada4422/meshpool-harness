@@ -201,6 +201,7 @@ def test_stop_while_office_tools_start_never_runs_the_turn(tmp_path, monkeypatch
     from meshpool_harness.ui import agent_api as A
     s = A.Session.__new__(A.Session)
     s.events, s.lock, s.goal, s.id, s.queue, s._stop_req = [], threading.RLock(), "", "t-stop", [], False
+    s.changed = threading.Condition(s.lock)              # as a real Session has: what Stop leaves waits on it
     s.emit = lambda ev: s.events.append(ev)
     s.state = "idle"
     s.pendings = {}

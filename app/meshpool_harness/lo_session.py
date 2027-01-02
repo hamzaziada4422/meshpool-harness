@@ -288,10 +288,15 @@ class Session:
             self._stop()
 
     def _read(self, timeout: float):
-        try:
-            line = self.lines.get(timeout=max(0.1, timeout))
-        except queue.Empty:
-            return None
+        from meshpool_harness.proctree import stopped
+        end = time.monotonic() + max(0.1, timeout)
+        while True:
+            try:
+                line = self.lines.get(timeout=max(0.01, min(0.25, end - time.monotonic())))
+                break
+            except queue.Empty:
+                if stopped() or time.monotonic() >= end:     # Stop: the file it works on is this turn's (the lock is held)
+                    return None
         if line is None:
             return None
         try:
@@ -351,6 +356,9 @@ class Session:
             self._send(src, out, ext, filt, options, infilter, recalc, timeout)
         except ConvertError as e:
             if str(e) == STUCK:
+                from meshpool_harness.proctree import stopped
+                if stopped():
+                    raise
                 IN.record("libreoffice", "session-stuck", "convert", e, recovered=False,
                           action="restarts on next use; this file converts one-off")
                 raise
@@ -466,7 +474,8 @@ def convert(exe: str, src: str, to: str, out_dir: str, timeout: float = 240, rec
         timeout = ends - time.monotonic()           # the shared and the kept LibreOffice share one deadline: each
         if timeout < 5:                              # with its own, a hung conversion took twice as long
             return None
-    s = session(exe)
+    from meshpool_harness.proctree import stopped
+    s = None if stopped() else session(exe)
     if s is None:
         return None
     ext, filt, options = (str(to).split(":", 2) + ["", ""])[:3]

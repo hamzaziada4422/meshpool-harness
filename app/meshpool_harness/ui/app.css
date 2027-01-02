@@ -213,6 +213,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .planbox li.in_progress{color:var(--ink);font-weight:500}
 .planbox li.failed{color:var(--del)}
 .planbox li.stopped{color:var(--ink-3)}
+.checkin ul{margin:0 0 12px;padding-inline-start:20px;font-size:var(--fs-s)}.checkin p{margin:0 0 12px}.checkin .row{display:flex;gap:8px;flex-wrap:wrap}.checkin b{margin-bottom:4px}.checkin p:has(+[hidden]){margin:0}
 .think{color:var(--ink-3);font-size:var(--fs-s);margin:8px 0}
 .think summary{cursor:pointer}
 .think div{white-space:pre-wrap;margin-top:8px;border-left:1px solid var(--line);padding-left:12px;max-height:240px;overflow:auto}

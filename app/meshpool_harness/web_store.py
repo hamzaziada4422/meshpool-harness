@@ -15,6 +15,7 @@ from pathlib import Path
 _LOCK = threading.Lock()
 _CONN: dict[str, sqlite3.Connection] = {}       # database path -> connection (the data folder differs per test and per user)
 REST_STEPS = (300, 1800, 21600)                 # 5 min, 30 min, 6 h: each new trip in a row rests longer
+NAMES = {"metasearch": "Startpage"}             # an engine's name for people, where ours says nothing to them (web._ddgs)
 TRIP_AFTER = 3                                  # consecutive soft failures before a trip; a hard one (429, 403, captcha) trips at once
 
 
@@ -37,6 +38,8 @@ def _db() -> sqlite3.Connection | None:
         c.execute("PRAGMA journal_mode=WAL")
         c.execute("CREATE TABLE IF NOT EXISTS kv (kind TEXT, k TEXT, at REAL, v TEXT, PRIMARY KEY (kind, k))")
         c.execute("CREATE TABLE IF NOT EXISTS breaker (name TEXT PRIMARY KEY, fails INT, level INT, until REAL)")
+        # why an engine rests: a table of its own, so an older meshpool on the same folder still writes breaker
+        c.execute("CREATE TABLE IF NOT EXISTS rest_why (name TEXT PRIMARY KEY, until REAL, why TEXT)")
     except (sqlite3.Error, OSError):
         return None
     if len(_CONN) > 8:
@@ -106,6 +109,20 @@ def resting_until(name: str) -> float:
     return float(rows[0][0]) if rows else 0.0
 
 
+def _because(name: str, until: float, why: str) -> None:
+    _run("INSERT OR REPLACE INTO rest_why VALUES (?,?,?)", (name, until, why))
+
+
+def resting() -> list[dict]:
+    """The engines that rest now, the first one back first: [{"engine", "name" (the one people know), "until" (seconds
+    since 1970), "why"}]. It only reads. why is "refused" (429, 403, a check for people), "failing" (three failures or
+    empty answers in a row), "unrelated" (answers that had nothing to do with the question), "unreachable" (no answer
+    in time: the connection as often as the engine) or "" (not known)."""
+    rows = _run("SELECT b.name, b.until, w.why FROM breaker b LEFT JOIN rest_why w ON w.name=b.name AND w.until=b.until "
+                "WHERE b.until>? ORDER BY b.until, b.name", (time.time(),)) or []
+    return [{"engine": n, "name": NAMES.get(n, n), "until": float(u), "why": w or ""} for n, u, w in rows]
+
+
 def trip(name: str, hard: bool, floor: float = 0.0) -> float:
     """A failure of one engine. Hard (429, 403, captcha, an empty answer) rests it at once; a soft one only after
     TRIP_AFTER in a row. Each trip in a row rests longer (5 min, 30 min, 6 h). Returns the time it may be asked again
@@ -120,13 +137,15 @@ def trip(name: str, hard: bool, floor: float = 0.0) -> float:
         return 0.0
     until = time.time() + max(REST_STEPS[min(level, len(REST_STEPS) - 1)], floor)
     _run("INSERT OR REPLACE INTO breaker VALUES (?,?,?,?)", (name, 0, level + 1, until))
+    _because(name, until, "refused" if hard else "failing")
     return until
 
 
-def rest(name: str, seconds: float) -> float:
+def rest(name: str, seconds: float, why: str = "") -> float:
     until = time.time() + seconds
     _run("INSERT OR REPLACE INTO breaker VALUES (?,?,?,?)",
          (name, 0, (_run("SELECT level FROM breaker WHERE name=?", (name,)) or [(0,)])[0][0], until))
+    _because(name, until, why)
     return until
 
 

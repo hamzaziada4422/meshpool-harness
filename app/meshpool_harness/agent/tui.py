@@ -85,7 +85,7 @@ COMMANDS = [
     ("git", "[stage|unstage|commit|push|pull|switch|branch]", "Git status, staging, commits and branches"),
     ("pr", "[N|open|merge N|ready N|comment N|diff N]", "pull requests on GitHub: list, details, open, merge"),
     ("ci", "[rerun [RUN_ID]]", "this branch's checks, workflow runs and deployments"),
-    ("doctor", "", "find problems in settings, hooks, rules, MCP servers, skills and sub-agents"),
+    ("doctor", "", "find problems in the settings files and on this computer"),
     ("agents", "", "saved sub-agents (agents/*.md)"),
     ("btw", "<question>", "a quick side question; not added to the conversation"),
     ("add-dir", "<folder>", "let the agent read and edit in another folder too"),
@@ -663,6 +663,14 @@ class Terminal:
                 self.p(st.dim(f"{tag}: {ev.get('text') or ev.get('status', '')}"))
         elif t == "status":
             self.p(st.dim("  " + ev["text"]))
+        elif t == "search_rest":                    # every web search rests: until when, and what avoids it
+            from meshpool_harness.web import rest_line
+            self._flush_text()
+            self.p(st.dim("  " + rest_line(ev)))
+        elif t == "stronger_model":                 # a deck or a financial model on an economy model (core/build_model.py)
+            from meshpool_harness.core.build_model import line
+            self._flush_text()
+            self.p(st.dim("  " + line(ev)))
         elif t == "plan":
             self._plan(ev.get("entries") or [])
         elif t == "usage":
@@ -707,6 +715,17 @@ class Terminal:
             rows += ["  - " + str(c.get("text") or "") + (st.dim(" (must)") if c.get("must") else "")
                      for c in ev.get("rubric") or []]
             self.scroll(rows)
+        elif t == "checkin":                     # the same card as on the page; the work goes on
+            self._flush_text()
+            head = (f"{ev['file']} is saved" + (f", {ev['saves']} times so far" if ev.get("saves") else f". {ev.get('mins')} min so far") if ev.get("file") else
+                    f"{ev.get('mins')} min of work so far")
+            rows = [f"{head}. The work goes on; press Ctrl+C to stop it.",
+                    *[f"  {x}" for x in ev.get("tried") or []], str(ev.get("blocked") or "")]
+            self.scroll([""] + ["  " + st.amber(x) for r in rows for x in R.wrap_inline(r, self.width - 4, Style(0))])
+        elif t == "stopped_part" and not ev.get("kept"):
+            self._flush_text()
+            self.p(st.dim(f"  {ev['unchanged']} is unchanged." if ev.get("unchanged") else
+                          f"  Finished before you stopped: {ev.get('what')}. Ask for it as it is to get it as a draft."))
         elif t in ("error", "interrupted"):
             self.failed = True
             self._flush_text()
@@ -1597,7 +1616,11 @@ class Session(SharedCommands, GitCommands):
                 extra, images = self.pending_attach
                 self.pending_attach = None
                 text = (text + "\n\n" + extra) if extra else text
-            return self.front.send(text, images)
+            try:
+                return self.front.send(text, images)
+            finally:
+                if self.agent is not self.s.agent:         # Stop left a step that did not end, and the agent in it
+                    self._rebind()
         if self.ctx:
             self.ctx = False
             block = _context(self.agent)
@@ -1969,6 +1992,7 @@ class Session(SharedCommands, GitCommands):
     def cmd_doctor(self, arg):
         from meshpool_harness import doctor as DR
         st = self.term.st
+        self.term.p(st.dim("  Looking at your settings files and this computer. This takes up to 15 seconds."))
         text, code = DR.report(str(self.agent.root))
         for line in text.splitlines():
             self.term.p("  " + (st.red(line) if line.startswith("error") else st.amber(line) if line.startswith("warning")

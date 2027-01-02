@@ -346,13 +346,27 @@ def fingerprint(path) -> tuple[str | None, dict]:
             else document_fingerprint(path))
 
 
-def note_rebuild(state: dict, file: str, fp, passes) -> int:
+def version(path) -> str:
+    """A mark of all an Office file holds (words, formulas, colours), without the time of its save; "" when it can't be read."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(str(path)) as z:
+            return hashlib.md5(repr(sorted((i.filename, i.CRC) for i in z.infolist() if not i.filename.startswith("docProps/"))).encode()).hexdigest()
+    except (OSError, zipfile.BadZipFile):
+        return ""
+
+
+def note_rebuild(state: dict, file: str, fp, passes, mark: str = "", checked: bool = True) -> int:
     """Book one rebuild of `file`; the count of rebuilds in a row that changed neither its main results (fp) nor how much
-    the checker found. A rebuild with neither known counts as a change: no evidence is not proof of no progress."""
+    the checker found. A rebuild with neither known counts as a change: no evidence is not proof of no progress. A version the
+    file never had before (mark) counts only when a checker looked at it and found as much as before: slide after slide
+    given its new words, or its colours, moves no figure and is work all the same. Whether such saves get anywhere, no
+    count can say: the person is asked (check_in.Watch.saved)."""
     prev = state.get(file)
     known = fp is not None or passes is not None
-    same = prev["same"] + 1 if prev is not None and known and prev["fp"] == fp and prev["passes"] == passes else 0
-    state[file] = {"fp": fp, "passes": passes, "same": same}
+    marks = prev["marks"] if prev else set()
+    same = prev["same"] + (not mark or mark in marks or checked) if prev and known and prev["fp"] == fp and prev["passes"] == passes else 0
+    state[file] = {"fp": fp, "passes": passes, "same": same, "marks": marks | {mark}}
     return same
 
 
@@ -658,7 +672,7 @@ class ReviewLoopMixin:
         findings; past MH_REBUILD_STALL rebuilds in a row with neither changed, building stops (tools off) and the
         model answers with what is blocked."""
         n = stall_after()
-        if not n or g.get("build_stalled") or getattr(self, "_delegate_depth", 0) or getattr(self, "_is_grader", False):
+        if g.get("build_stalled") or getattr(self, "_delegate_depth", 0) or getattr(self, "_is_grader", False):
             return
         names = {str((c.get("function") or {}).get("name") or "").rsplit("__", 1)[-1] for c in calls}
         if not names & _WRITERS:
@@ -667,8 +681,12 @@ class ReviewLoopMixin:
             state = g.setdefault("rebuilds", {})
             last = g.get("checker_last") or {}
             for p in self._deliverables_changed(g):
+                self.check_in.saved(p)
+                if not n:
+                    continue
                 fp, shown = fingerprint(p)
-                same = note_rebuild(state, str(p), fp, last.get("failed"))
+                same = note_rebuild(state, str(p), fp, last.get("failed"), version(p), bool(last) and last is not g.get("rb_checked"))
+                g["rb_checked"] = last
                 if same < n:
                     continue
                 vals = ", ".join(f"{k} {v:,.4g}" if isinstance(v, float) else f"{k} {v}" for k, v in shown.items())

@@ -149,12 +149,12 @@ def test_onboard_resets_previous_endpoint_settings(home, mock):
     s = mock(_only_chat)
     C.write({"MH_API_WIRE": "anthropic", "MH_AUTH_HEADER": "api-key", "MH_AUTH_SCHEME": "raw",
              "MESHPOOL_AZURE_API_VERSION": "2024-10-21", "MESHPOOL_BASE_URL": "http://127.0.0.1:9/v1",
-             "MESHPOOL_API_KEY": "old", "MH_SUBAGENT_MODEL": "old-model"})
+             "MESHPOOL_API_KEY": "old", "MH_SUBAGENT_MODEL": "old-model", "MH_BUILD_MODEL": "old-model"})
     C.load_into_env(override=True)
     r = S.onboard({"provider": "custom", "key": KEY, "base_url": s.url + "/v1", "model": "m"})
     assert r["ok"], r
     assert PV.key_wire() == "openai" and PV.auth_headers(KEY) == {"Authorization": "Bearer " + KEY}
-    assert C.read().get("MH_SUBAGENT_MODEL", "") == ""
+    assert C.read().get("MH_SUBAGENT_MODEL", "") == "" == C.read().get("MH_BUILD_MODEL", "")
     s.posts.clear()
     led = SimpleLedger("t")
     led.chat(model="m", messages=[{"role": "user", "content": "x"}], retries=0)

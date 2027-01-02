@@ -49,7 +49,7 @@ Reading works for public repositories without a sign-in. Changing anything on Gi
 
 ## Checking your setup
 
-`meshpool doctor` (or `/doctor` in a session) reads meshpool's settings file, hooks, saved rules, MCP server lists, skills, sub-agents and instruction files, for you and for the current folder, and lists what is broken or ignored. It changes nothing. It exits with 1 when it finds an error.
+`meshpool doctor` (or `/doctor` in a session) reads meshpool's settings file, hooks, saved rules, MCP server lists, skills, sub-agents and instruction files, for you and for the current folder, and lists what is broken or ignored. Then it looks at the computer and prints one line for each part, fine or with what to do: LibreOffice makes a small file, the reader of scanned pages reads a small picture, and it checks free disk space, the sign-in, whether the model service answers, and which searches are resting. It changes nothing, never prints your key and makes no paid model call (it asks for the list of models at most). It is done in about 15 seconds. It exits with 1 when it finds an error in the files; a problem on the computer doesn't change that.
 
 ## Shell completion
 

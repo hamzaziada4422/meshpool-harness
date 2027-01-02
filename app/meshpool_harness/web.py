@@ -1016,11 +1016,11 @@ _COOL: dict[str, float] = {}       # engine -> time it may be tried again after 
 _HARD = re.compile(r"429|403|check|captcha|No results found", re.I)   # a refusal; ddgs reports one as "No results found"
 
 
-def _rest(name: str, seconds: float) -> None:
+def _rest(name: str, seconds: float, why: str = "") -> None:
     """Leave one engine alone for a while; the rest survives a restart (web_store)."""
     from meshpool_harness import web_store
     _COOL[name] = time.time() + seconds
-    web_store.rest(name, seconds)
+    web_store.rest(name, seconds, why)
 
 
 def _try(name: str, fn, *a):
@@ -1029,6 +1029,8 @@ def _try(name: str, fn, *a):
     from meshpool_harness import web_store
     until = max(_COOL.get(name, 0), web_store.resting_until(name))
     if time.time() < until:
+        if any(r["engine"] == name and r["why"] == "unreachable" for r in web_store.resting()):
+            raise WebError(f"{name} is resting: could not reach it a few minutes ago")   # the connection, not a limit
         raise WebError(f"{name} is resting after a rate limit")
     try:
         rows = fn(*a)
@@ -1143,14 +1145,14 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
                         if not got[futs[f]]:
                             errors.append(f"{futs[f]}: unrelated results")
                             if futs[f] != "Wikipedia":                 # junk answers mean the engine is limiting us:
-                                _rest(futs[f], 600)                    # leave it alone for ten minutes
+                                _rest(futs[f], 600, "unrelated")       # leave it alone for ten minutes
                     except (WebError, ValueError) as e:
                         errors.append(f"{futs[f]}: {e}")
             except (TimeoutError, _FutTimeout):     # an engine that hangs (unreachable host) is not waited for,
                 for name in futs.values():           # and is skipped for five minutes
                     if name not in got and not any(e.startswith(name + ":") for e in errors):
                         errors.append(f"{name}: could not reach it, timed out")
-                        _rest(name, 300)
+                        _rest(name, 300, "unreachable")
         finally:
             ex.shutdown(wait=False, cancel_futures=True)
         lists += [got[name] for name in tier if got.get(name)]
@@ -1197,6 +1199,47 @@ def _search_failed_hint(errors: list) -> str:
                 "access. A search key would not help; try again once the connection works.")
     return ("The free search engines are limiting this computer. Add a search key in Settings, Web search, or try "
             "again in a minute.")
+
+
+# ---- telling the person ----
+_NO_ANSWER = re.compile(r"search failed: (?:" + "|".join(map(re.escape, [*ENGINES, "Google (Serper)", "SearXNG"])) + "): ")
+_TELLING = threading.Lock()
+
+
+def rest_news(chat, until: float) -> bool:
+    """True once per rest for a chat (its agent, or its session): it was not told yet, or the time it was told is over."""
+    with _TELLING:
+        if time.time() < (getattr(chat, "_rest_told", 0) or 0):
+            return False
+        chat._rest_told = until
+        return True
+
+
+def rest_event(chat, out) -> dict | None:
+    """The chat's "search_rest" event after a step whose text is out, or None. It is for a search that no engine
+    answered while engines rest: which ones, and when the first is back. An answer from another engine, a connection
+    that is down and a rest the chat knows about give None. key: a search key is set, and it brought nothing either."""
+    if "search failed: " not in (out := str(out or "")) or not _NO_ANSWER.search(out):
+        return None
+    from meshpool_harness import web_store
+    order = [x for tier in KEYLESS_TIERS for x in tier if _engine_on(x) and (_hosted_on() or x not in HOSTED)
+             and (x != "Wikipedia" or _wiki_on())]                         # what a search asks here, in its order
+    rows = [r for r in web_store.resting() if r["engine"] in order and r["why"] != "unreachable"]
+    if not rows or not rest_news(chat, rows[0]["until"]):
+        return None
+    names = dict.fromkeys(r["name"] for r in sorted(rows, key=lambda r: order.index(r["engine"])))
+    return {"type": "search_rest", "names": list(names), "until": rows[0]["until"], "key": bool(_api_backends())}
+
+
+def rest_line(ev: dict) -> str:
+    """The same event as one line for the terminal, with the time on this computer's clock."""
+    until, names = float(ev["until"]), list(ev["names"])
+    at = time.localtime(until)
+    when = time.strftime("%H:%M" if at[:3] == time.localtime()[:3] else "%A %H:%M", at)
+    who = ", ".join(names) if len(names) < 5 else f"{', '.join(names[:3])} and {len(names) - 3} more"
+    return (f"Web search is resting until {when}: no answers from {who} for now. "
+            + ("The search key in Settings brought none either." if ev.get("key") else
+               "A search key in Settings (meshpool ui) avoids the wait."))
 
 
 def format_results(rows: list[dict]) -> str:
@@ -1949,8 +1992,10 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
             break
     rest = [r for r in ranked if r["url"] not in pages or not pages[r["url"]].get("text")][:6]
     tail = ("\n\nOther results (not opened):\n" + format_results(rest)) if rest else ""
+    none = [e for e in errors if e.startswith("search failed: ")]       # the reader is told what is missing, and so is the chat
     head = (f"Research on: {question}\nQueries: " + "; ".join(qs) + f"\nRead {n} sources. Cite them by number and "
             "link. Check each number against a second source and say where they differ. "
+            + (f"{len(none)} of the searches brought nothing back ({none[0][:300]}). " if none else "") +
             "Read a source in full with your page-reading tool (fetch_url, or web_fetch where that is the "
             "tool's name).\n\n")
     return head + ("\n\n".join(out) if out else "None of the top pages could be read.") + tail

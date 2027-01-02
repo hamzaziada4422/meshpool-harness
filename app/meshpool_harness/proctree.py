@@ -11,9 +11,11 @@ signalled even when the leader is gone already.
 """
 from __future__ import annotations
 
+import contextvars
 import os
 import signal
 import subprocess
+import threading
 import time
 
 _NO_WINDOW = 0x08000000
@@ -22,6 +24,59 @@ try:                      # imported here, once, on the real platform: a first i
     import psutil as _psutil          # while a test pretends to be another system, and poison the module for good
 except Exception:  # noqa: BLE001
     _psutil = None
+
+
+# What says that the turn this code runs for was stopped (a function), or None outside a turn. Set around each step of a
+# chat (agent/core.py) and each call of a tool server (agent/mcp_stdio.py); a run below then ends with its turn.
+STOP: contextvars.ContextVar = contextvars.ContextVar("meshpool_stop", default=None)
+
+
+class Stopped(subprocess.TimeoutExpired):
+    """The turn this program ran for was stopped. A kind of time limit, so whoever ends the program then ends it now."""
+
+    def __str__(self):
+        return f"Command '{self.cmd}' was stopped"
+
+
+def stopped() -> bool:
+    fn = STOP.get()
+    return bool(fn is not None and fn())
+
+
+def _feed(p, data) -> None:
+    """Write data to p's input and close it, on a thread of its own, however long p takes to read it. Ending p ends the thread too."""
+    if isinstance(data, str):
+        data.encode(getattr(p.stdin, "encoding", None) or "utf-8", getattr(p.stdin, "errors", None) or "strict")      # it fails here, not unseen
+    pipe, p.stdin = p.stdin, None              # p.communicate would close it
+
+    def write():
+        for step in (lambda: pipe.write(data), pipe.close):
+            try:
+                step()
+            except (OSError, ValueError):      # p has gone, or doesn't want to read all of it
+                pass
+    threading.Thread(target=write, daemon=True, name="proctree-input").start()
+
+
+def communicate(p, input=None, timeout: float | None = None) -> tuple:
+    """p.communicate(input, timeout) that raises Stopped as soon as the turn it runs for is stopped."""
+    given = () if input is None else (input,)
+    if STOP.get() is None:
+        return p.communicate(*given, timeout=timeout)
+    if input and getattr(p, "stdin", None) is not None:
+        _feed(p, input)                        # Python 3.12 forgets what is left of it when communicate is called again
+        given = ()
+    end = None if timeout is None else time.monotonic() + timeout
+    while True:
+        left = 0.2 if end is None else min(0.2, max(0.0, end - time.monotonic()))
+        try:
+            return p.communicate(*given, timeout=left)
+        except subprocess.TimeoutExpired as e:
+            given = ()
+            if stopped():
+                raise Stopped(p.args, timeout or 0) from None
+            if end is not None and time.monotonic() >= end:
+                raise subprocess.TimeoutExpired(p.args, timeout, output=e.output, stderr=e.stderr) from None
 
 
 def group_kw() -> dict:
@@ -189,6 +244,234 @@ def group_members(pgid: int) -> list[int]:
     return out
 
 
+def _began(p) -> float:
+    """When a process started, on this computer's clock. Linux: from its age, since the start time psutil works out there
+    is up to a second off (the start of the computer is kept in whole seconds)."""
+    try:
+        with open(f"/proc/{p.pid}/stat", "rb") as f:
+            ticks = int(f.read().rsplit(b")", 1)[1].split()[19])
+        return time.time() - time.clock_gettime(time.CLOCK_BOOTTIME) + ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError, AttributeError):
+        return p.create_time()
+
+
+MARK = ".meshpool-run"       # a file every command of a chat holds open, in the chat's temporary folder
+_RUNS: dict = {}             # a command's own number -> (the chat's temporary folder, when it started)
+_HELD: dict = {}             # the marks of commands that are just starting: file descriptor -> number
+
+
+def mark_kw(folder) -> dict:
+    """Popen keyword arguments that let the program hold a mark in the chat's temporary folder open (POSIX), with the command's own
+    number in its name. What it starts holds it too, also with an emptied environment, a temporary folder of its own or a session
+    of its own. After the start: number(p, kw), and unmark(kw)."""
+    if os.name == "nt" or not folder:                        # Windows: the command's job has everything it ever started
+        return {}
+    import secrets
+    n = 2 ** 62 + secrets.randbits(61)
+    try:
+        fd = os.open(at := os.path.join(folder, f"{MARK}-{n}"), os.O_RDONLY | os.O_CREAT | os.O_CLOEXEC, 0o600)
+        if os.path.isdir("/proc/self/fd"):                   # Linux shows the name of an open file that is gone
+            os.unlink(at)
+    except OSError:
+        return {}
+    _RUNS[n], _HELD[fd] = (folder, time.time()), n
+    return {"pass_fds": (fd,)}
+
+
+def unmark(kw: dict) -> None:
+    for fd in kw.get("pass_fds", ()):
+        _HELD.pop(fd, None)
+        os.close(fd)
+
+
+NUMBER_S = 0.01               # how long giving a new command its number may take in all
+
+
+def number(p, kw: dict) -> None:
+    """Linux: a command that has just started gets its number as a limit too, which everything it ever starts has: a program that
+    Python starts closes the mark and may get an emptied environment. The limit is about real-time programs, far too high to mean
+    anything (some hundred thousand years). Tried once for each program and for NUMBER_S in all, so a command never waits for it:
+    the system refuses it for a program of another user (sudo). Then the mark has to do."""
+    n = next((_HELD.get(fd) for fd in kw.get("pass_fds", ())), None)
+    if not n:
+        return
+    try:
+        import resource
+        until, tried, new, clean = time.monotonic() + NUMBER_S, set(), [p.pid], 0
+        while clean < 2:                                       # and what its shell has started in the meantime, or was just starting
+            for pid in new:
+                tried.add(pid)
+                try:
+                    resource.prlimit(pid, resource.RLIMIT_RTTIME, (n, resource.RLIM_INFINITY))
+                except OSError:                                # it has ended, or it runs as another user
+                    continue
+            if time.monotonic() >= until:
+                return
+            time.sleep(0.001)
+            new = [k for k in _under(p.pid) if k not in tried and _number(k) not in (n, 0)]
+            clean = 0 if new else clean + 1
+    except (ImportError, AttributeError, ValueError):           # another system: the mark is enough
+        pass
+
+
+def _under(pid: int) -> list[int]:
+    """Linux: the programs under this one, along the parent links."""
+    out, more = [], [pid]
+    while more:
+        try:
+            with open(f"/proc/{(at := more.pop())}/task/{at}/children", encoding="ascii") as f:
+                kids = [int(x) for x in f.read().split()]
+        except (OSError, ValueError):
+            continue
+        out += kids
+        more += kids
+    return out
+
+
+def _number(pid: int) -> int:
+    """The number a program has from its command; -1 for none, 0 when it has ended or this is no Linux."""
+    try:
+        with open(f"/proc/{pid}/limits", encoding="ascii") as f:
+            n = next(x for x in f if x.startswith("Max realtime timeout")).split()[3]
+        return int(n) if n.isdecimal() else -1
+    except (OSError, StopIteration, IndexError, ValueError):
+        return 0
+
+
+def _marks(p) -> list[str]:
+    """The marks a program holds open, by path."""
+    if os.name == "nt":
+        return []
+    try:
+        fds = f"/proc/{p.pid}/fd"
+        if not os.path.isdir("/proc/self/fd"):
+            return [os.path.realpath(f.path) for f in p.open_files() if MARK in f.path]
+        out = []
+        for n in os.listdir(fds):
+            try:
+                out.append(os.readlink(f"{fds}/{n}").removesuffix(" (deleted)"))
+            except OSError:                                  # closed meanwhile
+                continue
+        return [x for x in out if MARK in x]
+    except (_psutil.Error, OSError):
+        return []
+
+
+def _command(p) -> tuple | None:
+    """(folder, start) of the command this program came from: by its number, or by the mark it holds (it was gone from under the
+    command before that had its number: a busy computer, or a Mac)."""
+    run = _RUNS.get(_number(p.pid))
+    return run or next((_RUNS[int(n)] for x in _marks(p) if (n := x.rpartition("-")[2]).isdecimal() and int(n) in _RUNS), None)
+
+
+def _of(p, folder: str) -> bool:
+    """This program was started by a command whose temporary folder is `folder`: it has that folder in its environment."""
+    try:
+        return p.environ().get("TMPDIR") == folder
+    except (_psutil.Error, OSError):
+        return False
+
+
+def started_in(folder: str, since: float, until: float | None = None) -> tuple[list, list]:
+    """(the programs (psutil) that commands with the temporary folder `folder` started between since and until, those that may be
+    one of them or belong to an earlier command), wherever they are now: one that left its command's group (setsid, nohup, a
+    daemon) has no parent link to find it by. Not a program that started earlier, nor what that one starts."""
+    if _psutil is None or not folder:
+        return [], []
+    mine, old, new = [], set(), []
+    for p in _psutil.process_iter():
+        try:
+            if p.pid == os.getpid():
+                continue
+            run = _command(p)
+            if run is None and not _of(p, folder) or run is not None and run[0] != folder or p.status() == _psutil.STATUS_ZOMBIE:
+                continue
+            at = run[1] if run else _began(p)
+            if at < since - 0.03:
+                old.add(p.pid)
+            elif until is None or at < until:
+                (mine if run else new).append(p)
+        except (_psutil.Error, OSError):
+            continue
+
+    def group(pid) -> int:
+        try:
+            return os.getpgid(pid) if os.name != "nt" else 0
+        except OSError:
+            return 0
+    groups, sure = {group(i) for i in old} - {0}, {p.pid for p in mine}
+    unsure = []
+    for p in new:
+        try:
+            up = {x.pid for x in p.parents()}
+            if up & old or group(p.pid) in groups:
+                continue
+            # it lost its parent, and a server of an earlier message still runs: that one may have started it
+            (mine if not old or up & sure or os.getpid() in up else unsure).append(p)
+        except (_psutil.Error, OSError):
+            continue
+    return mine, unsure
+
+
+# ---- ask first, then end -------------------------------------------------------------------------------------------------------
+ASK_S = 1.0                  # how long a program that was asked to end has to save its work
+
+
+def members(p) -> list:
+    """The programs of a command that runs: itself, what it started and its group."""
+    pid = getattr(p, "pid", None)
+    if _psutil is None or not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+        return []
+    out = {k.pid: k for k in _descendants(pid)}
+    for i in [pid, *(group_members(pid) if os.name != "nt" else tree(p))]:
+        try:
+            out.setdefault(i, _psutil.Process(i))
+        except _psutil.Error:
+            continue
+    return [k for k in out.values() if k.pid != os.getpid()]
+
+
+def _in_front(p) -> list:
+    """The programs that end with a command a step waits for: its group, and all of a sandbox. One that went into a session of its
+    own is in the background: it may be an editor the person types in."""
+    out = {}
+    for i in group_members(p.pid):
+        try:
+            k = _psutil.Process(i)
+            out[i] = k
+            if k.name() == "bwrap":
+                out.update((x.pid, x) for x in k.children(recursive=True) if x.status() != _psutil.STATUS_ZOMBIE)
+        except _psutil.Error:                                  # it has just ended
+            continue
+    return list(out.values())
+
+
+def end_command(p, secs: float = ASK_S + 0.5) -> None:
+    """End the command a step waits for (_in_front): asked first, ended a second later. What it left in the background goes on."""
+    if os.name == "nt":
+        kill_tree(p)                                          # with its job, which has everything it ever started
+        return
+    asked, t0 = set(), time.monotonic()
+    while (left := _in_front(p)) and time.monotonic() - t0 < secs:
+        late = time.monotonic() - t0 >= ASK_S
+        for k in left:
+            try:
+                if late:
+                    k.kill()
+                elif k.pid not in asked and k.name() != "bwrap":     # the sandbox ends all of it at once: it goes last
+                    k.terminate()
+            except (_psutil.Error, OSError):                   # it has just ended, or it runs as another user
+                pass
+            asked.add(k.pid)
+        try:
+            p.wait(timeout=0.05)
+        except subprocess.TimeoutExpired:
+            continue
+        time.sleep(0.02)
+    if p.poll() is None:
+        _killpg(p.pid, signal.SIGKILL)
+
+
 def kill_group(pid: int, grace: float = 0.5) -> None:
     """End a process group and what its leader started, by the leader's pid alone (no Popen object: another meshpool
     process started it). POSIX only: SIGTERM, then SIGKILL after `grace` seconds."""
@@ -230,14 +513,14 @@ def run(cmd, timeout: float | None = None, *, input=None, capture_output: bool =
         except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
             pass
     try:
-        out, err = p.communicate(input, timeout=timeout)
-    except subprocess.TimeoutExpired:
+        out, err = communicate(p, input, timeout)
+    except subprocess.TimeoutExpired as e:
         kill_tree(p)
         try:
             out, err = p.communicate(timeout=5)
         except Exception:  # noqa: BLE001 - a stray holding the pipe open: give up on the rest of the output
             out = err = None
-        raise subprocess.TimeoutExpired(cmd, timeout, output=out, stderr=err) from None
+        raise type(e)(cmd, timeout, output=out, stderr=err) from None
     except BaseException:
         kill_tree(p)
         raise

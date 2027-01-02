@@ -40,7 +40,7 @@ function routeMenu(anchor) {
 // "Summarized 12 earlier messages so the task can keep going." (agent/core.py) in the words of the chat.
 // A note's details hold nothing technical: a line that names a folder of saved copies (a checkpoint path) is left out.
 const plainDetail = t => String(t || "").split("\n").filter(l => !/[\/\\]checkpoints[\/\\]/.test(l)).join("\n").trim();
-const plainStatus = t => /^Making .{1,20} for about \$/.test(t) ? TW("pic.", t) ?? t : String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.").replace(/^Noted for next time:/, T("note.noted")).replace(/^Waiting: the model is busy with other requests right now\. Yours starts as soon as there is room\.$/, T("wait.gate"));
+const plainStatus = t => /^Making .{1,20} for about \$/.test(t) ? TW("pic.", t) ?? t : /^meshpool started the .+ again, /.test(t) ? TW("job.again", t) ?? t : String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.").replace(/^Noted for next time:/, T("note.noted")).replace(/^Waiting: the model is busy with other requests right now\. Yours starts as soon as there is room\.$/, T("wait.gate"));
 // Every account and billing link goes to the meshpool account sign-in (U-S1); a new user's "No key yet?" goes
 // to sign-up (MP_SIGNUP, U-OB1). Never to the chat site.
 const ACCOUNT_URL = "https://meshpool.ai/auth/signin";
@@ -923,14 +923,21 @@ function attachNote(list) {
 async function stopNow() {
   if (!S.cur || S.stopping) return;
   S.stopping = true; renderBar();
-  const cur = S.cur, t0 = Date.now();
-  try { await post(`/api/agent/${cur.id}/stop`); } catch (e) { toast(e.message); }
+  const cur = S.cur, t0 = Date.now(); if (cur.busy) { cur.stopAt = t0; safe(() => workTick(cur)); }
+  try { await post(`/api/agent/${cur.id}/stop`); } catch (e) { cur.stopAt = 0; toast(e.message); }
   if (S.cur !== cur) { S.stopping = false; renderBar(); return; }
   $$(".dacts").forEach(a => a.hidden = true);   // a stopped turn has nothing to retry: no live "Retry now" / "Stop" left on the outage line
   $$(".dn").forEach(d => { d.textContent = String(d.textContent || "").replace(/\s*Trying again in \d+ s\.?/, "").replace(/\s*Checking now\.?/, ""); });
   clearTimeout(cur.pollT); poll();
-  const wait = () => { if (S.cur !== cur || !["working", "waiting"].includes(cur.view?.state) || Date.now() - t0 > 20000) { S.stopping = false; renderBar(); if (Date.now() - t0 > 20000 && ["working", "waiting"].includes(cur.view?.state)) toast("Stopping… finishing the current step."); return; } setTimeout(wait, 300); };
+  const wait = () => { if (S.cur !== cur || !["working", "waiting"].includes(cur.view?.state) || Date.now() - t0 > 20000) { S.stopping = false; renderBar(); return; } setTimeout(wait, 300); };
   wait();
+}
+// A step that has not ended 10 s after Stop: a line in the chat says so and offers this (workTick, ui/stop_now.py).
+async function stopHard() {
+  const cur = S.cur; if (!cur) return;
+  cur.hardAt = Date.now(); workTick(cur);
+  try { await post(`/api/agent/${cur.id}/stop`, {now: true}); } catch (e) { cur.hardAt = 0; toast(e.message); }
+  if (S.cur === cur) { clearTimeout(cur.pollT); poll(); }
 }
 async function sendNow(interrupt) {
   if (!S.booted) { S.sendEarly = true; return; }          // still starting: sent as soon as that is over
@@ -1773,7 +1780,8 @@ async function poll() {
   // A chat that is not running changes only when someone else touches it: look rarely, and less often the longer it stays quiet.
   cur.quiet = busy || cur.total !== before ? 0 : (cur.quiet || 0) + 1;
   const delay = busy ? (document.hidden ? 2000 : (cur.es && cur.es.readyState === 1) || cur.relay ? 4000 : 400)
-    : document.hidden ? 60000 : Math.min(30000, 5000 * (1 + cur.quiet));
+    : document.hidden ? 60000 : cur.stoppedAt > Date.now() - 10000 ? 1000      // what Stop left open or could not end is said a moment after it
+      : Math.min(30000, 5000 * (1 + cur.quiet));
   cur.pollT = setTimeout(poll, delay);
 }
 // A long history is drawn a slice at a time, off screen, with room for clicks and keys between the slices: 3,000 items in
@@ -1819,6 +1827,7 @@ function ingest(cur, v) {
   const lt = S.threads.find(x => x.id === cur.id)?.title || "";     // the list calls a second "Plan" "Plan (2)": keep that one name
   if (v.title && lt.startsWith(v.title) && /^ \(\d+\)$/.test(lt.slice(v.title.length))) v.title = lt;
   cur.view = Object.assign(cur.view || {}, v); delete cur.view.prefill;
+  if ("stopping" in v) { cur.stopAt = v.stopping == null ? 0 : Date.now() - v.stopping * 1000; if (!cur.stopAt) cur.hardAt = 0; }      // Stop was pressed and the turn still runs
   if (v.rate_wait) cur.rateAt = Date.now();                   // its seconds count from this moment
   const inpEl = $("#input"); if (inpEl) { inpEl.disabled = !!v.readonly; if (v.readonly) inpEl.placeholder = "This chat's folder is gone, so it can't continue. Start a new chat."; }
   const got = takeEvents(cur, evs);
@@ -1871,6 +1880,7 @@ function reconcileOpen(cur, v) {
       for (const d of $$(".appr:not(.done)", colEl())) if (!ids.has(d.id) && !seen(d)) applyEv({type: "approval_done", id: d.id.slice(5), decision: "stopped", closed: true});
       const qid = op.question == null ? null : qId({id: op.question});
       for (const d of $$(".qcard:not(.done)", colEl())) if (d.id !== qid && !seen(d)) questionDone({id: d.id.slice(2), source: "stopped", answers: [], text: ""});
+      for (const d of $$(".checkin", colEl())) if (d.dataset.card !== op.checkin && !seen(d)) checkinDone(d.dataset.card, "");
     }
     if (fresh && !["starting", "working", "waiting"].includes(v.state)) {
       settleSteps("");
@@ -2086,6 +2096,7 @@ function workTick(cur) {
   const waiting = cur.view?.state === "waiting";   // the server says what it waits on; a stale card in the column must not hide Working
   const pd = cur.working ? planData() : null;
   if (job) { /* said there */ }
+  else if (cur.stopAt && (cur.working || waiting)) setWorking(T("stop.stopping"));      // at once: Stop was heard (stopNow)
   else if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(cur.jobStage ? statusWords(cur) : "Drafting slides");   // the deck card keeps its own time
   else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the AI service" : cur.view?.rate_wait ? T("busy.footer") : cur.jobStage && !cur.live ? statusWords(cur) : pd ? planLine(pd) : cur.live ? "Writing the answer" : statusWords(cur), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
   else if (cur.view?.state !== "starting" && Date.now() > (S.sendHold || 0)) setWorking(null);
@@ -2097,7 +2108,9 @@ function workTick(cur) {
   // the turn is stuck, not slow: say so and offer Try again. A request with nothing back offers it after 90 s.
   const stuck = quiet >= 60 && cur.view?.model_inflight === false && !cur.gateEl && !cur.down;
   if (cur.working) busyTick(cur);
-  if (cur.live && still >= 30 && !cur.retrying) waitNote(still, false, true, T("wait.dry", {time: fmtDur(still - still % 10)}));      // it began to answer and went silent
+  const stop = cur.stopAt && cur.view?.state !== "idle" && !cur.retrying ? Math.round((Date.now() - cur.stopAt) / 1000) : 0;
+  if (stop) waitNote(stop >= 10 ? stop : 0, false, false, T(cur.hardAt ? "stop.ending" : "stop.slow"), true);
+  else if (cur.live && still >= 30 && !cur.retrying) waitNote(still, false, true, T("wait.dry", {time: fmtDur(still - still % 10)}));      // it began to answer and went silent
   else if (!cur.stalled) waitNote(quiet >= 20 && !cur.down && !cur.view?.rate_wait && !cur.retrying && !(cur.deckBuilding && !stuck) ? quiet : 0, stuck, quiet >= 90);   // a deck build has its own progress card; the service-down line already says what it waits for
 }
 // The model service answers "too many requests" to every try: what is happening, when the next try is and when meshpool
@@ -2145,7 +2158,7 @@ async function retryLast() {
   cur.since = Date.now(); cur.lastEvAt = 0; if (cur.view) cur.view.state = "working";
   renderBar(); clearTimeout(cur.pollT); poll();
 }
-function waitNote(secs, stuck, again, text) {
+function waitNote(secs, stuck, again, text, hard) {
   let n = $("#waitNote");
   if (!secs) { n?.remove(); return; }
   const t = fmtDur(secs < 60 ? secs : secs - secs % 60);   // whole minutes once past one: the line changes once a minute
@@ -2153,7 +2166,7 @@ function waitNote(secs, stuck, again, text) {
     const col = $("#col"); if (!col) return;
     n = document.createElement("div"); n.id = "waitNote"; n.className = "note waitnote"; n.setAttribute("role", "status");
     n.innerHTML = `<span class="dot run"></span><span class="wn"></span><button class="linkbtn" data-retry type="button" hidden>${T("chat.try_again")}</button><button class="linkbtn" data-stop type="button">${T("composer.stop")}</button>`;
-    $("[data-stop]", n).onclick = () => stopNow();
+    $("[data-stop]", n).onclick = e => e.currentTarget.dataset.hard ? stopHard() : stopNow();
     $("[data-retry]", n).onclick = () => retryLast();
     col.appendChild(n); scrollConv(S.cur);
   }
@@ -2163,6 +2176,8 @@ function waitNote(secs, stuck, again, text) {
   const said = String(S.cur?.lastStep || "").trim().replace(/\.$/, ""), ls = /\.[a-z][a-z0-9]{1,5}\b/i.test(said) ? "" : said, lw = ls ? T("wait.last", {step: MP_LANG === "en" ? ls.charAt(0).toLowerCase() + ls.slice(1) : ls}) + " " : "";
   setTxt($(".wn", n), text ? text : stuck ? lw + T("wait.stuck") : lw ? lw + T("wait.next", {time: t}) : T("wait.still", {time: t}));
   const rb = $("[data-retry]", n); if (rb) rb.hidden = !(stuck || again);
+  const sb = $("[data-stop]", n), ending = hard && Date.now() - (S.cur?.hardAt || 0) < 15000;
+  sb.dataset.hard = hard ? "1" : ""; sb.hidden = ending; setTxt(sb, T(hard ? "stop.now" : "composer.stop"));
 }
 // ---- scrolling: follow the end while the reader is at the end; never pull them back once they scroll up
 // How far the chat can scroll. A move up that comes with another length, or right after the column was changed
@@ -2698,7 +2713,49 @@ function lastAnswer(cur, any) {                     // this turn's last answer i
   }
   return null;
 }
+// What a stopped build had finished. It goes into the folder only when the person presses the button.
+function evStoppedPart(ev, cur, add) {
+  if (ev.kept) {                                         // the line says where it is now, and the draft stands under it as a card
+    const files = ev.files || [], said = files.length ? T("stop.kept", {name: files.map(f => ltr(f.name)).join(", ")}) : "", old = $$("[data-keep]", colEl()).find(b => b.dataset.keep === ev.job)?.closest(".note");
+    if (old && !said) { $("[data-keep]", old).hidden = true; return; }
+    if (!said) return;
+    const n = old || add("", "note"), foot = document.createElement("div"), mine = files.map(f => f.path);
+    n.textContent = said; foot.hidden = true; n.after(foot);
+    cur.tpaths = (cur.tpaths || []).filter(p => !mine.includes(p));        // one card, here and not under the reply too
+    Object.assign(foot, {_ct: -1, _tp: mine, _nm: new Set(mine)}); safe(() => pvTurnCards(cur, foot, -1));
+    return;
+  }
+  const said = ev.unchanged ? T("stop.unchanged", {name: ltr(ev.unchanged)}) : ev.n ? T("stop.part", {n: ev.n, of: ev.of}) : T(ev.copy ? "checkin.copy" : "stop.part_file", {name: ltr(ev.what)});
+  const n = add(esc(said) + (ev.job ? ` <button class="linkbtn" type="button" data-keep="${esc(ev.job)}">${esc(T("stop.keep"))}</button>` : ""), "note");
+  $("[data-keep]", n)?.addEventListener("click", async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try { await post(`/api/agent/${cur.id}/stop`, {keep: ev.job}); if (S.cur === cur) { clearTimeout(cur.pollT); poll(); } } catch (x) { b.disabled = false; toast(x.message, 5000); }
+  });
+}
+// Ten minutes of work without an answer (agent/check_in.py): which file is saved already, else what was tried and what is in the
+// way, and three choices. The work goes on while it stands, and nothing happens when nobody presses.
+// ... or a file has been saved again and again: saves says how often.
+const ciHead = (k, ev) => T(`checkin.${k}${ev.saves ? "_saves" : ev.file ? "_file" : "_time"}`, {n: ev.saves || ev.mins, name: MP_LANG === "ar" ? `\u2068${ev.file}\u2069` : ev.file});
+function evCheckin(ev, cur, add) {
+  const tried = (ev.tried || []).map(x => `<li dir="auto">${esc(x)}</li>`).join("");
+  const btns = ["keep", "have", "stop"].map(c => `<button class="btn" type="button" data-ci="${c}">${esc(T("checkin." + c))}</button>`).join("");
+  const n = add(`<p class="ci-head">${esc(ciHead("head", ev))}</p>${ev.path ? `<p><button class="flink" data-open="${esc(ev.path)}" title="${esc(ev.path)}">${ICON.files}${esc(T("checkin.show"))}</button></p>` : ""}${tried && `<b>${esc(T("checkin.tried"))}</b><ul>${tried}</ul>`}`
+    + (ev.blocked ? `<b>${esc(T("checkin.blocked"))}</b><p dir="auto">${esc(ev.blocked)}</p>` : "") + `<div class="row">${btns}</div>`, "planbox checkin");
+  n.dataset.card = ev.id; n._ci = ev; n.setAttribute("role", "status");
+  $$("[data-ci]", n).forEach(b => b.onclick = async () => {
+    $$("[data-ci]", n).forEach(x => { x.disabled = true; });
+    try { await post(`/api/agent/${cur.id}/checkin`, {id: ev.id, choice: b.dataset.ci}); } catch (x) { toast(x.message, 5000); $$("[data-ci]", n).forEach(y => { y.disabled = false; }); }
+    if (S.cur === cur) { clearTimeout(cur.pollT); poll(); }
+  });
+}
+function checkinDone(id, choice) {
+  const n = $$(".checkin", colEl()).find(x => x.dataset.card === id), row = n && n.querySelector(".row"); if (!row) return;
+  row.hidden = true; row.className = "";
+  const said = {keep: "checkin.kept", have: "checkin.asked", stop: "checkin.stopped"}[choice];
+  $(".ci-head", n).textContent = ciHead("ended", n._ci) + (said ? " " + T(said) : "");
+}
 function evInterrupted(ev, cur, add) {
+  cur.stoppedAt = Date.now();
   settleLive(cur); clearBusy(); clearRetry(); endLook(cur, "it was stopped");
   cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
   settleSteps("stopped"); closeGroup(); keepDraft(cur);
@@ -2716,6 +2773,37 @@ function evInterrupted(ev, cur, add) {
   on("cont", () => { fill(RESUME_NEXT); sendNow(false); });
   on("resend", () => fill(ev.resend).focus());
   on("again", () => retryLast());
+}
+// No web search answered: until when they rest, on the person's own clock (with the day when it isn't today), and the
+// way round it. A line from before (a chat opened again) says that it was so.
+function searchRest(ev, add) {
+  const at = new Date(ev.until * 1000), day = at.toDateString() === new Date().toDateString() ? {} : {weekday: "short", day: "numeric", month: "short"};
+  const time = at.toLocaleString(MP_LANG === "ar" ? "ar-EG-u-nu-latn" : /^en\b/.test(navigator.language) ? navigator.language : "en", {...day, hour: "numeric", minute: "2-digit"});
+  const all = ev.names || [], few = all.length > 4 ? all.slice(0, 3) : all, over = at < Date.now();
+  const list = few.map(ltr).join(T("common.comma")), names = few === all ? list : T("search.rest_more", {names: list, n: all.length - 3});
+  const n = add(esc(T(over ? "search.rested" : ev.key ? "search.rest_key" : "search.rest", {time, names})) + (over ? "" : ` <button class="linkbtn" type="button">${esc(T("chat.open_settings"))}</button>`), "note");
+  $("button", n)?.addEventListener("click", () => openSettings("web"));
+}
+// A deck or a financial model begins on an economy model: a stronger one does it better, from the next one on. Once one is
+// chosen, here or in Settings, the line says which, also in a chat opened again.
+function strongerModel(ev, add, cur) {
+  const n = add("", "note"), name = m => ltr(modelLabel(m, S.models?.models));
+  const draw = () => {
+    const set = get0("MH_BUILD_MODEL");
+    n.innerHTML = "<div>" + esc(set ? T("maker.chosen", {model: name(set)}) : T(ev.offer ? "maker.offer" : "maker.plain", {have: name(ev.have), offer: name(ev.offer || "")})) + "</div>"
+      + (set ? "" : (ev.offer ? `<button class="linkbtn" type="button" data-use>${esc(T("maker.use", {offer: name(ev.offer)}))}</button> &nbsp; ` : "") + `<button class="linkbtn" type="button" data-set>${esc(T("chat.open_settings"))}</button>`);
+    $("[data-set]", n)?.addEventListener("click", () => {
+      openSettings("advanced"); let n = 0;                  // the page is drawn once the settings are read
+      const go = () => { const f = $("#ad_MH_BUILD_MODEL"); if (f) { f.scrollIntoView({block: "center"}); f.focus({preventScroll: true}); } else if (n++ < 100 && $("#mbody")) setTimeout(go, 50); };
+      go();
+    });
+    $("[data-use]", n)?.addEventListener("click", async e => {
+      e.currentTarget.disabled = true;
+      try { await post(`/api/agent/${cur.id}/build_model`, {model: ev.offer, since: 1e9}); await loadSettings(); } catch (err) { toast(err.message); }
+      draw();
+    });
+  };
+  draw();
 }
 function evTurnEnd(ev, cur, add) {
   const col = colEl();
@@ -2874,6 +2962,8 @@ function applyEvRaw(ev) {
       cur.activity = "Sub-agents working"; cur.activityTool = "";
       break; }
     case "stall": { cur.stalled = true; const idle = Math.max(60, +ev.idle || 180); waitNote(idle, true, true, String(ev.text || "No activity for a while. Stop it, or try again.")); break; }   // the server's watchdog: no activity for 3 min, naming the step
+    case "search_rest": closeGroup(); searchRest(ev, add); break;
+    case "stronger_model": closeGroup(); strongerModel(ev, add, cur); break;
     case "context": if (cur.view) cur.view.context = {used: ev.used, size: ev.size}; break;
     case "job_stage": cur.jobStageRaw = String(ev.text || "").slice(0, 120); cur.jobStage = (typeof deckPlain010 === "function" ? deckPlain010(ev.text) : String(ev.text || "")).slice(0, 90); break;   // a long engine job's stage: the working line
     case "review": { closeGroup(); window.reviewCard010?.(ev, add); break; }   // the independent check (chat.js)
@@ -2943,6 +3033,9 @@ function applyEvRaw(ev) {
       break; }
     case "error": evError(ev, cur, add, closeGroup); break;
     case "interrupted": evInterrupted(ev, cur, add); break;
+    case "stopped_part": evStoppedPart(ev, cur, add); break;
+    case "checkin": closeGroup(); evCheckin(ev, cur, add); break;
+    case "checkin_done": checkinDone(ev.id, ev.choice); break;
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
       for (const f of ev.files || []) { if (f.inside) { (cur.sent ||= new Set()).add(String(f.path).replace(/\\/g, "/")); if (f.image) (cur.pics ||= {})[f.path] = f.image; else if (cur.pics && f.new !== false) delete cur.pics[f.path]; if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.named) (cur.named ||= new Set()).add(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
       cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];

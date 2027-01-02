@@ -5,7 +5,7 @@ turn has ended. Nobody was told when it finished or failed: the chat's watcher s
 learned it if it happened to call office_job_status (0.0.32 review). Now the office server posts a notice when such a
 build ends; the app shows a desktop notification, and the agent's next turn in that chat starts with what happened.
 
-One small file per chat: ``<runs>/sessions/<chat>/office-jobs/notices.jsonl``, lines of {"jid", ...} or {"ack"}.
+One small file per chat: ``<runs>/sessions/<chat>/office-jobs/notices.jsonl``, lines of {"jid", ...}, {"ack"} or {"say"}.
 """
 from __future__ import annotations
 
@@ -26,21 +26,48 @@ def _file(scope: str) -> Path | None:
     return C.runs_dir() / "sessions" / name / "office-jobs" / "notices.jsonl"
 
 
-def _append(scope: str, row: dict) -> None:
+def _append(scope: str, row: dict) -> bool:
+    """False when the disk did not take it."""
     f = _file(scope)
     if f is None:
-        return
+        return True
     try:
         f.parent.mkdir(parents=True, exist_ok=True)
-        with _LOCK, open(f, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        with _LOCK, open(f, "ab+") as fh:
+            if fh.tell():                       # a full disk took half of the last row: this one starts a line of its own
+                fh.seek(-1, 2)
+            cut = fh.read(1) not in (b"", b"\n")
+            fh.write(b"\n" * cut + json.dumps(row, ensure_ascii=False).encode("utf-8", "replace") + b"\n")
+        return True
+    except OSError:
+        return False
+
+
+def post(scope: str, jid: str, engine: str, ok: bool, text: str, files: list[str] | None = None) -> bool:
+    return _append(scope, {"jid": jid, "engine": engine, "ok": bool(ok), "text": str(text)[:600],
+                    "files": [str(x) for x in files or []][:10], "ts": time.time()})
+
+
+def say(scope: str, jid: str, text: str) -> None:
+    """A line for the person while a build goes on (it stopped answering and was started again): the app writes it in the
+    chat, whether a turn runs there or not. Not a notice of an end, so the agent is not told."""
+    _append(scope, {"say": str(text)[:300], "id": f"{jid}-{time.time():.0f}", "ts": time.time()})
+
+
+def lines(scope: str, within_s: float = 3600.0) -> list[dict]:
+    """The lines of say() from the last hour."""
+    f, got = _file(scope), []
+    try:
+        for ln in f.read_text(encoding="utf-8", errors="replace").splitlines()[-200:] if f is not None else []:
+            try:
+                r = json.loads(ln)
+            except ValueError:
+                continue
+            if r.get("say") and time.time() - float(r.get("ts") or 0) < within_s:
+                got.append(r)
     except OSError:
         pass
-
-
-def post(scope: str, jid: str, engine: str, ok: bool, text: str, files: list[str] | None = None) -> None:
-    _append(scope, {"jid": jid, "engine": engine, "ok": bool(ok), "text": str(text)[:600],
-                    "files": [str(x) for x in files or []][:10], "ts": time.time()})
+    return got
 
 
 def ack(scope: str, jid: str) -> None:

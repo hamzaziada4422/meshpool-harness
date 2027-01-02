@@ -121,7 +121,8 @@ _TURN_MODULES = ("meshpool_harness.ui.agent_api", "meshpool_harness.agent.core",
 def _stop_live_chats(threads_before: set, wait_s: float = 3.0):
     """A chat a test left running keeps working after the test: its turn thread writes to the data folder and the
     collectors the NEXT test set up (both read from os.environ), and its MCP servers and terminals live on. Close every
-    live chat, then give the turn threads this test started a moment to wind down."""
+    live chat, then give the turn threads this test started a moment to wind down. `threads_before` holds the thread
+    objects, not their idents: the system gives an ended thread's ident to the next one, which was then not waited for."""
     api = sys.modules.get("meshpool_harness.ui.agent_api")
     if api is None:
         return

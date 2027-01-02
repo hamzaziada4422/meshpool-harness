@@ -173,6 +173,9 @@ FIELDS = [
      "work at the same time, each in a fresh context, and report back. Off: it does the parts itself."),
     ("MH_SUBAGENT_MODEL", "Sub-agent model", "", "The model sub-agents run on. Empty: the same model as the chat that "
      "starts them."),
+    ("MH_BUILD_MODEL", "Model for decks and financial models", "", "The model that makes decks and financial models, in "
+     "every chat, from the next one on. Everything else stays on the chat's own model: questions, Word files, plain "
+     "tables and small changes to a file. Empty: the chat's own model."),
     ("MH_SUBAGENT_ACCESS", "What sub-agents may do", "inherit", "Same as the chat: the chat's tools and permission "
      "mode; anything that would need your yes is refused (they cannot ask), unless they may approve their own "
      "actions below. Read and edit files: no commands. Read and research: files and the web only. They work inside "

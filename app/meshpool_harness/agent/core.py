@@ -32,9 +32,11 @@ from pathlib import Path
 
 from meshpool_harness import chat_titles as CT
 from meshpool_harness import pace as PACE
+from meshpool_harness import proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import after_build as AB
+from meshpool_harness.agent import check_in as CI
 from meshpool_harness.agent import app_notes as NOTE
 from meshpool_harness.agent import repeats as RP
 from meshpool_harness.agent import ask as ASK
@@ -43,6 +45,7 @@ from meshpool_harness.agent import outside as OUT
 from meshpool_harness.agent import private as PRIV
 from meshpool_harness.agent import room as RO
 from meshpool_harness import config as C
+from meshpool_harness.core import build_model as BM
 from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import nocure as NC
 from meshpool_harness.core import http as _mhttp
@@ -4931,10 +4934,32 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         drop = self._dropped()
         return [n for n in names if n not in drop] if drop else names
 
+    def _build_model(self) -> str:
+        """The model chosen for decks and financial models while this turn makes one, else "" (core/build_model.py). It is
+        never self.model: the chat keeps its own. Another model picked meanwhile wins."""
+        model, was = getattr(self, "turn_model", None) or ("", None)
+        return model if model and was == self.model else ""
+
+    def _leave_build_model(self, sent: str) -> bool:
+        """The endpoint refused the model chosen for decks: this turn goes on with the chat's own, and says so."""
+        from meshpool_harness import providers as PV
+        model = self._build_model()
+        if not model or getattr(self, "_stuck_model", "") or PV.split(model)[1] != sent:
+            return False
+        self.turn_model = None
+        if PV.split(self.current_model())[1] == sent:
+            return False                                # the chat's own model is the same one
+        self.emit({"type": "status", "text": f"{_model_label(sent)}, your model for decks and financial models, is not "
+                                             f"available, so this one is made with {_model_label(self.current_model())}. "
+                                             "You can choose another in Settings."})
+        return True
+
     def current_model(self) -> str:
         from meshpool_harness import policy as POL     # allowed_models: a model the policy forbids is never called
         if getattr(self, "_stuck_model", ""):
             return POL.enforce_model(self._stuck_model, substitute=True)   # same failure three times this turn (agent/stuck.py)
+        if self._build_model():
+            return self._build_model()                 # it was checked when the turn began
         if self.model:
             return POL.enforce_model(self.model, substitute=True)
         fast = os.environ.get("MH_MODEL_FAST", "").strip()
@@ -4943,6 +4968,18 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         return POL.enforce_model(os.environ.get("MH_MODEL") or DEFAULT_MODEL, substitute=True)
 
     # ---------- public -----------------------------------------------------------------------------------------
+    check_in = CI.NONE               # this turn's check-in (agent/check_in.py)
+    left = False                     # the chat went on with another agent (Stop now, agent/leave.py)
+
+    @property
+    def _stop(self) -> bool:
+        """Stop was pressed. The next turn takes it off; for an agent that was left it is never off again."""
+        return self.left or self.__dict__.get("_stop", False)
+
+    @_stop.setter
+    def _stop(self, on: bool) -> None:
+        self.__dict__["_stop"] = on
+
     def stop(self):
         self._gen = getattr(self, "_gen", 0) + 1         # anything still running from this turn sees it is stale
         self._stop = True
@@ -5131,6 +5168,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         second instead of when the call returns. A call that is abandoned finishes in the background, unseen;
         on_abandon() tells it so just before Stop or a time limit is raised. It runs in a copy of this thread's
         context, so its model calls are recorded in the turn's usage task."""
+        if self.left:
+            raise Interrupted()                           # nothing is sent, not even for the first moment
         box: dict = {}
         cid = getattr(T._LIVE, "cid", "")                 # the step a command's live output belongs to
         aux = getattr(_AUX, "on", False)                  # a /btw call stays a side call in the worker thread
@@ -5297,6 +5336,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         from meshpool_harness.core import runtrace as RT
         if RT.is_log_command(text):
             return self._log_command(text)
+        mine = proctree.STOP.set(lambda: self._stop)      # hooks and LibreOffice runs end with the turn
         RT.run_start(self, text, images, self.__dict__.pop("_trace_files", None))
         text = RT.log_note(self, text)          # "all the logs of this chat": the app's own log, not a rebuild by hand
         reply, exc = "", None
@@ -5307,7 +5347,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             exc = e
             raise
         finally:
-            RT.run_end(self, reply, exc)        # the turn's stop reason and totals, and log.md brought up to date
+            proctree.STOP.reset(mine)
+            if not self.left:                   # (leave.py wrote the end of a turn that was left)
+                RT.run_end(self, reply, exc)    # the turn's stop reason and totals, and log.md brought up to date
 
     def _log_command(self, text: str) -> str:
         """/log: the full readable log of this chat (core/runtrace.render_log), saved in the project folder. No model
@@ -5390,6 +5432,12 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         asked = self._ask_behind(text)                    # what the user asked, before hook notes and @file contents
         self._asked_text = asked
         self._user_said = (list(getattr(self, "_user_said", None) or []) + [text])[-8:]   # the reply-language check
+        self.turn_model = None                            # the model chosen for decks, for a turn that makes one
+        # a model named on the command line stays, and so does a sub-agent's: its own setting, or the model of this turn
+        if not (getattr(self, "model_named", False) or getattr(self, "_is_grader", False) or str(self.id).startswith("sub-")):
+            model, makes = BM.chosen(), self.__dict__.pop("_turn_makes", None)      # what the app found, else by the words
+            if model and (BM.builds(asked, self.messages) if makes is None else makes):
+                self.turn_model = (model, self.model)
         if isinstance(text, str) and not getattr(self, "_ol_guided", False):
             from meshpool_harness.agent import office_live as OL
             host = OL.host_of(text)
@@ -5604,8 +5652,11 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         raw = fn or (lambda ev: None)
 
         def tracked(ev, _raw=raw):
+            if self.left:
+                return None                          # the chat is with its next message
             self._last_ev_at = time.time()           # the stall watchdog's clock: any event is activity
             _RT_OBSERVE(self, ev)                    # the run trace: message -> step ids, checks, stop reasons
+            self.check_in.seen(ev)                   # what the check-in tells from
             return _raw(ev)
         self._emit_fn = tracked
 
@@ -5613,13 +5664,17 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         """Edita, 0.0.29: a deck job vanished and the chat showed "Working on the" for 31 minutes. No activity (no
         event, tool output, model text or job stage) for MH_STALL_S (180 s) says so in the chat, with the step it is on,
         records an incident, and offers Stop or Try again; it repeats every 3 minutes. A turn waiting on the user
-        (an approval or a question) is not a stall."""
+        (an approval or a question) is not a stall. The check-in of a small change is looked at from here too."""
         # seconds with no activity before the chat says a step looks stuck (0 turns the watchdog off)
         limit = float(os.environ.get("MH_STALL_S", "180"))
-        if limit <= 0:
-            return
         told = 0.0
-        while not done.wait(min(15.0, max(0.05, limit / 4))):
+        while not done.wait(min(15.0, max(0.05, limit / 4)) if limit > 0 else 15.0):
+            try:
+                self.check_in.look()
+            except Exception as _e:  # noqa: BLE001 - a check-in never stops a turn
+                swallowed(_e, "agent.core._stall_watch")
+            if limit <= 0:
+                continue
             idle = time.time() - getattr(self, "_last_ev_at", time.time())
             if idle < limit or getattr(self, "_awaiting_user", False) or getattr(self, "_question", None) or time.time() - told < limit:
                 continue
@@ -5639,12 +5694,17 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
     def _turn(self) -> str:
         done = threading.Event()
         self._last_ev_at = time.time()
+        self.check_in = CI.Watch(self)
+        self.check_in.begin()
         threading.Thread(target=self._stall_watch, args=(done,), daemon=True, name="stall-watch").start()
         try:
             return self._turn_inner()
         finally:
             done.set()
+            self.check_in.close()
             self._stuck_model = ""                   # an escalated model lasts for one turn only
+            if not self.has_steers():                # what was added just now belongs to the same work
+                self.turn_model = None
 
     def _status(self, text: str) -> None:
         """A plain status line for the chat's working line ("Researching: ..."), so the first minutes of a turn say what
@@ -5953,7 +6013,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     # nothing said and nothing asked for: not a reply to keep in the history
                     self.emit({"type": "assistant", "text": "", "streamed": streamed, "has_tools": False})
                     self.emit({"type": "error", "text": "The model returned an empty reply. Send your message again, "
-                                                        "or switch to another model."})
+                                                        "or pick another model."})
                     return ""
                 keep = {"role": "assistant", "content": content or ""}
                 if calls:
@@ -6300,7 +6360,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 self._track_progress(calls, step_out, g)
                 self._watch_rebuilds(calls, g)          # EDITA_RUN_PLAN 1.1: rebuilds that change nothing stop the build
                 step_note = self._step_budget(g)        # counts every step, so it runs even when another guard speaks
-                looked = self._same_file_looks(calls, g)     # counts every step too
+                looked = self._same_file_looks(calls, g, self._step_said(calls))     # counts every step too
                 note = self._refusal_escalation(g) or looked or self._budget_escalation(g, turn) or step_note
                 if note:
                     self.messages.append({"role": "user", "content": "[meshpool] " + note})
@@ -6330,16 +6390,24 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             n0 = len(self.messages)
             self._repair()
             self._begun.clear()
-            self._mark_stopped(n0)
+            asked = self.check_in.asked()            # "Give me what you have": the step it was in has ended, the turn goes on
+            if not asked:
+                self._mark_stopped(n0)
             for cid, nm in list(self._open_calls.items()):       # no card stays "running" after a Stop
                 self._open_calls.pop(cid, None)
                 self.emit({"type": "tool_end", "id": cid, "name": nm, "ok": False, "denied": False,
                            "output": "Not finished: the turn ended."})
             added = [t for t, _ in getattr(self, "_inbox", [])]
             self._take_inbox()                       # keep what the user added; the next turn sees it
-            self.emit({"type": "interrupted", "text": "Stopped. " + (
-                "What you added wasn't answered yet; it goes along with your next message." if added
-                else "Send a message to continue.")})
+            last = self.check_in.last_answer(turn, n0) if asked else None
+            if last is None:
+                if asked:                            # Stop came during that answer
+                    self._mark_stopped(len(self.messages))
+                self.emit({"type": "interrupted", "text": "Stopped. " + (
+                    "What you added wasn't answered yet; it goes along with your next message." if added
+                    else "Send a message to continue.")})
+            else:
+                final = last
         except usage.BudgetExceeded as e:           # the spending limit: end the turn here, nothing is lost
             self._repair("Not run: the spending limit was reached before this call ran.")
             self.budget_stopped = True
@@ -8200,6 +8268,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     # fine: continue on a model this account has, once per call, and say so; a model named with
                     # --model is not swapped.
                     denied.add(body["model"])
+                    if self._leave_build_model(body["model"]):
+                        body, prov, base, key, wire, stream = self._switch_call(say=False)
+                        continue
                     alt = "" if getattr(self, "model_named", False) else _enabled_model(prov, denied)
                     if alt and len(denied) <= 3:
                         old_model = body["model"]
@@ -8223,6 +8294,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         # OM-04: a model the user named on the command line (--model) is not swapped for another one
                         # without a word: the run stops and says which names the endpoint does serve.
                         raise RuntimeError(_unknown_model_text(body["model"], prov, msg, key))
+                    if self._leave_build_model(body["model"]):
+                        body, prov, base, key, wire, stream = self._switch_call(say=False)
+                        continue
                     # A chat from weeks ago on a model the endpoint has dropped: continue on today's default for
                     # its provider, once per call. Otherwise say so at once; retrying the same model cannot help.
                     C.load_into_env(override=True)
@@ -8847,7 +8921,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         sent = getattr(self, "_body_model", None)
         return bool(sent) and self.current_model() != sent
 
-    def _switch_call(self):
+    def _switch_call(self, say: bool = True):
         """The request prepared again for the newly picked model: (body, prov, base, key, wire, stream)."""
         from meshpool_harness import providers as PV
         old = getattr(self, "_body_model", "") or ""
@@ -8857,9 +8931,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         wire = "chatgpt" if prov == "chatgpt" else (
             "responses" if self._caps(self.current_model()).wire == "responses" else "chat")
         stream = wire == "chat" and os.environ.get("MH_STREAM", "1") != "0"
-        self.emit({"type": "status", "text": f"Switched from {PV.split(old)[1] or 'the previous model'} to "
-                                             f"{body['model']}: this step is sent to {body['model']} now, with its "
-                                             "own limits."})
+        if say:
+            self.emit({"type": "status", "text": f"Switched from {PV.split(old)[1] or 'the previous model'} to "
+                                                 f"{body['model']}: this step is sent to {body['model']} now, with its "
+                                                 "own limits."})
         return body, prov, base, key, wire, stream
 
     def _sleep_unless_switched(self, s: float):
@@ -10536,11 +10611,14 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except ValueError:
             a = {"raw": str(f.get("arguments"))[:500]}
         pre = _generic_office_before(self, f.get("name", ""), f.get("arguments"))
+        mine = proctree.STOP.set(lambda: self._stop)      # this step may run on a thread of its own
         try:
             out = self._run_tool_raw(c, cut)
         except BaseException as e:
             RT.tool(self, f.get("name", ""), a, "", t0, e)
             raise
+        finally:
+            proctree.STOP.reset(mine)
         if pre is not None and isinstance(out, str):
             out += _rename_generic_outputs(self, t0, pre)
         RT.tool(self, f.get("name", ""), a, out, t0)
@@ -10962,6 +11040,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         from meshpool_harness.errors import tool_card    # the card: a raw exception in plain words (model text as is)
         self.emit({"type": "tool_end", "id": cid, "name": name, "ok": ok, "denied": denied,   # shown: secrets hidden
                    "output": redact(tool_card(out[:6000])) + ("\n..." if len(out) > 6000 else "")})
+        if "search failed: " in out:                     # no engine answered: the person is told, not only the model
+            from meshpool_harness import web as WEB
+            if rest := WEB.rest_event(self, out):
+                self.emit(rest)
         return out
 
     # ---------- questions (ask_user) -----------------------------------------------------------------------------
@@ -11081,7 +11163,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         task = self._ensure_task()                # the engine's calls go to a child task: this chat's usage and limit
         child = usage.start_task(chat=self.id, parent=task, label="office:" + engine)
         jid, reused = OJ.start(engine, args["request"], paths, self.root, scope=self.id,
-                               model=self.model or None,   # the user's pick; else the engine resolves MH_MODEL / settings
+                               # the user's pick; else the engine resolves MH_MODEL / settings
+                               model=BM.for_job(engine, args["request"], self.model or None),
                                env_extra=self._engine_env(child, engine),   # one request, one engine run
                                work=Path(self.dir) / "office-jobs")   # the job's files stay in meshpool's own data
         if reused == "refused":
@@ -11178,7 +11261,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
     def save(self, full: bool = False):
         """Persist the chat. A full snapshot when the saved prefix changed (or ``full``); otherwise only the new
         messages are appended to the journal, so a save during a long turn writes a few kB, not the whole chat."""
-        if getattr(self, "deleted", False) or not getattr(self, "persist", True):   # deleted, or not to be kept
+        if self.left or getattr(self, "deleted", False) or not getattr(self, "persist", True):   # not to be kept
             return
         lock = self.__dict__.setdefault("_save_lock", threading.Lock())
         try:

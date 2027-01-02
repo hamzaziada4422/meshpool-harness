@@ -24,10 +24,18 @@ def agent(root):
 def test_looking_without_a_change_is_told_to_stop_then_stopped(tmp_path):
     (tmp_path / "Board update.pptx").write_bytes(b"a")
     a, g = agent(tmp_path), {}
-    notes = [a.step(g, f"python3 -c \"p=Presentation('Board update.pptx'); print({i})\"") for i in range(16)]
+    notes = [a.step(g, f"python3 -c \"p=Presentation('Board update.pptx'); print(3)\"") for _ in range(16)]
     said = [i for i, n in enumerate(notes) if n]
     assert len(said) == 3 and said[0] <= 7 and said[-1] <= 15
     assert "ask one short question" in notes[said[0]] and g["hard_wrap"] is True and "Tools are off" in notes[said[-1]]
+
+
+def test_another_look_each_time_is_never_stopped(tmp_path):
+    """Fourteen commands that differed were ended here. They may be fourteen questions, so tools stay on; what they show decides
+    whether a word of advice comes (test_same_file_new_ground.py)."""
+    (tmp_path / "Board update.pptx").write_bytes(b"a")
+    a, g = agent(tmp_path), {}
+    assert not any("Tools are off" in a.step(g, f"python3 -c \"p=Presentation('Board update.pptx'); print({i})\"") for i in range(60)) and not g.get("hard_wrap")
 
 
 def test_a_change_starts_the_count_again(tmp_path):

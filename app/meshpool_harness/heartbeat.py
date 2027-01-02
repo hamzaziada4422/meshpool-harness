@@ -18,6 +18,7 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import sys
 import threading
 import time
 import traceback
@@ -54,6 +55,15 @@ def _loop() -> None:
         _beat()
 
 
+def _down() -> bool:
+    """A model service this engine calls is marked as not reachable (core/gateway): its calls wait for the network."""
+    G = sys.modules.get("meshpool_harness.core.gateway")
+    try:
+        return G is not None and any(h.is_down() for h in list(G._REG.values()))
+    except Exception:  # noqa: BLE001 - the pulse goes on whatever this finds
+        return False
+
+
 def _beat() -> None:
     out = _ST["out"]
     if out is None:
@@ -63,13 +73,18 @@ def _beat() -> None:
         rec = {"ts": time.time(), "pid": os.getpid(), "stage": _ST["stage"], "stage_at": _ST["stage_at"],
                "step": _ST["step"], "calls": _ST["calls"],
                "inflight": [{"id": i, "role": c["role"], "since": c["since"]} for i, c in calls]}
+    if _down():
+        rec["down"] = True
     try:
         f = out / HEARTBEAT
         tmp = f.with_name(f".heartbeat.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(rec), encoding="utf-8")
         os.replace(tmp, f)
-    except OSError:
-        pass
+    except OSError:                       # a full disk: the file's time still says that the engine lives (Watch), or a
+        try:                              # working build was ended as one that hangs
+            f.touch()
+        except OSError:
+            pass
 
 
 def trace(kind: str, **kw) -> None:
@@ -195,6 +210,10 @@ def clear(out) -> None:
             pass
 
 
+# No pulse yet since the process started. Measured from the start of the process to its first beat (30 December 2026):
+# 0.5 s from a cold disk, 4.1 s on a ninth of one core, 6.5 s there without compiled files, 19.8 s with every file
+# 20 ms late as well, as on an old hard disk behind a virus scanner. The limit is six times the slowest.
+FIRST_BEAT_S = float(os.environ.get("OFFICE_FIRST_BEAT_S", "120"))
 FROZEN_S = float(os.environ.get("OFFICE_FROZEN_S", "120"))       # no pulse at all: the process is stuck
 CALL_HANG_S = float(os.environ.get("OFFICE_CALL_HANG_S", "900"))  # one model call longer than every client timeout
 STAGE_HANG_S = float(os.environ.get("OFFICE_STAGE_HANG_S", "900"))  # no stage, step or call change, none in flight
@@ -202,11 +221,12 @@ STAGE_HANG_S = float(os.environ.get("OFFICE_STAGE_HANG_S", "900"))  # no stage, 
 
 class Watch:
     """Judges a job's pulse in awake seconds (the runner's clock), so a laptop asleep mid-build is never a hang. Each
-    look() returns "" while the job is alive and moving, else why it is stuck, in words for the user."""
+    look() returns "" while the job is alive and moving, else why it is stuck, in words for the user. Make it when the
+    engine's process starts: a job waiting for its place has not started."""
 
     def __init__(self, out, clock):
         self.out, self.clock = Path(out), clock
-        self.ts = None
+        self.ts = None                              # the last beat seen; None until the first one
         self.ts_at = clock.elapsed()
         self.sig = None
         self.sig_at = clock.elapsed()
@@ -215,20 +235,26 @@ class Watch:
         self.last = {}
 
     def look(self) -> str:
-        hb = read(self.out)
+        hb = read(self.out) or self.last            # (one that cannot be read just now: as it was)
         now = self.clock.elapsed()
-        if not hb:                                  # an engine that never beat (an old one, or not started yet)
+        try:
+            beat = (hb.get("ts"), (self.out / HEARTBEAT).stat().st_mtime_ns)
+        except OSError:
+            beat = self.ts
+        if beat is None:                            # it has not beaten once: starting, or hung before it could
+            if now - self.ts_at > FIRST_BEAT_S:
+                return f"the engine gave no sign of life in its first {int(now - self.ts_at)} s"
             return ""
         self.last = hb
-        if hb.get("ts") != self.ts:
-            self.ts, self.ts_at = hb.get("ts"), now
+        if beat != self.ts:
+            self.ts, self.ts_at = beat, now
         sig = (hb.get("stage"), hb.get("stage_at"), hb.get("step"), hb.get("calls"))
         if sig != self.sig:
             self.sig, self.sig_at = sig, now
         inflight = hb.get("inflight") or []
         oldest = min((c.get("id") for c in inflight), default=None)
-        if oldest != self.oldest:
-            self.oldest, self.oldest_at = oldest, now
+        if oldest != self.oldest or hb.get("down"):     # waiting for the network is no hang: the call gives up by itself
+            self.oldest, self.oldest_at = oldest, now   # (gateway, 30 min), and the engine says why
         where = describe(hb)
         if now - self.ts_at > FROZEN_S:
             return f"the engine stopped responding for {int(now - self.ts_at)} s{where}"

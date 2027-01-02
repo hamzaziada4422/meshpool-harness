@@ -2,16 +2,19 @@
 
 Made on this computer and shown to the person before they copy it; nothing here sends anything anywhere. It holds the
 version, the system, the model service's host (never the key), whether a key is saved, the default model, the data
-folder, free disk space and the last lines of the app log. No chat content. Every line goes through both secret
+folder, free disk space, the kinds of error the app carried on after (core/swallowed.py: place and kind, never the
+message) and the last lines of the app log. No chat content. Every line goes through both secret
 removers, the saved key itself is cut out if it appears, the home folder is shown as ~, and personal data
 (emails, phone numbers, card and social security numbers) is hidden."""
 from __future__ import annotations
 
+import errno
 import os
 import platform
 import re
 import shutil
 import sys
+import time
 from pathlib import Path
 
 from meshpool_harness import config as C
@@ -73,6 +76,27 @@ def _log_tail(path: Path, n: int = LOG_LINES) -> list[str]:
     return lines[1 if start else 0:][-n:]                    # the first line may be the end of a longer one
 
 
+def _when(first: float, last: float) -> str:
+    a, b = (time.strftime("%Y-%m-%d %H:%M", time.localtime(t)) for t in (first, last))
+    return a if a == b else f"{a} to {b[11:] if a[:10] == b[:10] else b}"
+
+
+def _carried_on() -> list[str]:
+    """One line for each kind of error the app carried on after. Commas, no colon: a remover takes what stands behind
+    "refresh_token:" for a secret."""
+    from meshpool_harness.core import swallowed as SW
+    got = SW.recent()
+    if not got:
+        return ["Errors the app carried on after: none since it started"]
+    out = [f"Errors the app carried on after, newest first ({len(got)}{', older ones are dropped' if len(got) >= SW.KINDS else ''}):"]
+    for r in got:
+        no = f" {errno.errorcode.get(r['errno'], r['errno'])}" if r["errno"] else ""
+        at = f"{r['file']} line {r['line']}, " if r["file"] else ""
+        out.append(f"{r['where'] or 'no name'}, {r['error'] or 'error'}{no}, {at}"
+                   f"{r['count']} time{'' if r['count'] == 1 else 's'}, {_when(r['first'], r['last'])}")
+    return out
+
+
 def report() -> str:
     import meshpool_harness as MH
     from meshpool_harness import providers as PV
@@ -102,6 +126,9 @@ def report() -> str:
         f"Data folder: {home} ({_free(home)})",
         f"Debug log lines: {'on' if os.environ.get('MH_DEBUG') == '1' else 'off'}",
         f"Settings file: {settings_note}",
+        "",
+        *_carried_on(),
+        "(Only the app itself. A build notes its own in the trace.jsonl of its folder; helper programs are not in here.)",
         "",
     ]
     tail = _log_tail(log)

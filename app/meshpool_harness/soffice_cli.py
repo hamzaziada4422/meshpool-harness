@@ -38,7 +38,11 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 
 
 APP = Path(__file__).resolve().parents[1]                 # the folder that holds meshpool_harness
+# Measured on a computer with 4 processors and 12 to 22 programs waiting for them (LibreOffice 24.2.7): 120,000 rows to xlsx
+# 27 s, to PDF 77 s; 492,000 formulas 31 s; 120,000 rows that each look up a name in a list of 120,000: 609 s. That last
+# file is honest work and needs most of the 900 s, so the limit is not shorter. What a hang costs is one limit, not three.
 TIMEOUT_S = 900.0
+FIRST_START_S = 180.0      # the longest first start (macOS checks a new LibreOffice): lo_shared.COLD_START_S
 # lines LibreOffice prints on every run that mean nothing for a conversion: a model reading them reported "LibreOffice's
 # Java is failing" (meshpool's LibreOffice ships without Java on purpose)
 NOISE = ("failed to launch javaldx", "failed to read path from javaldx", "java may not function correctly")
@@ -61,6 +65,15 @@ def build(exe: str, args: list[str], profile: str | None) -> list[str]:
     if "--headless" not in args and "-headless" not in args:   # every command: meshpool never needs a window
         out.append("--headless")
     return out + list(args)
+
+
+def out_of_time(limit: float) -> str:
+    """What the shell says at the limit: what happened, what helps, and how a file that is only slow gets longer."""
+    mins = limit / 60
+    span = f"{int(limit)} seconds" if limit < 120 else f"{int(mins) if mins == int(mins) else round(mins, 1)} minutes"
+    return (f"soffice: LibreOffice was still busy after {span}, so it was stopped before it finished. The "
+            "file may be very large or damaged. Open it to check it, or split it into smaller files and do one at a time. "
+            f"If it only needs longer, put MH_SOFFICE_TIMEOUT={int(limit * 3)} (seconds) in front of the command.")
 
 
 def timeout_s() -> float:
@@ -132,20 +145,22 @@ def nothing_to_do(args: list[str]) -> bool:
                for a in args)
 
 
-def shared_run(exe: str, args: list[str]) -> bool:
+def shared_run(exe: str, args: list[str]) -> bool | None:
     """A plain conversion in meshpool's shared LibreOffice (lo_shared.py), so an agent's soffice starts nothing new.
-    True when every file was written; else nothing is said and the one-off run does the work (and says what failed)."""
+    True when every file was written; False when it tried and did not, None when it did not take it (busy, turned off):
+    then nothing is said and the one-off run does the work (and says what failed)."""
     import time
     from meshpool_harness import lo_shared
     plan = plain_conversion(args)
     if plan is None or os.environ.get("UserInstallation"):
-        return False                                   # anything else, or a sandboxed command: the one-off run
+        return None                                    # anything else, or a sandboxed command: the one-off run
     to, out, files = plan
     ext = to.split(":", 1)[0]
     made = [Path(out) / (Path(f).stem + "." + ext) for f in files]
     t0 = time.time()
-    if not lo_shared.run(exe, ["--headless", *args], os.getcwd(), timeout_s()):
-        return False
+    did = lo_shared.run(exe, ["--headless", *args], os.getcwd(), timeout_s())
+    if not did:
+        return did
     try:
         if not all(m.is_file() and m.stat().st_mtime >= t0 - 2 for m in made):
             return False
@@ -233,8 +248,16 @@ def drawn_from(args: list[str]) -> tuple[list[str], str | None]:
 
 
 def _run(exe: str, args: list[str], lo_run) -> int:
-    if shared_run(exe, args):
+    import time
+    limit, t0 = timeout_s(), time.time()
+    did = shared_run(exe, args)
+    if did:
         return 0
+    if did is False and time.time() - t0 >= limit:     # it hung on this file for all of its time, and was stopped: a
+        print(out_of_time(limit), file=sys.stderr)     # second LibreOffice would hang on it for as long again
+        return 124
+    if limit >= FIRST_START_S:                         # the same: a slow first start is over long before this limit
+        lo_run.mark_warm(exe)
     # the sandbox gives each command a writable profile of its own (core/sandbox.py, UserInstallation): keep it
     own = None if os.environ.get("UserInstallation") else tempfile.mkdtemp(prefix="meshpool-soffice-")
     try:
@@ -244,13 +267,11 @@ def _run(exe: str, args: list[str], lo_run) -> int:
                 _profile_fonts(Path(own))
             except Exception as _e:  # noqa: BLE001 - fonts are a nicety; the conversion runs without them
                 swallowed(_e, "soffice_cli.main")
-        import time
         t0 = time.time()
         try:
-            r = lo_run.run_soffice(build(exe, args, own), timeout_s())
+            r = lo_run.run_soffice(build(exe, args, own), limit)
         except subprocess.TimeoutExpired:
-            print(f"soffice: LibreOffice did not finish within {int(timeout_s())} seconds and was stopped",
-                  file=sys.stderr)
+            print(out_of_time(limit), file=sys.stderr)
             return 124
         except OSError as e:
             print(f"soffice: LibreOffice could not start: {e}", file=sys.stderr)

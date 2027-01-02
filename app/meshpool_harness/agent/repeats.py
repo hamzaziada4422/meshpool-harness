@@ -51,6 +51,46 @@ def asked_runs(asked: str) -> int:
     return max(n, 10 if _AGAIN.search(t) else 0)
 
 
+def call_key(name: str, args: str, most: int = 2000) -> str:
+    """One call, by its name and its arguments. Long arguments are cut and end in two marks of the whole: one that stays when only
+    numbers change (letters) and one that never does (digits). Two long scripts with the same first page are two scripts: thirty
+    of them were refused as "this command has run 12 times"."""
+    args = str(args or "")
+    if len(args) <= most:
+        return f"{name}:{args}"
+    def mark(t):
+        return hashlib.md5(t.encode("utf-8", "replace")).hexdigest()
+    kind = mark(re.sub(r"\d+", "#", args)).translate(str.maketrans("0123456789", "ghijklmnop"))
+    return f"{name}:{args[:most]}~{kind}~{int(mark(args), 16)}"
+
+
+_SCRIPTS = re.compile(r"(?i)\.(?:py|sh|js|mjs|ts|rb|r|pl|ps1|bat|exe)$")
+# a clock in the command, not the word: "time to deliver" is a clause of a contract
+_CLOCK = re.compile(r"\b(?:timeit|perf_counter|hyperfine|benchmark|bench|time\.\w+\()|\b(?:import|from)\b[^\n;]*\btime\b|(?m:(?:^|[;&|(])\s*time\s+(?!=)\S)")
+_NAMED = re.compile(r"'([^'\n]+)'|\"([^\"\n]+)\"|((?:\\.|[^\s'\"|;&<>()=])+)")
+
+
+def looks_at_file(root, words: str) -> bool:
+    """The command reads a file of the folder: it names one that is there, runs no script and measures no time. What it
+    answers comes out of the file, so other figures are another part of it and not the same sum with another number."""
+    words = str(words or "")[:20000]
+    if _CLOCK.search(words):
+        return False
+    found = False
+    for m in _NAMED.finditer(words):
+        name = (m[1] or m[2] or re.sub(r"\\(.)", r"\1", m[3] or "")).strip()
+        for one in [name, *(a or b for a, b in re.findall(r"'([^'\n]+)'|\"([^\"\n]+)\"", name))]:      # python3 -c "open('log.txt')"
+            if not 2 < len(one) < 240:
+                continue
+            if _SCRIPTS.search(one):
+                return False
+            try:
+                found = found or os.path.isfile(os.path.join(str(root), os.path.expanduser(one)))
+            except (OSError, ValueError):
+                continue
+    return found
+
+
 def same_but_for_time(out: str) -> str:
     """A fingerprint of an answer that leaves out times and hashes: "1 failed in 1.2s" and "1 failed in 1.3s" are the same
     answer. "starting" and "ready" are not, and neither are 4.31 and 4.32: a rate or a multiple is the answer."""
@@ -67,7 +107,9 @@ SAME_LINES = 5               # a look at mostly the same lines, moved up or down
 def _lines(key: str) -> tuple:
     """(the look without the lines it picks, those lines), or (key, None)."""
     m = _LINES.search(key)
-    return (_LINES.sub("#", key), (int(m[1] or 1), int(m[2] or m[3]))) if m else (key, None)
+    if m is None or len(_LINES.findall(key)) > 1:        # head -7 s.txt | tail -1 is line 7 and nothing before it
+        return key, None
+    return _LINES.sub("#", key), (int(m[1] or 1), int(m[2] or m[3]))
 
 
 def _seen(at: tuple, before: list) -> bool:
@@ -77,9 +119,9 @@ def _seen(at: tuple, before: list) -> bool:
     return any((s := min(at[1], b) - max(at[0], a) + 1) * 3 > 2 * n or n < 10 and 2 * s >= n for a, b in before)
 
 
-def note_run(st: dict, key: str, state, out: str) -> None:
+def note_run(st: dict, key: str, state, out: str, looks: bool = False) -> None:
     """Remember a command that ran: how often this one ran since a file last changed, how often the same command with
-    other numbers gave the same kind of answer, and how often any command gave the very same answer."""
+    other numbers gave the same kind of answer, and how often any command gave the very same answer. looks: it reads a file of the folder."""
     if st.get("state") != state:
         st.clear()
         st["state"] = state
@@ -87,7 +129,7 @@ def note_run(st: dict, key: str, state, out: str) -> None:
     clean = _WRAP.sub("", str(out))
     kind = (re.sub(r"\d+", "#", key), hashlib.md5(re.sub(r"\d+", "#", clean).encode("utf-8", "replace")).hexdigest())
     st["kind_n"] = st.get("kind_n", 0) + 1 if st.get("kind") == kind else 1
-    st["kind"] = kind
+    st["kind"], st["looks"] = kind, looks
     look, at = _lines(key)
     if at:
         was = st.setdefault("lines", {}).setdefault(look, [])
@@ -97,6 +139,21 @@ def note_run(st: dict, key: str, state, out: str) -> None:
     st["same"] = same
 
 
+def row_note(st: dict, most: int = MANY) -> str:
+    """A word to the model on a long row of commands of one kind, or "". A hundred invoices that are all paid look the same as a loop:
+    so it is advice, with the true number, and nothing is refused."""
+    every = max(2 * MANY, most)
+    if not st.get("looks") and st.get("kind_n", 0) == most - 10:      # long_run refuses this kind in ten more
+        return (f"\n[meshpool] The last {most - 10} commands differ only in numbers, and so do their answers. If there is more to do, do the rest in one "
+                "script. If not, answer.")
+    why = {"same_n": "gave the same answer", "kind_n": "differ only in numbers"}
+    n, how = max((st.get(k, 0), w) for k, w in why.items())
+    if not n or n % every:
+        return ""
+    return (f"\n[meshpool] The last {n} commands {how}, and no file changed. If there is more to do, do the rest in one script, and tell the "
+            "user what was not checked. If not, answer.")
+
+
 def many(asked: str) -> int:
     """How many small steps of one kind are still work: MANY, or as many as a number in the request ("all 300 steps",
     "the 120 loans"). Any number counts: too high a limit costs a few steps, too low a one ends the job half done."""
@@ -104,7 +161,9 @@ def many(asked: str) -> int:
 
 
 def long_run(st: dict | None, key: str, state, most: int = MANY) -> str:
-    """Why this command is not run once more, or "". Every kind of repeating ends somewhere, whatever is printed."""
+    """Why this command is not run once more, or "": the same one twelve times, the same lines of a file, or one that reads no file with
+    another number each time. It never refuses another command because of the answers before it: that was the save, or the
+    script that did the rest."""
     if not st or st.get("state") != state:
         return ""
     if st.get("keys", {}).get(key, 0) >= 12:
@@ -118,11 +177,9 @@ def long_run(st: dict | None, key: str, state, most: int = MANY) -> str:
         return (f"you have looked at these lines {len(was)} times, moved a little each time, and no file changed. They are plain "
                 f"text, with no hidden characters unless a tool says so. Lines after {max(b for _, b in was)} were not shown yet: read "
                 "on from there, make the change, run your check, or answer.")
-    if st.get("kind_n", 0) >= most and st["kind"][0] == re.sub(r"\d+", "#", key):
-        return (f"this command has run {most} times with only its numbers changed, and the answers differ only in numbers. Do the "
-                "rest in one script, or answer with what you have.")
-    if st.get("same_n", 0) >= most:
-        return f"the last {most} commands all gave the same answer and no file changed. Do the rest in one script, or answer."
+    if st.get("kind_n", 0) >= most and not st.get("looks") and st["kind"][0] == re.sub(r"\d+", "#", key):
+        return (f"this command has run {st['kind_n']} times with only its numbers changed, and the answers differ only in numbers. Do the "
+                "rest in one script and tell the user what was not checked, or answer with what you have.")
     return ""
 
 
@@ -160,11 +217,37 @@ def file_state(root, path) -> tuple | None:
         return None
 
 
+def named_files(root, args) -> tuple:
+    """The files a tool's arguments name, with the size and time of each: ((name, state), ...)."""
+    out, todo = [], [args]
+    while todo:
+        v = todo.pop()
+        if isinstance(v, dict):
+            todo += [x for k, x in v.items() if not str(k).startswith("_")]
+        elif isinstance(v, (list, tuple)):
+            todo += v[:200]
+        elif isinstance(v, str) and 2 < len(v) < 400 and "\n" not in v:
+            try:
+                if os.path.isfile(os.path.join(str(root), os.path.expanduser(v))):
+                    out.append((v, file_state(root, v)))
+            except (OSError, ValueError):
+                continue
+    return tuple(sorted(out))
+
+
 def still_there(messages: list, out: str) -> bool:
     """The model can still see this answer. A compaction shortens old answers: what is gone may be read again."""
     head = str(out)[:80].strip()
-    tools = [m for m in messages if isinstance(m, dict) and m.get("role") == "tool"]
-    return not head or not tools or any(head in str(m.get("content") or "") for m in tools)
+    tools = [str(m.get("content") or "") for m in messages if isinstance(m, dict) and m.get("role") == "tool"]
+    return not head or not tools or any(head in t for t in tools if not t.startswith(_CUT))
+
+
+_CUT = "[elided"                                 # core/loop._compact: of a shortened answer only its first lines are left
+
+
+def whole_answers(messages: list) -> set:
+    """The calls whose answers still stand in the chat as they were."""
+    return {m.get("tool_call_id") for m in messages if isinstance(m, dict) and m.get("role") == "tool" and not str(m.get("content") or "").startswith(_CUT)}
 
 
 def tiny_edit(name: str, args: dict) -> tuple[str, str]:

@@ -135,10 +135,10 @@ Yes. You sign in with it, and it gives you every model in one place. `meshpool s
 
 ## Honest limits
 
-- **It is a beta.** Things break. **Copy diagnostics** in Settings, About and updates copies your version and system details, never your chats or files.
+- **It is a beta.** Things break. **Copy diagnostics** in Settings, About and updates copies your version, system details and the errors the app met, never your chats or files. In a terminal, `meshpool doctor` checks your settings files, LibreOffice, disk space, sign-in and connection, and says what to do.
 - **Not signed by Apple or Microsoft yet.** Your computer asks you to confirm it once.
-- **The download is large** (0.0.28: 705 MB for Apple silicon, 754 MB for Intel Macs, 818 MB for Windows, 1.1 GB for Linux), because it carries what it runs: LibreOffice, a browser, Python and Node. Add-on servers that download on first use are pinned to one version.
-- **OCR is optional.** For scanned PDFs and pictures, run `pip install rapidocr onnxruntime` in the Python meshpool uses.
+- **The download is large,** because it carries what it runs: LibreOffice, a browser, Python and Node. The [releases page](https://github.com/hamzaziada4422/meshpool-harness/releases) shows the size for each computer. Add-on servers that download on first use are pinned to one version.
+- **Scanned pages.** The Windows and Linux apps read scanned PDFs and pictures on your computer, with nothing to install. The Mac app does not have this part, and neither does the terminal install: there, your model reads those pages.
 - **`meshpool acp` has not been checked inside Zed, JetBrains or T3 Code yet.** The protocol itself is tested end to end on every test run ([what is checked](docs/setup/acp.md#what-is-checked)).
 - **The benchmarks** use one model (DeepSeek V4.1 Flash) and public samples of some suites. Read the losses as well as the wins.
 

@@ -201,7 +201,7 @@ def _agent_parser():
                "  transcribe       speech to text for an audio or video file, saved beside it as NAME.transcript.md\n"
                "  uninstall        remove the terminal install (your data folder is kept)\n"
                "  check            show settings and installed tools (--live sends one tiny model call)\n"
-               "  doctor           find problems in settings, hooks, rules, MCP servers, skills and sub-agents\n"
+               "  doctor           find problems in the settings files and on this computer (LibreOffice, scans, disk, sign-in, search)\n"
                "  completion       print a shell completion script (bash, zsh or fish)\n"
                "  connect          connect apps: Notion, Gmail, Slack, HubSpot... or any MCP server by URL\n"
                "  mcp              list, test and switch MCP servers\n"
@@ -741,7 +741,7 @@ def _main(argv=None):
     if argv[0] == "uninstall":                # meshpool uninstall: remove the terminal install, keep the data
         from meshpool_harness import uninstall as UN
         return UN.main(argv[1:])
-    if argv[0] == "doctor":                    # meshpool doctor [folder]: problems in meshpool's own files
+    if argv[0] == "doctor":                    # meshpool doctor [folder]: problems in meshpool's own files and on this computer
         if "--failures" in argv[1:]:           # meshpool doctor --failures [--days N] [--json]: the incident log
             from meshpool_harness import incidents as IN
             rest = argv[1:]
@@ -757,6 +757,8 @@ def _main(argv=None):
                 print(IN.report(days))
             return 0
         from meshpool_harness import doctor as DR
+        if sys.stderr.isatty():
+            print("Looking at your settings files and this computer. This takes up to 15 seconds.", file=sys.stderr)
         text, code = DR.report(argv[1] if len(argv) > 1 else ".")
         print(text)
         return code
