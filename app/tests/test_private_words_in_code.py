@@ -70,7 +70,7 @@ def test_a_bracket_the_code_itself_spells_out_stays_in_a_call_that_was_cut_off()
     assert _words().show_arguments(r'{"text": "C:\\\u005bemail-1]') == r'{"text": "C:\\' + MAIL
 
 
-@pytest.mark.parametrize("reply", ["[email-1]2[EMAIL-2]", "x[email-1]2", "[email-1]_old", "[email-1]\u0648[ssn-1]", "7[ssn-1]", "[ssn-1]5", "no-[ssn-1]-b"])
+@pytest.mark.parametrize("reply", ["[email-1]2[EMAIL-2]", "x[email-1]2", "[email-1]_old", "[email-1]\u0648[ssn-1]", "7[ssn-1]", "[ssn-1]5", "no-[ssn-1]-b", "[email-1]2[ssn-1]", "[email-1]2[email-2]", "[email-1]2-3"])
 def test_a_value_the_chat_knows_goes_out_hidden_with_anything_against_it(reply):
     w = _words()
     w.hide("and ops.team@corp.test")
@@ -84,8 +84,9 @@ def test_a_value_the_chat_knows_goes_out_hidden_with_anything_against_it(reply):
 def test_part_of_another_address_is_not_taken_for_the_known_one():
     w = PW.PrivateWords()
     w.hide("ana@acme.co")
-    for text in (r"C:\ana@acme.com", "ana@acme.co.csv", "ana@acme.co2.csv"):
+    for text in (r"C:\ana@acme.com", "ana@acme.co.csv", "ana@acme.co2.csv", "ana@acme.co_old.x"):
         assert w.hide(text) == text
+    assert w.hide("ana@acme.co2-eu.test and ana@acme.co2.") == "[email-2] and [email-1]2."
 
 
 def test_many_placeholders_behind_a_long_run_of_backslashes_cost_no_time():

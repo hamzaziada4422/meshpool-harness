@@ -29,8 +29,9 @@ _FILE = frozenset("csv tsv pdf doc docx xls xlsx xlsm xlsb ppt pptx odt ods odp 
                   "sqlite db dat old orig lock heic bmp wav avi pages numbers js ts css exe dmg pkg msi".split())
 _FILE_OR_DOMAIN = frozenset(("zip", "md", "pub", "mov"))         # "ana@acme.md" is an address, "ana@acme.io.md" may be a file
 _SPELLED_MARK = re.compile(r"(?<!\\)((?:\\\\)*)(?:\\u005b((?:email|ssn)-\d{1,6})(?:\\u005d|\])|\[((?:email|ssn)-\d{1,6})\\u005d)", re.I)
-# A value the chat knows, with something written against it that redact.py's rules take for a part of it: "[email-1]2" shown and sent again
+# A value the chat knows, with something written against it that redact.py's rules take for a part of it: "[email-1]2" shown and sent again.
 _RUNS_ON = re.compile(r"(?<![\w.+-])([\w.+-]+)@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?![A-Za-z])(?=\w)")
+_LONGER = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z][\w.+-]*(?!@|[\w.+-])")        # ... but "ana@acme.co2.csv" is another name, and no value with something against it
 _ANY_SSN = re.compile(r"\d{3}-\d{2}-\d{4}")
 _LONGEST = len("[email-999999]")
 # row[EMAIL-1], f()[EMAIL-1] and rows[0][EMAIL-1] are code; [email-1], spelled as we write it, always stands for the value.
@@ -161,6 +162,8 @@ class PrivateWords:
 
         def known(m):
             whole, name = m.group(0), len(m.group(1))
+            if _LONGER.match(m.string, m.end()):
+                return whole
             for i in range(max(0, name - 64), name):
                 mark = self._mark.get(("email", whole[i:]))
                 if mark:
