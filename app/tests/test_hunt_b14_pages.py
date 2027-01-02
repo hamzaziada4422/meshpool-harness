@@ -47,7 +47,7 @@ def test_the_sheets_are_named_with_their_pages(tmp_path):
 
 @pytest.mark.parametrize("ask, pages, asked", [
     ("give me the plan as a pdf, one page", 4, 1), ("one page pdf of it to hang in the kitchen", 2, 1), ("keep it on one page", 2, 1), ("a two page pdf of it", 3, 2),
-    ("the plan as a pdf, one page", 1, 0), ("the plan as a pdf", 4, 0), ("a pdf with one page for each room", 4, 0), ("a 3 page pdf please", 2, 0), ("ملف pdf في صفحة واحدة", 2, 1)])
+    ("the plan as a pdf, one page", 1, 0), ("the plan as a pdf", 4, 0), ("a pdf with one page for each room", 4, 1), ("a pdf with a page number on it", 4, 0), ("a 3 page pdf please", 2, 0), ("ملف pdf في صفحة واحدة", 2, 1)])
 def test_more_pages_than_asked_for_are_told_without_an_order_to_cut(proj, monkeypatch, ask, pages, asked):
     monkeypatch.setattr(O, "_soffice", lambda: "soffice")
     monkeypatch.setattr(lo_session, "convert", lambda exe, src, to, outdir, timeout, infilter="": _pdf(Path(outdir) / f"{Path(src).stem}.{to}", [], pages))
@@ -56,7 +56,7 @@ def test_more_pages_than_asked_for_are_told_without_an_order_to_cut(proj, monkey
     d.add_paragraph("x")
     d.save(proj / "Plan.docx")
     said, bad = O.convert_document("Plan.docx")
-    assert not bad and f"\nIt has {pages} page" in said and ("The user asked for" in said) is bool(asked) and (not asked or f"The user asked for {asked} page" in said)
+    assert not bad and f"\nIt has {pages} page" in said and ("The request speaks of" in said) is bool(asked) and (not asked or f"The request speaks of {asked} page" in said)
     assert "Cut" not in said and "%" not in said
 
 

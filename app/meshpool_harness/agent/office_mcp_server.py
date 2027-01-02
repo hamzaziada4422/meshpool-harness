@@ -1332,8 +1332,9 @@ _MD_SENT: dict = {}               # (chat, the turn's ask, file) -> the version 
 
 
 def _one_page_note(path) -> str:
-    """The user asked for one page and the document has more: said at once, with how much to cut, so nobody is told "please
-    check it still fits one page when you open it" (24 December 2026). "" when it fits, or when nothing can draw it."""
+    """The user spoke of one page and the document has more: said at once, with how much to cut, so nobody is told "please
+    check it still fits one page when you open it" (24 December 2026). "Two photos on a page" is no limit for the file, and its words don't tell:
+    the note leaves it open. "" when it fits, or when nothing can draw it."""
     from engines.forge.units import latest_of
     from engines.review.asks import one_page
     if not one_page(latest_of(str(getattr(_CALL, "asked", None) or "")).split("\u200b")[0]):
@@ -1349,8 +1350,9 @@ def _one_page_note(path) -> str:
         return ""
     if n <= 1:
         return ""
-    return (f"\nThe user asked for one page and this is {n} pages. Cut the text to about {round(100 / n)}% of its length (drop what they did "
-            "not ask for first, never the facts they gave) and save it again with make_document.")
+    return (f"\nThe request speaks of one page and this is {n} pages. If the whole file is to fit on it: cut the text to about {round(100 / n)}% of its length (drop "
+            "what they did not ask for first, never the facts they gave) and save it again with make_document. If that is the page of a part of it, such as "
+            "a room or two photos, or a thing to put in, leave the length as it is.")
 
 
 def _pages_of(path) -> int:
@@ -4176,7 +4178,7 @@ def _pdf_pages_note(src: Path, made: Path) -> str:
     if not most and n > 1:
         own = _asked_length("pdf") or _asked_length("document", src.stem, src.stem)
         most = own.n if own and own.unit == "page" else 0
-    return f"\n{said}" + (f" The user asked for {most} page{'s' if most != 1 else ''}: if that was said of this file, tell them it has {n}." if 0 < most < n else "")
+    return f"\n{said}" + (f" The request speaks of {most} page{'s' if most != 1 else ''}: if that was said of this file, tell them it has {n}." if 0 < most < n else "")
 
 
 def _not_saved(e: OSError, name: str) -> str:
