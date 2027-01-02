@@ -91,8 +91,18 @@ class CutOff(RuntimeError):
         self.text = text
 
 
+class SoundCut(RuntimeError):
+    """ffmpeg stopped before the end of the sound (a full disk, a program that was ended): `parts` is what it had made."""
+    def __init__(self, parts: list[Path], why: str):
+        last = parts[-1].stat().st_size * 8 / (MP3_KBPS * 1000)              # a fixed rate: the size says how long it is
+        self.parts, self.said = parts, (f"The sound after {stamp((len(parts) - 1) * PIECE_SECONDS + last)} could not be read"
+                                        + (f" ({why})" if why else ""))
+        super().__init__(self.said)
+
+
 class PartialTranscript(str):
-    """A transcript that lacks a part: the spending limit was reached, the service did not read it, or its text was cut off."""
+    """A transcript that lacks a part: the spending limit was reached, the service did not read it, its text was cut off, or
+    the sound could not be read to its end."""
 
 
 def set_transport(chat=None, stt=None) -> None:
@@ -153,7 +163,8 @@ def has_audio(path: Path, exe: str | None = None) -> bool:
 
 
 def pieces(path: Path, out: Path, seconds: float, exe: str | None = None) -> list[Path]:
-    """The media's sound as mono 16 kHz MP3 pieces of PIECE_SECONDS in `out`, in order."""
+    """The media's sound as mono 16 kHz MP3 pieces of PIECE_SECONDS in `out`, in order. Raises SoundCut with the pieces there are
+    when ffmpeg did not get to the end. It ends well on a file that is damaged or stops early: there is no more sound in it."""
     exe = exe or ffmpeg()
     cmd = [exe, "-hide_banner", "-loglevel", "error", "-y", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000",
            "-c:a", "libmp3lame", "-b:a", f"{MP3_KBPS}k"]
@@ -162,10 +173,13 @@ def pieces(path: Path, out: Path, seconds: float, exe: str | None = None) -> lis
     cmd += ["-f", "segment", "-segment_time", str(PIECE_SECONDS), "-reset_timestamps", "1", str(out / "p%04d.mp3")]
     r = subprocess.run(cmd, capture_output=True, text=True,
                        encoding="utf-8", timeout=max(600, int(seconds // 4)), errors="replace")
-    got = sorted(out.glob("p*.mp3"))
-    if r.returncode != 0 and not got:
-        raise RuntimeError("ffmpeg could not read the sound in this file: " + (r.stderr or "").strip()[-300:])
-    return [p for p in got if p.stat().st_size > 1024]
+    got = [p for p in sorted(out.glob("p*.mp3")) if p.stat().st_size > 1024]
+    if r.returncode != 0:
+        why = (r.stderr or "").strip()
+        if not got:
+            raise RuntimeError("ffmpeg could not read the sound in this file: " + why[-300:])
+        raise SoundCut(got, why.rpartition(": ")[2][-120:])
+    return got
 
 
 # ------------------------------------------------------------------------------------------------------ the routes
@@ -220,6 +234,12 @@ def _local_ok() -> bool:
         return False
 
 
+def _chosen() -> str:
+    # MH_TRANSCRIBE_MODEL: the model that transcribes; "local" for faster-whisper, a whisper or *-transcribe id for
+    # /audio/transcriptions, any other id is sent the audio in a chat request. Empty: picked from the endpoint's models.
+    return (os.environ.get("MH_TRANSCRIBE_MODEL") or _cfg("MH_TRANSCRIBE_MODEL") or "").strip()
+
+
 def route() -> tuple[str, str]:
     """("stt" | "chat" | "local" | "", model). "" when nothing here can transcribe. Raises NoList when that is not known,
     because the service's list could not be read and nothing else here can do it."""
@@ -227,9 +247,7 @@ def route() -> tuple[str, str]:
         return "stt", "test-stt"
     if _TRANSPORT["chat"]:
         return "chat", "test-chat"
-    # MH_TRANSCRIBE_MODEL: the model that transcribes; "local" for faster-whisper, a whisper or *-transcribe id for
-    # /audio/transcriptions, any other id is sent the audio in a chat request. Empty: picked from the endpoint's models.
-    forced = (os.environ.get("MH_TRANSCRIBE_MODEL") or _cfg("MH_TRANSCRIBE_MODEL") or "").strip()
+    forced = _chosen()
     if forced == "local":
         return ("local", "faster-whisper") if _local_ok() else ("", "")
     if forced:
@@ -426,9 +444,9 @@ def _post_stt(model: str, mp3: bytes, language: str = "") -> str:
     req = urllib.request.Request(EP.with_query(base.rstrip("/") + "/audio/transcriptions"), data=body,
                                  headers={**_headers(base, key), "Content-Type": f"multipart/form-data; boundary={bound}"})
     reply = _send(req, model, base, key, mp3, raw=not reports_tokens)
-    if reports_tokens and not (isinstance(reply, dict) and isinstance(reply.get("text"), str)):
+    text = reply.get("text") if isinstance(reply, dict) else None if reports_tokens else reply
+    if not isinstance(text, str):
         raise RuntimeError("the model's answer had no transcript")
-    text = str(reply.get("text") or "") if isinstance(reply, dict) else reply
     return EP.redact_key(text.strip(), key)
 
 
@@ -514,11 +532,22 @@ def stamp(seconds: float) -> str:
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60:02d}:{s % 60:02d}"
 
 
-def _cache_file(p: Path, how: str, model: str, language: str) -> Path:
+def _folder() -> Path:
     from meshpool_harness import config as C
+    return C.home() / "cache" / "transcripts"
+
+
+def _cache_file(p: Path, how: str, model: str, language: str) -> Path:
+    """Where the file's text is kept. One that a version before this kept under the time in whole seconds is used as it is."""
     st = p.stat()
-    key = hashlib.sha256(f"{p.resolve()}|{st.st_size}|{int(st.st_mtime)}|{how}|{model}|{language}|{PROMPT}|v1".encode()).hexdigest()
-    return C.home() / "cache" / "transcripts" / f"{key[:40]}.md"
+    new, old = (_folder() / (hashlib.sha256(f"{p.resolve()}|{st.st_size}|{when}|{how}|{model}|{language}|{PROMPT}|v1".encode()).hexdigest()[:40]
+                             + ".md") for when in (st.st_mtime_ns, int(st.st_mtime)))
+    return old if old.is_file() and not new.is_file() else new
+
+
+def asked_of() -> tuple[str, str]:
+    """What the settings say about who transcribes, without asking the service: another choice gives another text."""
+    return _endpoint()[0], _chosen()
 
 
 class _Parts:
@@ -551,30 +580,31 @@ class _Parts:
         except OSError:
             pass                                 # nothing is lost but the saving: the part is asked for again
 
-    def done(self, whole: bool) -> None:
-        """Every part was tried. Once the whole text is stored its parts go, and so do those of recordings nobody came back to."""
-        if self.dir is None:
-            return
-        if whole:
+    def done(self) -> None:
+        """The whole text is stored, so its parts go."""
+        if self.dir is not None:
             self._drop(self.dir)
+
+    def forget_old(self) -> None:
+        """The parts of recordings nobody came back to go with the next recording, whatever becomes of that one."""
         old = time.time() - self.KEEP_DAYS * 86400
-        for d in self.dir.parent.glob("*.parts"):
-            try:
-                if re.fullmatch(r"[0-9a-f]{40}\.parts", d.name) and d.stat().st_mtime < old:
-                    self._drop(d)
-            except OSError:
-                pass
+        with contextlib.suppress(OSError):
+            for d in _folder().glob("*.parts"):
+                if d != self.dir and re.fullmatch(r"[0-9a-f]{40}\.parts", d.name):
+                    with contextlib.suppress(OSError):           # one that cannot be looked at does not keep the others
+                        if d.stat().st_mtime < old:
+                            self._drop(d)
 
     @staticmethod
     def _drop(d: Path) -> None:
-        """Only the files written here go, and the folder once it is empty."""
-        try:
+        """Only the files written here go, also one whose writing was cut off, and the folder once it is empty."""
+        with contextlib.suppress(OSError):
+            if Path(os.path.realpath(d)) != Path(os.path.realpath(d.parent)) / d.name:
+                return                           # a link: what it leads to is not ours
             for f in d.iterdir():
-                if re.fullmatch(r"\d{4}-[0-9a-f]{24}\.json", f.name):
+                if re.fullmatch(r"\d{4}-[0-9a-f]{24}\.json|\.\d{4}-[0-9a-f]{24}\.json\.\w+\.tmp", f.name):
                     f.unlink(missing_ok=True)
             d.rmdir()
-        except OSError:
-            pass
 
 
 def _each(ex, fn, items, account):
@@ -623,11 +653,17 @@ def transcribe(path, language: str = "", progress=None) -> str:
                 return PartialTranscript(text) if text.startswith(PART_MARK) else text
         except OSError:
             cache = None
+    kept = _Parts(cache if how != "local" else None)         # read here it costs nothing, and the model's size may change
+    kept.forget_old()
     secs = duration(p, exe)
     if kind == "Video" and not has_audio(p, exe):
         return f"# {p.name}\nVideo, {stamp(secs)} long, with no sound track: there is no speech to transcribe."
     with tempfile.TemporaryDirectory(prefix="mh-tx-") as td:
-        parts = pieces(p, Path(td), secs, exe)
+        ends = ""
+        try:
+            parts = pieces(p, Path(td), secs, exe)
+        except SoundCut as e:
+            parts, ends = e.parts, e.said + ", so the text ends there."
         if not parts:
             return f"# {p.name}\n{kind}, {stamp(secs)} long: no sound could be read from it."
         texts: list[str] = [""] * len(parts)
@@ -635,7 +671,6 @@ def transcribe(path, language: str = "", progress=None) -> str:
         limits: list[int] = []
         cut: list[int] = []
         done = [0]
-        kept = _Parts(cache if how != "local" else None)     # read here it costs nothing, and the model's size may change
 
         def one(i: int) -> None:
             data = parts[i].read_bytes()
@@ -696,7 +731,7 @@ def transcribe(path, language: str = "", progress=None) -> str:
     via = {"stt": f"{model} (the service's speech-to-text route)", "chat": model,
            "local": "faster-whisper on this computer"}[how]
     head = [f"# {p.name}", f"{kind}, {stamp(secs)} long, transcribed with {via}."]
-    if missed or cut:
+    if missed or cut or ends:
         head.insert(0, LIMIT_MARK if limits else ERROR_MARK)
     if secs > MAX_SECONDS:
         head.append(f"Only the first {MAX_SECONDS // 3600} hours were transcribed.")
@@ -705,21 +740,26 @@ def transcribe(path, language: str = "", progress=None) -> str:
         head.append(f"{missed} of {len(parts)} parts could not be transcribed{note}.")
     if cut:
         head.append(f"The end of {len(cut)} of {len(parts)} parts is missing: the model stopped at its longest answer.")
+    if ends:
+        head.append(ends)
+    silent = [stamp(i * PIECE_SECONDS) for i, t in enumerate(texts) if not t]
+    if 0 < len(silent) < len(parts):
+        one_part = len(silent) == 1
+        head.append(f"No words came back for the part{'' if one_part else 's'} at {', '.join(silent)}: {'it is' if one_part else 'they are'} silent, "
+                    "or the model wrote nothing.")
     if how == "chat" and len(parts) > 1:
         head.append("Speaker numbers are given per 5-minute part and may not match across parts.")
     body = "\n\n".join(f"[{stamp(i * PIECE_SECONDS)}] {t}" for i, t in enumerate(texts) if t and t != "[no speech]")
     out = "\n".join(head) + "\n\n" + (body or "[no speech]")
-    stored = False
-    if cache and not missed:                 # a text that was cut off is kept as one: it would be cut off again
+    if cache and not missed and not ends:    # a text that was cut off is kept as one: it would be cut off again
         from meshpool_harness import fsio
         try:
             cache.parent.mkdir(parents=True, exist_ok=True)
             fsio.atomic_write_text(cache, out)
-            stored = True
+            kept.done()
         except OSError:
             pass
-    kept.done(stored)
-    return PartialTranscript(out) if missed or cut else out
+    return PartialTranscript(out) if missed or cut or ends else out
 
 
 TALK_PROMPT = ("You are the ears of a message box: write down what the person says, word for word, in the language they "

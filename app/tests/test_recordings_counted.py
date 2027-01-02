@@ -880,10 +880,11 @@ def test_a_transcript_whose_copy_could_not_be_saved_is_read_again(monkeypatch, t
 
 
 @pytest.mark.parametrize("answer, text, failed", [
-    (b"2026", "2026", False), (b'"Good words."', '"Good words."', False), (b"null", "null", False), (b'{"text": false}', "", True)])
+    (b"2026", "2026", False), (b'"Good words."', '"Good words."', False), (b"null", "null", False), (b'{"text": false}', None, True)])
 def test_a_speech_answer_is_listed_as_what_it_was_given_as(monkeypatch, answer, text, failed):
     monkeypatch.setattr(endpoint, "urlopen", lambda *a, **k: BytesIO(answer))
-    assert TX._post_stt("test-stt", b"sound") == text
+    with pytest.raises(RuntimeError, match="no transcript") if failed else contextlib.nullcontext():
+        assert TX._post_stt("test-stt", b"sound") == text
     assert [bool(r.get("failed")) for r in _records()] == [failed]
 
 
