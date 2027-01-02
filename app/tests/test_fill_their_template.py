@@ -516,7 +516,7 @@ def test_a_date_goes_into_a_cell_for_dates_however_it_is_written(said, tmp_path)
     assert str(c.value)[:10] == "2027-03-31" and c.number_format == "dd/mm/yyyy"
 
 
-@pytest.mark.parametrize("said, asks", [("03/04/2027", "3 April 2027"), ("03-04-2027", "2027-03-04"), ("31/02/2027", "a date belongs there"), ("soon", "a date belongs there"), ("2027", "a date belongs there"), (2027, "a date belongs there")])
+@pytest.mark.parametrize("said, asks", [("03/04/2027", "3 April 2027"), ("03-04-2027", "2027-03-04"), ("31/02/2027", "a date belongs there"), ("soon", "a date belongs there"), ("2027", "a date belongs there"), (1200, "a date belongs there"), ("1200", "a date belongs there"), (2027, "a date belongs there")])
 def test_a_date_with_two_readings_or_none_is_asked_about(said, asks, tmp_path):
     from engines.sheets import fill_in as F
     got = F.write(_dated_form(tmp_path / "t.xlsx"), {"Form!B4": said}, tmp_path / "o.xlsx", check=False)
@@ -528,7 +528,7 @@ def test_the_same_day_and_month_has_one_reading(tmp_path):
     assert [str(d) for d in F.days("04/04/2027")] == ["2027-04-04"] and len(F.days("03/04/2027")) == 2
 
 
-@pytest.mark.parametrize("value, stored, why", [("31/03/2027", "2027-03-31", ""), ("31 March 2027", "2027-03-31", ""), ("03/04/2027", None, "3 April 2027"), ("2027", None, "a date belongs there"), ("27 or 28 March", None, "a date belongs there"), ("to be agreed", "to be agre", "")])
+@pytest.mark.parametrize("value, stored, why", [("31/03/2027", "2027-03-31", ""), ("31 March 2027", "2027-03-31", ""), ("03/04/2027", None, "3 April 2027"), ("2027", None, "a date belongs there"), (1200, None, "a date belongs there"), ("27 or 28 March", None, "a date belongs there"), ("to be agreed", "to be agre", "")])
 def test_a_date_beside_a_label_that_no_formula_reads_is_a_date_too(value, stored, why, tmp_path):
     from engines.sheets import fill_in as F
     wb = Workbook()

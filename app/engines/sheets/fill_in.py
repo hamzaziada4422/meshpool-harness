@@ -266,7 +266,7 @@ class Template:
         look = str(look or getattr(self.b.wb[k[0]]._cells.get(k[1:]), "number_format", "") or "")
         plain = N.digits(str(value)).strip()
         if not is_date_format(look) or not re.search(r"[dy]", re.sub(r"\[[^\]]*\]|\"[^\"]*\"", "", look), re.I) or not plain or isinstance(value, (_dt.date, _dt.time, _dt.timedelta)) \
-                or re.fullmatch(r"\d+(\.\d+)?", plain) and not 1900 <= float(plain) <= 2100:       # 46477 is how Excel counts a day, 2027 is a year
+                or re.fullmatch(r"\d+(\.\d+)?", plain) and 18264 <= float(plain) < 73416:       # 46477 is how Excel counts a day of 1950 to 2100; 2027 is a year and 1200 no day
             return None
         got = days(str(value), "d" not in re.sub(r"\[[^\]]*\]|\"[^\"]*\"", "", look).lower())
         if len(got) == 1:
