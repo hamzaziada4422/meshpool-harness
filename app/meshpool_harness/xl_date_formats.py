@@ -54,6 +54,7 @@ def _read(m, ws, wait: dict):
     key, got = (there.title, r1, c1, r2, c2), []
     if key in wait["seen"]:
         return wait["seen"][key]
+    wait["seen"][key] = NONE                  # while its own formulas are read: one may come back to it
     for r in range(min(r1, r2), max(r1, r2) + 1):
         for c in range(min(c1, c2), max(c1, c2) + 1):
             cell = there._cells.get((r, c))
@@ -61,12 +62,28 @@ def _read(m, ws, wait: dict):
             if v is None and m["c2"]:
                 continue
             if id(cell) in wait or isinstance(v, (str, bool)) and not str(v).startswith("="):
+                if id(cell) in wait:
+                    del wait["seen"][key]
                 return NONE                               # not known yet, or words
-            got.append(cell.number_format if cell is not None and is_day_format(cell.number_format) else NUMBER)
-            if bool(got[-1]) != bool(got[0]):
+            kind = cell.number_format if cell is not None and is_day_format(cell.number_format) else NUMBER
+            if kind == NUMBER and cell is not None and cell.number_format == "General" and (isinstance(v, str) or hasattr(v, "ref")):
+                kind = _old(v, there, wait)               # =TODAY() without a format is no number of days
+            got.append(kind)
+            if kind is NONE or bool(kind) != bool(got[0]):
                 return NONE
     wait["seen"][key] = got[0] if got else NONE
     return wait["seen"][key]
+
+
+def _old(v, ws, wait: dict):
+    """The same for a formula that stood there before, in a cell without a format. A long chain of them isn't followed to its end."""
+    if not isinstance(v, str) or wait.get("deep", 0) > 20:
+        return NONE
+    wait["deep"] = wait.get("deep", 0) + 1
+    try:
+        return gives(v[1:], ws, wait)
+    finally:
+        wait["deep"] -= 1
 
 
 def gives(t: str, ws, wait: dict):
@@ -115,7 +132,8 @@ def show_dates(wb) -> None:
                 wait[id(c)] = c
     for _ in range(20):                                   # one may read another that stands further on
         before = len(wait)
-        for k, c in [x for x in wait.items() if x[0] != "seen"]:
+        wait["seen"] = {k: v for k, v in wait["seen"].items() if v is not NONE}      # what wasn't known may be by now
+        for k, c in [x for x in wait.items() if isinstance(x[0], int)]:
             fmt = gives(c.value[1:], c.parent, wait)
             if fmt is NONE:
                 continue

@@ -141,6 +141,18 @@ def test_days_between_a_date_and_one_still_to_be_known_stay_a_number_and_a_forma
     assert [ws[c].number_format for c in ("H2", "H3", "I2", "I3")] == ["General", "dd/mm/yyyy", "0", "d mmm"]
 
 
+@pytest.mark.parametrize("one_call", [True, False])
+@pytest.mark.parametrize("there, formula, shown", [
+    ("=TODAY()", "=A3-$E$1", "General"), ("=DATE(2027,1,2)", "=A3-$E$1", "General"), ("=TODAY()", "=A3+$E$1", "General"), ("=VLOOKUP(1,B2:C3,2,0)", "=A3+$E$1", "General"),
+    ("=E1+1", "=A3+$E$1", "General"), ("=C2*2", "=A3+$E$1", "dd/mm/yyyy"), ("=A3-A2", "=A3+$E$1", "dd/mm/yyyy"), ("=A2+7", "=A3-$E$1", "General"), ("=A2+7", "=$E$1+1", "dd/mm/yyyy")])
+def test_a_formula_from_an_earlier_edit_is_no_number_of_days_unless_it_can_be_read(tmp_path, there, formula, shown, one_call):
+    ops, rows = [{"op": "set_cell", "cell": "E1", "value": there}, {"op": "set_cell", "cell": "H2", "value": formula}], WEEKS
+    if not one_call:                                                                          # E1 stands there without a format, as main leaves =TODAY()
+        rows, ops = [[*WEEKS[0], None, there], *WEEKS[1:]], ops[1:]
+    _, ws = _edit(tmp_path, ops, rows, {k: v for k, v in DATED.items() if k[0] == "A"}, table=None)
+    assert ws["H2"].number_format == shown
+
+
 # ---- a point on a slide that has grown by a line ----------------------------------------------------------------------------------------
 GROWN = "Each subject had one child absent this term, one of them in maths and another one in science"
 AR_GROWN = "في كل مادة غاب طفل واحد هذا الفصل، واحد منهم في الرياضيات وآخر في العلوم والقراءة والكتابة والرسم"
