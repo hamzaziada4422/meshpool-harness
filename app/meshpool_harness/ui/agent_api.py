@@ -5620,10 +5620,14 @@ def _reap_once(idle_s: float) -> list:
     return closed
 
 
-def _start_reaper():
+def _idle_s() -> float:
     """MH_IDLE_CLOSE_S (default 900; 0 = never): how long an unused thread keeps its helper processes."""
     from meshpool_harness import lowmem
-    idle_s = lowmem.idle("MH_IDLE_CLOSE_S", 900.0, floor=120.0)
+    return lowmem.idle("MH_IDLE_CLOSE_S", 900.0, floor=120.0)
+
+
+def _start_reaper():
+    idle_s = _idle_s()
     if _REAPER:
         return
     purge_due()                                    # chats deleted before the app last closed
@@ -5674,9 +5678,12 @@ def _claim(sid: str, write: bool = True) -> None:
     if other:
         if held is not None:
             held.close()
-        where = "the terminal" if rec.get("frontend") == "terminal" else "the meshpool app"
-        raise ChatBusy(f"This chat is open in {where} (process {pid}). Close it there, or fork it: "
-                       f"meshpool chats fork {sid}")
+        where, way = "the terminal", "Type /exit there"
+        if rec.get("frontend") != "terminal":           # the app has no button that closes a chat: _reap_once lets go of it
+            idle = _idle_s()
+            where, way = "the meshpool app", "Quit meshpool" + (
+                f", or open another chat there and wait about {max(1, round(idle / 60))} minutes" if idle > 0 else "")
+        raise ChatBusy(f"This chat is open in {where} (process {pid}). {way}. Or work in a copy: meshpool chats fork {sid}")
     if not write:
         if held is not None:
             held.close()

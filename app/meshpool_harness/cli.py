@@ -248,7 +248,7 @@ def _agent_parser():
     ap.add_argument("--mode", choices=["code", "work", "auto"], help="code (default): a coding agent; work: Cowork, for documents, research and connected apps; auto: pick the agent for the request")
     ap.add_argument("--profile", choices=["code", "work"], help=argparse.SUPPRESS)      # the old name of --mode
     ap.add_argument("--agent", dest="agent_id", help="the agent to run (an id from `meshpool agents`, e.g. meshpool-code, meshpool-work, codex)")
-    ap.add_argument("--project", help="a project id: its instructions, memory and folder apply")
+    ap.add_argument("--project", help="a project's name or id: its instructions, memory and folder apply")
     ap.add_argument("--incognito", action="store_true", help="no memory is read or written and nothing is learned from this chat")
     ap.add_argument("--attach", action="append", default=[], metavar="PATH", help="a file or picture to send with the request (repeatable)")
     ap.add_argument("--output-last-message", metavar="FILE", help="with -p: also write the final reply to FILE")

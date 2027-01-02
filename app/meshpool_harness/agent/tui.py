@@ -74,7 +74,7 @@ COMMANDS = [
     ("chats", "[search]", "list or search your chats"),
     ("rename", "TITLE", "rename this chat"),
     ("delete", "", "delete this chat"),
-    ("project", "[list|use ID|show ID|memory ID ...]", "projects: list, move this chat into one, memory"),
+    ("project", "[list|use NAME|show ID|memory ID ...]", "projects: list, move this chat into one, memory"),
     ("memory", "[list|add TEXT|forget ID|search Q]", "what meshpool remembers about you"),
     ("skills", "[list|show ID|enable ID|disable ID]", "your skills"),
     ("schedule", "[list|run ID|enable ID|disable ID|delete ID]", "scheduled tasks"),
@@ -2285,6 +2285,9 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
     body = {k: v for k, v in body.items() if v not in (None, "")}
     sid = None
     try:
+        if project:                               # its name or its id
+            from meshpool_harness import project_store
+            body["project_id"] = project_store.find(project)
         if resume or session:
             sid = _resume_target(wd, session)
             if sid is None:

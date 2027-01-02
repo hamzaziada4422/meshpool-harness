@@ -14,6 +14,7 @@ a memo, a report or a model are doc_md's and the workbook check's; this module a
 from __future__ import annotations
 
 import datetime as dt
+import io
 import re
 from pathlib import Path
 
@@ -465,6 +466,74 @@ def _unfinished(req: str, paras: list[str], tables: list[list[list[str]]]) -> li
     if (n >= 5 and _STOPS.search(end)) or (n >= 12 and _STOPS_LONG.search(end)):
         out.append(_fail("stops", f"The text stops in the middle of a sentence: \"...{end[-60:]}\"."))
     return out
+
+
+_MERGE = re.compile(r'\s*MERGEFIELD\s+(?:"([^"]+)"|(\S+))', re.I)
+_TO_FILL = re.compile(r"\bfill(?:ed)? in\b|\bform\b", re.I)
+
+
+def merge_fields(src) -> tuple[list[str], list[str]]:
+    """(filled, standing): the mail-merge fields in the text and the tables of a Word file. Standing: the place still shows the field's
+    own name as Word writes it («Time»); filled: other words. An empty one is neither, nor is one that only steers another field."""
+    from docx import Document
+    from docx.oxml.ns import qn
+    filled, standing, stack = [], [], []
+
+    def put(code: str, shown: str) -> None:
+        m, shown = _MERGE.match(code), shown.strip()
+        if not m or not shown:
+            return
+        def plain(t): return "".join(c for c in t if c.isalnum()).casefold()
+        bare = shown[0].isalnum() or shown[-1].isalnum()
+        if plain(m[1] or m[2]) in [plain(x) for x in re.findall(r"«([^»]+)»", shown) + ([] if bare else [shown])]:
+            standing.append(shown)
+        elif bare:                                     # another name in the brackets: the place of a field that was renamed, or a title
+            filled.append(shown)
+    for e in Document(src).element.body.iter(qn("w:fldSimple"), qn("w:fldChar"), qn("w:instrText"), qn("w:t")):
+        if e.tag == qn("w:t") and not stack or any(a.tag.endswith("}Fallback") for a in e.iterancestors()):     # a text box stands in the file twice
+            continue
+        kind = e.get(qn("w:fldCharType"))
+        if e.tag == qn("w:fldSimple"):
+            put(e.get(qn("w:instr")) or "", "".join(t.text or "" for t in e.iter(qn("w:t"))))
+        elif kind == "begin":
+            stack.append(["", "", False])
+        elif kind == "separate" and stack:
+            stack[-1][2] = True
+        elif kind == "end" and stack:
+            code, shown, _ = stack.pop()
+            if all(x[2] for x in stack):
+                put(code, shown)
+                if stack:
+                    stack[-1][1] += shown
+        elif stack and e.tag == qn("w:instrText"):
+            stack[-1][0] += e.text or ""
+        elif stack and stack[-1][2] and e.tag == qn("w:t"):
+            stack[-1][1] += e.text or ""
+    return filled, standing
+
+
+def half_filled(path, request: str, was: bytes | None = None, sent=()) -> list[dict]:
+    """A letter some of whose merge fields were filled in and some not. The file says so itself: a template in which all still stand
+    is left alone. was: what the person's own file held before; it counts only when more fields are filled in now. A new file that
+    was made from a letter with the same fields open (one of `sent`, or an older one beside it) is left alone too. That a field
+    stands open may be what the person wants, so this is told to them and never sent back (office_finish.ONLY_TOLD)."""
+    req, p = _own_words(request), Path(path)
+    if p.suffix.lower() != ".docx" or _TEMPLATE.search(_TO_FILL.sub(" ", req)):
+        return []
+    filled, standing = merge_fields(str(path))
+    if not filled or not standing:
+        return []
+    older = [] if was else [q for q in [*map(Path, sent or ()), *list(p.parent.glob("*.docx"))[:40]] if q.suffix.lower() == ".docx" and
+                            q.is_file() and q.resolve() != p.resolve() and q.stat().st_mtime <= p.stat().st_mtime and not q.name.startswith(("~$", "."))]
+    for old in [io.BytesIO(was)] if was else older:
+        try:
+            had, open_ = merge_fields(old if was else str(old))
+        except Exception:  # noqa: BLE001, S112 - a file that can't be read is not what this one was made from
+            continue
+        if len(filled) <= len(had) and (was or set(standing) <= set(open_)):
+            return []
+    names = _some([f"'{x[:40]}'" for x in standing])
+    return [_fail("field", f"Merge fields still stand unfilled beside others that are filled in: {names}.", len(standing))]
 
 
 # ---- totals -----------------------------------------------------------------------------------------------------------

@@ -201,7 +201,7 @@ def rtl_paragraph(p) -> None:
     if pPr.find(qn("w:bidi")) is None:
         pPr.insert_element_before(OxmlElement("w:bidi"), *_PPR_AFTER_BIDI)
     jc = pPr.find(qn("w:jc"))
-    if jc is not None and jc.get(qn("w:val")) in ("left", "start", "both", "right", "end"):
+    if jc is not None and jc.get(qn("w:val")) in ("left", "start", "right", "end"):
         pPr.remove(jc)          # a bidi paragraph starts on the right by itself; "left" there means the far side
     if p.style is not None and p.style.name == "Quote" and pPr.find(qn("w:pBdr")) is None:
         bdr, side = OxmlElement("w:pBdr"), OxmlElement("w:left")        # the line beside a quotation would stand on the far side
@@ -211,6 +211,34 @@ def rtl_paragraph(p) -> None:
     for r in p.runs:
         if RTL.has_rtl(r.text):
             rtl_run(r)
+
+
+def ltr_paragraph(p) -> None:
+    """The way back: a paragraph that was Arabic or Hebrew and is English now reads from the left again."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from meshpool_harness import rtl as RTL
+
+    def on(el) -> bool:
+        return el is not None and el.get(qn("w:val")) not in ("0", "false", "off")
+    pPr, style, held = p._p.get_or_add_pPr(), p.style, None
+    while style is not None and held is None:                  # the style may say it too
+        ppr = style._element.find(qn("w:pPr"))
+        held, style = ppr.find(qn("w:bidi")) if ppr is not None else None, style.base_style
+    own = pPr.find(qn("w:bidi"))
+    if on(own if own is not None else held):
+        if own is not None:
+            pPr.remove(own)
+        if on(held):
+            own = OxmlElement("w:bidi")
+            own.set(qn("w:val"), "0")
+            pPr.insert_element_before(own, *_PPR_AFTER_BIDI)
+        jc = pPr.find(qn("w:jc"))
+        if jc is not None and jc.get(qn("w:val")) in ("left", "start", "right", "end"):
+            pPr.remove(jc)
+    for r in p.runs:
+        if r.font.rtl and not RTL.has_rtl(r.text):
+            r.font.rtl = None
 
 
 def _cs_size(rPr) -> None:

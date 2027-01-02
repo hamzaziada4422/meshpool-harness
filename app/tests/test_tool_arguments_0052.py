@@ -104,7 +104,7 @@ def test_one_bad_step_does_not_cost_the_others(proj):
         {"op": "set_cell", "sheet": "S", "value": 1},
         {"op": "set_cell", "sheet": "S", "cell": "A1:C3", "value": 1},
         {"op": "set_range", "sheet": "S", "start": "F1", "values": [[1, [2]]]},
-        {"op": "delete_rows", "sheet": "S", "row": "soon"},
+        {"op": "delete_rows", "sheet": "T", "row": "soon"},       # on S the steps after it, by row, would not run
         {"op": "add_sheet", "name": "x" * 40},
         {"op": "add_row", "sheet": "T", "values": [1, "x\x0b"]},
         {"op": "clear_cell", "sheet": "S", "range": "A:A"},

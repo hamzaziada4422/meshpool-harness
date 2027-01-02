@@ -39,12 +39,14 @@ _MOST_AFTER = re.compile(r"(?i)^\s*\)?\s*(?:max(?:imum)?\b|at most|or (?:fewer|l
 # "add 2 slides", "the last 3 slides", "our 40-page report": a length of something else than the new file
 _NOT_NEW = re.compile(r"(?i)\b(?:add|adds?ing|insert|append|remove|delete|drop|cut|merge|move|first|last|next|other|more|extra|these|those|this|our|my|their|its|his|her|attached|existing|current|"
                       r"see|on|from|previous|old)\s+(?:the\s+|a\s+|an\s+|last\s+|first\s+|attached\s+)*$|\b(?:summari[sz]e|read|review|translate|shorten|check)\s+(?:the|this|that|my|our|a|an)\s+(?:attached\s+)?$")
+# every way to say one page, whatever it is said of; not "a page number", "a page break"
+_ONE_PAGE = re.compile(r"(?i)(?<![\w.,$\u20ac\u00a3-])(?:one|1|single|a)[- \u2010\u2011]page\b(?! (?:number|break)s?\b)|\bone[- ]pager\b|\u0635\u0641\u062d\u0629 \u0648\u0627\u062d\u062f\u0629")
 _ITEM = re.compile(r"\n|;|\u2022|(?<=[a-z)])\.\s+(?=[A-Z])")
 
 
 @dataclass(frozen=True)
 class Ask:
-    kind: str                       # deck, document, model
+    kind: str                       # deck, document, model; pdf for one that nothing else is said of ("a one page pdf of it")
     n: int | None                   # its length, None when only the file is asked for
     unit: str                       # slide, page, word
     most: bool                      # the most it may have, not the number asked for
@@ -74,7 +76,14 @@ def _kind_of(item: str, m: re.Match, unit: str) -> str:
         return min(hits)[1]
     before = item[max(0, m.start() - 90):m.start()]
     hits = [(x.end(), k) for k, rx in _KIND.items() for x in rx.finditer(before)]
-    return max(hits)[1] if hits else ""
+    return max(hits)[1] if hits else "pdf" if re.search(r"(?i)\bpdfs?\b", f"{before} | {after}") and not re.search(r"(?i)\bthe\s+$", before) else ""
+
+
+def one_page(text: str) -> bool:
+    """Does the text speak of one page? The whole file ("keep it to a page") or a part of it ("two photos on a page", "one page for each job"): the words
+    alone don't tell, so what is said about it must leave both open. Not beside another number of pages: "a 3 page report, two photos on a page"."""
+    given = [a.n for a in read(text) if a.unit == "page"]
+    return bool(_ONE_PAGE.search(text)) and (not given or 1 in given)
 
 
 def counts_files(text: str, start: int, end: int, n: int) -> bool:

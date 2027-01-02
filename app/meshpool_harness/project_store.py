@@ -26,6 +26,7 @@ import re
 import shutil
 import threading
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 from urllib.parse import unquote
@@ -297,6 +298,20 @@ def get_meta(pid: str) -> dict:
         return _meta(_exists(pid))
     except (KeyError, ValueError):
         return {}
+
+
+def find(name: str) -> str:
+    """The id of the project someone means by its id or, when one project only has it, by its name."""
+    if get_meta(name):
+        return name
+    def plain(x):
+        return " ".join(unicodedata.normalize("NFC", str(x or "")).casefold().split())
+    ids = [p["id"] for p in list_projects() if plain(name) and plain(p.get("name")) == plain(name)]
+    if len(ids) > 1:
+        raise ValueError(f"{len(ids)} projects are called {name}: {', '.join(ids)}. Use the id of the one you mean.")
+    if not ids:
+        raise ValueError(f"No project called {name}. `meshpool projects list` shows them.")
+    return ids[0]
 
 
 def touch(pid: str) -> None:

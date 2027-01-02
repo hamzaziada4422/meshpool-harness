@@ -1331,14 +1331,13 @@ def _chat_brief() -> str:
 _MD_SENT: dict = {}               # (chat, the turn's ask, file) -> the version that was sent back (one_review.Kept)
 
 
-_ONE_PAGE = re.compile(r"\b(?:one|1|single|a)[- ]page\b(?!s)|\b(?:on|in|to) (?:one|1|a single) page\b|\bone[- ]pager\b|\u0635\u0641\u062d\u0629 \u0648\u0627\u062d\u062f\u0629", re.I)
-
-
 def _one_page_note(path) -> str:
-    """The user asked for one page and the document has more: said at once, with how much to cut, so nobody is told "please
-    check it still fits one page when you open it" (24 December 2026). "" when it fits, or when nothing can draw it."""
+    """The user spoke of one page and the document has more: said at once, with how much to cut, so nobody is told "please
+    check it still fits one page when you open it" (24 December 2026). "Two photos on a page" is no limit for the file, and its words don't tell:
+    the note leaves it open. "" when it fits, or when nothing can draw it."""
     from engines.forge.units import latest_of
-    if not _ONE_PAGE.search(latest_of(str(getattr(_CALL, "asked", None) or "")).split("\u200b")[0]):
+    from engines.review.asks import one_page
+    if not one_page(latest_of(str(getattr(_CALL, "asked", None) or "")).split("\u200b")[0]):
         return ""
     try:
         import tempfile
@@ -1351,8 +1350,9 @@ def _one_page_note(path) -> str:
         return ""
     if n <= 1:
         return ""
-    return (f"\nThe user asked for one page and this is {n} pages. Cut the text to about {round(100 / n)}% of its length (drop what they did "
-            "not ask for first, never the facts they gave) and save it again with make_document.")
+    return (f"\nThe request speaks of one page and this is {n} pages. If the whole file is to fit on it: cut the text to about {round(100 / n)}% of its length (drop "
+            "what they did not ask for first, never the facts they gave) and save it again with make_document. If that is the page of a part of it, such as "
+            "a room or two photos, or a thing to put in, leave the length as it is.")
 
 
 def _pages_of(path) -> int:
@@ -2970,9 +2970,9 @@ _ONE_CELL = re.compile(r"\$?[A-Za-z]{1,3}\$?[1-9]\d{0,6}")
 _NEEDS_CELL = {"set_cell": True, "add_comment": True, "freeze_panes": False}       # op -> its cell must be given
 
 
-def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
+def _fit_steps(steps: list, fields: dict, ext: str = "", gone: dict | None = None) -> tuple[list, list]:
     """(the steps that can run, each field in its type; one line for each that cannot, naming the step and the field).
-    One bad step never costs the others, and never stops the tool half-way."""
+    One bad step never costs the others, and never stops the tool half-way. gone: takes the steps that cannot, {how many can before it: [it]}."""
     from meshpool_harness.core.toolargs import Misfit, fit_object, fit_value
     good, bad = [], []
     for i, o in enumerate(steps, 1):
@@ -2981,7 +2981,7 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
             continue
         o = {k: v for k, v in o.items() if v is not None or k == "value"}
         op = str(o.get("op") or "")
-        at = f"step {i} ({op[:40]})" if op else f"step {i}"
+        at, had = f"step {i} ({op[:40]})" if op else f"step {i}", len(bad)
         try:
             o = fit_object(o, {"properties": {k: v for k, v in fields.items() if o.get(k) is not None}})
             if "values" in o:                               # rows of cells, or one row's cells
@@ -2990,17 +2990,17 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
                                for r, row in enumerate(o["values"])]
         except Misfit as e:
             bad.append(f"{at} not run: {e}")
-            continue
         except RecursionError:
             bad.append(f"{at} not run: its fields are nested too deep to read")
-            continue
-        if ext == ".xlsx":
+        if ext == ".xlsx" and len(bad) == had:
             op = str(o.get("op") or "")                    # as it was read: ["set_cell"] is set_cell
             why = _step_misses(_XLSX_ALIASES.get(op, op), o)
             if why:
                 bad.append(f"{at} not run: {why}")
-                continue
-        good.append(o)
+        if len(bad) == had:
+            good.append(o)
+        elif gone is not None:
+            gone.setdefault(len(good), []).append(o)
     return good, bad
 
 
@@ -3169,7 +3169,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 "rename_sheet{sheet,name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}, set_row_height{sheet,row,height}. " + SLIDE_STEPS), operations != []
     given = copy.deepcopy(operations)                        # as they came in: a second try, or the edit of the copy, names what can't run too
-    operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
+    gone: dict = {}                                          # the steps turned away, and where they stood
+    operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext, gone)
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
     found = SF.stamp(p)
@@ -3209,7 +3210,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             from docx import Document
             doc = Document(str(p))
             step = WE.Editor(doc, _docx_paragraphs, _docx_image, _docstyle())
-            step.run(operations)
+            step.run(operations, gone)
             done, errors = done + step.done, errors + step.errors
             doc.save(str(part))
         elif ext in (".xlsx", ".xlsm"):
@@ -3220,10 +3221,13 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             from meshpool_harness import xl_edit as XE
             from meshpool_harness import xl_refs as XR
             from meshpool_harness.xl_order import Rows
+            from meshpool_harness.xl_places import counted_right
             from meshpool_harness.xl_pictures import Beside
             wb, keep_rich = XE.open_book(p)              # bold words inside a cell stay bold
             heads, fresh = XE.table_heads(wb), []        # fresh: sheets made here, whose columns fit what is written
-            new_rows = Rows(wb, operations, lambda s: _XLSX_ALIASES.get(s.get("op"), s.get("op")))
+            op_of = lambda s: _XLSX_ALIASES.get(str(s.get("op")), s.get("op"))       # noqa: E731
+            operations, off = counted_right(wb, operations, gone, op_of, XLSX_OPS)
+            new_rows = Rows(wb, operations, op_of)
             places, photos = new_rows.places, Beside(wb)
             for o in operations:
                 op, ws = o.get("op"), None
@@ -3294,7 +3298,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     start = openpyxl.utils.cell.coordinate_from_string(str(
                         o.get("start") or o.get("cell") or o.get("range") or "A1").split(":")[0].replace("$", "").upper())
                     c0, r0 = openpyxl.utils.column_index_from_string(start[0]), start[1]
-                    kept, under = [], []
+                    kept, under, stood, ours = [], [], [], places.wrote(ws)
                     for i, vals in enumerate(o.get("values") or []):
                         for j, v in enumerate(vals if isinstance(vals, list) else [vals]):
                             cell = ws.cell(row=places.view(ws).row(r0 + i), column=c0 + j)
@@ -3305,6 +3309,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                             if _is_formula(cell.value) and not _is_formula(v) and not o.get("replace_formula"):
                                 kept.append(cell.coordinate)
                                 continue
+                            if isinstance(cell.value, str) and not _is_formula(cell.value) and cell.value != v and (cell.row in ours or cell.row != r0 + i):
+                                stood.append(f"{cell.coordinate} said \"{cell.value.strip()[:60]}\" before")
                             XE.put(ws, cell, v)
                     if under:
                         errors.append(f"{ws.title}: {', '.join(under[:6])} not written: a merged cell covers it. Its text "
@@ -3312,7 +3318,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     if kept:
                         errors.append(f"{ws.title}: {', '.join(kept[:6])} hold formulas and were left as they were; "
                                       "pass replace_formula=true if the user wants them gone")
-                    done.append(f"{ws.title}: {len(o.get('values') or [])} row(s) written from {start[0]}{start[1]}")
+                    done.append(f"{ws.title}: {len(o.get('values') or [])} row(s) written from {start[0]}{start[1]}" + (f" ({', '.join(stood[:4])})" if stood else ""))
                 elif op == "delete_rows":
                     first = int(o.get("row") or o.get("start") or o.get("idx") or 0)
                     n = int(o.get("count") or o.get("amount") or 1)
@@ -3427,6 +3433,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
                 if before and len(done) > said_before:
                     done[-1] += before
+            errors += off                                # behind the step that is their reason
             done += XE.settle(wb)
             XE.full_names(wb)
             done += XE.rename_columns(wb, heads) + XR.not_taken_in(wb) + XR.formulas_left_out(wb) + photos.others()
@@ -3446,7 +3453,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             if str(APP) not in sys.path:
                 sys.path.insert(0, str(APP))
             from meshpool_harness.agent import slide_ops
-            did, not_did, slides_now = slide_ops.run(p, part, operations, _step_image, _notes_text)
+            did, not_did, slides_now = slide_ops.run(p, part, operations, _step_image, _notes_text, gone)
             done, errors = done + did, errors + not_did
             # a saved copy without every slide the steps left is not kept (owner's Copilot deck, 15 Dec 2026: after
             # a set_notes call the delivered deck showed one slide less)
@@ -4064,7 +4071,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                    make_document(text, dst.name, _clarity=False, brand="", _path=dst))
             if not res[1]:
                 _remember_conversion(key, dst)
-        return res
+        return res if res[1] or to != "pdf" else (res[0] + _pdf_pages_note(src, dst), False)
     from meshpool_harness import convert_notes
     if locked := convert_notes.locked(src):
         return f"Not converted: {locked}", True
@@ -4086,6 +4093,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     damaged = lo_run.bad_input(src)
     if damaged:          # LibreOffice would read it as text for minutes, or fail; running it again changes nothing
         return (f"{src.name} was not converted: {damaged}. Ask the user for an undamaged copy of the file."), True
+    if never := convert_notes.no_way(src, to):
+        return never, True
     exe = _soffice()
     if not exe:
         from meshpool_harness import office_runtime
@@ -4101,7 +4110,11 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         # the kept LibreOffice first (no new process); a one-off run with its own profile when it is not available:
         # without one, a LibreOffice the user has open took the job over and then quit
         ends = time.monotonic() + CONVERT_TIMEOUT
-        feed = _as_utf8(src, Path(tmp) / "utf8")
+        feed, zeros, said = _as_utf8(src, Path(tmp) / "utf8"), False, ""
+        if to == "csv" and not is_csv:
+            from meshpool_harness import csv_out
+            old = lo_session.convert(exe, str(src), "xlsx", str(Path(tmp) / "old"), CONVERT_TIMEOUT) if src.suffix.lower() in (".xls", ".xlsb", ".ods") else None
+            feed, zeros = csv_out.dated(old or src, Path(tmp) / "dated")     # an .xls, .xlsb or .ods as a workbook whose formats can be read
         made = None if is_csv else lo_session.convert(              # a CSV's options go with a run of its own
             exe, str(feed), to, tmp, CONVERT_TIMEOUT, infilter=infilter[0].split("=", 1)[1] if infilter else "")
         if made is None:
@@ -4121,7 +4134,18 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
             if r.returncode != 0 or not made.exists():
                 from meshpool_harness import lo_run
                 why = lo_run.failure_reason(r.returncode, r.stderr or r.stdout or "", exe)
+                if "no export filter" in why:
+                    return convert_notes.no_filter(src, to), True
                 return f"LibreOffice could not convert {src.name}: {why}\nIt was not converted. {_CONVERT_NEXT}", True
+        if to == "csv" and not is_csv and (zeros or csv_out.has_dates(Path(made))):
+            into, left = Path(tmp) / "shown", max(CONVERT_MIN_TRY, ends - time.monotonic())
+            shown = lo_session.convert(exe, str(feed), csv_out.SHOWN, str(into), left)
+            if shown is None:
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    _run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--convert-to", csv_out.SHOWN,
+                                  "--outdir", str(into), str(feed)], left)
+                shown = into / Path(made).name
+            said = csv_out.merge(Path(made), Path(shown)) if Path(shown).exists() else csv_out.MONTH_FIRST if csv_out.has_dates(Path(made)) else ""
         key = _conversion_key(src, to, output)
         with _convert_lock(key):
             dst = _own_conversion(key) or _dest(output, made.name, "." + to, bool(output), exact=True)
@@ -4137,9 +4161,24 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     if src.suffix.lower() in (".xlsx", ".xlsm") and to == "csv":
         scan = _csv_scan(src, Path(dst))
         if scan:
-            return _capped(f"Saved: {dst}\n{scan}", src, "convert"), False
-    lost = " ".join(x for x in (convert_notes.left_out(src, to), convert_notes.too_narrow(src, Path(dst))) if x)
-    return f"Saved: {dst}" + (f"\nTell the user: {lost}" if lost else ""), False
+            return _capped(f"Saved: {dst}\n" + (f"Tell the user: {said}\n" if said else "") + scan, src, "convert"), False
+    lost = " ".join(x for x in (said, convert_notes.left_out(src, to), convert_notes.too_narrow(src, Path(dst))) if x)
+    return f"Saved: {dst}" + (_pdf_pages_note(src, Path(dst)) if to == "pdf" else "") + (f"\nTell the user: {lost}" if lost else ""), False
+
+
+def _pdf_pages_note(src: Path, made: Path) -> str:
+    """How many pages a PDF made of a file has, and which sheets; and when fewer were asked for, that."""
+    from engines.forge.units import latest_of
+    from engines.review.asks import one_page
+    from meshpool_harness import convert_notes
+    n, said = convert_notes.pages(src, made)
+    if not n:
+        return ""
+    most = 1 if one_page(latest_of(str(getattr(_CALL, "asked", None) or "")).split("\u200b")[0]) else 0
+    if not most and n > 1:
+        own = _asked_length("pdf") or _asked_length("document", src.stem, src.stem)
+        most = own.n if own and own.unit == "page" else 0
+    return f"\n{said}" + (f" The request speaks of {most} page{'s' if most != 1 else ''}: if that was said of this file, tell them it has {n}." if 0 < most < n else "")
 
 
 def _not_saved(e: OSError, name: str) -> str:

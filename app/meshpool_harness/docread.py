@@ -61,7 +61,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 23
+READER_VERSION = 24
 
 
 def _cache_dir() -> Path:
@@ -504,6 +504,11 @@ def _paras_text(root) -> str:
                                 if next(x.iterancestors(_W + "p"), None) is None) if t)
 
 
+def _cell_text(tc) -> str:
+    """A cell's words, "[picture]" for one that holds only a picture: the steps of edit_office_file count its row."""
+    return _paras_text(tc) or ("[picture]" if any(isinstance(x.tag, str) and x.tag.endswith(("}blip", "}imagedata", "}chart")) for x in tc.iter()) else "")
+
+
 def _docx_blocks(parent, d, out: list, numbers=None) -> None:
     """Paragraphs and tables of a body (or a content control inside it) in order, as Markdown. The numbers Word draws
     (a clause's "4.2", "(b)") are read too."""
@@ -538,7 +543,7 @@ def _docx_blocks(parent, d, out: list, numbers=None) -> None:
             else:
                 out.append(t)
         elif tag == _W + "tbl":
-            out.append(_md_table([[_paras_text(c._tc) for c in row.cells] for row in Table(child, d).rows]))
+            out.append(_md_table([[_cell_text(c._tc) for c in row.cells] for row in Table(child, d).rows], empty=True))
         elif tag in (_W + "sdt", _W + "customXml"):          # content controls: a table of contents, a form field
             content = child.find(_W + "sdtContent") if tag == _W + "sdt" else child
             if content is not None:
@@ -629,9 +634,11 @@ def _num(v) -> str:
     return "" if v is None else str(v)
 
 
-def _md_table(rows: list[list[str]]) -> str:
-    rows = [[str(c).replace("|", "\\|").replace("\n", " ") for c in r] for r in rows if any(str(c).strip() for c in r)]
-    if not rows:
+def _md_table(rows: list[list[str]], empty: bool = False) -> str:
+    """empty: a row with nothing in it is shown too, so the rows can be counted as the file has them."""
+    some = [any(str(c).strip() for c in r) for r in rows]
+    rows = [[str(c).replace("|", "\\|").replace("\n", " ") for c in r] for r, x in zip(rows, some) if x or empty]
+    if not any(some):
         return ""
     w = max(len(r) for r in rows)
     rows = [r + [""] * (w - len(r)) for r in rows]

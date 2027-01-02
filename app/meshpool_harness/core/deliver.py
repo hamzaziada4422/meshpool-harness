@@ -520,6 +520,20 @@ def _exists_somewhere(name: str, root: Path, known: set, since: float = 0.0, ear
     return False
 
 
+def _in_zips(made: list[dict], root) -> set[str]:
+    """The names of the files inside the zips this turn made: a letter that was packed and then removed is in the person's hands.
+    An empty one is not, and a zip that can't be opened holds nothing."""
+    out = set()
+    for m in made:
+        if m.get("new", True) and str(m.get("name") or "").lower().endswith(".zip"):
+            try:
+                with zipfile.ZipFile(m.get("abs") or Path(root) / str(m.get("path") or m["name"])) as z:
+                    out |= {_base(i.filename) for i in z.infolist() if i.file_size}
+            except Exception:  # noqa: BLE001, S112
+                continue
+    return out
+
+
 def claimed_files(reply: str) -> list[str]:
     """File names a reply says it made: names with a deliverable extension in a sentence with a creation word."""
     return [nm for nm, _ in _claims(reply)]
@@ -613,6 +627,7 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
     turn left its files (checkpoints.turn_left), for one it deleted or moved (_reported_gone)."""
     root = Path(root)
     known = {str(m.get("name", "")).lower() for m in made}
+    packed = _in_zips(made, root)
     how = {_loose(p): h for p, h in sorted((turn or {}).items(), key=lambda x: x[1] == "there")}
     try:
         out, looked, rows = [], set(), _whole_names(list(_claims(reply)))
@@ -625,6 +640,8 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
             looked.add(shown.lower())
             if "there" in done and _reported_gone(shown, what, asked):
                 continue
+            if packed & {_base(w) for n in (shown, *longer) for w in (n, *_as_written(n, reply))}:
+                continue                         # in the zip under its whole name: "report.pdf" is not "Board report.pdf"
             # "(Price list 2026.xlsx)": the mark before the first word is the sentence's, not the name's
             names = list(dict.fromkeys((nm, *longer, *map(_unmarked, longer), shown)))
             names = list(dict.fromkeys([*names, *(w for n in names for w in _as_written(n, reply))]))
@@ -857,10 +874,22 @@ def _removed(path: str, command: str, root="") -> bool:
                for folder, last in globs) or bool(any(_names_folder(w, folders, above) for w in rest) or {w for w in piped if len(w) > 2} & set(re.split(r"[\W_]+", name.rsplit(".", 1)[0])))
 
 
-def _said(path: str, words: str) -> bool:
-    """Is this file named in `words` (_loose): by its name, or by its name without the ending when that is more than one word?"""
+def _put_away(rel: str, root: Path, since: float) -> bool:
+    """Did meshpool itself move this file to .meshpool/work when this turn ended (agent/tidy.put_away, which keeps its path)?"""
+    try:
+        return any((d / rel).is_file() or any(f.name == rel for f in _walk_names(d))
+                   for d in root.joinpath(".meshpool", "work").iterdir() if since and fresh(d, since))
+    except OSError:
+        return False
+
+
+def _said(path: str, words: str, others=()) -> bool:
+    """Is this file named in `words` (_loose): by its name, or by its name without the ending when that is more than one word? `others`:
+    the names of other files, in which it is not named: "Megan Jones.pdf" by "Megan Jones 2.pdf" or "Timetable 5B.docx" by its PDF."""
     name = _loose(path)
     stem = name.rsplit(".", 1)[0]
+    for other in sorted({_loose(o) for o in others} - {name}, key=len, reverse=True):
+        words = words.replace(other, "\0") if stem in other else words
     return name in words or " " in stem and stem in words
 
 
@@ -869,15 +898,16 @@ def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked
     """The rows of verified()'s `bad` the person should hear about. `given`, `calls`: as in claims_missing, for a file no
     step said it wrote. A file that is there but empty or damaged always is.
     One a step said it wrote and that does not exist now is not when it was put elsewhere since the turn began
-    (`since`; a script ran in a subfolder), when a step only named it and it is somewhere, when a step moved or deleted it (by its name, or by a pattern after it was
+    (`since`; a script ran in a subfolder), when a step only named it and it is somewhere, when it is in a zip of this turn, when meshpool put it away itself at the end and the reply doesn't name it, when a step moved or deleted it (by its name, or by a pattern after it was
     made, and neither the reply nor the request names it), or when it is a working name a delivered file stands for. Never raises."""
     try:
-        root, known = Path(root), {str(m.get("name", "")).lower() for m in made if m.get("new", True)}
+        root, known = Path(root), {str(m.get("name", "")).lower() for m in made if m.get("new", True)} | _in_zips(made, root)
         steps = [part.lower() for e in evs if e.get("type") == "tool_start"
                  for part in re.split(r"&&|[;|\n]", str(e.get("summary") or "")) if _MOVED.search(part)]
         out, gone, wrote = [], [], _written_names(evs)
         ran = [(i, str(e.get("summary") or "")) for i, e in enumerate(evs) if e.get("type") == "tool_start"]
-        words = re.sub(r"[\s_-]+", " ", f"{reply} {asked}".lower())
+        words, said = (re.sub(r"[\s_-]+", " ", x.lower()) for x in (f"{reply} {asked}", reply))
+        others = known | {_base(b["path"]) for b in bad}
 
         def inside(p: str) -> str:
             f = Path(p)
@@ -890,7 +920,8 @@ def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked
             elif not (_exists_somewhere(str(b["path"]), root, known, t0, inside_since=t0)
                       or (not t0 and _theirs((str(b["path"]),), given, calls, since))
                       or any(_base(b["path"]) in s for s in steps)
-                      or (at and not _said(str(b["path"]), words) and any(i >= max(at) and any(_removed(inside(str(b["path"])), c, r) for r in {root, root.resolve()}) for i, c in ran))):
+                      or (_put_away(inside(str(b["path"])), root, since) and not _said(str(b["path"]), said, others))
+                      or (at and not _said(str(b["path"]), words, others) and any(i >= max(at) and any(_removed(inside(str(b["path"])), c, r) for r in {root, root.resolve()}) for i, c in ran))):
                 gone.append(b)
         keep = _without_drafts([str(b["path"]) for b in gone], reply, made, asked)
         return out + [b for b in gone if str(b["path"]) in keep]

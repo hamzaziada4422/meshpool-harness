@@ -28,6 +28,7 @@ TRUE = (True, "true", "yes", 1, "1")
 FALSE = (False, "false", "no", 0, "0")
 _TRACKS = {"insert_after", "insert_before", "append_paragraph", "delete_paragraph", "delete_section", "add_picture", "set_table_cell",
            "add_row", "delete_rows"}
+_PAID = re.compile(r"(?i)\b(?:paid|deposit)\b|مدفوع")
 _TOTAL = re.compile(r"(?i)^\s*(?:sub-?total|grand total|total|totals|sum|الإجمالي|الاجمالي|إجمالي|اجمالي|المجموع|مجموع)\b")
 
 
@@ -141,22 +142,46 @@ class Editor:
         self.errors: list[str] = []
         self.links: list[str] = []                         # links that go elsewhere now, to be said
         self.after: dict = {}                              # (table, place): the row that `after` named, the last one added under it
+        self.first = ""                                    # said when a step that names one place took the first of several
+        self.closed: dict = {}                             # a table: the last row this edit added among those that close it
+        self.group: dict = {}                              # a table: the last line of a group of its own whose total is still to come
+        self.coming: list = []                             # the steps after the one that runs
+        self.was: dict = {}                                # the element of a paragraph replace_text changed: (the paragraph, what it said before this call)
+        self.entire: list = []                             # those of them whose whole text it replaced
+        self.turned: list = []                             # those of them that read from the right since
 
-    def run(self, operations: list) -> None:
-        off: set = set()                                   # the tables whose rows are not as the next steps count them
-        for o in operations:
-            op = str(o.get("op") or "")
-            op = ALIASES.get(op.strip().lower(), op.strip())
+    def run(self, operations: list, gone: dict | None = None) -> None:
+        """gone: {a place in `operations`: the steps that were turned away right before it}"""
+        from meshpool_harness.xl_places import moves_rows
+        off: set = set()                                   # the tables whose rows are not as the next steps count them; None: it can't be told which
+
+        def table(o: dict):
+            try:
+                return self._table(o)[0]
+            except (NotDone, TypeError):                   # no such table: the only one was meant, or another
+                return 1 if len(self._tables()) == 1 else str(o["table"]) if o.get("table") is not None else None
+
+        def name(o: dict) -> str:
+            op = str(o.get("op") or "").strip()
+            return ALIASES.get(op.lower(), op)
+
+        def moves(op: str) -> bool:
+            return op in ("add_row", "delete_rows") or not hasattr(self, f"_op_{op}") and moves_rows(op)
+        for i, o in enumerate(operations):
+            off.update(table(x) for x in (gone or {}).get(i, ()) if moves(name(x)))
+            op, self.coming = name(o), [x for x in operations[i + 1:] if name(x) == "add_row"]
             if op == "replace_text" and _flag(o, "tracked"):
                 op = "tracked_replace"                     # replace_text{tracked: true} asks for a tracked change
             if op == "add_comment" and not o.get("find") and o.get("cell"):
                 o = {**o, "find": o["cell"]}
             fn = getattr(self, f"_op_{op}", None)
             if fn is None:
+                if moves(op):
+                    off.add(table(o))
                 self.errors.append(f"unknown op {op!r}. Word steps: {OPS}")
                 continue
             try:
-                if (off and op in ("set_table_cell", "add_row", "delete_rows") and str(o.get("table") or 1) in off
+                if (off and op in ("set_table_cell", "add_row", "delete_rows") and (None in off or table(o) in off)
                         and next((o[x] for x in ("row", "after", "after_row", "start", "idx") if o.get(x) is not None), None) is not None):
                     raise NotDone("not run, as a step before it that changes this table's rows was not: the numbers of the rows are not what this step counts on")
                 self.links.clear()
@@ -167,8 +192,9 @@ class Editor:
                 self.done.append(said)
             except NotDone as e:
                 if op in ("add_row", "delete_rows"):
-                    off.add(str(o.get("table") or 1))
+                    off.add(table(o))
                 self.errors.append(f"{op}: {e}" if not str(e).startswith((op, "text not found", "comment anchor")) else str(e))
+        self._turn(list(self.was), self.entire, names=True)
 
     # ---- finding -----------------------------------------------------------------------------------------------
     @staticmethod
@@ -198,7 +224,20 @@ class Editor:
         if sure and len(whole) != 1 and len(hits) > 1:
             raise NotDone(f"{find[:60]!r} is in {len(hits)} paragraphs, so nothing was removed. Quote more of the one that is "
                           "meant: " + "; ".join(repr(t.strip()[:70]) for _, t in hits[:4]))
+        self._several(hunt, [WT.text_of(p._p) for p in whole] or texts, "paragraphs", bool(whole))
         return whole[0] if whole else hits[0][0]
+
+    def _several(self, hunt, texts: list[str], what: str, whole: bool = False) -> None:
+        """Words that stand in several places, and the first of them is taken: how many, and how to name another. One that is a longer word
+        ("boots" in "bootstrap") doesn't count, and neither do mentions of the one paragraph that is only these words, a heading."""
+        found = [[(bool(WT.cut_word(t, *hit)), hit) for hit in hunt.all(t)] for t in texts]
+        if not next((cut for x in found for cut, _ in x), False):
+            found = [[hit for cut, hit in x if not cut] for x in found]
+        alone = [i for i, t in enumerate(texts) if found[i] and WT.even(t, True)[0].strip(" :") == WT.even(hunt.what, True)[0].strip(" :")]
+        first = next((i for i, x in enumerate(found) if x), None)
+        n = sum(map(len, found)) if what == "places" else sum(map(bool, found))
+        self.first = (f". These words stand in {n} {what}, and this is the first. For another one, quote words that stand only there, or the line next to it"
+                      if n > 1 and (whole or alone != [first]) else "")
 
     # ---- what a paragraph is -----------------------------------------------------------------------------------
     def _is_head(self, p) -> bool:
@@ -328,7 +367,7 @@ class Editor:
                 r.bold = True
         if anchor is not None:
             self._place(new, anchor, before)
-        self._from_right(new)
+        self._from_right(new, anchor)
         if tracked:
             for el in new:
                 _mark_new(el, author)
@@ -368,7 +407,7 @@ class Editor:
             from docx.oxml import OxmlElement
             cell.append(OxmlElement("w:p"))                # Word needs a paragraph after a table in a cell
 
-    def _from_right(self, new: list) -> None:
+    def _from_right(self, new: list, anchor=None) -> None:
         from docx.table import Table
         from docx.text.paragraph import Paragraph
         from meshpool_harness import rtl as RTL
@@ -381,6 +420,32 @@ class Editor:
                     self.DS.rtl_table(t)
             elif RTL.is_rtl(WT.text_of(el)):
                 self.DS.rtl_paragraph(Paragraph(el, self.doc._body))
+            elif anchor is not None and anchor._p in self.turned and RTL._STRONG_L.search(WT.text_of(el)):
+                self.DS.ltr_paragraph(Paragraph(el, self.doc._body))      # the line it follows read from the left until this edit
+
+    def _turn(self, els: list, whole: list = (), names: bool = False) -> None:
+        """A paragraph replace_text put from English into Arabic reads from the right, as insert_after writes it. whole: those whose whole text was
+        replaced; in the others no English letter may be left. A name alone goes with the rest of the document, which is known only after the last
+        step (names). The way back is taken only when no Arabic is left in the document: an English name, address or sentence in an Arabic letter stays
+        on its side."""
+        from meshpool_harness import rtl as RTL
+        if not self.DS:
+            return
+        for el in els:
+            p, was = self.was[el]
+            text = WT.text_of(el).strip()
+            if not RTL.is_rtl(text) or RTL.is_rtl(was) or el not in whole and RTL._STRONG_L.search(text):
+                continue
+            if len(text.split()) <= 3 and all(c.isalpha() or c in " -'&" for c in text):
+                rest = " ".join(WT.text_of(q._p) for q in self.paragraphs() if q._p not in self.was or len(WT.text_of(q._p).split()) > 3) if names else ""
+                if not names or any(map(str.isalpha, rest)) and not RTL.is_rtl(rest):
+                    continue
+            self.DS.rtl_paragraph(p)
+            self.turned.append(el)
+        back = [el for el in els if RTL.is_rtl(self.was[el][1]) and any(map(str.isalpha, WT.text_of(el)))] if names else ()
+        if back and not any(RTL.has_rtl("".join(x.itertext())) for x in [self.doc.element.body, *(q._p for q in self.paragraphs())]):
+            for el in back:
+                self.DS.ltr_paragraph(self.was[el][0])
 
     # ---- the steps: text ---------------------------------------------------------------------------------------
     def _marks(self, ps: list) -> list[str]:
@@ -435,10 +500,30 @@ class Editor:
                     kept += has
                 else:
                     self._remove(p._p)                     # no empty bullet or line where the text was
+        for p, t in zip(ps, texts):
+            if WT.text_of(p._p) != t:
+                self.was.setdefault(p._p, (p, t))
+                self.entire += [p._p] if any(p is x for x in whole) else []
+                self._turn([p._p], self.entire)
         near = WT.Finder(WT.even(find)[0], [WT.even(t)[0] for t in texts]) if hunt.way == "exact" else None
         more = sum(len(near.all(WT.even(t)[0])) for t in texts) - sum(len(hunt.all(t)) for t in texts) if near else 0
         return (f"replace_text {find[:30]!r}: {n} place(s)" + self._stays + left_alone(cut) + (f" (what stood beside the text was kept: {_count(kept)})" if kept else "") +
                 (f" ({more} more with other quote marks, dashes or spaces were left as they are)" if more > 0 else ""))
+
+    @staticmethod
+    def _shown_links(ps) -> list:
+        """[a link, what it shows, where it goes] of the paragraphs"""
+        rid = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+        return [(h, "".join(map(WT.run_text, h.iter(_tag("r")))), p.part.rels[h.get(rid)].target_ref)
+                for p in ps for h in p._p.iter(_tag("hyperlink")) if h.get(rid) in p.part.rels]
+
+    def _links_stay(self, was: list) -> None:
+        """A tracked change is a proposal, so a link goes on to where it went; said when that is wrong once the change is accepted."""
+        for h, old, goes in was:
+            now = "".join(map(WT.run_text, h.iter(_tag("r"))))
+            if WT.link_for(old, now, goes) != goes:
+                self.links.append(f"the link of {now[:60]!r} still goes to {goes}, also once the change is accepted: it has to be right if the "
+                                  "change is turned down. Tell the user; the same step without tracking sets the link too")
 
     def _tracked(self, o: dict, op: str) -> str:
         find, author = self._find(o), o.get("author") or "meshpool"
@@ -447,9 +532,12 @@ class Editor:
         head, *rest = new.split("\n") if op == "tracked_insert_after" else [new]
         rest = "\n".join(rest).strip("\n")
         head = head if head.strip() or not rest.strip() else ""
-        at = None
+        at, links = None, self._shown_links(ps)
         if op == "tracked_insert_after" and rest:
             at = self._anchor({"find": find})
+        elif op == "tracked_insert_after" and find:
+            texts = [WT.text_of(p._p) for p in ps]
+            self._several(WT.Finder(find, texts), texts, "places")
         n, mine, cut = 0, set(), None if op == "tracked_insert_after" or o.get("whole_word") in FALSE else []
         if head or op != "tracked_insert_after":
             while n < 1000 and tracked(ps, op, find, head, author, mine, cut):     # every place, like replace_text
@@ -469,7 +557,8 @@ class Editor:
             for p in ps:
                 if not WT.text_of(p._p).strip() and next(p._p.iter(_tag("del")), None) is not None and not WT.holds(p._p):
                     _mark_para(p._p, "w:del", author)      # accepting it leaves no empty line
-        reads = f". {_reads(mine)}" if op == "tracked_insert_after" and mine else ""
+        self._links_stay(links)
+        reads = (f". {_reads(mine)}" if mine else "") + self.first if op == "tracked_insert_after" else ""
         return f"{op} {find[:30]!r}: tracked change in {n} place(s){left_alone(cut)}{reads}"
 
     def _op_tracked_replace(self, o):
@@ -489,7 +578,7 @@ class Editor:
             raise NotDone(self._no_style(o["style"]))
         new = self._write(o.get("text") or o.get("replace") or "", at, before, model,
                           at if item and not head and not o.get("style") else None, o.get("style"), _flag(o, "tracked"), o.get("author") or "meshpool")
-        return f"added {len(new)} paragraph(s) {'before' if before else 'after'} {WT.text_of(at._p).strip()[:40]!r}"
+        return f"added {len(new)} paragraph(s) {'before' if before else 'after'} {WT.text_of(at._p).strip()[:40]!r}{self.first}"
 
     def _op_insert_after(self, o):
         return self._insert(o, False)
@@ -657,7 +746,7 @@ class Editor:
         cap = " ".join(str(o.get("text") or o.get("caption") or "").split())
         self._write(f"![{cap}](<{src}>)" + (f"\n\n*{cap}*" if cap else ""), at, model=self._body_like(at),
                     tracked=_flag(o, "tracked"), author=o.get("author") or "meshpool")
-        return f"added the picture {src} " + (f"after {WT.text_of(at._p).strip()[:40]!r}" if at is not None else "at the end")
+        return f"added the picture {src} " + (f"after {WT.text_of(at._p).strip()[:40]!r}{self.first}" if at is not None else "at the end")
 
     def _op_add_comment(self, o: dict) -> str:
         from docx.oxml import OxmlElement
@@ -668,6 +757,7 @@ class Editor:
         hit = next(((p, x) for p, t in zip(ps, texts) if hunt and (x := hunt.next(t))), None)
         if not hit:
             raise NotDone(self._missing(find, "comment anchor not found"))
+        self._several(hunt, texts, "places")
         p, (a, b) = hit
         rs = WT.isolate(p._p, a, b)
         c = self.doc.part._comments_part.comments.add_comment(text=str(o.get("text") or ""), author=o.get("author") or "meshpool")
@@ -687,7 +777,7 @@ class Editor:
         first.addprevious(els[0])
         last.addnext(els[1])
         els[1].addnext(r)
-        return "added a comment"
+        return f"added a comment{self.first}"
 
     # ---- the steps: tables -------------------------------------------------------------------------------------
     def _tables(self) -> list:
@@ -750,6 +840,7 @@ class Editor:
             if first is None:
                 look = self._cell_look(p, model)
             words = [q for q in ps if not any(q.iter(*_tags("drawing", "pict", "object")))]
+            links = self._shown_links([Paragraph(q, self.doc._body) for q in ps])
             last = (words or ps)[-1]                       # a cell's last paragraph cannot go, so the new text stands there
             for q in ps:
                 if q in words:
@@ -766,6 +857,7 @@ class Editor:
                 old = old.getparent() if old is not None and old.getparent().tag == _tag("ins") else old
                 last.append(new) if old is None else old.addnext(new)
                 self._from_right([last])
+            self._links_stay(links)
             return
         if had:
             WT.put(p, 0, len(had), lines[0], self.doc.part if p.getroottree().getroot() is self.doc.element else None, self.links)
@@ -839,13 +931,23 @@ class Editor:
         was = self.after.get(place)
         if was and was[0] is over and was[1] in rows:      # a second line `after` the same row: under the first, in the order of the steps
             at = rows.index(was[1]) + 2
-        for vals in many:
+        later = [] if at else self._later(k, width)
+        for n, vals in enumerate(many):
             live = [tr for tr in rows if tr.find(f"{_tag('trPr')}/{_tag('del')}") is None]
-            first, sure = _closing([_spread(tr, words(tr)) for tr in live], [str("" if v is None else v).strip() for v in vals])
+            first, sure, closes = _closing([_spread(tr, words(tr)) for tr in live], [[str("" if c is None else c).strip() for c in v] for v in (vals, *many[n + 1:], *later)],
+                                           next((i for i, tr in enumerate(live, 1) if tr is self.closed.get(k)), 0))
+            line, own, items = str(next((x for x in vals if x), "")), not at and self.group.get(k) in live, live[:first]
+            if own:
+                first, sure = live.index(self.group[k]) + 1, True
+            elif not at and (top := _own_group([_spread(tr, words(tr)) for tr in live], first, [vals, *many[n + 1:], *later])):
+                first, sure, own = top + 1, True, True
+            if own:                                        # its lines look like lines, not like the total they stand under
+                closes, items = bool(_TOTAL.match(line)), [tr for tr in live[:first] if not _TOTAL.match(next((x for x in words(tr) if x), ""))]
             shut = live[first:]                            # the total and what else closes the table
-            data = [tr for tr in live[:first] if tr is not rows[0]]
+            data = [tr for tr in items if tr is not rows[0]]
             vals = [*vals, *[""] * (width - len(vals))]
-            blank = next((tr for tr in data if not any(words(tr)) and len(tcs(tr)) == width), None) if not at else None
+            blank = next((tr for tr in data if not any(words(tr)) and len(tcs(tr)) == width
+                          and next(tr.iter(*_tags("drawing", "pict", "object")), None) is None), None) if not at and not own else None
             full = [tr for tr in data if any(words(tr)) and len(tcs(tr)) == width]
             if blank is not None:                          # a form with rows waiting to be filled
                 for c, v, m in zip(tcs(blank), vals, tcs(full[-1]) if full else [None] * width):
@@ -877,6 +979,15 @@ class Editor:
             rows.insert(i, new)
             if place:
                 self.after[place] = (over, new)
+            if own and not closes:
+                self.group[k] = new
+            elif own:
+                self.group.pop(k, None)
+            under = self.closed.get(k) in rows[:i]
+            if closes and (under or not at):
+                self.closed[k] = new
+            elif under:                                    # a line under it: what comes next closes the lines down to here
+                del self.closed[k]
 
             def name(tr):
                 return repr(next((x for x in words(tr) if x), "")[:30])
@@ -891,6 +1002,19 @@ class Editor:
             said.append(text)
             at = at and at + 1
         return "; ".join(dict.fromkeys(said))
+
+    def _later(self, k: int, width: int) -> list:
+        """The rows that the steps to come add to table k without saying where."""
+        out: list = []
+        for o in self.coming:
+            values = o.get("values")
+            many = values if isinstance(values, list) and values and isinstance(values[0], list) else [values]
+            if all(isinstance(v, list) and len(v) <= width for v in many) and not {"row", "after", "after_row", "before", "position", "index", "find", "anchor"} & set(o):
+                try:
+                    out += many if self._table(o)[0] == k else []
+                except (NotDone, TypeError, ValueError):
+                    continue
+        return out
 
     def _new_place(self, o: dict, rows: list, k: int, closed: bool) -> int:
         """The number a new row is to get, 0 when the step doesn't say, or asks for the end of a table that no total closes. Any other word for a place is turned away: left out
@@ -1190,40 +1314,78 @@ def _spread(tr, words: list) -> list[str]:
     return out
 
 
-def _closing(rows: list[list[str]], new: list[str] = ()) -> tuple[int, bool]:
-    """(the first of the rows that close a table, len(rows) when none does; False: the new row may belong elsewhere).
+def _figure(row: list[str]):
+    from meshpool_harness import xl_edit as XE
+    return next((n[0] for x in reversed(row) if (n := XE._as_number(str(x or "").translate(XE._DIGITS), "", True))), None)
+
+
+def _own_group(rows: list[list[str]], first: int, added: list[list]) -> int:
+    """The total that the new row (the first of `added`) goes under, 0 when it starts no group. "Tent", then "Total equipment",
+    added to a table with "Total staff": the new total is the sum of the new lines, or has no figure yet. Any other figure: not a group.
+    first: where the rows that close the table begin."""
+    from engines.review import doc_words as DW
+    from meshpool_harness import xl_edit as XE
+
+    def label(row):
+        return str(next((x for x in row if x), "")).strip(" :").casefold()
+
+    def named(x):                                          # "Total staff", "Subtotal"; not "Total", "Total due"
+        return bool(_TOTAL.match(x) and (DW._SUB.match(x) or not XE._TOTAL.fullmatch(x) or re.match(r"(?:إجمالي|اجمالي|مجموع)\s+\S", x)))
+
+    to = next((i for i, x in enumerate(added) if _TOTAL.match(label(x))), 0)
+    if not to or not named(label(added[to])) or not 0 < first < len(rows) or not _TOTAL.match(label(rows[first])):
+        return 0
+    end = next((i for i in range(len(rows) - 1, first, -1) if _figure(rows[i]) is not None), len(rows) - 1)
+    of_all = any(_TOTAL.match(label(x)) and not named(label(x)) for x in [*rows[end:end + 1], *added[to + 1:]])
+    top = next((i for i in range(end, first - 1, -1) if _TOTAL.match(label(rows[i])) and (
+        i < end or named(label(rows[i])) and (of_all or DW._SUB.match(label(rows[i]))))), 0)
+    def figure(row, c):
+        return _figure(row[c:c + 1])
+    c = next((c for c in reversed(range(len(added[to]))) if figure(added[to], c) is not None), None)
+    if c is None:
+        return top if sum(map(bool, added[to])) < 2 and (of_all or DW._SUB.match(label(added[to]))) and label(added[to]) != label(rows[top]) else 0
+    parts = [figure(x, c) for x in added[:to] if sum(map(bool, x)) > 1]      # only what adds up to them is theirs: not a count of all, VAT or a discount
+    return top if None not in parts and abs(figure(added[to], c) - sum(parts)) < 0.02 else 0
+
+
+def _closing(rows: list[list[str]], added: list[list[str]] = (), under: int = 0) -> tuple[int, bool, bool]:
+    """(the first of the rows that close a table, len(rows) when none does; False: the new row may belong elsewhere; the new row closes it too).
     Subtotal, discount, VAT, total due: they begin at a total, have nothing where the lines over them have a quantity, and each
     is known by its name, by a rate in it or as the sum of those over it: "Hall" under "Total staff" is a line of the next group.
-    new: the row that is to go above them. One that has no quantity either (VAT, a discount) is no item: only the last row closes it."""
+    added: the row that is to go above them, and those to come after it. One that has no quantity either (VAT, a discount) is no item: only the
+    last row closes it. Subtotal, VAT and a total added one by one stay in this order, under each other (under: the one before it, counted
+    from 1) and under what closed the table before, where that is a subtotal or the new ones go on to a total of their own."""
     from engines.review import doc_words as DW
     from meshpool_harness import xl_below as XB, xl_edit as XE
 
+    new, every = added[0] if added else (), [*rows, *added]
+
     def label(i):
-        return next((x for x in rows[i] if x), "")
+        return next((x for x in every[i] if x), "")
 
     def total(i):
         return bool(_TOTAL.match(label(i)))
 
     def full(i):
-        return sum(map(bool, rows[i]))
+        return sum(map(bool, every[i]))
 
     def shorter(i):
         """Of each row: has it nothing in a column that most lines over row i fill?"""
         lines = [rows[j] for j in range(1, i) if full(j) > 1 and not total(j)]
         cols = [c for c in range(max(map(len, rows))) if 2 * sum(any(x[c:c + 1]) for x in lines) > len(lines)]
-        return [any(not any(x[c:c + 1]) for c in cols) for x in [*rows, new]]
+        return [any(not re.search(r"\w", "".join(x[c:c + 1])) if x is new else not any(x[c:c + 1]) for c in cols) for x in [*rows, new]], len(cols)
 
     def figure(i):
-        return next((n[0] for x in reversed(rows[i]) if (n := XE._as_number(x.translate(XE._DIGITS), "", True))), None)
+        return _figure(every[i])
 
     def closes(i):
         x = label(i)
         return total(i) or "%" in x or "٪" in x or bool(XE._TOTAL.fullmatch(x) or XB._ONLY.fullmatch(x) or DW._LESS.match(x))
 
     def ends(i):
-        """Nothing is added up under this row: the total, the balance; not a subtotal, "Total staff" or VAT."""
+        """Nothing is added up under this row: the total, the balance; not a subtotal, "Total staff", VAT or what was paid."""
         x = label(i)
-        return bool(XE._TOTAL.fullmatch(x) and not DW._SUB.match(x) or XB._ONLY.fullmatch(x) and not XB._CHARGE.search(x))
+        return bool(XE._TOTAL.fullmatch(x) and not DW._SUB.match(x) or XB._ONLY.fullmatch(x) and not XB._CHARGE.search(x) and not _PAID.search(x))
 
     def adds_up(i):
         over = [figure(j) for j in range(i, last + 1)]
@@ -1234,16 +1396,30 @@ def _closing(rows: list[list[str]], new: list[str] = ()) -> tuple[int, bool]:
     while end > 2 and figure(end) is None:                 # the amount in words, terms, a signature
         end -= 1
     end = end if ends(end) else last
+    n, mine = len(rows), False                             # mine: the new row is one of those that close a table
+    if last > 0 and new and full(n) > 1:
+        (*_, gap), wide = shorter(n)
+        known = ends(n) and bool(XE._TOTAL.fullmatch(label(n))) or bool(DW._SUB.match(label(n))) or not total(n) and (
+            closes(n) if gap else wide < 3 and bool(XB._ONLY.fullmatch(label(n)) or DW._LESS.match(label(n))))
+        mine = known or gap or wide < 3 and closes(n)
+        sums = [figure(i) for i in (end, *range(n, len(every)))]
+        then = any(full(i) > 1 and (XE._TOTAL.fullmatch(label(i)) and not DW._SUB.match(label(i)) or known and None not in sums[:i - n + 2] and i > n
+                                    and abs(sum(sums[:i - n + 1]) - sums[i - n + 1]) < 0.02) for i in range(n + 1, len(every)))
+        if mine and under:
+            return under, True, True
+        if mine and then and closes(end) or known and DW._SUB.match(label(end)) or (
+                known or total(n)) and closes(end) and not total(end) and not ends(end):  # no total of it all yet: under the VAT, not between
+            return end + 1, True, True
     for i in tops:
-        short = shorter(i)
+        short, _ = shorter(i)
         if (total(last) or short[last]) and all(
                 full(j) and (short[j] or total(j) and not short[last]) and (full(j) > 1 or total(j) or total(j + 1) or full(j + 1) == 1)
                 for j in range(i, last)) and all(map(closes, range(i, end))) and (closes(end) or adds_up(i)):  # one cell alone over a line is the heading of more lines
-            return (last, i == last - 1) if sum(map(bool, new)) > 1 and short[-1] else (i, bool(XE._TOTAL.fullmatch(label(i))))
+            return (last, i == last - 1, mine) if sum(map(bool, new)) > 1 and short[-1] else (i, bool(XE._TOTAL.fullmatch(label(i))), mine)
     if last < 1 or not total(last):
-        return last + 1, not tops
-    short = shorter(last)
-    return last, not (short[last - 1] or tops and not short[last])
+        return last + 1, not tops, mine
+    short, _ = shorter(last)
+    return last, not (short[last - 1] or tops and not short[last]), mine
 
 
 def _mark_row(tr, tag: str, author: str) -> None:

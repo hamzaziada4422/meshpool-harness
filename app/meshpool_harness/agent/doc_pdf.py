@@ -353,6 +353,7 @@ class Pages:
         for k, b in enumerate(blocks):
             if b.gap >= 2 and not b.sign:
                 out.append(Spacer(1, min(90, 14 * b.gap)))
+            self.left_out += M.not_put_in(b, self.refs)
             if b.kind == "heading":
                 p = self.para(b.text, self.head[min(b.level, 4)])
                 if not level:

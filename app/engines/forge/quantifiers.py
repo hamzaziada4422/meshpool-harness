@@ -159,6 +159,25 @@ def slide_checks(slides: list) -> dict[int, list[str]]:
     return out
 
 
+def _rates(ch, series: list[dict]) -> bool:
+    """The chart shows percentages (the format of its values, their labels or the axis says so) that are no parts of one whole: the
+    parts add up to 100% give or take their rounding, bar by bar in one series, and across the series in each category of several."""
+    def percent(el, path):
+        codes = [str(getattr(x, "text", None) or x.get("formatCode") or "") for x in el.xpath(path)]
+        return bool(codes) and all("%" in c for c in codes)
+    own = [s._element for p in ch.plots for s in p.series]
+    if not (percent(ch._chartSpace, ".//c:valAx/c:numFmt")
+            or all(percent(e, "./c:val//c:formatCode") or percent(e, "./c:dLbls/c:numFmt|../c:dLbls/c:numFmt") for e in own)):
+        return False
+    vals = [[_num(v) for v in s["values"]] for s in series]
+    sums = [[v for v in vals[0] if v is not None]] if len(vals) == 1 else [c for c in zip(*vals) if None not in c]
+    places = max([2] + [len(repr(round(v, 6)).partition(".")[2]) for c in sums for v in c])        # a whole percent is two
+
+    def whole(c):
+        return any(abs(sum(c) - one) <= len(c) * 0.5 * one * 10 ** -p + 1e-9 for one, p in ((1, places), (100, 2)))
+    return not (sums and all(whole(c) for c in sums))
+
+
 def _deck_chart(gf) -> dict | None:
     """A python-pptx chart as {kind, categories, series}; None for a waterfall's invisible base or a percent stack."""
     try:
@@ -173,7 +192,7 @@ def _deck_chart(gf) -> dict | None:
             re.search(r'<c:grouping val="percentStacked"', xml):
         return None
     kind = "pie" if re.search(r"<c:(?:pie|doughnut)Chart\b", xml) else "column"
-    return {"kind": kind, "categories": cats, "series": series}
+    return {"kind": kind, "categories": cats, "series": series, **({"unit": "%"} if kind == "column" and _rates(ch, series) else {})}
 
 
 def deck_failures(path: str, prs=None) -> list[dict]:

@@ -201,7 +201,11 @@ def typed(value, cell, like=None, coming: dict | None = None):
     given when a year over a column is to stay a label."""
     from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
     was = forget_day(cell)
+    if cell.parent is not None:
+        cell.parent.__dict__.setdefault("_typed", {}).setdefault(id(cell), (cell, cell.number_format))
     if not isinstance(value, str) or value.startswith("="):
+        if isinstance(value, str) and cell.parent is not None:
+            cell.parent.__dict__.setdefault("_formulas", {})[id(cell)] = cell
         return value, None
     value = ILLEGAL_CHARACTERS_RE.sub("", value)
     t = re.sub(r"[\u200e\u200f\u061c\u00a0\u202f]", " ", value).strip().translate(_DIGITS)
@@ -278,7 +282,7 @@ def settle(wb) -> list[str]:
     """The dates written in this edit, read by their column: 01/12/2026 above 13/12/2026 is the first of December. Read cell by cell, the
     first twelve days of a month stayed text and the others became dates. Where no date of a column says it, they stay text, and the
     sentence for that is returned."""
-    said = []
+    said = [x for ws in wb.worksheets for x in _no_time(ws) + _under_table(ws)]
     for ws in wb.worksheets:
         cols: dict = {}
         for e in ws.__dict__.pop("_days", {}).values():
@@ -333,7 +337,65 @@ def settle(wb) -> list[str]:
                 if not old:
                     continue
                 said.append(f"{ws.title}: {_list(old)} above hold{'s' if len(old) == 1 else ''} dates as text from before")
+    from meshpool_harness.xl_date_formats import show_dates
+    show_dates(wb)
     return said
+
+
+def _no_time(ws) -> list[str]:
+    """What this edit wrote into a column of times that may be one and is none: 7.30 is the number 7.3 there, and 16.15 a word. What was meant
+    isn't guessed. A column of times has one heading over them, two times or more (one, where the cell itself was formatted as a time), and no
+    figure but those of this edit. In a form of two columns (Hall | Main, Doors open | 09:00, Guests | 12) each row is its own thing: two columns
+    count only with a bold heading. 7:30 under such a cell is a time all the same."""
+    from itertools import groupby
+    off, timed = {}, set()
+    for c, fmt in ws.__dict__.pop("_typed", {}).values():
+        v = c.value
+        if ws._cells.get((c.row, c.column)) is c and (isinstance(v, (int, float)) and not isinstance(v, bool) and not (0 <= v <= 1 and _is_date_format(c.number_format))
+                or isinstance(v, str) and len(v) < 9 and v.strip().translate(_DIGITS)[:1].isdigit()):
+            off.setdefault(c.column, {})[c.row] = c
+            if "h" in _bare(fmt).lower() and "[h" not in str(fmt).lower():
+                timed.add(c.coordinate)
+    if not off or not any(isinstance(c.value, _dt.time) for c in ws._cells.values()):
+        return []
+    rows, found, like = _values_by_row(ws), [], None
+    for col, new in sorted(off.items()):
+        for _, run in groupby(sorted(new), key=lambda r, n=iter(range(1 << 30)): r - next(n)):
+            run = list(run)
+            ends, held = [run[0] - 1, run[-1] + 1], []
+            for i, step in enumerate((-1, 1)):                        # up and down to an empty row
+                while ends[i] in rows and len(held) < 2000:
+                    if ends[i] not in new and not R._is_formula(v := rows[ends[i]].get(col)) and v is not None:
+                        held.append((ends[i], v))
+                    ends[i] += step
+            times = [(r, v) for r, v in held if isinstance(v, _dt.time)]
+            words = [(r, v) for r, v in held if isinstance(v, str) and not any(x.isdigit() for x in v)]
+            if len(times) < 2 - any(new[r].coordinate in timed for r in run) or len(times) + len(words) < len(held):
+                continue
+            top = min(times)[0]
+            over = [r for r, _ in words if r < top]
+            if len(over) != 1 or sum(v not in (None, "") for v in rows[over[0]].values()) < 3 and not (ws.cell(over[0], col).font.b and not ws.cell(top, col).font.b):
+                continue
+            for r in list(run):
+                if isinstance(v := new[r].value, str) and (m := re.fullmatch(r"(\d{1,2}):(\d{2})", v.strip().translate(_DIGITS))) and int(m[1]) < 24 and int(m[2]) < 60:
+                    new[r].value, new[r].number_format = _dt.time(int(m[1]), int(m[2])), ws.cell(times[0][0], col).number_format
+                    run.remove(r)
+            like = like or times[0][1]
+            found += [f"{new[r].coordinate} is " + (f'the text "{new[r].value}"' if isinstance(new[r].value, str) else f"the number {new[r].value:g}")
+                      for r in run if not is_total_name(rows[r]) and _like_time(new[r].value)]
+    if not found:
+        return []
+    more = f" and {len(found) - 6} more" if len(found) > 6 else ""
+    return [f"{ws.title}: {', '.join(found[:6])}{more}, but the other cells of {'that column' if len(found) == 1 else 'those columns'} are times like {like:%H:%M}. "
+            f"If {'a time is' if len(found) == 1 else 'times are'} meant, write {'it' if len(found) == 1 else 'them'} with a colon"]
+
+
+def _like_time(v) -> bool:
+    """Could this be how somebody wrote a time: 7.3, 9, 1615, "16.15", "7h30"? Not 170, 45.5 or "24/7"."""
+    if isinstance(v, (int, float)):
+        return 0 <= v <= 24 or v == int(v) and 100 <= v <= 2400 and v % 100 < 60
+    m = re.fullmatch(r"(\d{1,2})(?:[^\d/]{0,2}(\d{2}))?[^\d/]{0,5}", str(v).strip().translate(_DIGITS))
+    return bool(m) and int(m[1]) <= 24 and int(m[2] or 0) < 60
 
 
 def _list(refs: list) -> str:
@@ -356,6 +418,7 @@ def above(ws, cell):
 
 
 def put(ws, cell, value) -> None:
+    ws.__dict__.setdefault("_put", {})[id(cell)] = cell
     v, fmt = typed(value, cell, above(ws, cell))
     cell.value = v
     if fmt:
@@ -828,6 +891,47 @@ def list_for(ws, filled: dict, values: list):
     return _List(c0, c1, head, first, last, end + 1 if tab.totalsRowCount else 0, sure=len(ws.tables) == 1), tab
 
 
+def _under_table(ws) -> list[str]:
+    """The lines written with set_range or set_cell right under an Excel table, which Excel would have taken into it as they are typed: what
+    adds the table up leaves them out, and its worked-out columns stay empty there. Only the fact is said: a highest value or a target under it is
+    right where it is. A total, a note, a heading, a line that leaves a column empty which every row has, and what stood there before are none,
+    nor is anything under the table's own total row."""
+    from openpyxl.utils.cell import range_boundaries
+    new, said = ws.__dict__.pop("_put", {}), []
+    rows = {}
+    for c in new.values():
+        if c.value not in (None, "") and ws._cells.get((c.row, c.column)) is c:
+            rows.setdefault(c.row, {})[c.column] = c.value
+    areas = [(range_boundaries(t.ref), t) for t in ws.tables.values()] if rows else []
+    for (c0, r0, c1, r1), tab in areas:
+        if tab.totalsRowCount or r1 + 1 not in rows:
+            continue
+        cols = range(c0, c1 + 1)
+        head = [_row_values(ws, r, cols) for r in range(max(r0 + (tab.headerRowCount != 0), r1 - 19), r1 + 1)]
+        kinds = {c: {_kind(v) for h in head if (v := h.get(c)) is not None} for c in cols}
+        full = {c for c in cols if kinds[c] - {"formula"} and all(h.get(c) not in (None, "") for h in head)}
+        at, like = r1 + 1, 0
+        while at in rows and not any(b[1] <= at <= b[3] and b[0] <= c1 and c0 <= b[2] for b, _ in areas):
+            line = {c: v for c, v in _row_values(ws, at, cols).items() if v != ""}
+            held = {c: v for c, v in line.items() if kinds[c] == {_kind(v)}}
+            if len(line) < 2 or full - line.keys() or line.keys() - rows[at].keys() or 2 * len(held) < len(line) or all(_kind(v) != "figure" or re.fullmatch(r"(?:19|20)\d\d", str(v)) for v in held.values()) \
+                    or _is_total(ws, at, line) or _under_total(ws, at, line) or any("[" in str(getattr(v, "text", v)) for v in line.values() if _kind(v) == "formula"):
+                break
+            at, like = at + 1, like + 1
+        if like:
+            lines = [_row_values(ws, r, cols) for r in range(r1 + 1, at)]
+            one = like == 1
+            empty = any(_kind(v) == "formula" and h.get(c) in (None, "") for h in lines for c, v in head[-1].items())
+            said.append(f"{ws.title}: {f'row {at - 1} is' if one else f'rows {r1 + 1} to {at - 1} are'} not in the table {tab.displayName}, which ends at row {r1}: a "
+                        f"formula over {tab.displayName} leaves {'it' if one else 'them'} out{' and the formulas of its columns are missing there' if empty else ''}. "
+                        "That is right for a figure beside the table, such as a target; a new line of the table goes in with add_row instead, and not under it as well")
+    return said
+
+
+def _kind(v) -> str:
+    return "formula" if R._is_formula(getattr(v, "text", v)) else "word" if isinstance(v, (str, bool)) else "figure"
+
+
 def table_end(tab) -> int:
     from openpyxl.utils.cell import range_boundaries
     return range_boundaries(tab.ref)[3]
@@ -1146,6 +1250,7 @@ def _write(ws, area, at: int, values: list, src, old_end: int, moved=None, taken
             elif old_end != at and not any(r1 == at for s, _, r1, _, _, _ in R.refs(v) if s is None):
                 v = re.sub(rf"(?<![\w.!'\"$])(\$?[A-Za-z]{{1,3}}){old_end}(?![\w(.!])", rf"\g<1>{at}", v)   # the row it was thought to land in
             cell.value = v
+            ws.__dict__.setdefault("_formulas", {})[id(cell)] = cell
             continue
         if isinstance(v, str) and v.strip().endswith(("%", "٪")) and "%" not in cell.number_format and reads_as_figure(v):
             cell.number_format = "General"                # a rate among amounts is not $0.14
@@ -1161,15 +1266,16 @@ def _write(ws, area, at: int, values: list, src, old_end: int, moved=None, taken
 
 
 # ------------------------------------------------------------------------------------------------ column widths
-def make_room(ws, cell) -> None:
+def make_room(ws, cell, shows=None) -> None:
     """A date or a formatted figure that its column is too narrow for shows as ####: Excel widens the column as it is
-    typed, and so does this."""
+    typed, and so does this. shows: a value like the one a formula will give."""
     from openpyxl.utils import get_column_letter
     from engines.sheets.look import shown_len
-    v = cell.value
+    v = cell.value if shows is None else shows
     if isinstance(v, (str, bool)) or v is None or cell.number_format == "General" or merged_at(ws, cell.row, cell.column):
         return
-    need, col = shown_len(v, cell.number_format) + 1.5, get_column_letter(cell.column)
+    from meshpool_harness.xl_dates import show_date         # "September 2026" is longer than its format, mmmm yyyy
+    need, col = max(shown_len(v, cell.number_format), len(show_date(v, cell.number_format) or "")) + 1.5, get_column_letter(cell.column)
     dim = next((d for k, d in ws.column_dimensions.items() if d.min and d.max and d.min <= cell.column <= d.max), None)
     if dim is None:
         if need > (ws.sheet_format.defaultColWidth or 8.43):

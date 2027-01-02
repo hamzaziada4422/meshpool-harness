@@ -677,18 +677,52 @@ def _where_powerpoint_puts(own: dict, at: tuple) -> tuple:
     return x, at[1], x + wide, at[3]
 
 
+def _from_layout(slide, shapes: list) -> list:
+    """What the slide shows of its layout and its master besides its own shapes, measured like those (shapes). A placeholder whose fill or edge
+    stands in the layout gets "panel": it shows, though the slide says nothing of it."""
+    from .measure_pptx import NS, _in, _same_placeholders, _walk
+
+    def shows(els: list, path: str) -> bool:                  # the first that says something of it counts
+        for el in els:
+            said = next((x.tag.rsplit("}", 1)[-1] for x in el.iterfind(path, NS) if x.tag.endswith(("Fill", "}grpFill"))), None)
+            if said or el.find("p:style", NS) is not None:
+                return said != "noFill"
+        return False
+    held = {sh.shape_id: [sh._element, *(x._element for x in _same_placeholders(sh, slide))] for sh in slide.shapes if sh.is_placeholder}
+    for s in shapes:
+        if s["ph_type"] is not None and s["id"] in held:
+            s["panel"] = shows(held[s["id"]], "p:spPr/*") or shows(held[s["id"]], "p:spPr/a:ln/*")
+    layout, out = slide.slide_layout, []
+    hidden = [x._element.get("showMasterSp") in ("0", "false") for x in (slide, layout)]
+    for holder in () if hidden[0] else (layout,) if hidden[1] else (layout, layout.slide_master):
+        for sh, _depth, box in _walk(holder.shapes):
+            if box and not sh.is_placeholder:
+                x, y, w, h = map(_in, box)
+                out.append({"x": x, "y": y, "w": w, "h": h, "kind": sh._element.tag.rsplit("}", 1)[-1], "ph_type": None, "text": ""})
+    return out
+
+
 def _stands_free(own: dict, at: tuple, shapes: list, width: float) -> bool:
     """A line of a box without word wrap, which has no fill or edge that shows, may be longer than the box: that is no fault while the
     line is on the slide and meets no other shape. What lies behind the whole line is its ground."""
-    if own["filled"] or own["edged"] or at[0] < 0 or at[2] > width:
+    if own["filled"] or own["edged"] or own.get("panel") or at[0] < 0 or at[2] > width:
         return False
     for g in shapes:
         if g is own or g["x"] is None or g["kind"] == "grpSp" or (g["ph_type"] is not None and not g["text"] and g["kind"] == "sp"):
             continue
-        box = (g["x"], g["y"], g["x"] + g["w"], g["y"] + g["h"])
+        thin = 0.01 if g["h"] < 0.02 else 0                 # a rule has no height of its own
+        box = (g["x"], g["y"] - thin, g["x"] + g["w"], g["y"] + g["h"] + thin)
         if _meet(at, box) and not (box[0] <= at[0] and box[1] <= at[1] and box[2] >= at[2] and box[3] >= at[3]):
             return False
     return True
+
+
+def _grows_free(own: dict, at: tuple, shapes: list, size: tuple, tol: float) -> bool:
+    """Text below the lower edge of a box that has no fill or edge: nobody sees that edge, so it is no fault while the text stays within the
+    sides, and no shape and not the slide's margin is met from the edge down to a little under the text."""
+    x1, y1 = own["x"] + own["w"], own["y"] + own["h"]
+    return (own["kind"] == "sp" and own["x"] - tol <= at[0] and at[2] <= x1 + tol and at[1] >= own["y"] - tol and at[3] <= size[1] - 0.3
+            and _stands_free(own, (at[0], min(at[1], y1), at[2], at[3] + 0.06), shapes, size[0]))
 
 
 def _unavailable(e: BaseException) -> bool:
@@ -728,7 +762,7 @@ def unchecked_list(failures: list) -> list:
 
 def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
     """P1: render with LibreOffice; every rendered text span must sit inside some text box on its slide."""
-    master_text = ""
+    master_text, prs_ = "", None
     try:                                              # a deck on the company's own master: the master's and layout's
         from .master_check import is_strict_deck      # own words (the confidentiality tag...) belong to the template
         from .common import open_pptx
@@ -774,12 +808,13 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                               f"{len(m['slides'])} slides.", fix_scope="renderer"))
         tol = R["render"]["box_tolerance_in"]
         W, H = m["slide_size_in"]
-        for (pw, spans), s in zip(pages, m["slides"]):
+        for (pw, spans), s, slide in zip(pages, m["slides"], prs_.slides if prs_ else itertools.repeat(None)):
             k = W / pw
+            around = s["shapes"] + (_from_layout(slide, s["shapes"]) if slide is not None else [])
             texts = [sh for sh in s["shapes"] if sh["x"] is not None and sh["text"]]
             frames = [sh for sh in s["shapes"] if sh["x"] is not None and sh["role"] in ("chart", "table")]
             norm = lambda t: re.sub(r"\s+", "", t)
-            outside, collide, off, loose = [], [], [], []
+            outside, collide, off, loose, grown = [], [], [], [], []
             boxes, tspans = [], []
             for text, (x0, y0, x1, y1) in spans:
                 bx0, by0, bx1, by1 = x0 * k, y0 * k, x1 * k, y1 * k
@@ -810,8 +845,14 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                 if not owners:                       # short spans, chart labels: must sit inside some text box or frame
                     inside = any(f["x"] - tol <= (bx0 + bx1) / 2 <= f["x"] + f["w"] + tol and
                                  f["y"] - tol <= (by0 + by1) / 2 <= f["y"] + f["h"] + tol for f in frames + texts)
-                    if not inside:
-                        outside.append(text[:30])
+                    if not inside:                   # the last word of a text that has grown by a line: each box right above it that says it
+                        at = (bx0, by0, bx1, by1)
+                        whose = [sh for sh in texts if key and key in norm(sh["text"]) and sh["x"] - tol <= bx0 and bx1 <= sh["x"] + sh["w"] + tol and sh["y"] <= by0]
+                        whose = [sh for sh in whose if sh["y"] + sh["h"] > max(x["y"] + x["h"] for x in whose) - 0.5]
+                        if whose and all(_grows_free(sh, at, around, (W, H), tol) for sh in whose):
+                            grown.append((text[:30], at, whose))
+                        else:
+                            outside.append(text[:30])
                     boxes.append((bx0, by0, bx1, by1, text))
                     continue
                 inside_own = [sh for sh in owners if sh["x"] - tol <= bx0 and bx1 <= sh["x"] + sh["w"] + tol
@@ -822,13 +863,17 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                     label = f"{text[:30]} ({own['name']})"
                     at = (bx0, by0, bx1, by1)
                     places = [at, _where_powerpoint_puts(own, at)] if own.get("wrap") == "none" else []         # a table has no such word
-                    if places and by0 >= own["y"] - tol and by1 <= own["y"] + own["h"] + tol and all(_stands_free(own, p, s["shapes"], W) for p in places):
+                    if places and by0 >= own["y"] - tol and by1 <= own["y"] + own["h"] + tol and all(_stands_free(own, p, around, W) for p in places):
                         loose.append((label, places))
+                    elif _grows_free(own, at, around, (W, H), tol):
+                        grown.append((label, at, [own]))
                     else:
                         outside.append(label)
                 boxes.append((bx0, by0, bx1, by1, text))
             drawn = [(x0 * k, y0 * k, x1 * k, y1 * k) for _text, (x0, y0, x1, y1) in spans]
             outside += [label for label, places in loose if any(_meet(at, b) for at in places for b in drawn if b != places[0])]
+            theirs = [((x0 * k, y0 * k, x1 * k, y1 * k), norm(t)[:14]) for t, (x0, y0, x1, y1) in spans]          # the master's words too
+            outside += [label for label, at, whose in grown if any(_meet(at, b) and not any(t in norm(sh["text"]) for sh in whose) for b, t in theirs)]
             for f in frames:                          # a table must render inside its own frame
                 if f["role"] != "table":
                     continue

@@ -57,3 +57,16 @@ def test_one_good_op_and_one_empty_note(tmp_path):
     assert not err and "Not done: notes not set on slide 1" in msg, msg
     assert _notes(f) == "Old notes the user had."
     assert Presentation(str(f)).slides[0].shapes.title.text == "Q4 results"
+
+
+def test_the_notes_that_stood_there_are_told(tmp_path):
+    def said(old, new):
+        msg, err = O.edit_office_file(str(_deck(tmp_path, old)), [{"op": "set_notes", "slide": 1, "text": new}], in_place=True)
+        assert not err and "notes set on slide 1" in msg and _notes(tmp_path / "d.pptx") == new
+        return msg
+    assert '(they said "22 children. Absent tests are left out." before)' in said("22 children.\nAbsent tests are left out.", "Say hello first.")
+    assert f'"{"a b " * 50}..." before' in said("a b " * 90, "Say hello first.")
+    for old, new in (("", "Say hello first."), ("  \n", "Say hello first."), ("Say hello first.", "Say hello first."),
+                     ("22 children.", "Say hello first.\n22 children.")):                 # nothing stood there, or it still does
+        (tmp_path / "d.pptx").unlink()
+        assert "before)" not in said(old, new)

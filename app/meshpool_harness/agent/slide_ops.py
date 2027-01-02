@@ -221,8 +221,10 @@ def _set_notes(prs, o, ctx):
     if not text:                                              # never "notes set" over notes wiped to nothing
         why = "the text held only [QA] check lines" if str(o.get("text") or "").strip() else "no text was given"
         raise NotDone(f"notes not set on slide {n}: {why}; its notes are unchanged")
-    slide.notes_slide.notes_text_frame.text = text
-    return f"notes set on slide {n}"
+    frame = slide.notes_slide.notes_text_frame
+    old = " ".join(frame.text.split())
+    frame.text = text
+    return f"notes set on slide {n}" + (f" (they said \"{old[:200]}{'...' * (len(old) > 200)}\" before)" if old and old not in " ".join(text.split()) else "")
 
 
 def _title_of(slide):
@@ -996,23 +998,81 @@ _OPS = {"replace_text": _replace_text, "set_notes": _set_notes, "set_title": _se
         "move_slide": _move_slide, "set_layout": _set_layout, "translate": _translate}
 
 
-def run(source, out, operations: list, image, notes) -> tuple[list, list, int]:
+# what puts slides in, takes them out or moves them, also under a name nobody knows: remove_slide, reorder_slides. Not add_slide_number
+_MOVES = re.compile(r"(?:add|append|insert|delete|remove|drop|move|copy|duplicate|reorder|swap)_(?:[a-z]+_)*slides?(?:_(?:at|before|after|to|from)(?:_.*)?)?", re.I)
+
+
+def _numbers(v) -> list[int]:
+    """The slides a field names: 3, "3", [2, 3], "2, 3"; nothing for a word."""
+    return [int(x) for x in re.findall(r"\d+", str(v))] if re.fullmatch(r"[\d\s,\[\]'\"-]+", str(v)) else []
+
+
+def _unsure_from(prs, o: dict, op) -> int:
+    """The first slide whose number isn't what the next steps count on, now that this step (one of _MOVES) was not run."""
+    total = len(prs.slides)
+
+    def at(v, last: bool = False) -> int:                     # a number, or a title
+        if last and str(v).strip().lower() in ("end", "last"):
+            return total
+        named = [i for i, s in enumerate(prs.slides, 1) if (t := _title_of(s)) is not None and _plain(t._element).casefold() == str(v).strip().casefold()]
+        n = min(_numbers(v) or named, default=0)
+        return n if n <= total else total if last else 0       # a slide that isn't there: any other may have been meant
+    if op.lower().startswith(("add_", "append_", "insert_")):
+        ends, after = ("end", "last", str(total + 1)), str(o.get("after") if o.get("after") is not None else "").strip().lower()
+        if after:
+            return total + 1 if after in ends[:2] else 1 if after == "0" else at(after) + 1 if at(after) else 1
+        where = next((o[k] for k in ("before", "at", "position", "index", "slide", "slides", "to") if o.get(k) is not None), None)
+        if where is not None:
+            return total + 1 if str(where).strip().lower() in ends else max(1, at(where))
+        # no place: behind the last slide; a step nobody knows may give it in a field nobody knows
+        return total + 1 if op == "add_slide" or not set(o) - {"op", "title", "subtitle", "body", "text", "bullets", "content", "layout", "notes", "image", "after"} else 1
+    n = at(o["slide"] if o.get("slide") is not None else o.get("slides") or "")
+    if op == "move_slide" and o.get("to") is not None:
+        n = min(n, at(o["to"], last=True))
+    return n + 1 if n and op == "duplicate_slide" else max(1, n)
+
+
+def _counts_on(o: dict, op) -> int:
+    """The highest slide number a step names, 0 when it goes by words or to the end."""
+    if op == "add_slide":
+        return max(_numbers(o.get("after")), default=0)
+    every = [n for k in ("slide", "slides", "to") if o.get(k) is not None for n in map(int, re.findall(r"\d+", str(o[k])))]      # as _scope reads them: "slides 2 and 3"
+    return max(every, default=0 if op in ("replace_text", "translate") else 1)
+
+
+def run(source, out, operations: list, image, notes, gone: dict | None = None) -> tuple[list, list, int]:
     """Run the steps on `source`, each on the deck as the one before left it, and write `out` (nothing when no step
-    ran). Returns (done, errors, the slides the deck has now). image(name) gives the picture file to read or raises NotDone; notes(text) is what may go into notes."""
+    ran). Returns (done, errors, the slides the deck has now). image(name) gives the picture file to read or raises NotDone; notes(text) is what may go into notes.
+    gone: {a place in `operations`: the steps that were turned away right before it}"""
     prs, save = MG.open_deck(source)
     done, errors, ctx = [], [], {"image": image, "notes": notes}
-    for o in operations:
-        op = ALIASES.get(o.get("op"), o.get("op"))
+    unsure = 1 << 30                                          # from this slide on, the numbers are not what the next steps count on
+
+    def missed(o):
+        nonlocal unsure
+        op = str(o.get("op") or "").strip()
+        if _MOVES.fullmatch(op):
+            unsure = min(unsure, _unsure_from(prs, o, op))
+    for i, o in enumerate(operations):
+        for x in (gone or {}).get(i, ()):
+            missed(x)
+        op, ran = ALIASES.get(o.get("op"), o.get("op")), len(done)
         fn = _OPS.get(op)
         if fn is None:
             errors.append(f"unknown op {op!r} ({', '.join(_OPS)})")
+            missed(o)
             continue
         try:
+            if _counts_on(o, op) >= unsure:
+                raise NotDone(f"{op} not run (slide {_counts_on(o, op)}), as a step before it that adds, removes or moves slides was not: the numbers of the slides are "
+                              "not what this step counts on")
             done.append(fn(prs, o, ctx))
         except NotDone as e:
             errors.append(str(e))
         except Exception as e:  # noqa: BLE001 - one step that cannot run costs only itself
             errors.append(f"{op} not run: {type(e).__name__}: {str(e)[:150]}")
+        if len(done) == ran:
+            missed(o)
     if done:
         save(out)
     return done, errors, len(prs.slides)
