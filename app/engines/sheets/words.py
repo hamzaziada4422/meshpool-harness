@@ -222,7 +222,10 @@ def one_name(text) -> str:
     other label stays as it is: deferred tax assets/(liabilities) are not the deferred tax assets."""
     t = " ".join(_OR_LOSS.sub(" ", str(text)).split())
     t = " ".join(re.sub(r"\(([^()]*)\)", lambda m: " " if kind(m[1]) and kind(m[1]) == kind(t.replace(m[0], " ")) and plainly(m[1]) else m[0], t).split())
-    return t if kind(t) in _PROFIT and _plain(t) else str(text)
+    for name in (t, re.sub(r"\bloss\b", "profit", t, flags=re.I)):                  # Loss before tax
+        if kind(name) in _PROFIT and _plain(name):
+            return name
+    return str(text)
 
 
 def plainly(text) -> bool:

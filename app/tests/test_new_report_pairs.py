@@ -3,6 +3,7 @@
 Each pair stands with its years oldest first and newest first, alone on its sheet and above a balance sheet. Whatever a pair says, three things hold for
 all of them: a typed figure is replaced only where the pair says so, a printed figure goes only under its own year, and no figure is told under a
 year that isn't its own. Every repair of the door (engines.sheets.new_report) is run against the whole table: no row may get worse. The company is invented."""
+import datetime as dt
 import re
 from dataclasses import dataclass, field
 
@@ -28,7 +29,7 @@ BS = [("Property, plant and equipment", 6000, 5600), ("Inventories", 1500, 1400)
       ("Total liabilities", 3600, 3400), ("Total equity and liabilities", 10000, 9200)]
 SALE = [*BS[:4], ("Assets held for sale", 400, 0), ("Total assets", 10400, 9200), *P.change(BS[5:], **{"Retained earnings": (3800, 2800), "Total equity": (6800, 5800), "Total equity and liabilities": (10400, 9200)})]
 
-Y3 = (2023, 2024, 2025)
+Y3, BEHIND = (2023, 2024, 2025), (2022, 2023, 2024)
 COMMON, PRINTED = ("EBIT", "PBT", "Net income"), ("Operating profit", "Profit before tax", "Profit for the year")
 BRACKETS, LOSS = ("Operating profit (EBIT)", "Profit before tax (PBT)", "Net income"), ("Operating profit/(loss)", "Profit/(loss) before tax", "Profit/(loss) for the year")
 ADJUSTED, OWN = ("Adjusted EBIT", "Adjusted PBT", "Adjusted net income"), ("Trading profit", "B", "C")
@@ -55,6 +56,7 @@ class Table:
     first: str | None = "Income statement"
     over: tuple = ()                      # rows between the title and the years
     gap: bool = True                      # an empty row above it
+    heads: tuple | None = None            # what stands over the columns, where it isn't the plain years
 
 
 @dataclass
@@ -71,6 +73,8 @@ class Pair:
     told: bool = True                                      # every figure is told under its own year or under none
 
 
+ENDS = lambda *ys: tuple(dt.date(y, 12, 31) for y in ys)
+ASK = ("may be the years",)
 QUIET = ("works out to", "none of the lines", "No printed total", "Should", "in common", "restated")
 NEW = ("none of the lines: Impairment of goodwill",)
 
@@ -148,7 +152,40 @@ EMPTY = [(a, v[0] if isinstance(v[0], str) else None) for a, *v in _down(COMMON)
 for years in (Y3, (2022, 2023, 2024), (2024, 2025)):
     for first in ("Balance sheet", "Income statement", None):
         for gap in (True, False):
-            PAIRS[f"an empty template, its second table {years[0]} to {years[-1]} headed {first}{'' if gap else ', no empty row'}"] = Pair([Table(EMPTY), Table([(a, None) for a, *_ in OLD], years, first, gap=gap)], never=("works out to",), alone=True)
+            PAIRS[f"an empty template, its second table {years[0]} to {years[-1]} headed {first}{'' if gap else ', no empty row'}"] = Pair([Table(EMPTY), Table([(a, None) for a, *_ in OLD], years, first, gap=gap)], never=("works out to",), full=years == Y3, alone=True,
+                                                                                                                                                              must=ASK if years == BEHIND and first == "Balance sheet" else ())
+# a second table whose years are told otherwise, or can't be told (a fresh pair of eyes, 2 Jan 2027)
+ODD = ("one year alone", "one date alone", "years in no order", "years far apart", "years with captions below")       # the trace takes these for a line, as it always did; nothing is written by it
+for key, (years, heads, sure) in {
+        "dates": (BEHIND, ENDS(*BEHIND), True), "dates of the same years": (Y3, ENDS(*Y3), True), "FY": (BEHIND, ("FY2022", "FY2023", "FY2024"), True), "the years above less one": (BEHIND, ("={a}3-1",) * 3, True),
+        "one year alone": ((2024,), None, False), "one date alone": ((2024,), ENDS(2024), False), "years in no order": ((2024, 2022, 2023), None, False), "years far apart": ((2010, 2024), None, False),
+        "years with captions below": ((2021, 2022, 2024), ("2021A", "2022A", "2024A"), False)}.items():
+    for first in ("Balance sheet", None):
+        for gap in (True, False):
+            where = f"{key}, headed {first}{'' if gap else ', no empty row'}"
+            rows = [(a, *(dict(zip(BEHIND, v)).get(y, v[0]) if y != 2025 else None for y in years)) for a, *v in OLD]
+            PAIRS[f"a second table of {where}"] = Pair([Table(_down(COMMON)), Table(rows, years, first, gap=gap, heads=heads)], bs=PRINT, never=("works out to", "restated"), full=sure, alone=True, told=key not in ODD)
+            PAIRS[f"an empty template, its second table of {where}"] = Pair([Table(EMPTY), Table([(a, None) for a, *_ in OLD], years, first, gap=gap, heads=heads)], bs=PRINT, never=("works out to",), full=sure, alone=True, told=key not in ODD)
+PAIRS["the years of the first table by formula"] = Pair([Table(_down(COMMON), heads=(2023, "={z}3+1", "={z}3+1"))], never=QUIET)
+for words in (("31 December",) * 3, ("Year ended 31 December",) * 3, ("Dec",) * 3):
+    PAIRS[f"{words[0]} over each year"] = Pair([Table(_down(COMMON), over=((None, *words),))], never=QUIET)
+    PAIRS[f"{words[0]} over each year of the second table"] = Pair([Table(_down(COMMON)), Table(SHEET, first="Balance sheet", over=((None, *words),))], never=QUIET, alone=True)
+PAIRS["Actual, Restated, As reported over the years"] = Pair([Table(_down(COMMON), over=((None, "Actual", "Restated", "As reported"),))], never=("works out to",), full=False)
+# a count in an empty template, and one with a year missing: no figure goes under another year, and it is asked
+for count in ((2024, 2025, 2026), (2026, 2025, 2024), (2022, 2023, 2024), (2023, 2024, None)):
+    for at in (1, 2):
+        for form, rows in (("an empty template", EMPTY), ("a workbook", _down(COMMON))):
+            PAIRS[f"{form} with {count} stores in row {at + 1}"] = Pair([Table([*rows[:at], ("Stores", *count), *rows[at:]])], never=("restated",), must=ASK if form != "a workbook" else (), full=False, told=form == "a workbook")
+# what the totals are called in the print
+LOST = [("Revenue", 20000, 39000), ("Cost of sales", -25200, -44600), ("Gross loss", -5200, -5600), ("Selling expenses", -5320, -5000), ("Administrative expenses", -2350, -2400), ("Impairment of goodwill", -600, 0),
+        ("Operating loss", -13470, -13000), ("Finance costs", -1480, -1500), ("Loss before tax", -14950, -14500), ("Income tax", -100, -100), ("Loss for the year", -15050, -14600)]
+PAIRS["losses in the print, a new line"] = Pair([Table([(a, *({"Cost of sales": (-22000, -44600), "Income tax": (-90, -100)}.get(a, v))) for a, *v in _down(COMMON)])], LOST,
+                                               must=(*NEW, *_off(COMMON, ("-12,870", "-13,470"), ("-14,350", "-14,950"), ("-14,450", "-15,050"))))
+for name in ("Results from operating activities", "Trading profit"):
+    PAIRS[f"a new line, {name} in the print"] = Pair([Table(_down(COMMON))], [(name if a == "Operating profit" else a, *v) for a, *v in PL], must=NEW)
+    PAIRS[f"all agrees, {name} in the print"] = Pair([Table(_down(COMMON))], [(name if a == "Operating profit" else a, *v) for a, *v in SAME], never=QUIET)
+PAIRS["the profit from continuing operations all along"] = Pair([Table(_down(COMMON))], [*[r for r in STOPPED if "discontinued" not in r[0] and r[0] != "Profit for the year"], ("Loss from discontinued operations", -900, -300), ("Profit for the year", 5029, 4600)],
+                                                                never=("works out to", "No printed total"))
 PAIRS["a history and a forecast"] = Pair([Table([("Inventories", 1100, 1200, 1300)], (2021, 2022, 2023), "History"), Table([("Inventories", 1400, None, 1700)], (2024, 2025, 2026), "Forecast")], never=("works out to", "restated"), full=False, alone=True)
 # a count that looks like a year is no heading: what stands below it keeps its year, or is left alone
 for count in ((2010, 2011, 2012), (2024, 2025, 2026), (2026, 2025, 2024), (2012, 2011, 2010)):
@@ -171,12 +208,14 @@ def _book(path, tables, newest):
         r += bool(n and t.gap)
         years = t.years[::-1] if newest else t.years
         for row in t.over:
-            for c, v in enumerate(row[:len(years) + 1], 1):
+            for c, v in enumerate((row[0], *row[:0:-1]) if newest and len(row) == 4 else row[:len(years) + 1], 1):
                 ws.cell(r, c, v)
             r += 1
         ws.cell(r, 1, t.first)
-        for c, y in enumerate(years, 2):
-            ws.cell(r, c, y)
+        for c, y in enumerate((t.heads[::-1] if newest else t.heads) if t.heads else years, 2):
+            x = ws.cell(r, c, y.format(a=L(c), z=L(c + 1 if newest else c - 1)) if isinstance(y, str) else y)
+            if isinstance(y, dt.date):
+                x.number_format = "dd.mm.yyyy"
         r += 1
         here = {row[0]: r + k for k, row in enumerate(t.rows) if row}
         for row in t.rows:
@@ -225,7 +264,8 @@ def _wrong(p: Pair, newest, two, tmp_path) -> list:
     for (line, y), cell in at.items():
         x = b.cells.get(("P&L", was[cell].row, was[cell].column))
         h = b.header("P&L", x.r, x.c) if x is not None else None
-        if p.told and h is not None and h.period and h.period != ("Y", y):
+        of = {"Y": lambda n: n, "M": lambda n: (n - 1) // 12, "D": lambda n: dt.date.fromordinal(n).year}
+        if p.told and h is not None and h.period and of.get(h.period[0], lambda n: 0)(h.period[1]) != y:
             bad.append(f"WRONG YEAR: {line} {y} is told as {h.text}")
     bad += [f"not said: {m}" for m in p.must if not re.search(m, said)] + [f"said: {m}" for m in p.never if re.search(m, said)]
     return bad and [*bad, said]

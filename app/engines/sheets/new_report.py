@@ -378,12 +378,13 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
 
         ours = [p for p in r.lines if p.line.total and _one_measure(label, p)]          # printed totals with a plain name of the same measure
 
-        def same(wb) -> list:
+        def same(wb, pool) -> list:
             have = {y: v for y, (k, _) in at.items() if y not in new and (v := value(wb, k)) is not None}
             if not any(abs(v) > 10 * room(y) for y, v in have.items()):
                 return []
-            return [p for p in ours if all(y in p.line.values and SN.same_print(v, p.line.values[y] * at[y][1], room(y), False) for y, v in have.items())]
-        hits = same(was) or same(now)
+            return [p for p in pool if p.line.total and all(y in p.line.values and SN.same_print(v, p.line.values[y] * at[y][1], room(y), False) for y, v in have.items())]
+        hits = same(was, ours) or same(now, ours)
+        also = [] if hits or not ours else same(was, r.lines) or same(now, r.lines)         # Net income that was the profit from continuing operations all along
         for y, (k, f) in at.items():
             v = value(now, k)
             if k not in moved or v is None:
@@ -394,7 +395,7 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
                 check(label, y, k, [p], p.line.values[y] * f, room(y), p.name)
                 if not agree(p):
                     off.add((p.name, y))
-            elif found := [p for p in (ours or r.lines) if p.line.total and agree(p)]:
+            elif found := [p for p in (also if ours else r.lines) if p.line.total and agree(p)]:
                 right.setdefault(y, set()).update(x.name for p in found for x in p.parts())      # a printed total, whatever they call it
                 held.append(k)
             elif not ours and any(agree(p) for p in r.lines):
@@ -407,6 +408,8 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
     beside = {x.name for p in r.lines if p.line.total and any(id(z) in used for x in p.members for z in x.parts()) for x in p.members}
     # a line counts where a printed total adds it up beside lines that the workbook has, and where no total that agrees holds it: an impairment does,
     # earnings a share, an "of which" and what follows after their last line do not
+    if lone or off:                                            # something is missing: so a line counts that no printed total is known to add up, too
+        beside |= _in_no_total(r)
     at_ = {x.name: k for k, x in enumerate(r.lines)}
     last = {kind: max((k for k, x in enumerate(r.lines) if x.line.kind == kind and id(x) in used), default=-1) for kind in {x.line.kind for x in r.lines}}
     met = {kind: max((at_[n] for n in {n for n, _ in off} | {n for ns in right.values() for n in ns} if r.lines[at_[n]].line.kind == kind), default=-1) for kind in last}
@@ -420,6 +423,19 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
     if lone and now is not None:
         out.append(f"No printed total could be found for these, so there was nothing to compare: {_first(lone)}.")
     return list(dict.fromkeys(out))
+
+
+def _in_no_total(r: O.Report) -> set:
+    """The printed lines that stand in no total which was recognised, but for those that are the sum of what stands above them."""
+    held, out, run = {id(x) for p in r.lines if p.line.total for x in p.members}, set(), {}
+    for x in r.lines:
+        sums = run.setdefault(x.line.kind, {})
+        mine = {y: v for y, v in x.line.values.items() if v is not None}
+        whole = bool(sums) and any(mine.values()) and all(abs(v - sums.get(y, 0)) <= 3 * r.step for y, v in mine.items())
+        if not x.line.total and not whole and id(x) not in held:
+            out.add(x.name)
+        run[x.line.kind] = mine if x.line.total or whole else {y: sums.get(y, 0) + v for y, v in mine.items()}
+    return out
 
 
 def _adds_up(b, k: tuple, seen: tuple = ()) -> bool:
@@ -443,8 +459,8 @@ def _adds_up(b, k: tuple, seen: tuple = ()) -> bool:
 def _one_measure(label: str, p: O.Printed) -> bool:
     """Whether a total of theirs is called by another plain name of a printed one: EBIT and operating profit. "EBIT before impairment" and "Net income to
     shareholders" say more than the name of the measure, and may be something else though one year was equal."""
-    kind = W.kind(W.one_name(label))
-    return bool(kind) and kind == W.kind(W.one_name(p.line.label)) and W.plainly(label) and W.plainly(p.line.label)
+    ours, printed = W.one_name(label), W.one_name(p.line.label)
+    return bool(W.kind(ours)) and W.kind(ours) == W.kind(printed) and W.plainly(ours) and W.plainly(printed)
 
 
 def _first(names: list, most: int = 20) -> str:

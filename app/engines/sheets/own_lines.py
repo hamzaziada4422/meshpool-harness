@@ -151,38 +151,54 @@ def _headings(b, sh: str) -> dict:
 
 
 def year_tables(b, sh: str, rep: Report) -> tuple:
-    """([(the row that a table of theirs begins with, its heads, its rows)], questions). Every row of figures that look like years cuts a table, for what
-    stands below it may belong to those years: the figures of the report prove the one or the other, and where they don't, nothing below is read or
-    written, and it is said. Who writes into their cells takes the years from here."""
-    rows, maybe = _headings(b, sh), b.maybe_years.get(sh, {})
-    marks, last, out, asked, now = sorted({*rows, *maybe}), max(b.by_sheet[sh], default=0), [], [], None
-    for r0, end in zip(marks, [*marks[1:], last + 1]):
-        down, mine = range(r0 + 1, min(end, last + 1)), maybe.get(r0)
-        if not mine or now is None:
-            now = r0, rows[r0]
-            out.append((*now, down))
-            continue
+    """([(the row that a table of theirs begins with, its heads, its rows)], questions). Every row that may be years cuts a table, for what stands below it
+    may belong to those years: the figures of the report prove the one or the other, and where they don't, nothing below is read or written, and it is
+    said. Who writes into their cells takes the years from here."""
+    rows, maybe, cut = _headings(b, sh), b.maybe_years.get(sh, {}), []           # cut: [row, sure, its columns]
+    for r in sorted({*rows, *b.by_sheet[sh]}):
+        if r in rows and r not in maybe:
+            heads = rows[r]
+            cut.append((r, True, {c for c, h in heads.items() if h.period} or {c for c in heads if c > min(heads)}))
+        elif (over := next((x for x in reversed(cut) if x[2] & set(b.by_sheet[sh][r])), None)) and (r in maybe or _may_be_years(b, sh, r, over, rows, rep)):
+            cut.append((r, False, over[2]))
+    last, out, asked = max(b.by_sheet[sh], default=0), [], []
+    for k, (r0, sure, cols) in enumerate(cut):
+        down = range(r0 + 1, next((r for r, _, cs in cut[k + 1:] if cs & cols), last + 1))
         heads = rows.get(r0) or {c: b._head(c, x) for c, x in b.by_sheet[sh][r0].items()}
-        before = _years(now[1], rep)[0]
-        if all(before.get(c) == y for c, y in mine.items()):   # the same years again, for the columns that it names
-            now = now[0], {c: h for c, h in now[1].items() if c in heads}
-            out.append((*now, down))
+        now = next((x for x in reversed(out) if x[3] & cols), None)
+        before, mine = _years(now[1], rep)[0] if now else {}, _years(heads, rep)[0]
+        less = {y for c, y in before.items() if c not in mine} & set(rep.fin.years)             # "Stores | 2023 | 2024 | " under 2023, 2024, 2025
+        if sure and not (less and mine and all(before.get(c) == y and heads[c].cell.num for c, y in mine.items())):
+            out.append((r0, heads, down, cols))
+            continue
+        if now and mine and not less and all(before.get(c) == y for c, y in mine.items()):
+            out.append((now[0], {c: h for c, h in now[1].items() if c in heads}, down, cols))       # the same years again, for the columns that it names
             continue
         here, there = _fits(b, sh, down, mine, rep), _fits(b, sh, down, before, rep)
         if len(here - there) > 1 and not there - here:
-            now = r0, heads
-            out.append((*now, down))
-        elif len(there - here) > 1 and not here - there:
-            out.append((*now, range(r0, down.stop)))
-        else:
-            if any(rep.find(name) or rep.near(name) for r in down if (name := b.row_name(sh, r, min(mine))[0])):
-                name = b._text(b.by_sheet[sh][r0].get(min(b.by_sheet[sh][r0])))
-                asked.append(f"{sh}, rows {r0} to {down.stop - 1}: {' | '.join(w for w in (name, *(str(mine[c]) for c in sorted(mine))) if w)} in row {r0} may be the years of another table or a line of figures, so nothing was read or "
-                             f"changed there. If they are years, write them as FY{mine[min(mine)]} and give the report again.")
-            now = None if r0 not in rows else now
-            if now is None:                                    # the next row of years is measured by the last heading that is sure
-                now = out[-1][:2] if out else None
-    return out, asked
+            out.append((r0, heads, down, cols))
+        elif now and len(there - here) > 1 and not here - there:
+            out.append((now[0], now[1], range(r0, down.stop), cols))
+        elif any(rep.find(name) or rep.near(name) for r in down if (name := b.row_name(sh, r, min(cols))[0])):
+            said = [h.text for c, h in sorted(heads.items()) if h.text]
+            year = next(iter(mine.values()), max(rep.fin.years))
+            asked.append(f"{sh}, rows {r0} to {down.stop - 1}: {' | '.join(said)} in row {r0} may be the years of another table or a line of figures, so nothing was read or changed there. "
+                         f"If they are years, write them as FY{year}, one over each column, and give the report again.")
+    return [x[:3] for x in out], asked
+
+
+def _may_be_years(b, sh: str, r: int, over: tuple, rows: dict, rep: Report) -> bool:
+    """Whether all that a row holds under the heading above it are years or days: that heads the next table, or is a count that looks like it. A line of the report
+    is none: trade receivables of 2,000 and 2,100."""
+    q, sure, cols = over
+    row = b.by_sheet[sh][r]
+    at = {c: W.period(x.v) for c, x in row.items() if c in cols and x.v not in (None, "")}
+    if not at or sure and r == q + 1 and b._spans(rows[q]) or not all(p and p[0] in "YD" and not (row[c].num and "," in str(row[c].fmt)) for c, p in at.items()):
+        return False
+    last = max(rep.fin.years)
+    if rep.find(b.row_name(sh, r, min(cols))[0]) or any(p[0] == "Y" and not last - 40 <= p[1] <= last + 15 for p in at.values()):
+        return False
+    return len(at) == 1 or len(set(at.values())) > 1
 
 
 def _fits(b, sh: str, down, years: dict, rep: Report) -> set:
