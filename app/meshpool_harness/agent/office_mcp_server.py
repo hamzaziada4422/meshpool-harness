@@ -4069,7 +4069,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
                    make_document(text, dst.name, _clarity=False, brand="", _path=dst))
             if not res[1]:
                 _remember_conversion(key, dst)
-        return res
+        return res if res[1] or to != "pdf" else (res[0] + _pdf_pages_note(src, dst), False)
     from meshpool_harness import convert_notes
     if locked := convert_notes.locked(src):
         return f"Not converted: {locked}", True
@@ -4161,7 +4161,22 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         if scan:
             return _capped(f"Saved: {dst}\n" + (f"Tell the user: {said}\n" if said else "") + scan, src, "convert"), False
     lost = " ".join(x for x in (said, convert_notes.left_out(src, to), convert_notes.too_narrow(src, Path(dst))) if x)
-    return f"Saved: {dst}" + (f"\nTell the user: {lost}" if lost else ""), False
+    return f"Saved: {dst}" + (_pdf_pages_note(src, Path(dst)) if to == "pdf" else "") + (f"\nTell the user: {lost}" if lost else ""), False
+
+
+def _pdf_pages_note(src: Path, made: Path) -> str:
+    """How many pages a PDF made of a file has, and which sheets; and when fewer were asked for, that."""
+    from engines.forge.units import latest_of
+    from engines.review.asks import one_page
+    from meshpool_harness import convert_notes
+    n, said = convert_notes.pages(src, made)
+    if not n:
+        return ""
+    most = 1 if one_page(latest_of(str(getattr(_CALL, "asked", None) or "")).split("\u200b")[0]) else 0
+    if not most and n > 1:
+        own = _asked_length("pdf") or _asked_length("document", src.stem, src.stem)
+        most = own.n if own and own.unit == "page" else 0
+    return f"\n{said}" + (f" The user asked for {most} page{'s' if most != 1 else ''}: if that was said of this file, tell them it has {n}." if 0 < most < n else "")
 
 
 def _not_saved(e: OSError, name: str) -> str:

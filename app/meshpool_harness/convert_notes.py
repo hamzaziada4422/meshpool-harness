@@ -112,6 +112,22 @@ def left_out(p: Path, to: str) -> str:
 _SHEETS = {".xlsx", ".xlsm", ".xltx", ".xltm", ".xlsb", ".xls", ".ods", ".csv", ".tsv"}
 
 
+def pages(src: Path, made: Path) -> tuple[int, str]:
+    """(how many pages the PDF has, "It has 16 pages: Plan (1-3), Rates (4)."): the sheets as the PDF itself lists them, so a hidden or an empty one
+    is not named. (0, "") when it can't be read."""
+    try:
+        from pypdf import PdfReader
+        r = PdfReader(str(made))
+        n = len(r.pages)
+        sheets = [(str(x.title), r.get_destination_page_number(x) + 1) for x in r.outline if not isinstance(x, list)] if src.suffix.lower() in _SHEETS - {".csv", ".tsv"} else []
+    except Exception:  # noqa: BLE001 - the file is there; only its pages are not told
+        return 0, ""
+    ends = [max(first, at - 1) for first, at in zip([at for _, at in sheets], [*(at for _, at in sheets[1:]), n + 1])]
+    named = [f"{name} ({at}{f'-{end}' if end > at else ''})" for (name, at), end in zip(sheets, ends)]
+    more = f" and {_n(len(named) - 30, 'more sheet')}" if len(named) > 30 else ""
+    return n, f"It has {_n(n, 'page')}" + (f", by sheet: {', '.join(named[:30])}{more}" if named else "") + "."
+
+
 def _own_hashes(p: Path) -> bool:
     """The workbook may show ### by itself: as a text, or drawn by a formula such as REPT("#", 5). The #,### of a number
     format is none of it."""
