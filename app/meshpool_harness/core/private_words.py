@@ -19,7 +19,7 @@ _PARTIAL = re.compile(r"(?i)\[(?:e(?:m(?:a(?:i)?)?)?|ss?|(?:email|ssn)(?:-\d{0,6
 PIECE = re.compile(r"(?i)\[(?:email|ssn)-\d{0,6}\Z")      # what a reply cut off inside a placeholder ends on ("row[c" is code)
 # Nothing is guessed about these: "\\nsara@..." may be a new line or a folder, "o'brien@..." and "sara@corp\\u002etest" are cut
 # in two by redact.py's rule, and "sara@corp.test.csv" is a file. Such an address gets no word of its own and goes out the way it did before there were any
-_BEFORE = re.compile(r"(?:\\|%|\w['\u2019]|[\u0300-\u036f]|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;:]*)\Z")
+_BEFORE = re.compile(r"(?:\\|%|\w['\u2019]|[\u0300-\u036f]|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;]*)\Z")
 _AFTER = re.compile(r"\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2})|[.-]\w")
 # ... but a sign in front ("-sara@..." in a list of changes) and a word of another script written against it are no part of it
 _LEAD = re.compile(r"(?:.*[^\x00-\u024f\u1e00-\u1eff])?[+.-]*")
@@ -31,13 +31,14 @@ _FILE_OR_DOMAIN = frozenset(("zip", "md", "pub", "mov"))         # "ana@acme.md"
 _SPELLED_MARK = re.compile(r"(?<!\\)((?:\\\\)*)(?:\\u005b((?:email|ssn)-\d{1,6})(?:\\u005d|\])|\[((?:email|ssn)-\d{1,6})\\u005d)", re.I)
 # A value the chat knows, with something written against it that redact.py's rules take for a part of it: "[email-1]2" shown and sent again.
 _RUNS_ON = re.compile(r"(?<![\w.+-])([\w.+-]+)@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?![A-Za-z])(?=\w)")
-_LONGER = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z][\w.+-]*(?!@|[\w.+-])")        # ... but "ana@acme.co2.csv" is another name, and no value with something against it
+# ... but "ana@acme.co2.csv" is another name, and no value with something against it. In "ana@acme.co_[EMAIL-2].txt" the brackets are the text's own
+_LONGER = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z][\w.+-]*(?!@|[\w.+-])|_+\[(?!email|ssn)(?i:email|ssn)-\d")
 _ANY_SSN = re.compile(r"\d{3}-\d{2}-\d{4}")
 _LONGEST = len("[email-999999]")
 # row[EMAIL-1], f()[EMAIL-1] and rows[0][EMAIL-1] are code; [email-1], spelled as we write it, always stands for the value.
 # What only looks like code: the end of "\\n", "\\x0a", "%3A" or a colour code ("\\Cafe" is a folder)
 _CODE = re.compile(r"(?:[A-Za-z0-9]_*|[)\]}])\Z")           # not "_[email-1]_": that is text in italics
-_NO_CODE = re.compile(r"(?:\\(?:c?[A-Za-z]|[xuU][0-9a-fA-F]{1,8}|\d[0-9a-fA-F]{0,7}|[xu]\{[0-9a-fA-F]+\}|N\{[^{}]*\})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;:]*[A-Za-z])\Z")
+_NO_CODE = re.compile(r"(?:\\(?:c?[A-Za-z]|[xuU][0-9a-fA-F]{1,8}|(?=[a-fA-F]*\d)[0-9a-fA-F]{1,8}|[xu]\{[0-9a-fA-F]+\}|N\{[^{}]*\})|%[0-9a-fA-F]{2}|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;:]*[A-Za-z])\Z")
 _IN_JSON = re.compile(r'\\.|(")', re.S)
 _NEAR = 120                                              # characters in front of a placeholder that are looked at
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
@@ -66,7 +67,7 @@ def _unclear(m, lead: str, address: str) -> bool:
     return not re.match(r"[A-Za-z0-9_]", address) or not address.isascii() or labels[-1] in _FILE or \
         labels[-1] in _FILE_OR_DOMAIN and len(labels) > 2 or \
         _AFTER.match(m.string, m.end()) is not None or \
-        lead.isascii() and _BEFORE.search(m.string, max(0, m.start() - _NEAR), m.start()) is not None
+        lead.isascii() and _BEFORE.search(m.string, max(0, m.start() - 60), m.start()) is not None
 
 
 def _before(text: str, i: int) -> str:

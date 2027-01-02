@@ -32,7 +32,8 @@ TEXT = ["[email-1]", "Write to [email-1].", "mailto:[email-1]", "<[email-1]>", "
         "See _[email-1]_ now", "__[email-1]__ or *[ssn-1]*", "_[email-1]", "x[email-1]", "7[ssn-1]", "(1)[email-1]", "Mail [EMAIL-1] or [Ssn-1].", r'print("To:\n[EMAIL-1]")',
         r'print("To:\012[EMAIL-1]")', r'print("To:\U0000000A[EMAIL-1]")', r'print("To:\N{LINE FEED}[EMAIL-1]")', r'"To:\u{a}[EMAIL-1]"',
         r'"To:\x{0a}[EMAIL-1]"', r'content: "To:\00000a[EMAIL-1]"', r'"To:\cJ[EMAIL-1]"', r'print("\x1b[38:2::255:0:0m[EMAIL-1]\x1b[0m")', "\x1b[4:3m[EMAIL-1]",
-        "\x1b[" + "1;" * 40 + "31m[EMAIL-1]", r'content: "To:\a[EMAIL-1]"', "[email-1]" + "[ssn-1]" * 20]
+        "\x1b[" + "1;" * 40 + "31m[EMAIL-1]", r'content: "To:\a[EMAIL-1]"',
+        r'content: "\A0[EMAIL-1]";', r'content: "\c3\A9[EMAIL-1]";', "[email-1]" + "[ssn-1]" * 20]
 
 
 @pytest.mark.parametrize("code", CODE)
@@ -70,7 +71,7 @@ def test_a_bracket_the_code_itself_spells_out_stays_in_a_call_that_was_cut_off()
     assert _words().show_arguments(r'{"text": "C:\\\u005bemail-1]') == r'{"text": "C:\\' + MAIL
 
 
-@pytest.mark.parametrize("reply", ["[email-1]2[EMAIL-2]", "x[email-1]2", "[email-1]_old", "[email-1]\u0648[ssn-1]", "7[ssn-1]", "[ssn-1]5", "no-[ssn-1]-b", "[email-1]2[ssn-1]", "[email-1]2[email-2]", "[email-1]2-3"])
+@pytest.mark.parametrize("reply", ["[email-1]2[EMAIL-2]", "x[email-1]2", "[email-1]_old", "[email-1]\u0648[ssn-1]", "7[ssn-1]", "[ssn-1]5", "no-[ssn-1]-b", "[email-1]2[ssn-1]", "[email-1]2[email-2]", "[email-1]2-3", "[email-1]_[email-2]"])
 def test_a_value_the_chat_knows_goes_out_hidden_with_anything_against_it(reply):
     w = _words()
     w.hide("and ops.team@corp.test")
@@ -79,6 +80,21 @@ def test_a_value_the_chat_knows_goes_out_hidden_with_anything_against_it(reply):
     sent = w.hide(shown)
     assert MAIL not in sent and SSN not in sent and w.show(sent) == shown
     assert json.loads(w.hide_arguments(json.dumps({"t": shown}))) == {"t": sent}
+
+
+@pytest.mark.parametrize("code", ["\x1b[38:2::255:0:0m", "\x1b[" + "1;" * 40 + "31m"])
+def test_an_address_right_behind_a_colour_code_goes_out_hidden(code):
+    w = _words()
+    sent = w.hide(code + MAIL + "\x1b[0m")
+    assert MAIL not in sent and w.show(sent) == code + MAIL + "\x1b[0m"
+
+
+def test_brackets_a_text_itself_has_behind_an_address_stay_brackets():
+    """With the address hidden, the brackets no longer stood behind a letter, and another person's address took their place."""
+    w = _words()
+    w.hide("and ben@corp.test")
+    for text in (f"reports/{MAIL}_[EMAIL-2].txt", f"reports/{MAIL}2[Email-2].txt"):
+        assert w.show(w.hide(text)) == text
 
 
 def test_part_of_another_address_is_not_taken_for_the_known_one():
