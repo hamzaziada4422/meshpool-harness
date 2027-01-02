@@ -193,7 +193,8 @@ jobs:
             echo "the file could not be held open"; exit 1
           }
           let_go() { touch "$T/go"; wait; }
-          mark() { for d in $ALL; do rm -rf "$I/$d.old"; echo mine > "$I/$d/mine.txt"; done; }
+          OLDEXE=/c/Windows/System32/whoami.exe           # stands for the launcher of the version that is there
+          mark() { for d in $ALL; do rm -rf "$I/$d.old"; echo mine > "$I/$d/mine.txt"; done; rm -f "$I/Meshpool.exe.old"; cp $OLDEXE "$I/Meshpool.exe"; }
           leftover() { mkdir -p "$I/$1.old"; echo half > "$I/$1.old/half.txt"; }     # what an update that was cut off left behind
           move() { mv "$1" "$2" || say "could not prepare the case: $1"; }
           cut_off() {     # the power went after app and runtime were replaced: what the installer leaves then
@@ -209,6 +210,8 @@ jobs:
             done
             "$I/runtime/python.exe" > /dev/null || say "$1: the program in runtime does not run"
             [ -e "$I/Meshpool.exe" ] || say "$1: there is no Meshpool.exe"
+            cmp -s $OLDEXE "$I/Meshpool.exe" || say "$1: Meshpool.exe of the version that was there is gone"
+            [ ! -e "$I/Meshpool.exe.old" ] || say "$1: Meshpool.exe.old was left"
             [ ! -e "$I.new" ] || say "$1: the staging folder was left"
           }
           echo "== a file in node is open, and bin has a leftover"
@@ -252,7 +255,7 @@ jobs:
             mark; cut_off
             if [ "$at" = "after everything was replaced" ]; then
               for d in git node harness-docs bin uv; do move "$I/$d" "$I/$d.old"; move "$I.new/$d" "$I/$d"; done
-              move "$I/Meshpool.exe" "$I.new/launcher.old"
+              move "$I/Meshpool.exe" "$I/Meshpool.exe.old"; echo half > "$I/Meshpool.exe"
             else
               move "$I/runtime" "$I.new/runtime"
             fi
@@ -266,14 +269,22 @@ jobs:
             [ $rc = 2 ] || say "exit code $rc, not 2"
             kept "old one in use"
           done
+          echo "== the power went before the new launcher took its place, and the old launcher is in use"
+          mark; cut_off; move "$I/Meshpool.exe" "$I/Meshpool.exe.old"; echo half > "$I.new/Meshpool.exe"
+          hold "$I/Meshpool.exe.old"
+          install v3; rc=$?; let_go
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          [ -e "$I/Meshpool.exe" ] || say "old launcher in use: there is no Meshpool.exe at all"
+          install v3; rc=$?
+          [ $rc = 2 ] || say "exit code $rc, not 2"
+          kept "old launcher in use"
           for at in "the launcher is in use" "the new launcher is not there"; do
             echo "== $at"
-            mark; cp /c/Windows/System32/whoami.exe "$I/Meshpool.exe"; v=v4
+            mark; v=v4
             if [ "$at" = "the launcher is in use" ]; then v=v1; hold "$I/Meshpool.exe"; fi
             install $v; rc=$?; let_go
             [ $rc = 2 ] || say "exit code $rc, not 2"
             kept "launcher"
-            cmp -s /c/Windows/System32/whoami.exe "$I/Meshpool.exe" || say "launcher: the one that was there is gone"
           done
           echo "== an update was cut off after it moved app aside, without a mark, and the next one cannot be unpacked"
           mark; move "$I/app" "$I/app.old"
@@ -293,7 +304,7 @@ jobs:
           echo "== nothing is open any more"
           install; rc=$?
           [ $rc = 0 ] || say "exit code $rc, not 0"
-          cmp -s "$T/payload/Meshpool.exe" "$I/Meshpool.exe" || say "the new Meshpool.exe is not in its place"
+          cmp -s "$T/payload/Meshpool.exe" "$I/Meshpool.exe" && [ ! -e "$I/Meshpool.exe.old" ] || say "the new Meshpool.exe is not in its place alone"
           for f in app/f0299.txt runtime/python.exe git/stand-in.txt node/stand-in.txt harness-docs/stand-in.txt bin/stand-in.txt uv/stand-in.txt; do
             [ -s "$I/$f" ] || say "the new $f is missing"
           done
