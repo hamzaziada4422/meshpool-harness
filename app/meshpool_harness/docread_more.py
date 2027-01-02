@@ -8,10 +8,16 @@ folder is called out before anyone unpacks it.
 from __future__ import annotations
 
 import codecs
+import contextlib
+import io
+import itertools
+import os
 import re
 import time
 import zipfile
+import zlib
 from pathlib import Path
+from xml.etree import ElementTree
 
 from meshpool_harness.said import Said, counted, join, say
 
@@ -91,6 +97,97 @@ def for_model(text: str) -> str:
     return Unread(f"{text}\nNothing in this file was read. {unpack} the user what this says, and do not guess what is in the file.")
 
 
+# A file that stands where another one should be: a download that did not finish, a link, Office's own helper file, a sign-in page.
+_UNFINISHED = {".crdownload", ".part", ".partial", ".download", ".opdownload"}
+_GOOGLE = {".gsheet": ("a Google Sheet", "Excel"), ".gdoc": ("a Google Doc", "Word"), ".gslides": ("a Google Slides file", "PowerPoint")}
+
+
+def _whole(p: Path) -> bool:
+    """A finished file that kept the name of a download: a zip has its list of files at its end, and a PDF its last mark. Others don't say."""
+    try:
+        if (real := content(p)) == ".pdf":
+            with open(p, "rb") as fh:
+                fh.seek(max(0, p.stat().st_size - 2048))
+                return b"%%EOF" in fh.read()
+        if head_of(p, 4) == b"PK\x03\x04" and real:
+            with zipfile.ZipFile(p) as z:
+                return bool(z.namelist())
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return False
+
+
+def _words_of(html: str) -> str:
+    return " ".join(re.sub(r"(?s)<[^>]*>|&nbsp;", " ", html).split())
+
+
+def _is_data(page: str, forms: list) -> bool:
+    """Whether a page holds a table with something in it: two filled rows, or one with a figure beside its name. The table of a form that asks
+    for a password only lays the form out."""
+    password = r"(?i)<input\b[^>]*type=[\"']?password"
+    for f in forms:
+        if re.search(password, f):
+            page = page.replace(f, " ")
+    rows = [[w for c in re.split(r"(?i)<t[dh]\b", r)[1:] if (w := _words_of("<" + c))] for r in re.split(r"(?i)<tr\b", page)[1:] if not re.search(password, r)]
+    return sum(map(bool, rows)) > 1 or any(len(r) > 1 and any(ch.isdigit() for ch in "".join(r)) for r in rows)
+
+
+_INSTEAD = {".html": "a short web page", ".txt": "a short answer from a website"}
+
+
+def web_page(p: Path) -> tuple | None:
+    """(the sentence for the person, what the page says) when a website's short page stands where a PDF or an Office file should be: a sign-in
+    page, a refusal, an expired link, or a memo that is all there. Which of them it is can't be told from its words in every language, so the
+    sentence says only what is true of them all, and what the page says is always passed on. None for a page with a table or some length: that is an export, and it is read as one."""
+    ext = p.suffix.lower()
+    if ext not in _SEALED - _PICTURE - {".rtf", ".msg"} or p.stat().st_size > 1_000_000 or (kind := content(p)) not in (".html", ".txt"):
+        return None
+    from meshpool_harness.docread import decode_text
+    page = decode_text(p.read_bytes()).strip("\ufeff \t\r\n")
+    if kind == ".txt" and not (page[:1] == "{" and page[-1:] == "}" or page[:1] == "<" and page[-1:] == ">" and "workbook" not in page[:2000].lower()):
+        return None
+    page = re.sub(r"(?is)<!--.*?-->|<(script|style)\b.*?</\1\s*>", " ", page)
+    title = re.search(r"(?is)<title[^>]*>(.*?)</title>", page)
+    page = re.sub(r"(?is)<title[^>]*>.*?</title>", " ", page)
+    forms = re.findall(r"(?is)<form\b.*?(?:</form>|$)", page)
+    password = bool(re.search(r"(?i)<input[^>]*type=[\"']?password", page))
+    rest = page
+    for f in forms if password else ():
+        rest = rest.replace(f, " ")                               # its list of languages can be long
+    if len(_words_of(rest)) >= 600 or _is_data(page, forms):
+        return None
+    if ext in (".doc", ".xls") and not password and not (forms and len(_words_of(page)) < 200) and kind == ".html":
+        return None                                               # Word and Excel have saved such files as pages: a short one can be right
+    import html
+    what = _what(_INSTEAD[kind])
+    said = say("read.web_page", f"{p.name} is really {what}, not a {ext} file. All the words in it were read. If you expected more, download it again and "
+               "attach the new copy.", name=p.name, what=what, ext=ext)
+    text = page if kind == ".txt" and page.startswith("{") else html.unescape("\n".join(x for x in (_words_of(title[1]) if title else "", _words_of(page)) if x))
+    return Unread(said), text
+
+
+def stand_in(p: Path) -> Unread | None:
+    """The sentence for such a file: what it is, and how to get the real one. None for any other, by its name and its first bytes."""
+    ext = p.suffix.lower()
+    if ext in _UNFINISHED and not is_part(p) and not _whole(p):
+        return Unread(say("read.unfinished", f"{p.name} is a download that did not finish, so the file is not all there. Download it again, and attach "
+                          "the finished file.", name=p.name))
+    if ext in _GOOGLE and p.stat().st_size < 10_000:
+        what, app = _GOOGLE[ext]
+        return Unread(say("read.google_link", f"{p.name} is only a link to {what}, not the file itself. Open it in your browser, download it as {app} "
+                          "from the File menu, and attach that file.", name=p.name, what=_what(what), app=app))
+    if p.name.startswith("~$") and _same(ext) in _SEALED and p.stat().st_size < 2000:
+        return Unread(say("read.helper", f"{p.name} is a small helper file that Office keeps while a document is open. Attach the document itself: its name "
+                          "is the same without the ~$ at the start.", name=p.name))
+    return None
+
+
+def for_name(said: Unread, old: str, name: str) -> Unread:
+    """A sentence made for a file under another name (under()), said of the name the person knows."""
+    bits = [(t.replace(old, name), k, {a: name if v == old else v for a, v in (vals or {}).items()} if k else vals) for t, k, vals in said.bits]
+    return Unread(str(said).replace(old, name), bits)
+
+
 def cannot(p: Path, why: str = "") -> Unread:
     """The one sentence for a file nothing here reads."""
     ext = p.suffix.lower()
@@ -114,6 +211,51 @@ def cannot(p: Path, why: str = "") -> Unread:
                       "export it as PDF, Excel, CSV or plain text, and attach that file.", name=p.name))
 
 
+def damaged(p: Path) -> Unread:
+    """The one sentence for a file no reader could open. One that starts as its kind should was cut off or harmed; any
+    other may be something else under this name."""
+    head = head_of(p, 1024)
+    if head.startswith((b"PK\x03\x04", b"\xd0\xcf\x11\xe0")) or b"%PDF-" in head:
+        return Unread(say("read.cut", f"Could not read {p.name}: it is damaged or only a part of it is here, most likely because a download or a copy "
+                          "did not finish. Download or copy it again, or ask the sender for a new copy, and attach that.", name=p.name))
+    return Unread(say("read.damaged", f"Could not read {p.name}: it is damaged, or is not what its name says. Get a fresh copy of it, and "
+                      "attach that.", name=p.name))
+
+
+class Plain(ValueError):
+    """A reader's own reason, in words made for people: said as it is."""
+
+
+def not_allowed(p: Path) -> Unread:
+    return Unread(say("read.no_access", f"Could not read {p.name}: meshpool is not allowed to open it, or another program holds it. Close the program "
+                      "that has it open, check that you may open the file yourself, and attach it again.", name=p.name))
+
+
+def no_reader(p: Path) -> Unread:
+    """A part of this install is missing."""
+    ext = p.suffix.lower()
+    return Unread(say("read.no_reader", f"meshpool cannot read {ext} files here, because a part of this install is missing. Install meshpool again, or "
+                      f"save {p.name} as PDF or plain text and attach that.", name=p.name, ext=ext))
+
+
+def with_password(p: Path) -> Unread:
+    if p.suffix.lower() == ".pdf" or is_pdf(head_of(p, 1024)):
+        return Unread(say("read.pdf_locked", f"{p.name} is password-protected, so nothing in it could be read. Open it with its password, save or print it "
+                          "as a new PDF without one, and attach that copy.", name=p.name))
+    return Unread(say("read.file_locked", f"{p.name} is password-protected, so nothing in it could be read. Open it in its app with the password, save "
+                      "a copy without one, and attach that copy.", name=p.name))
+
+
+def no_text(p: Path, pictures: int = 0) -> Unread:
+    """The one sentence for a document that opens and has no words in it."""
+    if pictures:
+        n = counted("read.pictures", pictures, "picture")
+        return Unread(say("read.only_pictures", f"{p.name} has no text in it, only {n}. To have the pictures read, attach them as image files, or attach a "
+                          "copy with the text typed in.", name=p.name, pictures=n))
+    return Unread(say("read.no_text", f"{p.name} opens, but there is no text in it. If it should have some, check that this is the right version, "
+                      "save it again in its app and attach that file.", name=p.name))
+
+
 def _bytes(n: int) -> Said:
     return counted("read.bytes", n, "byte")
 
@@ -135,11 +277,29 @@ MAGIC = (b"PK\x03\x04", b"\x1f\x8b", b"7z\xbc\xaf", b"Rar!", b"BZh", b"\xfd7zXZ"
           b"\xd0\xcf\x11\xe0", b"\x28\xb5\x2f\xfd", b"\x7fELF", b"\x89PNG", b"\xff\xd8\xff", b"GIF8")
 
 
+_OBJECT = re.compile(rb"\d+\s+\d+\s+obj\b")                      # what a PDF is made of, from its first lines on
+
+
+def _only_words(head: bytes, name: str) -> bool:
+    """A text file whose first word looks like a format's mark: "%PDF-1.7 is how such a file starts", "GIF8 Ltd,40"."""
+    if Path(name).suffix.lower() not in TEXT or _OBJECT.search(head):
+        return False
+    try:
+        text = codecs.getincrementaldecoder("utf-8")().decode(head)
+    except UnicodeDecodeError:
+        return False
+    return not any(ord(c) < 32 and c not in "\t\n\f\r" for c in text)
+
+
+def is_pdf(head: bytes, name: str = "") -> bool:
+    return head.startswith(b"%PDF-") and not _only_words(head, name)
+
+
 def is_binary(head: bytes, name: str = "") -> bool:
     """The first bytes of a file are not text in any encoding a person's file comes in."""
     if not head or head.startswith((b"\xff\xfe", b"\xfe\xff", b"\xef\xbb\xbf")):
         return False
-    if head.startswith(MAGIC):
+    if head.startswith(MAGIC) and not _only_words(head, name):
         return True
     from meshpool_harness.docread import decode_text
     odd = sum(c < 32 and c not in (9, 10, 12, 13, 27) for c in head)
@@ -184,7 +344,7 @@ def is_document(p: Path) -> bool:
         return IW.is_iwork(p)
     if ext in SQLITE:
         return is_binary(head_of(p), p.name)
-    if is_part(p):
+    if is_part(p) or p.is_file() and (stand_in(p) is not None or ext in _UNFINISHED):
         return True
     return ext in READS or (ext in SAY and ext != ".psd" and is_binary(head_of(p), p.name))
 
@@ -204,9 +364,11 @@ def _mb(n: int) -> Said:
     return say("read.bytes", f"{n} bytes", n=n)
 
 
-def bomb(p: Path) -> Unread | None:
-    """The sentence for a document whose parts unpack to far more than its size allows, before anything opens it."""
-    if p.suffix.lower() not in ZIPPED or not p.is_file():
+def bomb(p: Path, ext: str = "") -> Unread | None:
+    """The sentence for a document whose parts unpack to far more than its size allows, before anything opens it. ext:
+    what it is, when its name says something else."""
+    ext = ext or p.suffix.lower()
+    if ext not in ZIPPED or not p.is_file():
         return None
     try:
         with zipfile.ZipFile(p) as z:
@@ -215,7 +377,7 @@ def bomb(p: Path) -> Unread | None:
         return None                                              # not a zip: the reader words that
     total = sum(a for a, _ in parts)
     if not ((total > BIG and total > RATIO * max(1, p.stat().st_size)) or any(a > BIG and a > RATIO * max(1, b) for a, b in parts)
-            or (total > WHOLE and p.suffix.lower() not in _IN_ROWS)):
+            or (total > WHOLE and ext not in _IN_ROWS)):
         return None
     size, all_ = _mb(p.stat().st_size), _mb(total)
     return Unread(say("read.bomb", f"{p.name} was not opened, because it is {size} but unpacks to {all_}, far more than a document of this "
@@ -252,8 +414,10 @@ def _entry(name: str, size: int, link: str | None) -> Said:
     return "- " + say("read.entry", f"{n} ({_bytes(size)})", name=n, size=_bytes(size))
 
 
-def _listing(p: Path, rows: list[tuple[str, int, str | None]], total: int, n: int, how: str, notes: list[str]) -> str:
-    """rows: (name, size, link target or None) of the members kept, the unsafe ones always among them."""
+def _listing(p: Path, rows: list[tuple[str, int, str | None]], total: int, n: int, how: str, notes: list[str],
+             inside: dict[str, list[str]] | None = None) -> str:
+    """rows: (name, size, link target or None) of the members kept, the unsafe ones always among them. inside: {a member that
+    is an archive itself: the lines for what is in it}."""
     if not n:
         return f"# {p.name}\n" + say("read.archive_empty", "This archive is empty: there are no files in it.")
     bad = [r for r in rows if _outside(r[0], r[2])]
@@ -272,7 +436,8 @@ def _listing(p: Path, rows: list[tuple[str, int, str | None]], total: int, n: in
     if not bad and not huge:
         out.append(how)
     out += notes
-    out += [_entry(*r) for r in good[:LISTED]]
+    for r in good[:LISTED]:
+        out += [_entry(*r), *(inside or {}).get(r[0], [])]
     if n - len(bad) > LISTED:
         out.append(say("read.more_files", f"... and {n - len(bad) - LISTED:,} more", n=n - len(bad) - LISTED))
     if bad:
@@ -311,7 +476,7 @@ def _last_part(p: Path) -> bool:
 def read_zip(p: Path) -> str:
     if _last_part(p):
         return _part(p)
-    rows, total, count, locked = [], 0, 0, False
+    rows, total, count, locked, inside, room = [], 0, 0, False, {}, [INNER_BYTES, INNER_ZIPS]
     with zipfile.ZipFile(p) as z:
         for i in z.infolist():
             if i.is_dir():
@@ -325,8 +490,49 @@ def read_zip(p: Path) -> str:
             name = _zip_name(i)
             if len(rows) < LISTED or _outside(name, link):
                 rows.append((name, i.file_size, link))
+                if name.lower().endswith(".zip") and link is None:
+                    inside[name] = _inner(z, i, room, 1)
     return _listing(p, rows, total, count, _EXTRACT,
-                    [say("read.locked", "It is protected with a password: ask the user for it, or for the files themselves.")] if locked else [])
+                    [say("read.locked", "It is protected with a password: ask the user for it, or for the files themselves.")] if locked else [],
+                    inside)
+
+
+INNER_BYTES, INNER_ZIPS, INNER_DEEP, INNER_LISTED = 100_000_000, 20, 3, 50
+
+
+def _inner(z: zipfile.ZipFile, i: zipfile.ZipInfo, room: list[int], deep: int) -> list[str]:
+    """What is in a zip that lies in a zip, one line a file. It is unpacked in memory, and only as far as `room` (bytes and
+    archives left for all of them together) allows: one made to fill the disk is named and left shut."""
+    pad = "  " * deep
+    shut = [pad + say("read.inner_shut", "(what is in this one was not looked at: it is too big, damaged or protected with a password)")]
+    if i.flag_bits & 1 or i.file_size > room[0] or room[1] < 1 or deep > INNER_DEEP:
+        return shut
+    try:
+        with z.open(i) as fh:
+            raw = fh.read(room[0] + 1)
+        if len(raw) > room[0]:
+            return shut
+        room[0] -= len(raw)
+        room[1] -= 1
+        out, n, bad = [], 0, 0
+        with zipfile.ZipFile(io.BytesIO(raw)) as y:
+            for k in y.infolist():
+                if k.is_dir():
+                    continue
+                n += 1
+                name = _zip_name(k)
+                bad += _outside(name)
+                if n <= INNER_LISTED:
+                    out.append(pad + _entry(name, k.file_size, None))
+                    if name.lower().endswith(".zip"):
+                        out += _inner(y, k, room, deep + 1)
+        if n > INNER_LISTED:
+            out.append(pad + say("read.more_files", f"... and {n - INNER_LISTED:,} more", n=n - INNER_LISTED))
+        if bad:
+            out.append(pad + say("read.inner_unsafe", f"Warning: {bad} of these would land outside the folder this inner archive is unpacked in.", n=bad))
+        return out
+    except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError, EOFError, zlib.error):
+        return shut
 
 
 def read_tar(p: Path) -> str:
@@ -647,6 +853,444 @@ def read(p: Path, max_chars: int, head: bytes | None = None, pages: str | None =
     except Exception as e:  # noqa: BLE001 - a damaged file of a known kind
         from meshpool_harness.docread import swallowed
         swallowed(e, "docread_more.read")
-        return Unread(say("read.damaged", f"Could not read {p.name}: it is damaged, or is not what its name says. Get a fresh copy of it, and "
-                          "attach that.", name=p.name))
+        return damaged(p)
     return cannot(p)
+
+
+# ---------- what a file really is, whatever its name ends in -----------------------------------------------------------
+_WORD, _DECK, _BOOK = {".docx", ".docm", ".dotx", ".dotm"}, {".pptx", ".pptm", ".ppsx", ".ppsm", ".potx", ".potm"}, {".xlsx", ".xlsm", ".xltx", ".xltm"}
+_PICTURE = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".psd"}
+_ODF = {".odt", ".ods", ".odp"}
+_SEALED = _WORD | _DECK | _BOOK | _PICTURE | _ODF | {".pdf", ".doc", ".xls", ".ppt", ".msg", ".rtf", ".epub", ".pbix", ".pbit"}
+IS = {".pdf": "a PDF", ".docx": "a Word document", ".pptx": "a PowerPoint file", ".xlsx": "an Excel workbook", ".xlsb": "a binary Excel workbook",
+       ".doc": "an old Word document", ".ppt": "an old PowerPoint file", ".xls": "an old Excel workbook", ".msg": "an Outlook message",
+       ".odt": "an OpenDocument text", ".ods": "an OpenDocument spreadsheet", ".odp": "an OpenDocument presentation", ".epub": "an EPUB book",
+       ".pbix": "a Power BI report", ".rtf": "an RTF document", ".html": "a web page", ".mht": "a web page saved as one file", ".txt": "a plain text file", ".zip": "a zip archive",
+       ".png": "a picture", ".mp4": "a sound or video file", ".sqlite": "a SQLite database", ".parquet": "a Parquet table",
+       ".rar": "a RAR archive", ".7z": "a 7-Zip archive", ".gz": "a packed file"}
+_MARKS = ((b"\x89PNG", ".png"), (b"\xff\xd8\xff", ".png"), (b"GIF87a", ".png"), (b"GIF89a", ".png"), (b"II*\0", ".png"), (b"MM\0*", ".png"),
+          (b"8BPS\0", ".png"), (b"SQLite format 3\0", ".sqlite"), (b"PAR1", ".parquet"), (b"7z\xbc\xaf", ".7z"), (b"Rar!\x1a", ".rar"),
+          (b"\x1f\x8b", ".gz"), (b"OggS\0", ".mp4"), (b"ID3", ".mp4"))
+# "<html>,page" is the first line of a table about tags: after the tag of a page comes another tag or its text, not a separator
+_PAGE = re.compile(r"(?s)(?:<\?xml[^>]*>\s*|<!--.*?-->\s*)*(?:<!doctype html|<html(?=[\s>])[^>]*>(?!\t| *[,;|])|<table[\s>].*<tr)", re.I)
+
+
+def _same(ext: str) -> str:
+    """One ending for all the endings of a kind."""
+    return (".docx" if ext in _WORD else ".pptx" if ext in _DECK else ".xlsx" if ext in _BOOK else ".png" if ext in _PICTURE
+            else {".htm": ".html", ".mhtml": ".mht", ".pbit": ".pbix"}.get(ext, ext))
+
+
+def _zip_kind(p: Path) -> str:
+    """What a zip holds: Word, Excel, PowerPoint, OpenDocument, EPUB and Power BI files are all zips. "" when it can't be
+    opened, or is some program's own format."""
+    try:
+        with zipfile.ZipFile(p) as z:
+            names = {i.filename.replace("\\", "/") for i in z.infolist()}
+
+            def start(name: str) -> bytes:
+                with z.open(name) as fh:
+                    return fh.read(100_000)
+            tops = {n.split("/")[0].lower() for n in names if "/" in n} & {"word", "ppt", "xl"}
+            if tops and ("[Content_Types].xml" in names or names & {"word/document.xml", "ppt/presentation.xml", "xl/workbook.xml"}):
+                top = next(iter(tops))
+                if len(tops) > 1:                                # the main part, not a folder a program left behind
+                    m = re.search(rb"""officeDocument["'][^>]*Target=["']/?(word|ppt|xl)/|Target=["']/?(word|ppt|xl)/[^>]*officeDocument["']""",
+                                  start("_rels/.rels")) if "_rels/.rels" in names else None
+                    if not m:
+                        return ""
+                    top = (m.group(1) or m.group(2)).decode()
+                return ".xlsb" if "xl/workbook.bin" in names and top == "xl" else {"word": ".docx", "ppt": ".pptx", "xl": ".xlsx"}[top]
+            if "mimetype" in names:
+                mime = start("mimetype").strip()
+                return next((e for k, e in ((b"opendocument.text", ".odt"), (b"opendocument.spreadsheet", ".ods"), (b"opendocument.presentation", ".odp"),
+                                            (b"epub", ".epub")) if k in mime), "")
+            if names & {"DataModel", "DataModelSchema", "Report/Layout"}:
+                return ".pbix"
+            own = "[Content_Types].xml" in names or any(n.endswith((".iwa", "Index.zip", "index.apxl")) for n in names)
+            return "" if own or not names else ".zip"
+    except (OSError, ValueError, RuntimeError, NotImplementedError, KeyError, zipfile.BadZipFile):
+        return ""
+
+
+def _ole_kind(p: Path) -> str:
+    """What an old binary Office container holds; ".locked" for a new Office file with a password."""
+    try:
+        import olefile
+        with olefile.OleFileIO(str(p)) as ole:
+            for name, e in (("EncryptedPackage", ".locked"), ("WordDocument", ".doc"), ("Workbook", ".xls"), ("Book", ".xls"),
+                            ("PowerPoint Document", ".ppt"), ("__properties_version1.0", ".msg")):
+                if ole.exists(name):
+                    return e
+    except Exception:  # noqa: BLE001 - no olefile, or a damaged container: nobody can say
+        return ""
+    return ""
+
+
+def content(p: Path, head: bytes | None = None) -> str:
+    """The ending that fits what is in a file, from its first bytes (and a zip's list of names); "" when they don't say."""
+    head = head_of(p) if head is None else head
+    if head.startswith(b"%PDF-"):
+        return ".pdf" if _OBJECT.search(head) else ""
+    if head.startswith(b"PK\x03\x04"):
+        return _zip_kind(p)
+    if head.startswith(b"\xd0\xcf\x11\xe0"):
+        return _ole_kind(p)
+    if head[:4] == b"RIFF":
+        return {b"WEBP": ".png", b"WAVE": ".mp4", b"AVI ": ".mp4"}.get(head[8:12], "")
+    if head[4:8] == b"ftyp":
+        return ".png" if head[8:12] in (b"heic", b"heix", b"hevc", b"mif1", b"msf1", b"avif") else ".mp4"
+    mark = next((e for m, e in _MARKS if head.startswith(m)), "")
+    if mark and (b"\0" in head or mark in (".7z", ".gz")):
+        return mark
+    if head.lstrip().startswith(b"{\\rtf"):
+        return ".rtf"
+    if not head.strip() or is_binary(head):
+        return ""
+    from meshpool_harness.docread import decode_text
+    text = decode_text(head, cut=True).lstrip("\ufeff \t\r\n")
+    if re.search(r'progid="Word\.Document"|<w:wordDocument', text[:2000]):
+        return ""                                                # Word 2003 XML: its tags are no text for anyone
+    if re.match(r"(?:[\w-]+:.*\r?\n(?:[ \t].*\r?\n)*)*MIME-Version:", text) and re.search(r"(?i)multipart/related", text[:2000]) \
+            and not re.search(r"(?m)^From: .*@", text[:2000]):
+        return ".mht"                                            # what a wiki's "Export to Word" and a saved web page are
+    return ".html" if _PAGE.match(text) else ".txt" if text else ""
+
+
+def misnamed(p: Path, head: bytes | None = None) -> str:
+    """The ending a file should have, when its name says one kind and its content is clearly another; else "". A right file
+    of any kind gives "": .docm is Word, .xps and .sketch are zips, and a text file may talk about "%PDF-1.7".
+    head: the file's start, when the caller has read it already."""
+    ext = p.suffix.lower()
+    if not p.is_file() or is_part(p) or ext in SQLITE | TAR | PACKED | _PROGRAM:
+        return ""
+    from meshpool_harness.transcribe import MEDIA_EXT
+    if ext in MEDIA_EXT:
+        return ""
+    real, name = content(p, head), _same(ext)
+    if not real or real == name:
+        return ""
+    text = real in (".txt", ".html", ".rtf", ".mht")
+    if ext in _SEALED:
+        if ext == ".pdf" and b"%PDF-" in head_of(p):             # a line or a mail header before its start
+            return ""
+        if (name == ".xlsx" or ext == ".xls") and (real in (".txt", ".html") or (ext, real) == (".xls", ".xlsx")):
+            return ""                                            # odd_sheets reads these and says so
+        if (ext in _WORD | _DECK and real in (".doc", ".ppt")) or (ext in _WORD | _DECK | _BOOK and real == ".locked"):
+            return ""                                            # docread._protected has the sentence
+        return "" if real == ".zip" and ext in _ODF | {".epub", ".pbix", ".pbit"} else real
+    if ext in TEXT | {".eml", ".ipynb"}:
+        return real if not text or (ext in (".csv", ".tsv") and real == ".html") else ""
+    if ext == ".zip":
+        return real
+    if ext in IWORK or ext in SAY:
+        return real if not text and not (real == ".zip" and ext not in ARCHIVE) and (ext, real) != (".ai", ".pdf") else ""
+    if ext in _UNFINISHED:
+        return real
+    return real if real in _SEALED and real not in (".pdf", ".rtf") or real in (".locked", ".xlsb") else ""     # no ending, or one nobody knows
+
+
+@contextlib.contextmanager
+def under(p: Path, ext: str):
+    """The same file under the ending that fits it, for the readers and libraries that go by the name."""
+    import shutil
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="meshpool-read-", ignore_cleanup_errors=True) as tmp:
+        q = Path(tmp) / ((p.stem[:120] or "file") + ext)
+        for put in (os.symlink, os.link, shutil.copyfile):       # Windows allows the first to few
+            try:
+                put(p.resolve(), q)
+                break
+            except (OSError, NotImplementedError):
+                continue
+        yield q
+
+
+_ODD_KEY = {"html": "read.is.odd_html", "text": "read.is.odd_text", "xml": "read.is.odd_xml", "zip": "read.is.odd_zip"}
+
+
+def _by_commas(p: Path) -> bool:
+    from meshpool_harness import csv_shape
+    from meshpool_harness.docread import decode_text
+    head = head_of(p, 65536)
+    return csv_shape.separator(decode_text(head, cut=len(head) == 65536))[0] in ",;"
+
+
+def _name_of(real: str) -> Said:
+    return _what(IS[real])
+
+
+# ---------- what a person should hear about a file they attach ---------------------------------------------------------
+def for_person(path, sees: bool = True) -> list[str]:
+    """The sentences for the person about a file: locked, damaged, empty, another kind than its name says, longer than is
+    read at once, or a scan the model can't look at (sees=False). [] for a good file. It never reads the whole file and
+    never raises: under a second for 150 MB."""
+    p = Path(path)
+    try:
+        return _for_person(p, sees)
+    except Exception as e:  # noqa: BLE001 - a remark must never stop a message
+        from meshpool_harness.docread import swallowed
+        swallowed(e, "docread_more.for_person")
+        return []
+
+
+def _for_person(p: Path, sees: bool) -> list[str]:
+    from meshpool_harness import docread, odd_sheets
+    if not p.is_file():
+        return []
+    if (instead := stand_in(p)) is not None:
+        return [instead]
+    if not p.stat().st_size:
+        return [nothing(p)]
+    if (page := web_page(p)) is not None:
+        return [page[0]]
+    real, ext = misnamed(p), p.suffix.lower()
+    if real == ".locked":
+        return [with_password(p)]
+    kind = real or (".pdf" if ext not in _SEALED | READS and is_pdf(head_of(p, 1024), p.name) else ext)
+    as_kind = p if not real else p.with_name((p.stem or "file") + real)
+    if kind in SAY and kind not in _PICTURE and (real or is_document(p)):
+        return [for_name(cannot(as_kind), as_kind.name, p.name)]
+    if kind in (".doc", ".ppt"):
+        if (why := old_trouble(p, kind)) is not None:
+            return [why]
+    wrong = (None if real else docread._protected(p)) or bomb(p, kind) or _trouble(p, kind)
+    if wrong:
+        return [wrong]
+    out = []
+    odd = odd_sheets.kind(p) if not real else ""
+    if real or odd:
+        end = real or {"html": ".html", "zip": ".xlsx", "text": ".csv", "xml": ".xml"}[odd]
+        what = _name_of(real) if real else say(_ODD_KEY[odd], odd_sheets.WORDS[odd])
+        if ext:
+            if odd == "text" and not _by_commas(p):              # a .csv is cut at its commas: tabbed text named so falls apart in its figures
+                out.append(say("read.really_as_is", f"{p.name} is really {what}, although its name ends in {ext}. meshpool reads it as what it is.",
+                               name=p.name, what=what, ext=ext))
+            else:
+                out.append(say("read.really", f"{p.name} is really {what}, although its name ends in {ext}. meshpool reads it as what it is; to open it "
+                               f"in other apps, rename it to end in {end}.", name=p.name, what=what, ext=ext, end=end))
+    return out + (_pdf_notes(p, sees) if _same(kind) == ".pdf" else [])
+
+
+def old_trouble(p: Path, ext: str) -> Unread | None:
+    """Why an old Word or PowerPoint file (.doc, .ppt) can't be read here; None when LibreOffice can be asked."""
+    from meshpool_harness import docread, office_runtime
+    head = head_of(p)
+    if not head.startswith(b"\xd0\xcf\x11\xe0"):                 # Word 2003 wrote .doc as XML too, which LibreOffice opens
+        if b"<w:wordDocument" in head or b'progid="Word.Document"' in head:
+            return None if office_runtime.find_soffice() else docread.old_office(p, ext)
+        return damaged(p)
+    if (real := _ole_kind(p)) != ext:
+        return with_password(p) if real == ".locked" else damaged(p)
+    try:
+        import olefile
+        with olefile.OleFileIO(str(p)) as ole:
+            start = ole.openstream("WordDocument" if ext == ".doc" else "PowerPoint Document").read(12)
+            if len(start) < 12 or not any(start):
+                return damaged(p)                                # only the shell of such a file
+            if ext == ".doc":                                    # the first block of a Word file has a flag for a password
+                locked = bool(start[11] & 1)
+            else:
+                locked = ole.exists("EncryptedSummary") or ole.exists("Current User") and ole.openstream("Current User").read(16)[12:16] == b"\xdf\xc4\xd1\xf3"
+    except Exception:  # noqa: BLE001 - no olefile, or a damaged part: LibreOffice says whether it opens
+        locked = False
+    return with_password(p) if locked else None if office_runtime.find_soffice() else docread.old_office(p, ext)
+
+
+# the parts of a workbook without which it isn't read; a damaged picture or chart leaves its cells as they are
+_NEEDED = re.compile(r"\[Content_Types\]|content\.xml|docProps/c|xl/(?:_rels/|workbook|styles|sharedStrings|theme/|worksheets/|externalLinks/)")
+
+
+def _trouble(p: Path, ext: str) -> Unread | None:
+    """The sentence for a document that can't be opened or has nothing in it, from its outline alone."""
+    if ext == ".pdf":
+        return _pdf_trouble(p)
+    if ext == ".xls" and head_of(p, 4) == b"\xd0\xcf\x11\xe0":
+        return with_password(p) if xls_locked(p) else None
+    if ext not in _WORD | _DECK | _BOOK | _ODF | {".epub", ".zip"}:
+        return None
+    if not head_of(p, 4).startswith(b"PK"):
+        from meshpool_harness import odd_sheets
+        return None if odd_sheets.kind(p) else damaged(p)
+    try:
+        with zipfile.ZipFile(p) as z:
+            parts = {i.filename: i.file_size for i in z.infolist()}
+            if ext in _ODF and odf_locked(z):
+                return with_password(p)
+            main = {".docx": "word/", ".pptx": "ppt/", ".xlsx": "xl/", ".odt": "content.xml", ".ods": "content.xml", ".odp": "content.xml"}.get(_same(ext))
+            if main and not any(n.startswith(main) for n in parts):
+                return damaged(p)
+            if _same(ext) in (".docx", ".pptx", ".xlsx", ".ods") and sum(parts.values()) < 30_000_000:
+                for n in parts:                                  # bytes changed on the way: reading the part fails
+                    if _same(ext) in (".docx", ".pptx") or _NEEDED.match(n):
+                        z.read(n)
+            return no_text(p) if _same(ext) in (".docx", ".pptx", ".xlsx") and _no_words(z, parts) else None
+    except (zipfile.BadZipFile, zlib.error, ElementTree.ParseError):
+        return _part(p) if ext == ".zip" and _last_part(p) else damaged(p)
+
+
+def _no_words(z: zipfile.ZipFile, parts: dict) -> bool:
+    """An Office file with no word, number, picture, chart or drawing in it. Only small parts are looked into: a big one
+    has something in it."""
+    if any(re.search(r"/(?:media|charts|diagrams|embeddings|drawings)/", n) for n in parts):
+        return False
+    text = [n for n in parts if re.fullmatch(r"word/(?:document\d*|header\d*|footer\d*|footnotes|endnotes|comments)\.xml|ppt/slides/slide\d+\.xml|"
+                                             r"ppt/notesSlides/notesSlide\d+\.xml|xl/worksheets/sheet\d+\.xml", n)]
+    if not any(n.startswith("ppt/slides/slide") for n in text) and "ppt/presentation.xml" in parts:
+        return True                                              # a deck without slides
+    if not text or sum(parts[n] for n in text) > 3_000_000:
+        return False
+    for n in text:
+        raw = z.read(n)
+        if re.search(rb"<(?:\w+:)?(?:t|v|f|delText)(?:\s[^>]*)?>[^<]*[^<\s]", raw) or b"<w:drawing" in raw or b"<p:pic" in raw or b"altChunk" in raw:
+            return False
+        ElementTree.fromstring(raw)                              # no words because its XML is cut off: damaged, not empty
+    return True
+
+
+def odf_locked(z: zipfile.ZipFile) -> bool:
+    try:
+        return b"encryption-data" in z.read("META-INF/manifest.xml")
+    except (KeyError, zipfile.BadZipFile, zlib.error):
+        return False
+
+
+def odf_sealed(p: Path) -> bool:
+    """An OpenDocument file with a password: its parts are encrypted, and were read as pages of noise."""
+    if p.suffix.lower() not in _ODF:
+        return False
+    try:
+        with zipfile.ZipFile(p) as z:
+            return odf_locked(z)
+    except (OSError, zipfile.BadZipFile):
+        return False
+
+
+def xls_locked(p: Path) -> bool:
+    """An old workbook that asks for a password: its first records hold a FilePass one."""
+    try:
+        import olefile
+        with olefile.OleFileIO(str(p)) as ole:
+            raw = ole.openstream("Workbook" if ole.exists("Workbook") else "Book").read(4096)
+    except Exception:  # noqa: BLE001 - not such a workbook, or a damaged one: its reader says so
+        return False
+    at = 0
+    while at + 4 <= len(raw):
+        kind, size = int.from_bytes(raw[at:at + 2], "little"), int.from_bytes(raw[at + 2:at + 4], "little")
+        if kind in (0x2F, 0x85, 0x0A):                           # the password, or the first sheet and the end: too late for one
+            return kind == 0x2F
+        at += 4 + size
+    return False
+
+
+def cut_short(p: Path) -> bool:
+    """A PDF made for the web gives its own length in its first lines: a shorter file without its end is only its start,
+    although it may open with all its pages counted."""
+    m = re.search(rb"/Linearized\b[^>]*?/L\s+(\d+)", head_of(p, 1024))
+    if not m or p.stat().st_size >= int(m.group(1)):
+        return False
+    return not _tail(p, b"startxref")
+
+
+def _tail(p: Path, mark: bytes) -> bool:
+    with open(p, "rb") as fh:
+        fh.seek(max(0, p.stat().st_size - 2048))
+        return mark in fh.read()
+
+
+def _pdf_trouble(p: Path) -> Unread | None:
+    from meshpool_harness import pdfium_lock as PL
+    if cut_short(p) or (p.stat().st_size > 20_000_000 and not (_OBJECT.search(head_of(p)) or _tail(p, b"startxref"))):
+        return damaged(p)                                        # nothing of a PDF at either end: PDFium would search all of it
+    try:
+        with PL.document(p) as doc:
+            if len(doc):
+                return None
+    except Exception as e:  # noqa: BLE001 - PDFium's reasons are words: "Incorrect password error", "Unsupported security scheme"
+        if re.search("password|security", str(e), re.I):
+            return with_password(p)
+    try:                                                         # PDFium gives up on some files the reader here can read
+        if p.stat().st_size < 50_000_000:
+            with PL.reader(p) as r:
+                return None if len(r.pages) else damaged(p)
+    except Exception:  # noqa: BLE001 - nobody here can open it
+        return damaged(p)
+    return damaged(p)
+
+
+def scan_words(p: Path, whole: bool) -> Said:
+    """What to do about scanned pages when the model can't look at pictures."""
+    from meshpool_harness import ocr
+    pages = say("read.scan_all", "scanned pages") if whole else say("read.scan_some", "some scanned pages")
+    if ocr.installed():
+        return say("read.scan_unsure", f"{p.name} has {pages}, and this model can't look at pictures, so words and numbers on them may be read wrong. "
+                   "Check the figures you use against the pages, or choose a model that can look at pictures.", name=p.name, pages=pages)
+    return say("read.scan_blind", f"{p.name} has {pages}, and nothing here can read them: this model can't look at pictures. Choose a model that can, "
+               "or attach a copy of the file with real text in it.", name=p.name, pages=pages)
+
+
+def _bare(page) -> str:
+    """"" for a page with words on it; else "blank", "form", "picture" (one picture over most of it, as a scanner
+    makes) or "drawn". "few": a few words on such a picture, a stamp on a scan or the title of a slide."""
+    import pypdfium2.raw as raw
+    from meshpool_harness import pdfium_lock as PL
+    tp = page.get_textpage()
+    try:
+        if tp.count_chars() > 200:
+            return ""
+        some = len((tp.get_text_range() or "").strip()) >= 5
+    finally:
+        tp.close()
+    w, h = page.get_size()
+    if page.get_rotation() in (90, 270):
+        w, h = h, w
+    seen = "form" if raw.FPDFPage_GetAnnotCount(page) else "blank"         # its words are in the fields to fill in
+    for o in itertools.islice(page.get_objects(max_depth=2), 500):
+        seen = "drawn"
+        if o.type == raw.FPDF_PAGEOBJ_IMAGE:
+            a, b, c, d = PL.obj_bounds(o)
+            if (c - a) * (d - b) >= 0.6 * w * h:
+                return "few" if some else "picture"
+    return "" if some else seen
+
+
+def pdf_pages(p: Path) -> tuple[int, list[str], bool]:
+    """(how many pages, what _bare says of up to 12 of them, or of more when those are empty, whether the first is upright)."""
+    from meshpool_harness import pdfium_lock as PL
+    with PL.document(p) as doc:
+        n, out, upright = len(doc), [], True
+        some = sorted({round(i * (n - 1) / max(1, min(n, 12) - 1)) for i in range(min(n, 12))})
+        for at, i in enumerate([*some, *(i for i in range(min(n, 1000)) if i not in some)]):
+            if at >= len(some) and set(out) != {"blank"}:
+                break
+            page = doc[i]
+            try:
+                w, h = page.get_size()
+                upright = h >= w if i == 0 else upright
+                out.append(_bare(page))
+            finally:
+                page.close()
+    if "few" in out:                                              # told apart as they are for reading: by the words and where they stand
+        from meshpool_harness import pdfpages
+        scans = {i.index for i in pdfpages.classify(p, some) if i.kind == "scan"}
+        out = [("picture" if some[k] in scans else "") if x == "few" else x for k, x in enumerate(out)]
+    return n, out, upright
+
+
+def _pdf_notes(p: Path, sees: bool) -> list[str]:
+    from meshpool_harness import docread
+    try:
+        n, bare, upright = pdf_pages(p)
+    except Exception:  # noqa: BLE001 - only the older reader opens it: it is read, with nothing to add
+        return []
+    if all(x == "blank" for x in bare):
+        return [no_text(p)]
+    out, whole = [], all(bare) and "form" not in bare
+    if n > docread.PDF_PAGES:
+        first = docread.PDF_PAGES
+        out.append(say("read.long", f"{p.name} has {n} pages, and meshpool starts with the first {first}. To use a later part, name its pages or what to "
+                       "look for in it.", name=p.name, n=n, first=first))
+    # a photo page or a cover in a deck is no scan: a few such pages count only between upright pages of text
+    if not sees and (whole or (upright and bare.count("picture") * 4 >= len(bare))):
+        out.append(scan_words(p, whole))
+    return out

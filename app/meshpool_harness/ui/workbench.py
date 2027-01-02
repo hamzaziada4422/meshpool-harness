@@ -3,6 +3,7 @@ browser, Git, a terminal, and usage totals. server.py exposes them as /api/... r
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import logging
 import os
@@ -454,11 +455,25 @@ def attach(root: str, name: str, data: bytes) -> dict:
     return attach_to(check_root(root), name, data)
 
 
-def find_same(r: Path, name: str, data: bytes, limit: int = 20000) -> str | None:
+def _same_bytes(p: Path, data: bytes | Path) -> bool:
+    """data: the bytes, or the file that holds them. Two files are compared a piece at a time."""
+    if not isinstance(data, Path):
+        return p.read_bytes() == data
+    with open(p, "rb") as a, open(data, "rb") as b:
+        while True:
+            x = a.read(1 << 20)
+            if x != b.read(1 << 20):
+                return False
+            if not x:
+                return True
+
+
+def find_same(r: Path, name: str, data: bytes | Path, limit: int = 20000) -> str | None:
     """A file inside the folder with this name and exactly these bytes (its path relative to the folder), else None.
     A file dropped into a chat that already lives in the chat's folder is used where it is: a second copy at the
-    folder's top level was made before, without a word. Only same-named files of the same size are read."""
-    seen = 0
+    folder's top level was made before, without a word. Only same-named files of the same size are read. data: the
+    bytes, or the file that holds them."""
+    seen, size = 0, data.stat().st_size if isinstance(data, Path) else len(data)
     for dirpath, dirs, files in os.walk(r):
         dirs[:] = [d for d in dirs if d not in HIDE and not d.startswith(".")]
         seen += len(files) + len(dirs)
@@ -467,54 +482,110 @@ def find_same(r: Path, name: str, data: bytes, limit: int = 20000) -> str | None
         if name in files:
             p = Path(dirpath) / name
             try:
-                if not p.is_symlink() and p.is_file() and p.stat().st_size == len(data) and p.read_bytes() == data:
+                if not p.is_symlink() and p.is_file() and p.stat().st_size == size and _same_bytes(p, data):
                     return p.relative_to(r).as_posix()
             except OSError:
                 continue
     return None
 
 
-def attach_to(r: Path, name: str, data: bytes, reuse: bool = False) -> dict:
-    """The saving itself, for a folder that is already known to be the chat's own (no check_root). reuse: a file with
-    the same name and contents already in the folder is used where it is ({"path", "reused": True})."""
-    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", Path(name or "file").name).strip().rstrip(". ") or "file"
-    if name.strip(".") == "":
-        name = "file"
+ATTACH_MAX = 150 * 1024 * 1024
+
+
+def attach_name(name: str) -> str:
+    """The name an attached file is kept under: the person's own (Arabic, emoji), without what a file system refuses."""
     from meshpool_harness.fsio import cut_name
     from meshpool_harness.winpath import usable_name
-    name = cut_name(usable_name(name))
-    if len(data) > 150 * 1024 * 1024:
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", Path(name or "file").name).strip().rstrip(". ") or "file"
+    return cut_name(usable_name("file" if name.strip(".") == "" else name))
+
+
+def save_failed(name: str, e: OSError) -> ValueError:
+    """The sentence for a file that could not be written: a full disk says what to do."""
+    if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):
+        return ValueError(say("attach.no_room", f"Couldn't save {name}: No space left on the disk. Free some space, then try again.", name=name))
+    return ValueError(say("read.attach_failed", f"Couldn't save {name}: {e.strerror or e}", name=name, why=e.strerror or e))
+
+
+def _put_new(src: bytes | Path, p: Path) -> None:
+    """The bytes, or that file, at p, which must not exist. A file already on this disk gets a second name there: no
+    second copy of 100 MB, and nothing is read into memory."""
+    if isinstance(src, Path):
+        try:
+            return os.link(src, p)                # fails where p is there, like "x" below
+        except FileExistsError:
+            raise
+        except OSError:                           # a disk without links (exFAT): copied
+            pass
+    made = False
+    try:
+        with open(p, "xb") as f:                  # x: never through a link or over a file made meanwhile
+            made = True
+            if isinstance(src, Path):
+                with open(src, "rb") as g:
+                    shutil.copyfileobj(g, f, 1 << 20)
+            else:
+                f.write(src)
+    except BaseException:
+        if made:                                  # half a file on a full disk: no use, and it holds the last space
+            with contextlib.suppress(OSError):
+                p.unlink()
+        raise
+
+
+def attach_to(r: Path, name: str, data: bytes | Path, reuse: bool = False) -> dict:
+    """The saving itself, for a folder that is already known to be the chat's own (no check_root). data: the bytes, or
+    the file that holds them (it stays where it is). reuse: a file with the same name and contents already in the folder
+    is used where it is ({"path", "reused": True})."""
+    name = attach_name(name)
+    if (data.stat().st_size if isinstance(data, Path) else len(data)) > ATTACH_MAX:
         raise ValueError(say("read.attach_size", "Attachments can be up to 150 MB. Put bigger files in the project folder instead."))
     if reuse:
         same = find_same(r, name, data)
         if same:
             return {"path": same, "reused": True}
-    sub = ""                                     # at the folder's root, so an edit in place lands where the file is
-    base, made = r / sub if sub else r, None
     try:
-        base.mkdir(exist_ok=True)
-        p = base / name
+        r.mkdir(exist_ok=True)
+        p = r / name                                 # at the folder's root, so an edit in place lands where the file is
         stem, suf, i = p.stem, p.suffix, 2
         while p.exists() or p.is_symlink():      # exists() follows a dangling link: it wrote outside the project
-            p = base / f"{stem} ({i}){suf}"
+            p = r / f"{stem} ({i}){suf}"
             i += 1
-        with open(p, "xb") as f:                 # x: never through a link or over a file made meanwhile
-            made = p
-            f.write(data)
+        _put_new(data, p)
     except PermissionError:
         raise ValueError(say("read.attach_folder", f"meshpool can't save files in {r}: it is read-only. Choose another folder or change its "
                              "permissions.", path=r))
     except OSError as e:
-        if made:                                 # half a file on a full disk: no use, and it holds the last space
-            with contextlib.suppress(OSError):
-                made.unlink()
-        raise ValueError(say("read.attach_failed", f"Couldn't save {name}: {e.strerror or e}", name=name, why=e.strerror or e))
+        raise save_failed(name, e)
     try:
         from meshpool_harness.checkpoints import note_foreign_write
         note_foreign_write(str(r), str(p), "attach")
     except Exception as _e:
         swallowed(_e, "ui.workbench.attach_to")
-    return {"path": (sub + "/" if sub else "") + p.name}
+    return {"path": p.name}
+
+
+# ---------- files the page sent ahead of the message (/api/upload) ----------
+def uploaded(ref: str, name: str = "") -> Path:
+    """The file behind a reference the page got from /api/upload. A reference counts only when its real path, links
+    followed, is a file in a folder of its own in meshpool's uploads: never a path elsewhere, nor another chat's file."""
+    try:
+        base = (C.runs_dir() / "_uploads").resolve(strict=True)
+        real = Path(str(ref or "")).resolve(strict=True)
+        if real.parent.parent == base and not real.parent.name.startswith("chat-") and real.is_file():
+            return real
+    except (OSError, ValueError, RuntimeError):       # not there (any more), or no path at all
+        pass
+    name = Path(str(name or "")).name or "that file"
+    raise ValueError(say("attach.lost", f"meshpool no longer has {name}. Remove it, then attach it again.", name=name))
+
+
+def forget_upload(ref) -> None:
+    """The file was taken over, or is not wanted any more: its folder in the uploads goes. Any other path is left alone."""
+    try:
+        shutil.rmtree(uploaded(str(ref)).parent, ignore_errors=True)
+    except ValueError:
+        pass
 
 
 def git_exe() -> str | None:

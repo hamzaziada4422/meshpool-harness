@@ -21,6 +21,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from meshpool_harness.ui import message_files as MF
+
 GREETING = re.compile(r"^(?:hi|hello|hey|hiya|howdy|hallo|hej|hola|greetings|good\s+(?:morning|afternoon|evening|day))(?![\w-])"
                       r"(?:\s+(?:there|all|team|everyone|again)|\s+(?-i:[A-Z])[\w-]*(?=\s*[,!.]))?\s*[,.!?:;-]*\s*", re.I)
 
@@ -74,7 +76,7 @@ def ask_lines(text: str) -> list[str]:
     own = str(text or "")[:20000].split("\n\n\u200b")[0].replace("\u200b", "")      # never the notes meshpool adds
     for ln in own.splitlines()[:40]:
         ln = ln.strip()[:2000]
-        if not ln or held and ln.startswith("Attached files (in "):
+        if not ln or held and MF.is_note(ln):
             continue
         short = short_links(ln).strip()
         if _LINK.search(ln) and only_links(ln):
@@ -130,7 +132,7 @@ def request_text(text: str, attached: bool | None = None) -> str:
     subject often comes after it ("Make a deck, a memo and an Excel tracker for the Lisbon launch"). attached: the
     message came with files (None: read it from the text)."""
     lines = ask_lines(panel_ask(text)[1])
-    own = [ln for ln in lines if not ln.startswith("Attached files (in ")]
+    own = [ln for ln in lines if not MF.is_note(ln)]
     if attached if attached is not None else len(own) < len(lines):
         own = [s for ln in own for s in re.split(r"(?<=[.!?؟…])\s+", ln) if not _HANDS_OVER.fullmatch(s)]
     return "\n".join(own)
@@ -252,7 +254,7 @@ def says_more(name: str, ask: str, shown: str | None = None) -> bool:
 # ------------------------------------------------------------------------------------ which message, and which files
 def _only_opens(text: str) -> bool:
     """The message says hello, says who is writing or asks for help, and says nothing about the work."""
-    if "Attached files (in " in text:
+    if MF.has_note(text):
         return False
     said = request_text(text)
     g = GREETING.match(said)

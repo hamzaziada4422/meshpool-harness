@@ -54,7 +54,7 @@
     if (!pjOf(pid)) { await loadPj(); if (!pjOf(pid)) return toast("That project is gone."); }
     clearColHandlers(); window.navPush?.("project:" + pid); leaveChat(S.cur); S.cur = null; setWorking(null);
     S.view = "project"; S.pjId = pid; S.draft.pid = pid; S.draft.project = "";
-    S.attachments = []; renderAttach();
+    attachLeft("left_page"); S.attachments = []; renderAttach();
     $("#app").classList.remove("sideopen"); panelAway();
     renderTop(); renderBar(); renderSide(); renderPanel();
     $("#col").classList.remove("loading");
@@ -153,13 +153,17 @@
     };
     // knowledge files: pick or drop
     const upload = async files => {
-      let ok = 0;
-      for (const f of files) {
-        if (f.size > 25 * 1024 * 1024) { toast(T("read.project_over", {name: ltr(f.name), n: 25}), 5000); continue; }
-        const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.readAsDataURL(f); });
-        try { await post(`/api/pj/${pid}`, {action: "knowledge_add", name: f.name, data}); ok++; } catch (e) { toast(e.message, 5000); }
+      let ok = 0, shown = 0, over = false;
+      const all = Promise.all(files.map(async f => {
+        if (f.size > 25 * 1024 * 1024) return toast(T("read.project_over", {name: ltr(f.name), n: 25}), 5000);
+        try { await post(`/api/pj/${pid}`, {action: "knowledge_add", name: f.name, upload: await upSend(f)}); ok++; }
+        catch (e) { if (e.why) await upSay(e.why, f.name, e.text); else toast(e.message, 5000); }
+      })).then(() => { over = true; });
+      while (!over) {                       // one that never ends does not keep the others off the page
+        await Promise.race([all, new Promise(r => setTimeout(r, 1500))]);
+        if (ok > shown) { shown = ok; if (S.view === "project" && S.pjId === pid) await refresh(); }
       }
-      if (ok) { await refresh(); toast(ok === 1 ? "File added" : `${ok} files added`); }
+      if (ok) toast(ok === 1 ? "File added" : `${ok} files added`);
     };
     $("#pjAddFiles").onclick = () => $("#pjFileIn").click();
     $("#pjFileIn").onchange = () => { upload([...$("#pjFileIn").files]); $("#pjFileIn").value = ""; };

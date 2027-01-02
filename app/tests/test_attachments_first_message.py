@@ -19,6 +19,7 @@ import pytest
 
 from meshpool_harness.ui import agent_api as A
 from meshpool_harness.ui import workbench as W
+from tests import bring_files as BF
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -82,6 +83,69 @@ def test_attach_other_oserror_is_friendly(tmp_path, monkeypatch):
     with pytest.raises(ValueError) as e:
         W.attach_to(tmp_path, "b.txt", b"x")
     assert str(e.value).startswith("Couldn't save b.txt: No space")
+
+
+# ---------------------------------------------------------------- what of the files goes with the message
+def _sent(tmp_path, monkeypatch, names, words="Look at these"):
+    """The note for a message with these files, kept with the chat: made by name, see tests/bring_files.py."""
+    from meshpool_harness import docfigures as DF
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MH_DOC_CACHE", "0")
+    monkeypatch.delenv("MH_RUNS_DIR", raising=False)
+    src, wd = tmp_path / "from", tmp_path / "Deal"
+    src.mkdir()
+    wd.mkdir()
+    for n in names:
+        make = {"scan": BF.scan, "locked": BF.locked, "empty": BF.empty_word, "book": BF.plain_book, "half": BF.searchable_scan}.get(n.split(" ")[0].split(".")[0])
+        make(src / n) if make else BF.contract(src / n, 1)
+    s, _, _ = _bare_session(str(wd), monkeypatch)
+    text = s._save_files(words, [{"name": n, "data": base64.b64encode((src / n).read_bytes()).decode()} for n in names])
+    return DF.for_attachments(wd, text, False)[0], text
+
+
+TEXT = "The text of the attached file {}:"
+
+
+def test_of_twelve_files_the_ones_that_were_read_and_the_rest_are_named(tmp_path, monkeypatch):
+    names = [f"lease {i}.pdf" for i in range(1, 11)] + ["book.xlsx", "report v1.2, final.pdf"]
+    note, _ = _sent(tmp_path, monkeypatch, names, "What does lease 7 say?")
+    last = note[note.index("[meshpool] Read at once"):].split("\n")[0]
+    assert TEXT.format("lease 7.pdf") in note and note.count("The text of the attached file") == 2      # the one that is asked about
+    assert last.startswith("[meshpool] Read at once, with the text above: lease 7.pdf; lease 1.pdf. Not read yet: lease 2.pdf;")
+    assert all(n in last for n in names) and "read_document" in last
+
+
+@pytest.mark.parametrize("names", [["lease.pdf"], ["lease.pdf", "report v1.2, final.pdf"]])
+def test_when_all_was_read_nothing_is_said_about_the_rest(tmp_path, monkeypatch, names):
+    note, _ = _sent(tmp_path, monkeypatch, names)
+    assert all(TEXT.format(n) in note for n in names) and "Not read yet" not in note
+
+
+def test_a_file_that_was_not_read_is_never_said_to_be(tmp_path, monkeypatch):
+    note, _ = _sent(tmp_path, monkeypatch, ["locked.pdf", "lease.pdf", "scan.pdf"])
+    assert "The attached file locked.pdf was not read: locked.pdf is password-protected" in note and TEXT.format("lease.pdf") in note
+    assert "with the text above: lease.pdf. Not read yet: scan.pdf." in note
+
+
+def test_scanned_pages_are_left_to_the_reader_not_read_before_the_message_shows(tmp_path, monkeypatch):
+    """Reading a scan takes a model or many seconds a page, and here the message is not even in the chat yet."""
+    from meshpool_harness import scanread as SR
+    monkeypatch.setattr(SR, "read_pdf", lambda *a, **k: pytest.fail("a scan was read before the message was kept"))
+    note, text = _sent(tmp_path, monkeypatch, ["scan.pdf"])
+    assert note == "" and "scan.pdf" in text and "read_document" in text              # the note on the file says how
+    (tmp_path / "2").mkdir()
+    note, _ = _sent(tmp_path / "2", monkeypatch, ["half scan.pdf"])
+    assert TEXT.format("half scan.pdf") in note and "Pages 1, 2 may hold more than this text" in note
+
+
+def test_a_line_that_names_another_file_of_the_computer_brings_nothing(tmp_path, monkeypatch):
+    from meshpool_harness import docfigures as DF
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    wd, own = tmp_path / "Deal", tmp_path / "salaries.pdf"
+    wd.mkdir()
+    BF.contract(own, 1)
+    for name in (own, "../salaries.pdf"):
+        assert DF.for_attachments(wd, f"Sum up this mail:\n\nAttached files (in the project folder): {name}", True) == ("", [])
 
 
 # ---------------------------------------------------------------- browser

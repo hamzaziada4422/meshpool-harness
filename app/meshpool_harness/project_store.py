@@ -507,9 +507,12 @@ def _forget_text(pid: str, names: list) -> None:
         swallowed(_e, "project_store._forget_text")
 
 
-def knowledge_add(pid: str, name: str, data: bytes) -> dict:
-    if len(data) > FILE_MAX:
+def knowledge_add(pid: str, name: str, data: bytes | Path) -> dict:
+    """data: the bytes of the file, or the file that holds them."""
+    if (data.stat().st_size if isinstance(data, Path) else len(data)) > FILE_MAX:
         raise ValueError(say("read.project_size", f"Knowledge files can be up to {FILE_MAX // (1024 * 1024)} MB.", n=FILE_MAX // (1024 * 1024)))
+    if isinstance(data, Path):
+        data = data.read_bytes()
     if not data:
         raise ValueError(say("read.project_empty", "That file is empty."))
     with _LOCK:
@@ -820,8 +823,16 @@ def api_action(pid: str, b: dict) -> dict:
     elif act == "memory_clear":
         memory_clear(pid)
     elif act == "knowledge_add":
-        import base64
-        knowledge_add(pid, b.get("name", ""), base64.b64decode(b.get("data", "")))
+        if "upload" in b:                            # sent ahead by the page (/api/upload)
+            from meshpool_harness.ui import workbench as W
+            f = W.uploaded(b["upload"], b.get("name"))
+            try:
+                knowledge_add(pid, b.get("name", ""), f)
+            finally:
+                W.forget_upload(f)
+        else:
+            import base64
+            knowledge_add(pid, b.get("name", ""), base64.b64decode(b.get("data", "")))
     elif act == "knowledge_remove":
         knowledge_remove(pid, b.get("name", ""))
     else:

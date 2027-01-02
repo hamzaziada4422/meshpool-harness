@@ -162,6 +162,7 @@ NEW = [["a", 1], ["b", "$2.50"], ["c", 3], ["VAT", "=B4*0.1"], ["d", 4], ["e"], 
 @pytest.mark.parametrize("case", MANY)
 def test_rows_added_together_come_out_as_one_by_one(tmp_path, monkeypatch, case):
     old, more = MANY[case]
+    monkeypatch.setattr(OM._CALL, "project", str(tmp_path), raising=False)      # the chat's folder: outside it the answer names the file
     got = []
     for fast in (True, False):
         if not fast:

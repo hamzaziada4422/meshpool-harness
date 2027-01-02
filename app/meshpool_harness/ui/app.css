@@ -102,6 +102,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .msg-user{display:flex;justify-content:flex-end;margin:24px 0 12px}
 .msg-user .b{background:var(--fill);border-radius:var(--r-l);padding:8px 16px;max-width:85%;white-space:pre-wrap;word-break:break-word}
 .msg-user .att{display:block;font-size:var(--fs-xs);color:var(--ink-3);margin-top:4px}
+.msg-user [data-said]{color:var(--ink-2)}      /* what is wrong with a file: not as quiet as its name */
 .msg-user .attfiles{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .msg-user .tag{display:inline-block;font-size:var(--fs-xs);font-weight:500;color:var(--pool-text);margin-bottom:4px}
 .msg-ai{margin:8px 0 12px;line-height:1.65;word-break:break-word}
@@ -310,6 +311,8 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .att-chip > svg{width:16px;height:16px;margin:4px 8px;flex:none;color:var(--ink-3)}
 .att-chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .att-chip button{flex:none;width:24px;height:24px;border:0;border-radius:4px;background:none;color:var(--ink-3);padding:0;font-size:var(--fs-l);line-height:1}
+.att-chip{position:relative}.att-up{position:absolute;inset-inline-start:0;bottom:-1px;height:2px;border-radius:2px;background:var(--pool);transition:width var(--t-hover) var(--ease)}
+.att-chip:has([data-up]){max-width:320px}.att-chip [data-up]{width:auto;color:var(--pool-text);font-size:var(--fs-xs)}
 .cbar{display:flex;align-items:center;gap:2px;padding:4px 8px 8px;flex-wrap:nowrap;min-width:0}
 .cbar .pill{flex:0 1 auto;min-width:0}
 .cbar .sp{flex:1}

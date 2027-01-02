@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from meshpool_harness.ui import message_files as MF
+
 SEP = "\u200b"
 _ONES = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
 _WORD = {w: i for i, w in enumerate(_ONES, 1)}
@@ -129,22 +131,19 @@ def _sections(text: str) -> dict[str, list[str]]:
     return out
 
 
-_ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\): (.+)$")
 _TEXT = {".docx", ".pdf", ".md", ".txt", ".pptx"}
 _KEPT: dict = {}
 
 
 def attached(words: str, root=None) -> list[Path]:
     out: list[Path] = []
-    for line in _ATTACHED.findall(str(words or "")):
-        for name in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip()):
-            p = Path(name)
-            p = p if p.is_absolute() else Path(root or ".") / p
-            try:
-                if p.suffix.lower() in _TEXT and p.is_file() and p not in out:
-                    out.append(p)
-            except OSError:
-                pass
+    for name in MF.paths(words, root):
+        p = Path(root or ".") / name
+        try:
+            if p.suffix.lower() in _TEXT and p.is_file() and p not in out:
+                out.append(p)
+        except (OSError, ValueError):
+            pass
     return out
 
 
@@ -171,7 +170,7 @@ def _messages(words: str) -> list[str]:
     """The person's messages, the latest first, without the lines that name their files and without meshpool's hidden notes."""
     w = str(words or "")
     parts = w[len("Latest message:\n"):].split("\n\nEarlier messages:\n", 1) if w.startswith("Latest message:\n") else [w]
-    return [_ATTACHED.sub(" ", x.split("\n\n" + SEP)[0]).strip() for x in parts]
+    return [MF.without_note(x.split("\n\n" + SEP)[0]).strip() for x in parts]
 
 
 def briefs(words: str, root=None, files=None) -> list[tuple[str, str]]:
@@ -304,11 +303,22 @@ def size_of(path) -> tuple[int, str] | None:
     return None
 
 
+def _from_their_pdf(p: Path) -> bool:
+    """The person's own deck, given in PDF, with slides put in: "2 slides on pricing please, in the attached deck" counts the new ones, not the file's."""
+    from meshpool_harness.deck_add import origin, sha_of
+    if p.suffix.lower() == ".pptx":
+        return bool(origin(p)[0])
+    if p.suffix.lower() != ".pdf":
+        return False
+    made = {m for q in p.parent.glob("*.pptx") if (m := origin(q)[1])}
+    return bool(made) and sha_of(p) in made
+
+
 def too_long(path, words: str, root=None) -> dict | None:
     """A finished file that is longer than its brief allows, or a deck that is not the count asked for."""
     p = Path(path)
     kind = {".pptx": "deck", ".docx": "document", ".pdf": "document"}.get(p.suffix.lower())
-    if not kind or beside(p.stem):
+    if not kind or beside(p.stem) or _from_their_pdf(p):
         return None
     called = re.sub(r"[_-]+", " ", p.stem)
     if p.suffix.lower() == ".pdf" and _KIND["deck"].search(called):

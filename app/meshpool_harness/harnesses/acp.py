@@ -33,6 +33,7 @@ from meshpool_harness import leftovers, proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
 from meshpool_harness.harnesses import env_keys, hide_keys
+from meshpool_harness.ui import message_files as MF
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -1593,7 +1594,7 @@ class ACPAgent:
             from engines.forge.units import latest_first
             from meshpool_harness import fsio
             every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
-            prev = [x for x in every[:-2] if "Attached files (in " in x][-2:] + every[-2:]     # the brief stays, however long the chat
+            prev = [x for x in every[:-2] if MF.has_note(x)][-2:] + every[-2:]     # the brief stays, however long the chat
             fsio.atomic_write_text(asked_file(self.id), latest_first(prev + [shown]), fsync=False)
         except Exception as _e:  # noqa: BLE001 - a nicety for the slides engine; the turn goes on without it
             swallowed(_e, "harnesses.acp.ACPAgent.send")

@@ -719,7 +719,7 @@ def read_financials(path: str | Path, pages: str | None = None, statements_only:
         fin = financials_from_pages(str(path), [pg])
         SR.settle_document({pg.index: pg})
         return fin
-    idx = docread._page_set(pages, 10 ** 6) if pages else None
+    idx = docread._page_set(pages, docread.page_count(path)) if pages else None
     infos = PP.classify(path, idx)
     # statements that are text pages are read as pictures too: the numbers are checked the same way
     for i in infos:

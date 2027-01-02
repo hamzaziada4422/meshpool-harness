@@ -69,7 +69,8 @@ def language_rule(words: str) -> str:
     Chinese, Russian ...) and they asked for no other. An Arabic message gave an English deck: the agent had written its
     request in English, "in English", and nothing in the build read the message for its language (24 Dec 2026)."""
     from meshpool_harness.replytext import language_asked
-    lang = language_asked(re.sub(r"(?ms)^Attached files.*?$", " ", latest_of(words)))
+    from meshpool_harness.ui import message_files as MF
+    lang = language_asked(MF.without_note(latest_of(words)))
     if not lang:
         return ""
     return (f"LANGUAGE: the user writes in {lang}, so the whole deck is in {lang}: every title, heading, label, table head, chart name, "

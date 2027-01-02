@@ -17,6 +17,7 @@ from meshpool_harness import config as C
 from meshpool_harness import fsio
 from meshpool_harness import session_store as SS
 from meshpool_harness import incidents as INC
+from meshpool_harness import said as SAID
 from meshpool_harness import chat_titles as CT
 from meshpool_harness.errors import why as _why
 from meshpool_harness.agent.history_repair import repair_tool_pairs
@@ -656,7 +657,7 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, ask
         rt = meta.get("reply_title") or ""             # the title the first reply gave (_title_after_reply)
         ask = _SKILL.sub("", _paths_to_names(CT.request_text(typed)))
         shown = nice_title(typed)
-        shown = "" if shown == "New chat" else CT.request_text(shown, attached="Attached files (in " in typed)
+        shown = "" if shown == "New chat" else CT.request_text(shown, attached=MF.has_note(typed))
         title = work_title(files, ask, shown)
         now = str(meta.get("title") or "")
         back, later = rt, opened and opened != asked and not thin_message(asked)
@@ -1294,6 +1295,10 @@ class Session:
             FIG.ended(self)                          # what this turn changed in the figures, under its answer
         if t == "user" and _apps_own(ev.get("text")):
             ev["own"] = True                         # a next step of the app's: the page never shows it as the person's words
+        if t == "user" and (said := self._files_said(ev.get("text"))):
+            ev = dict(ev, files_said=said)           # a locked, damaged or very long file: one sentence under its name
+        if t in ("status", "tool_end"):
+            self._scans_unseen()                     # it refused a picture, in the chat or in read_document: the scans of this message are shut
         if "down" not in ev:
             self._last_ev_at = time.time()           # what the outside agent's endpoint watch counts quiet from
         if t == "model_wait":                        # a note for the terminal (waiting for the model): not part of the chat,
@@ -2028,7 +2033,7 @@ class Session:
             if len(now) < 4 or not AK.ABOUT_FILES.search(now):
                 return ""
             every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user" and str(e.get("text") or "").strip() != now.strip()]
-            return AK.again(latest_first([x for x in every if "Attached files (in " in x][-2:] + [now]), self.workdir)
+            return AK.again(latest_first([x for x in every if MF.has_note(x)][-2:] + [now]), self.workdir)
         except Exception as e:  # noqa: BLE001 - a note never blocks a message
             swallowed(e, "ui.agent_api.Session._brief_note")
             return ""
@@ -2097,6 +2102,7 @@ class Session:
             images = [*(images or []), *getattr(self, "_file_images", [])] or None   # BMP, TIFF, HEIC...: as PNG
             with contextlib.suppress(AttributeError):             # the run trace lists the attachments (core/runtrace.py)
                 self.agent._trace_files = [n.get("path") for n in (getattr(self, "_attached", None) or []) if n.get("path")]
+        text = self._say_about_files(text)
         if images:
             self._last_images = [dict(im) for im in images if isinstance(im, dict)]     # Try again sends them again
         self.touched = time.time()
@@ -2206,7 +2212,7 @@ class Session:
                 text, _ = self.queue.pop()
                 self._box().drop("queue", last=True)
                 self.emit({"type": "queued", "text": self.queue[-1][0] if self.queue else "", "n": len(self.queue)})
-                return {"text": text}
+                return {"text": text.split("\n\n\u200b")[0]}          # not the notes for the agent
         if hasattr(self.agent, "take_back"):
             return {"text": self.agent.take_back()}
         return {"text": None}
@@ -2233,57 +2239,50 @@ class Session:
         and says of each what it is and how to read it (attach_notes.py, the Hermes way); what the agent makes
         still goes to the folder. An image file a model can be shown (converted to PNG when needed) is kept in
         self._file_images for the message, after the shown_before images the composer sent."""
-        import base64
         from meshpool_harness import attach_notes as AN
         from meshpool_harness import project_store as PS
         from meshpool_harness.ui import workbench as W
         if not self.workdir:
             raise ValueError("This chat has no folder to save files in.")
         here, kept, notes, items, origs = [], [], [], [], []
-        for f in files:
-            f = f if isinstance(f, dict) else {}
-            try:
-                data = base64.b64decode(f.get("data", "") or "")
-            except (ValueError, TypeError):
-                raise ValueError(f"Couldn't read {f.get('name') or 'the file'}.")
+        for f, data in [(f, self._file_sent(f)) for f in (f if isinstance(f, dict) else {} for f in files)]:     # all there before one is saved
             name = Path(str(f.get("name") or "file")).name
+            size = data.stat().st_size if isinstance(data, Path) else len(data)
             orig = str(f.get("orig") or "")
             try:                                     # the user's own file, dropped on the window: same name and size
-                if orig and Path(orig).is_file() and Path(orig).name == name and Path(orig).stat().st_size == len(data):
+                if orig and Path(orig).is_file() and Path(orig).name == name and Path(orig).stat().st_size == size:
                     origs.append(orig)
             except OSError:
                 pass
             same = W.find_same(Path(self.workdir), Path(name).name, data)
-            if same:
-                here.append(same)
-                notes.append({"name": name, "path": same, "reused": True})
-                items.append((name, same, data))
+            if same and "\n" not in same:            # (a line cannot name it: it is kept under a name of one line)
+                if same not in here:
+                    here.append(same)
+                    notes.append({"name": name, "path": same, "reused": True})
+                    items.append((name, same, data))
                 continue
             box = self.attachments_dir()
             box.mkdir(parents=True, exist_ok=True)
-            r = W.attach_to(box, name, data)
+            r = W.attach_to(box, name, data, reuse=True)      # sent again (twice, or after a send that failed): one copy
             p = str(box / r["path"])
-            kept.append(p)
-            notes.append({"name": name, "path": p, "attached": True})
-            items.append((name, p, data))
+            if p not in kept:
+                kept.append(p)
+                notes.append({"name": name, "path": p, "attached": True})
+                items.append((name, p, data))
         self._attached = notes                       # the app says where each one is (session_action "attached")
         where = "this chat's folder" if PS.is_scratch(self.workdir) else "the project folder"
         # The line naming the files stands before the notes only the model reads (_save_images may have added some):
         # what comes after that mark is not shown, so the files of a message with a picture disappeared from it.
         text, _, hidden = text.partition("\n\n\u200b")
-        out = text.rstrip()
-        if here:
-            out += f"\n\nAttached files (in {where}): {', '.join(here)}"
-        if kept:
-            out += f"\n\nAttached files (in meshpool's attachments for this chat): {', '.join(kept)}"
+        out = text.rstrip() + MF.note_lines(here, kept, where, self.workdir)
         self._file_images = []
         said = [hidden] if hidden else []
         if origs:
             said.append(f"[meshpool] The user's own file{'s are' if len(origs) > 1 else ' is'} at: {', '.join(origs)}. "
                         "Read the attached copy; do not search for it.")
         for name, path, data in items:
-            img = AN.shown_image(name, data)
-            shown = bool(img) and shown_before + len(self._file_images) < AN.SHOWN_IMAGES
+            img = AN.shown_image(name, data) if shown_before + len(self._file_images) < AN.SHOWN_IMAGES else None
+            shown = bool(img)
             if shown:
                 self._file_images.append(img)
             said.append(AN.note(name, path, data, shown=shown))
@@ -2293,6 +2292,98 @@ class Session:
         if said:
             out += "\n\n\u200b" + "\n\n".join(said)
         return out
+
+    def _file_words(self, text: str, fresh: bool = False) -> dict[str, list]:
+        """{path: sentences} for the files a message names, only those with something wrong (docread_more.for_person). fresh:
+        look at the files again; else what was found when the message was sent, so a wait or a queue costs nothing."""
+        known, out = self.__dict__.setdefault("_words_of", {}), {}
+        shown = str(text or "").split("\n\n\u200b")[0]
+        if not getattr(self, "workdir", None) or not MF.has_note(shown):
+            return out
+        from meshpool_harness import docread_more as MORE
+        roots, sees = [Path(self.workdir).resolve(), self.attachments_dir().resolve()], None
+        for name in dict.fromkeys(MF.paths(shown, self.workdir)):
+            try:
+                p = Path(self.workdir, name)
+                key, at = str(p), p.resolve()
+                if fresh or key not in known:
+                    if not any(r in at.parents for r in roots):      # typed in the same words, not a file of this chat
+                        continue
+                    sees = self._scans_are_seen() if sees is None else sees
+                    known[key] = MORE.for_person(p, sees)
+                if known[key]:
+                    out[key] = known[key]
+            except (OSError, ValueError):                            # longer than a path can be
+                continue
+        return out
+
+    def _scans_are_seen(self) -> bool:
+        """A page that is only a picture can be read here: this chat's model looks at pictures, or read_document has one that
+        does. An agent of another maker is not known to be blind."""
+        try:
+            from meshpool_harness import ocr
+            from meshpool_harness import visionread as VR
+            sees = getattr(self.agent, "_sees_pages", None)
+            return bool(sees is None or sees() or (ocr.installed() and VR.usable()[0]))
+        except Exception as e:  # noqa: BLE001 - nobody knows the model: no warning
+            swallowed(e, "ui.agent_api.Session._scans_are_seen")
+            return True
+
+    def _say_about_files(self, text: str) -> str:
+        """What is wrong with an attached file goes to the agent in the words the person sees under it (_files_said)."""
+        try:
+            from meshpool_harness import attach_notes as AN
+            if note := AN.told(self._file_words(text, fresh=True)):
+                return text + ("\n\n" if "\n\n\u200b" in text else "\n\n\u200b") + note
+        except Exception as e:  # noqa: BLE001 - a remark never blocks a message
+            swallowed(e, "ui.agent_api.Session._say_about_files")
+        return text
+
+    def _files_said(self, text: str) -> list[dict]:
+        """The same sentences for the page, kept with the message: said by the app, not left to the model's answer. Each with
+        its parts, so the page shows it in the person's language."""
+        try:
+            return [SAID.fields("text", s) for said in self._file_words(text).values() for s in said]
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "ui.agent_api.Session._files_said")
+            return []
+
+    def _scans_unseen(self) -> None:
+        """A model nobody knew to be blind refused the pages of a scan in the middle of the turn. The page and the agent get the
+        sentence they would have had with the message."""
+        try:
+            from meshpool_harness import attach_notes as AN
+            ev = next((e for e in reversed(self.events) if e.get("type") == "user" and MF.has_note(str(e.get("text") or ""))), None)
+            last = next((e for e in reversed(self.events) if e.get("type") == "user" and not e.get("steer")), None)
+            if ev is None or last is None or ev["i"] < last["i"] or self.__dict__.get("_unseen_said") == ev["i"] or self._scans_are_seen():
+                return
+            self._unseen_said = ev["i"]                              # once for a message, whatever else the turn reports
+            had = {str(s) for said in self._file_words(ev["text"]).values() for s in said}
+            now = self._file_words(ev["text"], fresh=True)
+            new = {p: fresh for p, said in now.items() if (fresh := [s for s in said if str(s) not in had])}
+            if not new:
+                return
+            self.emit({"type": "files_said", "of": ev["i"], "files_said": [SAID.fields("text", s) for said in now.values() for s in said]})
+            m = (getattr(self.agent, "messages", None) or [{}])[-1]          # not yet answered; later the tool's own result says it
+            c = m.get("content") if m.get("role") == "user" else None
+            part = m if isinstance(c, str) else next((x for x in c or [] if isinstance(x, dict) and x.get("type") == "text"), None)
+            key = "content" if part is m else "text"
+            if part and ev["text"].split("\n\n\u200b")[0] in str(part[key]):
+                part[key] += "\n\n\u200b" + AN.told(new)
+        except Exception as e:  # noqa: BLE001 - a remark never stops a turn
+            swallowed(e, "ui.agent_api.Session._scans_unseen")
+
+    def _file_sent(self, f: dict) -> bytes | Path:
+        """What came with one attached file: the file the page uploaded ahead of the message ({"upload"}), which is never
+        read whole here, or its bytes inside the message ({"data"}: the terminal, a pasted picture, older callers)."""
+        import base64
+        from meshpool_harness.ui import workbench as W
+        if "upload" in f:
+            return W.uploaded(f["upload"], f.get("name"))
+        try:
+            return base64.b64decode(f.get("data", "") or "")
+        except (ValueError, TypeError):
+            raise ValueError(f"Couldn't read {f.get('name') or 'the file'}.")
 
     def _save_images(self, text: str, images: list) -> str:
         """The pictures the composer sent go to the model as pictures (at most AN.SHOWN_IMAGES); each one is also
@@ -2310,6 +2401,7 @@ class Session:
                 box.mkdir(parents=True, exist_ok=True)
                 r = W.attach_to(box, name, data, reuse=True)
                 im["kept"] = path = str(box / r["path"])
+                im["data"] = base64.b64encode(AN.upright(data)).decode()      # the file is kept as it came
                 name = im["name"] = Path(path).name       # two pasted "image.png": each is shown, and found again, by its own name
             except (ValueError, TypeError, OSError):
                 data, path = b"", ""
@@ -2394,8 +2486,8 @@ class Session:
             return caps
         if not caps:
             if CAP.edits(text):                      # a file the user has: edit_office_file, no engine to build one
-                from meshpool_harness.office_intent import adds_slides
-                if adds_slides(text):                # new slides for the user's deck: add_slides, which keeps its look
+                from meshpool_harness.office_intent import may_add_slides
+                if may_add_slides(text):            # new slides for the user's deck: add_slides, which keeps its look
                     self._office_ready()
                     return ["edit"]
                 self._office_ready(edit_only=True)
@@ -3633,7 +3725,7 @@ class Session:
         with self.lock:
             first = next((str(e.get("text") or "") for e in self.events if e.get("type") == "user"), "")
             said = any(e.get("type") == "checks_line" and e.get("missing_workbook") for e in self.events)
-        first = CT.request_text(CT.panel_ask(first)[1], attached="Attached files (in " in first)
+        first = CT.request_text(CT.panel_ask(first)[1], attached=MF.has_note(first))
         if made and not said and lacks_workbook(first, [o["path"] for o in made] + earlier):
             self.emit({"type": "checks_line", "text": "No spreadsheet was made yet, so there is no model to check.",
                        "summary": "You asked for an Excel model. This reply did not produce one; the file above is "
@@ -3663,8 +3755,8 @@ class Session:
                 for p in BW.strangers(self.events, turns):      # nor is one that another chat in this folder wrote
                     made.pop(p, None)
                 said = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
-            attached = {x.strip() for t in said for line in re.findall(r"Attached files \(in [^)]*\): ([^\n]+)", t)
-                        for x in line.split(", ")}
+            attached = {x for t in said for x in MF.paths(t, root)}
+            attached |= {Path(x).relative_to(root).as_posix() for x in attached if Path(x).is_relative_to(root)}
             if not reset and any(k not in attached for k in made):
                 try:                               # the time from the first launch to the first file (local log)
                     from meshpool_harness.ui import firstrun_api as FR
@@ -5465,9 +5557,22 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         raise ValueError(f"This chat's folder {Path(home).name} was moved or deleted, so the message was not sent. "
                          "Put the folder back, or start a new chat in the folder you use now.")
     if act == "send":
+        sent = [str(f["upload"]) for f in b.get("files") or [] if isinstance(f, dict) and f.get("upload")]
+        took = getattr(s, "_took", {})
+        if sent and all(took.get(ref) == b.get("text", "") for ref in sent):
+            return dict(s.view(since), sent={"again": True}, attached=[])      # it went, and only the answer to the page was lost
+        from meshpool_harness.said import say
+        if name := next((f.get("name") for f in b.get("files") or [] if isinstance(f, dict) and str(f.get("upload")) in took), None):
+            raise ValueError(say("attach.taken", f"Your last message went, and {name} with it. Remove the file here, then send.", name=name))
         s._attached = []
         r = s.send(b.get("text", ""), images=b.get("images") or None, interrupt=bool(b.get("interrupt")),
                    files=b.get("files") or None)
+        s._got = True                                # _has_user_message: its first event comes a moment later
+        for f in b.get("files") or []:               # only now: after a send that failed the page sends the same ones again
+            if isinstance(f, dict) and f.get("upload"):
+                from meshpool_harness.ui import workbench as W
+                W.forget_upload(f["upload"])
+        s._took = dict([*took.items(), *((ref, b.get("text", "")) for ref in sent)][-50:])
         return dict(s.view(since), sent=r, attached=list(getattr(s, "_attached", None) or []))
     if act == "take_back":                          # a message sent while the agent worked, back to the box
         return dict(s.view(since), taken=s.take_back())
@@ -5769,7 +5874,7 @@ def _has_user_message(sid: str) -> bool:
         s = LIVE.get(sid)
     if s is not None:
         with s.lock:
-            if any(e.get("type") == "user" for e in s.events):
+            if getattr(s, "_got", False) or any(e.get("type") == "user" for e in s.events):
                 return True
     tr = _transcript(sid) or {}
     if any(e.get("type") == "user" for e in tr.get("events") or []):

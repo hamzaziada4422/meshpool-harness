@@ -644,6 +644,9 @@ _SAY = {
     "seen": ("I could not look at how {f} turned out on this computer. Look through it before you send it.",
              "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله."),
 }
+_SAY["hard"] = ("Some words on a slide of {f} are hard to read. Look at its slides before you send it.",
+                "بعض الكلمات في إحدى شرائح «{f}» صعبة القراءة. راجع الشرائح قبل إرساله.",
+                "Des mots sont difficiles à lire dans une diapositive de {f}. Regardez ses diapositives avant l'envoi.")
 _BY_RULE = {"X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6": "loop", "X7": "total", "X13": "links", "X14": "total",
             "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "P38": "total", "P42": "maybe", "P43": "against", "md:W6": "two", "md:W7": "total", "md:W14": "part",
             "md:W16": "part", "sheets:error_literal": "errors", "sheets:formula_no_value": "errors", "dcf:assumption_unexplained": "why",
@@ -659,6 +662,8 @@ def _kind(rule: str, message: str) -> str:
         return kind if kind != "total" or re.search(r"(?i)add up|adds up|sum|total", message) else "part"
     if rule == "P1" and re.search(r"overlaps other text|running through it", message):
         return "over"
+    if rule == "P1" and not re.match(r"Not checked|LibreOffice rendered \d", message):      # it was looked at, and this is what was seen
+        return "text" if re.search(r"cut off|off the slide|past the edge|outside|breaks inside", message) else "hard"
     if rule in _BY_RULE:
         return "" if rule == "X4" and re.search(r"(?i)unsourced|historical", message) else _BY_RULE[rule]
     if rule == "X12":
@@ -700,3 +705,14 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
             if line not in said:
                 out.append(line)
     return " ".join(out[:4])
+
+
+_SAID: list = []
+
+
+def names_a_problem(reply) -> bool:
+    """Whether problems() stands in a reply: what is said under it can't say then that no problem was found. The deck had words over words,
+    and the PDF made from it "no problems found", in one answer."""
+    if not _SAID:
+        _SAID.append(re.compile("|".join(re.escape(x).replace(r"\{f\}", r"[^\n]{1,200}?").replace(r"\{at\}", r"[^\n]{0,300}?") for w in _SAY.values() for x in w)))
+    return bool(_SAID[0].search(str(reply or "")))

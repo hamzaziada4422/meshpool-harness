@@ -5,6 +5,9 @@ page, so other websites open in the same browser cannot drive it. Chats run in u
 """
 from __future__ import annotations
 
+import contextlib
+import errno
+import io
 import json
 import mimetypes
 import os
@@ -24,6 +27,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from meshpool_harness import config as C
 from meshpool_harness import harnesses as HR
 from meshpool_harness import said as SD
+from meshpool_harness.said import say
 from meshpool_harness.ui import agent_api as A
 from meshpool_harness.ui import instance as INST
 from meshpool_harness.ui import office_pair as OP
@@ -651,16 +655,47 @@ def _no_credit(r: dict) -> bool:
 
 
 def save_upload(name: str, data: bytes) -> dict:
-    safe = re.sub(r"[^A-Za-z0-9._ -]", "_", Path(name).name).strip() or "file"
-    d = UPLOADS / uuid.uuid4().hex[:8]
-    d.mkdir(parents=True, exist_ok=True)
-    p = d / safe
+    return take_upload(name, io.BytesIO(data), len(data))
+
+
+PART = " coming"                     # the name of an upload until all of it is there: no person's file has it (W.attach_name strips the space)
+
+
+def take_upload(name: str, body, n: int) -> dict:
+    """The n bytes that body gives, as a file of its own in the uploads, written 1 MB at a time: 100 MB is never held in
+    memory. It keeps the name the person gave it. Whatever goes wrong (the page went away, the disk is full), no half
+    file stays."""
+    safe = W.attach_name(name)
+    d = UPLOADS / uuid.uuid4().hex[:16]             # (8 letters could meet another upload's folder, which a failure removes)
+    left = n
     try:
-        p.write_bytes(data)
-    except OSError:                                # half a file on a full disk is of no use and holds the last space
+        d.mkdir(parents=True)
+        with open(d / PART, "xb") as f:
+            while left > 0:
+                piece = body.read(min(left, 1 << 20))
+                if not piece:
+                    raise ConnectionResetError("The upload was cut off.")
+                left -= len(piece)
+                f.write(piece)
+        os.replace(d / PART, d / safe)
+    except BaseException as e:
         shutil.rmtree(d, ignore_errors=True)
+        if isinstance(e, OSError) and not isinstance(e, (ConnectionError, TimeoutError)):       # the disk, not the page
+            with contextlib.suppress(OSError):
+                _read_away(body, left)               # the page hears the answer only once it has sent everything
+            if isinstance(e, PermissionError) or e.errno == errno.EROFS:
+                raise ValueError(say("attach.no_write", f"meshpool can't write in its own folder, so {safe} was not saved. "
+                                     "Check that folder's permissions, then try again.", name=safe))
+            raise W.save_failed(safe, e)
+        if isinstance(e, TimeoutError):              # it sent nothing for IDLE_TIMEOUT_S: gone, like a closed connection
+            raise ConnectionResetError("The upload stopped.")
         raise
-    return {"path": str(p), "name": safe, "size": len(data)}
+    return {"path": str(d / safe), "name": safe, "size": n}
+
+
+def _read_away(body, n: int) -> None:
+    while n > 0 and (piece := body.read(min(n, 1 << 20))):
+        n -= len(piece)
 
 
 def _upload_refs() -> list[Path] | None:
@@ -709,6 +744,12 @@ def prune_uploads(max_age_days: float = 30, now: float | None = None) -> list[st
     cutoff = (now or time.time()) - max_age_days * 86400
     old = []
     for d in dirs:
+        try:
+            if (now or time.time()) - (d / PART).stat().st_mtime > 3600:       # the app was killed during that upload; a new one may be another window's
+                shutil.rmtree(d, ignore_errors=True)
+                continue
+        except OSError:                              # there is none: an ordinary upload
+            pass
         try:
             newest = max([d.stat().st_mtime] + [p.stat().st_mtime for p in d.rglob("*")])
         except OSError:
@@ -938,6 +979,17 @@ class Handler(BaseHTTPRequestHandler):
         if n > 260 * 1024 * 1024:
             raise ValueError("File is larger than 260 MB.")
         return self.rfile.read(n) if n else b""
+
+    def _upload(self, name: str, chat: bool = False) -> dict:
+        n = int(self.headers.get("Content-Length") or -1)
+        if n < 0:
+            raise ValueError("Bad request.")
+        if n > 260 * 1024 * 1024:
+            raise ValueError("File is larger than 260 MB.")
+        if chat and n > W.ATTACH_MAX:
+            _read_away(self.rfile, n)
+            raise ValueError(say("read.attach_size", "Attachments can be up to 150 MB. Put bigger files in the project folder instead."))
+        return take_upload(name, self.rfile, n)
 
     def _json(self) -> dict:
         raw = self._body()
@@ -1649,8 +1701,11 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=UP.restart, args=([A.close_all, *ON_QUIT],), daemon=True).start()
                 return
             if u.path == "/api/upload":
-                name = unquote(parse_qs(u.query).get("name", ["file"])[0])
-                return self._send(200, save_upload(name, self._body()))
+                q = parse_qs(u.query)
+                if q.get("drop"):                     # attached, then taken off again before it was sent
+                    W.forget_upload(q["drop"][0])
+                    return self._send(200, {"ok": True})
+                return self._send(200, self._upload(q.get("name", ["file"])[0], chat=q.get("for") == ["chat"]))
             if u.path == "/api/ping":
                 LAST_PING[0] = time.time()
                 return self._send(200, {"ok": True})

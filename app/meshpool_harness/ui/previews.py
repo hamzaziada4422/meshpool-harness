@@ -87,6 +87,20 @@ def kind_of(p: Path) -> str:
     return "text"
 
 
+def _really(p: Path) -> tuple[str, str]:
+    """How a file is shown, and the ending that fits it when its name says another kind ("" for a right name): a PDF called
+    "Supply agreement.docx" is read in the chat, and was called damaged here."""
+    from meshpool_harness.docread import MORE
+    k = kind_of(p)
+    real = MORE.misnamed(p) if k in ("pdf", "office", "sheet") else ""
+    as_real = kind_of(Path("x" + real)) if real else ""
+    if as_real == "html":
+        return "text", real                            # its words, not a page that runs
+    if as_real == "sheet":
+        as_real = "office"                             # openpyxl goes by the name: LibreOffice draws it
+    return (as_real, real) if as_real in ("pdf", "office", "text") else (k, "")
+
+
 def _dir() -> Path:
     d = C.home() / "previews"
     d.mkdir(parents=True, exist_ok=True)
@@ -172,7 +186,13 @@ def _convert_job(src: Path, key: str) -> None:
             tmp = _dir() / (key + ".tmp")
             shutil.rmtree(tmp, ignore_errors=True)
             try:
-                made = soffice_convert(str(src), "pdf", str(tmp), timeout=CONVERT_TIMEOUT)
+                real = _really(src)[1]
+                if real:
+                    from meshpool_harness.docread import MORE
+                    with MORE.under(src, real) as same:
+                        made = soffice_convert(str(same), "pdf", str(tmp), timeout=CONVERT_TIMEOUT)
+                else:
+                    made = soffice_convert(str(src), "pdf", str(tmp), timeout=CONVERT_TIMEOUT)
                 n = _pdf_pages(made)
                 out.mkdir(parents=True, exist_ok=True)
                 made.replace(out / "doc.pdf")
@@ -558,7 +578,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
     from meshpool_harness.ui import files_api as FA
     p = resolve(root, rel)
     st = p.stat()
-    k = kind_of(p)
+    k, real = _really(p)
     if k == "none" and p.suffix.lower() in IWORK and FA.plain_text(p):
         k = "text"                                     # an answer key, or notes, with a Keynote or Pages name
     base = {"name": p.name, "path": rel, "ext": p.suffix.lower().lstrip("."), "size": st.st_size, "mtime": st.st_mtime,
@@ -583,7 +603,7 @@ def meta(root: str, rel: str, thumb: bool = False) -> dict:
         st = {"state": "ready", "pages": min(n, MAX_PAGES), "total": n}
         return base | {"kind": "pages"} | (st if thumb else _page_words(p, st, p))
     if k == "office":
-        if p.suffix.lower() in (".docx", ".docm", ".dotx", ".pptx", ".pptm", ".ppsx", ".potx"):
+        if not real and p.suffix.lower() in (".docx", ".docm", ".dotx", ".pptx", ".pptm", ".ppsx", ".potx"):
             import zipfile
             kind = "zip" if zipfile.is_zipfile(p) else ole_kind(p)     # an old binary file ("ole"): LibreOffice reads it
             if kind == "encrypted":
@@ -710,7 +730,7 @@ def chart_png(root: str, rel: str, number: int) -> bytes:
 def page_png(root: str, rel: str, page: int, width: int = PAGE_WIDTH) -> bytes:
     """PNG of one page (0-based `page`), at most MAX_WIDTH wide. Cached by file path, mtime and size."""
     p = resolve(root, rel)
-    k = kind_of(p)
+    k = _really(p)[0]
     if k == "pdf":
         pdf, key = p, _key(p)
     elif k in ("office", "sheet"):

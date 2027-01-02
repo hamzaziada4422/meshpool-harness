@@ -19,6 +19,7 @@ from meshpool_harness import bundle as B
 from meshpool_harness.core import deliver as DL
 from meshpool_harness.ui import bundle_held as BH
 from meshpool_harness.ui import bundle_whose as BW
+from meshpool_harness.ui import message_files as MF
 from meshpool_harness.ui.bundle_pages import PICTURE, _ext, own, page_files
 
 _SAVING = threading.Lock()                           # one at a time: two saves never take the same name
@@ -76,20 +77,13 @@ def _add(files: dict, rows: list, evs: list, root: Path) -> None:
 def _attached(text: str, root: Path) -> list[dict]:
     """The files attached to a message, as its own line names them (Session._save_files)."""
     out = []
-    for where, names in re.findall(r"^Attached files \(in ([^)]*)\): (.+)$", str(text or ""), re.M):
-        # a name may hold ", " itself: the longest piece that is a file on disk
-        bits = names.split(", ")
-        while bits:
-            for k in range(len(bits), 0, -1):
-                p = Path(", ".join(bits[:k]))
-                p = p if p.is_absolute() else root / p
-                try:
-                    if p.is_file():
-                        out.append(_row(p, p.name, p.parent))
-                        break
-                except OSError:
-                    pass
-            bits = bits[k:]
+    for name in MF.paths(text, root):
+        p = root / name
+        try:
+            if p.is_file():
+                out.append(_row(p, p.name, p.parent))
+        except (OSError, ValueError):
+            pass
     return out
 
 

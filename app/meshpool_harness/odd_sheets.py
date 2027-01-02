@@ -116,6 +116,9 @@ def read(p: Path, what: str, rows: int = 200) -> str:
         sep = csv_shape.separator(text)[0]
         sheets = [("Text", list(csv.reader(io.StringIO(csv_shape.without_sep_line(text), newline=""), delimiter=sep)))]
     out = [f"# {p.name}\n[This {p.suffix} file is really {WORDS[what]}; it was read as that.]"]
+    if what != "xml":                                        # texts, as in a CSV: "125.000,00" is said, not left to a guess
+        from meshpool_harness.docread import _table_lines
+        out += dict.fromkeys(line for _, table in sheets for line in _table_lines(table))
     for name, table in sheets:
         out.append(f"\n## {name} ({len(table)} rows x {max(map(len, table), default=0)} columns)\n"
                    + (_md_table(table[:rows]) or "(empty)"))
@@ -141,5 +144,6 @@ def through_libreoffice(p: Path):
             if Path(made).is_file():
                 yield Path(made)
                 return
-    raise ValueError(f"no sheet could be read from it ({why.rstrip('.') or 'an unusual workbook format'}). It is not empty: "
+    from meshpool_harness.docread_more import Plain
+    raise Plain(f"no sheet could be read from it ({why.rstrip('.') or 'an unusual workbook format'}). It is not empty: "
                      "ask the user to save it again as an Excel Workbook (.xlsx)")

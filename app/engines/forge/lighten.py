@@ -40,9 +40,11 @@ Return ONLY JSON: {"remove": [shape ids], "shorten": [{"id": 5, "p": 0, "text": 
 def asked(task: str) -> bool:
     """Do the user's own words ask for less on the slide and for nothing else? A request with no words of the user in it is
     read itself."""
+    from meshpool_harness.ui import message_files as MF
+
     from .units import now_of
     said, request = now_of(task, brief=True)
-    said = re.split(r"\n\s*Attached files\b", said or re.sub(r"^\s*(?:\[[^\]]*\]\s*)+", "", request))[0]
+    said = MF.NOTE.split(said or re.sub(r"^\s*(?:\[[^\]]*\]\s*)+", "", request), maxsplit=1)[0]
     return bool(_LESS.search(said)) and not _MORE.search(said)
 
 

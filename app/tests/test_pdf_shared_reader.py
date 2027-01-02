@@ -172,28 +172,31 @@ def test_many_threads_read_one_file_at_once(tmp_path, capfd):
     assert "AssertionError" not in err and "_close_template" not in err
 
 
-def test_forms_shared_between_pages_are_walked_once():
-    """A form XObject reachable many times (a logo on every page, forms nested in forms) was re-read each time:
-    9 million regex scans for a 22-page report, 80 seconds. It is now read once per file."""
-    calls = {"n": 0}
+def test_forms_shared_between_pages_do_not_hold_a_read_up(tmp_path):
+    """A form reachable many times (a logo on every page, forms nested in forms) was re-read each time: 9 million regex scans
+    for a 22-page report, 80 seconds. The shapes of a page are read by PDFium now, and no more than a chart needs of them."""
+    import time
+    from pypdf import PdfWriter
+    from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+    w = PdfWriter()
 
-    class Obj(dict):
-        def __init__(self, idnum, **kw):
-            super().__init__(**kw)
-            self.idnum = idnum
-
-        def get_object(self):
-            return self
-
-        def get_data(self):
-            calls["n"] += 1
-            return b"0 0 10 10 re 1 w"
-
-    leaf = Obj(1, **{"/Subtype": "/Form", "/Resources": None})
-    mid = Obj(2, **{"/Subtype": "/Form", "/Resources": Obj(20, **{"/XObject": Obj(21, **{f"/F{i}": leaf for i in range(60)})})})
-    top = Obj(3, **{"/XObject": Obj(4, **{f"/M{i}": mid for i in range(60)})})
-    seen: dict = {}
-    imgs, ops = docfigures._xobjects(top, 0, seen)
-    assert calls["n"] == 2                                # the leaf once, the middle form once
-    again = docfigures._xobjects(top, 0, seen)
-    assert again == (imgs, ops) and calls["n"] == 2
+    def form(ops: bytes, uses: dict | None = None):
+        f = DecodedStreamObject()
+        f.set_data(ops)
+        f.update({NameObject("/Type"): NameObject("/XObject"), NameObject("/Subtype"): NameObject("/Form"),
+                  NameObject("/BBox"): ArrayObject([NumberObject(v) for v in (0, 0, 600, 800)]),
+                  NameObject("/Resources"): DictionaryObject({NameObject("/XObject"): DictionaryObject(uses or {})})})
+        return w._add_object(f)
+    names = [NameObject(f"/F{i}") for i in range(60)]
+    call = b" ".join(n.encode() + b" Do" for n in names)
+    leaf = form(b"0 0 10 10 re f")
+    mid = form(call, dict.fromkeys(names, leaf))
+    for _ in range(22):
+        page = w.add_blank_page(600, 800)
+        page[NameObject("/Resources")] = DictionaryObject({NameObject("/XObject"): DictionaryObject(dict.fromkeys(names, mid))})
+        ops = DecodedStreamObject()
+        ops.set_data(call)
+        page[NameObject("/Contents")] = w._add_object(ops)
+    w.write(str(tmp_path / "logo.pdf"))
+    t = time.monotonic()
+    assert docfigures.figures(tmp_path / "logo.pdf") == [] and time.monotonic() - t < 10, time.monotonic() - t

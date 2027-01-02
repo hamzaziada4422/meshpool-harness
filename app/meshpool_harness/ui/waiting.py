@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 
 from meshpool_harness import fsio
+from meshpool_harness.ui import message_files as MF
 
 NAME = "waiting.json"
 NOTE = "meshpool closed before it started on this. Your message is kept above; send it again to run it."
@@ -115,7 +116,7 @@ class Box:
             kept = [i["path"] for r in back for i in r["images"] if i.get("path")]
             again = [r["text"] for r in back if r["text"]]
             if kept:                                        # sent again, the agent finds the pictures where they are
-                again.append(f"Attached files (in meshpool's attachments for this chat): {', '.join(kept)}")
+                again.append(MF.note_lines([], kept, "").strip())
             self.sess.emit({"type": "interrupted", "text": NOTE, "resend": "\n\n".join(again)})
             self.sess.emit({"type": "turn_end", "synthetic": True})
         else:

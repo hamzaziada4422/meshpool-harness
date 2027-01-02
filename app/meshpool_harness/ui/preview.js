@@ -835,7 +835,7 @@ document.addEventListener("click", e => {
 // The files the person attached in this chat (the server adds "Attached files (in ...): a, b" to the message).
 function pvAttached(cur) {
   const out = new Set();
-  for (const e of cur?.log || []) if (e.type === "user") for (const m of String(e.text || "").matchAll(/Attached files \(in [^)]*\): ([^\n]+)/g)) m[1].split(", ").forEach(x => out.add(x.trim()));
+  for (const e of cur?.log || []) if (e.type === "user") splitAtt(e.text).files.forEach(x => out.add(x));
   return out;
 }
 async function pvThumb(root, path, box) {

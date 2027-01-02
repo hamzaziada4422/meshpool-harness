@@ -15,7 +15,8 @@ PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".svg"}
 SHEETS = {".xlsx", ".xlsm", ".xltx"}
 # What the reader says about a file ("3 slides", "## Page 2", "[12 formulas shown ...]"): only the document's words are searched
 _READER = re.compile(r"(?m)^(?:\d+ (?:pages|slides)\b.*|Sheets: .*|## Page \d+.*|## Slide \d+:?[ \t]*(.*)|## Sheet: .* \(\d+ rows .*"
-                     r"|Showing pages 1 to \d+; .*|\[(?:first \d+|\d+ formulas shown|tracked changes: |\.\.\. cut at ).*)\n?")
+                     r"|Showing pages 1 to \d+; .*|\[(?:first \d+|\d+ formulas shown|tracked changes: |\.\.\. cut at |Note: ).*)\n?"
+                     r"|(?<=\|) \[hidden row[^\]\n]*\]$")
 
 
 def read(p: Path) -> tuple[str, bool]:

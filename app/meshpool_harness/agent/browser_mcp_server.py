@@ -948,8 +948,8 @@ TOOLS = {
                      "reloads to see if typed data is kept. Lists buttons that do nothing, forms that accept bad input, "
                      "console errors and lost data in plain words. Run it after ui_audit; it is done at 'No problems found'.",
                      {"url": S}, ["url"]),
-    "view_output": Tool(view_output, "Look at any visual file you made: a web page, SVG, image, PDF, slides, document, "
-                        "workbook or CSV. Returns pictures of the pages, plus the text read from them for models "
+    "view_output": Tool(view_output, "Look at a file, one the user sent or gave you as well as one you made: a web page, SVG, "
+                        "image, PDF, slides, document, workbook or CSV. Returns pictures of the pages, plus the text read from them for models "
                         "that cannot see images. Use pages to pick some, like \"1,3\" or \"2-4\".",
                         {"path": S, "pages": S}, ["path"]),
 }

@@ -146,3 +146,16 @@ def test_discard_only_without_a_user_message(home):
     A.write_meta("new111", title="x")
     A.thread_action("new111", {"action": "discard"})
     assert not e.exists() and d.exists()
+
+
+def test_a_chat_that_took_a_message_a_moment_ago_is_not_discarded(home):
+    """The message was taken and its first event not there yet: the page, which had lost the answer, threw the chat away with it."""
+    s = A.AgentSession.__new__(A.AgentSession) if hasattr(A, "AgentSession") else type("S", (), {})()
+    s.lock, s.events, s._got = threading.RLock(), [], True
+    A.LIVE["took1"] = s
+    try:
+        assert A._has_user_message("took1")
+        s._got = False
+        assert not A._has_user_message("took1")
+    finally:
+        A.LIVE.pop("took1", None)

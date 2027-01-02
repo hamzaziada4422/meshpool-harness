@@ -1638,8 +1638,11 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
         line = PP.summary_line(infos)
         doc.notes.append(line)
     if todo and not (opts["vision"] or opts["local"]):
-        doc.notes.append("meshpool cannot read these pages here: " + (why_no_vision or "no reader is available") +
-                         ". Look at the pages as pictures, or turn on the setting under Settings, Features.")
+        why = why_no_vision or "no reader is available"
+        doc.notes.append(f"meshpool cannot read these pages here: {why}. " + (
+            "Tell the user to choose a model that can look at pictures, or to attach a copy with real text in it." if "cannot look" in why else
+            "Look at the pages as pictures, or set up a model that can look at pictures." if "no model" in why else
+            "Look at the pages as pictures, or turn on the setting under Settings, Features."))
         return doc
     if todo and not opts["vision"]:
         doc.notes.append(f"Pages were read without your model ({why_no_vision}), so numbers are less certain and Arabic pages "
@@ -1716,9 +1719,11 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
                 doc.pages[info.index] = p
     settle_document({**doc.pages, **{f"{k}R": v for k, v in doc.halves.items()}})
     n_unsure = sum(1 for _ in doc.unsure())
-    if doc.pages:
-        done = len(doc.pages)
-        doc.notes.append(f"meshpool read {done} scanned page{'s' if done != 1 else ''} and checked the numbers"
+    read = [p for p in doc.pages.values() if p.rows or not p.error]                 # not a page that says "could not be read"
+    if read:
+        done = len(read)
+        checked = any(c.reads for p in read for r in p.rows for c in r.cells)      # as summarize() says it above each page
+        doc.notes.append(f"meshpool read {done} scanned page{'s' if done != 1 else ''}" + (" and checked the numbers" if checked else "")
                          + (f"; {n_unsure} number{'s are' if n_unsure != 1 else ' is'} unsure and shown with both readings." if n_unsure else "."))
     return doc
 

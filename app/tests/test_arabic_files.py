@@ -146,11 +146,14 @@ def test_counted_words_have_their_arabic_form(n, rows, size):
 
 def test_every_key_has_a_string_with_the_same_values_in_both_languages():
     src = "".join((HERE.parent / f).read_text(encoding="utf-8") for f in (
-        "docread.py", "docread_more.py", "iwork_read.py", "project_store.py", "ui/previews.py", "ui/files_api.py", "ui/workbench.py",
+        "docread.py", "docread_more.py", "pdf_kind.py", "iwork_read.py", "project_store.py", "ui/previews.py", "ui/files_api.py", "ui/workbench.py",
         "ui/desktop.py", "ui/preview.js", "ui/editor.js", "ui/projects.js"))
     used = {k for k in re.findall(r'"((?:read|save)\.[a-z0-9_.]*[a-z0-9_])"', src)}
     for what, way in [*MORE.SAY.values(), *MORE._OPEN_AS.values()]:
         used |= {MORE._what(what).bits[0][1], MORE._what(way).bits[0][1]}
+    used |= {MORE._name_of(real).bits[0][1] for real in MORE.IS}
+    used |= {MORE._what(what).bits[0][1] for what, _ in MORE._GOOGLE.values()}
+    used |= {MORE._what(what).bits[0][1] for what in MORE._INSTEAD.values()}
     forms = lambda k, lang: [STRINGS[lang][x] for x in (k, *(f"{k}.{f}" for f in ("zero", "one", "two", "few", "many", "other"))) if x in STRINGS[lang]]  # noqa: E731
     named = lambda xs: set(re.findall(r"\{(\w+)\}", " ".join(xs)))  # noqa: E731
     for k in used:

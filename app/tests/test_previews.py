@@ -323,3 +323,54 @@ def test_iwork_files_get_the_no_preview_note_and_never_reach_libreoffice(proj, m
     lo_prune = (Path(__file__).resolve().parents[2] / "packaging" / "lo_prune.py").read_text(encoding="utf-8")
     assert '"etonyek*"' in lo_prune                 # if the importer is ever kept, iWork previews can come back
     assert not P.IWORK & P.OFFICE
+
+
+def _meta(proj, name):
+    for _ in range(600):
+        m = P.meta(str(proj), name)
+        if m.get("state") != "working":
+            return m
+        time.sleep(0.1)
+    raise AssertionError("still working")
+
+
+def test_a_pdf_with_another_name_is_drawn_as_the_pdf_it_is(proj):
+    """The chat reads "Supply agreement.docx" that is really a PDF; its preview said that the Word document is damaged."""
+    from tests import bring_files as BF
+    for name in ("Supply agreement.docx", "Costs v1.2.xlsx", "Board.pptx", "old.doc"):
+        BF.contract(proj / name, 3)
+        m = _meta(proj, name)
+        assert (m["kind"], m["state"], m["pages"], m["ext"]) == ("pages", "ready", 3, name.rpartition(".")[2]), name
+        assert P.page_png(str(proj), name, 1, 400).startswith(PNG)
+
+
+@needs_office
+def test_office_files_with_another_name_are_drawn_as_what_they_are(proj):
+    from tests import bring_files as BF
+    BF.word(proj / "Lease.pdf", "The lease")
+    BF.book(proj / "Rents.docx")
+    BF.book(proj / "Ledger.csv")
+    BF.deck_file(proj / "Board.docx")
+    for name in ("Lease.pdf", "Rents.docx", "Ledger.csv", "Board.docx"):
+        m = _meta(proj, name)
+        assert (m["kind"], m["state"]) == ("pages", "ready") and m["pages"] >= 1, (name, m)
+        assert P.page_png(str(proj), name, 0, 400).startswith(PNG)
+
+
+def test_a_right_file_is_shown_by_its_own_name_and_a_broken_one_stays_broken(proj):
+    from tests import bring_files as BF
+    there = {**BF.right(proj), **BF.more_right(proj)}
+    assert len(there) > 10
+    for f in there.values():
+        assert P._really(f) == (P.kind_of(f), ""), f.name
+    BF.cut_deck(proj / "cut.pptx")
+    BF.locked(proj / "locked.docx")                          # a PDF with a password, called Word
+    for name in ("cut.pptx", "locked.docx"):
+        with pytest.raises(ValueError) as e:
+            P.meta(str(proj), name)
+        assert str(proj) not in str(e.value) and "Error" not in str(e.value) and "cannot be previewed here" in str(e.value)
+
+
+def test_a_web_page_called_word_is_shown_as_words_and_never_run(proj):
+    (proj / "x.docx").write_text("<!DOCTYPE html><html><body><script>alert(1)</script><p>Rent</p></body></html>")
+    assert P.meta(str(proj), "x.docx")["kind"] == "text"

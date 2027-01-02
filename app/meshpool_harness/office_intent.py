@@ -14,6 +14,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from meshpool_harness.ui import message_files as MF
+
 SEP = "\n\n​"                  # notes only the model sees follow this (pace.SEP)
 
 # A file named in the message: "report.docx" is a file, not a request for a report.
@@ -446,21 +448,228 @@ _REVISE_THING = re.compile(
     r"figures?|layout|bands?|tiers?|TAM|SAM|SOM|legend|axis|footnotes?|sources?|take-?away|spacing|alignment|"
     r"gr[ae]y|it|this|that|everything|look|brackets?|percent(?:age)?s?|totals?|change|differences?|deltas?|cagr|"
     r"growth|arrows?|callouts?|gantt|milestones?|icons?|names?|roles?|units?|segments?|series)\b", re.I)
-# New slides for the deck ("add a slide on pricing", "add two slides about hiring") are add_slides, not a revision.
-_ADD_SLIDES = re.compile(r"\b(?:add|insert|include|append)\b(?:\W+[\w&'-]+){0,3}?\W+slides?\b(?![\s-]*\d)", re.I)
+# New slides for the deck ("add a slide on pricing", "add two slides about hiring") are add_slides, not a revision. What makes
+# a slide new is the little word before it ("a", "another", "one more", "new") or, in Arabic, that it has no "the": "add a
+# slide", "I need another slide", "put in a pricing slide". "The slide on pricing", "slide 3" and "each slide" are there already.
+# "I need two slides merged into one", "I want a slide deleted": slides that are there. "Two slides made" and "added" are new ones, and so
+# is every slide after "add": what stands behind it is what the new one is about ("add a slide on costs cut last year").
+_DONE = (r"(?:deleted|removed|dropped|merged|combined|joined|swapped|switched|reordered|re-?arranged|moved|cut|hidden|split|shortened|simplified|translated|fixed|corrected|cleaned|"
+         r"changed|updated|edited|revised|reworked|redone|redesigned|resized|renamed|restyled|exported|printed|checked|gone|out|off|shorter|longer|lighter|darker|bigger|smaller|simpler|clearer)")
+_DONE_TO = (rf"(?!\s+(?:(?:to )?(?:be|get|being) |all |both )?{_DONE}\b|\s+(?:on|about|with) \w+ (?:(?:to )?(?:be|get|being) {_DONE}|(?:merged|combined|joined) in(?:to)?)\b)")
+_AFTER = r"(?![\w'])(?![\s#-]*[\d٠-٩])(?!\s+by slide\b)(?!\s+(?:numbers?|deck|pack|show|master|transitions?|titles?|notes?|layouts?|size)\b)(?!-\w)"
+_SLIDE_END = _DONE_TO + _AFTER
+_NEW_SLIDE = r"slides?" + _AFTER
+# "two slides at most", "a slide missing": how many there are, not one to make
+_COUNTED = r"(?!\s+(?:at (?:the )?(?:very )?most|max(?:imum)?|tops|or (?:less|fewer)|in (?:total|all)|missing|too (?:many|few)|long)\b)"
+_NEXT = r"(?!(?:to|on|onto|in|into|of|for|from|with|at|under|each|every|all|both|this|that|these|those|slides?)\b)[\w&'%-]+"
+# a slide the deck has, wished better: "the deck should have a clearer first slide"
+_WISHED = r"(?!(?<!new )(?<!another )(?<!extra )(?:first|different|better|clearer|cleaner|nicer|stronger|simpler|shorter|lighter|darker|bolder|bigger|smaller)\b)" + _NEXT
+_NEW = r"(?:an?|one|two|three|some|a (?:few|couple of)|another|(?:one |two |three |a few |some )?(?:more|extra|additional|new|further)|an? (?:extra|additional|new|further|second))"
+_PUT = r"(?:in|also|me|us|please|just|quickly|maybe|back|there)"
+_ADD_WORD = r"(?:add(?:ing)?|insert(?:ing)?|append(?:ing)?|includ(?:e|ing))"
+_ADD_EN = re.compile(
+    rf"\b{_ADD_WORD}(?:\W+{_PUT})*(?!\W+(?:the|my|our|your|these|those|all|his|her|their)\W+slides\b)(?:\W+(?!no\b){_NEXT}){{0,5}}?\W+(?<!\w-){_NEW_SLIDE}|"                              # add (two pricing) slides
+    rf"\b{_ADD_WORD}(?:\W+{_PUT})*\W+(?:an?|another|(?:an? )?new)\W+slide[\s#-]*\d+(?!\w)(?!\s+(?:titles?|notes?|numbers?|layouts?)\b)|"             # "a slide 4": its place
+    rf"\bas (?:an?|another|one) (?:new|extra|additional|separate|second|further|more) slide{_AFTER}|"
+    rf"\b(?:extend|expand|complete|finish|end|close|open|start|begin|round off|top off)(?:ing)? (?:the|this|that|my|our|it)(?: [\w-]+)?(?: off)? with\W+{_NEW}(?:\W+{_WISHED}){{0,3}}?\W+(?<!\w-){_NEW_SLIDE}|"
+    rf"\bfollow(?:ed)? (?:\w+ ){{0,3}}?(?:slide \d+ |slide |it |that |this )(?:up )?(?:with|by)\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-){_NEW_SLIDE}|"
+    rf"\b(?:way|possible) to (?:get|have)\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-){_NEW_SLIDE}|"
+    rf"\bslides (?:as (?:they are|is)|unchanged|untouched|alone|the same)\b[^.!?\n]{{0,25}}?\b{_ADD_WORD}(?:\W+{_PUT})*\W+(?:(?:one|another)(?: more| new)?|a new one|another one) (?:about|on|for|with|showing)\b|"
+    rf"\b(?:put|throw|slip|drop|squeeze|fit|stick|work)(?:ting|ing)?(?:\W+{_PUT})*\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
+    rf"\b(?:needs?|wants?|would like|'d like|give|(?:can|could|may|let'?s|should) (?:i|we|you)? ?(?:have|get|do|use)|(?:is|are) missing|misses|lacks|want to see|"
+    rf"there (?:should|must|ought to|has to|needs to|could) be|(?:should|must|ought to|has to|needs to|could) (?:have|include|contain))"
+    rf"(?:\W+(?:{_PUT}|to (?:add|have|see|make)|it to have))*\W+(?!one\W+(?!more|extra|additional|new|further)){_NEW}(?:\W+{_WISHED}){{0,3}}?\W+(?<!\w-)slides?{_COUNTED}{_SLIDE_END}|"
+    # "make a slide" alone may be a deck of one: it is this deck's when it says "another", or names the deck
+    rf"\b(?:make|create|do|build|write|draft|prepare|design)(?:\W+{_PUT})*\W+(?:another|(?:an? |one |two |three |some |a few )?(?:more|extra|additional|new|further))"
+    rf"(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
+    rf"\b(?:make|create|do|build|write|draft|prepare|design)(?:\W+{_PUT})*\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}[^.!?\n]{{0,80}}?"
+    rf"\b(?:in|to|for|into|at the end of) (?:the|this|that|my|our) (?:[\w-]+ )?(?:deck|presentation|slides)\b|"
+    # no verb at all: "new slide: pricing", "one more slide on pricing, please"
+    rf"(?:^|[.!?\n:;,])\W*(?:(?:hi|hey|hello|ok|okay|and|also|please|pls|then|so|maybe|plus|how about|what about|why not)\W+)*"
+    rf"(?:another|(?:one |two |three |a few |an? )?(?:more|extra|additional|new|further))(?:\W+{_NEXT}){{0,2}}?\W+slides?{_SLIDE_END}|"
+    rf"^\W*(?:(?:hi|hey|hello|ok|okay|also|please|pls|then|maybe|plus|how about|what about)\W+)*an?\W+(?:{_NEXT}\W+)?slide{_SLIDE_END}\W+(?:about|on|for|with|showing|that|comparing)\b|"
+    r"^\W*slides? (?:about|on|for|showing|comparing) (?:(?!(?:is|are|was|has|have|needs?|should|must|can|looks?|to|and|but)\b)[\w&'%-]+\W+){1,6}(?:please|pls|plz)\W*$", re.I)
+_FR_NEW = r"(?:une?|deux|trois|encore une?|une? autre|une? nouvelle|(?:une? )?(?:nouvelle|deuxi[eè]me)|quelques|des)"
+_FR_SLIDE = r"(?:diapos?(?:itives?)?|slides?|planches?|transparents?)(?!\w)(?![\s#-]*\d)"
+_ADD_FR = re.compile(
+    rf"\b(?:r?ajout\w{{1,4}}|ins[eéè]r\w{{1,3}}|int[eéè]gr\w{{1,3}}|mets|mett\w{{2,3}}|glisse[rz]?|faudrait|faut|besoin d(?:'|e )|veux|voudrais|voulons|aimerais|manque)"
+    rf"(?:[ -](?:moi|nous|y|aussi|donc|juste))*\W*\b{_FR_NEW} (?:(?!(?:titre|note|image|ligne|logo)\b)[\w'-]+ ){{0,2}}?{_FR_SLIDE}|"
+    rf"(?:^|[.!?\n;,])\W*(?:(?:et|aussi|svp|bonjour|alors)\W+)*(?:encore une|(?:une )?nouvelle|une autre) {_FR_SLIDE}|"
+    rf"\b(?:r?ajout\w{{1,4}}|ins[eéè]r\w{{1,3}}) (?:moi |nous )?une (?:nouvelle )?(?:diapo(?:sitive)?|slide|planche) \d+ (?:sur|avec|pour)\b", re.I)
+# After _letters(): one form for the letters people write in several ways. "شريحة" without "the" is a new one.
+_AR_SLIDE = r"(?:شريحه|شريحتين|شرائح|شرايح|سلايد(?:ات|ين|ز)?|slides?)" + _SLIDE_END + r"(?!\s*رقم)"
+_AR_MORE = r"(?:زياده|زياد|جديد(?:ه|تين)?|اضافي(?:ه|تين)?|اخري|تاني(?:ه)?|ثاني(?:ه)?|كمان|ايضا|برضو|بعد)"
+_AR_STEP = r"(?!(?:في|علي|عن|من|الي|لكل|كل|تحت|فوق|داخل|بكل|جوه|جميع)\b)(?!ل(?:ل|كل)\w)\w+"
+_ADD_AR = re.compile(
+    rf"(?<!\w)[وف]?(?:ا?ضيف|ا?ضف|تضيف|نضيف|اضافه|زو?د|زيد|تزود|نزود|ادرج|تدرج|ادخل|ضم|الحق|add)(?:وا?|ي|لي|لنا|و?لي)?(?:\s+{_AR_STEP}){{0,2}}?\s+(?:ال)?{_AR_SLIDE}|"
+    rf"(?<!\w)[وف]?(?:حط|تحط|ضع|تضع|خلي|محتاج(?:ه|ين)?|احتاج|نحتاج|بحتاج|عايز(?:ه|ين)?|عاوز(?:ه|ين)?|ابغي?|نبغي?|ابي|نبي|اريد|نريد|بدي|بدنا|ودي|ناقص(?:ه|نا)?|لازم|ممكن|اعطني|اعطيني|هات)(?:ي|لي|لنا)?"
+    rf"(?:\s+{_AR_STEP}){{0,2}}?\s+{_AR_SLIDE}(?!\s+ال\w)|"
+    rf"(?<!\w)[وف]?(?:ا?عمل|تعمل|نعمل|سوي?|تسوي|انشئ|انشيء|ا?كتب|جهز|صمم|حضر)(?:ي|لي|لنا)?(?:\s+{_AR_STEP}){{0,2}}?\s+{_AR_SLIDE}\s+(?:\w+\s+)?{_AR_MORE}(?!\w)|"
+    rf"(?:^|[.!؟?\n:;،,])\W*(?:و\s*)?(?:{_AR_MORE}\s+)?{_AR_SLIDE}\s+{_AR_MORE}(?!\w)|(?:^|[.!؟?\n:;،,])\W*(?:و\s*)?{_AR_MORE}\s+{_AR_SLIDE}|"
+    rf"(?<!\w)[وف]?(?:ا?ضيف|ا?ضف|تضيف|نضيف|اضافه|زو?د|زيد|تزود|نزود|ادرج|تدرج|ادخل)(?:ي|لي|لنا)?\s+(?:شريحه|سلايد|slide)\s*(?:رقم\s*)?[\d٠-٩]+\s+(?:عن|حول|بخصوص|فيها|فيه|تشرح|توضح)(?!\w)", re.I)
+# "Don't add a slide, just shorten slide 3", "how do I add a slide?", "should we add another slide?"
+_ADD_NOT = re.compile(r"(?<!why )\b(?:do(?:n'?t| not)|never|without|no need (?:to|for)|instead of|rather than|not|no|(?:ne|n')\s*\w+ pas|sans)\b(?!\W+(?:only|just)\b)[^.!?;,\n]{0,40}?"
+                      r"\b(?:slides?|diapos?(?:itives?)?)\b|(?<!\w)(?:لا|ما|بدون|بلا|من غير|مش|مو)\s+(?:\w+\s+){0,3}?(?:شريحه|شرائح|سلايد\w*)", re.I)
+_ADD_ASKS = re.compile(r"^\W*(?:(?:hi|hey|hello|ok|okay|so|and|please)\W+)*(?!(?:is|was) (?:it (?:\w+ )?(?:possible|ok|okay|fine|feasible)|there (?:a|any) way)\b[^?]*? to\b|are you able to\b)(?:what(?! about\b)|why(?! (?:not|don'?t)\b)|how(?! about\b)|where|when|who|which|is|are|was|does|do (?:i|we|you think)|did|has|have|"
+                       r"should|explain|comment|pourquoi|combien|est-ce qu'il y a|كيف|ازاي|هل (?:يوجد|هناك|في|فيه)|ليش|ليه|لماذا|كم|ما هي|ماذا|ايش|وين|اين|فين)(?!\w)[^.!?؟\n]*[?؟]?\s*$", re.I)
+_ALMOST = {"slide": ("slide", "slides"), "page": ("page", "pages"), "add": ("add",), "insert": ("insert",), "another": ("another",)}
+_REAL = {"side", "sides", "slice", "slices", "slicer", "slime", "glide", "glides", "slider", "sliders", "sliced", "bride", "pride", "guide", "slit", "slip", "sled", "solid", "ideas",
+         "asides", "aside", "inset", "insets", "invert", "inserts", "inserted", "dad", "and", "dada", "other", "others", "mother", "bother", "idle", "sidle", "elide", "deals", "leads", "ideal",
+         "paige", "pager", "pagers", "paged", "gape", "gapes", "pare", "pace", "paces"}
+_SENT_DECK = re.compile(r"\.(?:pptx?|pptm|potx|pdf)(?![\w])", re.I)
+_THIS_DECK = re.compile(r"\b(?:the|this|that|my|our|same) (?:[\w-]+ )?(?:deck|presentation|slides|slideshow|power ?point)\b|\b(?:la|cette|ma|notre) pr[eé]sentation\b|"
+                        r"(?<!\w)(?:هذا |هذه |هاد |نفس )?(?:ال|لل|بال|عال)(?:عرض|بريزنتيشن|برزنتيشن|بوربوينت|شرائح|شرايح|ديك)(?!\w)", re.I)
+
+
+def _letters(text: str) -> str:
+    """Lower case, a straight apostrophe, one form for Arabic letters people write in several ways, no vowel signs."""
+    t = re.sub(r"[\u064b-\u0652\u0640]", "", text.lower())
+    return t.translate(str.maketrans("أإآٱةىی\u2019\u2018", "ااااهيي''"))
+
+
+def _spelled(t: str) -> str:
+    """The few words this looks for, spelled right: "ad a slied", "isnert anohter sldie"."""
+    from difflib import SequenceMatcher
+    words = re.findall(r"(?<![\w./\\-])[a-z]{2,9}(?![\w./\\-])", t)
+    put = {}
+    for w in dict.fromkeys(words):
+        if w in _REAL or w in ("slide", "slides", "page", "pages", "add", "insert", "another"):
+            continue
+        for right, forms in _ALMOST.items():
+            hit = next((f for f in forms if sorted(f) == sorted(w) or right != "add" and w[0] == f[0] and SequenceMatcher(None, f, w).ratio() >= 0.85), "")
+            if hit or right == "add" and re.fullmatch(r"ad|aad|addd|ads(?= a)|ading|adding", w):
+                put[w] = hit or right
+                break
+    if put.get("ad") and not re.search(r"\bad\W+(?:in\W+)?(?:an?|one|two|another|some|new|more|slides?|pages?)\b", re.sub(r"[a-z]+", lambda m: put.get(m[0], m[0]) if m[0] != "ad" else "ad", t)):
+        put.pop("ad")                                      # "an ad for the new store"
+    return re.sub(r"(?<![\w./\\-])[a-z]{2,9}(?![\w./\\-])", lambda m: put.get(m[0], m[0]), t) if put else t
+
+
+def new_slides(text: str) -> bool:
+    """The words ask for slides that are not there yet, whatever deck they are for: "can you add one more slide on
+    pricing", "new slide: pricing", "أضف شريحة عن التسعير", "ajoute une diapositive". Not a change to a slide that is
+    there ("make the pricing slide shorter", "add a chart to slide 3"), a question, or "don't add a slide"."""
+    t = _spelled(_FILE.sub(" ", _letters(MF.without_note(str(text or "").split(SEP)[0])[:6000])))
+    if not re.search(r"slide|diapo|planche|transparent|شريح|شراي?ئ?ح|سلايد", t):
+        return False
+    t = _ADD_NOT.sub(" ", t)
+    for part in re.split(r"(?<=[.!?؟\n])\s+|\n", t):
+        if not _ADD_ASKS.match(part) and (_ADD_EN.search(part) or _ADD_FR.search(part) or _ADD_AR.search(part)):
+            return True
+    return False
+
+
+_SLIDE_WORD = re.compile(r"\b(?:slides?|diapos?(?:itives?)?|planches?|(?:un|des|les?|ces?|du|aux?)\s+transparents?)\b|(?<!\w)\w{0,3}(?:شريحه|شريحتين|شرائح|شرايح|سلايد\w{0,3})(?!\w)")
+
+
+def may_add_slides(text: str, deck="") -> bool:
+    """A deck is there and the message speaks of slides: add_slides goes to the model beside the tools that change a slide, and the model says
+    which one the words ask for. new_slides() told them apart by lists of words, and each round of reviews found requests on both sides that
+    it got wrong ("pricing slide after slide 4 please"). It is only asked where a wrong answer costs nothing."""
+    full = str(text or "").split(SEP)[0]
+    own = MF.without_note(full)
+    if code_first(own) or not _SLIDE_WORD.search(_spelled(_FILE.sub(" ", _letters(own[:6000])))):
+        return False
+    return bool(deck) or bool(_SENT_DECK.search(own)) or any(sent_deck(names) and not _report(names, own) for names in MF.lists(full))
+
+
+def sent_deck(names: list) -> str:
+    """The first of these files that can be a deck: PowerPoint, or a PDF; "" for none."""
+    return next((n for n in names if _SENT_DECK.search(n[-6:])), "")
+
+
+def _report(names: list, asked: str) -> bool:
+    """The decks among these files are PDFs that are there, and none of them is slides: a contract, a report."""
+    from meshpool_harness import pdf_kind
+    decks = [n for n in names if _SENT_DECK.search(n[-6:])]
+    if not decks or any(not n.lower().endswith(".pdf") for n in decks):
+        return False
+    there = [Path(n) for n in decks[:6]]
+    return all(p.is_absolute() and p.is_file() and pdf_kind.kind(p, asked).kind == "report" for p in there)
+
+
+def adds_slides(text: str, deck="") -> bool:
+    """New slides for a deck the user has: "add a slide showing X" with the deck attached or named, as a PowerPoint file or as
+    slides in PDF. deck: the deck of an earlier message, "" when there is none. add_slides keeps that deck's look. The owner,
+    15 Dec 2026: "update this add a slide showing how meshpool is better than github copilot" with meshpool-deck.pptx
+    attached got no deck tools, and the agent spent 13 minutes and three rebuilds finding a way to run the engine by hand."""
+    full = str(text or "").split(SEP)[0]
+    own = MF.without_note(full)
+    if not new_slides(own) or code_first(own):
+        return False
+    if deck or _THIS_DECK.search(_letters(own)):
+        return True
+    return bool(_SENT_DECK.search(own)) or any(sent_deck(names) and not _report(names, own) for names in MF.lists(full))
+
+
+# A page for a PDF that is there: the same ways to ask, with a page (or what fills one: an appendix, a clause) for the slide. "Add
+# page numbers", "add a page break" and "add a table to page 3" are something else.
+_AFTER_PAGE = (r"(?![\w'])(?!\s+by\s+page)(?!\s+(?:i|we) (?:should|must|need to|have to|ought to)\b)(?!\s+(?:references?|refs?|summar(?:y|ies)|overview|memo|numbers?|numbering|breaks?|borders?|headers?|footers?|titles?|margins?|colou?rs?|size|count|layouts?|setup|orientation|order|ranges?)\b)(?!-\w)")
+_PAGE_END = _DONE_TO + _AFTER_PAGE
+
+
+def _page(end: str) -> str:
+    return (rf"(?:(?:one[- ]page )?(?:pages?(?![\s#-]*[\d٠-٩]){end}|(?<=new )page(?= \d)|summary(?= (?:to|in|into|for|at|on)\b))|cover (?:sheet|letter)s?(?!\w)|"
+            rf"(?:appendix|appendices|annex(?:es|ures?)?|addend(?:um|a)|schedules?|clauses?|sections?){end})")
+
+
+_PAGE = _page(_PAGE_END)
+_FR_PAGE = r"(?:pages?(?! de garde num)|annexes?|clauses?|sections?)(?!\w)(?![\s#-]*\d)"
+_AR_PAGE = (r"(?:صفح(?:ه|ات|تين)|(?:ملحق|ملاحق|غلاف|بند(?:ين)?|بنود|قسم(?:ين)?)|pages?)" + _PAGE_END + r"(?![\s#-]*[\d٠-٩])(?!\s*رقم)")
+_NOT_A_PAGE = re.compile(r"(?<!\w)(?:و|ب|ل)?(?:ال)?(?:ارقام|رقم|ترقيم|فاصل|فواصل|حدود|هوامش|هامش|راس|تذييل|عنوان|عناوين|اخر|اول|نفس|كل|جميع|هذه|هاي|هذي)\s+(?:ال|لل)?صفح\w+")
+
+
+_BESIDE_PAGE = re.compile(r"\b(?:before|after|behind|between|above|below|near|beside|next to|until|till|from)\s+(?:the\s+|this\s+|that\s+)?(?:\w+\s+)?"
+                          r"(?:pages?|clauses?|sections?|schedules?|appendix|annex)\b")
+
+
+def _of_pages(rx: re.Pattern, noun: str, page: str) -> re.Pattern:
+    """A pattern for new slides, asking for pages of a document."""
+    return re.compile(rx.pattern.replace(noun, page).replace("(?:deck|presentation|slides)", "(?:pdf|contract|agreement|report|document|doc|file|form|lease|letter|paper|"
+                                                             "proposal|policy|statement|study)"), rx.flags)
+
+
+_PAGES = (_of_pages(_of_pages(_ADD_EN, _NEW_SLIDE, _page(_AFTER_PAGE)), "slides?" + _SLIDE_END, _PAGE), _of_pages(_ADD_FR, _FR_SLIDE, _FR_PAGE), _of_pages(_ADD_AR, _AR_SLIDE, _AR_PAGE))
+_PAGES = (re.compile(_PAGES[0].pattern.replace("slides?" + _COUNTED + _SLIDE_END, _PAGE).replace("slide" + _SLIDE_END, _PAGE).replace("slide" + _AFTER, _page(_AFTER_PAGE)), _PAGES[0].flags), *_PAGES[1:],
+          re.compile(rf"\b{_ADD_WORD}(?:\W+{_PUT})*\W+(?:an?|another|(?:an? )?new)\W+page \d+ (?:about|on|with|for|showing)\b", re.I))
+# "Give me a one page summary", "make me a page of notes on this": something to read, not a page of the document
+_TO_READ = re.compile(r"\b(?:give|get|show|send|tell|write|make|do|create|prepare) (?:me|us)\W+(?:an?|one|two|some|a few)\W+(?!(?:new |extra |additional |further )(?:page|section|clause|appendix|annex|schedule)s?(?! of notes| of key| of highlights))"
+                      r"(?![^.!?\n]*\b(?:at the (?:end|front|start|back)|in front|(?:after|before|behind) (?:page|clause|section|the)|(?:to|into|in) (?:the|this|my|our) (?:pdf|contract|agreement|document|file|lease|report)))[^.!?\n]*")
+_NO_PAGES = re.compile(_ADD_NOT.pattern.replace(r"\b(?:slides?|diapos?(?:itives?)?)\b", r"\b(?:pages?|annex\w*|appendi\w+|clauses?|sections?)\b")
+                       .replace("(?:شريحه|شرائح|سلايد\\w*)", "(?:صفح\\w+|ملحق|بند|قسم|غلاف)"), _ADD_NOT.flags)
+_OTHER_FILE = re.compile(r"\.(?:docx?|xls[xmb]?|csv|pptx?|pptm|odt|rtf|md|txt|html?)(?!\w)", re.I)
+
+
+def new_pages(text: str) -> bool:
+    """The words ask for a page that is not there yet, whatever file it is for: "add a page about pricing", "insert an appendix after
+    page 4", "أضف صفحة عن الأسعار", "ajoute une page". Not a question, page numbers, a change to a page, or "don't add a page"."""
+    t = _spelled(_FILE.sub(" ", _letters(MF.without_note(str(text or "").split(SEP)[0])[:6000])))
+    t = _BESIDE_PAGE.sub(" , ", _NOT_A_PAGE.sub(" . ", _TO_READ.sub(" . ", _NO_PAGES.sub(" ", t))))
+    return any(not _ADD_ASKS.match(part) and any(rx.search(part) for rx in _PAGES) for part in re.split(r"(?<=[.!?؟\n])\s+|\n", t))
+
+
+def adds_page(text: str, pdf="") -> bool:
+    """A new page for a PDF the person has: attached or named here, or sent before (pdf). make_pdf(insert_into) puts it in. A slide
+    asked for in a PDF that is a contract or a report is one too."""
+    full = str(text or "").split(SEP)[0]
+    own = MF.without_note(full)
+    if code_first(own) or not (new_pages(own) or new_slides(own)):
+        return False
+    if re.search(r"\.pdf(?!\w)", full, re.I):
+        return True
+    return bool(pdf) and not _OTHER_FILE.search(full)
+
+
+def pdf_slides(text: str) -> bool:
+    """A PDF sent with this message is slides: its new page is a slide, and add_slides makes it."""
+    from meshpool_harness import pdf_kind
+    full = str(text or "").split(SEP)[0]
+    there = [Path(n) for n in MF.paths(full) if n.lower().endswith(".pdf")]
+    return any(p.is_absolute() and p.is_file() and pdf_kind.kind(p, MF.without_note(full)).kind == "deck" for p in there[:6])
+
+
 _QUESTION_ONLY = re.compile(r"^\W*(?:what|why|how|where|when|who|which|is|are|does|do|can you explain)\b[^.!]*\?\s*$",
                             re.I)
-
-
-def adds_slides(text: str) -> bool:
-    """New slides for a deck the user has: "add a slide showing X" with the deck attached or named. add_slides keeps
-    that deck's look. The owner, 15 Dec 2026: "update this add a slide showing how meshpool is better than github
-    copilot" with meshpool-deck.pptx attached got no deck tools, and the agent spent 13 minutes and three rebuilds
-    finding a way to run the engine by hand."""
-    full = str(text or "")
-    t = full.split(SEP)[0]
-    return bool(_ADD_SLIDES.search(t) and not code_first(t)
-                and (re.search(r"\.pptx?\b", full, re.I) or re.search(r"\b(?:the|this|that|my|our)\s+(?:deck|presentation)\b", t, re.I)))
 
 
 def deck_followup(text: str, deck) -> bool:
@@ -475,7 +684,7 @@ def deck_followup(text: str, deck) -> bool:
         return False
     if styled_deliverable(t) and not re.search(r"\b(?:the|this|that|my|same)\s+(?:[\w-]+\s+)?(?:slide|deck)\b", t, re.I):
         return False                                       # "make a new deck on pricing": a new deliverable
-    if _ADD_SLIDES.search(t) and not re.search(r"\b(?:to|on|in) (?:the |this |that )?slides?\b", t, re.I):
+    if new_slides(t) and not re.search(r"\b(?:to|on|in) (?:the |this |that )?slides?\b", t, re.I):
         return False
     return bool(_REVISE_ASK.search(t) and _REVISE_THING.search(t))
 

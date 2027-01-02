@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 from meshpool_harness.core.deliver import OFFICE_PART_RX
+from meshpool_harness.ui import message_files as MF
 
 DELIVERABLE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
 SOURCE_EXT = (".pdf", ".docx", ".xlsx", ".xlsm", ".csv", ".txt", ".md", ".pptx", ".png", ".jpg", ".jpeg")
@@ -161,14 +162,14 @@ def _candidates(root: Path) -> list[Path]:
 
 
 def attached(messages: list) -> list[Path]:
-    """The files the person sent in this chat, as the notes on their messages name them (attach_notes.py). They wait in
-    the app's own folder, not in the chat's."""
+    """The files the person sent in this chat, as the line and the notes on their messages name them (message_files.py,
+    attach_notes.py; a picture has the note only). They wait in the app's own folder, not in the chat's."""
     out: dict[Path, None] = {}
     for m in messages or []:
         if m.get("role") == "user":
             c = m.get("content")
             said = c if isinstance(c, str) else " ".join(str(x.get("text") or "") for x in c or [] if isinstance(x, dict))
-            for x in re.findall(r"\[The user [^\n]*?saved at: (.+?)(?:\]|\. It(?:s| is)\b)", said):
+            for x in MF.paths(said) + re.findall(r"\[The user [^\n]*?saved at: (.+?)(?:\]|\. It(?:s| is)\b)", said):
                 out[Path(x)] = None
     return [p for p in out if p.is_absolute() and p.is_file()]
 

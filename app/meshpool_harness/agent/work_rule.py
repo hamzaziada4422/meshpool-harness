@@ -7,6 +7,7 @@ nothing has changed after that, one true line stands below it. A reply is never 
               Figures count in a short message only: a long brief is full of dates and limits that belong in no file.
   not_there   the message asks about a named file, nothing was changed, and the answer gives a figure that nothing in the chat and no
               named file holds, and that does not follow from the figures that are there (Figures).
+  no_slide    add_slides gave the list of the deck's slides and was not called again with the new one: the deck has no new slide.
   language    the reply went back for its language once and is still in another script than the person's.
 
 It does not read promises or claims in the reply. Known and accepted: an answer about a file's name costs one more request, so does a
@@ -28,6 +29,9 @@ PARTS = ("[meshpool] This stands in the message and in nothing you wrote or read
          "it now and answer again. If not, give the same answer again.")
 LOOSE = ("[meshpool] In your answer, and neither in {names} nor in anything you read: {parts}. Look it up in the file and put it right. "
          "If you worked it out, show from which figures.")
+SLIDE = ("[meshpool] No slide was added to {names}: add_slides only listed its slides. Call it again now with the new slide in `new`, and then "
+         "answer again. If something is missing for it, ask the user for that in one question.")
+_LISTED = re.compile(r"Nothing is added yet\. The slides of (.+?) \(their words")
 _QUOTED = re.compile(r"[\"\u201c\u201e\u00ab]([^\"\u201c\u201d\u201e\u00ab\u00bb\n]{4,160})[\"\u201c\u201d\u00bb]")
 _FIGURE = re.compile(r"(?<![\w.,/-])\d[\d.,]*(?![\w/-])")
 SHORT = 300
@@ -70,6 +74,19 @@ def untouched(agent, g: dict) -> list:
     except OSError:
         return []
     return [n for n in names if n.lower() not in before]
+
+
+def no_slide(agent, g: dict) -> str:
+    """The deck whose slides were listed for a new one that never came, "" when there is one or none was wanted."""
+    start = g.get("msg0", 0)
+    if _off(agent) or not agent._turn_ask_is_own(g):
+        return ""
+    deck = ""
+    for m in agent.messages[start:]:
+        if m.get("role") == "tool":
+            text = str(m.get("content") or "")
+            deck = found[1] if (found := _LISTED.search(text[:600])) else "" if re.search(r"(?m)^Saved: ", text) else deck
+    return deck
 
 
 def _flat(text: str) -> str:
@@ -223,13 +240,15 @@ def not_there(agent, g: dict, final: str) -> list:
 
 
 def send_back(agent, g: dict, final: str, tools_off: bool) -> bool:
-    """Once in a turn, for one of the three."""
+    """Once in a turn, for one of the four."""
     if g.get("work_back") or tools_off or getattr(agent, "_pace_wrapped", False) or not final.strip() or _asks_something(final):
         return False
     names = untouched(agent, g)
     if names:
         g["work_nothing"] = True                              # the code check (critic.py) does not ask for the same again
         note = NOTHING.format(names=", ".join(names[:5]))
+    elif deck := no_slide(agent, g):
+        note = SLIDE.format(names=deck)
     else:
         words, figures = left_out(agent, g)
         loose = [] if words or figures else not_there(agent, g, final)
@@ -254,6 +273,8 @@ def line(agent, g: dict, final: str) -> str:
         return ""
     if untouched(agent, g):
         return say(agent, "work.nothing")
+    if deck := no_slide(agent, g):
+        return say(agent, "work.no_slide", names=deck)
     words, figures = left_out(agent, g)
     if words or figures:
         return say(agent, "work.part", part=", ".join((words + figures)[:3]))

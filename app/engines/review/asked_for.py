@@ -398,11 +398,20 @@ def _beside(path) -> str:
         return ""
 
 
+def _of_a_pdf(path) -> bool:
+    """A deck made from the person's PDF is in the language of its pages, whatever language they write in."""
+    try:
+        from meshpool_harness.deck_add import origin
+    except ImportError:
+        return False
+    return str(path).lower().endswith(".pptx") and bool(origin(path)[0])
+
+
 def _language(req: str, paras: list[str], path=None) -> list[dict]:
     if _BOTH.search(req):
         return []
     main, (want, said) = _script("\n".join(paras)), _wanted(req)
-    if want and main and main != want and (said or path is None or _beside(path) != main):
+    if want and main and main != want and (said or path is None or not (_of_a_pdf(path) or _beside(path) == main)):
         return [_fail("language", f"The file is in {main}; the request asks for {want}.", len(paras))]
     other = {"Arabic": "English", "English": "Arabic"}.get(main)
     odd = []

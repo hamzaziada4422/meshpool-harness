@@ -24,6 +24,7 @@ from pathlib import Path
 
 from meshpool_harness.agent import mcp_assist as MA
 from meshpool_harness.capabilities import _EDIT, _MAKE, SEP
+from meshpool_harness.ui import message_files as MF
 
 FIND = MA.FIND
 OFFICE, HELPER = "mcp__meshpool_office__", "mcp__meshpool_assistant__"
@@ -134,8 +135,6 @@ _ITS = re.compile(r"\b(?:it|its|it's|this|that|these|those|them|there)\b|"
                   % ("|".join(x for v in _NOUNS.values() for x in v), "|".join(x for v in _AR.values() for x in v)), re.I)
 _THANKS = re.compile(r"\W*(?:(?:many |ok(?:ay)? |great |perfect |cool |no )*(?:thanks?|thank you|thx|ty|cheers|great|perfect|cool|hi|hello|"
                      r"good (?:morning|evening))(?: so much| a lot| very much| you)?|شكرا(?: جزيلا| لك)?|تسلم|ممتاز|مرحبا|السلام عليكم)\W*", re.I)
-# Session._save_files puts these on a message with files
-_ATTACHED = re.compile(r"(?m)^(?:Attached files \(in [^)\n]*\): |The user's own files? (?:is|are) at: ).*$")
 # "make this friendlier: Send me the numbers": the text is in the message, no file is meant
 _PASTED = re.compile(r"^\W*(?:(?:please|can you|could you) )*(?:make (?:this|it)|translate|rewrite|rephrase|reword|proofread|shorten|fix|correct|"
                      r"summari[sz]e|ترجم|صحح|لخص|اعد صياغه)[^:\n]{0,60}[:\n]\s*\S", re.I)
@@ -150,7 +149,7 @@ _NOT_TYPO = {"better", "latter", "later", "litter", "setter", "matter", "demo", 
 
 def _said(text: str) -> str:
     """The person's own words: without the notes, and without the lines the app adds for files sent with them."""
-    return _ATTACHED.sub("", str(text or "").split(SEP)[0]).strip()
+    return MF.without_note(str(text or "").split(SEP)[0]).strip()
 
 
 def _plain(text: str) -> str:
@@ -218,7 +217,10 @@ def kinds(text: str) -> set:
         out.add("later")
     if _MEMORY.search(t):
         out.add("memory")
-    if question(own):
+    adds = OI.new_slides(own) and OI.adds_slides(full)
+    page = OI.adds_page(full)
+    may = OI.may_add_slides(full)                            # a deck is sent, and slides are spoken of: the model says whether one is new
+    if question(own) and not adds and not page:
         return out
     if _FINANCE.search(t):
         out.add("finance")
@@ -245,9 +247,15 @@ def kinds(text: str) -> set:
             out.add(k + " edit")
     if OI.engines_wanted(own) and not out & {"document", "deck", "workbook", "finance"}:
         out.add("document")
+    if adds:
+        out = out - {"deck"} | {"deck add", "deck edit"}
+    elif may:
+        out |= {"deck add", "deck edit"}
+    if page:                                                # a page in a contract, a report or a form in PDF
+        out.add("pdf")
+        if OI.pdf_slides(full):
+            out |= {"deck add"}
     if any(k.startswith("deck") for k in out):
-        if OI.adds_slides(own):
-            out = out - {"deck"} | {"deck add", "deck edit"}
         if _TEMPLATE.search(t) and (named or edit):
             out.add("template")
     if any(k.startswith("workbook") for k in out) and _STUDY.search(t):
@@ -336,9 +344,42 @@ def _asked_back(messages) -> bool:
 _STEER = "[Added by the user while you were working]"       # Agent.send puts it on what is added in a running turn
 
 
-def _in_folder(root) -> str:
-    """The kind of the office files in the chat's folder ("" for none, "document" when there are several kinds)."""
+def _files_of(message) -> list[list[str]]:
+    """The files of one message of the person, a list for each line that names them and one for each name in the words, the last first."""
+    from meshpool_harness import office_intent as OI
+    own = _own_words(message)
+    return [*MF.lists(own), *([n] for n in OI._FILE.findall(MF.without_note(own)))][::-1]
+
+
+def deck_sent(messages) -> str:
+    """The deck in the person's earlier messages, PowerPoint or slides in PDF, the newest first; "" for none. A PDF that is
+    there and is a contract or a report is not one."""
+    from meshpool_harness import office_intent as OI
+    for m in reversed([x for x in messages or [] if isinstance(x, dict) and x.get("role") == "user"]):
+        for names in _files_of(m):
+            if (deck := OI.sent_deck(names)) and not OI._report(names, ""):
+                return deck
+    return ""
+
+
+def pdf_sent(messages) -> str:
+    """The PDF in the person's earlier messages, when it is the newest file they sent; "" for none."""
+    from meshpool_harness import office_intent as OI
+    for m in reversed([x for x in messages or [] if isinstance(x, dict) and x.get("role") == "user"]):
+        for names in _files_of(m):
+            if pdf := next((n for n in names if n.lower().endswith(".pdf")), ""):
+                return pdf
+            if any(OI._OTHER_FILE.search(n[-6:]) for n in names):
+                return ""
+    return ""
+
+
+def _in_folder(root, like=None):
+    """The kind of the office files in the chat's folder ("" for none, "document" when there are several kinds). like: only
+    whether a file with such an ending is there."""
     try:
+        if like is not None:
+            return any(like.search(p.name[-6:]) and not p.name.startswith(("~$", ".")) for i, p in enumerate(Path(root).iterdir()) if i < 300)
         there = {_BY_EXT[m.group(1).lower()] for i, p in enumerate(Path(root).iterdir()) if i < 300
                  and not p.name.startswith(("~$", ".")) and (m := _EXT.search(p.name[-6:]))}
     except (OSError, TypeError):
@@ -374,7 +415,17 @@ def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
     from meshpool_harness.agent.core import _WEB_ASK
     own, said = str(asked or "").split(SEP)[0], getattr(agent, "messages", None)
     jobs, want = kinds(own), set()
+    from meshpool_harness import office_intent as OI
+    if "deck add" not in jobs and OI.new_slides(own):       # the deck is in an earlier message, or lies in the folder
+        if OI.adds_slides(own, deck or deck_sent(said)):
+            jobs = jobs - {"deck"} | {"deck add", "deck edit"}
+        elif _in_folder(getattr(agent, "root", None), OI._SENT_DECK):
+            jobs = jobs | {"deck add"}
+    elif "deck add" not in jobs and not question(own) and OI.may_add_slides(own, deck or deck_sent(said)):
+        jobs = jobs | {"deck add", "deck edit"}
     kind, then, used, waits = before(said)
+    if "pdf" not in jobs and OI.adds_page(own, pdf_sent(said) or not kind and _in_folder(getattr(agent, "root", None), re.compile(r"\.pdf$", re.I))):
+        jobs = jobs | {"pdf"}
     follows = _follows(own, said, waits)
     if getattr(agent, "office_revisions", False):
         jobs.add("document edit")

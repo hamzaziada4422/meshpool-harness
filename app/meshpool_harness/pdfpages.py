@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -39,6 +40,8 @@ class PageInfo:
     height: float = 0.0
     spread: bool = False                  # two printed pages side by side: read as a left and a right half
     hint: str = ""                        # a statement its text layer names although its numbers are pictures
+    back: tuple = ()                      # the picture that covers the page (which one it is, not where it is)
+    over: bool = False                    # words a person sees stand over that picture
 
     @property
     def needs_reading(self) -> bool:
@@ -57,9 +60,21 @@ def file_hash(path: str | Path) -> str:
     return h.hexdigest()
 
 
+_LEADER = re.compile(r"(?:[.·•…_=*‐-―-]\s*){4,}")             # the dots of a table of contents, the line of a form
+
+
+def _words_in(text: str) -> int:
+    """Words and figures in a text layer. A run of letters without spaces (Chinese, Thai, a layer that lost its spaces)
+    counts as one word for each ten."""
+    letters = re.findall(r"[^\W\d_]{2,}", text)
+    return sum(-(-len(w) // 10) for w in letters) + len(re.findall(r"(?<!\w)\(?\d[\d.,]*\d%?\)?(?!\w)", text))
+
+
 def layer_problem(text: str) -> str:
-    """Why a text layer cannot be trusted ("" when it looks like real text)."""
-    t = re.sub(r"\s", "", text or "")
+    """Why a text layer cannot be trusted ("" when it looks like real text). The words are counted with the spaces between
+    them: counted without, a page of ordinary sentences was a few long runs, "almost no words", and was read as a scan."""
+    text = _LEADER.sub(" ", text or "")
+    t = re.sub(r"\s", "", text)
     if len(t) < 30:
         return ""
     if t.count("�") / len(t) > 0.03:
@@ -70,10 +85,10 @@ def layer_problem(text: str) -> str:
     ar = len(_AR.findall(t))
     if ar > 20 and len(_AR_PRES.findall(t)) / ar > 0.3:
         return "the Arabic text layer is in a form that reads backwards"
-    words = re.findall(r"[^\W\d_]{2,}", t)
-    if len(t) > 400 and len(words) < len(t) / 40:
+    if len(t) > 400 and _words_in(text) < len(t) / 40:
         return "the text layer has almost no words"
-    return ""
+    from meshpool_harness.pdf_arabic import doubt
+    return doubt(text)
 
 
 def _page_info(doc, i: int) -> PageInfo:
@@ -94,11 +109,14 @@ def _page_info_of(page, i: int) -> PageInfo:
             pi.text = (tp.get_text_range() or "").strip()
         finally:
             tp.close()
+        if _AR.search(pi.text):                   # Arabic by where its words stand: a file's own order can be backwards
+            from meshpool_harness import pdf_arabic
+            pi.text = pdf_arabic.page_text(page) or pi.text
         pi.chars = len(re.sub(r"\s", "", pi.text))
     except Exception:  # noqa: BLE001
         w, h, pi.text, pi.chars = 612.0, 792.0, "", 0
     pi.width, pi.height = float(w), float(h)
-    best = 0.0
+    best, held = 0.0, []
     for obj in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=3):
         try:
             l, b, r, t = PL.obj_bounds(obj)
@@ -109,23 +127,29 @@ def _page_info_of(page, i: int) -> PageInfo:
                     px = PL.image_px(obj)
                 except Exception:  # noqa: BLE001
                     px = (1000, 1000)
+                if area >= SCAN_COVER:
+                    pi.back = _which(obj, px)
                 if px[0] >= 300 and px[1] >= 100:
                     pi.images.append((max(0.0, l / w), max(0.0, 1 - t / h), min(1.0, r / w), min(1.0, 1 - b / h)))
+                    held.append((obj, (l, b, r, t)))
         except Exception:  # noqa: BLE001
             continue
-    invisible = visible = 0
-    if best >= SCAN_COVER and pi.chars >= 200:       # text over a full-page picture: is it a hidden OCR layer?
+    invisible = visible = inside = 0
+    if best >= SCAN_COVER and pi.chars >= 5:         # text over a full-page picture: is it a hidden OCR layer?
         for obj in page.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT], max_depth=3):
             try:
                 if raw.FPDFTextObj_GetTextRenderMode(obj.raw) == 3:
                     invisible += 1
                 else:
                     visible += 1
+                    _, b, _, t = PL.obj_bounds(obj)
+                    inside += 0.1 * h < (b + t) / 2 < 0.9 * h      # not a stamp or a page number on a scan
             except Exception:  # noqa: BLE001
                 continue
     pi.cover = round(best, 3)
+    pi.over = inside >= 2 and not invisible
     bad = layer_problem(pi.text)
-    if best >= SCAN_COVER and (pi.chars < 200 or (invisible and not visible)):
+    if best >= SCAN_COVER and ((pi.chars < 200 and (invisible or inside < 2)) or (invisible and not visible)):
         pi.kind = "scan"
         pi.reason = "the page is one picture" + (" with a hidden text layer" if pi.chars else "")
         if bad:
@@ -134,9 +158,81 @@ def _page_info_of(page, i: int) -> PageInfo:
         pi.kind, pi.reason = "badlayer", bad
     elif pi.chars < 5 and not pi.images:
         pi.kind = "blank"
+    elif pi.chars >= 5 and held:
+        pi.images = [box for box, (obj, at) in zip(pi.images, held) if not _backdrop(page, obj, at)]
     elif pi.chars < 5 and pi.images:
         pi.kind, pi.reason = "scan", "the page is a picture"
     return pi
+
+
+def _backdrop(page, obj, at) -> bool:
+    """A picture on a page of text with nothing in it to read: a band, a shadow or a shade of colour, or a photo behind words a person
+    sees. Each was sent to the model as "one scanned page". Print on paper has one tone over much of it; a photo has not, but a page
+    photographed under a lamp has not either: a caption on it does not make it a photo, its lines of print tell."""
+    import numpy as np
+    import pypdfium2.raw as raw
+    try:
+        im = obj.get_bitmap(render=False).to_pil().convert("L")
+        im.thumbnail((900, 900))
+        a = np.asarray(im).astype(int)
+        if a.size < 100:
+            return True
+        steps = [(np.abs(np.diff(a, axis=k)) > 16).mean() for k in (0, 1)]
+        if max(steps) < 0.0002:                    # not one stroke of a letter
+            return True
+        if np.bincount(a.ravel() // 16, minlength=16).max() > 0.35 * a.size:
+            return False
+        l, b, r, t = at
+        lines = set()
+        for o in page.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT], max_depth=3):
+            x0, y0, x1, y1 = PL.obj_bounds(o)
+            if l < (x0 + x1) / 2 < r and b < (y0 + y1) / 2 < t and raw.FPDFTextObj_GetTextRenderMode(o.raw) != 3:
+                lines.add(round((y0 + y1) / 8))
+        return bool(lines) and (len(lines) > 3 or not _printed(a))
+    except Exception as e:  # noqa: BLE001 - a picture nobody can look into here is read as before
+        from meshpool_harness.docread import swallowed
+        swallowed(e, "pdfpages")
+    return False
+
+
+def _printed(a) -> bool:
+    """Lines of print in a picture (levels of grey): rows full of edges with clean rows between them, again and again."""
+    import numpy as np
+    edges = (np.abs(np.diff(a, axis=1)) > 24).mean(axis=1)
+    full, clean, n, on = max(0.02, np.percentile(edges, 90) * 0.4), np.percentile(edges, 90) * 0.1, 0, False
+    for x in edges:
+        if not on and x > full:
+            n, on = n + 1, True
+        elif x <= clean:
+            on = False
+    return n >= 6
+
+
+def _which(obj, px) -> tuple:
+    """Tells one picture of a file from another: its size and a checksum of its stored bytes."""
+    import ctypes
+    import zlib
+
+    import pypdfium2.raw as raw
+    n = raw.FPDFImageObj_GetImageDataRaw(obj.raw, None, 0)
+    if not n:
+        return ()
+    buf = (ctypes.c_ubyte * n)()
+    raw.FPDFImageObj_GetImageDataRaw(obj.raw, buf, n)
+    return (*px, n, zlib.crc32(buf))
+
+
+def _without_template(infos: list[PageInfo]) -> list[PageInfo]:
+    """The picture behind a deck's slides is no table to read, and a slide with two words on it is no scan: each slide of an ordinary
+    deck was sent to the model as "a scanned page". It is the template when the same picture lies on several pages and behind words a
+    person sees on one of them; a scanned page that is in the file twice has no such words."""
+    n = Counter(i.back for i in infos if i.back)
+    template = {i.back for i in infos if i.back and i.over and n[i.back] > 1}
+    for i in infos:
+        if i.back in template and i.kind != "badlayer":
+            i.images = [b for b in i.images if (b[2] - b[0]) * (b[3] - b[1]) < SCAN_COVER]
+            i.kind, i.reason = ("text" if i.chars or i.images else "blank"), ""
+    return infos
 
 
 def classify(path: str | Path, pages: list[int] | None = None) -> list[PageInfo]:
@@ -148,7 +244,7 @@ def classify(path: str | Path, pages: list[int] | None = None) -> list[PageInfo]
                 out.append(_page_info(doc, i))
             except Exception:  # noqa: BLE001 - one bad page does not stop the rest
                 out.append(PageInfo(index=i, kind="scan", reason="the page could not be opened as text"))
-        return out
+        return _without_template(out)
 
 
 def summary_line(infos: list[PageInfo]) -> str:

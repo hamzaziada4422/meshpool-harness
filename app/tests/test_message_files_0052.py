@@ -318,3 +318,92 @@ def test_only_the_files_own_chat_may_save_it(chat, tmp_path):
     finally:
         F.CHAT.reset(token)
     assert (box / "sales.csv").read_text().endswith("3,4\n")
+
+
+# ---------------------------------------------------------------- the line that names the files: written and read by one module
+HARD = ["report v1.2, final.pdf", "Makefile", "LICENSE", "notes.txt, final.pdf", "Q3 (draft) [2].xlsx", "sub/a, b/c.pdf", "a..b.pdf", "plan.xyz",
+        "ميزانية 2025، نهائي.xlsx", "عقد, نسخة 2.docx", "\U0001f680 launch, v2.pptx", "Acme S.A.E., accounts.pdf", "Q3.PDF", "Costs, 2025, Cairo.tar.gz",
+        "St. Mary, lease.final, v3.docx", ".env", "data.csv"]
+
+
+def _read(p, root=None):
+    return MF.paths("Look" + p, root)
+
+
+@pytest.mark.parametrize("box", ["/Users/ann/Library/Application Support/meshpool/runs/_uploads/chat-1/", "C:\\Users\\Ann B\\_uploads\\chat-1\\",
+                                 "\\\\server\\share\\", "/home/ann/ملفات, 2025/"])
+def test_kept_files_are_read_back_on_every_system(box):
+    kept = [box + n.replace("/", "_") for n in HARD]
+    for some in (kept, kept[::-1], *([k] for k in kept), *zip(kept, kept[3:])):
+        note = MF.note_lines([], list(some), "")
+        assert _read(note) == list(some) and note.count("Attached files (in ") == 1
+
+
+def test_files_of_the_folder_are_read_back_whatever_they_are_called(tmp_path):
+    """Two of them next to each other in every order, and all of them: a name without an ending cannot join the next one."""
+    full = {n: str(tmp_path / n) if n == "notes.txt, final.pdf" else n for n in HARD}
+    for some in ([a, b] for a in HARD for b in HARD if a != b):
+        assert _read(MF.note_lines(some, [], "the project folder", tmp_path)) == [full[n] for n in some], some
+    both = MF.note_lines(HARD, ["/u/a, b.pdf"], "the project folder", tmp_path)
+    assert _read(both) == [*(full[n] for n in HARD), "/u/a, b.pdf"] and MF.without_note("Look" + both) == "Look"
+
+
+def test_an_old_line_is_settled_by_what_is_in_the_folder(tmp_path):
+    for n in ("notes.txt, final.pdf", "Makefile", "b.pdf"):
+        (tmp_path / n).write_text("x")
+    line = "\n\nAttached files (in this chat's folder): notes.txt, final.pdf, Makefile, b.pdf, gone, too.pdf"
+    assert _read(line, tmp_path) == ["notes.txt, final.pdf", "Makefile", "b.pdf", "gone, too.pdf"]
+    assert _read("\n\nAttached files (in the chat): , a.csv, , b.csv, ", tmp_path) == ["a.csv", "b.csv"] == _read("\n\nAttached files (in the chat): , a.csv, , b.csv, ")
+
+
+@pytest.mark.parametrize("text", ["", "What are the payment terms?", "Attached files are below", "Find the Attached files (in the attic) and list them",
+                                  "The memo says: Attached files (see page 2), a.pdf", "Compare a.pdf, b.pdf and c.pdf"])
+def test_a_message_without_files_is_left_as_it_is(text):
+    assert not MF.has_note(text) and not MF.is_note(text) and MF.paths(text) == [] and MF.without_note(text) == text
+    assert MF.note_lines([], [], "the project folder") == ""
+
+
+def test_a_message_of_empty_lines_is_read_in_one_pass():
+    import time
+    t = "a" + "\n" * 200_000 + "b"
+    t0 = time.perf_counter()
+    assert MF.without_note(t) == t and not MF.has_note(t)
+    assert time.perf_counter() - t0 < 1
+
+
+def test_a_known_kind_of_file_ends_a_name():
+    from meshpool_harness import attach_notes as AN
+    known = {e.rpartition(".")[2] for s in (AN.IMAGE_EXT, AN.AUDIO_EXT, AN.VIDEO_EXT, AN.DOC_EXT, AN.TEXT_EXT) for e in s}
+    assert known <= MF.ENDINGS, known - MF.ENDINGS
+
+
+def test_every_file_of_a_message_is_on_disk_under_the_name_the_message_gives(chat):
+    wd = Path(chat.workdir)
+    (wd / "sub").mkdir()
+    for n in ("Makefile", "sub/notes.txt, final.pdf"):
+        (wd / n).write_bytes(n.encode())
+    files = [COSTS, {"name": "Makefile", "data": _b64(b"Makefile")}, {"name": "notes.txt, final.pdf", "data": _b64(b"sub/notes.txt, final.pdf")},
+             *({"name": n, "data": _b64(n.encode())} for n in ("report v1.2, final.pdf", "ميزانية, 2025.xlsx", "\U0001f680 a, b.pptx", "LICENSE", "x" * 230 + ", y.pdf"))]
+    chat.send("Look", files=files)
+    text, _ = _shown(chat)
+    got = [wd / p for p in MF.paths(text)]
+    assert len(got) == len(files) and all(p.is_file() for p in got), text
+    assert MF.names(text)[:3] == ["costs.xlsx", "Makefile", "notes.txt, final.pdf"]
+    assert text.startswith("Look\n\nAttached files (in the project folder): costs.xlsx, Makefile, ")
+    assert [p.name for p in got] == MF.names(text)
+
+
+def test_a_picture_that_waited_is_named_in_the_same_words(tmp_path):
+    from meshpool_harness.ui import waiting as WA
+    said = []
+
+    class _Chat:
+        lock, events, agent = threading.RLock(), [], None
+
+        def emit(self, e):
+            said.append(e)
+    kept = ["/u/shop, front.png", "/u/b.png"]
+    (tmp_path / WA.NAME).write_text(__import__("json").dumps([{"id": "1", "text": "Which one?", "images": [{"name": Path(k).name, "path": k} for k in kept]}]))
+    assert WA.Box(_Chat(), tmp_path).restore() == 1
+    again = next(e["resend"] for e in said if e["type"] == "interrupted")
+    assert MF.paths(again) == kept and MF.without_note(again) == "Which one?"

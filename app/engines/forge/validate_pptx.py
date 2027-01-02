@@ -1766,6 +1766,8 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
         from .own_layout import WRONG, past_edge, wrong
         failures += [F("P1", "off_slide", said, slide=n, shape=name) for n, name, said in past_edge(m)]
         failures, ran = [f for f in failures if wrong(f)], [r for r in ran if r in WRONG]
+    from .own_layout import without_their_pages
+    failures = without_their_pages(path, failures)
     rules_status = summarize(failures, ran)
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks

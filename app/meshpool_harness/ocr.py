@@ -92,8 +92,22 @@ def models_dir() -> Path:
 # The Windows and Linux apps ship OCR (packaging/requirements-ocr.txt and the pinned Arabic model in vendor/ocr). The Mac apps
 # do not: OpenCV needs macOS 12 to 13 there, and the apps promise macOS 11 (pyproject.toml extra "ocr" is for a source install). Said plainly wherever a tool would read text in a picture, and the tool descriptions only offer
 # OCR when it is installed (installed()).
-MISSING = ("this install has no OCR (the Mac apps do not include it; the Windows and Linux apps do), so text in pictures is not "
-           "read. Look at the picture with view_output instead")
+NO_OCR = "this install has no OCR (the Mac apps do not include it; the Windows and Linux apps do), so text in pictures is not read"
+MISSING = f"{NO_OCR}. Look at the picture with view_output instead"
+
+
+def missing() -> str:
+    """MISSING, for the model in use: one that can't look at pictures was told to look at them, and went on with nothing."""
+    try:
+        from meshpool_harness import providers as PV
+        from meshpool_harness import visionread as VR
+        from meshpool_harness.core import modelcaps as MC
+        if not MC.vision_ok(PV.key_base(), VR.model_name()):
+            return (f"{NO_OCR}. The model in use cannot look at pictures either. Tell the user to choose a model that can, or to attach "
+                    "a copy with real text in it")
+    except Exception as e:  # noqa: BLE001 - nobody knows the model: the usual advice
+        swallowed(e, "ocr.missing")
+    return MISSING
 
 
 def installed() -> bool:
@@ -468,7 +482,7 @@ def _settled(img, txts: list[str], boxes: list) -> list[str]:
 def read_image(img, lang: str = "auto") -> dict:
     """OCR one image (path, bytes or PIL image). Returns {"text", "script", "confidence"}."""
     if not available():
-        raise RuntimeError(MISSING)
+        raise RuntimeError(missing())
     from PIL import Image
     _heif()
     if isinstance(img, (str, Path)):
@@ -505,7 +519,7 @@ def read_image(img, lang: str = "auto") -> dict:
 def describe(img, name: str = "image", lang: str = "auto") -> str:
     """Readable OCR result for an agent."""
     if not available():
-        return f"[No text read from {name}: {MISSING}.]"
+        return f"[No text read from {name}: {missing()}.]"
     try:
         r = read_image(img, lang)
     except Exception as e:  # noqa: BLE001

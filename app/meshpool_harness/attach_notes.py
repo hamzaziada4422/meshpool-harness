@@ -67,12 +67,23 @@ def _text(data: bytes, name: str = "") -> str:
     return docread.decode_text(data).replace("\0", "")
 
 
-def note(name: str, path: str, data: bytes, shown: bool = False) -> str:
-    """The bracketed note for one attached file. shown: an image the model sees in this message."""
+def _start(data: bytes | Path) -> tuple[bytes, int]:
+    """(the bytes a note needs, the size of the file). data: the bytes, or the file that holds them: of a long one only
+    the start is read, so 100 MB never goes through memory for a note of three lines."""
+    if not isinstance(data, Path):
+        return data, len(data)
+    with open(data, "rb") as f:
+        return f.read(INLINE_TEXT + 1), data.stat().st_size
+
+
+def note(name: str, path: str, data: bytes | Path, shown: bool = False) -> str:
+    """The bracketed note for one attached file. data: its bytes, or the file that holds them. shown: an image the
+    model sees in this message."""
+    data, whole = _start(data)
     if not data:
         return (f"[The user sent a file: '{name}', saved at: {path}. It is empty (0 bytes): its download or copy may not have "
                 "finished, or it is still only in the cloud. Say so, and ask for it to be downloaded or copied again and attached.]")
-    k, size = kind(name, data), _size(len(data))
+    k, size = kind(name, data), _size(whole)
     if k == "image":
         if shown:
             return f"[The user attached an image: '{name}'. It is shown to you with this message and saved at: {path}]"
@@ -88,12 +99,11 @@ def note(name: str, path: str, data: bytes, shown: bool = False) -> str:
                 "are allowed. If the transcript cannot be made, say exactly why and what would work (a transcript "
                 "file). Only ask what to do with it if their intent is genuinely unclear.]")
     if k == "document":
-        return (f"[The user sent a document: '{name}' ({size}). It is saved at: {path}. Its text is not inlined here (it is "
-                "a binary format such as PDF, Word, Excel or PowerPoint). Read it with read_document, which extracts the "
-                "text, tables and slides of these files, before answering, instead of asking the user to paste the "
-                "contents.]")
+        return (f"[The user sent a document: '{name}' ({size}). It is saved at: {path}. Its text may be in this "
+                "message already. When it is not, read it with read_document, which extracts the text, tables and slides of PDF, Word, Excel "
+                "and PowerPoint files, before answering, instead of asking the user to paste the contents.]")
     if k == "text":
-        if len(data) <= INLINE_TEXT:
+        if whole <= INLINE_TEXT:
             body = _text(data, name).replace("```", "``​`")
             return (f"[The user sent a text file: '{name}'. Its content is included below. The file is also saved at: "
                     f"{path}]\n```\n{body.rstrip()}\n```")
@@ -105,6 +115,14 @@ def note(name: str, path: str, data: bytes, shown: bool = False) -> str:
             "tell the user the file type is unsupported: give them what you read, or that sentence.]")
 
 
+def told(words: dict[str, list]) -> str:
+    """What is wrong with the attached files, for the agent: {path: the sentences the chat shows the person}. "" for good ones."""
+    lines = [f"- {s}" for said in words.values() for s in said]
+    return ("[meshpool] The chat shows the person this under the attached files:\n" + "\n".join(lines) + "\nGo by it: work with what "
+            "can be read, and never guess what is in a file that can't be. Don't explain it again; say only what it means for the "
+            "request.") if lines else ""
+
+
 # What the notes say about read_document -> what they say in a chat that does not offer it (an ordinary Work chat about
 # an office file has its command tool only; the note named a tool that was not there, hunt X11).
 _WITHOUT = (
@@ -112,8 +130,8 @@ _WITHOUT = (
      "Work on it with your tools, instead"),
     ("read it with read_document, which transcribes the speech with times and speakers, instead",
      "transcribe it with what this computer has (ffmpeg, a speech-to-text package), instead"),
-    ("Read it with read_document, which extracts the text, tables and slides of these files, before",
-     "Read it with a short Python script (openpyxl, python-docx, python-pptx, pypdf) before"),
+    ("read it with read_document, which extracts the text, tables and slides of PDF, Word, Excel and PowerPoint files, before",
+     "read it with a short Python script (openpyxl, python-docx, python-pptx, pypdf) before"),
     ("Read it with read_document first: it reads databases, Parquet files, archives and more, and for a kind it cannot read "
      "it says in one sentence what to save the file as. Or work on it with your other tools; do not tell the user the file "
      "type is unsupported: give them what you read, or that sentence.",
@@ -128,11 +146,26 @@ def without_reader(text: str) -> str:
     return text
 
 
+def upright(data: bytes) -> bytes:
+    """A photo turned the way its own mark says. A camera saves the picture as it was held, with a mark for the program that
+    shows it; a model reads the pixels only and saw a receipt on its side. The same bytes when there is nothing to turn."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(data)) as im:
+            if im.getexif().get(274, 1) in (0, 1) or getattr(im, "n_frames", 1) > 1:
+                return data
+            out, colours = io.BytesIO(), im.info.get("icc_profile")
+            ImageOps.exif_transpose(im).save(out, im.format, quality=92, **({"icc_profile": colours} if colours else {}))
+            return out.getvalue()
+    except Exception:  # noqa: BLE001 - no Pillow, or a picture it does not read: shown as it is
+        return data
+
+
 def as_png(data: bytes) -> bytes | None:
     """An image in a format vision models do not take (BMP, TIFF, HEIC, AVIF, ICO) as PNG; None when it cannot be
     read here. Large ones are shrunk later with every attached image (agent/core.py _image_part)."""
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
     except ImportError:
         return None
     import contextlib
@@ -142,6 +175,7 @@ def as_png(data: bytes) -> bytes | None:
     try:
         with Image.open(io.BytesIO(data)) as im:
             im.seek(0)
+            im = ImageOps.exif_transpose(im)
             rgb = im.convert("RGBA" if im.mode in ("RGBA", "LA", "P") else "RGB")
             out = io.BytesIO()
             rgb.save(out, "PNG")
@@ -150,14 +184,17 @@ def as_png(data: bytes) -> bytes | None:
         return None
 
 
-def shown_image(name: str, data: bytes) -> dict | None:
-    """{"name", "mime", "data"} for an attached image file a vision model can be shown, converted when needed."""
+def shown_image(name: str, data: bytes | Path) -> dict | None:
+    """{"name", "mime", "data"} for an attached image file a vision model can be shown, turned and converted when needed. data: its
+    bytes, or the file that holds them."""
     if kind(name) != "image":
         return None
+    if isinstance(data, Path):
+        data = data.read_bytes()
     ext = Path(name).suffix.lower()
     mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".jfif": "image/jpeg",
             ".gif": "image/gif", ".webp": "image/webp"}.get(ext)
     if mime:
-        return {"name": name, "mime": mime, "data": base64.b64encode(data).decode()}
+        return {"name": name, "mime": mime, "data": base64.b64encode(upright(data)).decode()}
     png = as_png(data)
     return {"name": Path(name).stem + ".png", "mime": "image/png", "data": base64.b64encode(png).decode()} if png else None
