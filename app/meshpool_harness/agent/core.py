@@ -4884,6 +4884,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             if self._office_direct() and not self._c171():      # a Work chat: the tools for this job (agent/toolset.py)
                 return TS.offer(self, T.schemas(self._tool_names()), self.mcp.schemas() if self.mcp else [], own_browser)
 
+            read = TS.opened(self.messages) if getattr(self, "chat_mode", False) else ()
+
             def keep(name: str) -> bool:
                 n = name.replace("-", "_")
                 if n.startswith("mcp__meshpool_office__"):      # not on Codex's request for a Work office edit:
@@ -4892,7 +4894,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     # Chat mode (Maya, round 4): the reader is always there, so a price list in the folder is read
                     # with read_document, not with "cat; cp; unzip" behind an approval card
                     return bool(getattr(self, "office_on", False)) or (
-                        bool(getattr(self, "chat_mode", False)) and n.endswith("__read_document"))
+                        bool(getattr(self, "chat_mode", False)) and n.endswith("__read_document")) or TS._short(n) in read
                 if n.startswith("mcp__meshpool_assistant__"):      # memory, schedules, chat search stay in Code chats
                     return not n.endswith("run_subtasks")
                 if name in own_browser:                          # Meshpool's own browser server: on request, as
@@ -4919,13 +4921,13 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         if drop:
             names = [n for n in names if n not in drop]
         names = self._with_goal_ask(names)               # the light chat set above leaves it out
+        read = ("read_document", *TS.opened(self.messages)) if getattr(self, "chat_mode", False) else ()      # Chat mode keeps the reader
         ms = ([x for x in self.mcp.schemas()
                if not x["function"]["name"].replace("-", "_").startswith("mcp__meshpool_web__")
                and not x["function"]["name"].endswith("run_subtasks")   # delegate_task instead
                and not (self.profile == "code" and not getattr(self, "office_on", False)   # about 3k tokens per call:
                         and x["function"]["name"].replace("-", "_").startswith("mcp__meshpool_office__")
-                        and not (getattr(self, "chat_mode", False)                 # Chat mode keeps the reader
-                                 and x["function"]["name"].endswith("__read_document")))]
+                        and TS._short(x["function"]["name"]) not in read)]
               if self.mcp else [])             # a Code chat gets the office tools once a message asks for a file
         shown = self._lazy_apply(ms)
         out = (T.schemas(names) + shown + self._run_code_schema(shown, names))[:128]   # no endpoint takes more than 128
@@ -5620,7 +5622,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             pass
         self.deck_followup = self.deck_followup_for(asked)   # a built deck's follow-up: the slide guard (phase 2)
         deck, how = self.deck_now(text)                      # a chat with a deck: its tools, whatever the words are
-        if deck or self.profile == "code" and not self.office_on and TS.made_here(self.messages, self.root):
+        if deck or self.profile == "code" and not self.office_on and (
+                TS.made_here(self.messages, self.root) or TS.named_here(asked, self.root, code=not self.chat_mode)):
             self.office_on = True                            # "a second sheet" after a restart: no word of it names a file
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn
             from meshpool_harness.office_intent import adds_slides, wants_revisions

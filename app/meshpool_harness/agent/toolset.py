@@ -353,6 +353,40 @@ def made(messages) -> set:
     return out
 
 
+def _office_files(root) -> list[list[str]]:
+    """The Word, Excel and PowerPoint files in a folder, each with the folders it lies in: not through a whole disk."""
+    files = []
+    for n, (d, subs, names) in enumerate(os.walk(root)):
+        subs[:] = [x for x in subs if not x.startswith(".") and x not in ("node_modules", "venv")]
+        at = os.path.relpath(d, root).split(os.sep) if d != str(root) else []
+        files.extend([unicodedata.normalize("NFC", y) for y in (x, *at)] for x in names if _EXT.search(x) and not x.startswith("~$"))
+        if n >= 300:
+            break
+    return files
+
+
+def named_here(text: str, root, code: bool) -> bool:
+    """The message says the whole name of an office file of this folder, without its ending: "in Hartley plan and hours, push the start".
+    code: a chat of the Code tab, where README, test data or data are words of every day: there a name of three words or more."""
+    def plain(x):
+        return " ".join(re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", x).casefold()).split())
+    said = f" {plain(str(text or '').split(SEP)[0])} "
+    for name in {plain(re.sub(r"\.\w+$", "", x[0])) for x in _office_files(root)} if len(said) > 4 else ():
+        if len(name) > 2 and re.search(r"[^\W\d]", name) and name.count(" ") >= 2 * code and re.search(rf" [وبلف]?{re.escape(name)} ", said):
+            return True
+    return False
+
+
+def opened(messages) -> set:
+    """The tools that change the office files this chat has opened with read_document: whoever reads the workbook may be asked to change it."""
+    out = set()
+    for m in [x for x in messages or [] if isinstance(x, dict)]:
+        for f in [(c.get("function") or {}) for c in m.get("tool_calls") or [] if isinstance(c, dict)]:
+            if _short(f.get("name", "")) == "read_document":
+                out |= {n for x in _EXT.findall(str(f.get("arguments") or "")) for n in JOBS[_BY_EXT[x.lower()] + " edit"]}
+    return out
+
+
 def made_here(messages, root) -> bool:
     """This chat made or changed an office file: for a chat in the person's folder after a restart. What a note names, or a script that
     was written to a file, counts only when such a file is there, for a script in the folder it names: code that exports a workbook has
@@ -362,13 +396,7 @@ def made_here(messages, root) -> bool:
 
     def there(text: str, folders: bool = True) -> bool:
         if not files:
-            files.append("")                              # looked for once, and not through a whole disk
-            for n, (d, subs, names) in enumerate(os.walk(root)):
-                subs[:] = [x for x in subs if not x.startswith(".") and x not in ("node_modules", "venv")]
-                at = os.path.relpath(d, root).split(os.sep) if d != str(root) else []
-                files.extend([unicodedata.normalize("NFC", y) for y in (x, *at)] for x in names if _EXT.search(x) and not x.startswith("~$"))
-                if n >= 300:
-                    break
+            files.extend(["", *_office_files(root)])      # looked for once
         text = unicodedata.normalize("NFC", text)
         return any(all(y in text for y in (x if folders else x[:1])) for x in files[1:])
     kept = []

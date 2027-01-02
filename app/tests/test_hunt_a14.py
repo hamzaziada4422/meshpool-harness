@@ -189,3 +189,51 @@ def test_text_below_a_box_nobody_sees_is_told_only_where_it_meets_something(tmp_
     told = [{"fill": True}, {"edge": True}, {"under": 2.6}, {"rule": 2.75}, {"card": .75}, {"top": 6.6}, {"top": 7.0}]
     got = [_slide(tmp_path, **k) for k in told]
     assert all("render_outside_box" in g for g in got) and "render_off_slide" in got[-1], got
+
+
+# ---- a chat in the person's folder gets the office tools for a file it names, or one it has opened ------------------------------------
+def _folder_chat(tmp_path, monkeypatch, files, text, code=False, before=()):
+    from meshpool_harness.agent import core
+    for f in files:
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_bytes(b"x")
+    a = core.Agent(str(tmp_path), profile="code")
+    monkeypatch.setattr(core.Agent, "_turn", lambda *x, **k: "")
+    a.chat_mode = not code
+    a.messages += list(before)
+    a.send(text)
+    return a
+
+
+@pytest.mark.parametrize("files, text, code, on", [
+    (["Hartley plan and hours.xlsx"], "in Hartley plan and hours, push the start back a week", False, True),
+    (["Hartley plan and hours.xlsx"], "in Hartley plan and hours, push the start back a week", True, True),
+    (["jobs/Hartley_plan-and hours.xlsx"], "push the start back a week in hartley plan and hours.", False, True),
+    (["ساعات العمل.xlsx"], "غير البداية في ساعات العمل", False, True),
+    (["Hartley plan and hours.xlsx"], "in the plan, push the start back a week", False, False),          # not before it was read
+    (["Hartley plan and hours.xlsx"], "push the Hartley start back a week", False, False),
+    (["2026.xlsx"], "what happened in 2026?", False, False),
+    (["README.docx", "test.xlsx", "data.xlsx", "test data.xlsx"], "fix the README, the test and how test data is read", True, False)])
+def test_the_whole_name_of_an_office_file_brings_the_office_tools(tmp_path, monkeypatch, files, text, code, on):
+    assert bool(_folder_chat(tmp_path, monkeypatch, files, text, code).office_on) is on
+
+
+@pytest.mark.parametrize("code, tool, on", [(False, "read_document", True), (True, "read_document", False), (False, "exec_command", False)])
+def test_a_chat_that_opened_a_workbook_can_change_it(tmp_path, monkeypatch, code, tool, on):
+    step = {"role": "assistant", "content": "", "tool_calls": [{"id": "r", "type": "function", "function": {
+        "name": "mcp__meshpool-office__read_document" if tool == "read_document" else tool, "arguments": '{"path": "Costs.xlsx"}'}}]}
+    a = _folder_chat(tmp_path, monkeypatch, ["Costs.xlsx"], "push the start back a week", code,
+                     [{"role": "user", "content": "what is in it?"}, step, {"role": "tool", "tool_call_id": "r", "content": "5"}])
+
+    class Servers:
+        def schemas(self):
+            return [{"type": "function", "function": {"name": "mcp__meshpool-office__" + n, "description": "", "parameters": {}}}
+                    for n in ("read_document", "edit_office_file", "make_document")]
+
+        map = {}
+
+        def __getattr__(self, name):
+            return lambda *a, **k: set()
+    a.mcp = Servers()
+    have = {t["function"]["name"].rsplit("__", 1)[-1] for t in a._tool_schemas()}
+    assert ("edit_office_file" in have) is on and "make_document" not in have
