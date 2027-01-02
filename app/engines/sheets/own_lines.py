@@ -116,7 +116,8 @@ _NOTE = re.compile(r"(?:notes?|ايضاح|ايضاحات)?[\s\d]+[a-z]?(?:(?:and
 
 
 def same_name(label: str) -> str:
-    """A label without the brackets that hold the number of a note or a unit of money."""
+    """A label without the brackets that hold the number of a note, a unit of money or a second name of the same thing."""
+    label = W.one_name(label) if "(" in str(label) else label
     return SC.fold(_IN_BRACKETS.sub(lambda m: " " if W.unit(m[1]) == "money" or _NOTE.fullmatch(SC.fold(N.digits(m[1]))) else m[0], str(label)))
 
 

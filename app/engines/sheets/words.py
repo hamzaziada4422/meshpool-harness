@@ -213,9 +213,25 @@ def kind(text) -> str:
 _FILLERS = frozenset(norm("for of the year period total de du l exercice des jahres السنة العام").split())
 
 
+_PROFIT = frozenset(("gross_profit", "ebitda", "ebit", "ebt", "net_income"))
+_OR_LOSS = re.compile(r"/\s*\([^()]*\)|\([^()]*\)\s*/|\(\s*(?:loss|losses|perte|خسارة|الخسارة|خسائر)\s*\)", re.I)
+
+
+def one_name(text) -> str:
+    """The label of a profit without its second name: "Profit/(loss) before tax" is profit before tax, and "Operating profit (EBIT)" operating profit. Every
+    other label stays as it is: deferred tax assets/(liabilities) are not the deferred tax assets."""
+    t = " ".join(_OR_LOSS.sub(" ", str(text)).split())
+    t = " ".join(re.sub(r"\(([^()]*)\)", lambda m: " " if kind(m[1]) and kind(m[1]) == kind(t.replace(m[0], " ")) and plainly(m[1]) else m[0], t).split())
+    return t if kind(t) in _PROFIT and _plain(t) else str(text)
+
+
 def plainly(text) -> bool:
-    """Whether a label is the name of its measure and nothing more: "EBIT", "Net profit for the year", and not "Adjusted EBIT"."""
-    if any(re.search(r"[^\W\d_]", x) and unit(x) != "money" for x in re.findall(r"\(([^()]*)\)", str(text))):       # EBIT (before impairment)
+    """Whether a label is the name of its measure and nothing more: "EBIT", "Net profit for the year", "Operating profit (EBIT)", and not "Adjusted EBIT"."""
+    return _plain(one_name(text) if "(" in str(text) else str(text))
+
+
+def _plain(text: str) -> bool:
+    if any(re.search(r"[^\W\d_]", x) and unit(x) != "money" for x in re.findall(r"\(([^()]*)\)", text)):       # EBIT (before impairment)
         return False
     n, k = f" {norm(_bare(str(text), 0)).strip()} ", kind(text)
     return any(set(n.replace(f" {p.strip()} ", " ", 1).split()) <= _FILLERS for kind_, ps in _KINDS if kind_ == k for p in ps if f" {p.strip()} " in n)

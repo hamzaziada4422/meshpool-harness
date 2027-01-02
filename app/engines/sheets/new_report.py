@@ -19,7 +19,7 @@ from openpyxl.styles import Alignment, PatternFill
 from openpyxl.worksheet.hyperlink import Hyperlink
 
 from engines.sheets import builder as B, fill_in as F, own_lines as O, scanned as SN, sourced as S, words as W
-from engines.sheets.graph import letters
+from engines.sheets.graph import letters, terms
 from engines.sheets.trace import place
 from meshpool_harness import fsio
 
@@ -353,7 +353,7 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
     def value(wb, k):
         v = wb[k[0]].cell(k[1], k[2]).value if wb is not None and k[0] in wb.sheetnames else None
         return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-    out, right, lone, rows, wrong = [], {}, [], {}, []
+    out, right, lone, rows, wrong, held = [], {}, [], {}, [], []       # held: cells of theirs that came to a printed total
 
     def check(label, y, k, p, printed, room, name=""):
         v = value(now, k)
@@ -361,6 +361,7 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
             return
         if SN.same_print(v, printed, room, False):
             right.setdefault(y, set()).update(x.name for q in p if q.line.total for x in q.parts())
+            held.append(k)
             return
         wrong.extend((y, q) for q in p if q.line.total)
         before = value(was, k) if y not in new else None
@@ -371,41 +372,48 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
     for label, y, k, f in free:
         if not W.names_check(label):
             rows.setdefault((label, *k[:2]), {})[y] = k, f
-    held_ = {(sh, *F.coordinate_to_tuple(at)): x["now"] for x in got["fill"] + got["changes"] for sh, _, at in [x["cell"].rpartition("!")]}
     off = {(x.name, y) for y, x in wrong}                     # printed totals that theirs of the same name don't come to
     for (label, sh, r0), at in rows.items():
         room = lambda y: r.step * at[y][1] * 1.5
+
+        ours = [p for p in r.lines if p.line.total and _one_measure(label, p)]          # printed totals with a plain name of the same measure
 
         def same(wb) -> list:
             have = {y: v for y, (k, _) in at.items() if y not in new and (v := value(wb, k)) is not None}
             if not any(abs(v) > 10 * room(y) for y, v in have.items()):
                 return []
-            return [p for p in r.lines if p.line.total and _one_measure(label, p) and all(y in p.line.values and SN.same_print(v, p.line.values[y] * at[y][1], room(y), False) for y, v in have.items())]
+            return [p for p in ours if all(y in p.line.values and SN.same_print(v, p.line.values[y] * at[y][1], room(y), False) for y, v in have.items())]
         hits = same(was) or same(now)
         for y, (k, f) in at.items():
             v = value(now, k)
             if k not in moved or v is None:
                 continue
-            if found := [p for p in r.lines if p.line.total and y in p.line.values and SN.same_print(v, p.line.values[y] * f, room(y), False)]:
+            agree = lambda p: y in p.line.values and SN.same_print(v, p.line.values[y] * f, room(y), False)
+            if hits and y in hits[-1].line.values:             # the last of them: after the profit from continuing operations comes the profit
+                p = hits[-1]
+                check(label, y, k, [p], p.line.values[y] * f, room(y), p.name)
+                if not agree(p):
+                    off.add((p.name, y))
+            elif found := [p for p in (ours or r.lines) if p.line.total and agree(p)]:
                 right.setdefault(y, set()).update(x.name for p in found for x in p.parts())      # a printed total, whatever they call it
-            elif len({p.line.values.get(y) for p in hits}) == 1 and y in hits[0].line.values:
-                check(label, y, k, hits[:1], hits[0].line.values[y] * f, room(y), hits[0].name)
-                off.add((hits[0].name, y))
-            elif any(y in p.line.values and SN.same_print(v, p.line.values[y] * f, room(y), False) for p in r.lines):
+                held.append(k)
+            elif not ours and any(agree(p) for p in r.lines):
                 continue                                       # printed, though as no total
-            elif y in new and (sums := O.leaves(b, k, held_)) and len(sums) > 1 and abs(v) > 10 * room(y):
-                lone.append(label)
+            elif y in new and abs(v) > 10 * room(y) and _adds_up(b, k):
+                lone.append((label, k))
+    below = lambda k: {x.key for x in b.after([k])}
+    lone = [label for label, k in lone if not any(q != k and q in below(k) for q in held)]        # it goes into a total that is the printed one
     used = {id(x) for ln in lines if not ln.total for n in ln.made_of for x in r.find(n)}
-    beside = {x.name for p in r.lines if p.line.total and any(id(x) in used and not x.line.total for x in p.members) for x in p.members}
+    beside = {x.name for p in r.lines if p.line.total and any(id(z) in used for x in p.members for z in x.parts()) for x in p.members}
     # a line counts where a printed total adds it up beside lines that the workbook has, and where no total that agrees holds it: an impairment does,
     # earnings a share, an "of which" and what follows after their last line do not
     at_ = {x.name: k for k, x in enumerate(r.lines)}
     last = {kind: max((k for k, x in enumerate(r.lines) if x.line.kind == kind and id(x) in used), default=-1) for kind in {x.line.kind for x in r.lines}}
-    for n in {n for n, _ in off} | {n for ns in right.values() for n in ns}:
-        last[r.lines[at_[n]].line.kind] = max(last[r.lines[at_[n]].line.kind], at_[n])      # what is printed after the last line they have is none of their statement
-    for kind, k in last.items():                               # where no total of theirs could be set against the print, it goes on to the next printed one
-        if k >= 0 and not r.lines[k].line.total and (lone or not right and not off):
-            last[kind] = next((q for q, x in enumerate(r.lines) if q > k and x.line.kind == kind and x.line.total), k)
+    met = {kind: max((at_[n] for n in {n for n, _ in off} | {n for ns in right.values() for n in ns} if r.lines[at_[n]].line.kind == kind), default=-1) for kind in last}
+    for kind, k in last.items():                               # what is printed after the last line and total that they have is none of their statement;
+        last[kind] = max(k, met[kind])                         # lines that go into no total which could be set against the print go on to the next printed one
+        if k > met[kind] or k >= 0 and lone:
+            last[kind] = max(last[kind], next((q for q, x in enumerate(r.lines) if q > k and x.line.kind == kind and x.line.total), k))
     asked = {n for y in sorted(years) for n in O._unused(lines, [r], {y})[0] if n in beside and n not in right.get(y, ()) and at_[n] < last[r.lines[at_[n]].line.kind]}
     if left := [x.name for x in r.lines if x.name in asked]:
         out.append(f"Printed and used in none of the lines: {_first(left)}. Should {'it' if len(left) == 1 else 'they'} go into one?")
@@ -414,11 +422,29 @@ def _against(b, r: O.Report, got: dict, was, now, later: list, rest: tuple) -> l
     return list(dict.fromkeys(out))
 
 
+def _adds_up(b, k: tuple, seen: tuple = ()) -> bool:
+    """Whether a cell of theirs adds figures up, also inside ROUND and IF: a total, and no margin or average."""
+    x = b.cells.get(k)
+    if x is None or x.tree is None or k in seen:
+        return False
+
+    def adds(n) -> bool:
+        if n[0] == "f" and n[2] and (n[1].startswith(("ROUND", "IF")) or n[1] == "CHOOSE"):
+            return any(adds(a) for a in n[2][n[1] in ("IF", "IFS", "CHOOSE"):1 if n[1].startswith("ROUND") else None])
+        if n[0] == "o" and n[1] in "*/" and ("n", 1.0) in (n[2], n[3]):
+            return adds(n[2] if n[3] == ("n", 1.0) else n[3])
+        parts = [z for _, z in terms(n)]
+        if any(z[0] == "r" and z[2:4] != z[4:6] for z in parts) or len([z for z in parts if z[0] != "n"]) > 1:
+            return True
+        return parts != [n] and any(adds(z) for z in parts) or n[0] == "r" and _adds_up(b, n[1:4], (*seen, k))
+    return adds(x.tree)
+
+
 def _one_measure(label: str, p: O.Printed) -> bool:
     """Whether a total of theirs is called by another plain name of a printed one: EBIT and operating profit. "EBIT before impairment" and "Net income to
     shareholders" say more than the name of the measure, and may be something else though one year was equal."""
-    kind = W.kind(label)
-    return bool(kind) and kind == W.kind(p.line.label) and W.plainly(label) and W.plainly(p.line.label)
+    kind = W.kind(W.one_name(label))
+    return bool(kind) and kind == W.kind(W.one_name(p.line.label)) and W.plainly(label) and W.plainly(p.line.label)
 
 
 def _first(names: list, most: int = 20) -> str:
