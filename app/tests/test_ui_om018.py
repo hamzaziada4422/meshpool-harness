@@ -103,10 +103,10 @@ def test_om10_a_long_line_in_the_changes_diff_wraps_instead_of_being_cut(page):
     _fake_diff(page, cid)
     page.evaluate("() => togglePanel('diff', true)")
     page.wait_for_selector("#patch .l.a")
-    # the panel finishes sliding in: its edge is past the window until then
-    page.wait_for_function("() => [...document.querySelectorAll('#patch')].every(el => Math.round(el.getBoundingClientRect().right) <= innerWidth)")
-    got = _fits(page, "#patch")
-    assert got
+    # The panel slides in (its edge is past the window until then) and may be drawn once more: measured where it stands still
+    got = page.wait_for_function("""() => { const all = [...document.querySelectorAll('#patch')].map(el => ({sw: el.scrollWidth, cw: el.clientWidth,
+        right: Math.round(el.getBoundingClientRect().right), vw: innerWidth}));
+        return all.length && all.every(x => x.right <= x.vw) && all; }""").json_value()
     for el in got:
         assert el["sw"] <= el["cw"] + 1 and el["right"] <= el["vw"], el
     assert "padStart" in page.inner_text("#patch .l.a")
