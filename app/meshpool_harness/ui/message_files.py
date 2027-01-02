@@ -19,6 +19,19 @@ def without_note(text: str) -> str:
     return _OWN.sub("", NOTE.sub("", str(text or "")))
 
 
+def unhidden(text: str) -> str:
+    """A message as the person wrote it, with the names of its files and without the notes only the agent reads."""
+    return str(text or "").split("\n\n\u200b")[0]
+
+
+def together(texts: list) -> str:
+    """Messages that waited, as the one that is sent: all the words first, then all the notes only the agent reads. What comes
+    after the first note is not shown and not read as the request: with a picture in the first, the words of the next were gone."""
+    parts = [str(t or "").partition("\n\n\u200b") for t in texts]
+    notes = "\n\n".join(n for _, _, n in parts if n)
+    return "\n\n".join(w for w, _, _ in parts if w) + ("\n\n\u200b" + notes if notes else "")
+
+
 def words(text: str) -> str:
     """What a list or a summary says for the message: the person's words, or the names of the files sent without any."""
     return without_note(text).strip() or ", ".join(names(text))

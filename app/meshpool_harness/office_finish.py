@@ -643,7 +643,7 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None,
-                 told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None, read=None):
+                 told=lambda name: False, own=None, left_so=None, words: str = "", sent=(), was=None, printed=None, read=None):
         self.printed = printed or {}       # the figures the app read from the pictures of this chat (photo_figures.seen)
         self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
         self.sent = sent                   # the files the person sent in this chat
@@ -652,6 +652,7 @@ class Gate:
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
+        self.left_so = left_so   # the chat's checkpoints.left_so: what the person changed meanwhile is not put back
         self.own = own           # the chat's checkpoints.own_write: a version put back is this turn's work, for Undo
         self.read = read         # ask(system, user, max_tokens) -> str: optional whole-deck contradiction reading
         self._reader = _GateReader(read) if read is not None else None
@@ -692,7 +693,7 @@ class Gate:
         from meshpool_harness.one_review import Kept
         now = {str(self.root / f["file"]): f for f in self.report["files"]}
         self.keep = Kept(now, lambda p: score(now[str(p)]), [self.root / m for m in must], self.own,
-                         said=lambda p: said(now[str(p)]), asked=asked, request=self.request)
+                         said=lambda p: said(now[str(p)]), asked=asked, request=self.request, left_so=self.left_so)
 
     def settle(self) -> list:
         """After a repair: check again, and put back each file it did not make better. Returns the files put back."""

@@ -34,6 +34,9 @@ def _plain(seg: str, mid: bool = False) -> str:
     if DASH not in seg:
         return seg
     seg = re.sub(r"(?<=\d)\s*" + DASH + r"\s*(?=\d)", "-", seg)                 # 5—6 -> 5-6
+    seg = re.sub(r"(\|[ \t]*[*_]*)" + DASH, r"\1-", seg)                             # it opens a cell of a table: nothing here
+    if not mid:                                                                    # ... the first cell, where no bar stands before it
+        seg = re.sub(r"(?m)^([ \t]*[*_]*)" + DASH + r"(?=[*_]*[ \t]*\|)", r"\1-", seg)
 
     def label(m):
         lab = m.group("label")
@@ -92,17 +95,27 @@ def dashless(text: str) -> str:
 class DeltaDashes:
     """The same for a reply that streams in pieces (the terminal prints each piece as it comes): an em dash outside a
     code block becomes a comma, or a colon after a short label that starts a list item. A space at the end of a piece
-    is held back until the next piece shows whether a dash follows it."""
+    is held back until the next piece shows whether a dash follows it, and a dash that starts a line until the next letter
+    shows whether it is an empty first cell ("— | 5")."""
 
     def __init__(self):
         self.fence = False
         self.line = ""
         self.held = ""
+        self.first = ""
 
     def feed(self, piece: str) -> str:
         out = [self.held]
         self.held = ""
         for ch in str(piece or ""):
+            if self.first:
+                if ch in " \t*_":
+                    self.first += ch
+                    continue
+                rest, self.first = self.first[1:], ""
+                rest = "-" + rest if ch == "|" else "." if ch == "\n" else rest.lstrip()
+                out.append(rest)
+                self.line += rest
             if ch == "\n":
                 if self.line.lstrip().startswith(("```", "~~~")):
                     self.fence = not self.fence
@@ -111,9 +124,16 @@ class DeltaDashes:
                 continue
             if ch == DASH and not self.fence and self.line.count("`") % 2 == 0:
                 head = self.line.strip()
+                if not head.strip("*_"):
+                    self.first = ch
+                    continue
                 item = re.match(r"(?:[-*+]|\d{1,2}[.)])\s+(.*)$", head)
                 lab = item.group(1) if item else ""
                 rep = ":" if lab and len(lab.split()) <= 5 and not re.search(r"[,.:;]", lab) else ","
+                if head.rstrip("*_ \t").endswith("|"):          # it opens a cell of a table: nothing here
+                    out.append("-")
+                    self.line += "-"
+                    continue
                 while out and out[-1] in (" ", "\t", ""):
                     out.pop()
                 if self.line.endswith((" ", "\t")):
@@ -129,7 +149,8 @@ class DeltaDashes:
         return text
 
     def flush(self) -> str:
-        h, self.held = self.held, ""
+        h, self.held = self.held + ("." if self.first else ""), ""
+        self.first = ""
         return h
 
 

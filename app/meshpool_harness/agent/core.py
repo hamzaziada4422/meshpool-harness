@@ -3496,6 +3496,7 @@ def _cache_formula_values(root, since: float, cp=None, notes: list | None = None
         if wrote is not None:                        # only what this turn wrote: never a workbook it only read
             mine = {str((Path(cp.root) / r).resolve()) for r in wrote}
             files = [f for f in files if str(Path(f).resolve()) in mine]
+            files = [f for f in files if not cp.was_there(f, unchanged=True)]      # nor one it only copied or renamed
         for f in files[:6]:
             if f.name.startswith("~$"):
                 continue
@@ -4425,6 +4426,22 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except Exception:  # noqa: BLE001 - a note never blocks a message
             return ""
 
+    def newer_than_deck(self, deck: str) -> str:
+        """The latest workbook, document or table this chat made after that deck, "" when there is none. "Make it shorter" on
+        the day after a slide and a workbook was told that "it" is the slide (30 Dec 2026). The deck's own PDF is the deck."""
+        try:
+            from meshpool_harness import deck_state as DS
+            d, root, got = Path(deck), Path(self.root), []
+            for p in map(Path, self._chat_touched()):
+                kind = p.suffix.lower()
+                if kind in DS.FILES and kind not in (".pptx", ".ppt", ".odp") and (kind, p.stem) != (".pdf", d.stem) and p.is_file() \
+                        and p.is_relative_to(root) and not any(x.startswith(("~$", ".")) for x in p.relative_to(root).parts):
+                    got.append((p.stat().st_mtime, str(p)))         # (scratch files lie outside the folder)
+            when, name = max(got, default=(0, ""))
+            return name if when > d.stat().st_mtime else ""
+        except Exception:  # noqa: BLE001 - a note never blocks a message
+            return ""
+
     def deck_now(self, text: str = "") -> tuple[str, str]:
         """(the deck this message is about, how it came to be: deck_state.note). The latest of the one the chat made and the
         one the person sent; one the slides engine built keeps its own tools."""
@@ -4435,6 +4452,26 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         if made and (not sent or Path(made).stat().st_mtime >= Path(sent).stat().st_mtime):
             return made, "made"
         return sent, "sent"
+
+    def _changed_outside(self) -> str:
+        """The line that names the files this chat wrote which somebody or something else changed since (deck_state.changed),
+        "" for none. 30 Dec 2026: a line renamed in Excel was gone, because the writer ran its first script again. It
+        only tells; nothing is held back. Where another chat worked in the folder at the same time, only a file this chat
+        speaks of counts as its own."""
+        try:
+            cp = getattr(self, "checkpoint", None)
+            if cp is None or self._office_live_host():
+                return ""
+            from meshpool_harness import deck_state as DS
+            got = cp.changed_since(DS.FILES)
+            if not all(sure for _, sure in got):
+                said = "\n".join(str(x) for m in self.messages if m.get("role") == "assistant" for x in
+                                 [m.get("content"), *((c.get("function") or {}).get("arguments") for c in m.get("tool_calls") or [])])
+                got = [(p, sure) for p, sure in got if sure or Path(p).name in said or json.dumps(Path(p).name)[1:-1] in said]
+            return DS.changed([p for p, _ in got], code=self.profile == "code")
+        except Exception as e:  # noqa: BLE001 - a note never blocks a message
+            swallowed(e, "agent.core._changed_outside")
+            return ""
 
     def deck_followup_for(self, asked: str) -> str:
         """That deck when the message's words ask to change it ("fix the funnel", "no gray text"), else "". Only the
@@ -5230,12 +5267,15 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         from meshpool_harness.redact import redact
         self.emit({"type": "tool_output", "id": cid, "text": redact(text)})
 
-    def take_back(self) -> str | None:
-        """The last message added while working, if the agent has not read it yet (it comes out of the turn)."""
+    def take_back(self, pictures: list | None = None) -> str | None:
+        """The last message added while working, if the agent has not read it yet (it comes out of the turn). Its pictures
+        are added to `pictures`: for the page, never in the event, which is saved with the chat."""
         with self._inbox_lock:
             if not self._inbox:
                 return None
-            text, _ = self._inbox.pop()
+            text, images = self._inbox.pop()
+        if pictures is not None:
+            pictures.extend(images)
         shown = text.split("\n\n\u200b")[0]
         self.emit({"type": "unsteer", "text": shown})
         return shown
@@ -5491,7 +5531,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
         if deck:
             from meshpool_harness import deck_state as DS
-            body += DS.note(deck, self.root, asked, how)      # the deck as it is now; the model chooses the tool
+            body += DS.note(deck, self.root, asked, how, newer=self.newer_than_deck(deck) if how == "made" else "")   # the deck as it is now; the model chooses the tool
+        body += self._changed_outside()              # a file of this chat that holds something else now than it left
         lean = self._lean() or self._bare_codex()
         if self.profile == "code" and not self.plan and not lean and os.environ.get("MH_KEEP_NOTE", "1") != "0" \
                 and _KEEP.search(text):
@@ -6636,6 +6677,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                   scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""),
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
                                                   own=getattr(getattr(self, "checkpoint", None), "own_write", None),
+                                                  left_so=getattr(getattr(self, "checkpoint", None), "left_so", None),
                                                   was=getattr(getattr(self, "checkpoint", None), "was", None),
                                                   read=lambda system, user, room: self._aux_complete(      # the slides against each other
                                                       system, user, getattr(self, "_turn_usage", None) or {"in": 0, "cached": 0, "out": 0, "calls": 0},
@@ -7308,7 +7350,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         lk = getattr(self, "last_look", None)              # the page or file was looked at (agent/look.py)
         if lk and lk.get("turn") == getattr(self, "_turn_no", 0):
             seen = lk["line"].split(":", 1)[-1].strip().rstrip(".")
-            check = seen if not after else check + "; " + seen
+            said = check.startswith(("nothing was run", "meshpool's own check passed"))      # nothing else gives way: a fault stays
+            check = seen if said and not after else check + "; " + seen
         rv = getattr(self, "last_review", None)
         if rv and rv.get("turn") == getattr(self, "_turn_no", 0):
             from meshpool_harness.agent import grader as GR

@@ -204,10 +204,13 @@ class Kept:
     any other (a reader asked for it, or nobody did) only must not be worse. said(path): the findings as sentences: a check
     that names one fault at a time shows the next one when the first is put right, and that is a better file. asked: the
     message that asked for the repair: a file that is to be shorter may lose most of its words. own: the chat's
-    checkpoints.own_write, so that Undo still knows the file as this turn's."""
+    checkpoints.own_write, so that Undo still knows the file as this turn's. left_so: the chat's checkpoints.left_so: a file
+    somebody else changed during the repair (the person, in Word) is theirs and stays as it is."""
 
-    def __init__(self, paths, score, must=(), own=None, said=lambda p: [], asked: str = "", request: str = ""):
+    def __init__(self, paths, score, must=(), own=None, said=lambda p: [], asked: str = "", request: str = "",
+                 left_so=None):
         self.must, self.was, self.own = {str(p) for p in must}, {}, own or (lambda p: contextlib.nullcontext())
+        self.left_so = left_so or (lambda p: None)
         self.cut, self.request, self.before = asks_shorter(asked), request, {}
         for p in map(Path, paths):
             try:
@@ -252,6 +255,8 @@ class Kept:
                     better = after < before or (after == before and (str(p) not in self.must or self._further(p, said(p))))
                     if better and self._whole(p, had):
                         continue
+                if self.left_so(p) is False:
+                    continue
                 with self.own([p, *side]):
                     atomic_write_bytes(p, data)
                     for q, d in side.items():

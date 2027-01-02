@@ -2335,7 +2335,13 @@ document.addEventListener("click", async e => {              // Take back: a mes
     const r = await post(`/api/agent/${S.cur.id}/take_back`, {since: 1e9});
     const t = r.taken?.text;
     if (t == null) { toast("The agent has already read it."); b.remove(); return; }
-    const inp = $("#input"); inp.value = t + (inp.value ? "\n" + inp.value : ""); inp.dispatchEvent(new Event("input")); inp.focus();
+    // Its words first, then what was typed meanwhile; its pictures and files go the same way. The box is no filled-in message
+    // of Undo (S.filled): a second Take back, or an Undo, adds to it and never puts another message in its place.
+    const inp = $("#input"), typed = inp.value, had = S.attachments.length;
+    inp.value = ""; S.filled = null; fillInput(t, {images: r.taken.images});
+    S.attachments.unshift(...S.attachments.splice(had)); S.attachments.forEach(a => { delete a.filled; }); renderAttach();
+    if (typed) { inp.value += (inp.value ? "\n" : "") + typed; inp.dispatchEvent(new Event("input")); }
+    S.filled = null;
     clearTimeout(S.cur.pollT); poll();
   } catch (err) { toast(err.message); b.disabled = false; }
 });
@@ -2636,10 +2642,10 @@ function evUser(ev, cur, add) {
   if (!ev.steer) { cur.turnPlan = !!ev.plan; for (const x of col.querySelectorAll(".buildplan")) x.remove(); }   // the card belongs to a turn sent in plan mode
   if (String(ev.text).trim() === RESUME_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Picking up where it left off</span>`, "goalturn"); return; }
   if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); return; }
-  if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); return; }
+  if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${userBody(ev.text, ev.images)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); return; }
   cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = cur.draft = null;   // "Starting the office tools..." was the wait before this message
   closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.activityTool = ""; cur.tpaths = []; cur.named = null; cur.xmade = []; cur.read = []; cur.lost = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
-  { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? T("chat.just_now") : ""}</span><button class="iconbtn" data-ma="edit" data-tip="${T("chat.edit_resend")}" data-tip-pos="below" aria-label="${T("chat.edit_resend")}">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="${T("chat.copy")}" data-tip-pos="below" aria-label="${T("chat.copy")}">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="${T("chat.rewind")}" data-tip-pos="below" aria-label="${T("chat.rewind")}">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="${T("chat.fork")}" data-tip-pos="below" aria-label="${T("chat.fork")}">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
+  { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? T("chat.just_now") : ""}</span><button class="iconbtn" data-ma="edit" data-tip="${T("chat.edit_resend")}" data-tip-pos="below" aria-label="${T("chat.edit_resend")}">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="${T("chat.copy")}" data-tip-pos="below" aria-label="${T("chat.copy")}">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="${T("chat.rewind")}" data-tip-pos="below" aria-label="${T("chat.rewind")}">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="${T("chat.fork")}" data-tip-pos="below" aria-label="${T("chat.fork")}">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text, ev.images)}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
 }
 function evTextDelta(ev, cur, add) {
   if (!cur.live) { foldDraft(cur); closeGroup(); cur.live = add("", "msg-ai"); cur.liveText = ""; mdRoot(cur.live); cur.live.hidden = !!waits(cur); if (!cur.stage && !cur.live.hidden) easeStart(cur.live); }
@@ -2743,7 +2749,7 @@ function evTurnEnd(ev, cur, add) {
 }
 function applyEvRaw(ev) {
   const cur = S.cur, col = colEl();
-  const add = (html, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (cls === "msg-ai" || cls === "msg-user") d.dir = "auto"; d.innerHTML = html; if (/^msg-(ai|user)\b/.test(cls || "")) d.prepend(whoSaid(cls)); col.appendChild(d); return d; };
+  const add = (html, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; if (cls === "msg-ai") d.dir = "auto"; d.innerHTML = html; if (/^msg-(ai|user)\b/.test(cls || "")) d.prepend(whoSaid(cls)); col.appendChild(d); return d; };
   if (ev.type === "turn_end") cur.overAt = Date.now(); else if (/^(user|text_delta|assistant|tool_start|thought|review_round|approval)$/.test(ev.type)) cur.overAt = 0;
   if (questionEv(ev, add)) return;
   switch (ev.type) {
@@ -3201,10 +3207,11 @@ document.addEventListener("click", e => {
   const b = e.target.closest(".umore"); if (!b) return;
   const on = b.previousElementSibling.classList.toggle("open"); b.setAttribute("aria-expanded", String(on)); b.textContent = T(on ? "chat.show_less" : "chat.show_all");
 });
-function userBody(text) {
+function userBody(text, pics) {
   const a = splitAtt(text), pastes = [];
   a.text = a.text.replace(PASTE_RX, (m, name, body) => { pastes.push([name, body]); return ""; }).trim();
-  return longText(a.text) + pastes.map(([name, body]) => `<details class="upaste"><summary>${esc(name)}</summary><pre>${esc(body)}</pre></details>`).join("") + (a.files.length ? `<span class="att">${a.files.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "");
+  return longText(a.text) + pastes.map(([name, body]) => `<details class="upaste"><summary>${esc(name)}</summary><pre>${esc(body)}</pre></details>`).join("") + (a.files.length ? `<span class="att">${a.files.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "")
+    + (pics?.length ? `<span class="att">${ICON.clip} ${pics.map(esc).join(", ")}</span>` : "");
 }
 // opts.back: Undo or Rewind put the message back. The box is focused with the caret at the end, so Enter sends it again
 // (Daniel, round 3: Enter did nothing because the box was not focused), and a note says so.

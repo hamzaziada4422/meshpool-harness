@@ -24,8 +24,13 @@ from meshpool_harness.core.deliver import OFFICE_PART_RX
 
 DELIVERABLE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
 SOURCE_EXT = (".pdf", ".docx", ".xlsx", ".xlsm", ".csv", ".txt", ".md", ".pptx", ".png", ".jpg", ".jpeg")
+# Files that can show where a figure comes from and do nothing else: alone in the folder they start no check, and no figure the
+# person states is held against one (a page may be what they want changed, a mail may be about a rival: conflicts).
+MORE_EXT = (".eml", ".msg", ".docm", ".doc", ".odt", ".rtf", ".pages", ".xls", ".xlsb", ".ods", ".numbers", ".tsv", ".ppt", ".odp",
+            ".webp", ".heic", ".tif", ".tiff", ".html", ".htm")
 _SKIP_DIRS = {".git", ".meshpool", ".run", "node_modules", "__pycache__", ".venv", "venv"}
 MAX_FIGURES = 60
+MAX_SOURCES = 24                # files read for one check
 MAX_SOURCE_CHARS = 90000
 
 
@@ -45,14 +50,71 @@ def _held(n, pool: list) -> bool:
     return any(same_number(n, h) for h in pool)
 
 
-def read_text(path: Path, cap: int = 60000) -> str:
+# What docread writes in the place of a file, or of a part of one, that it did not read. A sentence of the type Unread says so
+# itself (in the person's language); these are plain text, as docread, ocr and scanread word them.
+_NOT_READ = re.compile(r"(?:# [^\n]*\nImage, [^\n]*\n\n)?\[(?:No text read from |OCR of [^\n]* failed: )|"
+                       r"meshpool cannot read \.?\w* files in this install \(|meshpool's reader could not read part of ")
+_PART_NOT_READ = re.compile(r"(?m)^\[(?:No text read from |OCR of [^\n]* failed: )|^## Page \d+ \(scanned, (?:could not be|not) read|"
+                            r"^meshpool cannot read these pages here: |^Scanned pages could not be read \(|"
+                            r"^\d+ scanned pages were not read because |^\d+ of \d+ pages have no text layer [^\n]* OCR did not run")
+# ... and where it stopped in a long one
+_CUT = re.compile(r"(?m)^\[\.\.\. cut at \d+ characters |^\[first \d+[^\n]* rows; |^\[only the first \d+ MB |"
+                  r"^Showing pages 1 to \d+; \d+ more pages are not read yet|^Only the first \d+ pages were read with OCR")
+_IN_THE_MAIL = re.compile(r"(?mi)^Attachments: [^\n]*\.(?:pdf|docx?|xls[xmb]?|csv|pptx?|od[st]|zip)\b")     # docread gives the names only
+_PICTURE = "a picture sent with the message"
+_NO_TEXT = re.compile(r"# [^\n]*\nImage, [^\n]*\n\n\[No text found in [^\n]*\]\s*")       # a logo, a photo of a place: read, no words
+
+
+def _photos(path: Path) -> bool:
+    """A Word or PowerPoint file with a picture of the size docread looks for text in (no logo), where nothing here can look."""
+    import zipfile
+
+    from meshpool_harness import ocr
+    if ocr.available():
+        return False
+    with zipfile.ZipFile(path) as z:
+        return any("/media/" in i.filename and i.file_size >= 30_000 for i in z.infolist())
+
+
+def read_source(path: Path, cap: int = 60000) -> tuple[str, bool]:
+    """(the file's own words, whether all of it could be read). A sentence that says a file was not read is not its text: the
+    check took it for that, and every figure copied from a photo was "not in your files"."""
     try:
-        if path.suffix.lower() in (".md", ".txt"):           # a CSV row "580,690,13900" holds 690, not 580,690
-            return path.read_text(errors="replace", encoding="utf-8")[:cap]
-        from meshpool_harness import docread
-        return docread.extract(path, max_chars=cap)
+        return _read(path, path.suffix.lower(), cap)
     except Exception:  # noqa: BLE001 - an unreadable file is simply not a source
-        return ""
+        return "", False
+
+
+def _read(path: Path, ext: str, cap: int) -> tuple[str, bool]:
+    from meshpool_harness import docread
+    from meshpool_harness.docread_more import ARCHIVE, is_binary
+    if ext in (".doc", ".ppt"):                              # only LibreOffice can open these, up to minutes for each: named as not read
+        with open(path, "rb") as fh:
+            if fh.read(4) == b"\xd0\xcf\x11\xe0":
+                return "", False
+    if ext in (".md", ".txt"):                               # a CSV row "580,690,13900" holds 690, not 580,690
+        with open(path, "rb") as fh:
+            raw = fh.read(cap * 4 + 4)
+        if not is_binary(raw[:8192], path.name):
+            text = docread.decode_text(raw, cut=len(raw) > cap * 4).replace("\0", "")
+            return text[:cap], len(raw) <= cap * 4 and len(text) <= cap
+    text = docread.extract(path, max_chars=cap)
+    if isinstance(text, docread.Unread):                     # an empty table was read: there is nothing in it
+        return "", ext in (".csv", ".tsv") and not path.read_bytes()[:10_000].strip()
+    if _NOT_READ.match(text) or text.strip() == f"{path.name} is password-protected.":
+        return "", False
+    if _NO_TEXT.fullmatch(text):
+        return "", True
+    own, pictures, _ = text.partition("\n\n[Figures] ")
+    if pictures and not any(_material(n) for n in _numbers(own)) and (ext == ".pdf" or _photos(path)):
+        return text, False                                   # photos of the pages pasted into a file: its own words hold no figure
+    if ext in ARCHIVE or ext in (".eml", ".msg") and _IN_THE_MAIL.search(text):          # only the list of what is in it is read
+        return text, False
+    return text, not (_PART_NOT_READ.search(text) or _CUT.search(text))
+
+
+def read_text(path: Path, cap: int = 60000) -> str:
+    return read_source(path, cap)[0]
 
 
 def deliverables(files) -> list[Path]:
@@ -75,6 +137,10 @@ def _typed_cells(line: str) -> str:
     return " | ".join(c for c in line.split("|") if "[=" not in c)
 
 
+# "Net debt (axis starts at 1,900,000)": the slides skill writes it into the title of a chart itself (defaults/skills/slides/deck.py)
+_AXIS = re.compile(r"\((?:axis starts at|المحور يبدأ من)\s[^()\n]*\)")
+
+
 def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
     """Lines of the deliverables that hold a material figure: {id, file, where, line, nums}."""
     out: list[dict] = []
@@ -94,7 +160,7 @@ def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
                 continue                 # the reader's own note ("[238 formulas shown ...]", "[... cut at 60000 ...]")
             if is_book and "|" in line and _ROW_SOURCED.search(line):
                 continue                 # an input row that names its source or says it is a judgement: sourced in the file
-            nums = [n for n in _numbers(_typed_cells(line)) if _material(n)]
+            nums = [n for n in _numbers(_AXIS.sub("", _typed_cells(line))) if _material(n)]
             if nums:
                 out.append({"id": len(out) + 1, "file": p.name, "where": where, "line": line[:220], "nums": nums})
             if len(out) >= limit:
@@ -137,9 +203,9 @@ def _skip_dir(name: str) -> bool:
             or low.endswith((".egg-info", ".venv", "-venv")))
 
 
-def _candidates(root: Path) -> list[Path]:
+def _candidates(root: Path, ext: tuple = SOURCE_EXT) -> list[Path]:
     """Source files up to three levels deep, never entering node_modules, hidden folders or virtual environments."""
-    key = str(root)
+    key = (str(root), ext)
     if key in _SCAN:
         return _SCAN[key]
     found, visited = [], 0
@@ -149,7 +215,7 @@ def _candidates(root: Path) -> list[Path]:
             depth = len(Path(cur).relative_to(root).parts)
             dirs[:] = sorted(d for d in dirs if not _skip_dir(d)) if depth < 2 and visited < MAX_SCAN_DIRS else []
             for f in sorted(files):
-                if f.lower().endswith(SOURCE_EXT) and not f.startswith("."):
+                if f.lower().endswith(ext) and not f.startswith((".", "~$")):     # ~$: Word's note that a file is open
                     found.append(Path(cur) / f)
             if len(found) >= MAX_CANDIDATES:
                 break
@@ -173,19 +239,49 @@ def attached(messages: list) -> list[Path]:
     return [p for p in out if p.is_absolute() and p.is_file()]
 
 
-def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] | None = None) -> list[tuple[str, str]]:
+def _unsaved_pictures(messages: list) -> int:
+    """How many pictures the person sent with a message that were saved nowhere (`--attach` in a terminal): the model saw them,
+    and nothing here can read them again. Pictures a tool returned, and pages of a file (each under its own label), don't count."""
+    n = 0
+    for m in messages or []:
+        c = m.get("content")
+        parts = [x for x in c if isinstance(x, dict)] if isinstance(c, list) else [{"type": "text", "text": str(c or "")}]
+        said = str(parts[0].get("text") or "") if parts else ""
+        if m.get("role") != "user" or said.startswith(("Image returned by", "[meshpool]", "[Meshpool]")):
+            continue
+        kinds = [x.get("type") for x in parts[1:]]
+        own = (kinds.index("text") if "text" in kinds else len(kinds)) or said.endswith("[screenshot removed to save space]")
+        n += max(0, own - len(re.findall(r"\[The user attached an image[^\n]*? saved at: ", said)))
+    return n
+
+
+def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] | None = None,
+                 missed: list | None = None, drawn=()) -> list[tuple[str, str]]:
     """The user's files (not the deliverables), those they sent with a message first, and what the agent read from the
-    web this turn."""
+    web this turn. With `missed` (the check of a finished file) the kinds of MORE_EXT come after them, and the names of files that
+    were not read, or not all of them, are added to it, but not those of the pictures in `drawn`, which the turn made itself."""
     out, used = [], 0
-    skip_names = {p.name for p in skip}
+    skip, drawn = {os.path.realpath(p) for p in skip}, {os.path.realpath(p) for p in drawn}      # by path: last year's Accounts.xlsx is another file
     sent = list(sent or [])
     have = {p.name for p in sent}
-    cand = (sent + [p for p in _candidates(Path(root)) if p.name not in skip_names | have])[:24]
-    for p in cand:
-        t = read_text(p, 40000)
+    found = [p for p in _candidates(Path(root)) if p.name not in have and os.path.realpath(p) not in skip]
+    if missed is not None:                                   # a site's many pages come last
+        more = [p for p in _candidates(Path(root), MORE_EXT) if p.name not in have and os.path.realpath(p) not in skip]
+        found += sorted(more, key=lambda p: p.suffix.lower() in (".html", ".htm"))
+    cand = sent + found
+    left = [p.name for p in cand[MAX_SOURCES:] if os.path.realpath(p) not in drawn]
+    for p in cand[:MAX_SOURCES]:
+        t, whole = read_source(p, 40000)
         if t.strip() and used < MAX_SOURCE_CHARS:
             out.append((p.name, t))
             used += len(t)
+        elif t.strip():
+            whole = False
+        left += [] if whole or os.path.realpath(p) in drawn else [p.name]
+    if _unsaved_pictures(messages):
+        left.append(_PICTURE)
+    if missed is not None:
+        missed += dict.fromkeys(left)
     for name, args, text in _calls(messages):
         if re.search(r"fetch_url|web_research|web_search", name) and text.strip() and used < MAX_SOURCE_CHARS:
             out.append(("a web page the agent fetched", text[:15000]))
@@ -251,18 +347,24 @@ def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
     return False
 
 
-def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None) -> dict:
-    """Pass 1. Returns {"status": "ok"|"not_verified"|"no_sources", "unsupported": [...], "why": str, "checked": n}.
-    The model sees figures and sources only: never the reply, the request or the agent's reasoning."""
+def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, missed=()) -> dict:
+    """Pass 1. Returns {"status": "ok"|"not_verified"|"no_sources"|"not_compared", "unsupported": [...], "why": str, "checked": n}.
+    The model sees figures and sources only: never the reply, the request or the agent's reasoning. `missed`: files that were not
+    read, or not to their end. A figure may stand in one of them, so "unsupported" is then "not_compared": nobody is accused."""
     if not figs:
         return {"status": "ok", "unsupported": [], "checked": 0, "why": ""}
-    if not sources:
+    if not sources and not missed:
         return {"status": "no_sources", "unsupported": [], "checked": 0, "why": "no files to check against"}
     todo = untraced(figs, sources)
     if not todo:
         return {"status": "ok", "unsupported": [], "checked": len(figs), "why": ""}
+    docs, missed = "\n\n".join(f"=== {n} ===\n{t}" for n, t in sources), list(missed)
+    if len(docs) > MAX_SOURCE_CHARS:                          # more than is sent: the last one is cut
+        docs = docs[:MAX_SOURCE_CHARS]
+        missed.append(sources[-1][0])
+    if not sources:
+        return {"status": "not_compared", "unsupported": todo, "checked": len(figs), "why": "", "missed": missed}
     body = "\n".join(f"[{f['id']}] {f['where']}: {f['line']}" for f in todo[:40])
-    docs = "\n\n".join(f"=== {n} ===\n{t[:30000]}" for n, t in sources)[:MAX_SOURCE_CHARS]
     try:
         raw = (chat or _chat)(SYSTEM, f"Figures:\n{body}\n\nSource documents:\n{docs}")
         data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
@@ -275,7 +377,7 @@ def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None) ->
         seen = {int(it.get("id", -1)) for it in data.get("items") or []}
         if not seen:
             raise ValueError("no items")
-        return {"status": "ok", "unsupported": bad, "checked": len(figs), "why": ""}
+        return {"status": "not_compared" if bad and missed else "ok", "unsupported": bad, "checked": len(figs), "why": "", "missed": missed}
     except Exception as e:  # noqa: BLE001 - out of credit, offline, bad reply: not verified, never blocked
         msg = str(e)
         why = "you are out of credit" if "QUOTA" in msg or "credit" in msg.lower() else "the check could not run"
@@ -297,6 +399,8 @@ def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en"
     line = " ".join(str(bad[0]["line"]).split())
     ex = line if len(line) <= 110 else line[:107].rsplit(" ", 1)[0].rstrip(" ,;:(") + "..."
     said = _SOURCING.search(final or "")
+    if res.get("status") == "not_compared":
+        return _not_compared(bad, list(res.get("missed") or []), ex, bool(said), ar)
     if ar:
         return (f"بعض الأرقام في «{bad[0]['file']}» ليست في ملفاتك" if len(bad) > 1 else f"أحد الأرقام في «{bad[0]['file']}» ليس في ملفاتك") \
             + f"، فتأكد منها قبل استخدام الملف، مثل: «{ex}»." + (" وما ورد أعلاه عن مطابقتها غير دقيق." if said else "")
@@ -305,7 +409,21 @@ def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en"
             + (" It says above that they tie out, which is not right." if said else ""))
 
 
-def _as_it_was(ds: list[Path], before) -> list[tuple[str, str]]:
+def _not_compared(bad: list, missed: list, ex: str, said: bool, ar: bool) -> str:
+    """The same sentence when a file was not read, or not to its end: which figures, which file, and nobody is accused. Not "I": the
+    model may have seen the photo."""
+    names, many = [(("الصورة التي أرسلتها" if ar else "the picture you sent") if x == _PICTURE else f"«{x}»" if ar else x) for x in missed], len(bad) > 1
+    if ar:
+        what = " و".join(names[:2]) + (" وملفات أخرى" if len(names) > 2 else "")
+        return (f"لم أتمكن من مقارنة {'بعض الأرقام' if many else 'أحد الأرقام'} في «{bad[0]['file']}» بما أعطيتني، لأن المقارنة التلقائية لم تستطع قراءة "
+                f"{what} كاملا، فتأكد منها قبل استخدام الملف، مثل: «{ex}»." + (" وما ورد أعلاه عن مطابقتها لم أتحقق منه." if said else ""))
+    what = " and ".join(names) if len(names) < 3 else f"{names[0]} and {len(names) - 1} other files"
+    return (f"I could not compare {'some figures' if many else 'one figure'} in {bad[0]['file']} with your files, because the automatic comparison "
+            f"could not read all of {what}, so make sure of {'them' if many else 'it'} before you use it, for example \"{ex}\"."
+            + (" It says above that they tie out, which I could not check." if said else ""))
+
+
+def _as_it_was(ds: list[Path], before, missed: list) -> list[tuple[str, str]]:
     """The text of each file as it stood before this turn: a figure the user's own deck already had is theirs (24 December
     2026: "6 figures in Board update.pptx could not be traced to your files" under an edit of their own chart's labels)."""
     import tempfile
@@ -317,7 +435,9 @@ def _as_it_was(ds: list[Path], before) -> list[tuple[str, str]]:
                 with tempfile.TemporaryDirectory() as d:
                     q = Path(d) / p.name
                     q.write_bytes(old)
-                    out.append((f"{p.name}, as it was before this change", read_text(q, 40000)))
+                    text, whole = read_source(q, 40000)
+                    out.append((f"{p.name}, as it was before this change", text))
+                    missed += [] if whole else [p.name]
         except Exception as e:  # noqa: BLE001 - without it the figures are looked up as before
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "agent.honesty.as_it_was")
@@ -325,15 +445,27 @@ def _as_it_was(ds: list[Path], before) -> list[tuple[str, str]]:
 
 
 def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None,
-                sent=None, said: str = "") -> dict:
+                sent=None, said: str = "", there=None) -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
-    file's bytes from before the turn, or None. `sent` are the files and `said` the words the person sent in this chat."""
-    ds = deliverables([f if Path(f).is_absolute() else Path(root) / f for f in files or []])
+    file's bytes from before the turn, or None. `sent` are the files and `said` the words the person sent in this chat.
+    `there(path)`: the file was in the folder before this turn, also under another name (checkpoints.was_there)."""
+    files = [Path(f) if Path(f).is_absolute() else Path(root) / f for f in files or []]
+    ds = deliverables(files)
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
     wrote = [("what the person wrote", said[:20000])] if any(_material(n) for n in _numbers(said)) else []      # the 3 of "a 3-slide deck" is no source
-    res = blind_verify(figs, source_texts(root, ds, messages, sent) + _as_it_was(ds, before) + wrote, chat)
+    missed: list = []
+    here = {Path(f).name for f in sent or []}
+    pictures = (".png", ".jpg", ".jpeg")
+    made = [f for f in files if str(f).lower().endswith(MORE_EXT + pictures) and not (there and there(f))]      # not what it only moved or turned
+    work = ds + [f for f in made if not str(f).lower().endswith(pictures)]                # a page made on the way is no source
+    # a chart the turn drew is no file of theirs that could not be read; its words, where they were read, count as before
+    drawn = [f for f in made if str(f).lower().endswith(pictures) and f.name not in here]
+    sources = source_texts(root, work, messages, sent, missed, drawn) + _as_it_was(ds, before, missed) + wrote
+    if all(n == _PICTURE or n.lower().endswith(MORE_EXT) and n not in here for n in [n for n, _ in sources] + missed):
+        sources = missed = []                                # a mail or a page alone starts no check
+    res = blind_verify(figs, sources, chat, missed)
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 

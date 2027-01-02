@@ -378,6 +378,9 @@ def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None
     changed = _changed(agent, g) if changed is None else changed
     files = [p for p in changed if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
              and not p.name.startswith("~$") and not _NOT_UI.search(p.name)]
+    was_there = getattr(getattr(agent, "checkpoint", None), "was_there", None)
+    if was_there:                            # only moved or renamed: the person's own, there is nothing of the turn's in it
+        files = [p for p in files if not was_there(p, unchanged=True)]
     if not files:
         return None
     steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
@@ -1273,7 +1276,7 @@ def _short_use(text: str) -> str:
 
 
 def _phrases(res: dict) -> list:
-    out = [_short(f) for f in res.get("findings") or []] + [_short_use(x) for x in res.get("interact") or []]
+    out = [_short(f) + (f" in {f['in']}" if f.get("in") else "") for f in res.get("findings") or []] + [_short_use(x) for x in res.get("interact") or []]
     return list(dict.fromkeys(p for p in out if p))
 
 
@@ -1301,18 +1304,25 @@ def _measured_line(kind: str, st: dict) -> str:
         return f"Checked: {last['error']}."
     where = "looked at the page at desktop and phone width" if kind == "web" else \
         f"looked at {st.get('label') or 'the file'}"
-    before, after = _phrases(first), _phrases(last)
+    known = lambda f: not f.get("in") or f["in"] in (last.get("measured") or [])  # noqa: E731 - gone, or no longer readable: not "fixed"
+    before, after = _phrases({**first, "findings": [f for f in first.get("findings") or [] if known(f)]}), _phrases(last)
     fixed = [x for x in before if x not in after]
     bits = []
     if fixed:
-        bits.append("fixed " + _join(fixed))
+        bits.append("fixed " + _told(fixed, first))
     elif st.get("rounds") and st.get("changed"):
         bits.append("changed it after comparing it with your request" if not after else "changed it after the review")
     if after:
-        bits.append("still open: " + _join(after))
+        bits.append("still open: " + _told(after, last))
     if not bits:
         bits.append("no problems found")
     return f"Checked: {where}; " + "; ".join(bits) + "."
+
+
+def _told(xs: list, res: dict) -> str:
+    """The phrases as one list. With a file's name in one of them the number is said: checks.footer counts by ",", "and" and "."."""
+    named = any(f.get("in") for f in res.get("findings") or [])
+    return (f"{len(xs)} thing{'s' if len(xs) > 1 else ''}: " if named else "") + _join(xs)
 
 
 def _join(xs: list, cap: int = 3) -> str:
@@ -1594,7 +1604,9 @@ def _measured_extra(agent, g: dict, target: dict, res: dict) -> None:
     no_gray = "no_gray_text" in (getattr(agent, "chat_rules", None) or [])
     rule = ". The user ruled out gray text for this chat: make it near-black or a strong colour."
     for f in files:
-        ext = Path(f).suffix.lower()
+        ext, so_far = Path(f).suffix.lower(), len(found)
+        if not Path(f).is_file():
+            continue
         if ext == ".pptx":                     # a deck built by hand: text over text, across a slanted edge, faint
             try:
                 from engines.forge import visual_check as VC
@@ -1611,11 +1623,22 @@ def _measured_extra(agent, g: dict, target: dict, res: dict) -> None:
                                       "views": []})
             except Exception as _e:  # noqa: BLE001 - a deck the checks cannot read: the render still shows it
                 swallowed(_e, "agent.look._measured_extra")
+                continue
         elif no_gray and ext in IMG_EXT - {".svg", ".gif"}:
             from meshpool_harness import imgcheck as IC
             for line in IC.gray_text_lines(f):
                 found.append({"rule": "gray-text", "msg": line + rule, "sel": "", "views": []})
+        if f != str(target.get("file")):       # not the file that was drawn: the finding says whose it is
+            name = Path(f).name
+            res.setdefault("measured", []).append(name)
+            for x in found[so_far:]:
+                x.update({"in": name, "msg": x["msg"] if name in x["msg"] else f"{name}, {x['msg']}"})
     res["findings"] = found
+
+
+def _own(res: dict) -> list:
+    """The findings about the file that was drawn."""
+    return [f for f in res.get("findings") or [] if not f.get("in")]
 
 
 def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None, turn: dict | None = None,
@@ -1641,7 +1664,7 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             st["done"] = True
             g["claims_done"] = True
             if st.get("keep") is not None:                # half a repair is kept only when it made nothing worse
-                _settle(g, st, len(finding_lines(st.get("last") or {})))
+                _settle(g, st, len(_own(st.get("last") or {})))
             if st.get("rounds"):
                 line = summary_line(kind, st)
             elif target.get("files"):
@@ -1705,10 +1728,11 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             put = added_pages(agent, g, target["file"]) if "added" in params else []
             if put:                                    # the slides add_slides put in the deck: those are looked at
                 kw["added"] = put
-            res = fn(target["file"], out_dir(agent), tag, **kw)
+            wait = getattr(agent, "_wait", None) or (lambda f, *a, **k: f(*a, **k))      # LibreOffice may take minutes: Stop ends it
+            res = wait(fn, target["file"], out_dir(agent), tag, **kw)
             if res.get("error") and not st["rounds"]:   # a cold LibreOffice often works the second time
                 agent._check_stop()
-                res = fn(target["file"], out_dir(agent), tag, **kw)
+                res = wait(fn, target["file"], out_dir(agent), tag, **kw)
             if not res.get("error"):
                 try:
                     _measured_extra(agent, g, target, res)
@@ -1718,7 +1742,7 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         if (st.get("first") or {}).get("error"):          # the first try could not look: this one is the first look
             st.pop("first")
         st.setdefault("first", res)
-        st["last"] = res
+        was, st["last"] = st.get("last") or {}, res
         st.setdefault("shots", []).append([str(f) for _, f in res.get("shots") or []])
         try:
             agent._trace_note("look", f"{kind} round {st['rounds'] + 1}: {len(res.get('findings') or [])} findings")
@@ -1737,10 +1761,13 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             return False, _close(agent, final, f"Checked: {res['error']}.")
         found = finding_lines(res)
         if st.get("keep") is not None:                    # the repair is over: kept only when it made nothing worse
-            back = _settle(g, st, 99 if res.get("error") else len(found))
+            back = _settle(g, st, 99 if res.get("error") else len(_own(res)))
             if back:                                       # the reply tells of a correction that is not there: the one before it
                 st["done"] = g["look_undone"] = True       # is the true one (review_loop._review_closing)
-                return False, _close(agent, final, "Checked: the last correction did not help and was undone.")
+                now = {"findings": _own(was) + [f for f in res.get("findings") or [] if f.get("in")]}       # its faults are back too
+                open_ = _phrases(now)
+                return False, _close(agent, final, "Checked: the last correction did not help and was undone"
+                                     + (f"; still open: {_told(open_, now)}." if open_ else "."))
         verdict = None
         if asking and not res.get("error"):
             from meshpool_harness.agent import lookreview as LR
@@ -1770,8 +1797,8 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             st["measured_after"] = True                    # looked again after the last fix, with no reviewer call
         if st["rounds"] < rounds and not res.get("error") and (
                 verdict is not None or (wanted and st["rounds"] == 0) or (found if kind == "web" else _plainly_wrong(res, target, req))):
-            if kind == "doc":
-                st["keep"] = _keep(agent, g, st, target, len(found), verdict, req)
+            if kind == "doc" and (verdict is not None or _plainly_wrong({"findings": _own(res)}, target, req)):
+                st["keep"] = _keep(agent, g, st, target, len(_own(res)), verdict, req)      # only the file it sends back is held
             msg = message(kind, target, res, req, _blind(agent), verdict)
             if st["rounds"]:                               # a later round: lead with what is still wrong
                 _lead_again(msg)
@@ -1830,8 +1857,9 @@ def _keep(agent, g: dict, st: dict, target: dict, found: int, verdict: dict | No
     now, main = _checks_of(g), Path(target["file"]).resolve()
     st["had"] = set(now)
     asked = "\n".join(str(p.get("what", "")) for p in (verdict or {}).get("problems") or [])
+    cp = getattr(agent, "checkpoint", None)
     return Kept([main], lambda p: (*now.get(str(p), (0, 0, 0)), found), [] if st.get("evals") else [main],
-                getattr(getattr(agent, "checkpoint", None), "own_write", None), asked=asked, request=request)
+                getattr(cp, "own_write", None), asked=asked, request=request, left_so=getattr(cp, "left_so", None))
 
 
 def _settle(g: dict, st: dict, found: int) -> list:

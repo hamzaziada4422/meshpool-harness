@@ -21,8 +21,17 @@ from __future__ import annotations
 import re
 import unicodedata
 
-GREETING = re.compile(r"^(?:hi|hello|hey|hiya|howdy|hallo|hej|hola|greetings|good\s+(?:morning|afternoon|evening|day))(?![\w-])"
-                      r"(?:\s+(?:there|all|team|everyone|again)|\s+(?-i:[A-Z])[\w-]*(?=\s*[,!.]))?\s*[,.!?:;-]*\s*", re.I)
+# Hello in French, German, Spanish and Arabic. It counts only before a pause, at the end of the line or before the words a request begins with:
+# "Bonjour tristesse", "Hallo Welt poster" and "أهلا بكم لوحة ترحيب" are subjects.
+_HELLO = (r"(?:bonjour|bonsoir|salut|coucou|hallo|moin(?:\s+moin)?|servus|gr(?:ü|ue)(?:ß|ss)\s+gott|guten?\s+(?:tag|morgen|abend)|hej|hola"
+          r"|buen(?:os\s+d[ií]as|as\s+(?:tardes|noches)|as|\s+d[ií]a)|(?:ال)?سلام\s+عليكم(?:\s+ورحم[ةه]\s+الله(?:\s+(?:تعالى\s+)?وبركاته)?)?|(?:صباح|مساء)\s+(?:ال)?(?:خير|نور)"
+          r"|مرحب(?:ا\u064b?|\u064bا)|[أا]?هل(?:ا\u064b?|\u064bا)(?:\s+(?:وسهل(?:ا\u064b?|\u064bا)|بكم?))?)")
+_HELLO_TO = (r"(?:\s+(?:[àa]\s+tou(?:te)?s|tout\s+le\s+monde|madame|monsieur|mesdames|messieurs|zusammen|allerseits|a\s+todos|equipo|جميعا\u064b?|يا\s+\w+|(?-i:[A-ZÀ-Þ])[\w-]*)){0,3}")
+_HOW_ARE_YOU = (r"(?:(?:comment\s+)?ça\s+va|comment\s+(?:allez-vous|vas-tu)|wie\s+geht(?:['’]s|\s+es\s+(?:ihnen|dir|euch))|(?:qué|que)\s+tal|c[óo]mo\s+est[áa](?:s|n)?|كيف\s+(?:ال)?حال(?:ك|كم)?)")
+_PAUSE = (r"\s*(?:(?:[,!?،؛؟…]|[.:;–-](?=[\s.]|$))+\s*[¿¡]*|$|(?=\s(?:" + _HOW_ARE_YOU + r"|je|j['’]|peux|pou[vr]|merci|ich|wir|kann|können|bitte|necesito|quiero|quisiera|puede|por\s+favor|هل|ممكن|محتاج|عايز|عاوز|[أا]ريد|[أا]حتاج|من\s+فضلك|لو\s+سمحت)))")
+GREETING = re.compile(r"^(?:(?:hi|hello|hey|hiya|howdy|greetings|good\s+(?:morning|afternoon|evening|day))(?![\w-])"
+                      r"(?:\s+(?:there|all|team|everyone|again|zusammen)|\s+(?-i:[A-Z])[\w-]*(?=\s*[,!.]))?\s*[,.!?:;-]*\s*"
+                      rf"|{_HELLO}(?!\w){_HELLO_TO}{_PAUSE}(?:\s*(?:{_HELLO}|{_HOW_ARE_YOU})(?!\w){_HELLO_TO}{_PAUSE})*)\s*", re.I)
 
 # ------------------------------------------------------------------------------------------------------------- links
 _MD_LINK = re.compile(r"!?\[([^\[\]\n]{1,300})\]\(\s*<?(?:[a-z][a-z0-9+.-]{1,15}://|www\.)[^\s()]*(?:\([^\s()]*\)[^\s()]*)*>?"

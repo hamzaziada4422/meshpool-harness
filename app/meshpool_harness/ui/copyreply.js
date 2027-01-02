@@ -56,7 +56,7 @@ const crNum = li => li.hasAttribute("value") ? li.value : li.parentNode.start + 
 /* {box, plain}: the clean copy of `src`, and what the plain text says where it differs from the box (a formula's source).
    pics: the drawn picture for each <img> when `src` is itself a copy (a selection). */
 function crBuild(src, pics) {
-  const plain = new Map(), box = document.createElement("div");
+  const plain = new Map(), side = new Map(), box = document.createElement("div");
   const say = (html, text) => { plain.set(html, text); return html; };
   const span = t => { const s = document.createElement("span"); s.textContent = t; return s; };
   const kids = (n, to) => { for (const c of n.childNodes) { const x = one(c); if (x) to.append(x); } return to; };
@@ -98,6 +98,7 @@ function crBuild(src, pics) {
     if (!CR_KEEP.has(n.nodeName) || n.matches(".mdh, .tblw, .codewrap")) return kids(n, document.createDocumentFragment());
     const e = kids(n, document.createElement(n.nodeName));
     for (const k of ["start", "value", "colspan", "rowspan", "reversed"]) if (n.hasAttribute(k)) e.setAttribute(k, n.getAttribute(k));
+    if (n.dir) side.set(e, n.dir);
     if (/^T[HD]$/.test(n.nodeName)) {
       const al = n.style.textAlign || n.getAttribute("align") || (n.isConnected ? getComputedStyle(n).textAlign : "");
       e.dataset.al = /^(left|right|center)$/.test(al) ? al : "";
@@ -105,12 +106,16 @@ function crBuild(src, pics) {
     return e;
   }
   kids(src, box);
-  // directions, and lines round the cells: a table without them reads as loose words in Word
+  // directions, as the page has them: a mail program finds none by itself, and in a cell without one -180 is pasted as 180-. And lines round
+  // the cells: a table without them reads as loose words in Word
   const root = crDir(box.textContent) || "ltr"; box.dir = root;
-  for (const b of box.querySelectorAll("p, h1, h2, h3, h4, h5, h6, li, blockquote, dt, dd")) { const d = crDir(b.textContent); if (d && d !== root) b.dir = d; }
+  for (const b of box.querySelectorAll("ul, ol, p, h1, h2, h3, h4, h5, h6, li, blockquote, dt, dd")) { const d = side.get(b) || crDir(b.textContent); if (d && d !== b.parentElement.closest("[dir]").dir) b.dir = d; }
   for (const p of box.querySelectorAll("pre")) p.dir = "ltr";
-  for (const t of box.querySelectorAll("table")) { t.setAttribute("border", "1"); t.setAttribute("cellspacing", "0"); t.style.borderCollapse = "collapse"; t.dir = root; }
-  for (const c of box.querySelectorAll("th, td")) { c.style.cssText = `border:1px solid #bfbfbf;padding:4px 8px;vertical-align:top;text-align:${c.dataset.al || (root === "rtl" ? "right" : "left")}`; delete c.dataset.al; }
+  for (const t of box.querySelectorAll("table")) { t.setAttribute("border", "1"); t.setAttribute("cellspacing", "0"); t.style.borderCollapse = "collapse"; t.dir = side.get(t) || root; }
+  for (const c of box.querySelectorAll("th, td")) {
+    const over = c.closest("table").dir, d = side.get(c) || crDir(c.textContent) || "ltr"; if (d !== over) c.dir = d;
+    c.style.cssText = `border:1px solid #bfbfbf;padding:4px 8px;vertical-align:top;text-align:${c.dataset.al || (over === "rtl" ? "right" : "left")}`; delete c.dataset.al;
+  }
   for (const b of [...box.querySelectorAll("div, p")].reverse()) if (!b.textContent.trim() && !b.querySelector("img, br, hr")) b.remove();
   return {box, plain};
 }

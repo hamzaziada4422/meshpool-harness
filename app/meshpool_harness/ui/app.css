@@ -131,6 +131,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 :is(.mdh,.md)>:first-child{margin-top:0}
 :is(.mdh,.md) :is(p,li,h1,h2,h3,h4,h5,h6)[dir]{unicode-bidi:isolate;text-align:start}
 :is(.mdh,.md) :is(th,td):not([dir]){unicode-bidi:plaintext}      /* without it -0.5 is drawn as 0.5- in a right-to-left page */
+:is(.mdh,.md) :where(table[dir=rtl]) :is(th,td){text-align:right}      /* one side for a column, whatever its words begin with; .a-left and the others below still count */
 :is(.mdh,.md) hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 :is(.mdh,.md) li>:is(ul,ol){margin:2px 0 4px}
 :is(.mdh,.md) li>p{margin:0 0 8px}:is(.mdh,.md) li>p:last-child{margin-bottom:4px}

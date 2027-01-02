@@ -104,7 +104,7 @@ def deck_way() -> str:
     from meshpool_harness import skills as SK
     at = next((d for d in (SK.folder() / "slides", C.APP / "defaults" / "skills" / "slides") if (d / "deck.py").is_file()))
     first, rest = re.split(r"^.*from deck import Deck.*\n", PAGES, maxsplit=1, flags=re.M)
-    return (KIND["presentation"][1] + first + f"import sys; sys.path.insert(0, {str(at)!r}); from deck import Deck"
+    return (KIND["presentation"][1] + first + f"import sys; sys.path.insert(0, {str(at)!r}); from deck import Deck, Page"
             f"     # run the script with {sys.executable or 'python3'}\n" + rest)
 
 

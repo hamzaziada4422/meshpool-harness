@@ -67,6 +67,23 @@ def _is_text(p: Path) -> bool:
     return b"\0" not in head
 
 
+def _words(p: Path) -> str | None:
+    """All of a text file in its own words, whatever encoding it was saved in (docread.decode_text). None when it could not be
+    decoded, or when what came out reads as nonsense (Russian or Japanese in an old encoding): such a file is listed and not
+    shown, because the block tells the model not to open again what it shows."""
+    raw = p.read_bytes()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        from meshpool_harness import docread
+        from meshpool_harness import text_guess as TG
+        text = docread.decode_text(raw, cut=False)
+        # "£" is taken out first: beside a price it is no doubt, and a till export often has no other sign of its encoding
+        if "\ufffd" in text or not TG.reads_right(docread.encoding_of(raw)[0], text.replace("\u00a3", "")):
+            return None
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _git(root: Path) -> str:
     from meshpool_harness import bundled
     git = bundled.git_exe()                                 # the app's own Git (never the macOS developer-tools prompt)
@@ -147,10 +164,10 @@ def build(root, request: str = "", budget: int | None = None, seen=None, code: b
         if _size(p) > MAX_FILE * 4 or not _is_text(p):
             continue                                  # never read a big file whole just to find it is too long
         try:
-            text = p.read_text(encoding="utf-8", errors="replace")
+            text = _words(p)
         except OSError:
             continue
-        if len(text) > MAX_FILE or used + len(text) > budget:
+        if text is None or len(text) > MAX_FILE or used + len(text) > budget:
             continue
         shown.append(f'<file path="{rel[i]}">\n{text.rstrip()}\n</file>')
         if seen is not None:

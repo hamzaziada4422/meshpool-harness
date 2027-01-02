@@ -2008,12 +2008,28 @@ class Session:
             if self.harness.get("type") not in ("acp", "pi"):
                 self.agent.chat_deck = deck            # core reads it for its route and its note
                 return ""
+            edited = self._changed_outside()
             if not deck:
-                return ""
+                return edited
             self._office_ready()                       # every one of them, as in the turn that built the deck
             from meshpool_harness import deck_state as DS
-            return DS.note(deck, self.workdir, text)
+            return DS.note(deck, self.workdir, text) + edited
         except Exception:  # noqa: BLE001 - a note never blocks a message
+            return ""
+
+    def _changed_outside(self) -> str:
+        """For an outside agent: the files its turns wrote which somebody changed since (core.Agent._changed_outside tells
+        meshpool's own). A file that may be another chat's counts only when this chat speaks of it."""
+        try:
+            from meshpool_harness import deck_state as DS
+            got = self.cp.changed_since(DS.FILES) if self.cp else []
+            if not all(sure for _, sure in got):
+                with self.lock:
+                    said = "\n".join(json.dumps(e, ensure_ascii=False, default=str) for e in self.events if e.get("type") in ("assistant", "tool_start"))
+                got = [(p, sure) for p, sure in got if sure or Path(p).name in said]
+            return DS.changed([p for p, _ in got], code=self.kind == "code")
+        except Exception as e:  # noqa: BLE001 - a note never blocks a message
+            swallowed(e, "ui.agent_api.Session._changed_outside")
             return ""
 
     def _brief_note(self, text: str) -> str:
@@ -2109,7 +2125,7 @@ class Session:
                     queued = [q[0] if isinstance(q, (list, tuple)) else str(q) for q in self.queue]
                     qimgs = [im for q in self.queue if isinstance(q, (list, tuple)) for im in (q[1] or [])]
                     if queued:                       # messages waiting in the queue go with the new one, not lost
-                        text = "\n\n".join([*queued, text])
+                        text = MF.together([*queued, text])
                         images = [*qimgs, *(images or [])] or None
                     noted = True                     # one message now, the queued ones in it
                     self._box().add(text, images, "after")
@@ -2131,7 +2147,7 @@ class Session:
                     elif self._interrupting == tok:
                         self._interrupting = None
                 if same:
-                    self.emit({"type": "queued", "text": text, "n": n, "after_stop": True})
+                    self.emit({"type": "queued", "text": MF.unhidden(text), "n": n, "after_stop": True})
                     return {"queued": True, "after_stop": True}
                 # the turn ended before the lock was taken: this message starts the next one, below
         q = self.agent.pending_question() if hasattr(self.agent, "pending_question") else None
@@ -2179,10 +2195,10 @@ class Session:
             self._persist()                          # on disk before the page hears that it was taken
             return {"queued": False, "added": True}
         if queued_as == "after":
-            self.emit({"type": "queued", "text": text, "n": n, "after_stop": True})
+            self.emit({"type": "queued", "text": MF.unhidden(text), "n": n, "after_stop": True})
             return {"queued": True, "after_stop": True}
         if queued_as:
-            self.emit({"type": "queued", "text": text, "n": n})
+            self.emit({"type": "queued", "text": MF.unhidden(text), "n": n})
             return {"queued": True}
         self._start_turn(text, images, token)
         return {"queued": False}
@@ -2198,18 +2214,28 @@ class Session:
 
     def take_back(self) -> dict:
         """The last message sent while the agent worked, back to the user: from the queue, or from the running
-        turn when the agent has not read it yet. {"text": None} when there is nothing left to take back. The copies
-        made for that message belong to no turn now: a later turn's Undo must not remove them."""
+        turn when the agent has not read it yet. {"text": None} when there is nothing left to take back. "images": the
+        pictures it was sent with, for the message box. The copies made for that message belong to no turn now: a later
+        turn's Undo must not remove them."""
         self.__dict__.pop("_attach_made", None)
         with self.lock:
-            if self.queue:
-                text, _ = self.queue.pop()
-                self._box().drop("queue", last=True)
-                self.emit({"type": "queued", "text": self.queue[-1][0] if self.queue else "", "n": len(self.queue)})
-                return {"text": text}
+            for place, waits in (("after", self._after_stop), ("queue", self.queue)):       # after: it waits for a Stop to land
+                if waits:
+                    text, images = waits.pop()
+                    self._box().drop(place, last=True)
+                    self.emit({"type": "queued", "n": len(waits), "text": MF.unhidden(waits[-1][0]) if waits else "",
+                               **({"after_stop": True} if place == "after" else {})})
+                    return self._taken(MF.unhidden(text), images)
         if hasattr(self.agent, "take_back"):
-            return {"text": self.agent.take_back()}
+            images = []
+            return self._taken(self.agent.take_back(images), images)
         return {"text": None}
+
+    @staticmethod
+    def _taken(text: str | None, images: list | None) -> dict:
+        pics = [{k: im.get(k) for k in ("name", "mime", "data")} for im in images or [] if im.get("data")]
+        return {"text": text, **({"images": pics} if pics else {})}
+
     def attachments_dir(self) -> Path:
         """Where files dropped into this chat from outside its folder are kept: meshpool's data, not the user's folder
         (runs/_uploads, which the agent, the office tools and outside agents may read)."""
@@ -2218,13 +2244,52 @@ class Session:
     def _about_files(self) -> bool:
         """This chat has files, attached or made in it, so a short question is about that work and gets the full time and
         tools: "lindiwe says cover everything. should we?" on a hedge of 60 million was a 30-second answer with the file
-        tools taken away (26 Dec 2026)."""
+        tools taken away (26 Dec 2026). In a folder the person chose, the files lying there say nothing: the chat's own
+        record does ("Could you use a darker blue instead?" after it made a page there, 30 Dec 2026)."""
         from meshpool_harness import project_store as PS
         at = [self.attachments_dir()] + ([Path(self.workdir)] if self.workdir and PS.is_scratch(self.workdir) else [])
         try:
-            return any(not p.name.startswith(".") for d in at if d.is_dir() for p in d.iterdir())
+            if any(not p.name.startswith(".") for d in at if d.is_dir() for p in d.iterdir()):
+                return True
         except OSError:
-            return False
+            pass
+        return self._has_own_files() or self._work_cut_short()
+
+    def _work_cut_short(self) -> bool:
+        """The last turn was stopped, or ended on an error, in the middle of a piece of work: "Give me what you have." and
+        "Can you do it in French instead?" are about that work, also when no file of it was saved yet."""
+        from meshpool_harness import pace as PACE
+        turn = []
+        for e in reversed(list(getattr(self, "events", None) or [])):
+            turn.append(e)
+            if e.get("type") != "user" or e.get("steer"):
+                continue
+            out = _turn_outcome(turn[::-1])
+            if not (out["interrupted"] or out["error"]):
+                return False
+            if any(x.get("type") == "user" and PACE.classify(x.get("text") or "") != "quick" for x in turn):
+                return True
+            turn = []                                # a short message that was stopped too: about the work before it
+        return False
+
+    def _has_own_files(self) -> bool:
+        """This chat made, changed or was sent a file: what Undo booked in its turns, or, where Undo has no record (a fork,
+        a folder too big to track, a file saved elsewhere), what its events say."""
+        try:
+            cp = getattr(self, "cp", None)
+            if cp is not None and any(t.get("changed") for t in cp.turns()):
+                return True
+        except Exception as _e:  # noqa: BLE001 - no Undo record: the events still say it
+            swallowed(_e, "ui.agent_api.Session._has_own_files")
+        for e in list(getattr(self, "events", None) or []):
+            if e.get("type") == "user" and MF.paths(e.get("text")) or \
+                    e.get("type") == "checkpoint" and any(t.get("changed") for t in e.get("turns") or []):
+                return True
+            if e.get("type") == "files":
+                theirs = set((e.get("shared") or {}).get("theirs") or [])      # another chat in the same folder wrote it
+                if any(f.get("new", True) and f.get("path") not in theirs for f in e.get("files") or []):
+                    return True
+        return False
 
     def _save_files(self, text: str, files: list, shown_before: int = 0) -> str:
         """Attached files: one already in this chat's folder (same name, same bytes) is used where it is (WF-02);
@@ -3180,7 +3245,11 @@ class Session:
                             data_rule=outside or not own_text and bool(getattr(self.agent, "_style", lambda: False)()),
                             # Pi: the office rules ride on the message that asks for a file (capabilities.note),
                             # not on every chat's first message
-                            office=tools == "all" or (bool(getattr(self.agent, "office_on", False)) and not caps))
+                            # A Code chat of meshpool's own agent gets them with a message about an office file
+                            # (core.send, a moment from now): no tool is named before it is there.
+                            office=tools == "all" and (outside or self.agent.profile != "code" or bool(caps) or bool(
+                                re.search(r"\.(?:docx?|xlsx?|pptx?|pdf)\b", asked_for, re.I)))
+                            or bool(getattr(self.agent, "office_on", False)) and not caps)
 
                         def spend_ctx(pid=pid, ex=ex):
                             self.ctx_pending = False
@@ -3364,11 +3433,11 @@ class Session:
                     if self._after_stop:             # sent after Stop: always runs, as its own turn
                         self._box().move("after", "start")
                         items, self._after_stop = self._after_stop, []
-                        item = ("\n\n".join(t for t, _ in items), [im for _, ims in items for im in (ims or [])])
+                        item = (MF.together([t for t, _ in items]), [im for _, ims in items for im in (ims or [])])
                     elif getattr(self, "queue", None):   # Stop clears the queue: what is in it now was sent after Stop
                         self._box().move("queue", "start")
                         items, self.queue = self.queue, []
-                        item = ("\n\n".join(t for t, _ in items), [im for _, ims in items for im in (ims or [])])
+                        item = (MF.together([t for t, _ in items]), [im for _, ims in items for im in (ims or [])])
                         if stopped and self.harness.get("type") == "acp":
                             item = (item[0] + self._STOPPED_NOTE, item[1])
                     elif nxt and not stopped and not self._stop_req:
@@ -4745,7 +4814,7 @@ class Session:
 
     def _retry_images(self, pos: int) -> list | None:
         """The images the message at events[pos] was sent with, read back from the model's copy of it (the event only
-        keeps their names), else the ones the last send had."""
+        keeps their names), else from the chat's own files. Never the ones another message was sent with."""
         with self.lock:
             ev = dict(self.events[pos]) if 0 <= pos < len(self.events) else {}
         names = list(ev.get("images") or [])
@@ -4766,8 +4835,8 @@ class Session:
                                 "data": data})
         except Exception:  # noqa: BLE001
             out = []
-        if not out:
-            out = [dict(im) for im in (getattr(self, "_last_images", None) or [])]
+        if not out:                                  # an outside agent keeps no copy: the files kept with the chat, by their names
+            out = [im for im in MF.pictures(self, pos) if not im.get("gone")]
         return out[:len(names)] or None
 
     def _retry_from(self, pos: int) -> dict:

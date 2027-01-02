@@ -103,10 +103,13 @@ MODES = ["ask", "edits", "auto"]
 SL_REFRESH_S = 10           # the status line command runs again this often while typing when its input is unchanged
 PLACEHOLDERS = ["fix the failing test in tests/", "explain how this project is organised",
                 "add a --verbose flag to the CLI", "find where errors are logged", "write tests for <filepath>"]
+WORK_PLACEHOLDERS = ["make a five-slide deck from the files in this folder", "put these figures in an Excel workbook with a chart",
+                     "summarize the PDF in this folder on one page", "compare the two spreadsheets and list what changed",
+                     "write a one-page memo from my notes"]
 
 HELP_TIPS = ["End a line with \\ (or press Alt+Enter) for a new line. Esc stops the agent while it works.",
              "Shift+Tab cycles access: ask, accept edits, full access.",
-             "Ctrl+O prints the last collapsed output in full. Ctrl+C stops a step; twice at the prompt quits."]
+             "Ctrl+O prints the last command and its output in full. Ctrl+C stops a step; twice at the prompt quits."]
 
 
 def _enable_ansi() -> int:
@@ -177,7 +180,7 @@ def _tilde(path: str) -> str:
 
 # events that may arrive between a final answer and the review round that replaces it (print mode holds the answer)
 _HOLD_THROUGH = ("model_wait", "assistant", "review_round", "status", "usage", "model_start", "model_end", "text_delta", "thought",
-                 "stream_reset", "reply_trim", "reply_superseded", "reply_continues")
+                 "stream_reset", "reply_trim", "reply_superseded", "reply_continues", "look_line")
 
 def _set_text(b, text: str) -> None:
     """Put text in the input line (a prompt_toolkit Buffer) with the cursor at its end."""
@@ -222,6 +225,9 @@ class Terminal:
         self._partial = ""
         self._md = R.MdState()
         self._text_open = False
+        self._said = ""                         # the answer shown last: a corrected one is compared with it
+        self._apart: list[str] = []             # this turn's lines that are shown on their own (look_line, review)
+        self._added = False                     # a line was added to this turn's answer
         self._frame = 0
         self._tools: dict = {}
         self._label = ""
@@ -272,6 +278,13 @@ class Terminal:
             self.scroll((s + end).rstrip("\n").split("\n"))
         else:
             self._write(s + end, to or self.info)
+
+    def _aside(self, text: str):
+        """One of the dim lines beside the answer, its words kept whole on the screen."""
+        seen = self.interactive or getattr(self.info, "isatty", lambda: False)()
+        for ln in text.split("\n"):
+            for x in R.text_rows(ln, max(10, self.width - 3)) if seen else [ln]:
+                self.p(self.st.dim("  " + x))
 
     # ---------- the live area ----------
     def _clear_seq(self) -> str:
@@ -338,7 +351,10 @@ class Terminal:
 
     def _turn_live(self):
         # the reply's rows already fit (word_wrap at width - 4): only the spinner line is measured on each redraw
-        lines = ["  " + r for r in self._live_rows()] if self._partial else []
+        # a table is drawn when it is whole: until then its last lines stand here as they come
+        held = [r.strip() for r in self._md.rows[-self.LIVE_ROWS:]]
+        lines = ["  " + r for r in ([R.clip(r, max(8, self.width - 4)) for r in held] +
+                                    (self._live_rows() if self._partial else []))[-self.LIVE_ROWS:]]
         secs = int(self.clock() - self._busy_t0) if self._busy_t0 is not None else 0
         lines.append(R.clip(" " + R.spinner_line(self.st, self._frame, self._label or "Working", secs), self.width - 1))
         return lines, (len(lines) - 1, 0)
@@ -346,6 +362,7 @@ class Terminal:
     def turn_begin(self):
         self._turn = True
         self.stopping = False
+        self._apart, self._added = [], False
         self._busy_t0 = self.clock()
         self._label = "Thinking"
         if self.interactive:
@@ -527,9 +544,10 @@ class Terminal:
     def _flush_text(self):
         if self.interactive:
             self._pw = None
-            if self._partial:
-                rest, self._partial = self._partial, ""
-                self.scroll(["  " + x if x else "" for x in R.markdown(rest, self.width - 2, self.st, self._md)])
+            rest, self._partial = self._partial, ""
+            done = R.markdown(rest, self.width - 2, self.st, self._md) if rest else []
+            done += R.table_end(self.width - 2, self.st, self._md)      # a table with nothing after it
+            self.scroll(["  " + x if x else "" for x in done])
         elif self._text_open:
             if self.print_mode:
                 # -p: text that is not the final answer is narration ("Let me look at the project first."). It goes
@@ -537,18 +555,21 @@ class Terminal:
                 nar = getattr(self, "_pbuf", "")
                 self._pbuf = ""
                 if nar.strip() and getattr(self.info, "isatty", lambda: False)():
-                    self._write(nar.rstrip("\n") + "\n", self.info)
+                    self._write(self._fold(nar.rstrip("\n"), self.info) + "\n", self.info)
             else:
                 self._write("\n", self.out)
         self._text_open = False
         self._md = R.MdState()
 
+    def _fold(self, text: str, to) -> str:
+        """-p: words are kept whole at a terminal's right edge; a file or a pipe gets the text as the model wrote it."""
+        return R.fold(text, self.width) if getattr(to, "isatty", lambda: False)() else text
+
     def _release_held(self):
         h, self._held = getattr(self, "_held", None), None
         if h is not None:
             self._wrote = getattr(self, "_wrote", 0) + 1
-            self._write(h, self.out)
-            self._write("\n", self.out)
+            self._write(self._fold(h, self.out) + "\n", self.out)
 
     def flush_held(self):
         """-p: the last answer is held until the turn shows no review round follows it (turn_end and the like release
@@ -563,6 +584,10 @@ class Terminal:
     def emit(self, ev: dict):
         ev = {k: (R.safe_text(v) if isinstance(v, str) else v) for k, v in ev.items()}   # model text never drives the tty
         t, st = ev.get("type"), self.st
+        if t == "assistant" and ev.get("text") and not ev.get("has_tools") and not ev.get("look"):
+            self._said = (self._said + "\n\n" if ev.get("append") else "") + ev["text"]
+        elif t in ("look_line", "review") and ev.get("text"):
+            self._apart.append(str(ev["text"]))
         if getattr(self, "_held", None) is not None and t not in _HOLD_THROUGH:
             self._release_held()                       # something else came after it: it was the last answer
         if t == "model_wait":                          # the model has said nothing for a while: -p says so on stderr
@@ -591,7 +616,7 @@ class Terminal:
             self._label = "Thinking: " + R.clip(last[-1].strip(), max(20, self.width - 30)) if last else "Thinking"
         elif t == "stream_reset":
             if self._text_open:
-                self._partial = ""
+                self._partial, self._md.rows = "", []
                 if self.print_mode:                    # the partial reply is discarded, nothing was written yet
                     self._pbuf, self._text_open = "", False
                 self._flush_text()
@@ -607,21 +632,29 @@ class Terminal:
                 self.p(st.dim("  (that was a first answer. meshpool is checking it, and the final answer follows)"))
         elif t == "look_line":                         # the turn's "Checked:" line (agent/look.py), not part of the answer
             if self.print_mode:
-                self._write(str(ev.get("text") or "") + "\n", self.info)
+                self._write(self._fold(str(ev.get("text") or ""), self.info) + "\n", self.info)
             else:
                 self._flush_text()
-                self.p(st.dim("  " + str(ev.get("text") or "")))
+                self._aside(str(ev.get("text") or ""))
         elif t == "assistant" and self.print_mode and ev.get("look"):
             # -p: the "Checked:" line goes to stderr, so a script that reads the answer from stdout gets the answer
             # alone (the JSON result has it as "checked")
-            self._write(str(ev.get("text") or "") + "\n", self.info)
+            self._write(self._fold(str(ev.get("text") or ""), self.info) + "\n", self.info)
         elif t == "reply_trim":
-            # the answer without its trailing promise (core._without_trailing_promise): -p swaps the held text; what a
-            # terminal already streamed stays on screen
+            # the answer as corrected at the end of the turn: a promise taken out, a line added, a sentence put right.
+            # -p swaps the held text. What a terminal streamed stays on screen, so only what is new is shown under it.
+            now = str(ev.get("text") or "")
+            new = str(ev.get("note") or "").strip() or R.added_to_answer(self._said, now, self._apart)
+            self._said, self._added = now, self._added or bool(new)
             if self.print_mode and getattr(self, "_held", None) is not None:
-                self._held = str(ev.get("text") or "")
-            elif not self.print_mode and ev.get("note"):       # a line added at the end: the answer above is on screen
-                self._text(str(ev["note"]).strip() + "\n")
+                self._held = now
+            elif self.print_mode and new:
+                self._held = "\n" + new                 # the answer is written already
+            elif new:
+                self._flush_text()
+                if self.interactive:
+                    self.scroll([""])
+                self._text(new + "\n")
                 self._flush_text()
         elif t == "assistant" and self.print_mode and not ev.get("has_tools"):
             if ev.get("append") and getattr(self, "_held", None) is not None:
@@ -662,7 +695,7 @@ class Terminal:
                     self.agents = max(0, self.agents - 1)
                 self.p(st.dim(f"{tag}: {ev.get('text') or ev.get('status', '')}"))
         elif t == "status":
-            self.p(st.dim("  " + ev["text"]))
+            self._aside(ev["text"])
         elif t == "plan":
             self._plan(ev.get("entries") or [])
         elif t == "usage":
@@ -674,7 +707,9 @@ class Terminal:
         elif t == "checks_line":
             self._flush_text()
             tx = str(ev.get("text", ""))
-            self.p(st.dim("  " + (tx if tx.startswith(("Checked", "Not checked")) else "Checked: " + tx)))
+            if self._added:                      # not "all good" under an answer that got such a line
+                tx = re.sub(r"\s*·\s*all good\b", "", tx)
+            self._aside(tx if tx.startswith(("Checked", "Not checked")) else "Checked: " + tx)
         elif t == "deck_preview":                  # phase 2: the slides a turn made, as one short line
             self._flush_text()
             n, imgs = int(ev.get("slides") or 0), list(ev.get("images") or [])
@@ -688,19 +723,19 @@ class Terminal:
             if self.print_mode:
                 self._write(line + "\n", self.info)
             else:
-                self.p(st.dim("  " + line))
+                self._aside(line)
         elif t == "task_receipt":
             self._flush_text()
             from meshpool_harness import receipts as RC
             line = RC.line(ev)
             if line:
-                self.p(st.dim("  " + line))
+                self._aside(line)
         elif t == "review":
             self._flush_text()
             self.scroll([""] + self._review_lines(ev))
         elif t == "goal_check":                  # goal mode: one plain line per independent check
             self._flush_text()
-            self.p(st.dim("  " + str(ev.get("text") or "")))
+            self._aside(str(ev.get("text") or ""))
         elif t == "goal_rubric":                 # goal mode: the rubric, open for a minute before it freezes
             self._flush_text()
             rows = ["", "  " + st.dim("Rubric for the goal. It freezes in 60 s; type /goal start to begin now.")]
@@ -801,12 +836,12 @@ class Terminal:
                                                     info["diff"], bool(info["mcp"]))])
 
     def expand_last(self):
-        """Ctrl+O: print the last shell output in full (the screen above is append-only, so it is printed again)."""
+        """Ctrl+O: print the last command and its output in full (the screen above is append-only, so it is printed again)."""
         b = self.last_block
         if not b:
             return self.scroll(["  " + self.st.dim("Nothing to expand.")])
         lines, _ = R.guard(R.shell_block, self.st, b["command"], b["output"], b["took"], self.st, self.width,
-                           meta=b["meta"], limit=0, ok=b["ok"])
+                           meta=b["meta"], limit=0, ok=b["ok"], whole=True)
         self.scroll(lines)
 
     # ---------- facts for the screen ----------
@@ -887,7 +922,7 @@ class Terminal:
 
     # ---------- screens ----------
     def startup(self):
-        rows = [""] + R.header(self.st, self.width, self.version, self.model, self.provider, self.cwd) + [""]
+        rows = [""] + R.header(self.st, self.width, self.version, self.model, self.provider, _tilde(self.cwd)) + [""]
         rows += R.notice_lines(self.st, self.width, self.notices) + [""]
         self.scroll(rows)
         self.set_title("")
@@ -1087,7 +1122,7 @@ class Terminal:
         return True
 
     def echo_user(self, text: str):
-        rows = [seg for r in text.split("\n") for seg in R.hard_wrap(r, max(10, self.width - 4))]
+        rows = [seg for r in text.split("\n") for seg in R.text_rows(r, max(10, self.width - 4))]
         self.scroll([""] + [f" {self.st.accent('❯') if i == 0 else ' '} {r}" for i, r in enumerate(rows)])
 
     def read_input(self, prefill: str = "") -> str | None:
@@ -1105,7 +1140,8 @@ class Terminal:
         if not pre and getattr(self, "stash", "") and getattr(self, "stash_used", False):
             pre, self.stash, self.stash_used = self.stash, "", False   # the stashed prompt comes back after a send
         b = Buffer(document=Document(pre, len(pre)))
-        s = {"b": b, "sel": 0, "note": "", "hint": PLACEHOLDERS[len(self.history) % len(PLACEHOLDERS)], "search": None}
+        hints = WORK_PLACEHOLDERS if getattr(self.agent, "profile", "") == "work" else PLACEHOLDERS
+        s = {"b": b, "sel": 0, "note": "", "hint": hints[len(self.history) % len(hints)], "search": None}
         h = len(self.history)
         draft = ""
         last_c = 0.0
@@ -2284,12 +2320,12 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
         term.history = TM.load_history(wd)       # Up arrow reaches prompts from earlier sessions in this folder
         term._history_cwd = wd                   # the folder it was read for (follow_history reloads on /resume)
     try:
+        extra, images = "", None
+        if attach:                                # read before anything starts: a file that is not there ends the run here
+            from meshpool_harness.agent.tui_session import collect_attachments
+            extra, images = collect_attachments(attach, s.workdir)
         if headless:
-            text, images = prompt, None
-            if attach:
-                from meshpool_harness.agent.tui_session import collect_attachments
-                extra, images = collect_attachments(attach, s.workdir)
-                text = prompt + ("\n\n" + extra if extra else "")
+            text = prompt + ("\n\n" + extra if extra else "")
             import contextlib
             with contextlib.redirect_stdout(sys.stderr) if json_out else contextlib.nullcontext():
                 front.send(text, images)
@@ -2299,7 +2335,6 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
             if note:
                 print(note, file=sys.stderr)
             if output_last_message:
-                from pathlib import Path
                 Path(output_last_message).expanduser().write_text(front.answer(), encoding="utf-8")
             if json_out:
                 sys.__stdout__.write(json.dumps(front.result(failed), ensure_ascii=False, default=str) + "\n")
@@ -2310,6 +2345,10 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
         term.notices = (term.notices or []) + _notices(s.agent, s.mcp)    # --mcp-config and --subagent notes first
         term.startup()
         t_start = time.time()
+        if attach:                                # they go with the first message, given with the command or typed
+            sess.pending_attach = (extra, images)
+            names = ", ".join(os.path.basename(x) for x in attach)
+            term.p(st.dim(f"  Goes with your {'' if first else 'first '}message: {names}"))
         sess.loop(first)
     finally:
         term.spin.stop()
