@@ -5,7 +5,10 @@ from __future__ import annotations
 import datetime as dt
 import shutil
 
+import openpyxl
 import pytest
+
+from meshpool_harness.agent import office_mcp_server as O
 
 # ---- a line written right under an Excel table is not in it -----------------------------------------------------------------------------
 ROWS = [["Item", "Qty", "Price", "Sum"], ["Desk", 2, 100, "=B2*C2"], ["Lamp", 3, 20, "=B3*C3"], ["Chair", 4, 50, "=B4*C4"]]
@@ -13,10 +16,7 @@ ROWS = [["Item", "Qty", "Price", "Sum"], ["Desk", 2, 100, "=B2*C2"], ["Lamp", 3,
 
 def _edit(tmp_path, ops, rows=ROWS, more=(), total=False, table="tbl", name="b.xlsx"):
     """What edit_office_file says about a workbook whose sheet S holds the rows, and the sheet after it."""
-    import openpyxl
     from openpyxl.worksheet.table import Table
-
-    from meshpool_harness.agent import office_mcp_server as O
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "S"
@@ -90,7 +90,7 @@ def _times(tmp_path, ops, more=(), **kw):
 @pytest.mark.parametrize("ops, told", [
     ([{"op": "add_row", "values": ["Kemal", "7.30", "16.15"]}], ["B4 is the number 7.3", 'C4 is the text "16.15"', "times like 07:30"]),
     ([{"op": "add_row", "values": ["Kemal", "7:30", "1615"]}], ['C4 is the text "1615"', "times like 16:00"]),
-    ([{"op": "add_row", "values": ["Kemal", 7.5, 16.25]}], ["B4 is the number 7.5", "C4 is the number 16.25"]),
+    ([{"op": "add_row", "values": ["Kemal", 7.5, 16.25]}], ["B4 is the number 7.5", "C4 is the number 16.25", "If times are meant, write them with a colon"]),
     ([{"op": "set_cell", "cell": "B3", "value": "7.30"}], ["B3 is the number 7.3"]),
     ([{"op": "set_range", "start": "A4", "values": [["Kemal", "7h30", "16:15"]]}], ['B4 is the text "7h30"'])])
 def test_a_figure_or_a_word_in_a_column_of_times_is_said(tmp_path, ops, told):
@@ -109,6 +109,27 @@ def test_a_time_under_one_that_is_none_is_a_time(tmp_path):
     ([{"op": "add_row", "values": ["Kemal", 7.5, 16]}], (["Bo", 7.5, 16, 8.5],))])                                       # figures stand there already
 def test_what_belongs_in_a_column_of_times_is_not_remarked_on(tmp_path, ops, more):
     assert "times like" not in _times(tmp_path, ops, more)[0]
+
+
+def test_a_form_opening_hours_and_figures_that_are_no_time_are_not_remarked_on(tmp_path):
+    from openpyxl.styles import Font
+    form = [["Event", "Spring fair"], ["Hall", "Main"], ["Doors open", dt.time(9)], ["Closes", dt.time(18)]]
+    at = {"B3": (form[2][1], "hh:mm"), "B4": (form[3][1], "hh:mm")}
+    for i, v in enumerate((120, 12, 7.5, "24/7")):
+        for rows in (form, form[1:]):                                                         # with two words over the times, and with one
+            more = at if rows is form else {"B2": at["B3"], "B3": at["B4"]}
+            assert "times like" not in _edit(tmp_path, [_range(f"A{len(rows) + 1}", ["Guests", v])], rows, more, table=None, name=f"f{i}{len(rows)}.xlsx")[0]
+    for i, v in enumerate((["Airport", "24/7", "24/7"], ["Airport", 45, 170])):
+        said, _ = _times(tmp_path, [{"op": "add_row", "values": v}], name=f"o{i}.xlsx")
+        assert "times like" not in said and "colon" not in said
+    wb = openpyxl.Workbook()                                                                  # two columns with a bold heading are a list
+    wb.active.title = "S"
+    for row in (["Day", "Start"], ["Mon", dt.time(9)], ["Tue", dt.time(9)]):
+        wb.active.append(row)
+    wb.active["B1"].font = Font(bold=True)
+    wb.save(tmp_path / "days.xlsx")
+    said, _ = O.edit_office_file(str(tmp_path / "days.xlsx"), [{"op": "add_row", "sheet": "S", "values": ["Wed", "9.30"]}], in_place=True)
+    assert "B4 is the number 9.3, but the other cells of that column are times like 09:00. If a time is meant, write it with a colon" in said
 
 
 def test_durations_plain_hours_and_times_as_headings_are_not_remarked_on(tmp_path):

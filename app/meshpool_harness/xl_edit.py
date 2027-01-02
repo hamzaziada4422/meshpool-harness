@@ -343,9 +343,10 @@ def settle(wb) -> list[str]:
 
 
 def _no_time(ws) -> list[str]:
-    """What this edit wrote into a column of times that is no time: 7.30 is the number 7.3 there, and 16.15 a word. What was meant isn't
-    guessed. A column of times has words at its top, two times or more (one, where the cell itself was formatted as a time), and no figure but
-    those of this edit. 7:30 under such a cell is a time all the same."""
+    """What this edit wrote into a column of times that may be one and is none: 7.30 is the number 7.3 there, and 16.15 a word. What was meant
+    isn't guessed. A column of times has one heading over them, two times or more (one, where the cell itself was formatted as a time), and no
+    figure but those of this edit. In a form of two columns (Hall | Main, Doors open | 09:00, Guests | 12) each row is its own thing: two columns
+    count only with a bold heading. 7:30 under such a cell is a time all the same."""
     from itertools import groupby
     off, timed = {}, set()
     for c, fmt in ws.__dict__.pop("_typed", {}).values():
@@ -369,7 +370,11 @@ def _no_time(ws) -> list[str]:
                     ends[i] += step
             times = [(r, v) for r, v in held if isinstance(v, _dt.time)]
             words = [(r, v) for r, v in held if isinstance(v, str) and not any(x.isdigit() for x in v)]
-            if len(times) < 2 - any(new[r].coordinate in timed for r in run) or len(times) + len(words) < len(held) or min(words, default=(1 << 30,))[0] > min(times)[0]:
+            if len(times) < 2 - any(new[r].coordinate in timed for r in run) or len(times) + len(words) < len(held):
+                continue
+            top = min(times)[0]
+            over = [r for r, _ in words if r < top]
+            if len(over) != 1 or sum(v not in (None, "") for v in rows[over[0]].values()) < 3 and not (ws.cell(over[0], col).font.b and not ws.cell(top, col).font.b):
                 continue
             for r in list(run):
                 if isinstance(v := new[r].value, str) and (m := re.fullmatch(r"(\d{1,2}):(\d{2})", v.strip().translate(_DIGITS))) and int(m[1]) < 24 and int(m[2]) < 60:
@@ -377,12 +382,20 @@ def _no_time(ws) -> list[str]:
                     run.remove(r)
             like = like or times[0][1]
             found += [f"{new[r].coordinate} is " + (f'the text "{new[r].value}"' if isinstance(new[r].value, str) else f"the number {new[r].value:g}")
-                      for r in run if not is_total_name(rows[r])]
+                      for r in run if not is_total_name(rows[r]) and _like_time(new[r].value)]
     if not found:
         return []
     more = f" and {len(found) - 6} more" if len(found) > 6 else ""
     return [f"{ws.title}: {', '.join(found[:6])}{more}, but the other cells of {'that column' if len(found) == 1 else 'those columns'} are times like {like:%H:%M}. "
-            "What counts with them comes out wrong: write a time with a colon"]
+            f"If {'a time is' if len(found) == 1 else 'times are'} meant, write {'it' if len(found) == 1 else 'them'} with a colon"]
+
+
+def _like_time(v) -> bool:
+    """Could this be how somebody wrote a time: 7.3, 9, 1615, "16.15", "7h30"? Not 170, 45.5 or "24/7"."""
+    if isinstance(v, (int, float)):
+        return 0 <= v <= 24 or v == int(v) and 100 <= v <= 2400 and v % 100 < 60
+    m = re.fullmatch(r"(\d{1,2})(?:[^\d/]{0,2}(\d{2}))?[^\d/]{0,5}", str(v).strip().translate(_DIGITS))
+    return bool(m) and int(m[1]) <= 24 and int(m[2] or 0) < 60
 
 
 def _list(refs: list) -> str:
