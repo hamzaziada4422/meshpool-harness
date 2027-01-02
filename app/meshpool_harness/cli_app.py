@@ -18,10 +18,10 @@ import re
 import sys
 
 HELP = {
-    "chats": "Usage: meshpool chats list [--all] [--project ID] [--json] | search Q | show ID | rename ID TITLE\n"
+    "chats": "Usage: meshpool chats list [--all] [--project PROJECT] [--json] | search Q | show ID | rename ID TITLE\n"
              "       | pin|unpin|archive|unarchive|delete ID | move ID [PROJECT] | fork ID [--turn N] | undo ID --turn N\n"
              "       | diff ID [--turn N] | rewind ID --turn N | receipt ID\n"
-             "Chats made here and in the app are the same chats.",
+             "Chats made here and in the app are the same chats. PROJECT is a project's name or its id.",
     "projects": "Usage: meshpool projects list | new NAME [--folder PATH] | show ID | delete ID\n"
                 "       | memory ID [show | add TEXT | clear] | knowledge ID [add FILE | remove NAME]",
     "memory": "Usage: meshpool memory list [--q TEXT] | add TEXT [--scope everywhere|project] | forget ID | search TEXT",
@@ -165,7 +165,9 @@ def _chats(a):
     if sub == "list":
         rows = [r for r in chats.listing() if o.get("--all") or not r.get("archived")]
         if o.get("--project"):
-            rows = [r for r in rows if r.get("project_id") == o["--project"]]
+            from meshpool_harness import project_store as PS
+            pid = PS.find(o["--project"])
+            rows = [r for r in rows if r.get("project_id") == pid]
         _out(rows, js, [f"{r.get('id')}  {'*' if r.get('pinned') else ' '} {r.get('title') or 'Chat'}  "
                         f"{r.get('workdir') or ''}" for r in rows] or ["(no chats)"])
     elif sub == "search":
@@ -181,7 +183,9 @@ def _chats(a):
         if sub == "rename":
             body["title"] = " ".join(_need(pos, 2, "chats")[1:])
         if sub == "move":
-            body["project_id"] = pos[1] if len(pos) > 1 else ""
+            from meshpool_harness import project_store as PS
+            name = " ".join(pos[1:])
+            body["project_id"] = PS.find(name) if name.strip() else ""
         _out(chats.thread_action(sid, body), js, [f"{sub}: {sid}"])
     elif sub == "fork":
         sid, t = _need(pos, 1, "chats")[0], _turn(o)

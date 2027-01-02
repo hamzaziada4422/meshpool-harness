@@ -827,7 +827,7 @@ class SharedCommands:
 
     def cmd_project(self, arg):
         if arg.startswith("use ") and self._need_shared():          # move this chat into a project
-            return self._cli(["chats", "move", self.s.id, arg[4:].strip()])
+            return self._cli(["chats", "move", self.s.id, *split_args(arg[4:])])
         argv = split_args(arg) if arg else ["list"]
         from meshpool_harness import project_store as PS
         pos = [a for a, before in zip(argv, ["", *argv]) if not a.startswith("--") and before != "--folder"]
