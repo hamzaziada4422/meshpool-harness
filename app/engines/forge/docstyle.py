@@ -201,7 +201,7 @@ def rtl_paragraph(p) -> None:
     if pPr.find(qn("w:bidi")) is None:
         pPr.insert_element_before(OxmlElement("w:bidi"), *_PPR_AFTER_BIDI)
     jc = pPr.find(qn("w:jc"))
-    if jc is not None and jc.get(qn("w:val")) in ("left", "start", "both", "right", "end"):
+    if jc is not None and jc.get(qn("w:val")) in ("left", "start", "right", "end"):
         pPr.remove(jc)          # a bidi paragraph starts on the right by itself; "left" there means the far side
     if p.style is not None and p.style.name == "Quote" and pPr.find(qn("w:pBdr")) is None:
         bdr, side = OxmlElement("w:pBdr"), OxmlElement("w:left")        # the line beside a quotation would stand on the far side

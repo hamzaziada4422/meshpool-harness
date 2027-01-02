@@ -148,6 +148,7 @@ class Editor:
         self.coming: list = []                             # the steps after the one that runs
         self.was: dict = {}                                # the element of a paragraph replace_text changed: (the paragraph, what it said before this call)
         self.entire: list = []                             # those of them whose whole text it replaced
+        self.turned: list = []                             # those of them that read from the right since
 
     def run(self, operations: list, gone: dict | None = None) -> None:
         """gone: {a place in `operations`: the steps that were turned away right before it}"""
@@ -366,7 +367,7 @@ class Editor:
                 r.bold = True
         if anchor is not None:
             self._place(new, anchor, before)
-        self._from_right(new)
+        self._from_right(new, anchor)
         if tracked:
             for el in new:
                 _mark_new(el, author)
@@ -406,7 +407,7 @@ class Editor:
             from docx.oxml import OxmlElement
             cell.append(OxmlElement("w:p"))                # Word needs a paragraph after a table in a cell
 
-    def _from_right(self, new: list) -> None:
+    def _from_right(self, new: list, anchor=None) -> None:
         from docx.table import Table
         from docx.text.paragraph import Paragraph
         from meshpool_harness import rtl as RTL
@@ -419,32 +420,32 @@ class Editor:
                     self.DS.rtl_table(t)
             elif RTL.is_rtl(WT.text_of(el)):
                 self.DS.rtl_paragraph(Paragraph(el, self.doc._body))
-            elif len(WT.text_of(el).split()) > 3 and RTL._STRONG_L.search(WT.text_of(el)):
-                self.DS.ltr_paragraph(Paragraph(el, self.doc._body))      # an English sentence after an Arabic one; a name goes with it
+            elif anchor is not None and anchor._p in self.turned and RTL._STRONG_L.search(WT.text_of(el)):
+                self.DS.ltr_paragraph(Paragraph(el, self.doc._body))      # the line it follows read from the left until this edit
 
     def _turn(self, els: list, whole: list = (), names: bool = False) -> None:
-        """A paragraph replace_text put from English into Arabic reads from the right, as insert_after writes it, and one put into
-        English from the left. whole: those whose whole text was replaced; in the others no letter of the old script may be left.
-        A name alone goes with the rest of the document, which is known only after the last step (names)."""
+        """A paragraph replace_text put from English into Arabic reads from the right, as insert_after writes it. whole: those whose whole text was
+        replaced; in the others no English letter may be left. A name alone goes with the rest of the document, which is known only after the last
+        step (names). The way back is taken only when no Arabic is left in the document: an English name, address or sentence in an Arabic letter stays
+        on its side."""
         from meshpool_harness import rtl as RTL
-
-        def side(t: str):                                  # from the right, from the left, or only figures
-            return True if RTL.is_rtl(t) else False if any(c.isalpha() for c in t) else None
-        rest = None
-        for el in els if self.DS else ():
+        if not self.DS:
+            return
+        for el in els:
             p, was = self.was[el]
             text = WT.text_of(el).strip()
-            right = side(text)
-            if right is None or right == side(was) or el not in whole and (RTL._STRONG_L.search(text) if right else RTL.has_rtl(text)):
+            if not RTL.is_rtl(text) or RTL.is_rtl(was) or el not in whole and RTL._STRONG_L.search(text):
                 continue
             if len(text.split()) <= 3 and all(c.isalpha() or c in " -'&" for c in text):
-                if not names:
+                rest = " ".join(WT.text_of(q._p) for q in self.paragraphs() if q._p not in self.was or len(WT.text_of(q._p).split()) > 3) if names else ""
+                if not names or any(map(str.isalpha, rest)) and not RTL.is_rtl(rest):
                     continue
-                if rest is None:
-                    rest = side(" ".join(WT.text_of(q._p) for q in self.paragraphs() if q._p not in self.was or len(WT.text_of(q._p).split()) > 3))
-                if rest is not None and rest != right:
-                    continue
-            (self.DS.rtl_paragraph if right else self.DS.ltr_paragraph)(p)
+            self.DS.rtl_paragraph(p)
+            self.turned.append(el)
+        back = [el for el in els if RTL.is_rtl(self.was[el][1]) and any(map(str.isalpha, WT.text_of(el)))] if names else ()
+        if back and not any(RTL.has_rtl("".join(x.itertext())) for x in [self.doc.element.body, *(q._p for q in self.paragraphs())]):
+            for el in back:
+                self.DS.ltr_paragraph(self.was[el][0])
 
     # ---- the steps: text ---------------------------------------------------------------------------------------
     def _marks(self, ps: list) -> list[str]:

@@ -56,9 +56,37 @@ def test_some_arabic_words_a_name_or_figures_change_nothing(tmp_path, old, new):
     assert not any(map(_right, _run(tmp_path, EN, (old, new))))
 
 
-@pytest.mark.parametrize("old, new", [("منى فاروق", "Hartley Ltd"), ("منى فاروق", "2027"), ("الرياضيات", "Maths"), ("11 يناير 2027", "11/01/2027"), ("يرجى الاتصال بنا.", "يرجى الاتصال بشركة Hartley.")])
+@pytest.mark.parametrize("old, new", [("منى فاروق", "Hartley Ltd"), ("منى فاروق", "2027"), ("الرياضيات", "Maths"), ("11 يناير 2027", "11/01/2027"), ("يرجى الاتصال بنا.", "يرجى الاتصال بشركة Hartley."),
+                                      ("يرجى الاتصال بنا.", "للتواصل info@hartley.co.uk"), ("يرجى الاتصال بنا.", "https://www.hartley.co.uk/offer"), ("منى فاروق", "Hartley and Sons Building Company"),
+                                      ("يرجى الاتصال بنا.", "15 El Tahrir Street, Dokki, Cairo")])
 def test_nor_do_english_words_in_an_arabic_letter(tmp_path, old, new):
     assert all(map(_right, _run(tmp_path, AR, (old, new), arabic=True)))
+
+
+@pytest.mark.parametrize("step", [{"op": "insert_after", "find": "منى فاروق", "text": "Hartley and Sons Building Company"}, {"op": "append_paragraph", "text": "15 El Tahrir Street, Dokki, Cairo"}])
+def test_a_name_or_an_address_added_to_an_arabic_letter_stays_on_its_side(tmp_path, step):
+    from engines.forge import docstyle
+    d = docx.Document()
+    for t in AR:
+        docstyle.rtl_paragraph(d.add_paragraph(t))
+    d.save(tmp_path / "L.docx")
+    assert not O.edit_office_file(path=str(tmp_path / "L.docx"), in_place=True, operations=[step])[1]
+    assert all(map(_right, docx.Document(tmp_path / "L.docx").paragraphs))
+
+
+def test_the_arabic_column_of_a_contract_keeps_its_side_and_a_justified_paragraph_its_edges(tmp_path):
+    from docx.enum.text import WD_ALIGN_PARAGRAPH as A
+    from engines.forge import docstyle
+    d = docx.Document()
+    d.add_paragraph("The seller delivers in May.").alignment = A.JUSTIFY
+    row = d.add_table(1, 2).rows[0].cells
+    row[0].text, row[1].text = "First party", "الطرف الأول"
+    docstyle.rtl_paragraph(row[1].paragraphs[0])
+    d.save(tmp_path / "L.docx")
+    assert not O.edit_office_file(path=str(tmp_path / "L.docx"), in_place=True, operations=[
+        {"op": "replace_text", "find": "الطرف الأول", "replace": "Hartley and Sons Building Company"}, {"op": "replace_text", "find": "The seller delivers in May.", "replace": "يسلم البائع البضاعة في شهر مايو."}])[1]
+    d = docx.Document(tmp_path / "L.docx")
+    assert _right(d.tables[0].cell(0, 1).paragraphs[0]) and _right(d.paragraphs[0]) and d.paragraphs[0].alignment == A.JUSTIFY
 
 
 def test_what_is_written_after_it_takes_its_own_direction(tmp_path):
