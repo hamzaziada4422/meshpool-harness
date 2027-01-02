@@ -134,6 +134,19 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; the launcher that was moved aside, when there is none in its place
+!macro MP_LAUNCHER_BACK
+  ${If} ${FileExists} "$INSTDIR.new\launcher.old"
+  ${AndIfNot} ${FileExists} "$INSTDIR\Meshpool.exe"
+    StrCpy $0 "$INSTDIR.new\launcher.old"
+    StrCpy $1 "$INSTDIR\Meshpool.exe"
+    Call MpRename
+    ${If} ${Errors}
+      StrCpy $R8 "1"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 Section "meshpool" SecMain
   InitPluginsDir
   File "/oname=$PLUGINSDIR\winsetup.ps1" "winsetup.ps1"
@@ -159,8 +172,10 @@ Section "meshpool" SecMain
   !insertmacro MP_ROLLBACK harness-docs
   !insertmacro MP_ROLLBACK bin
   !insertmacro MP_ROLLBACK uv
+  !insertmacro MP_LAUNCHER_BACK
   StrCmp $R8 "1" nothing_moved
   ${If} ${FileExists} "$INSTDIR\app\*.*"
+  ${AndIf} ${FileExists} "$INSTDIR\Meshpool.exe"          ; it comes last: without it a first install was cut off
     StrCpy $R7 "The previous version was kept."
   ${Else}
     StrCpy $R7 "meshpool is not installed."
@@ -210,12 +225,20 @@ Section "meshpool" SecMain
   !insertmacro MP_SWAP bin
   !insertmacro MP_SWAP uv
   StrCmp $R9 "1" swap_failed
+  ${If} ${FileExists} "$INSTDIR\Meshpool.exe"
+    StrCpy $0 "$INSTDIR\Meshpool.exe"
+    StrCpy $1 "$INSTDIR.new\launcher.old"
+    Call MpRename
+    IfErrors swap_failed
+  ${EndIf}
+  StrCpy $0 "$INSTDIR.new\Meshpool.exe"
+  StrCpy $1 "$INSTDIR\Meshpool.exe"
+  Call MpRename
+  IfErrors swap_failed
   ; older installs had the terminal command next to Meshpool.exe; it now lives in bin
   Delete "$INSTDIR\meshpool.cmd"
-  Delete "$INSTDIR\Meshpool.exe"
   Delete "$INSTDIR\Meshpool.ico"
   Delete "$INSTDIR\LICENSE.txt"
-  Rename "$INSTDIR.new\Meshpool.exe" "$INSTDIR\Meshpool.exe"
   Rename "$INSTDIR.new\Meshpool.ico" "$INSTDIR\Meshpool.ico"
   IfFileExists "$INSTDIR.new\LICENSE.txt" 0 +2
     Rename "$INSTDIR.new\LICENSE.txt" "$INSTDIR\LICENSE.txt"
@@ -243,6 +266,7 @@ Section "meshpool" SecMain
     !insertmacro MP_ROLLBACK harness-docs
     !insertmacro MP_ROLLBACK bin
     !insertmacro MP_ROLLBACK uv
+    !insertmacro MP_LAUNCHER_BACK
   nothing_moved:
     ${If} $R8 == "1"            ; the staging folder stays: the next try sees from it what has to be put back
       MessageBox MB_OK|MB_ICONSTOP "meshpool could not be updated, and a part of the previous version could not be put back: a file in $INSTDIR is in use. Restart the computer and run this installer again." /SD IDOK

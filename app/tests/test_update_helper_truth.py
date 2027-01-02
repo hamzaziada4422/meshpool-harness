@@ -407,6 +407,23 @@ def test_the_old_app_opened_before_the_swap_does_not_keep_one_that_does_not_star
 
 
 @pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
+def test_the_old_app_opened_while_permission_is_asked_does_not_keep_one_that_does_not_start(monkeypatch, tmp_path):
+    name = str(tmp_path / "Applications" / "Meshpool.app" / "Contents" / "MacOS" / "Meshpool")
+    pid = tmp_path / "pid"
+    opens = (f'if [ ! -e "{pid}" ]; then (exec -a "{name}" bash -c "sleep 60; :") > /dev/null 2>&1 & echo $! > "{pid}"; sleep 0.3; fi\n')
+    yes = _OSASCRIPT_APPROVE_THEN_CANCEL.replace('[ "$n" -eq 1 ] || exit 1\n', "")
+    apps, old, launched = _setup_mac(monkeypatch, tmp_path, needs_admin=True, exe_body="exit 1")
+    AU.on_quit()
+    stubs = _make_stubs(tmp_path, pgrep_body=f'cat "{pid}"', osascript_body=opens + yes)
+    try:
+        r = _run_helper(Path(launched[0][-1]), stubs, {"OSA_CALLS": str(tmp_path / "osa_calls"), "PY": sys.executable})
+    finally:
+        os.kill(int(pid.read_text()), signal.SIGKILL)
+    res = json.loads((AU.udir() / "result.json").read_text(encoding="utf-8"))
+    assert r.returncode == 6 and res["rolled_back"] is True and (old / "v").read_text(encoding="utf-8") == "old"
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="needs bash")
 def test_room_for_a_few_letters_is_not_room_for_a_start(monkeypatch, tmp_path):
     import resource
     monkeypatch.setattr(subprocess, "run", functools.partial(subprocess.run, preexec_fn=lambda: (

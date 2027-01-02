@@ -69,11 +69,24 @@ def test_the_way_back_never_deletes_the_folder_and_says_when_it_failed():
     assert failed.index("could not be put back") < failed.index('RMDir /r "$INSTDIR.new"')     # the next try needs it
 
 
+def test_the_launcher_is_moved_like_the_folders_and_comes_back_when_an_install_fails():
+    """It was deleted first and the new one renamed without a look: a scanner that held the new one left no Meshpool.exe."""
+    section, back = _block('Section "meshpool" SecMain', "SectionEnd"), _block("!macro MP_LAUNCHER_BACK", "!macroend")
+    assert 'Delete "$INSTDIR\\Meshpool.exe"' not in section and not re.search(r'^\s*Rename "[^"]*Meshpool\.exe"', section, re.M)
+    aside, new = section.index('StrCpy $1 "$INSTDIR.new\\launcher.old"'), section.index('StrCpy $0 "$INSTDIR.new\\Meshpool.exe"')
+    assert section.index("MP_SWAP uv\n") < aside < new < section.index('StrCpy $0 "$INSTDIR.new\\moving"')
+    assert section[aside:].count("    Call MpRename\n    IfErrors swap_failed\n") == 1
+    assert section[new:].count("\n  Call MpRename\n  IfErrors swap_failed\n") == 1
+    assert section.count("!insertmacro MP_LAUNCHER_BACK\n") == 2 and 'StrCpy $R8 "1"' in back
+    for start in (section.index("!insertmacro MP_LAUNCHER_BACK"), section.rindex("!insertmacro MP_LAUNCHER_BACK")):
+        assert section[:start].rstrip().endswith("!insertmacro MP_ROLLBACK uv")
+
+
 def test_an_install_that_failed_says_whether_there_is_a_version():
     """"Nothing was changed" stood there after an older update had been taken back, and on a computer without meshpool."""
     section = _block('Section "meshpool" SecMain', "SectionEnd")
     there, none = section.index('StrCpy $R7 "The previous version was kept."'), section.index('StrCpy $R7 "meshpool is not installed."')
-    assert section.index("MP_ROLLBACK uv\n") < section.index('${If} ${FileExists} "$INSTDIR\\app\\*.*"') < there < none < section.index("MP_CLEAR_OLD app\n")
+    assert section.index("MP_ROLLBACK uv\n") < section.index('${If} ${FileExists} "$INSTDIR\\app\\*.*"\n  ${AndIf} ${FileExists} "$INSTDIR\\Meshpool.exe"') < there < none < section.index("MP_CLEAR_OLD app\n")
     said = re.findall(r'MessageBox [^"]*"([^"]*)"', section)
     assert [s.endswith("$R7") for s in said if "could not be unpacked" in s or "could not be installed" in s] == [True, True]
     assert "Nothing was changed" not in section

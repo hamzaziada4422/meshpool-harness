@@ -872,6 +872,63 @@ def test_a_list_from_before_a_version_came_out_does_not_withdraw_it(monkeypatch,
     assert AU._ST["state"] == "ready" and AU._ST["tag"] == "v0.3.0" and Path(AU._ST["staged"]).exists()
 
 
+def test_a_version_withdrawn_while_it_came_is_not_put_in(monkeypatch, tmp_path):
+    """The next check was under way when the download ended, and its list was taken for one from before the version came out."""
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    AU._drop(dict(AU._ST))
+    offer, fresh, real = U.check(), U.check, AU._open_range
+    asked, came = threading.Event(), threading.Event()
+
+    def slow(url, start):
+        assert asked.wait(20)
+        return real(url, start)
+
+    def check(force=False, timeout=None):
+        got = {**fresh(force), "tag": "v0.1.0", "latest": "0.1.0", "newer": False, "tags": ["v0.1.0"]}
+        asked.set()
+        assert came.wait(20)
+        return got
+    monkeypatch.setattr(AU, "_open_range", slow)
+    monkeypatch.setattr(U, "check", check)
+
+    def download():
+        AU.pipeline(offer, download=True)
+        came.set()
+    t = threading.Thread(target=download)
+    t.start()
+    time.sleep(0.02)
+    AU.tick()
+    t.join(20)
+    assert AU._ST["state"] == "withdrawn"
+    AU.on_quit()
+    assert not launched
+
+
+@pytest.mark.parametrize("asks", ["check", "button"])
+def test_a_newer_version_that_gets_ready_while_an_old_one_is_withdrawn_stays(monkeypatch, tmp_path, asks):
+    _, _, launched, state = _setup_mac(monkeypatch, tmp_path)
+    fresh, real, others = U.check, AU._withdraw, []
+    monkeypatch.setattr(U, "check", lambda force=False, timeout=None: {**fresh(force), "tag": "v0.1.5", "tags": ["v0.1.5"], "newer": False})
+
+    def another():
+        monkeypatch.setattr(U, "check", fresh)
+        state["tags"], state["newest"] = ["v0.3.0"], "v0.3.0"
+        state["payload"] = b"the next version"
+        state["sha"] = hashlib.sha256(state["payload"]).hexdigest()
+        AU.pipeline(fresh(), download=True)
+
+    def withdraw(st):
+        if not others:
+            others.append(threading.Thread(target=another))
+            others[0].start()
+            others[0].join(1)                            # it has to wait now; without that it gets its version ready here
+        real(st)
+    monkeypatch.setattr(AU, "_withdraw", withdraw)
+    AU.tick() if asks == "check" else AU.begin_apply()
+    others[0].join(20)
+    assert AU._ST["state"] == "ready" and AU._ST["tag"] == "v0.3.0" and Path(AU._ST["staged"]).exists()
+
+
 def test_the_wait_ends_when_other_files_are_published_than_the_ones_that_were_tried(monkeypatch, tmp_path):
     """The sums changed while the file came, so the one that was tried stands in the second list."""
     good, tried = {"Meshpool.dmg": "a" * 64}, {"Meshpool.dmg": hashlib.sha256(b"x").hexdigest()}
@@ -907,6 +964,25 @@ def test_settings_that_are_in_use_are_not_moved_aside(monkeypatch, tmp_path):
         m.setattr(Path, "read_bytes", busy)
         AU.settings()
     assert AU.settings()["auto_download"] is False and [x.name for x in AU.udir().glob("settings*")] == ["settings.json"]
+
+
+def test_one_setting_is_saved_without_the_other(monkeypatch, tmp_path):
+    """The other one was written too, as it was read before: with its default when the file was in use just then."""
+    AU.udir().mkdir(parents=True, exist_ok=True)
+    p = AU.udir() / "settings.json"
+    p.write_text('{"install_on_quit": false}', encoding="utf-8")
+    monkeypatch.setattr(AU, "_read_settings", lambda: {})
+    AU.save_settings({"auto_download": False})
+    assert json.loads(p.read_text(encoding="utf-8")) == {"install_on_quit": False, "auto_download": False}
+
+    def busy(self):
+        raise PermissionError(13, "in use")
+    with monkeypatch.context() as m:
+        m.setattr(Path, "read_bytes", busy)
+        with pytest.raises(Exception, match="in use"):
+            AU.save_settings({"auto_download": True})
+    assert json.loads(p.read_text(encoding="utf-8")) == {"install_on_quit": False, "auto_download": False}
+    assert [x.name for x in AU.udir().glob("settings*.json*")] == ["settings.json"]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only there a reader keeps others out")

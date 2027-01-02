@@ -363,14 +363,13 @@ def settings() -> dict:
 
 def save_settings(body: dict) -> dict:
     before = settings()["auto_download"]
-    d = settings()
-    for k in ("auto_download", "install_on_quit"):
-        if k in (body or {}):
-            d[k] = bool(body[k])
+    d = {k: bool(body[k]) for k in ("auto_download", "install_on_quit") if k in (body or {})}        # the others stay as saved
     p = udir() / "settings.json"
     try:
         fsio.update_json(p, lambda cur: {**(cur if isinstance(cur, dict) else {}), **d}, {})
-    except fsio.CorruptFile:
+    except fsio.CorruptFile as e:
+        if isinstance(e.cause, OSError):            # in use, not damaged: what it holds is not lost for one change
+            raise
         fsio.quarantine(p)
         fsio.atomic_write_json(p, d)
     after = settings()
@@ -1016,9 +1015,12 @@ fi
 
 if [ "$REOPEN" = 1 ] && [ -n "$STARTED" ]; then rm -f "$STARTED"; fi
 # Record existing processes before the swap so an early launch of the new app is seen, and one of the old app is not taken for it.
-PRE_PIDS=$(ps -ww -eo pid=,args= 2>/dev/null | N1="$OLD_PREFIX" N2="$OLD_REAL_PREFIX" awk '
+app_pids() {{
+  ps -ww -eo pid=,args= 2>/dev/null | N1="$OLD_PREFIX" N2="$OLD_REAL_PREFIX" awk '
   {{ pid = $1; sub(/^[ \\t]*[0-9]+[ \\t]+/, ""); if (index($0, ENVIRON["N1"]) > 0 || index($0, ENVIRON["N2"]) > 0) print pid }}
-' || true)
+' || true
+}}
+PRE_PIDS=$(app_pids)
 new_one_runs() {{
   local p
   for p in $(pgrep -f "^$OLD_PAT" 2>/dev/null || true); do in_list "$p" "$PRE_PIDS" || return 0; done
@@ -1034,6 +1036,8 @@ if ! run "{{ [ -e $Q_OLD ] || [ ! -e $Q_BAK ] || mv $Q_BAK $Q_OLD; }} && $DROP_B
   finish false "meshpool could not be updated (permission was not given). It will ask again at the next update."
   [ "$REOPEN" = 1 ] && open "$OLD"; exit 4
 fi
+# the question for permission can stay open for minutes: the app somebody opened in that time is the old one too
+if [ "$NEED_ADMIN" = 1 ]; then PRE_PIDS=$(app_pids); fi
 # a quarantine flag would make macOS show the first-open warning again: remove it only when it is there
 if /usr/bin/xattr -p com.apple.quarantine "$OLD" >/dev/null 2>&1; then run "/usr/bin/xattr -dr com.apple.quarantine $Q_OLD"; fi
 
@@ -1302,8 +1306,13 @@ def _pipeline(v: dict, download: bool, manual: bool, ctx: dict) -> None:
     if _did_not_start(got):
         base.update(error=_ST["put_back"][got])
         st["install_failures"] = 1
-    _go("ready", **{**base, "confirmed_at": time.time(), "fail": None, "install_failures": 0, "attempt": None, "stage": None,
+    _go("ready", **{**base, "confirmed_at": _asked_at(v), "fail": None, "install_failures": 0, "attempt": None, "stage": None,
                     "sums_fp": ctx.get("sums_fp"), **st})
+
+
+def _asked_at(v: dict) -> float:
+    """When the list that offers this release was asked for. Not when its download ended: it can be withdrawn meanwhile."""
+    return float(v.get("checked_at") or time.time())
 
 
 def _code_update(v: dict, base: dict) -> bool:
@@ -1312,7 +1321,7 @@ def _code_update(v: dict, base: dict) -> bool:
     _go("downloading", mode="code", **base)
     r = U.prepare(v, auto=True)
     if r.get("ok") and r.get("stage"):
-        _go("ready", mode="code", stage=r["stage"], file=None, sha256=None, confirmed_at=time.time(), fail=None,
+        _go("ready", mode="code", stage=r["stage"], file=None, sha256=None, confirmed_at=_asked_at(v), fail=None,
             install_failures=0, attempt=None, **base)
         return True
     if r.get("need_installer"):
@@ -1383,8 +1392,10 @@ def tick(force: bool = True, manual: bool = False) -> dict:
             and tag != v.get("tag"):
         if state == "ready" and float(s.get("confirmed_at") or 0) > began:
             return status()                                     # another check found it after this list was asked for
-        _withdraw(s)                                            # M10-02: no longer published
         with _LOCK:
+            if any(_ST.get(k) != s.get(k) for k in ("state", "tag", "sha256")):         # another check has a newer one ready
+                return status()
+            _withdraw(s)                                        # M10-02: no longer published
             s = dict(_ST)
         state, tag = "withdrawn", ""
     elif state == "ready" and (tag == v.get("tag") or (tags is not None and tag in tags)):
@@ -1574,10 +1585,10 @@ def _reconfirm(st: dict) -> str:
     if tags is not None:
         with _LOCK:
             now = dict(_ST)
-        if now.get("tag") != tag:                               # another check has a newer one ready meanwhile
-            return "unknown"
-        if now.get("state") == "ready":
-            _withdraw(now)
+            if now.get("tag") != tag:                           # another check has a newer one ready meanwhile
+                return "unknown"
+            if now.get("state") == "ready":
+                _withdraw(now)
         return "withdrawn"
     return "unknown"
 
