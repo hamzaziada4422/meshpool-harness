@@ -90,6 +90,34 @@ def test_days_until_a_date_are_days(tmp_path):
     assert not bad and "455" in text and "1901" not in text, text
 
 
+@pytest.mark.parametrize("formula, unit", [
+    ("=[End]-TODAY()", "days"), ("=ROUND([End]-TODAY(),0)", "days"), ("=MAX(0,[End]-TODAY())", "days"), ("=[End]-[Start]-[Notice]", "days"), ("=SUM([End],-[Start])", "days"),
+    ("=ROUND(([End]-TODAY())/7,0)", ""), ("=([End]-[Start])/7", ""), ("=([End]-TODAY())/30", ""), ('=DATEDIF([Start],[End],"m")', ""), ("=([End]-[Start])/365", ""), ("=YEARFRAC([Start],[End])", ""),
+    ("=([End]-[Start])*[Daily rate]", ""), ("=([End]-[Start])*2", ""), ("=[End]-[Start]+1", ""), ("=[Notice]/30", "")])
+def test_only_the_days_between_two_dates_are_called_days(formula, unit, tmp_path):
+    """Review of 2 Jan 2027: "Weeks left" gave "65 days"."""
+    from openpyxl import load_workbook
+    said = {"Start": "1 January 2027", "End": "31 January 2128", "Notice": "60 days", "Daily rate": "EGP 500"}
+    D.word(tmp_path / "A.docx", " ".join(f"The {k} is {v}." for k, v in said.items()) + " Clause 2 is about the stairs and of nothing else at all.")
+    text, bad = D.office("document_grid", tmp_path, model=None, files=["A.docx"], questions=[*said, f"Result: {formula}"], answers=[{"file": "A.docx", "question": k, "answer": v, "quote": f"The {k} is {v}"} for k, v in said.items()], save_as="o.xlsx")
+    assert not bad and "ot worked out" not in text, text
+    c = load_workbook(tmp_path / "o.xlsx")["Grid"]["F1"]
+    row = next(x for x in text.splitlines() if x.startswith("| A.docx")).rstrip(" |").rpartition("|")[2]
+    assert ("days" in f"{c.value} {row}") == (unit == "days") and "yyyy" not in load_workbook(tmp_path / "o.xlsx")["Grid"]["F2"].number_format, (c.value, row)
+
+
+@pytest.mark.parametrize("formula", ["=[Deadline]-TODAY()", "=[Deadline]-[End]", "=MAX([Deadline],[End])"])
+def test_days_less_a_date_are_not_worked_out(formula, tmp_path):
+    """Review of 2 Jan 2027: "60 days" in a column of dates gave 24 February 1773."""
+    said = {"Deadline": "60 days", "End": "31 January 2028"}
+    D.word(tmp_path / "A.docx", " ".join(f"The {k} is {v}." for k, v in said.items()) + " Clause 2 is about the stairs and of nothing else at all.")
+    D.word(tmp_path / "B.docx", "The Deadline is 1 March 2028. The End is 31 January 2028. Clause 2 is about the stairs and of nothing else at all.")
+    answers = [{"file": "A.docx", "question": k, "answer": v, "quote": f"The {k} is {v}"} for k, v in said.items()] + [{"file": "B.docx", "question": k, "answer": v, "quote": f"The {k} is {v}"} for k, v in {**said, "Deadline": "1 March 2028"}.items()]
+    text, bad = D.office("document_grid", tmp_path, model=None, files=["A.docx", "B.docx"], questions=[*said, f"Result: {formula}"], answers=answers, save_as="o.xlsx")
+    row = {n: next(x for x in text.splitlines() if x.startswith(f"| {n}")) for n in ("A.docx", "B.docx")}
+    assert not bad and "ot worked out" in row["A.docx"] and "ot worked out" not in row["B.docx"] and not any(f" {y}" in text for y in range(1700, 1999)), text
+
+
 def test_a_workbook_with_a_password_is_not_called_damaged(tmp_path, monkeypatch):
     from meshpool_harness import docread
     (tmp_path / "Book.xlsx").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + "EncryptedPackage".encode("utf-16-le"))

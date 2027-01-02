@@ -576,7 +576,7 @@ def _figures(g: Grid, j: int, read: dict) -> dict[int, tuple] | None:
 # ------------------------------------------------------------------------------------------ the units of a column that is worked out
 class _Unit(NamedTuple):
     """What a figure is measured in. bases: ((money or thing, power), ...); scale: how many of them one stands for; kind says it for a figure without a
-    base: "%", "bare" (it came without a unit), "const" (typed in the formula), "date"; label: the unit as it was written, "" when none is known."""
+    base: "%", "bare" (it came without a unit), "const" (typed in the formula), "date", "between" (two dates apart), "?" (nobody can tell); label: the unit as it was written, "" when none is known."""
     bases: tuple = ()
     scale: float = 1.0
     kind: str = ""
@@ -590,6 +590,10 @@ class _Apart(ValueError):
 
 class _Scales(ValueError):
     """The scales meet in a way that needs every figure in ones."""
+
+
+_ANY = _Unit(kind="?")
+_TIMES = frozenset(("day", "week", "month", "year", "hour", "minute", "يوم", "ايام", "أيام", "اسبوع", "أسبوع", "شهر", "اشهر", "أشهر", "سنة"))
 
 
 def _unit_of(unit: str, question: str, name: str, date: bool = False) -> _Unit:
@@ -627,13 +631,15 @@ def _ones(unit: str) -> str:
 def _add(a: _Unit | None, b: _Unit | None, sign: str = "+") -> _Unit | None:
     if a is None or b is None:
         return a or b
+    if "?" in (a.kind, b.kind) or sign != "<" and "between" in (a.kind, b.kind) and {"const", "bare"} & {a.kind, b.kind}:      # the days between two dates, and a number on top
+        return _ANY
     if "date" in (a.kind, b.kind):
         if a.kind == b.kind and sign == "<":                       # the later of two dates is a date
             return a
         if a.kind == b.kind and sign != "+":
-            return _Unit((("day", 1),), 1.0, "", "days")
+            return _Unit((("day", 1),), 1.0, "between", "days")
         other = b if a.kind == "date" else a
-        if a.kind != b.kind and (other.kind in ("const", "bare") or other.bases == (("day", 1),)):
+        if a.kind != b.kind and (a.kind == "date" or sign == "+" or other.kind == "const" and sign == "<") and (other.kind in ("const", "bare") or other.bases == (("day", 1),) and sign != "<"):      # 60 days less a date are nothing
             return a if a.kind == "date" else b
     if "const" in (a.kind, b.kind) and "date" not in (a.kind, b.kind):
         return b if a.kind == "const" else a
@@ -649,6 +655,8 @@ def _add(a: _Unit | None, b: _Unit | None, sign: str = "+") -> _Unit | None:
 def _times(a: _Unit | None, b: _Unit | None, power: int = 1) -> _Unit | None:
     if a is None or b is None or "date" in (a.kind, b.kind):
         return None
+    if "?" in (a.kind, b.kind) or any(x.bases and y.kind in ("const", "bare") and all(t in _TIMES for t, _ in x.bases) for x, y in ((a, b), (b, a))):
+        return _ANY                                            # days divided by 7 or 30 are weeks or months, and the formula doesn't say so
     total = dict(a.bases)
     for x, p in b.bases:
         total[x] = total.get(x, 0) + power * p
@@ -748,7 +756,7 @@ def _result_unit(formula: str, units: dict[str, _Unit]) -> _Unit | None:
         return None
     try:
         out = compared()
-        return out if ts == [""] else None
+        return out if ts == [""] and (out is None or out.kind != "?") else None
     except (SyntaxError, IndexError):
         return None
 
