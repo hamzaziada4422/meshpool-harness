@@ -203,6 +203,41 @@ def test_text_below_a_box_nobody_sees_is_told_only_where_it_meets_something(tmp_
     assert all("render_outside_box" in g for g in got) and "render_off_slide" in got[-1], got
 
 
+@pytest.mark.skipif(not (shutil.which("soffice") or shutil.which("libreoffice")), reason="LibreOffice is not installed")
+def test_a_panel_drawn_in_the_layout_shows_too(tmp_path):
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.util import Inches, Pt
+
+    from engines.forge import validate_pptx as V
+
+    def said(panel="", fill="", hide=False):
+        p = Presentation()
+        p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+        lay = p.slide_layouts[1]
+        ph = lay.placeholders[1]
+        ph.left, ph.top, ph.width, ph.height = Inches(1), Inches(2), Inches(4), Inches(.55)
+        if fill:
+            ph.fill.solid()
+            ph.fill.fore_color.rgb = RGBColor(0xDD, 0xE6, 0xF0)
+        s = p.slides.add_slide(lay)
+        if panel:                                                                                 # moved from the slide into its layout or master
+            c = s.shapes.add_shape(1, Inches(.9), Inches(1.9), Inches(4.3), Inches(.72 if panel != "large" else 3))
+            c.fill.solid()
+            c.fill.fore_color.rgb = RGBColor(0xEE, 0xEE, 0xEE)
+            (lay.slide_master if panel == "master" else lay).shapes._spTree.append(c._element)
+        s.shapes.title.text, body = "Absences", s.placeholders[1]
+        body.text_frame.text, body.text_frame.paragraphs[0].runs[0].font.size = GROWN, Pt(16)
+        if fill == "none here":
+            body.fill.background()
+        if hide:
+            s._element.set("showMasterSp", "0")
+        p.save(tmp_path / "d.pptx")
+        return "render_outside_box" in [f["check"] for f in V.validate(str(tmp_path / "d.pptx"), render=True)["failures"]]
+    assert [said(fill="yes"), said("layout"), said("master")] == [True] * 3
+    assert [said(), said("large"), said("layout", hide=True), said(fill="none here")] == [False] * 4
+
+
 # ---- a chat in the person's folder gets the office tools for a file it names, or one it has opened ------------------------------------
 def _folder_chat(tmp_path, monkeypatch, files, text, code=False, before=()):
     from meshpool_harness.agent import core
