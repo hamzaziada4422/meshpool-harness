@@ -9,6 +9,8 @@ import re
 import unicodedata
 from functools import lru_cache
 
+from openpyxl.styles.numbers import BUILTIN_FORMATS
+
 _DIGITS = {ord(a): str(i % 10) for i, a in enumerate("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹")}
 _SAME = str.maketrans({"ة": "ه", "ى": "ي", "ـ": "", "œ": "oe", "ß": "ss", "\u2212": "-", "\u066b": ".", "\u066a": "%"})
 
@@ -42,7 +44,7 @@ def _phrases(text: str) -> tuple:
 _KINDS = [(k, _phrases(p)) for k, p in (
     ("time", "year to exit|year to sale|year to the|month to exit|month to sale|month to the|time to|runway|tenor|holding period|hold period|duree|مدة"),
     ("tax", "tax on|taxe on|cash taxe|impot sur les societe|impot sur le resultat|ضريبة على"),
-    ("interest_income", "interest income|interest on cash|interest received|income on deposit|produit financier|produit d'interet|دخل الفوائد|فوائد دائنة"),
+    ("interest_income", "interest income|interest on cash|interest on average cash|interest on the cash|interest on deposit|interest earned|interest received|interet sur la tresorerie|income on deposit|produit financier|produit d'interet|دخل الفوائد|فوائد دائنة"),
     ("probability_default", "probability of default|default probability|probabilite de defaut|احتمال التعثر"),
     ("probability", "probability|probabilities|prob|likelihood|probabilite|احتمال|احتمالية|الاحتمالية|احتمالات"),
     ("lgd", "loss given default|lgd|perte en cas de defaut|الخسارة عند التعثر"),
@@ -75,7 +77,7 @@ _KINDS = [(k, _phrases(p)) for k, p in (
     ("days", "receivable day|payable day|inventory day|debtor day|creditor day|stock day|dso|dpo|dio|days sales outstanding|delai client|delai fournisseur|"
              "ايام الذمم|ايام المخزون|day"),
     ("delay", "delay|slippage|month late|week late|retard|decalage|تاخير|التاخير"),
-    ("cost", "loan loss|loan losses|credit loss|credit losses|expected credit loss|expected credit losses|impairment|provision|royalty|royalties|management fee|closure cost|"
+    ("cost", "sales and marketing|selling and marketing|marketing and sales|sales and distribution|sales commission|sales commissions|sales staff|sales team|frais commerciaux|loan loss|loan losses|credit loss|credit losses|expected credit loss|expected credit losses|impairment|provision|royalty|royalties|management fee|closure cost|"
              "vacancy loss|void loss|vacancy allowance|credit loss allowance|perte de vacance|خسارة الشغور"),
     ("vacancy", "vacancy|void rate|void|vacance|taux de vacance|الشغور|نسبة الشغور"),
     ("occupancy", "occupancy|utilisation|utilization|load factor|taux d'occupation|taux de remplissage|الاشغال|نسبة الاشغال"),
@@ -118,11 +120,17 @@ _KINDS = [(k, _phrases(p)) for k, p in (
                   "flux de tresorerie|cash flow|net movement|net flow|التدفق النقدي|صافي التدفق"),
     ("capex", "capex|capital expenditure|growth capex|maintenance capex|purchase of ppe|investissement|النفقات الراسمالية|الانفاق الراسمالي"),
     ("invested", "investment|new investment|investissement initial|الاستثمار"),
+    # spelled out, before the words they are made of
+    ("ebitda", "earning before interest tax depreciation|earning before interest taxe depreciation|earning before interest and taxe depreciation|earning before interest and tax depreciation|profit before interest tax depreciation|profit before depreciation|"
+               "resultat avant interet impot et amortissement|resultat avant interet impot amortissement|"
+               "الارباح قبل الفوائد والضرائب والاهلاك|الارباح قبل الفائدة والضريبة والاهلاك|الارباح قبل الفوائد والضرائب والاستهلاك|الربح قبل الفوائد والضرائب والاهلاك"),
+    ("ebit", "earning before interest and tax|earning before interest and taxe|earning before interest tax|profit before interest and tax|resultat avant interet et impot|الارباح قبل الفوائد والضرائب|الارباح قبل الفائدة والضريبة|الربح قبل الفوائد والضرائب"),
     ("da", "depreciation|d and a|depreciation and amortisation|depreciation and amortization|dotation aux amortissement|dotation|الاهلاك|الاستهلاك"),
     ("gross_profit", "gross profit|marge brute|مجمل الربح|اجمالي الربح"),
     ("ebitda", "ebitda|ebe|excedent brut d'exploitation|ebitdar|noi|net operating income|الارباح قبل الفوائد والضرائب والاهلاك|صافي الدخل التشغيلي"),
     ("nopat", "nopat|operating profit after tax"),
-    ("ebt", "profit before tax|pbt|ebt|pre tax profit|earning before tax|income before tax|resultat avant impot|الربح قبل الضريبة|الدخل قبل الضريبة|الربح قبل الزكاة"),
+    ("ebt", "profit before zakat|income before zakat|earning before zakat|profit before income tax|income before income tax|profit before taxe|resultat avant zakat|resultat avant impot sur|الدخل قبل الزكاة|الارباح قبل الزكاة|الارباح قبل الضريبة|"
+            "profit before tax|pbt|ebt|pre tax profit|earning before tax|income before tax|resultat avant impot|الربح قبل الضريبة|الدخل قبل الضريبة|الربح قبل الزكاة"),
     ("net_income", "net income|net profit|profit after tax|pat|net earning|profit for the year|profit for the period|resultat net|benefice net|صافي الربح|صافي الدخل"),
     ("ebit", "ebit|operating profit|operating income|profit from operation|resultat d'exploitation|resultat operationnel|الربح التشغيلي|ربح التشغيل"),
     ("tax", "tax|taxe|income tax|zakat|cash tax|impot|impot sur les societes|الضريبة|ضريبة|الزكاة"),
@@ -164,8 +172,8 @@ GOOD = {**dict.fromkeys(("revenue", "gross_profit", "ebitda", "ebit", "ebt", "ne
                          "equity_value", "per_share", "npv", "recovery"), 1), **dict.fromkeys(("leverage", "ltv", "lgd"), -1)}
 WORSE = {**dict.fromkeys(("price", "rent", "volume", "occupancy", "revenue", "margin", "growth", "ebitda", "collateral", "value", "recovery", "exit_multiple"), -1),
          **dict.fromkeys(("rate", "base_rate", "cost", "cost_price", "vacancy", "delay", "churn"), 1)}
-_OPENING = _phrases("opening|beginning|brought forward|b / f|start of|ouverture|debut|initial|initiale|رصيد اول|اول المدة|الافتتاحي|افتتاحي|بداية")
-_CLOSING = _phrases("closing|ending|carried forward|c / f|end of|cloture|fin de|final|finale|رصيد اخر|اخر المدة|الختامي|ختامي|نهاية")
+_OPENING = _phrases("opening|at the start|at start|start balance|on 1 january|at 1 january|1 january|1 jan|au 1er janvier|1er janvier|1 janvier|en debut|beginning|brought forward|b / f|start of|ouverture|debut|initial|initiale|رصيد اول|اول المدة|الافتتاحي|افتتاحي|بداية")
+_CLOSING = _phrases("closing|at the end|at end|end balance|31 december|31 dec|31 decembre|en fin|ending|carried forward|c / f|end of|cloture|fin de|final|finale|رصيد اخر|اخر المدة|الختامي|ختامي|نهاية")
 _TOTAL = _phrases("total|subtotal|sum of|cumulative|cumulated|aggregate|somme|cumul|الاجمالي|اجمالي|المجموع|مجموع")
 _LIMIT = _phrases("covenant|threshold|limit|hurdle|benchmark|tolerance|required|target return|target irr|target dscr|target ltv|target leverage|target coverage|"
                   "target margin|minimum|maximum|plafond|seuil|cible|for reference|memo|guidance|consensus|peer|حد ادنى|الحد الادنى|الحد الاقصى|قصوي|دنيا|ادني|اقصي|المستهدف|تعهد")
@@ -261,6 +269,7 @@ def terminal(t) -> bool:
     return bool(_has(t, _TERMINAL))
 
 
+@lru_cache(maxsize=20000)
 def tokens(text) -> frozenset:
     """The words that tell one label from another, without those that all labels share."""
     return frozenset(w for w in norm(text).split() if w not in _PLAIN and not w.replace(".", "").isdigit())
@@ -335,9 +344,10 @@ def case(text) -> str:
 
 # ------------------------------------------------------------------------------------------------ periods
 _MONTHS = {}
-for _i, _names in enumerate(("jan january janvier janv يناير", "feb february fevrier fevr فبراير", "mar march mars مارس", "apr april avril avr ابريل",
-                             "may mai مايو", "jun june juin يونيو", "jul july juillet juil يوليو", "aug august aout اغسطس", "sep sept september septembre سبتمبر",
-                             "oct october octobre اكتوبر", "nov november novembre نوفمبر", "dec december decembre ديسمبر"), 1):
+for _i, _names in enumerate(("jan january janvier janv ene enero gen gennaio januar يناير", "feb february fevrier fevr febrero febbraio februar فبراير", "mar march mars marzo mrz marz مارس", "apr april avril avr abr abril aprile ابريل",
+                             "may mai mayo mag maggio مايو", "jun june juin junio giu giugno juni يونيو", "jul july juillet juil julio lug luglio juli يوليو",
+                             "aug august aout ago agosto اغسطس", "sep sept september septembre septiembre settembre سبتمبر",
+                             "oct october octobre octubre ott ottobre okt oktober اكتوبر", "nov november novembre noviembre نوفمبر", "dec december decembre dic diciembre dicembre dez dezember ديسمبر"), 1):
     for _w in _names.split():
         _MONTHS[norm(_w).strip()] = _i
 CHECK = _phrases("check|control|test|controle|verification|reconciliation|reconcile|tie out|integrity|تحقق|فحص|اختبار|مراجعة|تدقيق")
@@ -421,7 +431,7 @@ def period(v) -> tuple | None:
         return None
     if isinstance(v, (int, float)):
         return ("Y", int(v)) if float(v).is_integer() and 1950 <= v <= 2100 else None
-    return _period_text(v) if len(v) <= 48 else None
+    return _period_text(v) if isinstance(v, str) and len(v) <= 48 else None      # a time of day is none
 
 
 def step(text) -> bool:
@@ -448,6 +458,8 @@ def years(text) -> tuple:
     return tuple(out)
 
 
+_IN_MONTH = _phrases("in|for|of|en|de|du|au|im|in the|في|شهر")
+_NO_MONTH = frozenset(("mar", "gen", "mag", "ago"))
 SOURCE = _phrases("source|sources|المصدر|المصادر")
 ACTUAL = _phrases("actual|act|historical|reported|ltm|last twelve month|trailing|reel|realise|فعلي|فعلية|تاريخي")
 BUDGET = _phrases("budget|budgeted|plan|prevu|budgete|الموازنة|موازنة|المخطط")
@@ -474,22 +486,36 @@ def budget(t) -> bool:
 _CUR = {"$": "USD", "usd": "USD", "dollar": "USD", "دولار": "USD", "€": "EUR", "eur": "EUR", "euro": "EUR", "يورو": "EUR", "£": "GBP", "gbp": "GBP",
         "sar": "SAR", "ريال": "SAR", "aed": "AED", "درهم": "AED", "egp": "EGP", "جنيه": "EGP", "qar": "QAR", "kwd": "KWD", "دينار": "KWD", "bhd": "BHD", "omr": "OMR",
         "jod": "JOD", "mad": "MAD", "chf": "CHF", "jpy": "JPY", "¥": "JPY", "cny": "CNY", "inr": "INR", "try": "TRY", "cad": "CAD", "aud": "AUD", "sgd": "SGD",
-        "zar": "ZAR", "ngn": "NGN", "brl": "BRL", "sek": "SEK", "nok": "NOK", "tnd": "TND", "dzd": "DZD"}
+        "zar": "ZAR", "ngn": "NGN", "brl": "BRL", "sek": "SEK", "nok": "NOK", "tnd": "TND", "dzd": "DZD",
+        "₹": "INR", "₺": "TRY", "pln": "PLN", "czk": "CZK", "huf": "HUF", "dkk": "DKK", "hkd": "HKD", "myr": "MYR", "krw": "KRW", "mxn": "MXN", "ils": "ILS", "kes": "KES",
+        "us dollar": "USD", "us dollars": "USD", "dollars": "USD", "euros": "EUR", "pound sterling": "GBP", "pounds sterling": "GBP", "livre sterling": "GBP",
+        "livres sterling": "GBP", "yen": "JPY", "yens": "JPY", "rupee": "INR", "rupees": "INR", "roupies": "INR", "swiss francs": "CHF", "francs suisses": "CHF",
+        "canadian dollars": "CAD", "australian dollars": "AUD", "singapore dollars": "SGD", "hong kong dollars": "HKD", "dollars canadiens": "CAD",
+        **{f"{al}{w}": c for w, c in (("دولار", "USD"), ("دولارات", "USD"), ("يورو", "EUR"), ("ريال", "SAR"), ("ريالات", "SAR"), ("ريال قطري", "QAR"), ("ريال عماني", "OMR"), ("ريال عُماني", "OMR"),
+                                      ("درهم", "AED"), ("دراهم", "AED"), ("درهم مغربي", "MAD"), ("جنيه", "EGP"), ("جنيهات", "EGP"), ("جنيه استرليني", "GBP"), ("جنيه إسترليني", "GBP"),
+                                      ("دينار", "KWD"), ("دينار اردني", "JOD"), ("دينار أردني", "JOD"), ("دينار بحريني", "BHD"), ("دينار تونسي", "TND"), ("فرنك سويسري", "CHF")) for al in ("", "ال")}}
 _CODE = "|".join(sorted((re.escape(c) for c in _CUR), key=len, reverse=True))
 _SCALE = {**dict.fromkeys(("k", "'000", "’000", "000", "000s", "'000s", "thousand", "thousands", "thousand of", "thousands of", "milliers", "milliers de", "milliers d'", "الف", "آلاف"), 1e3),
           **dict.fromkeys(("m", "mn", "mm", "mio", "million", "millions", "millions of", "million of", "millions de", "millions d'", "مليون", "ملايين"), 1e6),
-          **dict.fromkeys(("bn", "b", "billion", "billions", "md", "mds", "milliard", "milliards", "milliards de", "milliards d'", "مليار"), 1e9)}
+          **dict.fromkeys(("bn", "b", "billion", "billions", "md", "mds", "milliard", "milliards", "milliards de", "milliards d'", "مليار", "مليارات"), 1e9),
+          **dict.fromkeys(("lakh", "lakhs", "lac", "lacs", "lakh of", "lakhs of"), 1e5), **dict.fromkeys(("crore", "crores", "cr", "crore of", "crores of"), 1e7)}
 _SPELT = {k: v for k, v in _SCALE.items() if len(k) > 2 and k.isalpha()}
 _SC = "|".join(sorted((re.escape(c) for c in _SCALE), key=len, reverse=True))
 _APART = str.maketrans("(),;.", "     ")
 _UNIT = re.compile(rf"(?<![a-z])(?:(?P<c1>{_CODE})\s*(?P<s1>{_SC})?|(?P<s2>{_SC})\s*(?P<c2>{_CODE}))(?![a-z\u0621-\u064a])")
 
 
+# what a name says about a currency, not in it: "Dollar rate effect", "Effet du dollar", "سعر الدولار"
+_ABOUT = re.compile(r"\W*(?:exchange |fx )?(?:rates?|effects?|exposures?|impact|sensitivity)\b")
+_ABOUT_IT = re.compile(r"(?:\b(?:effet|taux|cours|impact|baisse|hausse) (?:du |de l'|de |d')|(?:سعر|سعر صرف|أثر|اثر|تأثير) )$")
+
+
 @lru_cache(maxsize=20000)
 def money_unit(text) -> tuple | None:
     """(currency, scale) a text states: '$m' -> ('USD', 1e6), "SAR '000" -> ('SAR', 1e3), 'in thousands' -> ('', 1e3)."""
     t = str(text).translate(_DIGITS).lower().replace("us$", "$").replace("ريال سعودي", "ريال")
-    said = [(_CUR[m.group("c1") or m.group("c2")], m.group("s1") or m.group("s2")) for m in _UNIT.finditer(t)]
+    said = [(_CUR[m.group("c1") or m.group("c2")], m.group("s1") or m.group("s2")) for m in _UNIT.finditer(t)
+            if m.group("s1") or m.group("s2") or not (_ABOUT.match(t, m.end()) or _ABOUT_IT.search(t[:m.start("c1" if m.group("c1") else "c2")]))]
     if len({c for c, _ in said}) > 1:                              # "at the budget dollar rate, EGP m" is in EGP; "USD per EUR" in neither
         said = [x for x in said if x[1]] if len({c for c, s in said if s}) == 1 else []
         if not said:
@@ -503,6 +529,32 @@ def money_unit(text) -> tuple | None:
         if w in _SPELT:
             return "", _SPELT[w]
     return None
+
+
+def exchange(text) -> bool:
+    """"EUR per USD": the words hold two currencies, so the figure turns one into the other."""
+    t = str(text).translate(_DIGITS).lower().replace("us$", "$").replace("ريال سعودي", "ريال")
+    return len({_CUR[m.group("c1") or m.group("c2")] for m in _UNIT.finditer(t)}) > 1
+
+
+CONVERTED = _phrases("converted|translated|equivalent|constant currency|in group currency|at the average rate|at average rate|at the closing rate|at closing rate|at the budget rate|at budget rate|"
+                     "converti|convertie|converties|contre valeur|au taux moyen|au taux de cloture|محول|محولة|ما يعادل|بما يعادل|بسعر الصرف")
+
+
+@lru_cache(maxsize=4000)
+def format_unit(fmt) -> tuple:
+    """((currency, scale) or None, what one shown unit stands for) of a number format: '[$€-407] #,##0' -> (('EUR', 1), 1), '#,##0 "k€"' -> (('EUR', 1e3), 1),
+    '#,##0,,' -> (None, 1e6). The dollar of Excel's own currency format says nothing: it turns into the currency of whoever opens the file."""
+    text = str(fmt or "").split(";")[0]
+    said = re.findall(r"\[\$([^\]-]+)", text) + re.findall(r'"([^"]*)"', text) + re.findall("[€£¥₹₺]", text)
+    if text in _OWN_FORMATS:
+        said = []
+    cur = next((u for u in (money_unit(t) for t in said) if u and u[0]), None)
+    digits = re.search(r"[0#?](,+)(?![,#0?])", re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', "", text))
+    return cur, 1e3 ** len(digits[1]) if digits else 1.0
+
+
+_OWN_FORMATS = frozenset(f.split(";")[0] for f in BUILTIN_FORMATS.values())
 
 
 @lru_cache(maxsize=20000)

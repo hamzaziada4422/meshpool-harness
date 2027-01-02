@@ -5,11 +5,13 @@ import re
 import subprocess
 import tempfile
 import time
+from contextvars import ContextVar
 from pathlib import Path
 
 from openpyxl import load_workbook
 
 from meshpool_harness.core.swallowed import swallowed
+from meshpool_harness.xl_cells import is_error as _is_error, meant_na as _meant_na
 from engines.sheets.graph import assumed as _assumed, ties as _ties
 from engines.sheets.words import money_unit as _money_unit, names_source as _names_source, period as _period, unit as _unit
 
@@ -18,6 +20,7 @@ CALC_SHEETS = re.compile(r"calc|model|output|summary|dashboard|p&l|pnl|forecast|
 INPUT_SHEETS = re.compile(r"input|assumption|data|source|raw", re.I)
 FINANCE_SHEETS = re.compile(r"comps|precedent|dcf|valuation", re.I)
 RECALC_TIMEOUT_S = 180
+UNTIL: ContextVar = ContextVar("recalc_until", default=None)      # time.monotonic() at which nobody waits for a recalculation any more
 
 
 def recalc(xlsx_path: str, out_dir: str, timeout: float | None = None) -> str:
@@ -34,6 +37,8 @@ def recalc(xlsx_path: str, out_dir: str, timeout: float | None = None) -> str:
     if not soffice:
         raise Unavailable()                          # says why: not installed, or a system copy Meshpool does not use
     total = float(timeout if timeout is not None else RECALC_TIMEOUT_S)
+    if (until := UNTIL.get()) is not None:
+        total = min(total, max(5.0, until - time.monotonic()))
     ends = time.monotonic() + total
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -261,6 +266,21 @@ def _failing(value) -> bool:
     return value is False or (isinstance(value, str) and value.strip().upper() in FAILING)
 
 
+def _without_meant(issues: list, wb) -> list:
+    """The issues without the #N/A that somebody typed where there is no figure yet (xl_cells.meant_na)."""
+    from engines.forge.validate_xlsx import _refs
+    bad, typed = {}, set()
+    for i in issues:
+        if i["check"] in ("error_literal", "formula_error"):
+            sh, _, at = i["cell"].rpartition("!")
+            v = str(wb[sh][at].value).strip()
+            bad[sh, at] = _refs(v, sh, {}, set(wb.sheetnames)) if v.startswith("=") else ()
+            if v == "#N/A":
+                typed.add((sh, at))
+    meant = {f"{sh}!{at}" for sh, at in _meant_na(bad, typed)}
+    return [i for i in issues if i["check"] != "error_literal" or i["cell"] not in meant]
+
+
 def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcoded: bool = False,
           truth: bool = True) -> dict:
     """Returns {"issues": [...], "warnings": [...], "stats": {...}}. issues empty == pass.
@@ -325,7 +345,7 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
                         issues.append({"check": "check_not_tying", "cell": f"{ws.title}!{c.coordinate}",
                                        "detail": f"'{_row_label(ws, c)}' shows {cv} after recalculation: the figures "
                                                  f"it compares do not tie ({v[:80]})"})
-                elif isinstance(v, str) and v.strip().startswith(ERRORS):
+                elif isinstance(v, str) and _is_error(v.strip()):
                     issues.append({"check": "error_literal", "cell": f"{ws.title}!{c.coordinate}", "detail": v})
                 elif isinstance(v, (int, float)) and not isinstance(v, bool):
                     n_numeric_const += 1
@@ -367,6 +387,8 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
             checks_status = read_ref(wb_v, "Checks!F3")
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "engines.sheets.qa.check")
+    if any(i["check"] == "error_literal" and i["detail"].strip() == "#N/A" for i in issues):
+        issues = _without_meant(issues, wb_f)
     return {"issues": issues, "warnings": warnings, "stats": {"sheets": wb_f.sheetnames, "formulas": n_formula,
                                         "numeric_constants": n_numeric_const, "named_ranges": names,
                                         "checks_status": checks_status, "recalculated": wb_v is not None}}
@@ -478,17 +500,16 @@ def _said_on_top(ws) -> bool:
     return False
 
 
-def missing_sources(xlsx_path: str) -> list[str]:
-    """Valuation workbooks (a Comps, Precedents, DCF or Valuation tab): every typed input (blue number) must carry a
-    Source in its table's Source column (the assumption book on Inputs; the peer/deal rows on Comps/Precedents).
-    Returns one entry per input row without a source, e.g. "Inputs!C7 (Risk-free rate (%))"."""
-    wb = load_workbook(xlsx_path)
+def unsourced(wb, any_colour: bool = False, inputs=INPUT_SHEETS, black: bool = False) -> list[dict]:
+    """The rows of typed inputs that say nowhere where they come from: [{"sheet", "row", "cols", "label", "column": the table has a Source column,
+    "inputs": it stands on a sheet of inputs, "said": the words of missing_sources, "" for a row that another one speaks for}].
+    any_colour: under a Source column a typed figure counts whatever its colour; black: on a sheet of inputs too, though it has no such column. `inputs`: what a sheet of inputs is called."""
     heads = _assumed(wb, heads=True)                             # a year or the axis of a table has no source
     out = []
     for ws in wb.worksheets:
         if re.search(r"check|cover", ws.title, re.I):
             continue
-        is_inputs = bool(INPUT_SHEETS.search(ws.title))
+        is_inputs = bool(inputs.search(ws.title))
         told = _said_on_top(ws)
         headers: dict[int, int | None] = {}                 # header row -> Source column (None: table has none)
         for row in ws.iter_rows():
@@ -500,47 +521,67 @@ def missing_sources(xlsx_path: str) -> list[str]:
                     headers.setdefault(c.row, None)
                     if src:
                         headers[c.row] = c.column
-        done = set()
-        loose = {}
+        done: dict[int, dict | None] = {}                   # row -> its entry, or None when its source is known
+        loose: dict[int, dict] = {}
         for row in ws.iter_rows():
             for c in row:
                 v = c.value
-                if c.row in done or not (isinstance(v, (int, float)) and not isinstance(v, bool)) or not _blue(c) or not v \
-                        or (ws.title, c.row, c.column) in heads:
+                if not (isinstance(v, (int, float)) and not isinstance(v, bool)) or not v or (ws.title, c.row, c.column) in heads:
                     continue
-                if _source_line(ws, c.row):
-                    done.add(c.row)
+                blue = _blue(c)
+                if not blue and not any_colour:
                     continue
-                label = ws.cell(row=c.row, column=1).value or ""
                 above = [h for h in headers if h < c.row]
                 sc = headers[max(above)] if above else None
+                if not blue and not (black and is_inputs) and (sc is None or c.column > sc):
+                    continue
+                if c.row in done or c.row in loose:
+                    if entry := done.get(c.row) or loose.get(c.row):
+                        entry["cols"].append(c.column)
+                    continue
+                if _source_line(ws, c.row):
+                    done[c.row] = None
+                    continue
+                label = ws.cell(row=c.row, column=1).value or ""
                 if sc is None and (_row_note(ws, c.row, c.column) or _series_note(ws, c.row, c.column)
                                    or _row_note(ws, c.row, _last_value_col(ws, c.row))):
-                    done.add(c.row)                           # no Source header: the note beside the figure says it
+                    done[c.row] = None                        # no Source header: the note beside the figure says it
                     continue                                  # ("Share price | 338.65 | | Nasdaq close, 11 Dec 2026")
                 if sc is None and told:
-                    done.add(c.row)
+                    done[c.row] = None
                     continue
+                entry = {"sheet": ws.title, "row": c.row, "cols": [c.column], "label": str(label), "column": sc is not None, "inputs": is_inputs, "said": ""}
                 if sc is None:
                     if is_inputs:
-                        out.append(f"{ws.title} row {c.row} ({label}): no Source column beside it")
-                        done.add(c.row)
+                        out.append({**entry, "said": f"{ws.title} row {c.row} ({label}): no Source column beside it"})
+                        done[c.row] = out[-1]
                     else:                                     # any other tab: typed inputs still need to say where from
-                        loose.setdefault(ws.title, []).append(c.row)
+                        loose[c.row] = entry
                     continue
                 s = ws.cell(row=c.row, column=sc).value
                 figure = isinstance(s, (int, float)) and not isinstance(s, bool)
                 if (s is None or figure) and _row_note(ws, c.row, _last_value_col(ws, c.row)):
-                    done.add(c.row)                           # a row of monthly figures runs through the Source column
+                    done[c.row] = None                        # a row of monthly figures runs through the Source column
                     continue                                  # and carries its note after the last month
                 if s is None or not str(s).strip() or figure:
-                    out.append(f"{ws.title}!{ws.cell(row=c.row, column=sc).coordinate} ({label})")
-                done.add(c.row)
-        rows = sorted(set(loose.get(ws.title, [])))
+                    out.append({**entry, "said": f"{ws.title}!{ws.cell(row=c.row, column=sc).coordinate} ({label})"})
+                    done[c.row] = out[-1]
+                else:
+                    done[c.row] = None
+        rows = sorted(loose)
         if len(rows) >= 2:                                # a generic workbook (budget, LBO, comps): one line per tab
-            out.append(f"{ws.title} rows {rows[0]}-{rows[-1]}: {len(rows)} typed inputs and no Source column: add one "
-                       "(where each figure comes from) or write the figures as formulas")
+            loose[rows[0]]["said"] = (f"{ws.title} rows {rows[0]}-{rows[-1]}: {len(rows)} typed inputs and no Source column: add one "
+                                      "(where each figure comes from) or write the figures as formulas")
+        out += [loose[r] for r in rows]
     return out
+
+
+def missing_sources(xlsx_path: str) -> list[str]:
+    """Valuation workbooks (a Comps, Precedents, DCF or Valuation tab): every typed input (blue number) must carry a
+    Source in its table's Source column (the assumption book on Inputs; the peer/deal rows on Comps/Precedents).
+    Returns one entry per input row without a source, e.g. "Inputs!C7 (Risk-free rate (%))"; the inputs of a tab
+    that has no Source column at all are one entry. sheets/expert.py makes the question for the person of it."""
+    return [x["said"] for x in unsourced(load_workbook(xlsx_path)) if x["said"]]
 
 
 METHOD_FAMILIES = {   # valuation method -> names or sheet titles that show the workbook used it

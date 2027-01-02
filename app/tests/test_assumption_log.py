@@ -72,10 +72,24 @@ def test_an_unexplained_change_is_recorded_by_cell_old_and_new_and_is_no_fault(t
     from engines.forge.tools import check_workbook
     text, _ = check_workbook(str(p))                    # who changed it and why is not in the file: an opinion, in the log (0.0.55)
     assert "assumptions changed after the build" not in text
-    rep = OF.check_file(tmp_path, p.name, render=False, light=True)
-    fails = [f for f in rep["fails"] if f["rule"] == OF.ASSUMPTION_RULE]
-    assert fails and f"Inputs!{c}" in fails[0]["message"]
-    assert not OF.proved(fails[0])
+    rep = OF.check_file(tmp_path, p.name, render=False, light=True)       # a question at the end of the turn, with what hangs on it (30 Dec 2026)
+    asked = [f for f in rep["tell"] if f["rule"] == OF.ASSUMPTION_RULE]
+    assert len(asked) == 1 and f"Inputs!{c}" in asked[0]["message"] and OF.level(asked[0]) == "question"
+    assert asked[0]["effect"] and asked[0]["effect"][0]["now"] < asked[0]["effect"][0]["fixed"], asked[0]      # 6% is less than the build's rate: less value
+    assert "per share" in asked[0]["effect"][0]["label"].lower() and "+/-" not in asked[0]["effect"][0]["label"], asked[0]      # the answer, not a row of the sensitivities
+    from meshpool_harness.filereply import point
+    assert "was changed from " in point(asked[0], p.name) and " to 6% and no reason is given. At " in point(asked[0], p.name), point(asked[0], p.name)
+    given = OF.check_file(tmp_path, p.name, render=False, light=True, request="set terminal growth to 6%")
+    assert not [f for f in given["tell"] if f["rule"] == OF.ASSUMPTION_RULE]                                  # they asked for it
+
+
+def test_assumptions_changed_without_a_reason_are_one_question(tmp_path, monkeypatch):
+    p = _built(tmp_path, monkeypatch)
+    wb = load_workbook(p)
+    wb["Inputs"][_ref(p, "terminal_growth")], wb["Inputs"][_ref(p, "tax_rate") if "tax_rate" in json.loads(Path(str(p) + ".provenance.json").read_text())["assumptions"] else _ref(p, "capex_pct")] = 0.06, 0.09
+    wb.save(p)
+    asked = [f for f in OF.check_file(tmp_path, p.name, render=False, light=True)["tell"] if f["rule"] == OF.ASSUMPTION_RULE]
+    assert len(asked) == 1 and asked[0]["count"] == 2 and len(asked[0]["about"]) == 2, asked
 
 
 def test_a_change_with_its_basis_is_recorded_and_stated(tmp_path, monkeypatch):

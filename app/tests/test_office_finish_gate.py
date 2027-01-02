@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from meshpool_harness import office_finish as OF  # noqa: E402
 from meshpool_harness import office_runtime as OR  # noqa: E402
+from turn_step import step  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -164,7 +165,8 @@ def test_the_native_agent_is_sent_back_once_then_says_what_still_fails(tmp_path,
     def fake(base, key, body, stream):
         seen.append(body)
         if len(seen) == 1:
-            _docx(proj / "report.docx", broken=True)      # the agent wrote the file in this turn
+            with step(a):
+                _docx(proj / "report.docx", broken=True)      # the agent wrote the file in this turn
         return {"choices": [{"message": {"role": "assistant", "content": "Saved report.docx."},
                              "finish_reason": "stop"}], "usage": {}}, False
     a._post = fake
@@ -191,7 +193,8 @@ def test_the_native_agent_turn_ends_quietly_when_the_file_passes(tmp_path, monke
 
     def fake(base, key, body, stream):
         calls.append(1)
-        _docx(proj / "report.docx")
+        with step(a):
+            _docx(proj / "report.docx")
         return {"choices": [{"message": {"role": "assistant", "content": "Saved report.docx."},
                              "finish_reason": "stop"}], "usage": {}}, False
     a._post = fake
@@ -271,8 +274,8 @@ def test_pi_gets_the_same_gate(tmp_path):
     assert [c["type"] for c in p.sent] == ["prompt"] and note.startswith("report.docx may not open properly")
 
 
-def test_any_workbook_with_a_typed_input_and_no_source_fails_the_gate(tmp_path):
-    """A budget (not a model) is held to the same sourcing as a DCF: a blue typed input needs a Source (MD, Dec 2026)."""
+def test_a_typed_input_of_a_model_without_a_source_is_asked_about_and_one_of_a_budget_is_not(tmp_path):
+    """A budget was held to the same sourcing as a DCF (Dec 2026), and both ended in the log. A budget is the person's own; in a model it is a question."""
     from openpyxl import Workbook
     from openpyxl.styles import Font
     wb = Workbook()
@@ -283,12 +286,17 @@ def test_any_workbook_with_a_typed_input_and_no_source_fails_the_gate(tmp_path):
     ws["B2"].font = Font(color="0000FF")
     ws.append(["Total", "=SUM(B2:B2)", None])
     wb.save(str(tmp_path / "budget.xlsx"))
-    f = OF.check_file(tmp_path, "budget.xlsx", render=False)
-    assert any(x["rule"] == "md:source_missing" for x in f["fails"])
+    asked = lambda name: [x for x in OF.check_file(tmp_path, name, render=False)["tell"] if x["rule"] == "md:source_missing"]  # noqa: E731
+    assert not asked("budget.xlsx")                        # the rent of a plain budget is the person's own (30 Dec 2026: it stood in the log)
+    ws.title = "Inputs"
+    ws["B3"] = None
+    m = wb.create_sheet("Model")
+    m.append(["Rent a year", "=Inputs!B2*12"])
+    wb.save(str(tmp_path / "model.xlsx"))
+    assert [x["where"] for x in asked("model.xlsx")] == ["Inputs!B2"]
     ws["C2"] = "Lease, Jan 2026"
-    wb.save(str(tmp_path / "budget.xlsx"))
-    f = OF.check_file(tmp_path, "budget.xlsx", render=False)
-    assert not any(x["rule"] == "md:source_missing" for x in f["fails"])
+    wb.save(str(tmp_path / "model.xlsx"))
+    assert not asked("model.xlsx")
 
 
 def test_a_sort_of_the_users_sheet_is_checked_for_breakage_not_held_to_the_model_rules(tmp_path):
@@ -531,3 +539,42 @@ def test_the_faults_of_the_persons_own_file_are_not_booked_as_ours(tmp_path, mon
     with CK.off_record():
         assert CK.current() == ""
     assert CK.current() == "r1"
+
+
+def _plan(path: Path, rate=0.05) -> Path:
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Plan"
+    for row in (["Growth", rate], ["Year", 2026, 2027, 2028], ["Revenue, USD m", 100, "=B3*(1+$B$1)", "=C3*(1+$B$1)"], ["Costs, USD m", 60, "=B4*(1+$B$1)", "=C4*(1+$B$1)"],
+                ["Profit, USD m", "=B3-B4", "=C3-C4", "=D3-D4"]):
+        ws.append(row)
+    wb.save(path)
+    return path
+
+
+@pytest.mark.parametrize("there", [False, True], ids=["new", "edit"])
+def test_a_workbook_is_worked_through_once_for_each_version_of_it(tmp_path, monkeypatch, there):
+    """142,000 formulas took the gate four minutes, and a question to the person had them all worked through again (31 Dec 2026)."""
+    from engines.forge import validate_xlsx as VX
+    from engines.sheets import audit
+    from meshpool_harness import checks
+    runs, said = [], []
+    for o, n in ((VX, "validate"), (audit, "points")):
+        monkeypatch.setattr(o, n, lambda *a, _f=getattr(o, n), _n=n, **k: runs.append(_n) or _f(*a, **k))
+    monkeypatch.setattr(checks, "stage", lambda t: said.append(t))
+    p = _plan(tmp_path / "Plan.xlsx")
+    g = OF.Gate(tmp_path, 0, before={"Plan.xlsx"} if there else set())
+    first = g._look()["files"][0]
+    if first["unchecked"]:
+        pytest.skip("LibreOffice not installed")
+    assert first["light"] is there and runs == ["validate", "points"] and said == ["Checking Plan.xlsx"]
+    first["fails"].append("what the turn adds to its report stays there")
+    again = g._look()["files"][0]
+    assert again["fails"] == first["fails"][:-1] and len(runs) == 2 and len(said) == 1
+    _plan(p, 0.06)
+    g._look()
+    assert runs == ["validate", "points"] * 2 and len(said) == 2
+    Path(f"{p}.provenance.json").write_text("{}", encoding="utf-8")
+    g._look()
+    assert len(runs) == 6                                  # what our engines keep beside it counts too

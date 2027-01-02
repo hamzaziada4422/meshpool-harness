@@ -2807,19 +2807,18 @@ class Session:
                                  if e.get("type") == "assistant" and not e.get("look")
                                  and str(e.get("text") or "").strip()), "")
                 short, full = CK.footer(look, sm, reply=[said, str(ll["line"]) if look else ""])
+                asks = bool(sm.get("confirm"))               # what is only unusual in a workbook: never left out
                 if short and self._stopped_turn() and short.startswith("Checked"):
                     # QA report: a stopped check showed "stopped" beside "Checked". Stop ended the turn before the work
                     # and its checks were finished, so the footer says only that much.
                     short = "Stopped · checked only part of the work"
                     full = ("You stopped this turn, so the work and its checks did not finish. " + full).strip()
-                if short and not all_failed:
+                if short and (asks or not all_failed):
                     # Lina, Priya (round 3): "Checked as ...: found nothing to fix." read as noise in the answer. One
                     # short muted line in the turn's footer ("Checked · all good"), the sentence and items in its fold.
                     # Something still to look at, or a check that could not run, gets the warning mark (0.0.23).
-                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked|^Stopped", short, re.I))
-                    self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
-                               "details": sm.get("details", []), **({"look": look} if look else {}),
-                               **({"warn": True} if warn else {})})
+                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked|^Checked in part|^Stopped", short, re.I))
+                    self.emit(Session._checks_line(short, full, sm, look, warn))
                     self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look,
                                       said, warn)
                     secs = float(os.environ.get("MH_FOOTER_RECHECK_S", "8") or 0)
@@ -2839,6 +2838,16 @@ class Session:
                 MS.incognito_end(self.id)
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.Session._turn_finish")
+
+    @staticmethod
+    def _checks_line(short: str, full: str, sm: dict, look: str, warn: bool) -> dict:
+        """The line of checks under the reply. "confirm": what is only unusual in a workbook (checks.confirm); its count ("count") ends the
+        line ("text"), "head" is the line without it, and the page opens it to the sentences."""
+        from meshpool_harness import checks as CK
+        from meshpool_harness.filereply import to_confirm
+        asks = sm.get("confirm") or []
+        return {"type": "checks_line", "text": CK.with_confirm(short, sm), "summary": full, "items": sm.get("items", []), "details": sm.get("details", []),
+                **({"head": short, "count": to_confirm(asks), "confirm": asks} if asks else {}), **({"look": look} if look else {}), **({"warn": True} if warn else {})}
 
     def _deck_preview(self, run: str = "") -> None:
         """When this turn made or changed a deck (a slides job of this chat finished during it), the reply area shows
@@ -2926,9 +2935,7 @@ class Session:
                 if not short:
                     return False
                 self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look, said, True)
-                self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
-                           "details": sm.get("details", []), "update": True,
-                           **({"look": look} if look else {}), "warn": True})
+                self.emit({**Session._checks_line(short, full, sm, look, True), "update": True})
                 return True
             if time.time() >= end:
                 return False
@@ -3514,6 +3521,7 @@ class Session:
             return None
         from meshpool_harness import dcf_agent as DCFA
         from meshpool_harness import dcf_net as NET
+        from meshpool_harness import turn_steps
         with self.lock:
             evs = list(self.events[ev0:])
         raw = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0]
@@ -3534,8 +3542,10 @@ class Session:
             return ""
         self.emit({"type": "status", "text": "No model file was written: meshpool is building the DCF workbook."})
         try:
-            res = NET.build(folder, need if isinstance(need, Path) else None, ask,
-                            own=self.cp.own_write if self.cp else None)
+            def own(paths):                             # the app's own file, and so this turn's
+                turn_steps.app_wrote(self.agent, [paths] if isinstance(paths, (str, os.PathLike)) else paths)
+                return self.cp.own_write(paths)
+            res = NET.build(folder, need if isinstance(need, Path) else None, ask, own=own if self.cp else None)
         except Exception as e:  # noqa: BLE001 - said, never a stuck turn
             from meshpool_harness.core import errtext as ET
             error = HR.hide_keys(e, getattr(self, "harness", None), self.agent, 2000)
@@ -3561,19 +3571,25 @@ class Session:
         wrote = self.cp.turn_written()
         if not wrote:
             return 0
-        from meshpool_harness import xl_keep, xl_values
+        from meshpool_harness import turn_steps, xl_keep, xl_values
+        from meshpool_harness.end_time import STOP_GRACE, once_only
         n = 0
         for rel in wrote[:200]:
             p = Path(self.cp.root) / rel
-            if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file():
+            if p.suffix.lower() != ".xlsx" or p.name.startswith("~$") or not p.is_file() or once_only(p):
                 continue
+            if not turn_steps.by(self.agent, p, getattr(self, "t_turn", 0)):     # another chat's, or saved by the person meanwhile
+                continue
+            kept: list = []
+
+            def fill(p=p, kept=kept) -> int:
+                xl_keep.link_ours(self.cp, p)
+                return xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
+            clock = getattr(self.agent, "_end_clock", None)          # what is left of the time from the last answer
             with self.cp.own_write(p):
-                try:                            # a reference typed as text ('Valuation!$B$58') becomes its formula first
-                    xl_values.link_text_refs(p)
-                except Exception as _e:  # noqa: BLE001 - the fill still runs
-                    swallowed(_e, "ui.agent_api.Session._finish_values.link")
-                kept: list = []
-                n += xl_values.fill(p, before=xl_keep.before_turn(self.cp, p), notes=kept)
+                n += clock.step(fill, 0, cut=lambda: None, grace=STOP_GRACE) if clock is not None else fill()      # cut again: the answer says what is missing
+            if hasattr(self.agent, "_results_there"):
+                self.agent._results_there(p)
             for text in kept:
                 self.emit({"type": "status", "text": text})
         return n

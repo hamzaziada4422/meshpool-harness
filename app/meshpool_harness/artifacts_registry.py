@@ -79,7 +79,8 @@ def is_registered(p: str | Path) -> bool:
 def register(p: str | Path, chat_id: str = "", incognito: bool = False) -> dict | None:
     """Record a file Meshpool just made or changed. Returns the row, or None for a file type it does not track,
     a missing file, or an incognito chat (which leaves no trace)."""
-    if incognito or not kind_of(p) or not Path(str(p)).is_file():
+    from meshpool_harness.end_time import once_only
+    if incognito or not kind_of(p) or not Path(str(p)).is_file() or once_only(p):       # minutes for a very large workbook, to learn its fonts
         return None
     try:
         snap = snapshot(p)

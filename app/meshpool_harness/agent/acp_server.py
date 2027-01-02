@@ -14,6 +14,7 @@ import json
 import os
 import sys
 import threading
+import time
 import uuid
 
 from meshpool_harness import __version__
@@ -124,7 +125,7 @@ class Server:
                 a = st["agent"]
                 try:
                     st["errored"] = False
-                    a.send("\n\n".join(parts))
+                    self._recorded(p["sessionId"], lambda: a.send("\n\n".join(parts)))
                     stopped = a._stop or st.get("cancelled", 0) >= seq
                     self.reply(rid, {"stopReason": "cancelled" if stopped else "refusal" if st.get("errored")
                                      else "end_turn"})
@@ -133,6 +134,20 @@ class Server:
                 finally:
                     st["busy"] = False
         threading.Thread(target=run, daemon=True).start()
+
+    def _recorded(self, sid, turn):
+        """The turn with its checks on record. An editor has no line of checks: what there is to confirm in a workbook goes where its status lines go."""
+        from meshpool_harness import checks as CK
+        from meshpool_harness.filereply import spelled
+        run = f"{sid}:{int(time.time())}"
+        CK.begin(run)
+        try:
+            turn()
+        finally:
+            CK.end(run)
+            sm = CK.summary(run)
+            if sm.get("confirm"):
+                self.on_event(sid, {"type": "status", "text": "\n".join([CK.with_confirm("Checked", sm), *spelled(sm["confirm"])])})
 
     # ---------- agent -> client --------------------------------------------------------------------------------
     def on_event(self, sid, ev):

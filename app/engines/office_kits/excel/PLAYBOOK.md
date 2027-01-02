@@ -43,7 +43,8 @@ Five properties, in order of importance. A model missing any of them is not done
 | **15-digit precision.** Floating-point differences appear at about 1e-12 | Checks compare with tolerances (1e-6 for identities, 0.001 for currency), never with `=` |
 | **Volatile functions recalculate every time** (`OFFSET`, `INDIRECT`, `NOW`, `TODAY`, `RAND`) | Avoid them: slow, and hard to audit. Use `INDEX` and `CHOOSE` |
 | **What-if data tables (`TABLE()`) need Excel's engine.** They don't compute in LibreOffice and openpyxl can't create them | Build sensitivity grids with explicit formulas (`SUMPRODUCT` over the cash-flow row with each grid cell's WACC). They are live, auditable, and verifiable outside Excel |
-| **Newer functions** (`XLOOKUP`, `FILTER`, `SORT`, `UNIQUE`, `SEQUENCE`, `LET`, `LAMBDA`) | Not evaluated by LibreOffice-based checks, and spill ranges written by code lose their metadata. Use `INDEX`/`MATCH`, `SUMIFS`, `SUMPRODUCT`. Six post-2007 functions work with the `_xlfn.` prefix (`TEXTJOIN`, `CONCAT`, `IFS`, `SWITCH`, `MAXIFS`, `MINIFS`) |
+| **Newer functions** came with later versions: `TEXTJOIN`, `CONCAT`, `IFS`, `SWITCH`, `MAXIFS`, `MINIFS` in Excel 2019; `XLOOKUP`, `XMATCH`, `LET`, `FILTER`, `SORT`, `UNIQUE`, `SEQUENCE` in 2021; `LAMBDA`, `TAKE`, `VSTACK` in 2024 (Microsoft 365 has them all). Which of them the checks can work out depends on the LibreOffice in use | Use a newer function when this computer calculates it and the person's Excel is new enough: put it in one cell and recalculate (`recalc.py` lists it under `not_computed` when it isn't calculated here; `modelaudit` names it under UNSUPPORTED). For a file meant for older Excel, or when that isn't known, use `INDEX`/`MATCH`, `SUMIFS`, `SUMPRODUCT` |
+| **A file stores newer functions with a prefix**, which Excel's own window hides, and a result that spills as an array over its cells | From code write `_xlfn.XLOOKUP(`, `_xlfn._xlws.FILTER(`, `_xlfn._xlws.SORT(`, and `_xlpm.` before each name inside `LET` and `LAMBDA`. Bare names give `#NAME?`. Give a result that spills an array reference over all its cells: `ArrayFormula("E2:E9", "=_xlfn._xlws.SORT(A2:A9)")` in openpyxl. The block keeps its size when the data grows |
 | **`NPV` assumes end-of-period cash flows, one period apart; `XNPV` uses actual dates** | Use explicit discount factors per column (`=1/(1+WACC)^t`), so mid-year and stub periods are visible and checkable |
 | **`IRR` needs a sign change and can find several roots** | For a single entry and single exit, also compute `(exit/entry)^(1/N)-1` and check the two agree |
 | **Percent cells store fractions** | Store 0.15, format `0.0%`. Typing 15 shows 1500% |
@@ -145,7 +146,7 @@ Write a short Python recomputation of the headline outputs from the inputs, and 
 python3 tools/modelaudit.py "Company DCF.xlsx" --strict
 ```
 
-It must end `AUDIT CLEAN`. It finds: formula errors, rows where one formula differs in shape from its neighbors, typed numbers inside formula rows or inside formulas, color-convention breaks, General formats on computed numbers, links to other workbooks, volatile and unsupported functions, and a failing Checks flag. Use it on client models too: it is the fastest way to find where a messy model is broken.
+It must end `AUDIT CLEAN`, which means no fault was found. It gives each fault with its cell, reason, effect on the main results and fix, the costliest first; then questions, which may be right as they are; then what was checked and what was not. How the file looks comes last and is never a fault. Use it on client models too: it is the fastest way to find where a messy model is broken.
 
 ### Step 8. Visual check
 
@@ -183,7 +184,7 @@ Conditional formatting goes where it signals something: check flags, sensitivity
 ## Part 5. Spreading a client's messy file
 
 1. Keep the client's file untouched; work on a copy.
-2. Run `modelaudit.py` on it to see where it is broken (hardcodes, broken rows, errors, links).
+2. Run `modelaudit.py` on it to see where it is broken, and what each fault does to the results.
 3. Put reported figures on a Reported tab exactly as given. Never adjust there.
 4. Map each reported line to one standard line (mapping table: reported label, standard line, note reference).
 5. Tie out before trusting: assets = liabilities + equity; cash on the cash flow = balance sheet cash; retained earnings roll forward.
@@ -199,14 +200,14 @@ Egypt specifics used before: corporate tax 22.5%; employee profit share treated 
 
 | Failure | Effect | Prevention |
 | --- | --- | --- |
-| A typed number replaces a formula mid-row | Silent wrong output after any input change | `modelaudit` BROKEN ROW and HARDCODE |
+| A typed number replaces a formula mid-row | Silent wrong output after any input change | `modelaudit` names the cell, the formula to put back and what it changes |
 | A number typed inside a formula (`=B5*1.05`) | Hidden assumption nobody can find | Every assumption in its own input cell; `modelaudit` HARDCODE |
 | Off-by-one range in a SUM or SUMPRODUCT | Clean file, wrong number | A hand recomputation |
 | Growth at or above WACC | Negative or infinite terminal value | Check on the Checks sheet; the builder blocks it |
 | Terminal value is most of the value | Answer driven by one assumption | TV share check with a limit; show the implied exit multiple |
 | Scenario switch doesn't reach the outputs | Bear and Bull show the Base answer | Verify each scenario in a copy |
 | Interest circularity added without a breaker | Model stuck in errors | Opening-balance interest by default; breaker cell if iterative |
-| Data table or XLOOKUP in a model checked with LibreOffice | Values blank in checks | Explicit grids; Excel-2007-era functions |
+| A data table, or a function this computer doesn't calculate | Values blank in checks | Explicit grids; try a newer function in one cell first, else an Excel-2007-era one |
 | Percent typed as whole numbers | 1500% growth | Fractions with `0.0%` format |
 | Saving a client file with openpyxl | Lost shapes, slicers, macros, EMF pictures | Check the parts first (xlsx skill); `keep_vba=True` for .xlsm |
 | Judgment inputs presented as facts | Reviewer trusts a guess | Yellow fill, a note, and a Sources row marked "judgment" |

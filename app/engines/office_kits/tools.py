@@ -13,7 +13,6 @@ text being what the model can act on. Rules every wrapper keeps:
 from __future__ import annotations
 
 import json
-import re
 import os
 import shutil
 import subprocess
@@ -21,6 +20,8 @@ import time
 import sys
 import tempfile
 from pathlib import Path
+
+from meshpool_harness.core.swallowed import swallowed
 
 HERE = Path(__file__).resolve().parent
 DECK = HERE / "deck"
@@ -480,16 +481,18 @@ def excel_map(path: str) -> tuple[str, bool]:
     return _result(t, rc)
 
 
-def excel_trace(path: str, cell: str, down: bool = False, depth: int = 4) -> tuple[str, bool]:
+def excel_trace(path: str, cell: str, down: bool = False, depth: int | None = None) -> tuple[str, bool]:
+    """How a cell is built, down to the typed inputs (engines.sheets.trace); `depth` stops it earlier."""
     if (e := _exists(path)):
         return e, True
     with _Copy(path) as c:
-        t, rc = _run(MODELMAP, ["trace", c.files[0], cell, "--depth", depth, *(["--down"] if down else [])])
+        t, rc = _run(MODELMAP, ["trace", c.files[0], cell, *(["--depth", depth] if depth else []), *(["--down"] if down else [])])
     return _result(t, rc)
 
 
 def excel_whatif(path: str, sets: list, watch: str | None = None, output: str | None = None) -> tuple[str, bool]:
-    """Change inputs ("Inputs!C8=0.12") in a copy, recalculate both, report what moved."""
+    """Change inputs ("Inputs!C8=0.12") in a copy, recalculate both, report what moved. The copy is saved by openpyxl: what that leaves out
+    is said, and the file itself is never touched."""
     if (e := _exists(path)):
         return e, True
     if not sets:
@@ -498,13 +501,20 @@ def excel_whatif(path: str, sets: list, watch: str | None = None, output: str | 
         out = _out_path(path, output, "whatif")
     except ValueError as e:
         return str(e), True
+    if Path(out).suffix.lower() != Path(path).suffix.lower():            # a workbook with macros under another ending doesn't open in Excel
+        out = str(Path(out).with_suffix(Path(path).suffix))
     args = ["whatif", path, "-o", out]
     for s in sets:
         args += ["--set", s]
     if watch:
         args += ["--watch", watch]
     t, rc = _run(MODELMAP, args)
-    return _result(f"{t}\nChanged copy written to {out}" if rc == 0 else t, rc)
+    if rc == 0:
+        from meshpool_harness.agent.office_mcp_server import _xlsx_lost_parts
+        lost = _xlsx_lost_parts(Path(path))
+        t += f"\nChanged copy written to {out}" + (f"\nThe copy has lost its {', '.join(lost)}, which can't be kept here. Your own file still has them and was not touched: "
+                                                  "make the change there by hand if you want to keep it." if lost else "")
+    return _result(t, rc)
 
 
 def excel_diff(path: str, other: str, values: bool = True) -> tuple[str, bool]:
@@ -535,43 +545,42 @@ def excel_restyle(path: str, style: str, output: str | None = None) -> tuple[str
                    if rc == 0 else t, rc)
 
 
+def _keep_for_the_end(path: str, got: dict) -> None:
+    """What the audit found goes into the turn's record, so that a finding the reply leaves out is told under it (office_finish.audited)."""
+    from meshpool_harness import checks as CK
+    keep = ("rule", "message", "where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "amount")
+    found = [{k: f[k] for k in keep if k in f} for f in got["findings"] if f.get("where") and "said" in f and "message" in f][:60]
+    CK.fact("audited", True, json.dumps({"path": str(Path(path).resolve()), "findings": found}, ensure_ascii=False, default=str))
+
+
 def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tuple[str, bool]:
-    """The kit's audit after a recalculation. With `style` (from excel_style) it checks the company's own input and
-    link colours instead of blue and green. Findings are the audit's answer, not a failed call: a tool that errors three
-    times in a row is paused for a minute by Hermes (0.0.36 stress: a budget lost two minutes to colour findings). Only
-    an audit that could not run is an error."""
+    """The app's one audit (engines/sheets/audit.py): the findings of the check at the end of a turn, the largest effect first, each with its repair;
+    then what is asked, what was checked and what was not, and last how the file looks. With `style` (from excel_style) the looks are measured by
+    the company's own input and link colours. Findings are the audit's answer, not a failed call: a tool that errors three times in a row is paused
+    for a minute by Hermes (0.0.36 stress: a budget lost two minutes to colour findings). Only a file that could not be read is an error."""
     if (e := _exists(path, style)):
         return e, True
-    args = []
+    colors = {}
     if style:
         try:
             st = json.loads(Path(style).read_text())
-            for key, flag in (("input_color", "--input-color"), ("link_color", "--link-color")):
+            for key in ("input_color", "link_color"):
                 v = st.get(key) or (st.get("colors") or {}).get(key)
                 if isinstance(v, str) and v:
-                    args += [flag, v.lstrip("#")[-6:]]
-        except (OSError, ValueError) as e:
+                    colors[key] = v.lstrip("#")[-6:]
+        except (OSError, ValueError, AttributeError) as e:
             return f"Cannot read the style file: {e}", True
-    if strict:
-        args.append("--strict")
-    with _Copy(path) as c:
-        t, rc = _run(MODELAUDIT, [c.files[0], *args])
     from engines.forge.tools import rounds_note
-    more = rounds_note(path, "excel_audit")       # 0.0.36 DCF run: the audit again and again on one workbook
-    if re.search(r"recalculation did not run", str(t)):
-        # 0.0.36: "the audit itself ran fine" over a recalculation that never ran, and the agent reworked a sound
-        # workbook to clear it. The machine could not recalculate; the workbook is not at fault.
-        rest = re.sub(r"(?m)^\s*recalculation did not run:.*\n?", "", str(t))
-        rest = re.sub(r"(?m)^ERRORS\s+1\s*$", "ERRORS       not checked (no recalculation on this machine)", rest)
-        return ("The recalculation could not run on this machine, so the formulas were not recalculated and their "
-                "values and error cells (#REF!, #DIV/0!, #NAME?) were not checked. This is not a problem with the "
-                "workbook: do not change the workbook for it, and say in the reply that the formulas were not "
-                "recalculated. The findings read from the file itself (broken rows, hardcodes, colours, links) "
-                "follow:\n" + rest + more), False
-    if rc != 0 and re.search(r"^ERRORS\s+\d+", str(t), re.M):     # the audit ran and lists what to fix
-        return "Audit findings to fix (the audit itself ran fine):\n" + str(t) + more, False
-    out, bad = _result(t, rc)
-    return (out + more if not bad else out), bad
+    from engines.sheets import audit
+    with _Copy(path) as c:
+        try:
+            got = audit.report(c.files[0], **colors)
+            text = audit.words(got)
+            _keep_for_the_end(path, got)
+        except Exception as e:  # noqa: BLE001 - one sentence, never a stack trace
+            swallowed(e, "office_kits.excel_audit")
+            return f"The audit of {Path(path).name} stopped with an error of its own ({type(e).__name__}), so nothing was checked.", True
+    return (text + rounds_note(path, "excel_audit") if got["opened"] else text), not got["opened"]       # 0.0.36 DCF run: again and again on one workbook
 
 
 def _recalc(path: str) -> str:
@@ -614,21 +623,23 @@ TOOLS = {
                        "keeping the slides in `slides` (\"1,4,7\"), recolouring to `rehue` (hex) and swapping in `logo`.",
                        {"slides": S, "output": S, "rehue": S, "logo": S, "logo_part": S, "palette": S, "source": S},
                        ["slides", "output"]),
-    "excel_map": (excel_map, "Understand any workbook before changing it: sheets, inputs, calculations, outputs, flows "
-                  "between sheets, scenario switches, colours, circular references, errors.", {"path": S}, ["path"]),
-    "excel_trace": (excel_trace, "Trace a cell to what it is built from (or, with down, what it feeds).",
+    "excel_map": (excel_map, "Understand any workbook before changing or checking it. First in a few lines: what it is, where the answer is and what moves it "
+                  "most; then problems, outputs, inputs ranked by how far a tenth more moves the answer, switches, sheets and the flows between them.", {"path": S}, ["path"]),
+    "excel_trace": (excel_trace, "Trace a cell down to the typed inputs it is built from (or, with down, to what it feeds): label, period, "
+                    "value and formula at each step, and what could not be followed. `depth` stops it earlier.",
                     {"path": S, "cell": S, "down": B, "depth": I}, ["path", "cell"]),
-    "excel_whatif": (excel_whatif, "Change inputs (\"Inputs!C8=0.12\") in a copy, recalculate, and report every output "
-                     "that moved and by how much.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,
+    "excel_whatif": (excel_whatif, "Change inputs (\"Inputs!C8=0.12\", \"Inputs!B3=8%\", \"Inputs!B4=2026-07-01\") in a copy, recalculate, and report "
+                     "what moved: the main results before and after, new errors, checks that now fail. `watch` names cells to follow.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,
                                                      "output": S}, ["path", "sets"]),
-    "excel_diff": (excel_diff, "What changed between two versions of a workbook: formulas, hardcoded-over formulas, "
-                   "inputs, and outputs that moved.", {"path": S, "other": S, "values": B}, ["path", "other"]),
+    "excel_diff": (excel_diff, "What changed between two versions of a workbook: formulas, formulas typed over or cleared, inputs, names, "
+                   "and results that moved. After an inserted row every row below it is listed too.", {"path": S, "other": S, "values": B}, ["path", "other"]),
     "excel_style": (excel_style, "Read a company workbook's look (fonts, header and input colours, number formats) "
                     "into a style JSON.", {"path": S, "output": S}, ["path"]),
     "excel_restyle": (excel_restyle, "Apply a style JSON to a model by cell role without touching formulas or values; "
                       "makes a copy.", {"path": S, "style": S, "output": S}, ["path", "style"]),
-    "excel_audit": (excel_audit, "Audit a model after recalculation: errors, broken rows, hardcodes, colours, formats, "
-                    "links, volatile and unsupported functions, checks flag. Pass `style` to audit in a company's colours.",
+    "excel_audit": (excel_audit, "What is wrong with a workbook, whoever made it: slips in the logic, error values, circles, balances and checks, the one that "
+                    "changes the results most first, each with its cell, effect and repair; then questions, what was checked and what was not. "
+                    "Looks come last and are nothing to repair. Pass `style` to judge looks by a company's colours.",
                     {"path": S, "style": S, "strict": B}, ["path"]),
 }
 

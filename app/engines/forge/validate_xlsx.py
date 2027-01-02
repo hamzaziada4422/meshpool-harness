@@ -11,6 +11,7 @@ Exit code 1 when any error-severity failure remains.
 """
 from __future__ import annotations
 
+import copy
 import datetime
 import json
 import os
@@ -18,6 +19,7 @@ import re
 import sys
 import tempfile
 import zipfile
+from functools import lru_cache
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -125,14 +127,40 @@ def _period_header(ws) -> tuple[int | None, list[int], dict]:
     return None, [], {}
 
 
-def _refs(formula: str, host_sheet: str, names: dict, wb_sheets: set, cap: int = 4000) -> set[tuple[str, str]]:
-    """Cells a formula reads, as (sheet, A1). Defined names are expanded to their destination cells."""
+@lru_cache(maxsize=4096)
+def _items(formula: str) -> tuple:
+    """The parts of a formula. Several rules read the same one in a row."""
+    return tuple(Tokenizer(formula).items)
+
+
+# they take a cell for where it stands, not for what it holds, so a formula may name its own cell in them: =SUM(B2:OFFSET(B10,-1,0)) in B10
+_PLACES = {"OFFSET(": 1, **dict.fromkeys(("ROW(", "ROWS(", "COLUMN(", "COLUMNS(", "AREAS(", "SHEET(", "ISFORMULA(", "FORMULATEXT(", "_XLFN.SHEET(", "_XLFN.ISFORMULA(", "_XLFN.FORMULATEXT("), 99)}
+
+
+def _held(toks: list) -> list:
+    """The tokens of a formula without the cells that it only takes for their place (_PLACES)."""
+    out, inside = [], []
+    for t in toks:
+        if t.type in (Token.FUNC, Token.PAREN, Token.ARRAY) and t.subtype == Token.OPEN:
+            inside.append([_PLACES.get(t.value.upper().rpartition(":")[2], 0), 0])       # B2:OFFSET( is one token
+        elif t.subtype == Token.CLOSE and inside:
+            inside.pop()
+        elif t.type == Token.SEP and inside:
+            inside[-1][1] += t.value == ","
+        elif t.type == Token.OPERAND and inside and inside[-1][1] < inside[-1][0]:
+            continue
+        out.append(t)
+    return out
+
+
+def _refs(formula: str, host_sheet: str, names: dict, wb_sheets: set, cap: int = 4000, held: bool = False) -> set[tuple[str, str]]:
+    """Cells a formula reads, as (sheet, A1). Defined names are expanded to their destination cells. held: only those whose figure it takes."""
     out = set()
     try:
-        toks = Tokenizer(formula).items
+        toks = _items(formula)
     except Exception:
         return out
-    for t in toks:
+    for t in _held(toks) if held else toks:
         if t.type != Token.OPERAND or t.subtype != Token.RANGE:
             continue
         val = t.value
@@ -163,7 +191,7 @@ def _refs(formula: str, host_sheet: str, names: dict, wb_sheets: set, cap: int =
 def _r1c1(formula: str, row: int, col: int) -> str:
     """Relative R1C1 form of a formula: equal strings across a row mean one consistent pattern."""
     try:
-        toks = Tokenizer(formula).items
+        toks = _items(formula)
     except Exception:
         return formula
     out = []
@@ -188,6 +216,44 @@ def _r1c1(formula: str, row: int, col: int) -> str:
         else:
             out.append(t.value)
     return "".join(out)
+
+
+def _by_name(formula: str, row: int, col: int, names: dict) -> list:
+    """The pattern of a formula piece by piece, each a pair: (as written, where the named cell lies from here). h_revenue_2027 / h_revenue_2026 in one
+    column and h_revenue_2028 / h_revenue_2027 in the next are one formula, and so is a tax rate that has the same name in both."""
+    try:
+        toks = _items(formula)
+    except Exception:
+        return [(formula, None)]
+    out = []
+    for t in toks:
+        at = names.get(t.value.lower()) if t.type == Token.OPERAND and t.subtype == Token.RANGE else None
+        out.append((_r1c1("=" + t.value, row, col), (at[0], at[1] - row, at[2] - col) if at else None))
+    return out
+
+
+def _named_cells(defined: list) -> dict:
+    """{name in small letters: (sheet, row, column)} of the names that stand for one cell. A name two sheets use for themselves is left out."""
+    out: dict = {}
+    for name, text in defined:
+        m = re.fullmatch(r"('(?:[^']|'')+'|[^'!:,()]+)!\$?([A-Z]{1,3})\$?(\d+)", str(text or ""))
+        at = (m[1].strip("'").lower(), int(m[3]), column_index_from_string(m[2])) if m else None
+        out[name.lower()] = at if out.get(name.lower(), at) == at else None
+    return out
+
+
+def _alike(row: int, cells: dict, names: dict) -> list:
+    """The columns of a row in groups of one formula, the largest group first. `cells`: {column: formula}."""
+    groups: list = []
+    for c, f in cells.items():
+        mine = _by_name(f, row, c, names)
+        for g in groups:
+            if len(g[0]) == len(mine) and all(a[0] == b[0] or a[1] is not None and a[1] == b[1] for a, b in zip(g[0], mine)):
+                g[1].append(c)
+                break
+        else:
+            groups.append((mine, [c]))
+    return sorted((g[1] for g in groups), key=len, reverse=True)
 
 
 def _tarjan(graph: dict) -> list[list]:
@@ -366,7 +432,44 @@ def _bare(col, value) -> list:
 
 def validate(path: str, rules: dict | None = None, recompute: dict | None = None, before: str | None = None,
              do_recalc: bool | None = None) -> dict:
-    rules = rules or load_rules()
+    """What the workbook rules say of a file. At the end of a turn the check of the file and the receipt both ask it of the same bytes: the turn's clock
+    (end_time.Clock.found) keeps the answer, and the second time only the record of the checks is made (1 Jan 2027: 4 s of 20,000 formulas, 17 of 77,600).
+    An answer in which something could not be checked is not kept, so that it is tried again."""
+    from meshpool_harness.end_time import NOW
+    rules, clock = rules or load_rules(), NOW.get()
+    key = None if clock is None or before else ("xlsx", sha256(path), Path(path).name, json.dumps([rules, recompute, do_recalc], sort_keys=True, default=str))
+    got = clock.found.get(key) if key else None
+    if got is None:
+        got = _validate(path, rules, recompute, before, do_recalc)
+        if key and got[0]["sha256"] == key[1] and not any(f.get("unchecked") for f in got[0]["failures"]):
+            clock.found[key] = copy.deepcopy(got)           # the caller takes findings out of its own
+    else:
+        got = copy.deepcopy(got)
+    res, sums = got
+    res["file"] = str(path)
+    if sums is not None:
+        _record(path, res, *sums)
+    return res
+
+
+def _record(path, res: dict, has_total: bool, has_formula: bool) -> None:
+    """The visible-checks recorder: the rules that ran (no-op when idle), and what the closing line may say it checked ("totals" needs one)."""
+    try:
+        from meshpool_harness import checks
+
+        from .findings import proven
+        told, names_ = proven(res["failures"], res["rules"])
+        checks.fact("at", True, os.path.abspath(str(path)))      # a working file that is gone at the end is told of by nobody (checks.gone)
+        checks.rules_ran("workbook_rules", "workbook rules", told, subject=os.path.basename(str(path)), names=names_,
+                         unchecked=unchecked_list(res["failures"]))
+        checks.fact("workbook_totals", has_total, os.path.basename(str(path)))
+        checks.fact("workbook_formulas", has_formula, os.path.basename(str(path)))
+    except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation
+        pass
+
+
+def _validate(path: str, rules: dict, recompute: dict | None, before: str | None, do_recalc: bool | None) -> tuple:
+    """(what validate() gives, (the workbook has totals, it has formulas), or None for a file that can't be opened)."""
     R = rules["xlsx"]
     file_sha = sha256(path)
     failures: list[dict] = []
@@ -378,7 +481,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             failures.append(F("X0", "unreadable", f"The workbook cannot be opened: {type(e).__name__}: {e}",
                               fix_scope="renderer"))
         return {"file": str(path), "sha256": file_sha, "failures": failures, "stats": {}, "evidence": {},
-                "rules": {r: "not_run" if st == "pass" else st for r, st in summarize(failures, RULES).items()}}
+                "rules": {r: "not_run" if st == "pass" else st for r, st in summarize(failures, RULES).items()}}, None
     for ws in wb.worksheets:                             # a formula written out as text (a list of changes) calculates nothing
         for row in ws.iter_rows():
             for c in row:
@@ -386,6 +489,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     c.value = "\u200b" + c.value
     sheets = set(wb.sheetnames)
     names_raw = _defined_names(wb)
+    named = _named_cells(names_raw)
     names = {}
     for n, dest in names_raw:
         names[n.upper()] = dest if dest and "#REF!" not in str(dest) else None
@@ -471,7 +575,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 if is_formula:
                     st["formulas"] += 1
                     deps = _refs(val, ws.title, names, sheets)
-                    graph[(ws.title, c.coordinate)].update(deps)
+                    graph[(ws.title, c.coordinate)].update(_refs(val, ws.title, names, sheets, held=True) if "(" in val else deps)
                     if any(d[0] != ws.title for d in deps):
                         st["cross_sheet_formulas"] += 1
                     if "[" in val and re.search(r"\[[^\]]+\.(xls|xlsx|xlsm)\]|\[\d+\]", val):
@@ -499,7 +603,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                         row_formats[c.row][c.number_format] += 1
                     col = _color(c)
                     styled_input = col in in_colors or _blue(col)
-                    if role in ("calc", "output", "checks") and not styled_input and (ws.title, c.row, c.column) not in belongs:
+                    year = isinstance(val, int) and 1950 <= val <= 2100 and all(ws.cell(q, c.column).value is None for q in range(1, c.row)) and ws.cell(c.row + 1, c.column).value is not None
+                    if role in ("calc", "output", "checks") and not styled_input and not year and (ws.title, c.row, c.column) not in belongs:      # `year`: the heading of its column
                         const_cells.append(c.coordinate)
                     if role == "input" and not styled_input:
                         style_issues.append((c.coordinate, "input_not_styled"))
@@ -512,7 +617,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                         else:
                             unsourced_rest.append(c.coordinate)
                 rv = v(ws.title, c.coordinate)
-                if isinstance(rv, str) and any(rv.startswith(e) for e in R["errors"]["error_values"]):
+                if XC.is_error(rv):
                     errors_found.append((ws.title, c.coordinate, rv))
                 sentence = is_formula and re.match(r'="[^"]{2,}', str(val)) and '"&' in str(val)    # words with a figure in
                 if (_is_num(val) or is_formula) and not sentence and any(c.coordinate in mr for mr in merged):    # them: no data
@@ -572,6 +677,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             if not common:
                 continue
             odd = [c for c in fc if pats[c] != common[0][0]]
+            if odd and named and all(isinstance(ws.cell(r, c).value, str) for c in fc):      # names with the year in them differ in every column
+                odd = sorted(c for g in _alike(r, {c: ws.cell(r, c).value for c in fc}, named)[1:] for c in g)
             if odd:
                 odd_cells = [f"{get_column_letter(c)}{r}" for c in odd]
                 cells = ", ".join(odd_cells)
@@ -648,6 +755,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             failures[-1]["cells"] = ext_cells
 
     # X3 balance sheet balances
+    from engines.sheets.truth import off_balance
     B = R["balance"]
     bs_found = False
     for ws in wb.worksheets:
@@ -663,13 +771,9 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             if not have_values:
                 no_values("X3", f"{ws.title}: the balance sheet check")
                 continue
-            for c in pcols:
-                L = get_column_letter(c)
-                a = v(ws.title, f"{L}{rows['assets']}")
-                le = v(ws.title, f"{L}{rows['liab_equity']}") if "liab_equity" in rows else (
-                    (v(ws.title, f"{L}{rows['liabilities']}") or 0) + (v(ws.title, f"{L}{rows['equity']}") or 0)
-                    if _is_num(v(ws.title, f"{L}{rows['liabilities']}")) and _is_num(v(ws.title, f"{L}{rows['equity']}")) else None)
-                if _is_num(a) and _is_num(le) and abs(a - le) > B["tolerance"]:
+            for c, a, le in off_balance(ws, lambda at, t=ws.title: v(t, at), rows, lambda _: B["tolerance"])[0]:
+                if c in pcols:
+                    L = get_column_letter(c)
                     failures.append(F("X3", "bs_imbalance", f"{ws.title}!{L}: assets minus liabilities minus equity is "
                                       f"{a - le:,.4g}, not 0.", sheet=ws.title, cell=f"{L}{rows['assets']}",
                                       measured=a - le, limit=0))
@@ -677,7 +781,10 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     # X5 errors and names: every error cell, grouped by sheet and error (Edita run: the agent found them one table at
     # a time, because the report listed 25 cells and "N more")
     by_err: dict = {}
+    meant = XC.meant_na({(s, a): graph.get((s, a), ()) for s, a, _ in errors_found}, {(s, a) for s, a, _ in errors_found if wb[s][a].value == "#N/A"})
     for sh, coord, e in errors_found:
+        if (sh, coord) in meant:
+            continue
         by_err.setdefault((sh, e), []).append(coord)
     for (sh, e), cs in by_err.items():
         failures.append(F("X5", "error_value", f"{XC.quote_sheet(sh)}!{XC.cell_list(cs, 16)}: {len(cs)} cell(s) "
@@ -691,7 +798,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             sh = XC.quote_sheet(g["sheet"])
             ex = "; ".join(f"{sh}!{c}: {d}: {x}" for c, d, x in g["examples"])
             failures.append(F("X5", f"formula_{g['kind']}", f"{sh}!{XC.cell_list(g['cells'], 16)} ({len(g['cells'])} "
-                              f"formula(s)): {XC.KIND_WORDS.get(g['kind'], g['kind'])}. {ex}. Fix it where the formula "
+                              f"formula{'s' if len(g['cells']) > 1 else ''}): {XC.KIND_WORDS.get(g['kind'], g['kind'])}. {ex}. Fix it where the formula "
                               "is written; the cells listed together share the cause.", sheet=g["sheet"],
                               cell=g["cells"][0], measured=len(g["cells"])))
             failures[-1]["cells"] = g["cells"]
@@ -709,7 +816,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             for c in row:
                 if isinstance(c.value, str) and c.value.startswith("="):
                     try:
-                        for t in Tokenizer(c.value).items:
+                        for t in _items(c.value):
                             if t.type == Token.OPERAND and t.subtype == Token.RANGE and re.match(r"^[A-Za-z_][\w.]*$", t.value) \
                                     and not CELL_RE.match(t.value.upper()) and t.value.upper() not in names \
                                     and t.value.upper() not in ("TRUE", "FALSE"):
@@ -730,6 +837,12 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     # X6 circularity
     sccs = _tarjan(graph)
     iterate = bool(getattr(wb.calculation, "iterate", False))
+    if do_recalc and not recalc_failed and not iterate:
+        # LibreOffice shows Err:522 in a circle. Figures in all its cells, and an =IF(switch=1,...) among them: the switch keeps it open today. Without a
+        # function that chooses, the figures are what IFERROR puts over the circle.
+        broken = {(s, c) for s, c, _ in errors_found}
+        sccs = [comp for comp in sccs if broken & {tuple(k) for k in comp}
+                or not any(re.search(r"(?i)(?<![\w.])(?:IFS?|CHOOSE|SWITCH)\(", str(getattr(wb[s][c].value, "text", wb[s][c].value))) for s, c in comp)]
     breaker = any(re.search(R["circularity"]["breaker_name_regex"], n) for n, _ in names_raw)
     for k, comp in enumerate(sccs):
         if k >= 10:                                   # every cycle counted and named, the rest on one line
@@ -844,7 +957,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 if kind_of(_label(ws, c.row)) in ("asset", "nwc", "debt", "net_debt", "cash", "capex", "entry_price"):
                     continue                                    # capex adds to the fixed assets, a drawdown to the loan
                 try:
-                    toks = Tokenizer(fx).items
+                    toks = _items(fx)
                 except Exception:
                     continue
                 ops, prev, depth = [], "+", 0
@@ -981,28 +1094,18 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                        status="not_run", severity="info", fix_scope="renderer") for r in TABLE_SKIPS]
     rules_status = summarize(failures, RULES)
     digest = rule_digest(failures, rules_status)
-    try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
-        from meshpool_harness import checks
-        from .findings import proven
-        told, names_ = proven(failures, rules_status)
-        checks.rules_ran("workbook_rules", "workbook rules", told, subject=os.path.basename(str(path)), names=names_,
-                         unchecked=unchecked_list(failures))
-        has_total = has_formula = False                  # what the closing line may say it checked ("totals" needs one)
-        for ws in wb.worksheets:
-            for row in ws.iter_rows(max_row=3000):
-                for c in row:
-                    if isinstance(c.value, str):
-                        if c.value.startswith("="):
-                            has_formula = True
-                            has_total = has_total or "SUM(" in c.value.upper() or "SUBTOTAL(" in c.value.upper()
-                        elif re.match(r"\s*(?:grand\s+|sub)?totals?\b", c.value, re.I):
-                            has_total = True
-        checks.fact("workbook_totals", has_total, os.path.basename(str(path)))
-        checks.fact("workbook_formulas", has_formula, os.path.basename(str(path)))
-    except Exception:  # noqa: BLE001, S110 - the recorder never changes a validation
-        pass
+    has_total = has_formula = False
+    for ws in wb.worksheets:
+        for row in ws.iter_rows(max_row=3000):
+            for c in row:
+                if isinstance(c.value, str):
+                    if c.value.startswith("="):
+                        has_formula = True
+                        has_total = has_total or "SUM(" in c.value.upper() or "SUBTOTAL(" in c.value.upper()
+                    elif re.match(r"\s*(?:grand\s+|sub)?totals?\b", c.value, re.I):
+                        has_total = True
     return {"file": str(path), "sha256": file_sha, "rules": rules_status, "failures": failures, "digest": digest,
-            "stats": stats, "evidence": {k: evidence_id(file_sha, k) for k in stats}}
+            "stats": stats, "evidence": {k: evidence_id(file_sha, k) for k in stats}}, (has_total, has_formula)
 
 
 # What is wrong when a rule does not pass, in the words the digest line uses ("X2 fail: a number typed inside a formula: ...")

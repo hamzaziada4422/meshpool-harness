@@ -203,6 +203,8 @@ def _cmp(op, a, b):
         raise a
     if isinstance(b, XlError):
         raise b
+    if a is None and isinstance(b, str) or b is None and isinstance(a, str):
+        a, b = a or "", b or ""                                    # an empty cell is "" beside a text and 0 beside a number
     if isinstance(a, str) and isinstance(b, str):
         a, b = a.lower(), b.lower()
     elif isinstance(a, str) != isinstance(b, str):
@@ -654,6 +656,8 @@ class Calc:
         if name == "N":
             v = s(a[0])
             return float(v) if isinstance(v, (int, float)) else 0.0
+        if name in ("ISODD", "ISEVEN"):
+            return (int(abs(_num(s(a[0])))) % 2 == 1) == (name == "ISODD")
         if name in ("ISNUMBER", "ISTEXT", "ISBLANK"):
             v = a[0][0] if isinstance(a[0], _Rng) and len(a[0]) == 1 else a[0]
             if name == "ISNUMBER":
@@ -815,6 +819,38 @@ def _pv(rate, n, pmt, fv=0.0, due=0.0) -> float:
     return -(fv + (pmt * (1 + r * _num(due)) * (k - 1) / r if r else pmt * n)) / k
 
 
+def _rate(n, pmt, pv, fv=0.0, due=0.0, guess=None) -> float:
+    """The yield of level payments, searched the way LibreOffice searches it: in steps from the guess, then from 2, 3 ... 10 times and a half, a third ... of
+    10%. No answer where every search ends below -100%, which is where a coupon of 475% ends."""
+    n, pmt, pv, fv = _num(n), _num(pmt), _num(pv), _num(fv)
+    if n <= 0 or n != int(n):
+        raise Unsupported("RATE")
+    if _num(due):
+        pv, fv = pv + pmt, fv - pmt
+    first = 0.1 if guess is None else _num(guess)
+    for x in [first] + ([v for k in range(2, 11) for v in (first * k, first / k)] if guess is None else []):
+        try:
+            for _ in range(150):
+                less = (1 + x) ** (n - 1)
+                more = less * (1 + x)
+                run = (more - 1) / x if x else n
+                term = fv + pv * more + pmt * run
+                slope = pv * n * less + pmt * (n * less / x - run / x if x else n * (n - 1) / 2)
+                if abs(term) < 1e-14:
+                    break
+                new = x - term / slope if slope else x + 1.1e-7
+                done, x = abs(new - x) < 1e-7, new
+                if done:
+                    break
+            else:
+                continue
+        except (ZeroDivisionError, OverflowError):
+            continue
+        if x > -1:
+            return x
+    raise XlError("#N/A")
+
+
 def _ipmt(rate, per, n, pv, fv=0.0, due=0.0) -> float:
     return _fv(rate, _num(per) - 1, _pmt(rate, n, pv, fv), pv) * _num(rate)
 
@@ -894,7 +930,7 @@ def _npv(rate, *flows):
 
 _NORMAL = statistics.NormalDist()
 _MORE = {
-    "NPV": _npv, "IRR": _irr, "XNPV": _xnpv, "PMT": _pmt, "FV": _fv, "PV": _pv, "IPMT": _ipmt,
+    "NPV": _npv, "IRR": _irr, "XNPV": _xnpv, "PMT": _pmt, "FV": _fv, "PV": _pv, "RATE": _rate, "IPMT": _ipmt,
     "XIRR": lambda flows, dates, guess=None: _root(lambda r: _xnpv(r, flows, dates)),
     "PPMT": lambda r, k, n, pv, fv=0.0, due=0.0: _pmt(r, n, pv, fv) - _ipmt(r, k, n, pv, fv),
     "SLN": lambda c, s, n: (_num(c) - _num(s)) / _num(n),

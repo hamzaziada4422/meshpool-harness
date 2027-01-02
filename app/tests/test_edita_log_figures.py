@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from meshpool_harness.agent import core, keyfigures as KF  # noqa: E402
 from meshpool_harness.core import runtrace as RT  # noqa: E402
 from meshpool_harness.office_runtime import find_soffice  # noqa: E402
+from turn_step import made_in_turn  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -187,7 +188,7 @@ def test_drift_of_a_named_figure_is_flagged_while_the_workbook_is_unchanged(tmp_
 def _final_turn(tmp_path, monkeypatch, replies, sendbacks="8"):
     monkeypatch.setenv("MH_SENDBACKS", sendbacks)
     a, ev = agent(tmp_path)
-    workbook(a.root / "Edita_PE_DCF.xlsx")                     # made in this turn: its mtime is the turn's
+    made_in_turn(a, lambda: workbook(a.root / "Edita_PE_DCF.xlsx"))
     m = Model(monkeypatch, replies)
     out = a.send("Summarise the model")
     return a, m, out

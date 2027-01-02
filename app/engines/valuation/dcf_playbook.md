@@ -45,7 +45,7 @@ Set the structure before you type a single number. Fixing structure later costs 
 3. Units. Pick one unit for the whole model (for example EGP mn) and print it under each sheet title. Show per-unit data (prices, costs per ton) in their own units and label them.
 4. Color code. Blue font for hardcoded inputs, black for formulas, green for links to other sheets, red for flags and external links. Shade input cells light yellow.
 5. Sign convention. Pick one and write it on the Cover. A common choice: costs negative on the IS, cash outflows negative on the CF.
-6. Formula rules. One formula per row, copied across all forecast columns. No hardcodes inside formulas. No merged cells. Prefer INDEX/MATCH or XLOOKUP over OFFSET and INDIRECT.
+6. Formula rules. One formula per row, copied across all forecast columns. No hardcodes inside formulas. No merged cells. Prefer INDEX/MATCH over OFFSET and INDIRECT; XLOOKUP does as well when this computer calculates it and the person's Excel is new enough.
 7. Scenario switch. One cell on Inputs selects Base, Upside, or Downside. Each scenario driver row uses CHOOSE or INDEX on that cell.
 8. Circularity switch. Interest on average debt balances creates a circular reference. Add a toggle: interest = IF(switch = 1, average balance x rate, opening balance x rate). Turn on iterative calculation (100 iterations, 0.001 max change) and set the switch to 0 if the model breaks.
 9. Checks sheet. Balance sheet balances, CF cash equals BS cash, debt ties, retained earnings roll. Sum all checks into one cell and show it at the top of every sheet.

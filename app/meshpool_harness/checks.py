@@ -296,6 +296,69 @@ def fact(name: str, value: bool, subject: str = "") -> bool:
     return record("fact", name, None, bool(value), subject)
 
 
+def gone(keep=()) -> None:
+    """The turn ends: what the checks found in a workbook that is not there any more is taken back, unless a file of that name is delivered (keep).
+    A check books where the file it looked at lay (fact "at")."""
+    rid = current()
+    at: dict = {}
+    for r in _rows(rid) if rid else []:
+        if r.get("kind") == "fact" and r.get("label") == "at":
+            at.setdefault(os.path.basename(str(r.get("subject"))), set()).add(str(r.get("subject")))
+    names = [n for n, paths in at.items() if n not in keep and not any(os.path.isfile(p) for p in paths)]
+    if names:
+        record("fact", "gone", None, True, json.dumps(names, ensure_ascii=False))
+
+
+def in_part(run_id: str) -> bool:
+    """The answer says of a workbook of this turn that something in it was not tested. The last word counts."""
+    return next((bool(r.get("ok")) for r in reversed(_rows(run_id) if run_id else []) if r.get("kind") == "fact" and r.get("label") == "in_part"), False)
+
+
+def _standing(rows: list[dict]) -> list[dict]:
+    """The rows without those of a file that was gone when the turn ended (gone())."""
+    out: list = []
+    for r in rows:
+        if r.get("kind") == "fact" and r.get("label") == "gone":
+            names = set(json.loads(r.get("subject") or "[]"))
+            out = [x for x in out if not names & {str(x.get("subject") or ""), _of(x)}]
+        out.append(r)
+    return out
+
+
+def _of(r: dict) -> str:
+    """The file a "detail" or "not_checked" row is about."""
+    try:
+        d = json.loads(r.get("subject") or "{}") if r.get("kind") in ("detail", "not_checked") else {}
+    except ValueError:
+        d = {}
+    return str(d.get("subject") or "") if isinstance(d, dict) else ""
+
+
+def unusual(groups: list) -> None:
+    """What the files of this turn hold that is unusual and may be meant, and that the reply doesn't speak of (filereply.questions). No check failed:
+    never counted, and never called a thing to look at. The last word counts, so an empty list takes the earlier ones back."""
+    if groups or confirm(current()):
+        record("fact", "unusual", None, True, json.dumps(groups, ensure_ascii=False))
+
+
+def confirm(run_id: str) -> list[dict]:
+    """The questions the person has not been told of in the reply, for the line under it: one entry for each file, as filereply.questions gives them."""
+    for r in reversed(_rows(run_id) if run_id else []):
+        if r.get("kind") == "fact" and r.get("label") == "unusual":
+            try:
+                got = json.loads(r.get("subject") or "[]")
+            except ValueError:
+                continue
+            return got if isinstance(got, list) else []
+    return []
+
+
+def with_confirm(short: str, sm: dict) -> str:
+    """The footer's short line with what there is to confirm: "Checked · 1 thing to confirm in plan.xlsx"."""
+    from meshpool_harness.filereply import to_confirm
+    return " · ".join(x for x in (short, to_confirm(sm.get("confirm") or [])) if x)
+
+
 def _detail(kind: str, subject: str, lines: list) -> None:
     """The names of what did not pass, for the "details" line. Not a check: never counted."""
     record("detail", kind, None, True, json.dumps({"kind": kind, "subject": subject, "lines": lines}))
@@ -349,7 +412,7 @@ _NOT_A_CHECK = ("stage", "detail", "fact", "not_checked")
 
 
 def _checked_rows(run_id: str) -> list[dict]:
-    return [r for r in _rows(run_id) if r.get("kind") not in _NOT_A_CHECK]
+    return [r for r in _standing(_rows(run_id)) if r.get("kind") not in _NOT_A_CHECK]
 
 
 def _latest_details(run_id: str, row_kind: str = "detail") -> list[dict]:
@@ -360,7 +423,7 @@ def _latest_details(run_id: str, row_kind: str = "detail") -> list[dict]:
     # By position in the record, not by time: a pass writes its check rows first and its detail last (rules_ran), so a
     # detail holds when no check row of its kind and file comes after it. A time window of one second kept a detail of
     # a pass that a later pass, within that second, no longer had.
-    rows = _rows(run_id)
+    rows = _standing(_rows(run_id))
     last: dict = {}
     for i, r in enumerate(rows):
         if r.get("kind") not in _NOT_A_CHECK:
@@ -483,7 +546,7 @@ def summary(run_id: str) -> dict:
     problem in the file ("One thing to look at: b.xlsx: Summary!C4: evaluates to #DIV/0!."); counts and the checks that did not pass
     stay in "items" and "details", the details fold. A check that could not run is always in the line, with its
     reason ("Not checked: how the slides look when drawn in deck.pptx (LibreOffice did not start)."): it is never
-    left out, and never called a pass."""
+    left out, and never called a pass. "confirm": what is only unusual in a workbook, apart from all of it (confirm())."""
     rows = _latest(_checked_rows(run_id))
     kinds: dict = {}
     for r in rows:                                     # same kind from several files: add their counts
@@ -509,6 +572,8 @@ def summary(run_id: str) -> dict:
                 if kind == "workbook_rules":                       # "totals" only for a workbook that has a totals row or a SUM
                     w = "the totals and formulas" if facts.get("workbook_totals") else \
                         "the formulas" if facts.get("workbook_formulas", True) else ""
+                if w and kind == "workbook_rules" and facts.get("in_part"):
+                    w += " in part"
                 if w and w not in what:
                     what.append(w)
         elif k["okrow"]:
@@ -529,7 +594,7 @@ def summary(run_id: str) -> dict:
     if raw and raw != skipped:
         details = details + ["Technical detail: " + x for x in raw]
     return {"line": line, "items": items, "details": details, "failed": nbad,
-            "not_checked": skipped}
+            "not_checked": skipped, "confirm": confirm(run_id), "in_part": in_part(run_id)}
 
 
 _LOOK_RX = re.compile(r"Checked(?: as (?P<who>[^:]+?))?: (?P<body>.+)", re.S)
@@ -562,11 +627,11 @@ def open_doubt(reply) -> bool:
     return last.rstrip("*_ )\"'").endswith("?") or bool(_DOUBT.search(last)) or bool(_DOUBT.search(paras[0]))
 
 
-def merge_line(look: str, checks: str, reply: str = "") -> str:
+def merge_line(look: str, checks: str, reply: str = "", sure: bool = True) -> str:
     """One line from the look line ("Checked as a florist shop owner: found nothing to fix.") and the checks line ("Checked
     the formulas, and that the file opens cleanly."): "Checked it the way a florist shop owner would, and the formulas, and
     that the file opens: all good." The persona is left out when it adds nothing ("someone opening this file"). "" when the
-    look line is not in the shape this reads (the two lines then stay as they are)."""
+    look line is not in the shape this reads (the two lines then stay as they are). sure: nothing is left to confirm."""
     if _LOOK_NOT_RUN.search(str(look or "").strip()):
         return ""                                      # the look did not run: it is said as it is, never merged
     m = _LOOK_RX.fullmatch(str(look or "").strip())
@@ -588,7 +653,7 @@ def merge_line(look: str, checks: str, reply: str = "") -> str:
         head += (", and " if what.startswith(("that ", "the ")) else ", ") + what
     first = body.rstrip(".")
     verdict = "all good" if first.lower() == "found nothing to fix" and not rest else first
-    if verdict == "all good" and open_doubt(reply):
+    if verdict == "all good" and (not sure or open_doubt(reply)):
         verdict = ""                                   # the reply itself is unsure: the line claims nothing it is not
     return " ".join([f"{head}: {verdict}." if verdict else f"{head}."] + rest)
 
@@ -621,15 +686,21 @@ _LOOK_NOT_RUN = re.compile(r"^Checked(?: as [^:]+)?:\s*(?:could not|couldn't|can
 def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     """(the short muted line for the turn's footer, the full sentence for its fold) from the look line and the
     checks summary: "Checked · all good", "Checked · fixed 2 things", "Checked · fixed 1 thing · 1 to look at",
-    "Checked · 1 not checked" (a check that could not run: never "all good"), "Not checked" (none could run). The
+    "Checked · 1 not checked" (a check that could not run: never "all good"), "Not checked" (none could run), and
+    "Checked in part" where the answer says that something was not tested. The
     reply itself carries no "Checked as ..." sentence (Lina, Priya, round 3). A reply that is itself unsure (open_doubt)
-    gets no "all good". ("", "") when there is nothing."""
+    gets no "all good", and neither does a file with something to confirm (with_confirm adds that). ("", "") when there is nothing."""
     look = str(look or "").strip()
     sm = checks or {}
     cline = str(sm.get("line") or "").strip()
+    asks, head = bool(sm.get("confirm")), "Checked in part" if sm.get("in_part") else "Checked"
     if not look and not cline:
-        return "", ""
-    full = (merge_line(look, cline, reply=reply) if look and cline else "") or " ".join(x for x in (look, cline) if x)
+        return (head if asks or sm.get("in_part") else ""), ""
+    if int(sm.get("failed") or 0) > 0:                 # a look without a remark says nothing about what the checks found in the same file
+        look = re.sub(r"[;:,]?\s*\b(?:no problems found|found nothing to fix)\b", "", look, flags=re.I)
+        look = re.sub(r"^Checked\s*\.?$", "Checked it.", look)
+        look = re.sub(r"^Checked as ([^:.]+)\.$", r"Checked it as \1.", look)
+    full = (merge_line(look, cline, reply=reply, sure=not asks and not sm.get("in_part")) if look and cline else "") or " ".join(x for x in (look, cline) if x)
     fixed = still = 0
     named: list = []                                   # what is still open, by name (Maya, round 4: "1 to look at" said
     low = look.lower()                                 # not what)
@@ -663,10 +734,10 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
             return "Not checked", full
         bits.append(f"{skipped} not checked")
     if not bits:
-        if open_doubt(reply) or int(sm.get("failed") or 0) > 0:      # a check that did not pass and names nothing: no claim
-            return "Checked", full
+        if asks or sm.get("in_part") or open_doubt(reply) or int(sm.get("failed") or 0) > 0:      # a check that did not pass and names nothing: no claim
+            return head, full
         bits.append("all good")
-    return "Checked · " + " · ".join(bits), full
+    return f"{head} · " + " · ".join(bits), full
 
 
 def _brief(point: str, limit: int = 60) -> str:

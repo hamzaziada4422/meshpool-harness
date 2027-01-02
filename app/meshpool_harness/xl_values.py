@@ -114,6 +114,39 @@ def _uncached(path) -> dict | None:
     return out
 
 
+_NO_RESULT = re.compile(rb"(?:</f>|<f\b[^>]*/>)\s*(?:<v\s*/>|<v>\s*</v>|</c>)")
+
+
+def without_result(path) -> int:
+    """How many formulas of a workbook have no stored result, read from the file as a stream. What fill() stored as an empty text is a result."""
+    n = 0
+    try:
+        with zipfile.ZipFile(path) as z:
+            for i in z.infolist():
+                if i.filename.startswith("xl/worksheets/") and i.filename.endswith(".xml"):
+                    n += len(_NO_RESULT.findall(z.read(i)))
+    except (OSError, zipfile.BadZipFile):
+        return 0
+    return max(n - len(_EMPTY.get(_key(path), ())), 0)
+
+
+def some_without_result(path) -> bool:
+    """Whether a formula of a very large workbook has no stored result, read from the file as a stream."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            for i in z.infolist():
+                if i.filename.startswith("xl/worksheets/") and i.filename.endswith(".xml"):
+                    with z.open(i) as src:
+                        end = b""
+                        while part := src.read(1 << 20):
+                            if _NO_RESULT.search(end + part):
+                                return True
+                            end = part[-200:]
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return False
+
+
 def _size_reason(path) -> str:
     try:
         size = Path(path).stat().st_size
@@ -373,11 +406,10 @@ def _fill_xml(xml: str, cells: dict) -> tuple[str, int]:
 _SI = re.compile(r"<si\b[^>]*>(.*?)</si>", re.S)
 _T = re.compile(r"<t\b[^>]*>(.*?)</t>", re.S)
 _TYPE = re.compile(r'\st="([^"]*)"')
-_COL = re.compile(r"^([A-Z]+)(\d+)$")
 
 
 def _shared_strings(z: zipfile.ZipFile) -> list[str]:
-    from xml.sax.saxutils import unescape
+    from html import unescape                      # openpyxl writes Arabic as &#1575;
     try:
         xml = z.read("xl/sharedStrings.xml").decode("utf-8", "replace")
     except KeyError:
@@ -386,7 +418,7 @@ def _shared_strings(z: zipfile.ZipFile) -> list[str]:
 
 
 def _cell_text(attrs: str, inner: str | None, shared: list[str]):
-    from xml.sax.saxutils import unescape
+    from html import unescape                      # openpyxl writes Arabic as &#1575;
     t = _TYPE.search(attrs or "")
     kind = t.group(1) if t else ""
     if inner is None or "<f" in inner:
@@ -400,42 +432,62 @@ def _cell_text(attrs: str, inner: str | None, shared: list[str]):
     return None
 
 
-def link_text_refs(path) -> list[str]:
+_ERROR_CELL = re.compile(rb"""<(?:\w+:)?c\s[^>]*?\br="([A-Z]+\d+)"[^>]*?\bt="e"[^>]*>(?:(?!</(?:\w+:)?c>).)*?<(?:\w+:)?v>([^<]+)<""", re.S)
+
+
+def saved_errors(path) -> list[tuple[str, str, str, int]]:
+    """[(sheet, its first cell with an error value, the value, how many there are)] as the file was saved, read without opening the workbook."""
+    out = []
+    with zipfile.ZipFile(path) as z:
+        for sheet, part in _sheet_parts(z).items():
+            if part.startswith("xl/worksheets/") and (got := _ERROR_CELL.findall(z.read(part))):
+                out.append((sheet, got[0][0].decode(), got[0][1].decode(), len(got)))
+    return out
+
+
+def _texts(path) -> dict:
+    """{sheet: {cell: the text it holds, 0 for a figure or a formula, None for nothing}} of a workbook, from its parts."""
+    with zipfile.ZipFile(path) as z:
+        shared, out = _shared_strings(z), {}
+        for sh, part in _sheet_parts(z).items():
+            held = out[sh] = {}
+            for m in _CELL.finditer(z.read(part).decode("utf-8")):
+                if ref := _REF.search(m.group(1) or ""):
+                    t = _cell_text(m.group(1), m.group(2), shared)
+                    held[ref.group(1)] = t if t is not None else 0 if "<v" in (m.group(2) or "") or "<f" in (m.group(2) or "") else None
+    return out
+
+
+def link_text_refs(path, stood: bytes | None = b"") -> list[str]:
     """Turn every reference typed as text ('Valuation!$B$58' in a Cover answer cell, 0.0.35 live DCF) into the formula
     it should be, so the cell shows its number; fill() then stores the value. The rest of the file stays byte for byte.
-    Returns the cells changed ("Cover!B14"); [] when none or when it could not be done (the file is left as it was)."""
+    Returns the cells changed ("Cover!B14"); [] when none or when it could not be done (the file is left as it was).
+    stood: the workbook as the person had it before the turn, b"" for one that the turn made, None when that isn't known. What stood there as text is the
+    person's and stays: the answer says so (1 Jan 2027: asked for a bold heading, the app turned their cells into formulas after "I left it as it is")."""
+    import io
+
+    from openpyxl.utils.cell import coordinate_to_tuple
+
     from meshpool_harness import xl_cells as XC
     path = Path(path)
-    if _open_elsewhere(path):
+    if stood is None or _open_elsewhere(path):
         return []
     changed: list[str] = []
     tmp = path.with_name(path.name + f".meshpool-link-{os.getpid()}.tmp")
     try:
         with zipfile.ZipFile(path) as zin:
             parts = _sheet_parts(zin)
-            shared = _shared_strings(zin)
             names = list(parts)
+            now, had = _texts(path), {sh: {str(t).strip() for t in held.values() if t} for sh, held in (_texts(io.BytesIO(stood)) if stood else {}).items()}
             new_parts = {}
             for sh, part in parts.items():
                 if XC.LISTING_SHEET.search(sh):
                     continue
                 xml = zin.read(part).decode("utf-8")
-                texts = {}
-                for m in _CELL.finditer(xml):
-                    ref = _REF.search(m.group(1) or "")
-                    t = _cell_text(m.group(1), m.group(2), shared) if ref else None
-                    if t is not None:
-                        texts[ref.group(1)] = t
-                labels = {}
-                for ref, t in sorted(texts.items()):
-                    col, row = _COL.match(ref).groups()
-                    if col in ("A", "B", "C") and t.strip() and row not in labels:
-                        labels[row] = t
-                hits = {}
-                for ref, t in texts.items():
-                    f = XC.text_ref(t, names)
-                    if f and not XC.LISTING_LABEL.search(labels.get(_COL.match(ref).group(2), "")):
-                        hits[ref] = f
+                held = now[sh]
+                theirs = had.get(sh, set().union(*had.values()))             # a sheet under a new name: whatever stood anywhere
+                at = {coordinate_to_tuple(ref): ref for ref in held}
+                hits = {at[k]: f for k, f in XC.text_ref_cells({k: held[ref] for k, ref in at.items()}, names).items() if str(held[at[k]]).strip() not in theirs}
 
                 def sub(m, hits=hits):
                     ref = _REF.search(m.group(1) or "")

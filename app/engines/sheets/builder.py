@@ -6,6 +6,7 @@ links to other sheets in green; Inputs / Calc / Outputs sheets; named ranges for
 from __future__ import annotations
 
 import re
+import warnings
 
 from openpyxl.worksheet.properties import PageSetupProperties
 from openpyxl import Workbook
@@ -15,6 +16,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.workbook.defined_name import DefinedName
 
 from engines.forge.axis_ids import sheet_side
+from . import given as G
 from . import look
 
 
@@ -695,6 +697,56 @@ PRECEDENT_CALCS = [("ev_rev", "EV / Revenue LTM (x)", 'IF(OR({revenue}<=0,{ev}<=
                    ("premium", "Premium to unaffected (%)", 'IF({unaffected}<=0,"NM",{offer}/{unaffected}-1)', "pct")]
 
 
+# ----------------------------------------------------------------------- what each block reads (given.py names the rest)
+_DRIVER = dict.fromkeys(("key", "label", "fmt", "start", "growth", "step", "formula"))
+_BRIDGE = ("other_claims", "minorities", "preferred", "leases", "pensions", "other_ncl", "investments")
+_TAIL = _BRIDGE + ("size_premium", "tax_shield", "rf_terminal", "crp_fade", "ds_fade", "show_ronic", "ronic_spread",
+                   "nci_share", "stub", "div_stub", "exit_step")
+_ROW = ("source", "comments", "ccy", "price_date", "price_src", "notes", "ebit_code", "illustrative", "regional", "lacks",
+        "ticker")                                                      # beside the columns: what peers.py puts on a row
+_PROFILE = ("sector", "stage", "context", "drivers_traceable", "positive_ebitda", "n_peers", "peer_comparability",
+            "n_precedents", "precedent_comparability", "precedents_recent", "distinct_segments", "sponsor_relevant",
+            "pays_dividends", "reliable_asset_values", "tv_share", "drivers_sourced")
+
+
+def _tells_unused(reads):
+    """The block names every line of its arguments that it takes up nowhere: in its result ("open_points"), on the Cover
+    and as a warning a script prints. "growht" for "growth" used to leave a driver flat without a word (30 Dec 2026).
+    reads(arguments): the same arguments with the names the block knows, and pairs of which only the first counts."""
+    from functools import wraps
+    from inspect import signature
+
+    def deco(block):
+        sig = signature(block)
+
+        @wraps(block)
+        def run(*args, **kw):
+            out = block(*args, **kw)
+            a = sig.bind(*args, **kw)
+            a.apply_defaults()
+            a = a.arguments
+            known, either = reads(a)
+            points = G.not_used({k: a[k] for k in known}, known, {}, {})
+            for rows in either:
+                for d in rows:
+                    points += [f"Not used: {drop} of {d.get('label') or d.get('key') or d.get('name')} ({G._shown(d[drop])}). "
+                               f"The row has a {keep} too, and that is used."
+                               for keep, drop in (("formula", "growth"), ("formula", "step"), ("growth", "step"),
+                                                  ("cogs", "gross_margin")) if d.get(keep) and d.get(drop)]
+            G.tell(a["ws"].parent, points)
+            for p in points:
+                warnings.warn(f"{block.__name__}: {p}", stacklevel=2)
+            out["open_points"] = points
+            return out
+        return run
+    return deco
+
+
+def _peer_reads(a, text, inputs) -> tuple:
+    cols = [k for k, *_ in (a["text"] or text)] + [k for k, *_ in (a["inputs"] or inputs)]
+    return {("peers" if "peers" in a else "deals"): [dict.fromkeys((*cols, *_ROW))]}, []
+
+
 def _peer_table(ws, row, items, text_cols, input_cols, calc_cols, stat_keys, title_text, prefix) -> dict:
     wb = ws.parent
     model_constant(wb, "pctl_low", "Lower quartile point (%)", 0.25, "pct")
@@ -755,6 +807,7 @@ def _peer_table(ws, row, items, text_cols, input_cols, calc_cols, stat_keys, tit
     return {"header_row": hdr, "first_row": first, "last_row": last, "cols": col, "stats": stats, "next_row": r + 1}
 
 
+@_tells_unused(lambda a: _peer_reads(a, [("name", "")], COMPS_INPUTS))
 def comps_table(ws, row, peers, inputs=None, calcs=None, stats=None, title_text="Trading comparables",
                 prefix="comps_", text=None) -> dict:
     """Peers x metrics. peers: [{"name": "Peer A", "source": "10-K FY25 p.45; price 2026-11-12", "price": 41.2,
@@ -771,6 +824,7 @@ def comps_table(ws, row, peers, inputs=None, calcs=None, stats=None, title_text=
                        prefix)
 
 
+@_tells_unused(lambda a: _peer_reads(a, PRECEDENT_TEXT, PRECEDENT_INPUTS))
 def precedents_table(ws, row, deals, inputs=None, calcs=None, stats=None, text=None,
                      title_text="Precedent transactions", prefix="prec_") -> dict:
     """Deals with multiples paid and premiums. deals: [{"date": "2025-03-14", "acquirer": "...", "name": "Target",
@@ -799,6 +853,9 @@ def _drop_undefined_exit(N: dict, wb) -> dict:
         N["exit_multiple"] = None
     return N
 
+
+@_tells_unused(lambda a: ({"names": dict.fromkeys((*DCF_NAMES, *_TAIL, "tax_start", "nwc_end")), "drivers": [_DRIVER]},
+                          [a["drivers"]]))
 def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", names=None, prefix="dcf_",
               title_text="DCF", capex=None) -> dict:
     """Driver-based unlevered DCF, every number linked to named inputs (put them in the assumption book first).
@@ -1211,6 +1268,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
             **out_extra}
 
 
+@_tells_unused(lambda a: ({"methods": [dict.fromkeys(("label", "low", "high"))], "marker": dict.fromkeys(("label", "value"))}, []))
 def football_field(ws, row, methods, fmt="usd2", marker=None, title_text="Valuation summary (football field)",
                    unit="Value per share ($)", anchor=None) -> dict:
     """Valuation ranges by method, as live links, plus a floating-bar chart.
@@ -1373,6 +1431,10 @@ TS_NAMES = {"tax": "tax_rate", "dso": "dso", "dio": "dio", "dpo": "dpo", "capex_
 DEFAULT_OPEX = [{"key": "sga", "label": "Selling, general and administrative ($m, negative)", "pct": "sga_pct"}]
 
 
+@_tells_unused(lambda a: (
+    {"names": dict.fromkeys(TS_NAMES), "opex": [dict.fromkeys(("key", "label", "pct", "formula"))],
+     "segments": [{**dict.fromkeys(("name", "revenue", "cogs", "gross_margin")), "drivers": [_DRIVER]}]},
+    [a["segments"], *(s["drivers"] for s in a["segments"])]))
 def three_statement(ws, row, years, segments, opex=None, capex_growth=None, names=None, scenario=None,
                     prefix="ts_", last_actual=None, title_text="Three-statement model") -> dict:
     """Integrated income statement, balance sheet and cash flow, driven from named inputs (scenario book).
@@ -1734,6 +1796,7 @@ DCF_STMT_NAMES = {"rf": "risk_free", "beta_u": "beta_unlevered", "erp": "equity_
                   "preferred": None, "leases": None, "pensions": None, "investments": None}
 
 
+@_tells_unused(lambda a: ({"names": dict.fromkeys((*DCF_STMT_NAMES, *_TAIL))}, []))
 def dcf_from_statements(ws, row, model, names=None, prefix="dcf_", title_text="DCF") -> dict:
     """Unlevered DCF whose free cash flow is read from a three_statement model (live links, same year columns).
 
@@ -2060,6 +2123,8 @@ def _round_weights(w: dict, step: float = .05) -> dict:
     return {k: round(v, 10) for k, v in r.items()}
 
 
+@_tells_unused(lambda a: ({"methods": [dict.fromkeys(("key", "label", "low", "high", "mid"))],
+                           "profile": dict.fromkeys(_PROFILE), "marker": dict.fromkeys(("label", "value"))}, []))
 def valuation_summary(ws, row, methods, profile, marker=None, tv_share_name="dcf_tv_share", tv_ok=.6, tv_floor=.2,
                       title_text="Valuation summary") -> dict:
     """Decide which methods fit, weight the ones that do, and show the weighted value per share and a football
@@ -2306,6 +2371,9 @@ LBO_OPTION_NAMES = {"min_cash": "min_cash", "revolver_limit": "revolver_limit", 
                     "rollover": "mgmt_rollover", "recap_year": "recap_year", "recap_amount": "recap_amount"}
 
 
+@_tells_unused(lambda a: (
+    {"names": dict.fromkeys(LBO_NAMES), "options": dict.fromkeys(LBO_OPTION_NAMES),
+     "tranches": [dict.fromkeys(("label", "multiple", "rate", "amort", "sweep", "pik"))]}, []))
 def lbo(ws, row, model: dict, tranches: list[dict], names: dict | None = None, title_text="LBO",
         options: dict | None = None, debt_scale: str | None = None, support: bool = False) -> dict:
     """Leveraged buyout on the integrated model's operating forecast (EBITDA, depreciation, capex and working
@@ -2562,6 +2630,7 @@ MA_NAMES = {"acq_price": "acq_price", "acq_shares": "acq_shares", "acq_ni": "acq
             "fees": "deal_fees", "prem_step": "premium_step", "stock_step": "stock_step"}
 
 
+@_tells_unused(lambda a: ({"names": dict.fromkeys(MA_NAMES)}, []))
 def merger(ws, row, names: dict | None = None, title_text="Merger: accretion / dilution") -> dict:
     """One-year accretion / dilution from named inputs. Offer = target price x (1 + premium); consideration mix:
     stock (new shares at the acquirer's price), new debt, and cash on hand (the rest). Pro forma net income =
@@ -2663,6 +2732,7 @@ CA_NAMES = {"revenue_base": "revenue_base", "rev_growth": "rev_growth", "ocf_mar
             "down_growth": None, "down_margin_cut": None, "capex_overrun": None}   # name them for a downside case
 
 
+@_tells_unused(lambda a: ({"names": dict.fromkeys(CA_NAMES)}, []))
 def capital_allocation(ws, row, years, names=None, prefix="ca_", growth_step=0.01, capex_step=0.1,
                        title_text="Capital allocation") -> dict:
     """Cash generation and its uses, year by year, every number a formula over named inputs (assumption book first).

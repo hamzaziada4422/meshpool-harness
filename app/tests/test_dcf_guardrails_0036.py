@@ -157,7 +157,6 @@ def test_the_third_recalc_and_audit_of_one_file_says_stop_checking(tmp_path, mon
     assert "often enough" not in outs[1] and "often enough. Stop now and deliver it" in outs[2]
     p.write_bytes(p.read_bytes() + b" ")                        # changed since: reading it again is the work
     assert "often enough" not in O.recalc_and_read(str(p))[0]
-    monkeypatch.setattr(KT, "_run", lambda *a, **k: ("ERRORS       0\nAUDIT CLEAN", 0))
     outs = [KT.excel_audit(str(p)) for _ in range(3)]
     assert all(not bad for _t, bad in outs)                     # never refused
     assert "often enough" not in outs[1][0] and "often enough" in outs[2][0]
@@ -170,11 +169,13 @@ def test_an_audit_whose_recalculation_did_not_run_does_not_blame_the_workbook(tm
     from engines.forge import tools as FT
     from engines.office_kits import tools as KT
     monkeypatch.setattr(FT, "_CHECKS", {})
+    from engines.sheets import qa
     p = tmp_path / "Acme DCF.xlsx"
-    Workbook().save(p)
-    raw = ("ERRORS       1\n   recalculation did not run: soffice not found\nCHECKS       0\nHARDCODE     1\n"
-           "   DCF!C9: number(s) 1.05 typed inside =B9*1.05\nAUDIT FOUND 2 issue(s) to fix")
-    monkeypatch.setattr(KT, "_run", lambda *a, **k: (raw, 1))
+    wb = Workbook()
+    wb.active.title = "DCF"
+    wb.active["A9"], wb.active["B9"], wb.active["C9"] = "Revenue", 100, "=B9*1.05"
+    wb.save(p)
+    monkeypatch.setattr(qa, "values_or_why", lambda path: (None, "soffice not found"))
     text, bad = KT.excel_audit(str(p))
     assert not bad and "could not run on this machine" in text and "not a problem with the workbook" in text
     assert "ran fine" not in text and "soffice not found" not in text and "DCF!C9" in text

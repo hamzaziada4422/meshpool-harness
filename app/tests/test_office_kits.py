@@ -367,13 +367,14 @@ def test_deck_search_without_a_match_says_how_to_search(monkeypatch):
     assert not failed and "category" in text
 
 
-def test_audit_findings_are_an_answer_not_a_failed_call(monkeypatch, tmp_path):
+def test_audit_findings_are_an_answer_not_a_failed_call(tmp_path):
     """Hermes pauses a server for a minute after three failed calls in a row: findings must not count as failures."""
+    from openpyxl import Workbook
     p = tmp_path / "b.xlsx"
-    p.write_bytes(b"x")
-    monkeypatch.setattr(KT, "_exists", lambda *a: "")
-    monkeypatch.setattr(KT, "_run", lambda *a, **k: ("ERRORS       0\nCOLOR        2\n   Opex!C6: pure link", 1))
+    wb = Workbook()
+    wb.active["A1"], wb.active["B1"], wb.active["B2"] = "Each", "#REF!", "=B1*2"
+    wb.save(p)
     out, failed = KT.excel_audit(str(p))
-    assert not failed and "COLOR" in out
-    monkeypatch.setattr(KT, "_run", lambda *a, **k: ("Traceback: cannot open", 1))
+    assert not failed and "1 fault found" in out and "Sheet!B1" in out
+    p.write_bytes(b"x")
     assert KT.excel_audit(str(p))[1]                                               # an audit that did not run is

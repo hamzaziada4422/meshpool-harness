@@ -59,11 +59,12 @@ def test_what_stands_in_their_own_file_is_told_and_never_sent_back_to_be_changed
     _model(root / "model v8.xlsx", rolled=True)
     got = check_file(root, "model v8.xlsx", request="build the board model", new=True, sent=[theirs])
     assert not [f for f in got["fails"] if "D5" in f["message"] or f["rule"] in ("X14", "md:source_missing", "logic:odd_one")], got["fails"]
-    assert list(got["tell"]) == ["Model!D5"] and "268" in got["tell"]["Model!D5"], got
+    assert [(x["where"], x["level"], x["keep"]) for x in got["tell"]] == [("Model!D5", "fault", True)] and "268" in got["tell"][0]["message"], got
     gate = Gate(root, 0, request="pls roll q1 in", sent=[theirs])
     asked = gate.step("Q1 is in the model.")
     assert "Model!D5" in asked and "Leave it as it is" in asked and "Fix each one" not in asked, asked
-    assert gate.step("Q1 is in.") == "" and gate.note == "", gate.note
-    assert Gate(root, 0, request="pls roll q1 in", sent=[theirs]).step("The 268 in Model D5 is typed over the formula.") == ""
+    assert gate.step("Q1 is in.") == "" and "Model!D5" in gate.note and "268" in gate.note, gate.note      # it was asked to say so and didn't: the app does (30 Dec 2026)
+    said = Gate(root, 0, request="pls roll q1 in", sent=[theirs])
+    assert said.step("The 268 in Model D5 is typed over the formula.") == "" and said.note == "", said.note
     assert Gate(root, 0, request="pls roll q1 in", sent=[theirs]).step() == ""      # the reply isn't known: nothing is asked
     assert load_workbook(root / "model v8.xlsx")["Model"]["D5"].value == 268

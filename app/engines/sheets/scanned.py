@@ -152,6 +152,7 @@ class Financials:
     other_unsure: list = field(default_factory=list)   # unsure cells of rows that are not standard lines
     unmapped: list = field(default_factory=list)       # {"page", "label", "values": {year: printed}, "why", "unsure"}
     share_scale: float = 1.0          # the share count's own unit (a label saying thousands: 1000)
+    left: list = field(default_factory=list)           # what the statements file holds and no line takes up, as open points
 
     def cell(self, key: str, year: int) -> FCell | None:
         return self.cells.get(key, {}).get(year)
@@ -584,6 +585,7 @@ def _tidy_spec(spec: dict) -> dict:
     rate = spec.get("tax_rate")
     rate = float(rate) / (100 if float(rate) > 1 else 1) if _num(rate) and 0 < float(rate) < 100 else None
     derived: list = []
+    left: dict = {}                                             # {line that is worked out here, so the one given is not read: {year: value}}
     if isinstance(yrs, dict):
         clean: dict = {}
         for y, row in yrs.items():
@@ -593,6 +595,7 @@ def _tidy_spec(spec: dict) -> dict:
                 continue
             tidy: dict = {}
             total_debt = ebitda = row_rate = None
+            unread: dict = {}
             for k, v in row.items():
                 kk = _line_key(k)
                 if kk in ("debt", "total_debt", "borrowings", "total_borrowings", "gross_debt"):
@@ -603,14 +606,19 @@ def _tidy_spec(spec: dict) -> dict:
                 if kk in ("tax_rate", "effective_tax_rate") and _num(v):
                     row_rate = float(v) / (100 if float(v) > 1 else 1)
                 if kk in _DROPPED_LINES:
+                    if _num(v):
+                        unread[kk] = v
                     continue
                 tidy.setdefault(kk, v)
             if total_debt is not None and "short_debt" not in tidy and "long_debt" not in tidy:
                 tidy["long_debt"] = total_debt
+            elif _num(total_debt):
+                unread["total_debt"] = total_debt
             y4 = m.group(0)
             if not _num(tidy.get("operating_income")) and _num(ebitda) and _num(tidy.get("da")):
                 tidy["operating_income"] = float(ebitda) - abs(float(tidy["da"]))
                 derived.append(f"FY{y4} operating profit is EBITDA less D&A")
+                unread.pop("ebitda", None)
             ni, tx, pt = tidy.get("net_income"), tidy.get("income_tax"), tidy.get("pretax_income")
             r_ = row_rate if row_rate is not None else rate
             if not _num(pt) and _num(ni) and _num(tx):
@@ -623,11 +631,29 @@ def _tidy_spec(spec: dict) -> dict:
                 tidy["pretax_income"] = float(ni) / (1 - r_)
                 tidy["income_tax"] = tidy["pretax_income"] - float(ni)
                 derived.append(f"FY{y4} pre-tax profit and tax are derived from net income at the {r_:.1%} tax rate given")
+                for k in ("tax_rate", "effective_tax_rate"):
+                    unread.pop(k, None)
+            for k, v in unread.items():
+                left.setdefault(k, {})[y4] = v
             clean[y4] = tidy
         out["years"] = clean
     if derived:
         out["_derived"] = derived
+    out["_left"] = _not_read(spec, left)
     return out
+
+
+def _not_read(spec: dict, left: dict) -> list:
+    """The open points for the figures of a statements file that no line of the model takes up."""
+    from engines.sheets.given import not_used
+    out = []
+    if left:
+        said = [f"{k} ({', '.join(f'{v:g} in {y}' for y, v in sorted(by.items()))})" for k, by in left.items()]
+        out.append(f"Not used: {'; '.join(said[:12])}{f' and {len(said) - 12} more lines' if len(said) > 12 else ''}. The model works these out from the other lines, so compare them with its own.")
+    known = _SPEC_META | {"tax_rate"}
+    if spec.get("years") is None:                               # then a line or a statement at the top is read (_by_year)
+        known |= {str(k).lower() for k, v in spec.items() if isinstance(v, (dict, list)) or _line_key(k) in LINE or _line_key(k) in ("debt", "total_debt", "borrowings", "total_borrowings", "gross_debt")}
+    return out + not_used({k: v for k, v in spec.items() if str(k).lower() not in known and (_num(v) or isinstance(v, (dict, list)))}, {}, {}, {})
 
 
 SPEC_NEEDS = ("revenue", "operating_income", "da", "capex", "cash", "income_tax", "pretax_income")
@@ -702,6 +728,7 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
             fin.period_end = _dt.date(ys[-1], int(md.group(1)), int(md.group(2))).isoformat()
         except ValueError:
             pass
+    fin.left = list(spec.get("_left") or [])
     for d_ in spec.get("_derived", [])[:4]:
         fin.notes.append(d_ + ".")
     for y, gap in spec.get("_dropped", []):

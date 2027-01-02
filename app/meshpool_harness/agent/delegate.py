@@ -508,6 +508,7 @@ class Delegation:
         a.usage_task = usage.start_task(chat=parent.id, parent=parent._ensure_task(), label="subagent")
         a._delegate_depth = depth + 1
         a._delegate_top = top
+        a._book_of = getattr(parent, "_book", None)      # what it writes is the chat's (turn_steps)
         a.always = top.always                            # "Allow ... in this chat" grants cover its sub-agents
         grep = a.ws.grep
 

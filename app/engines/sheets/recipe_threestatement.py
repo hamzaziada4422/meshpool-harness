@@ -12,6 +12,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from engines.sheets import given as G
+
 _TRIGGER = re.compile(r"(?i)\b(three|3)[- ]statement|integrated (financial )?model|income statement,? balance sheet")
 _NOT = re.compile(r"(?i)\blbo\b|take[- ]private|merger|accretion|capital allocation")
 
@@ -37,6 +39,9 @@ class Ask(Exception):
     """One short question for the person (a company the filings cannot give, a driver the model left out)."""
 
 
+DCF_READS = G.names("industry", terminal_growth=G.ITEM, exit_multiple=G.ITEM)
+
+
 def check_picks(picks: dict, rf: float) -> dict:
     """The two judgement drivers of the DCF (terminal growth, exit multiple), each with a source and why, checked for
     range. Everything else in the valuation is read from a dated market source or the filing."""
@@ -57,13 +62,14 @@ def check_picks(picks: dict, rf: float) -> dict:
 
 
 def build(company: str, ticker: str, out_path: str, years: int = 5, cache_dir=None,
-          dcf: dict | None = None, financials=None) -> dict:
+          dcf: dict | None = None, financials=None, left: list | None = None) -> dict:
     """dcf: None for the statements alone; {"industry": <Damodaran industry name>, "terminal_growth": {...},
     "exit_multiple": {...}} adds a DCF tab that reads its free cash flow from the statements (builder.dcf_from_statements).
     The risk-free rate, equity risk premium, beta and debt weight come from dated market sources, never from the model.
     financials: statements read from a file the user attached (engines/sheets/scanned.py Financials): built from them,
     not from the SEC, so a 20-F, IFRS or non-US company is not a dead end. cache_dir: where the SEC filings are kept
-    (a folder or several), so a revision or a resumed build does not download them again."""
+    (a folder or several), so a revision or a resumed build does not download them again. left: open points the caller
+    found already; they stand on the Cover with the lines of dcf that nothing reads (given.py)."""
     from . import builder as B
     from . import qa
     from . import sec_financials as SF
@@ -205,12 +211,14 @@ def build(company: str, ticker: str, out_path: str, years: int = 5, cache_dir=No
         B.alerts(wb, m, d)                              # banker sanity tests: growth fade, capex vs depreciation, TV share
         B.title(wb["Outputs"], "Outputs: value in each case")
         B.scenario_summary(wb["Outputs"], 3, margs)     # pinned base, bull and bear copies of the model and DCF
+    points = list(dict.fromkeys(list(left or []) + G.not_used(dcf or {}, DCF_READS, {}, {})))
+    G.tell(wb, points)
     p = Path(out_path)
     p.parent.mkdir(parents=True, exist_ok=True)
     wb.save(str(p))
     notes = [f"Opening balance sheet is the filed {last} one; revenue growth, margins, working-capital days, capex and tax "
              "start from the company's own ratios. Financing terms (cash rate, minimum cash, revolver, repayment) are "
-             "labelled assumptions on the Inputs tab to replace."]
+             "labelled assumptions on the Inputs tab to replace.", *G.told(points)]
     if sp.origin:
         notes.insert(0, f"Built from the statements in {sp.origin} (the attached file), not from SEC filings; each "
                         "historical figure names its page.")
@@ -227,4 +235,4 @@ def build(company: str, ticker: str, out_path: str, years: int = 5, cache_dir=No
             checks_ok = rc["Checks"]["F3"].value == "OK"
     except Exception:  # noqa: BLE001 - no LibreOffice: the checks are live formulas and run when the file opens
         checks_ok = None
-    return {"path": str(p), "notes": notes, "checks_ok": checks_ok}
+    return {"path": str(p), "notes": notes, "checks_ok": checks_ok, "open_points": points}

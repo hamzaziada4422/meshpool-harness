@@ -7,19 +7,30 @@ from __future__ import annotations
 
 import datetime as _dt
 import math
+import re
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
+from functools import cached_property
+from urllib.parse import unquote
+
+from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
 from engines.sheets import words as W
-from meshpool_harness.xl_eval import Unsupported, _names, _tokens
+from meshpool_harness.xl_cells import is_error
+from meshpool_harness.xl_eval import Unsupported, _names
 
-MAX_CELLS = 400_000                       # a data dump, not a model
+MAX_CELLS = 1_500_000                     # cells in the file, the empty ones that only have a format with them, as they take as long to read; above it nothing is tested, and shake.check says so. At a million: 45 seconds and 1.8 GB (30 Dec 2026)
 MAX_RANGE = 200_000
 
 
 # ------------------------------------------------------------------------------------------------ formulas as trees
 # ("n", 1.5)  ("s", "OK")  ("b", True)  ("r", sheet, r1, c1, r2, c2, "rRcC" absolute marks, is a range)  ("o", op, a, b)  ("u", op, a)
-# ("f", "SUM", [args])  ("x",) an argument left out
+# ("f", "SUM", [args])  ("x",) an argument left out  ("e", "#REF!") an error  ("k", "rate", 0.25) a name that holds a figure and no cell
+# ("v", "x") a step that LET or LAMBDA names, or a figure of another file. Several areas are ("f", "UNION", [areas]); a list {1,2;3,4} is
+# ("f", "{}", [figures], (rows, columns))
 def _col(s: str) -> int:
     n = 0
     for ch in s.upper():
@@ -35,6 +46,9 @@ def letters(c: int) -> str:
     return s
 
 
+ROWS, COLUMNS = 1_048_576, 16_384          # of a sheet
+
+
 def _corner(a: str) -> tuple:
     ac = a.startswith("$")
     a = a[1:] if ac else a
@@ -44,36 +58,171 @@ def _corner(a: str) -> tuple:
     col, row = a[:i], a[i:]
     ar = row.startswith("$")
     row = row.lstrip("$")
-    return _col(col), int(row) if row else 0, ac, ar
+    return _col(col), int(row) if row else 0, ac or not col, ar or not row
 
 
 def ref(text: str, here: str) -> tuple:
+    """A reference as a node: B2, $B$2:D9, 'Q1''s P&L'!B2, the whole columns B:D and the whole rows 7:9."""
     sh, bang, rng = text.rpartition("!")
-    sh = (sh[1:-1].replace("''", "'") if sh.startswith("'") else sh) if bang else here
+    sh = _bare_sheet(sh) if bang else here
     a, _, b = rng.partition(":")
     c1, r1, ac1, ar1 = _corner(a)
     c2, r2, ac2, ar2 = _corner(b) if b else (c1, r1, ac1, ar1)
-    if not r1:
-        r1, r2 = 1, 1_048_576
+    if not (r1 and r2 and c1 and c2):
+        if not b or bool(r1) != bool(r2) or bool(c1) != bool(c2) or not (r1 or c1):
+            raise ValueError(text)
+        r1, r2, c1, c2 = r1 or 1, r2 or ROWS, c1 or 1, c2 or COLUMNS
+    if max(r1, r2) > ROWS or max(c1, c2) > COLUMNS:
+        raise ValueError(text)
     return ("r", sh, min(r1, r2), min(c1, c2), max(r1, r2), max(c1, c2), (ar1, ac1, ar2, ac2), bool(b))
 
 
+def _bare_sheet(sh: str) -> str:
+    return sh[1:-1].replace("''", "'") if sh.startswith("'") else sh
+
+
+def quoted(sheet: str) -> str:
+    """A sheet's name as a formula writes it: 'Q1''s P&L'."""
+    return sheet if _PLAIN.fullmatch(sheet) and not _LIKE_A_CELL.fullmatch(sheet) else "'" + sheet.replace("'", "''") + "'"
+
+
+_PLAIN, _LIKE_A_CELL = re.compile(r"[^\W\d][\w.]*"), re.compile(r"[A-Za-z]{1,3}\d+|[Rr]\d*[Cc]\d*|TRUE|FALSE", re.I)
+_SHEET = r"(?:'(?:[^']|'')+'|\[[^\[\]]+\](?:[^\W\d][\w.]*)?|[^\W\d][\w.]*(?::[^\W\d][\w.]*)?)!"
+_AT = r"\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+"
+_WORD = r"(?:[^\W\d]|\\)[\w.?\\]*"
+_TOKEN = re.compile(rf"""
+    \s*(?:
+      (?P<ref>(?:{_SHEET})?(?:{_AT})(?![\w.(\[]))
+     |(?P<str>"(?:[^"]|"")*")
+     |(?P<num>\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)
+     |(?P<bool>(?:TRUE|FALSE)(?![\w.(]))
+     |(?P<name>[A-Za-z_][\w.]*(?=\s*\())
+     |(?P<err>(?:{_SHEET})?\#(?:REF!(?:{_AT})?|DIV/0!|VALUE!|NAME\?|N/A|NUM!|NULL!|SPILL!|CALC!|FIELD!|BLOCKED!|CONNECT!|BUSY!|UNKNOWN!|GETTING_DATA))
+     |(?P<table>(?:{_SHEET})?(?:{_WORD})?\[(?:[^\[\]']|'.|\[(?:[^\[\]']|'.)*\])*\](?!!|[^\W\d]))
+     |(?P<ident>(?:{_SHEET})?{_WORD})
+     |(?P<op><>|<=|>=|[-+*/^&=<>%(),:;{{}}@\#])
+    )""", re.X | re.I)
+_OPERAND = frozenset(("ref", "ident", "table", "err"))
+
+
+def _tokens(s: str) -> list:
+    out, i, s = [], 0, s.rstrip()
+    while i < len(s):
+        m = _TOKEN.match(s, i)
+        if not m or m.end() == i:
+            raise Unsupported(s[i:i + 12])
+        i = m.end()
+        out.append((m.lastgroup, m[m.lastgroup]))
+    return out
+
+
+class Names(dict):
+    """What a formula can call by a name: {NAME: its definition} for the whole workbook, the names of single sheets, the tables, the sheets
+    in their order and the other files."""
+
+    def __init__(self, wb):
+        super().__init__()
+        self.local, self.tables, self.links, self.trees = {}, {}, [], {}
+        self.sheets = {ws.title.casefold(): ws.title for ws in wb.worksheets}
+        for k, d in _defined(wb):
+            self[k.upper()] = str(d.attr_text or "").removeprefix("=")
+        for ws in wb.worksheets:
+            for k, d in _defined(ws):
+                self.local[ws.title, k.upper()] = str(d.attr_text or "").removeprefix("=")
+            for t in getattr(ws, "tables", {}).values():
+                self.tables[str(t.displayName or t.name).upper()] = (ws, t)
+        for x in getattr(wb, "_external_links", ()):
+            self.links.append(unquote(str(getattr(getattr(x, "file_link", None), "Target", "") or "")).replace("\\", "/").rpartition("/")[2])
+
+    def definition(self, name: str, sheet: str) -> str | None:
+        return self.local.get((sheet, name.upper()), self.get(name.upper()))
+
+    def said(self) -> tuple:
+        """Everything here that the reading of a formula rests on: where two workbooks say the same, the same formula in the same cell reads the same."""
+        def heads(ws, t) -> tuple:
+            try:
+                _, _, r, c1, _, c2 = ref(str(t.ref), "")[:6]
+            except ValueError:
+                return ()
+            return tuple(str(ws._cells[r, c].value) for c in range(c1, c2 + 1) if (r, c) in ws._cells)
+        tables = tuple((k, ws.title, str(t.ref), t.headerRowCount, t.totalsRowCount, tuple(c.name for c in getattr(t, "tableColumns", ())), heads(ws, t)) for k, (ws, t) in self.tables.items())
+        return tuple(self.sheets.values()), tuple(self.items()), tuple(self.local.items()), tuple(map(str, self.links)), tables
+
+    def cells(self) -> set:
+        """The cells that have a name of their own."""
+        out = set()
+        for sheet, text in [*(("", t) for t in self.values()), *((s, t) for (s, _), t in self.local.items())]:
+            try:
+                n = _Parser(text, sheet, self).whole()
+            except _NO_FORMULA:
+                continue
+            if n[0] == "r" and n[2:4] == n[4:6]:
+                out.add(n[1:4])
+        return out
+
+    def file(self, sheet: str) -> str:
+        """The other file a reference names: '[Budget.xlsx]Sheet1' or, as Excel keeps it, '[1]Sheet1'."""
+        f = sheet[sheet.index("[") + 1:].partition("]")[0]
+        known = f.isdigit() and 0 < int(f) <= len(self.links) and self.links[int(f) - 1]
+        return known or (f"link {f}" if f.isdigit() else f)
+
+
+def _defined(owner) -> list:
+    d = getattr(owner, "defined_names", None) or {}
+    return list(d.items()) if hasattr(d, "items") else [(x.name, x) for x in d.definedName]       # older openpyxl: a list
+
+
+def _table_parts(inside: str) -> tuple:
+    """([Qty]:[Price] and #This Row of a table reference) -> ({"#this row"}, ["Qty", "Price"])."""
+    s, what, cols = inside.strip(), set(), []
+    if s.startswith("@"):
+        what.add("#this row")
+        s = s[1:].strip()
+    for part in re.findall(r"\[((?:[^\[\]']|'.)*)\]", s) if s.startswith("[") else [s] if s else []:
+        if part.strip().startswith("#"):
+            what.add(part.strip().lower())
+        elif part.startswith("@"):
+            what.add("#this row")
+            cols += [part[1:]] if part[1:] else []
+        else:
+            cols.append(part)
+    return what, [re.sub(r"'(.)", r"\1", c) for c in cols]
+
+
+_ANY_HEAD = frozenset(("value", "amount", "figure", "input", "valeur", "montant", "القيمة", "قيمة", "المبلغ"))      # headings that say nothing of what a figure is
+
+
+def _heading(v) -> str:
+    return " ".join(str("" if v is None else v).replace("_x000a_", " ").split()).casefold()
+
+
 class _Parser:
-    def __init__(self, text: str, here: str, names: dict):
-        self.t, self.i, self.here, self.names = _tokens(text), 0, here, names
+    """`names`: a Names, or {NAME: reference}. `at`: (row, column) of the formula, for the row of a table and for names that move with the cell.
+    `notes` holds, after whole(), how the names in the formula read ("is") and what can't be followed from here ("left")."""
+
+    def __init__(self, text: str, here: str, names: dict, at: tuple | None = None, deep: int = 0, scope: str | None = None):
+        self.t, self.i, self.here, self.names, self.at, self.deep = _tokens(text), 0, here, names, at, deep
+        self.scope = here if scope is None else scope              # the sheet whose own names count; a name of the whole workbook knows none
+        self.notes, self.own, self.moves = [], set(), False
 
     def peek(self):
         return self.t[self.i] if self.i < len(self.t) else (None, None)
 
     def eat(self, want=None):
         t = self.peek()
-        if want is not None and t[1] != want:
+        if want is not None and t != ("op", want):
             raise Unsupported(want)
         self.i += 1
         return t
 
+    def left(self, text: str) -> None:
+        self.notes.append(("left", text))
+
     def whole(self):
         a = self.level(0)
+        while self.deep and self.peek() == ("op", ","):          # a name over several areas
+            self.eat()
+            a = _union(a, self.level(0))
         if self.i != len(self.t):
             raise Unsupported("trailing")
         return a
@@ -99,6 +248,29 @@ class _Parser:
         return a
 
     def atom(self):
+        """An operand with what joins references: A1:B2, the space between two of them, the # of a spilled array."""
+        a = self.one()
+        while self.i < len(self.t):
+            kind, val = self.t[self.i]
+            if kind == "op" and val == ":":
+                self.eat()
+                bare = self.peek()[0] == "ref" and "!" not in str(self.peek()[1])
+                b = self.one()
+                if bare and a[0] == b[0] == "r":               # Model!B2 : D2 with spaces: the second corner is on the sheet of the first
+                    b = (*b[:1], a[1], *b[2:])
+                a = ("r", *a[1:2], min(a[2], b[2]), min(a[3], b[3]), max(a[4], b[4]), max(a[5], b[5]), (*a[6][:2], *b[6][2:]), True) if a[0] == b[0] == "r" and a[1] == b[1] else ("f", ":", [a, b])
+            elif kind == "op" and val == "#":
+                self.eat()
+                a = ("f", "ANCHORARRAY", [a])
+            elif kind in _OPERAND and a[0] in "rfe":
+                a = _cross(a, self.one())
+                if a == ("e", "#NULL!"):
+                    self.left("two ranges with a space between them that share no cell")
+            else:
+                break
+        return a
+
+    def one(self):
         kind, val = self.eat()
         if kind == "num":
             return ("n", float(val))
@@ -107,30 +279,253 @@ class _Parser:
         if kind == "bool":
             return ("b", val.upper() == "TRUE")
         if kind == "ref":
-            return ref(val, self.here)
+            return self.place(val)
         if kind == "ident":
-            dest = self.names.get(val.upper())
-            if not dest:
-                raise Unsupported(val)
-            return ref(dest, self.here)
+            sh, bang, name = val.rpartition("!")
+            return self.name(name, _bare_sheet(sh) if bang else None)
+        if kind == "table":
+            return self.table(val)
+        if kind == "err":
+            code = val[val.index("#"):]
+            code = "#REF!" if code.upper().startswith("#REF!") else code.upper()
+            if code == "#REF!":
+                self.left("a reference whose cell was deleted (#REF!)")
+            return ("e", code)
         if kind == "name":
-            args = []
-            self.eat("(")
-            if self.peek()[1] != ")":
-                while True:
-                    args.append(("x",) if self.peek()[1] in (",", ")") else self.level(0))
-                    if self.peek()[1] != ",":
-                        break
-                    self.eat()
-            self.eat(")")
-            return ("f", val.upper().removeprefix("_XLFN."), args)
+            return self.call(val)
         if val == "(":
             a = self.level(0)
+            while self.peek() == ("op", ","):
+                self.eat()
+                a = _union(a, self.level(0))
             self.eat(")")
             return a
+        if val == "{":
+            return self.constants()
+        if val == "@":
+            return self.single(self.atom())
         raise Unsupported(str(val))
 
+    def constants(self):
+        rows = [[]]
+        while True:
+            rows[-1].append(self.unary())
+            sep = self.eat()[1]
+            if sep == ";":
+                rows.append([])
+            elif sep == "}":
+                break
+            elif sep != ",":
+                raise Unsupported(str(sep))
+        if len({len(r) for r in rows}) != 1:
+            raise Unsupported("{}")
+        return ("f", "{}", [v for r in rows for v in r], (len(rows), len(rows[0])))
 
+    def single(self, a):
+        return a if a[0] != "r" or not a[7] else ("f", "SINGLE", [a])
+
+    def call(self, val: str):
+        f = val.upper().removeprefix("_XLFN.").removeprefix("_XLWS.")
+        args, own = [], set(self.own)
+        self.eat("(")
+        if self.peek() != ("op", ")"):
+            while True:
+                if self.peek() in _LEFT_OUT:
+                    args.append(("x",))
+                elif f in ("LET", "LAMBDA") and self.peek()[0] == "ident" and self.t[self.i + 1:self.i + 2] == [("op", ",")] and (f == "LAMBDA" or not len(args) % 2):
+                    word = self.eat()[1]                       # the formula's own name for a step
+                    self.own.add(word.upper())
+                    args.append(("v", word))
+                else:
+                    args.append(self.level(0))
+                if self.peek() != ("op", ","):
+                    break
+                self.eat()
+        self.eat(")")
+        self.own = own
+        if f == "SINGLE" and len(args) == 1:
+            return self.single(args[0])
+        if f == "INDIRECT" and len(args) == 1 and args[0][0] == "s":
+            n = self.written(args[0][1])
+            if n is not None:
+                return n
+        if f in ("INDIRECT", "OFFSET"):
+            self.left(f"{f} picks its cells by figures or words, so they can change with the workbook")
+        if f in _FLAT and any(a[0] == "f" and a[1] == "UNION" for a in args):
+            args = [b for a in args for b in (a[2] if a[0] == "f" and a[1] == "UNION" else [a])]
+        return ("f", f, args)
+
+    def written(self, text: str):
+        """The reference in INDIRECT("Inputs!B2"); it never moves with a copy."""
+        try:
+            n = _Parser(text, self.here, self.names, self.at).whole()
+        except _NO_FORMULA:
+            return None
+        return (*n[:6], (True,) * 4, n[7]) if n[0] == "r" else None
+
+    # ---- what an operand stands for
+    def place(self, val: str):
+        try:
+            n = ref(val, self.here)
+        except ValueError:                                     # ABCD1 and XFE1 are no cells: they can be names
+            sh, bang, name = val.rpartition("!")
+            return self.name(name, _bare_sheet(sh) if bang else None)
+        if "!" in val and isinstance(self.names, Names):
+            sheet = self.names.sheets.get(n[1].casefold())
+            if sheet is not None:
+                n = (n[0], sheet, *n[2:])
+            elif "[" in n[1]:
+                self.left(f"{val.rpartition('!')[2]} on the sheet '{n[1].rpartition(']')[2]}' of another file, {self.names.file(n[1])}")
+            elif ":" in n[1]:
+                return self.through(n)
+            else:
+                self.left(f"{val}: this workbook has no sheet '{n[1]}'")
+        return self.moved(n) if self.deep else n
+
+    def moved(self, n):
+        """An address without $ in the definition of a name counts from A1: it moves with the cell that uses the name."""
+        if all(n[6]):
+            return n
+        self.moves = True
+        if self.at is None:
+            return n
+        (r, c), (ar1, ac1, ar2, ac2) = self.at, n[6]
+        r1, r2 = (v if fix else (v + r - 2) % ROWS + 1 for v, fix in ((n[2], ar1), (n[4], ar2)))
+        c1, c2 = (v if fix else (v + c - 2) % COLUMNS + 1 for v, fix in ((n[3], ac1), (n[5], ac2)))
+        return ("r", n[1], min(r1, r2), min(c1, c2), max(r1, r2), max(c1, c2), n[6], n[7])
+
+    def through(self, n):
+        """Jan:Dec!B5, the same place on every sheet from one to the other."""
+        order = list(self.names.sheets)
+        a, b = (s.casefold() for s in n[1].split(":", 1))
+        if a not in order or b not in order:
+            raise Unsupported(n[1])
+        i, j = sorted((order.index(a), order.index(b)))
+        return _many([("r", self.names.sheets[s], *n[2:]) for s in order[i:j + 1]])
+
+    def name(self, word: str, sheet: str | None = None):
+        names, key = self.names, word.upper()
+        if key in self.own or key.startswith("_XLPM."):
+            return ("v", word)
+        if not isinstance(names, Names):
+            if not names.get(key):
+                raise Unsupported(word)
+            return ref(names[key], self.here)
+        if sheet is not None and "[" in sheet:
+            self.left(f"the name '{word}' of another file, {names.file(sheet)}")
+            return ("v", word)
+        home = names.sheets.get(sheet.casefold(), sheet) if sheet is not None else self.scope
+        text = names.definition(key, home)
+        if text is None:
+            if key in names.tables:
+                return self.table(word)
+            on = next((s for s, k in names.local if k == key), None)
+            self.left(f"'{word}' is no name of this workbook" if on is None else f"the name '{word}' is known on the sheet '{on}' alone")
+            return ("e", "#NAME?")
+        scope = home if (home, key) in names.local else ""
+        got = names.trees.get((text, self.here, scope))
+        if got is None:
+            if self.deep > 20:
+                raise Unsupported(word)
+            p = _Parser(text, self.here, names, self.at, self.deep + 1, scope)
+            got = p.whole(), p.notes
+            if p.moves:
+                self.moves = True
+            else:
+                names.trees[text, self.here, scope] = got
+        tree, notes = got
+        if tree == ("e", "#REF!"):
+            self.left(f"the name '{word}' points nowhere (#REF!)")
+            return tree
+        self.notes += [("is", f"{word} is {text}"), *notes]
+        if tree[0] == "u" and tree[2][0] == "n":
+            tree = ("n", tree[2][1] / 100)
+        return ("k", word, tree[1]) if tree[0] in "nsb" else tree
+
+    def table(self, val: str):
+        """tab[Amount], tab[[#This Row],[Qty]], tab[[Qty]:[Price]], [@Qty] inside the table: by the place of the table and its headings."""
+        names = self.names
+        if not isinstance(names, Names):
+            raise Unsupported(val)
+        name, _, inside = val.partition("[")
+        if "!" in name:
+            self.left(f"{val}: a table of another file")
+            return ("v", val)
+        what, cols = _table_parts(inside[:-1])
+        if name:
+            ws, t = names.tables.get(name.upper(), (None, None))
+        else:
+            ws, t = next(((w, t) for w, t in names.tables.values() if self.at and w.title == self.here and _inside(self.at, ref(t.ref, ""))), (None, None))
+        if t is None:
+            self.left(f"{val}: this workbook has no table '{name}'" if name else f"{val}: the formula stands in no table")
+            return ("e", "#REF!")
+        _, _, top, c1, bottom, c2 = ref(t.ref, "")[:6]
+        head, foot = 1 if t.headerRowCount is None else t.headerRowCount, t.totalsRowCount or 0
+        if cols:
+            known = [_heading(ws._cells[top, c].value) if head and (top, c) in ws._cells else "" for c in range(c1, c2 + 1)]
+            for k, c in enumerate(getattr(t, "tableColumns", ())[:len(known)]):
+                known[k] = known[k] or _heading(c.name)
+            gone = [c for c in cols if _heading(c) not in known]
+            if gone:
+                self.left(f"{val}: the table '{t.displayName}' has no column '{gone[0]}'")
+                return ("e", "#REF!")
+            at = [c1 + known.index(_heading(c)) for c in cols]
+            c1, c2 = min(at), max(at)
+        first, last = top + head, bottom - foot
+        if "#this row" in what:
+            if self.at is None or not first <= self.at[0] <= last:
+                self.left(f"{val}: the formula stands in no row of the table '{t.displayName}'")
+                return ("e", "#VALUE!")
+            self.moves = True
+            return ("r", ws.title, self.at[0], c1, self.at[0], c2, (False, True, False, True), c1 != c2)
+        if what - {"#data"}:
+            spans = {"#all": (top, bottom), "#headers": (top, top + head - 1), "#totals": (bottom - foot + 1, bottom), "#data": (first, last)}
+            if not what <= set(spans):
+                raise Unsupported(val)
+            first, last = min(spans[w][0] for w in what), max(spans[w][1] for w in what)
+        if first > last:
+            self.left(f"{val}: the table '{t.displayName}' has no such row")
+            return ("e", "#REF!")
+        self.notes.append(("is", f"{val} is {quoted(ws.title)}!{letters(c1)}{first}:{letters(c2)}{last}"))
+        return ("r", ws.title, first, c1, last, c2, (True,) * 4, (first, c1) != (last, c2) or not cols or what <= {"#data"})
+
+
+def _many(ns: list):
+    return ns[0] if len(ns) == 1 else ("f", "UNION", ns)
+
+
+def _union(a, b):
+    return ("f", "UNION", [m for n in (a, b) for m in (n[2] if n[0] == "f" and n[1] == "UNION" else [n])])
+
+
+def _cross(a, b):
+    """What two references share."""
+    if a[0] != "r" or b[0] != "r" or a[1] != b[1]:
+        return ("f", "SHARED", [a, b])
+    r1, c1, r2, c2 = max(a[2], b[2]), max(a[3], b[3]), min(a[4], b[4]), min(a[5], b[5])
+    if r1 > r2 or c1 > c2:
+        return ("e", "#NULL!")
+    return ("r", a[1], r1, c1, r2, c2, tuple(x and y for x, y in zip(a[6], b[6])), (r1, c1) != (r2, c2))
+
+
+def _inside(at: tuple, n: tuple) -> bool:
+    return n[2] <= at[0] <= n[4] and n[3] <= at[1] <= n[5]
+
+
+def _fixed(n):
+    """A tree whose addresses don't move: every cell of an array formula reads the same cells."""
+    if n[0] == "r":
+        return (*n[:6], (True,) * 4, n[7])
+    if n[0] == "o":
+        return ("o", n[1], _fixed(n[2]), _fixed(n[3]))
+    if n[0] == "u":
+        return ("u", n[1], _fixed(n[2]))
+    return ("f", n[1], [_fixed(a) for a in n[2]], *n[3:]) if n[0] == "f" else n
+
+
+_NO_FORMULA = (Unsupported, RecursionError, ValueError, IndexError)
+_LEFT_OUT = (("op", ","), ("op", ")"))
+_FLAT = frozenset("SUM AVERAGE AVERAGEA MIN MINA MAX MAXA COUNT COUNTA PRODUCT MEDIAN SUMSQ GEOMEAN HARMEAN AND OR XOR STDEV STDEV.S STDEV.P STDEVP VAR VAR.S VAR.P VARP NPV SUBTOTAL AGGREGATE CONCAT".split())
 _LEVELS = (("=", "<>", "<", ">", "<=", ">="), ("&",), ("+", "-"), ("*", "/"), ("^",))
 
 
@@ -165,12 +560,13 @@ def terms(node, sign: int = 1) -> list:
 
 # ------------------------------------------------------------------------------------------------ cells, lines and tables
 class Cell:
-    __slots__ = ("sheet", "r", "c", "raw", "f", "tree", "v", "fmt", "refs")
+    __slots__ = ("sheet", "r", "c", "raw", "f", "tree", "v", "fmt", "refs", "_name", "_named", "_unit", "_money")      # the last four: what Book worked out about it
 
     def __init__(self, sheet, r, c, raw, v, fmt):
         self.sheet, self.r, self.c, self.raw, self.v, self.fmt = sheet, r, c, raw, v, fmt
         self.f = raw if isinstance(raw, str) and raw.startswith("=") and len(raw) > 1 else None
         self.tree, self.refs = None, ()
+        self._name = self._named = self._unit = self._money = None
 
     @property
     def key(self):
@@ -197,6 +593,28 @@ class Cell:
         """The one cell a formula only points at (=Inputs!C5), else None."""
         t = self.tree
         return t if t is not None and t[0] == "r" and not t[7] else None
+
+
+@dataclass
+class Area:
+    """An array formula or a data table and the cells it fills."""
+    r1: int
+    c1: int
+    r2: int
+    c2: int
+    f: str
+    many: bool                             # more than one cell
+    tree: tuple | None = None              # of a data table: it has no formula to read
+
+
+def _data_table(sheet: str, r1: int, c1: int, r2: int, c2: int, f) -> tuple:
+    """What a data table reads: the cells it puts its headings into, the headings, and the formulas it works out again."""
+    fix = (True,) * 4
+    n = [("r", sheet, *ref(str(a), "")[2:6], fix, False) for a in (f.r1, f.r2) if a]
+    n += [("r", sheet, r1 - 1, c1, r1 - 1, c2, fix, True)] if r1 > 1 else []
+    n += [("r", sheet, r1, c1 - 1, r2, c1 - 1, fix, True)] if c1 > 1 else []
+    n += [("r", sheet, r1 - 1, c1 - 1, r1 - 1, c1 - 1, fix, False)] if str(f.dt2D).lower() in ("1", "true") and r1 > 1 and c1 > 1 else []
+    return "f", "TABLE", n
 
 
 @dataclass
@@ -232,13 +650,127 @@ class Table:
         return sorted(self.heads)
 
 
+class _Blocks:
+    """The ranges that formulas read on one sheet, so that those around a cell are found without looking at them all. Each range is laid out in
+    blocks of 1, 2, 4, 8 ... rows by 1, 2, 4, 8 ... columns; a cell stands in one block of each size."""
+
+    def __init__(self, ranges: dict):
+        self.readers = list(ranges.values())                       # by the number of the range, in the order they were first read
+        self.held: dict = defaultdict(list)                        # block -> the numbers of the ranges that hold all of it
+        for k, (r1, c1, r2, c2) in enumerate(ranges):
+            wide = _halves(c1, c2)
+            for i, r in _halves(r1, r2):
+                for j, c in wide:
+                    self.held[i, j, r, c].append(k)
+        self.sizes = sorted({at[:2] for at in self.held})
+
+    def around(self, r: int, c: int) -> list:
+        """The blocks a cell stands in, of those that some range holds."""
+        return [at for i, j in self.sizes if (at := (i, j, r >> i, c >> j)) in self.held]
+
+
+def _halves(a: int, b: int) -> list:
+    """The lines a to b as few blocks of a power of two: [(the power, the number of the block)]."""
+    out, k, b = [], 0, b + 1
+    while a < b:
+        if a & 1:
+            out.append((k, a))
+            a += 1
+        if b & 1:
+            b -= 1
+            out.append((k, b))
+        a, b, k = a >> 1, b >> 1, k + 1
+    return out
+
+
+_ONCE: ContextVar = ContextVar("graph_once", default=None)
+
+
+@contextmanager
+def once():
+    """While one file is checked, several readers each open it and make a Book of it: the check of the workbook rules, the logic, the questions on
+    sources. In here a formula is taken apart once for all of them, and assumed() is worked out once (31 Dec 2026: 142,000 formulas were read five
+    times over in one check). Nothing is kept afterwards."""
+    if _ONCE.get() is not None:
+        yield
+        return
+    here = _ONCE.set({})
+    try:
+        yield
+    finally:
+        _ONCE.reset(here)
+
+
+def kept(key, make):
+    """make(), worked out once for a key while once() lasts."""
+    known = _ONCE.get()
+    if known is None:
+        return make()
+    if key not in known:
+        known[key] = make()
+    return known[key]
+
+
+_A_CELL = re.compile(rb"<(?:\w+:)?c[ >/]")
+
+
+_EMPTY_CELL = re.compile(rb"<(?:\w+:)?c(?: [^<>]*)?(?:/>|>\s*</(?:\w+:)?c>)")
+
+
+def _count(z, part) -> tuple[int, int]:
+    """(the cells of a sheet, those of them that are empty and only have a format). In pieces: the whole of a large sheet at once holds up every other thread, and a signal to end the process with them."""
+    n, empty, end = 0, 0, b""
+    with z.open(part) as src:
+        while piece := src.read(1 << 20):
+            text = end + piece
+            last = max(text.rfind(b"<c ", -100_000), text.rfind(b":c ", -100_000))
+            cut = text.rfind(b"<", 0, last + 1) if last >= 0 else text.rfind(b"<")      # a cell that goes on in the next piece is counted there
+            end = text[cut:] if cut >= 0 else b""
+            n += len(_A_CELL.findall(text, 0, max(cut, 0)))
+            empty += len(_EMPTY_CELL.findall(text, 0, max(cut, 0)))
+    return n + len(_A_CELL.findall(end)), empty + len(_EMPTY_CELL.findall(end))
+
+
+def cells_in(path) -> int:
+    """All cells a workbook holds, also the empty ones that only have a format (formatted_in). 0 for one that is far from MAX_CELLS."""
+    return _cells_of(path)[0]
+
+
+def formatted_in(path) -> tuple[int, int] | None:
+    """(all cells, the empty ones that only have a format) of a workbook that is over MAX_CELLS only because of the empty ones."""
+    n, empty = _cells_of(path)
+    return (n, empty) if n > MAX_CELLS >= n - empty else None
+
+
+def _cells_of(path) -> tuple[int, int]:
+    """Counted in the file itself: opening one of millions takes a minute and gigabytes."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            parts = [i for i in z.infolist() if i.filename.startswith("xl/worksheets/") and i.filename.endswith(".xml")]
+            if sum(i.file_size for i in parts) < 12 * MAX_CELLS:       # <c r="A1"/> is the shortest there is
+                return 0, 0
+            return kept(("cells", str(path), sum(i.CRC for i in parts)), lambda: tuple(map(sum, zip(*(_count(z, i) for i in parts)))))
+    except (OSError, zipfile.BadZipFile):
+        return 0, 0                                                 # said by whoever opens it
+
+
+def too_many_cells(path) -> bool:
+    return cells_in(path) > MAX_CELLS
+
+
 class Book:
-    def __init__(self, wb_f, wb_v=None):
-        self.wb, self.names = wb_f, _names(wb_f)
+    file: str | None = None                # the workbook as saved, for what openpyxl doesn't tell (stored values, hidden rows)
+
+    def __init__(self, wb_f, wb_v=None, limit: int | None = None):
+        """`limit`: the cells it takes at most, MAX_CELLS when it is left out."""
+        self.wb, self.names = wb_f, Names(wb_f)
         self.cells: dict = {}
         self.by_sheet: dict = {}
         self.unread = 0                    # formulas the parser does not cover
-        self.too_big = sum(len(getattr(ws, "_cells", ())) for ws in wb_f.worksheets) > MAX_CELLS
+        self.too_big = sum(len(getattr(ws, "_cells", ())) for ws in wb_f.worksheets) > (limit or MAX_CELLS)
+        self.areas: dict = {}              # cell -> the array formula or data table it is a part of
+        self._wide: dict = {}
         self.sheets = [ws.title for ws in wb_f.worksheets if hasattr(ws, "_cells")]
         if self.too_big:
             self.tables, self.formulas = [], []
@@ -251,13 +783,20 @@ class Book:
                 wv = wb_v[ws.title] if ws.title in wb_v.sheetnames else wb_v.worksheets[k] if k < len(wb_v.worksheets) else None
             vals = getattr(wv, "_cells", {}) if wv is not None else {}
             rows: dict = defaultdict(dict)
+            areas = []
             for (r, c), x in ws._cells.items():
                 raw = getattr(x.value, "text", x.value)
+                if isinstance(x.value, (ArrayFormula, DataTableFormula)):
+                    areas.append((r, c, x.value))
+                    if not isinstance(raw, str):
+                        continue
                 if raw is None or raw == "":
                     continue
                 f = isinstance(raw, str) and raw.startswith("=")
                 v = raw if not f else (vals[r, c].value if (r, c) in vals else None)
                 rows[r][c] = self.cells[ws.title, r, c] = Cell(ws.title, r, c, raw, v, x.number_format)
+            for r, c, f in areas:
+                self._area(ws, rows, vals, r, c, f)
             for m in ws.merged_cells.ranges:                   # a heading over several columns names each of them
                 top = rows.get(m.min_row, {}).get(m.min_col)
                 if top is not None and m.min_row == m.max_row and m.max_col - m.min_col < 60 and isinstance(top.v, str):
@@ -265,18 +804,26 @@ class Book:
                         rows[m.min_row].setdefault(c, top)
             self.by_sheet[ws.title] = dict(sorted(rows.items()))
         self.formulas = []
+        read = kept(self.names.said(), dict)                    # cell -> (its formula, the tree, what it names)
         for x in self.cells.values():
             if x.f:
                 self.formulas.append(x)
+                got = read.get(x.key) if x.key not in self.areas else None
                 try:
-                    x.tree = _Parser(x.f[1:], x.sheet, self.names).whole()
-                    x.refs = tuple(self._clip(n) for n in walk(x.tree) if n[0] == "r")
-                except (Unsupported, RecursionError, ValueError, IndexError):
+                    if got is None or got[0] != x.f:
+                        tree = self.read(x)[0]
+                        got = x.f, tree, tuple(n for n in walk(tree) if n[0] == "r")
+                        if x.key not in self.areas:
+                            read[x.key] = got
+                    x.tree, x.refs = got[1], tuple(map(self._clip, got[2]))
+                except _NO_FORMULA:
                     x.tree = None
                     self.unread += 1
-                    x.refs = self._loose(x)
-        self._labels: dict = {}
+                    x.refs = self._loose(x)[0]
+        self._keys: dict = {}
+        self._labels, self._lines, self._titles, self._keys = {}, {}, {}, {}
         self._notes = {s: self._note(s) for s in self.sheets}
+        self._down, self._held, self._rows_of, self._room = {}, {}, {}, 3_000_000      # ranges looked at before; no more than so many cells of them are kept
         self._read_by()
         self._find_heads()
         self.tables = self._tables()
@@ -287,23 +834,81 @@ class Book:
                     self.place[x.key].append((t, ln, i))
 
     # ---- what reads what
+    def read(self, x) -> tuple:
+        """(the tree of a formula, the notes of its reader); _NO_FORMULA when it can't be read."""
+        area = self.areas.get(x.key)
+        if area is not None and area.tree is not None:
+            return area.tree, []
+        p = _Parser(x.f[1:], x.sheet, self.names, (area.r1, area.c1) if area is not None else (x.r, x.c))
+        tree = p.whole()
+        return _fixed(tree) if area is not None and area.many else tree, p.notes
+
+    def notes(self, x) -> list:
+        """[("is", how a name or a table in a formula reads) or ("left", what can't be followed from here)]."""
+        if x.f is None:
+            return []
+        try:
+            notes = self.read(x)[1]
+        except _NO_FORMULA:
+            notes = self._loose(x)[1]
+        return list(dict.fromkeys(notes))
+
+    def _area(self, ws, rows, vals, r, c, f) -> None:
+        """An array formula or a data table over several cells: the file keeps the formula in the first and plain figures in the rest, and none of
+        them is typed."""
+        try:
+            _, _, r1, c1, r2, c2 = ref(str(f.ref or f"{letters(c)}{r}"), "")[:6]
+        except ValueError:
+            return
+        if (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE:
+            r2, c2 = r, c
+        if isinstance(f, DataTableFormula):
+            area = Area(r1, c1, r2, c2, "=TABLE(" + ",".join(str(a) for a in (f.r1, f.r2) if a) + ")", True, _data_table(ws.title, r1, c1, r2, c2, f))
+        else:
+            area = Area(r1, c1, r2, c2, str(f.text), (r1, c1) != (r2, c2))
+            if not area.f.startswith("="):
+                return
+        for q in range(r1, r2 + 1):
+            for k in range(c1, c2 + 1):
+                x = ws._cells.get((q, k))
+                if x is not None and (q, k) != (r, c) and isinstance(getattr(x.value, "text", x.value), str) and x.data_type == "f":
+                    continue                                   # a formula of its own stands there
+                v = vals[q, k].value if (q, k) in vals else None
+                if v is None and x is not None and x.data_type != "f":
+                    v = x.value
+                rows[q][k] = y = self.cells[ws.title, q, k] = Cell(ws.title, q, k, area.f, v, x.number_format if x is not None else "General")
+                self.areas[y.key] = area
+            if q in rows:
+                rows[q] = dict(sorted(rows[q].items()))
+
     def _clip(self, n):
+        """Whole columns and rows, no further than the sheet is filled."""
         rows = self.by_sheet.get(n[1])
-        if rows is None or n[4] < 1_048_576:
+        if rows is None or n[4] < ROWS and n[5] < COLUMNS:
             return n
-        return n[:4] + (max(rows, default=1),) + n[5:]
+        if n[1] not in self._wide:
+            self._wide[n[1]] = max(rows, default=1), max((c for row in rows.values() for c in row), default=1)
+        down, across = self._wide[n[1]]
+        return n[:4] + (max(n[2], down) if n[4] == ROWS else n[4], max(n[3], across) if n[5] == COLUMNS else n[5]) + n[6:]
 
     def _loose(self, x) -> tuple:
-        """The references of a formula the parser does not cover (a table reference, a LET)."""
-        from engines.sheets.qa import formula_refs
-        out = []
+        """(the references, the notes) of a formula the parser does not cover: each operand by itself, and what can't be read is said."""
+        from openpyxl.formula.tokenizer import Token, Tokenizer, TokenizerError
+        out, notes = [], [("left", "its formula can't be read here as a whole")]
         try:
-            for sh, rng in formula_refs(x.f):
-                rng = self.names.get(rng.upper(), rng)
-                out.append(self._clip(ref(rng if "!" in rng else f"'{sh or x.sheet}'!{rng}", x.sheet)))
-        except Exception:  # noqa: BLE001 - a formula nobody can read: nothing is said of it
-            return tuple(out)
-        return tuple(out)
+            items = Tokenizer(x.f).items
+        except (TokenizerError, IndexError):
+            return (), notes
+        for t in items:
+            if t.type == Token.OPERAND and t.subtype == Token.RANGE:
+                p = None
+                try:
+                    p = _Parser(t.value, x.sheet, self.names, (x.r, x.c))
+                    out += [self._clip(n) for n in walk(p.whole()) if n[0] == "r"]
+                    notes += p.notes
+                except _NO_FORMULA:
+                    notes.append(("left", f"{t.value} can't be read here"))
+        return tuple(out), notes
 
     def _read_by(self) -> None:
         self.one: dict = defaultdict(list)                     # cell -> the formulas that name it by itself
@@ -315,13 +920,89 @@ class Book:
                 else:
                     self.many[n[1]][n[2:6]].append(x)
 
+    @cached_property
+    def _blocks(self) -> dict:
+        """{sheet: _Blocks} of the ranges that formulas read."""
+        return {sh: _Blocks(ranges) for sh, ranges in self.many.items()}
+
     def readers(self, key) -> list:
-        sh, r, c = key
         out = list(self.one.get(key, ()))
-        for (r1, c1, r2, c2), xs in self.many.get(sh, {}).items():
-            if r1 <= r <= r2 and c1 <= c <= c2:
-                out += xs
+        blocks = self._blocks.get(key[0])
+        if blocks is not None:
+            for k in sorted(k for at in blocks.around(key[1], key[2]) for k in blocks.held[at]):
+                out += blocks.readers[k]
         return out
+
+    def is_read(self, key) -> bool:
+        blocks = self._blocks.get(key[0])
+        return key in self.one or blocks is not None and bool(blocks.around(key[1], key[2]))
+
+    @cached_property
+    def _nth(self) -> dict:
+        return {x.key: k for k, x in enumerate(self.formulas)}
+
+    def users(self, key) -> list:
+        """The formulas that read a cell, each once and in the order of the workbook."""
+        got = {y.key: y for y in self.readers(key)}
+        return sorted(got.values(), key=lambda y: self._nth[y.key]) if len(got) > 1 else list(got.values())
+
+    def after(self, keys) -> list:
+        """The formulas that depend on these cells, however far, in no order. Every range is passed once, whoever leads to it."""
+        seen, todo, out, passed = set(keys), list(keys), [], set()
+        while todo:
+            key = todo.pop()
+            found, blocks = [self.one.get(key, ())], self._blocks.get(key[0])
+            for at in blocks.around(key[1], key[2]) if blocks is not None else ():
+                if (key[0], at) not in passed:
+                    passed.add((key[0], at))
+                    for k in blocks.held[at]:
+                        if (key[0], k) not in passed:
+                            passed.add((key[0], k))
+                            found.append(blocks.readers[k])
+            for y in (y for ys in found for y in ys):
+                if y.key not in seen:
+                    seen.add(y.key)
+                    out.append(y)
+                    todo.append(y.key)
+        return out
+
+    def unsettled(self) -> dict:
+        """{key: formula} of the formulas that can't be worked out one after the other: those in a circle and those behind one."""
+        left = {x.key: x for x in self.formulas}
+        need, by_block, by_range = dict.fromkeys(left, 0), defaultdict(int), defaultdict(int)
+        around = {}
+        for key in left:
+            for y in {y.key for y in self.one.get(key, ())}:
+                need[y] += 1
+            blocks = self._blocks.get(key[0])
+            around[key] = [(key[0], at) for at in blocks.around(key[1], key[2])] if blocks is not None else ()
+            for at in around[key]:
+                by_block[at] += 1
+        for sh, at in by_block:                                    # a range waits for its blocks, and a formula for its ranges
+            for k in self._blocks[sh].held[at]:
+                by_range[sh, k] += 1
+        for sh, k in by_range:
+            for y in {y.key for y in self._blocks[sh].readers[k]}:
+                need[y] += 1
+        ready = [key for key, n in need.items() if not n]
+
+        def done(keys) -> None:
+            for y in keys:
+                need[y] -= 1
+                if not need[y]:
+                    ready.append(y)
+
+        while ready:
+            key = ready.pop()
+            del left[key]
+            done({y.key for y in self.one.get(key, ())})
+            for sh, at in around[key]:
+                by_block[sh, at] -= 1
+                for k in self._blocks[sh].held[at] if not by_block[sh, at] else ():
+                    by_range[sh, k] -= 1
+                    if not by_range[sh, k]:
+                        done({y.key for y in self._blocks[sh].readers[k]})
+        return left
 
     def inside(self, n) -> list:
         """The cells that hold something in a reference."""
@@ -329,9 +1010,46 @@ class Book:
         if r1 == r2 and c1 == c2:
             x = self.cells.get((sh, r1, c1))
             return [x] if x else []
+        if c1 == c2:                                               # a column of a list, or a total that runs down it: a slice
+            at, column = self._column(sh, c1)
+            return column[bisect_left(at, r1):bisect_right(at, r2)]
+        got = self._held.get(n[1:6])
+        if got is None:
+            got = self._look_inside(sh, r1, c1, r2, c2)
+            if self._room > 0:                                     # many formulas look something up in the same table
+                self._held[n[1:6]] = got
+                self._room -= len(got) + 20
+        return list(got)
+
+    def _look_inside(self, sh, r1, c1, r2, c2) -> list:
         rows = self.by_sheet.get(sh, {})
-        rs = range(r1, r2 + 1) if r2 - r1 < 4 * len(rows) + 50 else [r for r in rows if r1 <= r <= r2]
-        return [x for r in rs if r in rows for c, x in sorted(rows[r].items()) if c1 <= c <= c2 and x.r == r and x.c == c]
+        at = self._rows_of.get(sh)
+        if at is None:
+            at = self._rows_of[sh] = sorted(rows)
+        out = []
+        for r in at[bisect_left(at, r1):bisect_right(at, r2)]:
+            row = rows[r]
+            if c2 - c1 < 2 * len(row):
+                out += [x for c in range(c1, c2 + 1) if (x := row.get(c)) is not None and x.r == r and x.c == c]
+            else:
+                out += [x for c, x in sorted(row.items()) if c1 <= c <= c2 and x.r == r and x.c == c]
+        return out
+
+    def _column(self, sh, c) -> tuple:
+        """(the rows, the cells) of a column from the top, without the headings that are only merged over it."""
+        columns = self._down.get(sh)
+        if columns is None:
+            columns = self._down[sh] = defaultdict(lambda: ([], []))
+            for r, row in self.by_sheet.get(sh, {}).items():
+                for k, x in row.items():
+                    if x.r == r and x.c == k:
+                        columns[k][0].append(r)
+                        columns[k][1].append(x)
+        return columns.get(c, ((), []))
+
+    def down(self, sh, c) -> list:
+        """The cells of a column, from the top."""
+        return list(self._column(sh, c)[1])
 
     def reads(self, x: Cell) -> list:
         return [y for n in x.refs for y in self.inside(n)]
@@ -347,7 +1065,7 @@ class Book:
 
     # ---- what a cell is called
     def _text(self, x) -> str:
-        return x.v.strip() if x is not None and isinstance(x.v, str) and (x.f is None or len(x.v) < 60) else ""
+        return x.v.strip() if x is not None and isinstance(x.v, str) and (x.f is None or len(x.v) < 60) and not is_error(x.v) else ""       # "#VALUE!" names nothing
 
     def _find_heads(self) -> None:
         """The heading rows of each sheet: {row: {column: Head}}, and the heading columns of tables that lie on their side."""
@@ -369,7 +1087,7 @@ class Book:
 
     def _head_row(self, sh, rows, order, k, got) -> dict | None:
         cells = {c: x for c, x in rows[order[k]].items() if x.v is not None and x.v != ""}
-        if len(cells) < 2:
+        if len(cells) < 2 or any(is_error(x.v) for x in cells.values()):
             return None
         ps = {c: W.period(x.v) for c, x in cells.items()}
         runs = [(c, p) for c, p in sorted(ps.items()) if p]
@@ -381,12 +1099,18 @@ class Book:
             first = cells[min(cells)]
             named = first.c < runs[0][0] and W.kind(self._text(first)) and not self._text(first).lower().startswith(("year", "fy", "ann", "exercice", "سن"))
             if (min(steps) > 0 and (not years or (max(steps) <= 10 and (len(runs) >= 3 or not named)))) or (not years and len(steps) == 1):
-                return _in_years({c: self._head(c, x) for c, x in cells.items()})
+                return _in_years(_between({c: self._head(c, x) for c, x in cells.items()}))
+        days = [p[1] for _, p in runs if p[0] == "D"]                              # 28 Jan 2026 | ... | 28 Dec 2026 | 2026: months with their year behind them
+        if len(days) >= 3 and not nums and len(cells) - len(runs) <= 1 and all(a < b for a, b in zip(days, days[1:])) and \
+                {p[1] for _, p in runs if p[0] == "Y"} == {_dt.date.fromordinal(d).year for d in days} and {p[0] for _, p in runs} == {"D", "Y"}:
+            return {c: self._head(c, x) for c, x in cells.items()}
         if not got and not runs and len(nums) >= 3 and self._counted(cells, nums):   # Period | 0 | 1 | 2 | 3
             out = {c: self._head(c, x) for c, x in cells.items()}
             for c in nums:
                 out[c].period = ("N", int(cells[c].v))
             return out
+        if len(runs) == 1 and k and order[k - 1] in got and order[k] - order[k - 1] == 1 and isinstance(cells[runs[0][0]].v, (_dt.date, _dt.datetime)) and runs[0][0] > min(cells):
+            return None                                            # "Opening date | 1 April 2025" right under the headings of a list of inputs
         texts = [c for c, x in cells.items() if isinstance(x.v, str) and (x.f is None or not ps[c])]
         if len(texts) < 2 or nums or len(texts) + len(runs) < len(cells):
             return None
@@ -416,22 +1140,36 @@ class Book:
                 x = rows[r].get(c) if r is not None else None
                 p = W.period(x.v) if x is not None and x.c == c and x.r == r else None
                 if run and (p is None or p[0] != run[-1][1][0] or p[1] <= run[-1][1][1] or r - run[-1][0] > 2 or r in heads):
-                    if len(run) >= 3 and all(any(y.num for cc, y in rows[q].items() if cc > c) for q, _ in run[:3]):
+                    if len(run) >= 3 and all(any(y.num for cc, y in rows[q].items() if cc > c) for q, _ in run[:3]) and not self._names_before(rows, [q for q, _ in run], c):
                         out[run[0][0], c] = _in_years({q: self._head(q, rows[q][c]) for q, _ in run})
                     run = []
                 if p is not None and r not in heads:
                     run.append((r, p))
         return out
 
+    def _names_before(self, rows, at, c) -> bool:
+        """Whether every row of a list has a name of its own before a column: the year end of each company is no run of months."""
+        for k in range(c - 1, 0, -1):
+            names = [self._text(y) if (y := rows[r].get(k)) is not None else "" for r in at]
+            if all(t and not W.period(t) and not W.unit(t) for t in names) and len(set(names)) == len(names):
+                return True
+        return False
+
     def header(self, sh: str, r: int, c: int) -> Head | None:
         """The heading above a cell."""
-        best = None
-        for hr, hs in self.head_rows.get(sh, {}).items():
-            if hr >= r:
-                break
-            if c in hs:
-                best = hs[c]
-        return best
+        at = self._heads_over.get((sh, c), ())
+        k = bisect_left(at, r)
+        return self.head_rows[sh][at[k - 1]][c] if k else None
+
+    @cached_property
+    def _heads_over(self) -> dict:
+        """{(sheet, column): its heading rows, from the top}"""
+        out = defaultdict(list)
+        for sh, heads in self.head_rows.items():
+            for r, hs in heads.items():
+                for c in hs:
+                    out[sh, c].append(r)
+        return dict(out)
 
     def label(self, x: Cell) -> str:
         """The name of a cell's row: the nearest words to its left that are not a unit."""
@@ -439,40 +1177,67 @@ class Book:
 
     def name(self, x: Cell) -> str:
         """The name of the line a cell stands in, whichever way its table lies."""
-        return next((ln.label for t, ln, _ in self.place.get(x.key, ()) if t.down), None) or self.label(x)
+        if x._name is None:
+            x._name = next((ln.label for t, ln, _ in self.place.get(x.key, ()) if t.down), None) or self.label(x)
+        return x._name
 
     def row_name(self, sh, r, c) -> tuple:
         """(name, unit cell, other words) of the row left of a column."""
-        key = (sh, r, c)
+        words, first = self._line(sh, r)
+        k = bisect_left(words, (c,))
+        after = k + (k < len(words) and words[k][0] == c)
+        key = (sh, r, k, after, first < c)                         # the cells between the same words have one name
         if key in self._labels:
             return self._labels[key]
-        row = self.by_sheet.get(sh, {}).get(r, {})
-        left = [(cc, y) for cc, y in row.items() if cc < c and y.c == cc]
         name = unit_ = ""
         rest = []
-        for _, y in sorted(left, key=lambda t: t[0], reverse=True):
-            t = self._text(y)
-            if not t:
-                continue
+        for _, t in reversed(words[:k]):
             if W.unit(t):
                 unit_ = unit_ or t
             elif not name:
                 name = t
             else:
                 rest.append(t)
-        for _, y in sorted((t for t in row.items() if t[0] > c and t[1].c == t[0])):
-            t = self._text(y)
-            if t and not unit_ and W.unit(t):
+        if rest and first < c and (own := self._row_key(sh, r, [c for c, t in words[:k] if not W.unit(t)])):
+            rest = [name] + [t for t in rest if t != own]
+            name = own
+        for _, t in words[after:]:
+            if not unit_ and W.unit(t):
                 unit_ = t
-            elif t and not left:                               # a sheet written from right to left
+            elif not first < c:                                    # a sheet written from right to left
                 name = t if not name else name
         self._labels[key] = (name, unit_, " ".join(rest))
         return self._labels[key]
 
+    def _row_key(self, sh, r, cols) -> str:
+        """The name of a row in a list of several columns of words under headings (Name | Ticker | Sector): the first column in which no two rows are alike."""
+        heads = next((q for q in sorted(self.head_rows.get(sh, {}), reverse=True) if q < r), None)
+        if heads is None or not all(self._text(h.cell) if (h := self.head_rows[sh][heads].get(c)) is not None else "" for c in cols):
+            return ""
+        for c in cols:
+            if (sh, heads, c) not in self._keys:
+                rows, seen, q = self.by_sheet[sh], [], heads + 1
+                while (y := rows.get(q, {}).get(c)) is not None and (t := self._text(y)):
+                    seen.append(t)
+                    q += 1
+                self._keys[sh, heads, c] = (q, len(seen) >= 3 and len(set(seen)) == len(seen))
+            end, own = self._keys[sh, heads, c]
+            if own and r < end:
+                return self._text(self.by_sheet[sh][r][c])
+        return ""
+
+    def _line(self, sh, r) -> tuple:
+        """([(column, words)] of a row from left to right, its first column that holds anything)."""
+        got = self._lines.get((sh, r))
+        if got is None:
+            row = [(c, y) for c, y in self.by_sheet.get(sh, {}).get(r, {}).items() if y.c == c and not (y.f and is_check(y))]      # the "Yes" a formula answers names nothing
+            got = self._lines[sh, r] = sorted((c, t) for c, y in row if (t := self._text(y))), min((c for c, _ in row), default=10 ** 9)
+        return got
+
     def beside(self, x: Cell) -> str:
         """The words to the right of a figure: its type, source or note."""
-        row = self.by_sheet.get(x.sheet, {}).get(x.r, {})
-        return " | ".join(self._text(y) for c, y in sorted(row.items()) if c > x.c and y.c == c and self._text(y))
+        words = self._line(x.sheet, x.r)[0]
+        return " | ".join(t for _, t in words[bisect_right(words, x.c, key=lambda w: w[0]):])
 
     def _note(self, sh) -> str:
         """The words at the top of a sheet, where its unit is given."""
@@ -486,13 +1251,20 @@ class Book:
 
     def section(self, sh, r, c) -> str:
         """The heading over a block of rows: the nearest row above that holds words alone."""
-        rows = self.by_sheet.get(sh, {})
-        for q in range(r - 1, max(0, r - 40), -1):
-            row = rows.get(q)
-            if row and not any(x.num for x in row.values()) and q not in self.head_rows.get(sh, {}):
-                t = [self._text(x) for cc, x in row.items() if cc <= c and self._text(x)]
-                if len(row) <= 2 and t:
-                    return t[0]
+        got = self._titles.get(sh)
+        if got is None:                                            # {row: [(column, words)]} of the rows that can be such a heading
+            heads = self.head_rows.get(sh, {})
+            said = {q: [(c_, self._text(x)) for c_, x in row.items() if self._text(x)] for q, row in self.by_sheet.get(sh, {}).items()
+                    if 0 < len(row) <= 2 and q not in heads and not any(x.num for x in row.values())}
+            got = {q: ts for q, ts in said.items() if ts}
+            got = self._titles[sh] = got, sorted(got)
+        titles, at = got
+        for k in range(bisect_left(at, r) - 1, -1, -1):
+            if at[k] <= max(0, r - 40):
+                break
+            for c_, t in titles[at[k]]:
+                if c_ <= c:
+                    return t
         return ""
 
     # ---- tables
@@ -500,8 +1272,11 @@ class Book:
         out = []
         for sh in self.sheets:
             rows, heads = self.by_sheet[sh], self.head_rows[sh]
-            sideways = {(q, cc) for (_, c), hs in self.head_cols[sh].items() for q in hs for cc in range(c, c + 200)}
-            hr = sorted(heads)
+            beside = defaultdict(list)                             # {row: the columns of periods that run down through it}: what stands right of one is its own table's
+            for (_, c), hs in self.head_cols[sh].items():
+                for q in hs:
+                    beside[q].append(c)
+            hr, order = sorted(heads), list(rows)
             for k, r in enumerate(hr):
                 nxt = next((q for q in hr[k + 1:] if set(heads[q]) & set(heads[r])), None)
                 hs = heads[r]
@@ -510,10 +1285,11 @@ class Book:
                 if hs[first].period and not any(h.period is None for h in hs.values()) and first == min(rows[r]):
                     heads_ = dict(hs)
                 lines = []
-                for q, row in rows.items():
-                    if q <= r or (nxt and q >= nxt) or q in heads:
+                for q in order[bisect_right(order, r):bisect_left(order, nxt) if nxt else None]:
+                    if q in heads:
                         continue
-                    cells = {c: row[c] for c in heads_ if c in row and row[c].num and (q, c) not in sideways}
+                    row, own = rows[q], beside.get(q, ())
+                    cells = {c: row[c] for c in heads_ if c in row and row[c].num and not any(k <= c < k + 200 for k in own)}
                     if cells:
                         lab, _, _ = self.row_name(sh, q, min(cells))
                         lines.append(Line(q, lab, W.kind(lab), cells, self.section(sh, q, min(cells))))
@@ -561,6 +1337,11 @@ class Book:
     # ---- names and units
     def named(self, x: Cell) -> tuple:
         """(measure in words, its kind, heading) of a cell, whichever way its table lies."""
+        if x._named is None:
+            x._named = self._name_of(x)
+        return x._named
+
+    def _name_of(self, x: Cell) -> tuple:
         for t, ln, i in self.place.get(x.key, ()):
             if t.down:
                 return ln.label, ln.kind, t.heads[i]
@@ -572,10 +1353,36 @@ class Book:
                 return (f"{lab}, {head.text}" if lab else head.text), hk, head
         return lab, k, head
 
+    def said(self, x: Cell) -> tuple:
+        """(name, period or case) as a person would say them. A row of a case table is called by what the table holds ("EBITDA margin, Base", 2026), and
+        a single result that stands below a grid of years has no year of its own."""
+        lab, _, head = self.named(x)
+        if head is None or not (head.period or head.case):
+            keyed = head is not None and head.text and lab and head.text not in lab and _heading(head.text) not in _ANY_HEAD and self._row_key(x.sheet, x.r, [c for c, t in self._line(x.sheet, x.r)[0] if c < x.c and not W.unit(t)]) == lab
+            return f"{lab}, {head.text}" if keyed else lab, ""
+        if head.case and W.period(lab):
+            what = self._words_over(x.sheet, x.r)
+            return f"{what}, {head.text}" if what else head.text, lab
+        return lab, "" if self.alone(x, head) or head.text in lab else head.text
+
+    def alone(self, x: Cell, head) -> bool:
+        """A single result below a grid of years stands under the first of them by chance."""
+        return bool(head.period) and any(not t.down and t.of == "period" and len(ln.cells) == 1 and len(t.heads) > 2 for t, ln, _ in self.place.get(x.key, ()))
+
+    def _words_over(self, sh, r) -> str:
+        """The words over a block of cases: "EBITDA margin" above Base, Upside and Downside, on a row of its own or before the years."""
+        for q in range(r - 1, max(0, r - 12), -1):
+            row = self.by_sheet[sh].get(q, {})
+            words = [t for _, x in sorted(row.items()) if (t := self._text(x)) and not W.period(t)]
+            if words and not W.case(words[0]) and not any(x.num and not W.period(x.v) for x in row.values()):
+                return words[0]
+            if not words:
+                break
+        return ""
+
     def called(self, x: Cell) -> str:
         """'EBITDA (2028)' for a message; the cell when it has no name."""
-        lab, _, head = self.named(x)
-        h = head.text if head is not None and (head.period or head.case) and head.text not in lab else ""
+        lab, h = self.said(x)
         lab = lab[:48].rstrip()
         return f"'{lab}' ({h[:24]})" if lab and h else f"'{lab}'" if lab else x.where
 
@@ -584,16 +1391,25 @@ class Book:
 
     def unit(self, x: Cell) -> tuple:
         """(what it is: money, pct, x, days, count, bps or '', the currency and scale it states or None)."""
+        if x._unit is None:
+            x._unit = self._unit_of(x)
+        return x._unit
+
+    def _unit_of(self, x: Cell) -> tuple:
         name, unit_, _ = self.row_name(x.sheet, x.r, x.c)
+        if unit_ and x.f is not None and any(self._text(y) == unit_ and any(z.sheet == x.sheet and z.r == x.r for z in self.one.get(y.key, ())) for y in self.by_sheet[x.sheet][x.r].values()):
+            unit_ = ""                                             # =IF(D5="GBP thousand",C5*1000,C5): the unit is that of the figure as given, and the row works with it
         lab, k, head = self.named(x)
         own = W.unit(unit_) if unit_ else ""
         if not own and head is not None:
             own = W.unit(head.text) or ""
-        cur = None
-        for t in (unit_, lab if lab != name else "", name, head.text if head is not None and not head.period else ""):
+        cur, over = None, W.money_unit(head.text) if head is not None and not head.period else None
+        for t in (unit_, lab if lab != name else "", name):
             cur = W.money_unit(t) if t else None
             if cur:
                 break
+        if over and (not cur or over[0] and cur[0] and over[0] != cur[0]):
+            cur = over                                             # a list with a currency for each line and a column "Amount (USD)": the column says what it holds
         tail = lab[lab.rfind("(") + 1:].rstrip(") ") if "(" in lab else ""
         own = own or (W.unit(tail) if tail else "")
         fmt = str(x.fmt or "")
@@ -602,21 +1418,69 @@ class Book:
         return own, cur
 
     def scale(self, x: Cell) -> tuple | None:
-        """(currency, scale) of an amount: said at the cell, else at the top of its sheet."""
+        """(currency, scale) of an amount: said at the cell, else at the top of its table or sheet."""
+        return (self.money(x) or (None,))[0]
+
+    def money(self, x: Cell) -> tuple | None:
+        """((currency, scale), who says so) of an amount: "cell" (its row, its column or its unit), "format" (the currency its number format
+        shows) or "sheet" (the head of its table or sheet). A format that hides thousands changes what the words mean: 5,000,000 shown as 5
+        under "USD m" is held in dollars."""
+        if x._money is None:
+            x._money = self._money_of(x) or ()
+        return x._money or None
+
+    def _money_of(self, x: Cell) -> tuple | None:
         own, cur = self.unit(x)
         if own in ("pct", "x", "days", "count", "bps"):
             return None
-        k = self.kind(x)
-        if cur:
-            return cur
-        return W.money_unit(self._notes[x.sheet]) if k in W.MONEY else None
+        shown, hides = W.format_unit(x.fmt)
+        by = "cell"
+        if not cur and shown:
+            cur, by = shown, "format"
+            above = self._over(x)
+            if shown[1] == 1.0 and above and above[0] in ("", shown[0]):
+                cur = shown[0], above[1]
+        elif not cur and self.kind(x) in W.MONEY:
+            cur, by = self._over(x), "sheet"
+        if not cur:
+            return None
+        if hides > 1:
+            if cur[1] % hides:
+                return None
+            cur = cur[0], cur[1] / hides
+        return cur, by
+
+    def _over(self, x: Cell) -> tuple | None:
+        """The unit at the head of a table ("GBP m" in its corner, "Europe, EUR 000" over its rows), else at the top of the sheet."""
+        for t in (self.section(*x.key), self._corner_of(x)):
+            cur = W.money_unit(t) if t else None
+            if cur:
+                return cur
+        return W.money_unit(self._notes[x.sheet])
+
+    def _corner_of(self, x: Cell) -> str:
+        """The words before the first heading of the table a cell stands in."""
+        at = self._heads_over.get((x.sheet, x.c), ())
+        k = bisect_left(at, x.r)
+        if not k:
+            return ""
+        top = x.sheet, at[k - 1]
+        if top not in self._corners:
+            row = self.by_sheet[top[0]][top[1]]
+            first = min((c for c, h in self.head_rows[top[0]][top[1]].items() if h.period), default=0)
+            self._corners[top] = next((self._text(y) for c, y in sorted(row.items()) if c < first and self._text(y)), "")
+        return self._corners[top]
+
+    @cached_property
+    def _corners(self) -> dict:
+        return {}
 
     # ---- the typed figures
     def assumed(self) -> frozenset:
         """The typed figures that belong where they stand, whatever the sheet is called: a formula reads them and they are no gap in a row or
         column of formulas (a balance that a row starts from, a column of data, a list of assumptions), or they are the nothing of a period."""
         if not hasattr(self, "_assumed"):
-            self._assumed = self.headings() | frozenset(x.key for x in self.cells.values() if x.typed and not self._gap(x) and (x.v == 0 or self.readers(x.key) and not self._result(x)))
+            self._assumed = self.headings() | frozenset(x.key for x in self.cells.values() if x.typed and not self._gap(x) and (x.v == 0 or self.is_read(x.key) and not self._result(x)))
         return self._assumed
 
     def headings(self) -> frozenset:
@@ -673,8 +1537,14 @@ class Book:
     def _data(self, x: Cell) -> bool:
         """The column of a figure holds typed figures as a rule: the year before the forecast, a list."""
         head = self.header(x.sheet, x.r, x.c)
-        col = [y for y in (row.get(x.c) for row in self.by_sheet[x.sheet].values()) if y is not None and y.num]
-        return head is not None and W.actual(head.text) or sum(y.typed for y in col) >= 0.4 * len(col) and len(col) >= 3
+        if (x.sheet, x.c) not in self._columns:
+            col = [y for y in (row.get(x.c) for row in self.by_sheet[x.sheet].values()) if y is not None and y.num]
+            self._columns[x.sheet, x.c] = sum(y.typed for y in col) >= 0.4 * len(col) and len(col) >= 3
+        return head is not None and W.actual(head.text) or self._columns[x.sheet, x.c]
+
+    @cached_property
+    def _columns(self) -> dict:
+        return {}
 
     def _result(self, x: Cell) -> bool:
         """A figure named as a total or a result, on its own among formulas."""
@@ -698,18 +1568,39 @@ class Book:
         return bool(cur) or own == "money" or self.kind(x) in W.MONEY
 
 
+def _neat(text: str, n: int = 60) -> str:
+    """A formula as a finding quotes it: whole when it is short, else its first parts and "...", never cut inside a sheet name."""
+    if len(text) <= n + 10:
+        return text
+    end, quote = 0, ""
+    for k, ch in enumerate(text):
+        if k >= n and end:
+            break
+        quote = ("" if ch == quote else quote) if quote else ch if ch in "'\"" else ""
+        if not quote and ch in "+-*/,;(<>=&" and k:
+            end = k + (ch == "(")
+    return f"{text[:end].rstrip()}..." if end else text
+
+
 def _far(x: Cell) -> str:
     """A formula by the distance of the cells it reads: the same for a formula and its copy."""
     out = []
     for n in walk(x.tree):
         out.append(f"{n[1] if n[1] != x.sheet else ''}{[v if fix else v - o for v, o, fix in zip(n[2:6], (x.r, x.c, x.r, x.c), n[6])]}" if n[0] == "r" else
-                   f"{n[1]}" if n[0] in "nsbou" else f"{n[1]}{len(n[2])}" if n[0] == "f" else "x")
+                   f"{n[1]}" if n[0] in "nsbouekv" else f"{n[1]}{len(n[2])}" if n[0] == "f" else "x")
     return " ".join(out)
 
 
 def _build(x: Cell) -> str:
     """What a formula does, whichever cells it reads: a script writes 'Our case'!B10 into every column of a table where a copy would say $B$10."""
-    return " ".join(n[1] or "." if n[0] == "r" else f"{n[1]}{len(n[2])}" if n[0] == "f" else f"{n[1]}" if n[0] in "nsbou" else "x" for n in walk(x.tree))
+    return " ".join(n[1] or "." if n[0] == "r" else f"{n[1]}{len(n[2])}" if n[0] == "f" else f"{n[1]}" if n[0] in "nsbouekv" else "x" for n in walk(x.tree))
+
+
+def _content(wb) -> tuple:
+    """What a Book is made of, as a key: two readings of one file have the same."""
+    held = [(ws.title, str(ws.merged_cells), hash(tuple((k, x.data_type, str(x.value if not isinstance(x.value, (ArrayFormula, DataTableFormula)) else vars(x.value)), x.number_format)
+                                                        for k, x in ws._cells.items()))) for ws in wb.worksheets if hasattr(ws, "_cells")]
+    return ("content", *held, Names(wb).said())
 
 
 def assumed(wb, heads: bool = False) -> frozenset:
@@ -717,13 +1608,26 @@ def assumed(wb, heads: bool = False) -> frozenset:
     a row or column (Book.headings); none when it can't be read."""
     if not hasattr(wb, "_mh_assumed"):
         try:
-            b = Book(wb)
-            wb._mh_assumed = (frozenset(), frozenset()) if b.too_big else (b.assumed(), b.headings())
+            def work() -> tuple:
+                b = Book(wb)
+                return (frozenset(), frozenset()) if b.too_big else (b.assumed(), b.headings())
+            wb._mh_assumed = kept(_content(wb), work) if _ONCE.get() is not None else work()
         except Exception as e:  # noqa: BLE001 - the rules that ask then judge as they did before
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "sheets.graph.assumed")
             wb._mh_assumed = frozenset(), frozenset()
     return wb._mh_assumed[heads]
+
+
+def _between(heads: dict) -> dict:
+    """A heading nobody can read between two months that leave room for exactly it is the month between them: "Jun | Tem | Aug"."""
+    known = [c for c, h in sorted(heads.items()) if h.period]
+    for a, z in zip(known, known[1:]):
+        gap, (unit, p), (_, q) = [heads[c] for c in range(a + 1, z) if c in heads], heads[a].period, heads[z].period
+        if gap and len(gap) == z - a - 1 == q - p - 1 and unit != "D" and not any(W.kind(h.text) or W.total(h.text) or h.case for h in gap):
+            for n, h in enumerate(gap, 1):
+                h.period = (unit, p + n)
+    return heads
 
 
 def _in_years(heads: dict) -> dict:
@@ -732,7 +1636,9 @@ def _in_years(heads: dict) -> dict:
     if at[0].period[0] == "D":
         days = [_dt.date.fromordinal(h.period[1]) for h in at]
         months = [d.year * 12 + d.month for d in days]
-        if any(b <= a for a, b in zip(months, months[1:])):
+        if any(b <= a for a, b in zip(months, months[1:])):        # weeks: "8 Feb 2026", for two of them are in February
+            for h, d in zip(at, days):
+                h.text = f"{d.day} {d:%b %Y}" if h.cell is not None and isinstance(h.cell.v, (_dt.date, _dt.datetime)) else h.text
             return heads
         for h, m in zip(at, months):
             h.period = ("M", m)

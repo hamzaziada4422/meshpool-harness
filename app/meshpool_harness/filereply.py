@@ -4,8 +4,9 @@ decide. meshpool's own checks are not part of it.
 23 December 2026, real runs: in 11 of 12 finished runs that made an Office file the reply talked about meshpool's checks
 ("Check result", "13 of 15 checks pass", "X12", "[W2] The opening still doesn't state the decision", "MD check"). The tool
 results and the notes to the model no longer carry such words (engines/forge/findings.py, office_finish.fix_message), and
-what the app adds is problems(): a real problem, in the person's words and language. What a weak model writes anyway goes
-here, once, on the finished reply:
+what the app adds is problems(): a real problem, in the person's words and language. What is only unusual in a workbook is no
+sentence of the reply: questions() gives it to the line of checks under it. What a weak model writes anyway goes here, once, on
+the finished reply:
 
 - clean(): whole sentences, lines and lists about our checks go, and a path to the file becomes its name. A real problem
   said in such a sentence is kept without the code and the label. Anything that may be the person's own subject (a bank
@@ -16,6 +17,7 @@ here, once, on the finished reply:
 The details of every check are under "Checked" in the turn's footer (checks.py). No model call here."""
 from __future__ import annotations
 
+import math
 import os
 import re
 
@@ -482,8 +484,9 @@ def file_facts(root, files) -> set:
     out: set = set()
     try:
         from meshpool_harness import docread
-        for f in list(files or ())[:4]:
-            out |= facts(docread.extract(os.path.join(str(root), str(f)), max_chars=200_000))
+        from meshpool_harness.end_time import others
+        for f in others(os.path.join(str(root), str(f)) for f in files or ())[:4]:
+            out |= facts(docread.extract(f, max_chars=200_000))
     except Exception as e:  # noqa: BLE001 - nothing to compare with
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "filereply.file_facts")
@@ -582,71 +585,126 @@ def settle(final: str, drafts=(), files=(), root: str = "", ask="", code: bool =
 
 
 # ---------- what the app says itself ------------------------------------------------------------------------------------------
+# Words English, Spanish and Italian don't share. Two of them, and more of them than English ones: a French message.
+_FR = frozenset("""les des une est sont dans sur pour avec sans nous vous moi cette ces mon mes notre votre vos au aux et ou où je elle qui quoi quel quelle ans
+année fais faire construis crée créer ajoute mets corrige change remplace prépare peux pouvez voudrais merci bonjour feuille classeur tableau modèle fichier du""".split())
+_EN = frozenset("the and with this that please make what how you my is are of to for it a an in build set add put from me give on our".split())
+
+
 def language(texts) -> str:
-    """"ar" when the person writes in Arabic, else "en"."""
+    """"ar" when the person writes in Arabic, "fr" when in French, else "en"."""
     from meshpool_harness.replytext import scripts
-    w = scripts(texts if isinstance(texts, str) else "\n".join(str(t or "") for t in list(texts or [])[-4:]))
-    return "ar" if w.get("arabic", 0) > w.get("latin", 0) else "en"
+    said = texts if isinstance(texts, str) else "\n".join(str(t or "") for t in list(texts or [])[-4:])
+    w = scripts(said)
+    if w.get("arabic", 0) > w.get("latin", 0):
+        return "ar"
+    said = re.sub(r"(?m)^Attached files \(.*$|\S+\.\w{2,4}\b", " ", said.split("\u200b")[0])      # the app's own line, and names of files
+    words = re.findall(r"[^\W\d_]+", said.lower())
+    fr = {x for x in words if x in _FR}
+    return "fr" if len(fr) >= 2 and sum(x in _FR for x in words) > sum(x in _EN for x in words) else "en"
 
 
 def ready(files, ask: str = "") -> str:
     """A finished file with no words of its own to go with it."""
     names = list(dict.fromkeys(os.path.basename(str(f)) for f in files or ()))[:3]
-    if language(_asks(ask)) == "ar":
+    lang = language(_asks(ask))
+    if lang == "fr":
+        return (f"{names[0]} est prêt." if len(names) == 1 else "Les fichiers sont prêts : " + ", ".join(names) + ".") if names else ""
+    if lang == "ar":
         return (f"الملف «{names[0]}» جاهز." if len(names) == 1 else "الملفات جاهزة: " + "، ".join(f"«{n}»" for n in names) + ".") if names else ""
     return (f"{names[0]} is ready." if len(names) == 1 else "The files are ready: " + ", ".join(names) + ".") if names else ""
+
+
+_IN = {"en": 0, "ar": 1, "fr": 2}
 
 
 # The failures that are a real problem for the person who uses the file, by rule. Every other one (a heading, a colour, a
 # frozen row, where the answer stands) is under "Checked" in the footer only.
 _SAY = {
     "opens": ("{f} may not open properly in Office. Open it before you send it.",
-              "قد لا يُفتح الملف «{f}» بشكل سليم في Office. افتحه قبل إرساله."),
+              "قد لا يُفتح الملف «{f}» بشكل سليم في Office. افتحه قبل إرساله.",
+              "{f} risque de ne pas s'ouvrir correctement dans Office. Ouvrez-le avant de l'envoyer."),
     "total": ("A total in {f} does not add up. Correct it before you use the file.",
-              "يوجد مجموع غير صحيح في «{f}». صحّحه قبل استخدام الملف."),
+              "يوجد مجموع غير صحيح في «{f}». صحّحه قبل استخدام الملف.",
+              "Un total de {f} n'est pas juste. Corrigez-le avant d'utiliser le fichier."),
     "errors": ("Some cells in {f} show an error instead of a number. Do not rely on its figures yet.",
-               "بعض الخلايا في «{f}» تعرض خطأ بدل الرقم. لا تعتمد على أرقامه بعد."),
-    "balance": ("The balance sheet in {f} does not balance.", "الميزانية العمومية في «{f}» غير متوازنة."),
+               "بعض الخلايا في «{f}» تعرض خطأ بدل الرقم. لا تعتمد على أرقامه بعد.",
+               "Certaines cellules de {f} affichent une erreur au lieu d'un nombre. Ne vous fiez pas encore à ses chiffres."),
+    "balance": ("The balance sheet in {f} does not balance.", "الميزانية العمومية في «{f}» غير متوازنة.",
+                "Le bilan de {f} n'est pas équilibré."),
     "loop": ("A formula in {f} refers back to itself, so its result may be wrong.",
-             "توجد معادلة في «{f}» تشير إلى نفسها، وقد تكون نتيجتها خاطئة."),
+             "توجد معادلة في «{f}» تشير إلى نفسها، وقد تكون نتيجتها خاطئة.",
+             "Une formule de {f} renvoie à elle-même, son résultat peut donc être faux."),
     "false": ("Some figures in {f} do not agree with each other. Look at them before you use the file.",
-              "بعض الأرقام في «{f}» لا تتفق مع بعضها. راجعها قبل استخدام الملف."),
+              "بعض الأرقام في «{f}» لا تتفق مع بعضها. راجعها قبل استخدام الملف.",
+              "Certains chiffres de {f} ne concordent pas entre eux. Regardez-les avant d'utiliser le fichier."),
     "links": ("{f} takes figures from other workbooks, so they may be missing on another computer.",
-              "يأخذ الملف «{f}» أرقامًا من ملفات أخرى، وقد لا تظهر على جهاز آخر."),
-    "blank": ("Some text in {f} still has to be filled in.", "ما زال في «{f}» نص يحتاج إلى أن تكمله."),
-    "part": ("A part of {f} is still missing or empty.", "ما زال جزء من «{f}» ناقصًا أو فارغًا."),
-    "two": ("The same figure is given with two different values in {f}.", "الرقم نفسه مذكور بقيمتين مختلفتين في «{f}»."),
+              "يأخذ الملف «{f}» أرقامًا من ملفات أخرى، وقد لا تظهر على جهاز آخر.",
+              "{f} prend des chiffres dans d'autres classeurs, ils peuvent donc manquer sur un autre ordinateur."),
+    "blank": ("Some text in {f} still has to be filled in.", "ما زال في «{f}» نص يحتاج إلى أن تكمله.",
+              "Il reste du texte à compléter dans {f}."),
+    "part": ("A part of {f} is still missing or empty.", "ما زال جزء من «{f}» ناقصًا أو فارغًا.",
+             "Une partie de {f} manque encore ou est vide."),
+    "two": ("The same figure is given with two different values in {f}.", "الرقم نفسه مذكور بقيمتين مختلفتين في «{f}».",
+            "Le même chiffre est donné avec deux valeurs différentes dans {f}."),
     "maybe": ("Two slides of {f} give different values for what reads as the same figure ({at}). Look at both before you send it.",
-              "شريحتان في «{f}» تذكران قيمتين مختلفتين لما يبدو أنه الرقم نفسه ({at}). راجعهما قبل إرسال الملف."),
+              "شريحتان في «{f}» تذكران قيمتين مختلفتين لما يبدو أنه الرقم نفسه ({at}). راجعهما قبل إرسال الملف.",
+              "Deux diapositives de {f} donnent des valeurs différentes pour ce qui semble être le même chiffre ({at}). Regardez les deux avant l'envoi."),
     "against": ("Two statements in {f} may contradict each other ({at}). Look at both before you send it.",
-                "قد توجد عبارتان في «{f}» تناقض إحداهما الأخرى ({at}). راجعهما قبل إرسال الملف."),
-    "text": ("Some text on the slides of {f} runs past its box.", "بعض النصوص في شرائح «{f}» تتجاوز إطارها."),
+                "قد توجد عبارتان في «{f}» تناقض إحداهما الأخرى ({at}). راجعهما قبل إرسال الملف.",
+                "Deux affirmations de {f} se contredisent peut-être ({at}). Regardez les deux avant l'envoi."),
+    "text": ("Some text on the slides of {f} runs past its box.", "بعض النصوص في شرائح «{f}» تتجاوز إطارها.",
+             "Du texte dépasse de son cadre dans les diapositives de {f}."),
     "over": ("On a slide of {f}, some words are printed over others. Move them apart before you send it.",
-             "في إحدى شرائح «{f}» كلمات مطبوعة فوق كلمات أخرى. باعد بينها قبل إرسال الملف."),
-    "chart": ("A chart in {f} and the text beside it do not agree.", "يوجد رسم بياني في «{f}» لا يتفق مع النص المجاور له."),
+             "في إحدى شرائح «{f}» كلمات مطبوعة فوق كلمات أخرى. باعد بينها قبل إرسال الملف.",
+             "Dans une diapositive de {f}, des mots sont imprimés sur d'autres. Écartez-les avant l'envoi."),
+    "chart": ("A chart in {f} and the text beside it do not agree.", "يوجد رسم بياني في «{f}» لا يتفق مع النص المجاور له.",
+              "Un graphique de {f} et le texte à côté ne concordent pas."),
     "value": ("The valuation in {f} is not settled yet: an assumption behind it still needs your decision.",
-              "التقييم في «{f}» غير نهائي بعد: ما زال أحد افتراضاته يحتاج إلى قرارك."),
-    "why": ("An assumption in {f} was changed and no reason is given for it.", "تغيّر أحد الافتراضات في «{f}» دون ذكر السبب."),
+              "التقييم في «{f}» غير نهائي بعد: ما زال أحد افتراضاته يحتاج إلى قرارك.",
+              "La valorisation de {f} n'est pas encore arrêtée : une de ses hypothèses attend votre décision."),
     "name": ("A name in {f} is not written the way you gave it. Correct it before you send the file.",
-             "يوجد اسم في «{f}» غير مكتوب كما ذكرته. صحّحه قبل إرسال الملف."),
+             "يوجد اسم في «{f}» غير مكتوب كما ذكرته. صحّحه قبل إرسال الملف.",
+             "Un nom dans {f} n'est pas écrit comme vous l'avez donné. Corrigez-le avant d'envoyer le fichier."),
     "date": ("A date in {f} is not the one you gave. Correct it before you send the file.",
-             "يوجد تاريخ في «{f}» يختلف عن الذي ذكرته. صحّحه قبل إرسال الملف."),
+             "يوجد تاريخ في «{f}» يختلف عن الذي ذكرته. صحّحه قبل إرسال الملف.",
+             "Une date dans {f} n'est pas celle que vous avez donnée. Corrigez-la avant d'envoyer le fichier."),
     "amount": ("An amount in {f} is not the one you gave. Correct it before you send the file.",
-               "يوجد مبلغ في «{f}» يختلف عن الذي ذكرته. صحّحه قبل إرسال الملف."),
-    "length": ("{f} is longer than you asked for.", "الملف «{f}» أطول مما طلبت."),
-    "language": ("{f} is not in the language you asked for.", "الملف «{f}» ليس باللغة التي طلبتها."),
+               "يوجد مبلغ في «{f}» يختلف عن الذي ذكرته. صحّحه قبل إرسال الملف.",
+               "Un montant dans {f} n'est pas celui que vous avez donné. Corrigez-le avant d'envoyer le fichier."),
+    "length": ("{f} is longer than you asked for.", "الملف «{f}» أطول مما طلبت.",
+               "{f} est plus long que demandé."),
+    "language": ("{f} is not in the language you asked for.", "الملف «{f}» ليس باللغة التي طلبتها.",
+                 "{f} n'est pas dans la langue demandée."),
     "settle": ("One thing to look at in {f}: something in it is missing or does not agree. Read it through before you send it.",
-               "ما زال في «{f}» شيء ناقص أو غير متسق. اقرأه قبل إرساله."),
+               "ما زال في «{f}» شيء ناقص أو غير متسق. اقرأه قبل إرساله.",
+               "Un point à regarder dans {f} : quelque chose y manque ou ne concorde pas. Relisez-le avant de l'envoyer."),
     "calc": ("I could not recalculate the figures in {f} on this computer. Open it in Excel and look at the totals before you use it.",
-             "تعذّر عليّ إعادة حساب الأرقام في «{f}» على هذا الجهاز. افتحه في Excel وراجع المجاميع قبل استخدامه."),
+             "تعذّر عليّ إعادة حساب الأرقام في «{f}» على هذا الجهاز. افتحه في Excel وراجع المجاميع قبل استخدامه.",
+             "Je n'ai pas pu recalculer les chiffres de {f} sur cet ordinateur. Ouvrez-le dans Excel et regardez les totaux avant de l'utiliser."),
     "apart": ("I could not compare the slides of {f} with each other. Read it through once before you send it.",
-              "لم أتمكن من مقارنة شرائح «{f}» بعضها ببعض. اقرأ الملف مرة كاملة قبل إرساله."),
+              "لم أتمكن من مقارنة شرائح «{f}» بعضها ببعض. اقرأ الملف مرة كاملة قبل إرساله.",
+              "Je n'ai pas pu comparer les diapositives de {f} entre elles. Relisez-le une fois avant de l'envoyer."),
+    # a large workbook: what was not tested stands first (_IN_PART), then what was found
+    "large": ("{f} was checked in part: the logic of each formula was not tested after this change, because it is a large workbook.{ok} Ask me to audit it if you want that too.",
+              "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق كل معادلة بعد هذا التعديل لأن الملف كبير.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+              "{f} n'a été vérifié qu'en partie : la logique de chaque formule n'a pas été testée après cette modification, car le classeur est grand.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
+    "late": ("{f} was checked in part: the logic of its formulas was not fully tested{why}.{ok} Ask me to audit it if you want that too.",
+             "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق معادلاته بالكامل{why}.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+             "{f} n'a été vérifié qu'en partie : la logique de ses formules n'a pas été testée en entier{why}.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
+    "late all": ("{f} was checked in part: its results and the logic of its formulas were not tested{why}.{ok} Ask me to audit it if you want that too.",
+             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته{why}.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés{why}.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
+    "huge": ("{f} was checked in part: its results and the logic of its formulas were not tested, because it has {cells}.{ok}",
+             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته لأن {cells}.{ok}",
+             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés, car il contient {cells}.{ok}"),
     "seen": ("I could not look at how {f} turned out on this computer. Look through it before you send it.",
-             "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله."),
+             "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله.",
+             "Je n'ai pas pu voir le rendu de {f} sur cet ordinateur. Parcourez-le avant de l'envoyer."),
 }
 _BY_RULE = {"X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6": "loop", "X7": "total", "X13": "links", "X14": "total",
             "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "P38": "total", "P42": "maybe", "P43": "against", "md:W6": "two", "md:W7": "total", "md:W14": "part",
-            "md:W16": "part", "sheets:error_literal": "errors", "sheets:formula_no_value": "errors", "dcf:assumption_unexplained": "why",
+            "md:W16": "part", "sheets:error_literal": "errors", "sheets:formula_no_value": "errors",
             **dict.fromkeys(("opens", "zip", "xml_syntax", "schema", "content_type", "broken_relationship", "duplicate_shape_id",
                              "slide_ids", "table_grid", "office_value"), "opens")}
 _AGAINST = {"length": "length", "name": "name", "date": "date", "weekday": "date", "amount": "amount", "language": "language", "section": "part",
@@ -675,28 +733,450 @@ def _kind(rule: str, message: str) -> str:
     return ""
 
 
+# ---------- one cell of a workbook that is wrong, or that is asked about -------------------------------------------------------
+# What is odd in it, by the rule that found it or by its kind (engines/sheets/logic.py): English without words of the finding's own, Arabic,
+# French. The first line that fits counts, the last one fits all.
+_ODD = [(re.compile(rx), said) for rx, *said in (
+    (r"^limit_missed", "a limit of the model is not met", "حد من حدود النموذج غير مستوفى", "une limite du modèle n'est pas respectée"),
+    (r"^wacc_build", "the discount rate does not follow from its parts", "معدل الخصم لا يتفق مع مكوناته", "le taux d'actualisation ne découle pas de ses composantes"),
+    (r"^terminal_reconcile", "the two terminal values are far apart", "القيمتان النهائيتان متباعدتان كثيرًا", "les deux valeurs terminales sont très éloignées"),
+    (r"^terminal_growth", "the growth after the forecast is not below the discount rate", "النمو بعد فترة التوقع ليس أقل من معدل الخصم", "la croissance après la prévision n'est pas inférieure au taux d'actualisation"),
+    (r"^one_date", "the valuation date is not the same on every sheet", "تاريخ التقييم ليس واحدًا في كل الأوراق", "la date d'évaluation n'est pas la même sur toutes les feuilles"),
+    (r"^rf_consistent", "the risk-free rate is not the same on every sheet", "المعدل الخالي من المخاطر ليس واحدًا في كل الأوراق", "le taux sans risque n'est pas le même sur toutes les feuilles"),
+    (r"^bridge_ties", "debt or cash is not the figure of the balance sheet", "الدين أو النقد ليس الرقم الوارد في الميزانية العمومية", "la dette ou la trésorerie n'est pas celle du bilan"),
+    (r"^history_tie", "the forecast breaks with the past years and no reason is given", "التوقع يخالف السنوات السابقة دون ذكر سبب", "la prévision rompt avec les années passées sans raison indiquée"),
+    (r"^gap_explained", "the value is far from the market price and no reason is given", "القيمة بعيدة عن سعر السوق دون ذكر سبب", "la valeur est loin du cours sans raison indiquée"),
+    (r"^stale_data", "the last actual year is old for this valuation date", "آخر سنة فعلية قديمة مقارنة بتاريخ التقييم", "la dernière année réelle est ancienne pour cette date d'évaluation"),
+    (r"^verdict_turned", "a limit is compared the wrong way round", "حد تتم مقارنته بالاتجاه المعاكس", "une limite est comparée dans le mauvais sens"),
+    (r"^roll_open", "what one period opens with is not what the one before it closed with", "رصيد أول المدة لا يساوي رصيد آخر المدة السابقة", "le solde d'ouverture n'est pas le solde de clôture de la période précédente"),
+    (r"^roll_below_zero", "the balance goes below zero", "الرصيد يصبح سالبًا", "le solde devient négatif"),
+    (r"^order$", "a worse case gives the better result", "الحالة الأسوأ تعطي نتيجة أفضل", "un cas moins favorable donne un meilleur résultat"),
+    (r"^terminal$|^discounting$", "the value is worked out in another way than expected", "طريقة حساب القيمة تختلف عن المتوقع", "la valeur est calculée autrement que prévu"),
+    (r"^not_equal$", "two totals that should be equal are not", "مجموعان يجب أن يتساويا غير متساويين", "deux totaux qui devraient être égaux ne le sont pas"),
+    (r"^solved$", "an input is set so that the answer comes out", "مدخل محدد بحيث تظهر النتيجة المطلوبة", "une donnée est réglée pour obtenir le résultat"),
+    (r"^sum_typed$", "the total is not the sum of the lines above it", "المجموع لا يساوي حاصل جمع البنود التي فوقه", "le total n'est pas la somme des lignes au-dessus"),
+    (r"^sides_not_equal$", "the two sides of the balance sheet are not equal", "جانبا الميزانية العمومية غير متساويين", "les deux côtés du bilan ne sont pas égaux"),
+    (r"^sum_period$", "the total takes in the wrong periods", "المجموع يشمل فترات غير صحيحة", "le total couvre les mauvaises périodes"),
+    (r"^irr_average$|^weights_sum$|^stock_sum$|^ratio_in_sum$", "figures are added or averaged that can't be", "أرقام لا يصح جمعها أو حساب متوسطها", "des chiffres sont additionnés ou moyennés à tort"),
+    (r"^typed|typed over", "a number is typed where the row has a formula", "رقم مكتوب باليد في صف محسوب بمعادلات", "un nombre est saisi à la place d'une formule"),
+    (r"output.*typed|typed.*output|output_typed", "a result is typed instead of worked out", "نتيجة مكتوبة باليد وليست محسوبة", "un résultat est saisi au lieu d'être calculé"),
+    (r"output|nothing feeds", "nothing in the model feeds this result", "لا يصل أي شيء من النموذج إلى هذه النتيجة", "rien dans le modèle n'alimente ce résultat"),
+    (r"dead_input|input nothing uses|unused", "no formula reads this input", "لا تقرأ أي معادلة هذا المدخل", "aucune formule ne lit cette donnée"),
+    (r"percent", "a percentage looks typed as a whole number", "نسبة مئوية تبدو مكتوبة كرقم صحيح", "un pourcentage semble saisi comme un nombre entier"),
+    (r"currenc", "amounts in different currencies meet here", "تلتقي هنا مبالغ بعملات مختلفة", "des montants en devises différentes se rejoignent ici"),
+    (r"^scale|unit|scale", "the unit or the scale is another one here", "الوحدة أو المقياس مختلف هنا", "l'unité ou l'échelle est différente ici"),
+    (r"twice|double", "an amount is counted twice", "مبلغ محسوب مرتين", "un montant est compté deux fois"),
+    (r"circ|loop", "the formula refers back to itself", "المعادلة تشير إلى نفسها", "la formule renvoie à elle-même"),
+    (r"hidden", "the total takes in a hidden row or column", "يدخل في المجموع صف أو عمود مخفي", "le total comprend une ligne ou une colonne masquée"),
+    (r"link to|other file|another file|external|other workbook", "the figure comes from another workbook, so it may be missing on another computer",
+     "الرقم مأخوذ من ملف آخر، وقد لا يظهر على جهاز آخر", "le chiffre vient d'un autre classeur, il peut donc manquer sur un autre ordinateur"),
+    (r"stale|stored", "the value saved in the file is not what the formula gives now", "القيمة المحفوظة في الملف ليست ما تعطيه المعادلة الآن", "la valeur enregistrée n'est pas celle que la formule donne maintenant"),
+    (r"text_reference|stands as text", "it holds the name of a cell as text", "فيها اسم خلية مكتوب كنص", "elle contient le nom d'une cellule sous forme de texte"),
+    (r"text", "a number is kept as text", "رقم محفوظ كنص", "un nombre est enregistré comme du texte"),
+    (r"date", "the day and the month look swapped", "يبدو أن اليوم والشهر متبادلان", "le jour et le mois semblent inversés"),
+    (r"(?<!irr_)average", "an average balance stands where the closing one is expected, or the reverse", "رصيد متوسط مكان رصيد نهاية المدة، أو العكس", "un solde moyen remplace le solde de clôture, ou l'inverse"),
+    (r"sign", "the sign looks turned round", "الإشارة تبدو معكوسة", "le signe semble inversé"),
+    (r"check_fails|check that fails|^balance$|not_equal", "the two sides that should agree are apart", "الجانبان اللذان يجب أن يتطابقا مختلفان", "les deux côtés qui devraient concorder diffèrent"),
+    (r"check", "this check can't fail", "هذا الفحص لا يمكن أن يفشل", "ce contrôle ne peut pas échouer"),
+    (r"period|year(?!ly)|headings|roll_open", "it takes the figure of another period", "تأخذ الخلية رقم فترة أخرى", "la cellule prend le chiffre d'une autre période"),
+    (r"^sum_|left_out|misses|group_part|skips|too (?:short|long)|range", "the total leaves out a line or takes in one too many", "المجموع يترك بندًا أو يضم بندًا زائدًا", "le total oublie une ligne ou en prend une de trop"),
+    (r"base|ratio|yearly_rate|interest|growth_turned|weights|irr", "the rate is worked out on another base than expected", "النسبة محسوبة على أساس غير المتوقع", "le taux est calculé sur une autre base que prévu"),
+    (r"label|wrong_link", "the label says one thing and the cell holds another", "الاسم يقول شيئًا والخلية تحمل شيئًا آخر", "le libellé dit une chose et la cellule en contient une autre"),
+    (r"^case_", "the case doesn't do what its name says", "الحالة لا تفعل ما يقوله اسمها", "le scénario ne fait pas ce que dit son nom"),
+    (r"odd|inconsistent|slipped|unlike", "the formula is not the one of the rest of its row", "المعادلة تختلف عن بقية صفها", "la formule n'est pas celle du reste de sa ligne"),
+    (r"^$", "this cell does not fit the rest of the file", "هذه الخلية لا تتفق مع بقية الملف", "cette cellule ne s'accorde pas avec le reste du fichier"))]
+# English, Arabic, French
+_POINT_SAY = {
+    "at": ("{w} in {f}: {odd}", "{w} في «{f}»: {odd}", "{w} dans {f} : {odd}"),
+    "left": ("{w} in {f} is not right: {odd}", "{w} في «{f}» غير صحيحة: {odd}", "{w} dans {f} n'est pas juste : {odd}"),
+    "also": (" and ", " و", " et "),
+    "with": ("; with {x} there, {e}", "؛ وبوضع {x} فيها {e}", " ; avec {x} à cet endroit, {e}"),
+    "mended": ("; put right, {e}", "؛ وبعد التصحيح {e}", " ; une fois corrigé, {e}"),
+    "should": ("; {x} would be expected there", "؛ والمتوقع فيها {x}", " ; on attend {x} à cet endroit"),
+    "would": ("{l} would be {b} instead of {a}", "تصبح {l} ‏{b} بدلًا من {a}", "{l} serait de {b} au lieu de {a}"),
+    "and": (" and ", " و", " et "),
+    "nothing": ("; it changes none of the main results today", "؛ ولا يغيّر ذلك أيًا من النتائج الرئيسية اليوم", " ; cela ne change aucun des résultats principaux aujourd'hui"),
+    "unknown": ("; what that changes in the results is not known", "؛ وأثر ذلك على النتائج غير معروف", " ; l'effet sur les résultats n'est pas connu"),
+    "amount": ("; {x} of the total comes from there", "؛ ومقدار ما يأتي منه في المجموع {x}", " ; {x} du total viennent de là"),
+    "ask": (" Is that meant?", " هل هذا مقصود؟", " Est-ce voulu ?"),
+    "before": (" It stood there before this change, and I left it as it is.", " كانت كذلك قبل هذا التعديل، وتركتها كما هي.", " C'était déjà ainsi avant cette modification, et je n'y ai pas touché."),
+    "lead": ("Look at these before you use the file:", "راجع هذه النقاط قبل استخدام الملف:", "À regarder avant d'utiliser le fichier :"),
+    "unusual": ("Unusual in {f}, and it may be meant: {x}.", "غير معتاد في «{f}»، وقد يكون مقصودًا: {x}.", "Inhabituel dans {f}, et peut-être voulu : {x}."),
+    "rest": ("{n} more are not listed here. Ask me to audit {f} to see them all.", "وعدد النقاط الأخرى غير المذكورة هنا: {n}. اطلب مني مراجعة «{f}» لعرضها كلها.", "{n} autres ne figurent pas ici. Demandez-moi un audit de {f} pour les voir toutes."),
+    "confirm1": ("1 thing to confirm in {f}", "نقطة للتأكيد في «{f}»", "1 point à confirmer dans {f}"),
+    "confirm": ("{n} things to confirm in {f}", "نقاط للتأكيد في «{f}»: {n}", "{n} points à confirmer dans {f}"),
+    "confirms": ("{n} things to confirm in {k} files", "نقاط للتأكيد في أكثر من ملف: {n}", "{n} points à confirmer dans {k} fichiers"),
+    "one": ('1 more point is listed under "Checked" below this answer.', "توجد نقطة أخرى تحت «تم فحص» أسفل هذه الإجابة (1).", "1 autre point figure sous « Checked », en dessous de cette réponse."),
+    "more": ('{n} more points are listed under "Checked" below this answer.', "عدد النقاط الأخرى: {n}، وهي تحت «تم فحص» أسفل هذه الإجابة.", "{n} autres points figurent sous « Checked », en dessous de cette réponse."),
+}
+# The figures of a typed total or a typed balance sheet: its own, those of three more cells of the sheet, how many are left.
+_SUMS = {
+    "sum_typed": (", it says {a} and they add up to {b}, a difference of {d}", "، فالمكتوب {a} وحاصل الجمع {b}، والفرق {d}", ", il indique {a} et elles donnent {b}, soit un écart de {d}"),
+    "sides_not_equal": (", total assets are {a}, liabilities plus equity {b}, a difference of {d}", "، فإجمالي الأصول {a} والالتزامات مع حقوق الملكية {b}، والفرق {d}",
+                        ", l'actif est de {a}, le passif et les capitaux propres de {b}, soit un écart de {d}"),
+    "more": ("; {c} says {a}, its lines {b}", "؛ وفي {c} المكتوب {a} وحاصل جمع بنوده {b}", " ; {c} indique {a}, ses lignes {b}"),
+    "rest": ("; {n} more on this sheet", "؛ وعدد الباقي في هذه الورقة {n}", " ; {n} de plus sur cette feuille"),
+}
+# What a reviewer would ask before signing (engines/sheets/expert.py): English, Arabic, French.
+_QUESTIONS = {
+    "source": ("{l} ({w}) in {f} has no source.", "لا يوجد مصدر للرقم {l} ({w}) في «{f}».", "{l} ({w}) dans {f} n'a pas de source."),
+    "sources": ("{n} typed figures in {f} have no source.", "في «{f}» أرقام مكتوبة باليد بلا مصدر، وعددها {n}.", "{n} chiffres saisis dans {f} n'ont pas de source."),
+    "peers": ("{l} ({w}) in {f} is {a}x and names no peers.", "{l} ({w}) في «{f}» هو {a}x ولا يذكر شركات مماثلة.", "{l} ({w}) dans {f} est de {a}x et ne cite aucune société comparable."),
+    "reason": ("{l} ({w}) in {f} was changed from {b} to {a} and no reason is given.", "تغيّر {l} ({w}) في «{f}» من {b} إلى {a} دون ذكر سبب.",
+               "{l} ({w}) dans {f} est passé de {b} à {a} sans raison indiquée."),
+    "reasons": ("{n} key assumptions in {f} were changed and no reason is given.", "تغيّرت افتراضات أساسية في «{f}» دون ذكر سبب، وعددها {n}.",
+                "{n} hypothèses clés de {f} ont changé sans raison indiquée."),
+    "most": (" {l} ({w}) moves the answer most: at {b} instead of {a}, {e}.", " وأكثرها أثرًا في النتيجة {l} ({w}): عند {b} بدلًا من {a} {e}.",
+             " {l} ({w}) pèse le plus sur le résultat : à {b} au lieu de {a}, {e}."),
+    "one": (" At {b} instead of {a}, {e}.", " عند {b} بدلًا من {a} {e}.", " À {b} au lieu de {a}, {e}."),
+    "turn": (" With one turn more, {b}x, {e}.", " وبزيادة مرة واحدة، أي {b}x، {e}.", " Avec un tour de plus, {b}x, {e}."),
+    "among": (" One of them is {l} ({w}).", " ومنها {l} ({w}).", " L'un d'eux est {l} ({w})."),
+    "dark": (" What that changes in the results could not be worked out.", " وتعذّر حساب أثر ذلك على النتائج.", " L'effet sur les résultats n'a pas pu être calculé."),
+    "dark turn": (" What one turn of it is worth could not be worked out.", " وتعذّر حساب أثر زيادته مرة واحدة.", " L'effet d'un tour de plus n'a pas pu être calculé."),
+    "source?": (" Where does it come from?", " ما مصدره؟", " D'où vient-il ?"), "sources?": (" Where do they come from?", " ما مصدرها؟", " D'où viennent-ils ?"),
+    "peers?": (" Which companies or deals does it rest on?", " على أي شركات أو صفقات يستند؟", " Sur quelles sociétés ou opérations repose-t-il ?"),
+    "reason?": (" What does it rest on?", " على ماذا يستند؟", " Sur quoi repose ce choix ?"), "reasons?": (" What do they rest on?", " على ماذا تستند؟", " Sur quoi reposent-elles ?"),
+}
+_ASKED_ALREADY = {"source": re.compile(r"(?i)sources?|sourced|assum|estimat|placeholder|hypoth|مصدر|مصادر|افتراض|تقدير"),
+                  "peers": re.compile(r"(?i)peers?|comparable|comps|soci[ée]t[ée]s|شركات|نظير|مقارن"),
+                  "reason": re.compile(r"(?i)reasons?|because|rests? on|basis|source|from.*to|raison|parce que|repose|سبب|لأن|يستند|تستند")}
+IN_FULL = 3                      # points told in full in one answer; the others are counted
+LISTED = 40                      # questions listed for one file under the line of checks
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫", "0123456789.")
+_DOUBT = re.compile(r"(?i)\?|؟|\b(?:should|instead|typed|hard-?coded|overwrit\w+|overrid\w+|wrong|errors?|mistakes?|slips?|odd|unusual|meant|intended|on purpose|confirm|question|differs?|"
+                    r"skips?|misses|missing|left out|leaves out|twice|does(?:n['’]t| not)|is(?:n['’]t| not)|devrait|au lieu|saisie?s?|tapée?s?|erreurs?|fausse?|voulue?s?|exprès|oublie|manque|"
+                    r"deux fois|ne \w+ pas|n['’]est pas)\b|يجب|ينبغي|بدل|خطأ|مكتوب|مقصود|تأكد|يختلف|تختلف|ناقص|مرتين|معكوس")
+
+
+def _number(v, lang: str, pct: bool = False, digits: int = 4) -> str:
+    """A figure as the person reads it."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return str(v)
+    x = v * 100 if pct else v
+    out = f"{x:,.{min(12, max(0, digits - 1 - math.floor(math.log10(abs(x)))))}f}" if x else "0"
+    out = out.rstrip("0").rstrip(".") if "." in out else out
+    if lang == "fr":
+        out = out.replace(",", "\u202f").replace(".", ",")
+    return out + (("\u202f%" if lang == "fr" else "%") if pct else "")
+
+
+def _two(e: dict, lang: str, pct: bool) -> tuple[str, str]:
+    """The figure now and the one after the repair, with as many digits as it takes to tell them apart."""
+    for digits in (4, 6, 9, 12):
+        a, b = (_number(e.get(k), lang, pct, digits) for k in ("now", "fixed"))
+        if a != b:
+            break
+    return a, b
+
+
+def _moved(x: dict) -> list[dict]:
+    """The outputs a repair moves: the answer of the workbook first, then the most moved."""
+    def share(e):
+        a, b = e.get("now"), e.get("fixed")
+        if not all(isinstance(v, (int, float)) for v in (a, b)):
+            return float("inf") if a != b else 0
+        return abs(b - a) / max(abs(a), abs(b), 1e-300)
+    moved = [e for e in x.get("effect") or [] if share(e) > 1e-12]
+    clear = [e for e in moved if not e.get("blown")]         # a ratio that another slip still puts far off says nothing of this one
+    return sorted(clear or moved, key=lambda e: (bool(e.get("main")), share(e)), reverse=True)
+
+
+def _code(s: str) -> str:
+    """The formulas of a sentence set as code: the * and $ in them are marks of layout in a chat."""
+    out, i = "", 0
+    for m in re.finditer(r"(?<![\w<>=`])=(?=[\w(+\-'\"$])", s):
+        if m.start() < i:
+            continue
+        depth, quote, j = 0, "", m.start()
+        while j < len(s) and not (s[j].isspace() and not depth and not quote):
+            quote = ("" if s[j] == quote else quote) if quote else s[j] if s[j] in "'\"" else ""
+            depth += 0 if quote else (s[j] == "(") - (s[j] == ")")
+            if depth < 0:                              # the bracket around the formula, not one of its own
+                depth = 0
+                break
+            if not quote and s.startswith("...", j):   # a long one is quoted up to here
+                break
+            j += 1
+        cut = s.startswith("...", j) and not quote
+        if (depth or quote) and not cut:               # cut off by the finding: up to the next space
+            j = m.start() + len(re.match(r"\S+", s[m.start():]).group())
+        end = j + 3 if cut else m.start() + len(s[m.start():j].rstrip(",;:."))
+        out, i = out + s[i:m.start()] + "`" + s[m.start():end] + "`", end
+    return out + s[i:]
+
+
+def _named(x: dict) -> str:
+    """'Revenue' (2027), as the finding calls the cell, or ""."""
+    m = re.match(re.escape(str(x.get("where") or "")) + r", ('.{1,60}?'(?: \([^()]{1,30}\))?): ", str(x.get("message") or ""))
+    return m[1] if m else ""
+
+
+def odd(x: dict, i: int = 0) -> str:
+    """What is odd in the cell: the finding's own words in English, those of its kind in the other languages."""
+    said = str(x.get("said") or "").strip().rstrip(".")
+    if said and not i:
+        return _code(said)
+    rule, kind = str(x.get("rule") or "").rpartition(":")[2], str(x.get("kind") or "").lower()
+    return next(w[i] for t in (rule, kind, "") for rx, w in _ODD if rx.search(t)) + _sums(x, rule, i)
+
+
+def _sums(x: dict, rule: str, i: int) -> str:
+    """The figures behind "the total is not the sum": the English sentence of the finding has them, the other languages get them here."""
+    if rule not in _SUMS or not x.get("sums"):
+        return ""
+    lang = next(k for k, n in _IN.items() if n == i)
+    shown = lambda v: _number(round(v, 4), lang, digits=12)  # noqa: E731
+    (_, a, b), *more = x["sums"]
+    return (_SUMS[rule][i].format(a=shown(a), b=shown(b), d=shown(abs(a - b))) + "".join(_SUMS["more"][i].format(c=c, a=shown(t), b=shown(r)) for c, t, r in more[:3])
+            + (_SUMS["rest"][i].format(n=len(more) - 3) if len(more) > 3 else ""))
+
+
+def effect(x: dict, lang: str = "en") -> str:
+    """"Net 2027 would be 23.48 instead of 21": what the repair does to the two results it moves most, "" when it moves none or that isn't known."""
+    i, pct = _IN.get(lang, 0), set(x.get("pct") or ())
+    out = []
+    for e in _moved(x)[:2]:
+        a, b = _two(e, lang, e.get("cell") in pct)
+        out.append(_POINT_SAY["would"][i].format(l=e.get("label") or e.get("cell"), a=a, b=b))
+    return _POINT_SAY["and"][i].join(out)
+
+
+def _expert_asks(x: dict, name: str, lang: str) -> str:
+    """A question about where figures come from: what is open, what hangs on the figure that matters most, the question itself."""
+    i, kind = _IN.get(lang, 0), x["asks"]
+    say = {k: v[i] for k, v in _QUESTIONS.items()}
+    many = kind + "s" if (x.get("count") or 1) > 1 else kind
+    pct = bool(x.get("pct_in")) and kind != "peers"
+    a, b = _two({"now": x.get("now"), "fixed": x.get("then")}, lang, pct)
+    by = {"l": x.get("label") or x["where"], "w": x["where"], "f": name, "n": x.get("count"), "a": a, "b": b, "e": effect(x, lang)}
+    if by["e"]:
+        after = say["turn" if kind == "peers" else "most" if many != kind else "one"]
+    else:
+        after = (say["among"] if many != kind else "") + say["dark turn" if kind == "peers" else "dark"] if x.get("effect") is None else say["among"] if many != kind else ""
+    return (say[many] + after + say[many + "?"]).format(**by)
+
+
+def _cell_words(x: dict, lang: str) -> str:
+    i, where, label = _IN.get(lang, 0), str(x["where"]), _named(x)
+    return where + (", ".join(["", *x["also"][:-1]]) + _POINT_SAY["also"][i] + x["also"][-1] if x.get("also") else "") + (f", {label}," if label and not i else " (" + re.sub(r"^'(.*)' \((.*)\)$", r"\1, \2", label).strip("'") + ")" if label else "")
+
+
+def _unusual(x: dict, lang: str) -> str:
+    """A question in the line that all of a file share: 'Group!E5, 'Cost of sales': =-E3 is not worked out like E4 and E6 beside it'."""
+    i = _IN.get(lang, 0)
+    more = _POINT_SAY["amount"][i].format(x=_number(x["amount"], lang)).replace(" ; ", ", ", 1).replace("; ", ", ", 1).replace("؛ ", "، ", 1) if x.get("amount") is not None else ""
+    return f"{_cell_words(x, lang).rstrip(',')}{' : ' if i == 2 else ': '}{odd(x, i)}{more}"
+
+
+def point(x: dict, name: str, lang: str = "en") -> str:
+    """One finding on a cell for the person: the cell, what is odd in it, what that does to the results."""
+    if x.get("asks"):
+        return _expert_asks(x, name, lang)
+    i = _IN.get(lang, 0)
+    say = {k: v[i] for k, v in _POINT_SAY.items()}
+    w, fault = _cell_words(x, lang), x.get("level") == "fault"
+    if not fault:                                         # a question: the cell and what is unusual, no repair and no other figure
+        return say["unusual"].format(f=name, x=_unusual(x, lang))
+    out = say["left" if fault and not x.get("keep") else "at"].format(w=w, f=name, odd=odd(x, i))
+    fix = x.get("fix") or {}
+    put = f"`{fix['formula']}`" if fix.get("formula") else _number(fix["value"], lang) if fix.get("value") is not None else ""
+    moves, why = effect(x, lang), re.sub(r", so the effect .*$", "", str(x.get("effect_why") or "").strip().rstrip("."))      # (the reasons are English)
+    if moves:
+        out += (say["with"].format(x=put, e=moves) if put else say["mended"].format(e=moves)) + (f". {_code(why)}" if why and not i else "")
+    else:
+        out += say["should"].format(x=put) if put else ""
+        if x.get("effect") is not None:
+            out += say["nothing"]
+        elif x.get("amount") is not None:                     # a hidden row in a total: how much of it comes from there
+            out += say["amount"].format(x=_number(x["amount"], lang))
+        elif "effect" in x:                                   # worked out for this finding, and it could not be
+            out += say["unknown"] + (f" ({_code(why)})" if why and not i else "")
+    if x.get("before"):
+        return out + "." + say["before"]
+    return out + "." + (say["ask"] if not x.get("asked") and x.get("keep") else "")
+
+
+def _cells_in(text: str) -> list[tuple[str, str, int]]:
+    """(sheet or "", cell or range, where it stands) for the cells a text names."""
+    return [((m[1] or m[2] or "").strip(), m[3].replace("$", ""), m.start()) for m in
+            re.finditer(r"(?:'([^'\n]{1,40})'!|([^\W\d][\w.]{0,40})!)?(?<![A-Za-z0-9$])(\$?[A-Z]{1,3}\$?[1-9]\d{0,6}(?::\$?[A-Z]{1,3}\$?[1-9]\d{0,6})?)(?![\w(])", text)]
+
+
+def _holds(area: str, cell: str) -> bool:
+    from openpyxl.utils import range_boundaries
+    try:
+        a, b, c, d = range_boundaries(area)
+        x, y, _, _ = range_boundaries(cell)
+    except (ValueError, TypeError):
+        return area == cell
+    return a <= x <= c and b <= y <= d
+
+
+def _reads(v, text: str) -> bool:
+    """The figure v stands in the text, as it is, in percent, thousands or millions, and as far as it is written out."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return bool(v) and str(v) in text
+    for t in re.findall(r"\d[\d.,\u202f\u00a0]*", text):
+        t = re.sub(r"[\u202f\u00a0]", "", t.rstrip(".,"))
+        for plain in {re.sub(r",(?=\d{3})", "", t), t.replace(".", "").replace(",", "."), t.replace(",", ".")}:
+            try:
+                n = float(plain)
+            except ValueError:
+                continue
+            half = 0.5 * 10 ** -len(plain.partition(".")[2])
+            if any(abs(abs(v) * k - n) <= min(half * 1.0001, 0.01 * abs(v) * k) for k in (1, 100, 1e-3, 1e-6)):
+                return True
+    return False
+
+
+def _exact(e: dict) -> bool:
+    """One of the two figures is long enough to be no chance: "2 tabs and 3 cases" is not a result of 2 that should be 3."""
+    return any(isinstance(e.get(k), (int, float)) and len(re.sub(r"\D", "", _number(abs(e[k]), "en", digits=6)).strip("0")) >= 3 for k in ("now", "fixed"))
+
+
+def told(x: dict, reply: str) -> bool:
+    """The reply says this point already: it names the cell and that something is odd with it, or gives the result as it is and as it should be.
+    A cell named for another reason ("the answer is in Summary!B1") does not count."""
+    text = re.sub(r"[*_`]", "", str(reply or "")).translate(_DIGITS)
+    parts = [s for s in re.split(r"(?<=[.!?؟])\s+(?=\S)|\n+", text) if s.strip()]
+    if x.get("asks"):                                  # it names the figure, or all of them by their number, and says that its ground is open
+        name, n = str(x.get("label") or "").split(" (")[0].casefold(), x.get("count") or 1
+        return any(_ASKED_ALREADY[x["asks"]].search(p) and (name and name in p.casefold() or n > 1 and re.search(rf"(?<![\d.,]){n}(?![\d.,])", p)) for p in parts)
+    sheet, _, cell = str(x.get("where") or "").rpartition("!")
+    sheet, label = sheet.strip("'"), re.match(r"'(.*?)'(?: \((.*)\))?$", _named(x))
+    for k, part in enumerate(parts):
+        near = " ".join(parts[k:k + 2])
+        if any(_reads(e.get("now"), near) and _reads(e.get("fixed"), near) and (_exact(e) or str(e.get("label") or e.get("cell")) in near) for e in _moved(x)):
+            return True
+        if not _DOUBT.search(near):
+            continue
+        for at, area, _ in _cells_in(part):
+            if (not at or at == sheet or at.casefold() == sheet.casefold() or sheet.casefold().endswith(" " + at.casefold())) and _holds(area, cell):
+                return True
+        if label and _DOUBT.search(part) and label[1].casefold() in part.casefold() and (not label[2] or label[2].casefold() in part.casefold()):
+            return True
+    return False
+
+
+def first(x: dict) -> tuple:
+    """The costliest first; one whose cost is not known before those that change nothing."""
+    w = x.get("weight") or 0
+    if x.get("asks"):                                  # where a figure comes from: after what may be wrong and moves a result
+        return (0.5, True)
+    return (-w if w else 1 if x.get("effect") is None else 2, x.get("level") != "fault")
+
+
+def points(files: list, lang: str = "en", said: str = "") -> tuple[str, list]:
+    """(what is added to the answer about the cells that are wrong, the points the person has then heard in full). files:
+    [(name, its points)]. The costliest three in full, but for what the reply says itself; the others by their number. A question is not
+    among them (questions)."""
+    say = {k: v[_IN.get(lang, 0)] for k, v in _POINT_SAY.items()}
+    every = sorted(((name, x) for name, xs in files for x in xs if x.get("level") != "question"), key=lambda t: first(t[1]))
+    top, rest = every[:IN_FULL], [t for t in every[IN_FULL:] if not told(t[1], said)]
+    heard = [x for _, x in top] + [x for t in every[IN_FULL:] for x in [t[1]] if t not in rest]
+    lines = [point(x, name, lang) for name, x in top if not told(x, said)]
+    n = sum(x.get("n") or 1 for _, x in rest) + sum((x.get("n") or 1) - 1 for x in heard)
+    if n:
+        lines.append(say["one"] if n == 1 else say["more"].format(n=n))
+    return (say["lead"] + "\n" + "\n".join(f"- {x}" for x in lines) if len(lines) > 1 and len(top) > 1 else " ".join(lines)).strip(), heard
+
+
+def questions(files: list, lang: str = "en", said: str = "") -> tuple[list, list]:
+    """The questions about a workbook that the reply leaves out, for the line of checks under it (checks.unusual), and the ones the person has then
+    heard. files: [(its path, its points)]. One entry for each file: "n" questions, "lines", a full sentence each, and of several cells that are only
+    unusual one "lead" with its "points". In a blind comparison (31 Dec 2026) such a sentence under a right answer was "a stray machine line I would have
+    to delete before sending" to the judges."""
+    say = {k: v[_IN.get(lang, 0)] for k, v in _POINT_SAY.items()}
+    out, heard, names = [], [], [os.path.basename(str(f)) for f, _ in files]
+    for f, xs in files:
+        asks = sorted((x for x in xs if x.get("level") == "question"), key=first)
+        left = [x for x in asks if not told(x, said)]
+        show = left[:LISTED]
+        heard += [x for x in asks if not any(x is y for y in left[LISTED:])]
+        if not left:
+            continue
+        name = os.path.basename(str(f))
+        if names.count(name) > 1:                         # two of one name: which one
+            name = str(f)
+        odd_ones = [x for x in show if not x.get("asks")]
+        many = len(odd_ones) > 1
+        lines = [point(x, name, lang) for x in show if x.get("asks") or not many] + ([say["rest"].format(n=len(left) - LISTED, f=name)] if len(left) > LISTED else [])
+        out.append({"path": str(f), "file": name, "n": len(left), "lang": lang, "lines": lines, "lead": say["unusual"].format(f=name, x="\n").partition("\n")[0].rstrip() if many else "",
+                    "points": [_unusual(x, lang) for x in odd_ones] if many else []})
+    return out, heard
+
+
+def to_confirm(groups: list) -> str:
+    """"1 thing to confirm in plan.xlsx": the short line that opens to the sentences of questions(). "" for none."""
+    if not groups:
+        return ""
+    i, n = _IN.get(str(groups[0].get("lang")), 0), sum(int(g.get("n") or 0) for g in groups)
+    return _POINT_SAY["confirms" if len(groups) > 1 else "confirm1" if n == 1 else "confirm"][i].format(n=n, k=len(groups), f=groups[0].get("file"))
+
+
+def spelled(groups: list) -> list[str]:
+    """The same in full, line by line, for a place without marks of layout (the terminal)."""
+    return [re.sub("`", "", x) for g in groups for x in [*([g["lead"], *(f"- {p}" for p in g["points"])] if g.get("points") else []), *(g.get("lines") or [])]]
+
+
+_MANY = ("too many cells", "عدد خلاياه كبير جدًا", "trop de cellules")
+_FORMATTED = ("{n} cells, {k} of them empty but formatted", "عدد خلاياه {n}، منها {k} فارغة لكنها منسّقة", "{n} cellules, dont {k} vides mais mises en forme")
+# why it was cut: a small workbook on a slow computer is not called large
+_LATE = {True: (", because it is a large workbook and the time for it ran out", " لأن الملف كبير وانتهى الوقت المخصص لذلك", ", car le classeur est grand et le temps prévu est écoulé"),
+         False: (", because the time for it ran out", " لأن الوقت المخصص لذلك انتهى", ", car le temps prévu est écoulé"),
+         "stopped": (", because the check was stopped", " لأن الفحص أُوقف", ", car la vérification a été arrêtée")}
+_REST_OK = (" No fault was found in the rest.", " ولم يُعثر على خطأ في بقية ما فُحص.", " Aucune erreur n'a été trouvée dans le reste.")
+# after a check that was cut: no word on a rest that nobody looked at to the end, only what was looked at
+_LOOKED_AT = (" What was looked at: whether it opens, its totals and its error values.", " ما فُحص هو: هل يُفتح الملف، ومجاميعه، وقيم الخطأ فيه.",
+              " Ce qui a été regardé : s'il s'ouvre, ses totaux et ses valeurs d'erreur.")
+
+
+_NO_RESULTS = (("1 formula in {f} has no stored result yet; Excel works it out when you open it.", "{n} formulas in {f} have no stored result yet; Excel works them out when you open it."),
+               ("في «{f}» معادلة واحدة بلا نتيجة محفوظة بعد؛ يحسبها Excel عند فتح الملف.", "عدد المعادلات التي ليست لها نتيجة محفوظة بعد في «{f}»: {n}؛ يحسبها Excel عند فتح الملف."),
+               ("1 formule de {f} n'a pas encore de résultat enregistré ; Excel la calcule à l'ouverture.", "{n} formules de {f} n'ont pas encore de résultat enregistré ; Excel les calcule à l'ouverture."))
+
+
+def no_results(n: int, name: str, lang: str = "en") -> str:
+    return _NO_RESULTS[_IN.get(lang, 0)][n > 1].format(n=_number(n, lang), f=name)
+
+
+def _in_part(unchecked: str) -> str:
+    """The sentence for a workbook that was not checked whole ("" for anything else): office_finish's LARGE, LATE, OVER and HUGE, and the two after a Stop."""
+    from meshpool_harness import office_finish as OF
+    return {OF.LARGE: "large", OF.LATE: "late", OF.OVER: "late all", OF.HUGE: "huge", OF.STOPPED[OF.LATE]: "late", OF.STOPPED[OF.OVER]: "late all"}.get(unchecked, "")
+
+
 def problems(report: dict, lang: str = "en", said: str = "") -> str:
     """The real problems left in the files of a turn, one plain sentence each, in the person's language ("" for none).
-    said: the reply; what it says already is not said again."""
-    out, i = [], 1 if lang == "ar" else 0
+    said: the reply; what it says already is not said again. A file's "points" are its cells that are wrong; a question among them is left to the
+    line of checks (questions)."""
+    from meshpool_harness import office_finish as OF
+    out, i, at_cells = [], _IN.get(lang, 0), []
     for f in (report or {}).get("files") or []:
         name = os.path.basename(str(f.get("file") or ""))
+        at_cells.append((name, f.get("points") or []))
         fails = [x for x in f.get("fails") or [] if x.get("scope", "content") == "content"]
         kinds = [_kind(str(x.get("rule") or ""), str(x.get("message") or "")) for x in fails]
         where = {}                                        # the slides of each finding about two of them, or one that contradicts itself
         for x in fails:
             if x.get("rule") in ("P42", "P43") and (m := re.match(r"Slides? (\d+)(?: and (\d+))?", str(x.get("message") or ""))):
-                two = ("slides {} and {}", "الشريحتان {} و{}") if m[2] else ("slide {}", "الشريحة {}")
+                two = ("slides {} and {}", "الشريحتان {} و{}", "diapositives {} et {}") if m[2] else ("slide {}", "الشريحة {}", "diapositive {}")
                 where.setdefault(_BY_RULE[x["rule"]], []).append(two[i].format(*m.groups()))
         for u in f.get("unchecked") or []:                # a check of ours that broke (f["error"]) is in the log and the footer
+            if part := _in_part(str(u)):
+                kinds.insert(0, part)
+                continue
             kinds.append("apart" if re.search(r"slides agree with each other|one value on every slide", str(u))
                          else "calc" if re.search(r"(?i)recalcul|formula|values", str(u)) else "seen")
         if "opens" in kinds:                              # nothing else can be said of a file that does not open
             kinds = ["opens"]
+            at_cells.pop()
         for k in dict.fromkeys(k for k in kinds if k):
-            if k == "calc" and re.search(r"(?i)\bnot (?:be )?recalculat|n['’]t (?:be )?recalculat|تعذّ?ر[^.\n]{0,20}حساب", said):
+            if k == "calc" and re.search(r"(?i)\bnot (?:be )?recalculat|n['’]t (?:be )?recalculat|تعذّ?ر[^.\n]{0,20}حساب|pas pu (?:être )?recalcul", said):
                 continue
-            line = _SAY[k][i].format(f=name, at="; ".join(dict.fromkeys(where.get(k, []))))
+            ok = "" if k == "late all" or fails or any(x.get("level") != "question" for x in f.get("points") or []) else (_LOOKED_AT if k == "late" else _REST_OK)[i]
+            cells = _FORMATTED[i].format(n=_number(f["formatted"][0], lang), k=_number(f["formatted"][1], lang)) if f.get("formatted") else _MANY[i]
+            line = _SAY[k][i].format(cells=cells, f=name, at="; ".join(dict.fromkeys(where.get(k, []))), ok=ok, why=_LATE["stopped" if set(OF.STOPPED.values()) & set(f.get("unchecked") or []) else bool(f.get("large"))][i])
             if line not in said:
                 out.append(line)
-    return " ".join(out[:4])
+    return "\n\n".join(x for x in (" ".join(out[:4]), points(at_cells, lang, said)[0]) if x)

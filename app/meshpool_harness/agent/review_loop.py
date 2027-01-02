@@ -480,6 +480,17 @@ class ReviewLoopMixin:
         from meshpool_harness.filereply import file_facts
         g.setdefault("drafts", []).append((self._own_words(final)[0], file_facts(self.root, self._turn_office(g))))
 
+    def _draft_stands(self, g: dict) -> str:
+        """The model answered the note of the finish check with nothing, again and again. The answer it had given then ends the turn, with what is
+        still wrong or open in the file under it: an error alone left that in the log. "" when there is nothing of the kind to tell."""
+        gate, drafts = g.get("office_gate"), g.get("drafts")
+        if not drafts or not (str(getattr(gate, "note", "") or "") or getattr(gate, "asks", None)):
+            return ""
+        text = drafts[-1][0]
+        self.messages.append({"role": "assistant", "content": text})
+        self.emit({"type": "assistant", "text": text, "streamed": False, "has_tools": False})
+        return self._review_closing(g, text)
+
     def _turn_office(self, g: dict) -> list:
         """The Office files this turn made or changed, by name."""
         rep = getattr(g.get("office_gate"), "report", None) or {}
@@ -502,8 +513,8 @@ class ReviewLoopMixin:
         and a real problem left in a file is said in their words and language (filereply.py). Never raises."""
         try:
             code, files = getattr(self, "profile", "") == "code", self._turn_office(g)
-            if getattr(self, "_is_grader", False) or (code and not files):
-                return final
+            if getattr(self, "_is_grader", False) or (code and not files and not getattr(g.get("office_gate"), "note", "")):
+                return final                                    # an audit of a workbook leaves a note though no file changed
             from meshpool_harness import filereply as FR
             said, apart = self._own_words(final)
             now = FR.file_facts(self.root, files) if g.get("drafts") else set()
@@ -515,10 +526,15 @@ class ReviewLoopMixin:
             out = FR.settle(out, g.get("drafts") or (), files, str(self.root), asks, code, now, undone)
             settled = out != alone                              # the words of an earlier round stand
             note = str(getattr(g.get("office_gate"), "note", "") or "")
+            if (rep := getattr(g.get("office_gate"), "report", None)) and rep.get("files"):         # its questions, held against the words the person gets
+                from meshpool_harness.office_finish import to_confirm
+                to_confirm(rep, FR.language(asks), out)
             if note:
                 from meshpool_harness.office_finish import answer_note
                 note = answer_note(g["office_gate"].report or {}, FR.language(asks), out)
                 out = (out.rstrip() + "\n\n" + note).strip() if note else out
+            if more := self._results_missing(g, FR.language(asks)):
+                out = out.rstrip() + "\n\n" + more
             if out == said:
                 return final
             out += apart
@@ -642,9 +658,10 @@ class ReviewLoopMixin:
         """Office files under the project written since the last look (the turn's start at first): one bounded walk.
         Scratch copies (_recalc.xlsx), lock files and hidden folders are left out."""
         from meshpool_harness.agent.core import _recent_files
+        from meshpool_harness.turn_steps import mine
         seen = g.setdefault("rb_seen", {})
         out = []
-        for p in _recent_files(self.root, float(g.get("t0", 0)) - 1, _OFFICE):
+        for p in mine(self.root, _recent_files(self.root, float(g.get("t0", 0)) - 1, _OFFICE)):
             if p.name.startswith(("_", "~$", ".~lock")):
                 continue
             s = _sig(p)

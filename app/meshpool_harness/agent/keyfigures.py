@@ -562,7 +562,9 @@ def _changed_workbooks(agent, g: dict) -> list[Path]:
         if p.suffix.lower() in _WB_EXT and not p.name.startswith(("~$", ".")) and p.is_file() \
                 and not any(part.startswith(".") or part == "tool-output" for part in parts):
             out.append(p)
-    return out[:6]
+    from meshpool_harness.end_time import others
+    from meshpool_harness.turn_steps import mine
+    return others(mine(root, out))[:6]
 
 
 def session_values(agent, g: dict) -> list[dict]:

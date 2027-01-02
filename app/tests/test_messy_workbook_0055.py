@@ -1,5 +1,6 @@
 """A finance person's own workbook as it comes: hidden rows, merged heads, one tab in thousands and one in millions, notes, a limited cell and
-names. One figure is asked for. Nothing else may change, and the app has nothing to say about how the person keeps their file."""
+names. One figure is asked for. Nothing else may change, and the app has nothing to say about how the person keeps their file, but for one thing: a
+total takes in a hidden row called "dont use", 900 of the EBITDA of 2024. That is asked, once, and nothing is mended (30 Dec 2026)."""
 from __future__ import annotations
 
 import openpyxl
@@ -112,8 +113,16 @@ def test_one_figure_is_changed_and_nothing_else(proj, tmp_path, how):
     assert {k for k in was.keys() | now.keys() if was.get(k) != now.get(k)} == {("P&L k", "E4"), ("P&L k", "E9")}
     assert now["P&L k", "E9"][:2] == ("=SUM(E4:E8)", 9550)
     got = check_file(proj, p.name, request="change 2026 v2 sales to 45,200", new=False, sent=[sent])
-    assert got["fails"] == [] and not got.get("tell"), got
-    assert Gate(proj, 0, request="change 2026 v2 sales to 45,200", before={p.name}, sent=[sent]).step("Sales in 2026 v2 are now 45,200.") == ""
+    assert got["fails"] == [] and [(x["where"], x["level"], x["kind"]) for x in got.get("tell") or []] == [("P&L k!B9", "question", "hidden row or column in a sum")], got
+    done, mine = "Sales in 2026 v2 are now 45,200.", p.read_bytes()
+    gate = Gate(proj, 0, request="change 2026 v2 sales to 45,200", before={p.name}, sent=[sent])
+    ask = gate.step(done)
+    assert "P&L k!B9" in ask and "Leave it as it is in the file" in ask and "could not be worked out" not in ask, ask
+    assert gate.step(done) == "" and gate.note == "" and p.read_bytes() == mine, gate.note
+    (under,) = gate.asks[0]["lines"]                                        # in the line of checks under the answer
+    assert "and it may be meant" in under and "900 of the total comes from there." in under, under
+    said = f"{done} EBITDA for 2024 (P&L k!B9) takes in the hidden row 5, old channel (dont use), 900. Is that meant?"
+    assert Gate(proj, 0, request="change 2026 v2 sales to 45,200", before={p.name}, sent=[sent]).step(said) == ""
 
 
 def test_a_row_put_in_moves_the_sums_and_keeps_what_is_hidden(proj):

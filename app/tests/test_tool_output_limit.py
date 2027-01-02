@@ -73,7 +73,7 @@ def _results(agent):
 
 def _turn(agent):
     agent.messages.append({"role": "user", "content": "Read the log."})
-    return agent._turn_inner()
+    return agent._turn()                 # as the product runs it: what belongs to a turn ends with it
 
 
 def _saved(out):

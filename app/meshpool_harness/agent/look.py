@@ -43,6 +43,8 @@ import threading
 import time
 from pathlib import Path
 
+from meshpool_harness.end_time import others
+
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
@@ -376,7 +378,7 @@ def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None
     """A document, deck, sheet, PDF, image or chart the turn made, unless the turn already looked at it (view_output,
     read_document) or an engine made and checked it."""
     changed = _changed(agent, g) if changed is None else changed
-    files = [p for p in changed if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
+    files = [p for p in others(changed) if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
              and not p.name.startswith("~$") and not _NOT_UI.search(p.name)]
     if not files:
         return None
